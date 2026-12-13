@@ -24,7 +24,9 @@ public sealed record CartRowView(int Index, string Name, string Quantity, string
 /// The PDV (docs/12 §4.1, §5.1): the search by name, SKU and barcode (the reader types and gives Enter),
 /// the list by category, the cart, the discount, the customer and the payment in several methods; F2
 /// search, F3 quantity, F4 customer, F6 discount, F9 pay, Esc cancel, as in the PDV of the frontend.
-/// The sale is saved here first and goes up through the queue.
+/// The sale is saved here first and goes up through the queue. The rules of the company (the discount
+/// without approval, the cash session, the negative stock) are those the sync last read
+/// (<see cref="CompanySettings"/>); a discount above the limit asks a manager's approval, online.
 /// </summary>
 public sealed partial class PosViewModel(AppServices services, Action saved) : ObservableObject, IPage
 {
@@ -33,6 +35,12 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
     string cash = "";
 
     Session Session => services.Session;
+
+    CompanySettings Settings()
+    {
+        using var db = Session.OpenDb();
+        return CompanySettings.Load(db);
+    }
     public string Title => "PDV";
     public string Info => "";
     public SaleDraft Draft => draft;
@@ -53,6 +61,8 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
     [ObservableProperty] public partial string CashText { get; set; } = "";
     [ObservableProperty] public partial bool CanOpenCash { get; set; }
     [ObservableProperty] public partial bool CashOpen { get; set; }
+    /// <summary>The company asks an open cash session to sell (requireCashSession).</summary>
+    [ObservableProperty] public partial bool CashRequired { get; set; } = true;
     /// <summary>Asks the view to put the keyboard in the search (F2, after a sale).</summary>
     public event Action? FocusSearch;
 
@@ -84,7 +94,8 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         using var db = Session.OpenDb();
         cash = SaleStore.OpenCashSession(db, Session.StoreId, Session.UserId);
         CashOpen = cash.Length > 0;
-        CashText = CashOpen ? "Caixa aberto" : "Caixa fechado: abra para vender";
+        CashRequired = CompanySettings.Load(db).RequireCashSession;
+        CashText = CashOpen ? "Caixa aberto" : CashRequired ? "Caixa fechado: abra para vender" : "Caixa fechado: o dinheiro vai para a conta da forma";
         CanOpenCash = !CashOpen && Session.Can("cash_sessions.open");
     }
 
@@ -114,7 +125,10 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         SelectedLine = Cart.Count == 0 ? null : Cart[Math.Clamp(keep, 0, Cart.Count - 1)];
         CustomerText = draft.Customer.Name.Length > 0 ? "Cliente: " + draft.Customer.Name : "Cliente: consumidor";
         SubtotalText = FormatMoney(totals.Subtotal);
-        DiscountText = totals.Discount > 0 ? $"-{FormatMoney(totals.Discount)} ({FormatPercent(DiscountPercentOf(totals))})" : "—";
+        DiscountText = totals.Discount > 0
+            ? $"-{FormatMoney(totals.Discount)} ({FormatPercent(DiscountPercentOf(totals))})" +
+              (draft.ApprovalToken.Length > 0 ? $" · aprovado por {draft.ApproverName}" : "")
+            : "—";
         TotalText = FormatMoney(totals.Total);
         OnPropertyChanged(nameof(HasSale));
         PayCommand.NotifyCanExecuteChanged();
@@ -234,16 +248,37 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         string? refused = null;
         if (value < 0 || totals.Total < 0 || (mode == GeneralDiscount.Percent && value > 10000))
             refused = "O desconto passa do valor da venda.";
-        // Above the limit the API asks sales.discount_override (docs/04 §11.1); refused here first
-        else if (DiscountPercentOf(totals) > SaleStore.MaxDiscountWithoutApproval && !Session.Can("sales.discount_override"))
-            refused = $"Desconto acima de {FormatPercent(SaleStore.MaxDiscountWithoutApproval)} pede a aprovação de um gerente.";
         if (refused is not null)
         {
             (draft.DiscountMode, draft.Discount) = (oldMode, oldValue);
             await services.Dialogs.AlertAsync("PDV", refused);
             return;
         }
+        if (!await DiscountAllowed())
+        {
+            (draft.DiscountMode, draft.Discount) = (oldMode, oldValue);
+            ShowCart();
+            return;
+        }
         ShowCart();
+    }
+
+    /// <summary>The discount of the sale within the limit of the company, or above it with sales.discount_override
+    /// or a manager's approval still good (asked here); false when the approval was given up.</summary>
+    async Task<bool> DiscountAllowed()
+    {
+        var limit = Settings().MaxDiscountWithoutApproval;
+        var percent = DiscountPercentOf(draft.Totals());
+        if (percent <= limit || Session.Can("sales.discount_override") || draft.Approved(DateTimeOffset.Now))
+            return true;
+        var approval = new ApprovalViewModel(Session.Api,
+            $"O desconto de {FormatPercent(percent)} passa do limite de {FormatPercent(limit)}: um gerente aprova com o e-mail e a senha dele.");
+        if (!await services.Dialogs.ShowAsync(approval) || approval.Token.Length == 0)
+            return false;
+        draft.ApprovalToken = approval.Token;
+        draft.ApproverName = approval.ApproverName;
+        draft.ApprovalExpiresAt = approval.ExpiresAt;
+        return true;
     }
 
     [RelayCommand]
@@ -277,7 +312,7 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
     async Task Pay()
     {
         ShowCash();
-        if (!CashOpen)
+        if (!CashOpen && CashRequired)
         {
             await services.Dialogs.AlertAsync("PDV", "Abra o caixa para vender.");
             return;
@@ -288,8 +323,23 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
             return;
         }
         List<PaymentMethod> methods;
+        List<string> shortages;
         using (var db = Session.OpenDb())
+        {
             methods = SaleStore.PosPaymentMethods(db);
+            shortages = CompanySettings.Load(db).AllowNegativeStock ? [] : SaleStore.Shortages(db, draft, Session.StoreId);
+        }
+        if (shortages.Count > 0)
+        {
+            await services.Dialogs.AlertAsync("PDV", "Sem estoque suficiente na loja: " + string.Join(", ", shortages) + ".");
+            return;
+        }
+        // The approval lasts 5 minutes: an old one is asked again before the sale is saved
+        if (!await DiscountAllowed())
+        {
+            ShowCart();
+            return;
+        }
         if (methods.Count == 0)
         {
             await services.Dialogs.AlertAsync("PDV", "Nenhuma forma de pagamento disponível no PDV.");

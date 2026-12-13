@@ -62,6 +62,7 @@
     <DataTemplate DataType="vm:SettingsViewModel"><views:SettingsView /></DataTemplate>
     <DataTemplate DataType="vm:MessageViewModel"><views:MessageView /></DataTemplate>
     <DataTemplate DataType="vm:InputViewModel"><views:InputView /></DataTemplate>
+    <DataTemplate DataType="vm:ApprovalViewModel"><views:ApprovalView /></DataTemplate>
     <DataTemplate DataType="vm:PaymentViewModel"><views:PaymentView /></DataTemplate>
     <DataTemplate DataType="vm:CustomerPickerViewModel"><views:CustomerPickerView /></DataTemplate>
     <DataTemplate DataType="vm:NewServiceOrderViewModel"><views:NewServiceOrderView /></DataTemplate>

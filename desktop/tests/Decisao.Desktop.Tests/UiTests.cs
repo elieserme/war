@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Decisao.Desktop.Core;
 using Decisao.Desktop.Core.Platform;
+using Decisao.Desktop.Core.Sales;
 using Decisao.Desktop.Core.Sync;
 using Decisao.Desktop.Services;
 using Decisao.Desktop.ViewModels;
@@ -200,22 +201,130 @@ public class PosTests
     }
 
     [Fact]
-    public async Task ADiscountAboveTheLimitIsRefused()
+    public async Task ADiscountAboveTheLimitAsksAManager()
     {
         using var s = await SignedIn.StartAsync();
         var pos = new PosViewModel(s.Services, () => { });
         pos.Refresh();
         pos.Search = "CAFE-1";
         await pos.AddByCodeCommand.ExecuteAsync(null);
+        // Given up, the discount is not given
         s.Dialogs.Answer = d =>
         {
             if (d is InputViewModel input)
                 input.Text = "15%";
+            return d is not ApprovalViewModel;
+        };
+        await pos.DiscountCommand.ExecuteAsync(null);
+        var asked = Assert.Single(s.Dialogs.Shown.OfType<ApprovalViewModel>());
+        Assert.Contains("limite de 10%", asked.Reason);
+        Assert.Equal("R$ 18,90", pos.TotalText);
+
+        // A wrong password stays in the dialog; the right one approves, and the token goes with the sale
+        s.Fake.On("POST /auth/verify-approval", (_, body) => Json.Parse(body).Str("password") == "gerente"
+            ? (200, """{"approvalToken":"t-ok","approvedBy":"u9","approverName":"Bia Souza","expiresAt":"2099-01-01T00:00:00Z"}""")
+            : (403, FakeApi.ProblemBody("approval_denied", "E-mail ou senha do aprovador inválidos.")));
+        s.Dialogs.Answer = d =>
+        {
+            if (d is InputViewModel input)
+                input.Text = "15%";
+            if (d is ApprovalViewModel approval)
+            {
+                approval.Email = "bia@x.com";
+                approval.Password = "errada";
+                approval.ApproveCommand.ExecuteAsync(null).Wait();
+                Assert.Contains("inválidos", approval.Error);
+                approval.Password = "gerente";
+                approval.ApproveCommand.ExecuteAsync(null).Wait();
+                return approval.Result == true;
+            }
+            if (d is PaymentViewModel pay)
+            {
+                pay.AmountText = "16,06";
+                pay.EnterCommand.Execute(null);
+                pay.EnterCommand.Execute(null);
+                return pay.Result == true;
+            }
             return true;
         };
         await pos.DiscountCommand.ExecuteAsync(null);
-        Assert.Contains(s.Dialogs.Shown.OfType<MessageViewModel>(), m => m.Text.Contains("aprovação de um gerente"));
-        Assert.Equal("R$ 18,90", pos.TotalText);
+        Assert.Equal("R$ 16,06", pos.TotalText);
+        Assert.Contains("aprovado por Bia Souza", pos.DiscountText);
+        await pos.PayCommand.ExecuteAsync(null);
+        Assert.Empty(pos.Cart);
+        using (var db = s.Session.OpenDb())
+        {
+            var body = Json.Parse(db.Scalar("SELECT body FROM outbox") ?? "{}");
+            Assert.Equal("t-ok", body.Str("approvalToken"));
+            Assert.DoesNotContain("t-ok", db.Scalar("SELECT json FROM sales_order") ?? "");
+        }
+    }
+
+    [Fact]
+    public async Task TheSettingsOfTheCompanyRuleTheCounter()
+    {
+        using var s = await SignedIn.StartAsync();
+        // The sync keeps them: 20% without approval, no cash session needed, negative stock refused
+        s.Fake.On("GET /sync/changes", 200, """{"cursor":"c1","more":false,"changes":[]}""");
+        s.Fake.On("GET /companies/current/settings", 200,
+            """{"maxDiscountPercentWithoutApproval":"20","quoteValidityDays":15,"defaultWarrantyDays":90,"allowNegativeStock":false,"requireCashSession":false}""");
+        using (var db = s.Session.OpenDb())
+        {
+            Assert.Equal(CompanySettings.Default, CompanySettings.Load(db));
+            await new SyncEngine(db, s.Session.Api).PullAsync();
+            Assert.Equal(new CompanySettings(2000, false, false), CompanySettings.Load(db));
+            db.Execute("UPDATE cash_session SET status = 'closed'");
+        }
+        var pos = new PosViewModel(s.Services, () => { });
+        pos.Refresh();
+        Assert.False(pos.CashOpen);
+        Assert.Contains("conta da forma", pos.CashText);
+        pos.Search = "CAFE-1";
+        await pos.AddByCodeCommand.ExecuteAsync(null);
+        s.Dialogs.Answer = d =>
+        {
+            if (d is InputViewModel input)
+                input.Text = d.Title == "Quantidade" ? "9" : "15%";
+            if (d is PaymentViewModel pay)
+            {
+                pay.EnterCommand.Execute(null);
+                pay.EnterCommand.Execute(null);
+                return pay.Result == true;
+            }
+            return true;
+        };
+        await pos.DiscountCommand.ExecuteAsync(null);
+        Assert.Empty(s.Dialogs.Shown.OfType<ApprovalViewModel>());
+        Assert.Equal("R$ 16,06", pos.TotalText);
+        // 9 of the 8 the store has: refused
+        await pos.QuantityCommand.ExecuteAsync(null);
+        await pos.PayCommand.ExecuteAsync(null);
+        Assert.Contains(s.Dialogs.Shown.OfType<MessageViewModel>(), m => m.Text.Contains("Sem estoque suficiente na loja: Café 500 g"));
+        Assert.NotEmpty(pos.Cart);
+        // Allowed, the same sale goes without a cash session
+        using (var db = s.Session.OpenDb())
+            CompanySettings.Save(db, Json.Parse("""{"allowNegativeStock":true,"requireCashSession":false,"maxDiscountPercentWithoutApproval":"20"}"""));
+        await pos.PayCommand.ExecuteAsync(null);
+        Assert.Empty(pos.Cart);
+        Assert.Single(s.Printer.Printed);
+    }
+
+    [Fact]
+    public void TheSettingsKeepTheirDefaults()
+    {
+        Assert.Equal(CompanySettings.Default, CompanySettings.Of(null));
+        Assert.Equal(new CompanySettings(1550, true, true), CompanySettings.Of(Json.Parse("""{"maxDiscountPercentWithoutApproval":"15.5","allowNegativeStock":true}""")));
+        Assert.Equal(CompanySettings.Default, CompanySettings.Of(Json.Parse("""{"maxDiscountPercentWithoutApproval":"x"}""")));
+    }
+
+    [Fact]
+    public async Task ADiscountWithinTheLimitNeedsNoOne()
+    {
+        using var s = await SignedIn.StartAsync();
+        var pos = new PosViewModel(s.Services, () => { });
+        pos.Refresh();
+        pos.Search = "CAFE-1";
+        await pos.AddByCodeCommand.ExecuteAsync(null);
 
         s.Dialogs.Shown.Clear();
         s.Dialogs.Answer = d =>

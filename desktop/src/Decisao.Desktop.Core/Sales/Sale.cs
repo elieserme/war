@@ -41,6 +41,13 @@ public sealed class SaleDraft
     public GeneralDiscount DiscountMode { get; set; } = GeneralDiscount.Amount;
     /// <summary>Cents (Amount) or hundredths of a point (Percent).</summary>
     public long Discount { get; set; }
+    /// <summary>A manager's approval of the discount (POST /v1/auth/verify-approval): 5 minutes, sent with the sale.</summary>
+    public string ApprovalToken { get; set; } = "";
+    public string ApproverName { get; set; } = "";
+    public DateTimeOffset ApprovalExpiresAt { get; set; }
+
+    /// <summary>An approval still good for the sale to reach the API (a minute of margin).</summary>
+    public bool Approved(DateTimeOffset now) => ApprovalToken.Length > 0 && ApprovalExpiresAt > now.AddMinutes(1);
     public int Count => items.Count;
     public SaleItem this[int index] => items[index];
 
@@ -51,6 +58,8 @@ public sealed class SaleDraft
         Customer = CustomerInfo.None;
         DiscountMode = GeneralDiscount.Amount;
         Discount = 0;
+        ApprovalToken = "";
+        ApproverName = "";
     }
 
     /// <summary>One more of the same line (one without its own discount), or a new line.</summary>
@@ -128,7 +137,7 @@ public sealed class SaleDraft
                 ["installments"] = p.Installments,
                 ["receivedAmount"] = p.Received > 0 ? MoneyText(p.Received) : null,
             });
-        return new JsonObject
+        var body = new JsonObject
         {
             ["id"] = id,
             ["channel"] = "desktop",
@@ -143,6 +152,9 @@ public sealed class SaleDraft
             ["complete"] = true,
             ["payments"] = pays,
         };
+        if (ApprovalToken.Length > 0)
+            body["approvalToken"] = ApprovalToken;
+        return body;
     }
 }
 
@@ -154,9 +166,6 @@ public sealed class SaleDraft
 /// </summary>
 public static class SaleStore
 {
-    /// <summary>The discount a seller gives without sales.discount_override (docs/04 §11.1; a setting later).</summary>
-    public const long MaxDiscountWithoutApproval = 1000;
-
     /// <summary>The price of a product now: the promotion within its dates, else the sale price.</summary>
     public static long CurrentPrice(JsonNode product, DateTimeOffset now, out bool promo)
     {
@@ -294,6 +303,23 @@ public static class SaleStore
         }
     }
 
+    /// <summary>The products of the sale that take more than the store has (the default warehouse, as the
+    /// sync last brought it, less the sales not sent yet): their names. Empty when the company allows
+    /// negative stock (CompanySettings.AllowNegativeStock) is the caller's test.</summary>
+    public static List<string> Shortages(LocalDb db, SaleDraft draft, string storeId)
+    {
+        var names = new List<string>();
+        foreach (var group in draft.Items.GroupBy(i => i.ProductId))
+        {
+            var rows = db.Rows(ProductSelect + "AND p.id = $id", ReadProduct, "store", storeId, "id", group.Key);
+            if (rows.Count == 0 || !rows[0].ControlsStock)
+                continue;
+            if (group.Sum(i => i.Quantity) > rows[0].Available)
+                names.Add(rows[0].Name);
+        }
+        return names;
+    }
+
     /// <summary>Saves the sale and queues it; station is the number of this computer (two digits).</summary>
     public static SavedSale Save(LocalDb db, SaleDraft draft, string storeId, string station)
     {
@@ -313,6 +339,7 @@ public static class SaleStore
             // The local record, as the screens read it until the API answers
             var local = (JsonObject)body.DeepClone();
             local.Remove("complete");
+            local.Remove("approvalToken");
             local["code"] = code;
             local["status"] = "completed";
             local["issueDate"] = day;
