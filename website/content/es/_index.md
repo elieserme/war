@@ -118,8 +118,8 @@ Hero section
       data-delay="0.8"
       class="lp:max-w-[1240px] mx-auto w-full max-w-[320px] min-[425px]:max-w-[350px] min-[475px]:max-w-[450px] sm:max-w-[600px] md:max-w-[700px] lg:max-w-[980px] xl:max-w-[1140px]"
     >
-      <img src="/cache/images/decisao-dashboard.png" alt="Pantalla del ERP decisao.net" class="dark:hidden" />
-      <img src="/cache/images/decisao-dashboard-dark.png" alt="Pantalla del ERP decisao.net" class="hidden dark:block" />
+      <img src="/cache/images/decisao-dashboard.png" alt="Pantalla del ERP decisao.net" class="dark:hidden rounded-xl" />
+      <img src="/cache/images/decisao-dashboard-dark.png" alt="Pantalla del ERP decisao.net" class="hidden dark:block rounded-xl" />
     </figure>
 
     <!--Hero Bottom item-->
@@ -479,7 +479,7 @@ Feature section
             class="size-full dark:hidden"
           />
           <img
-            src="/cache/images/ns-img-208.png"
+            src="/cache/images/ns-img-dark-208.png"
             alt="Motivo para elegir decisao.net"
             class="size-full dark:block hidden"
           />
