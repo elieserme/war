@@ -140,7 +140,7 @@ bodyClass: "dark:bg-background-5 bg-white"
             class="size-full dark:hidden"
           />
           <img
-            src="/cache/images/ns-img-208.png"
+            src="/cache/images/ns-img-dark-208.png"
             alt="Motivo para elegir decisao.net"
             class="size-full dark:block hidden"
           />
