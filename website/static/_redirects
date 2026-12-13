@@ -15,14 +15,21 @@
 /es/precios.html  /es/planes.html   301
 /es/precios       /es/planes.html   301
 
-# Legacy single-page stubs replaced by dedicated module, career, and glossary pages
+# Legacy single-page stubs replaced by dedicated module and glossary pages
 /en/service-details.html     /en/services/work-orders.html          301
 /br/detalhes-servico.html    /br/servicos/ordens-de-servico.html    301
 /es/detalles-servicio.html   /es/servicios/ordenes-de-servicio.html 301
 
-/en/career-details.html      /en/careers/go-backend-developer.html     301
-/br/detalhes-carreira.html   /br/carreiras/desenvolvedor-backend-go.html 301
-/es/detalles-carrera.html    /es/carreras/desarrollador-backend-go.html 301
+# There are no careers pages (no open positions): send their old addresses to About
+/en/career-details.html      /en/about.html      301
+/br/detalhes-carreira.html   /br/sobre.html      301
+/es/detalles-carrera.html    /es/nosotros.html   301
+/en/career.html              /en/about.html      301
+/br/carreiras.html           /br/sobre.html      301
+/es/carreras.html            /es/nosotros.html   301
+/en/careers/*                /en/about.html      301
+/br/carreiras/*              /br/sobre.html      301
+/es/carreras/*               /es/nosotros.html   301
 
 /en/glossary-details.html    /en/glossary/average-cost.html         301
 /br/detalhes-glossario.html  /br/glossario/custo-medio.html         301
