@@ -355,6 +355,10 @@ hugo --gc --minify
   a PNG. Redraw rather than download stock images when one changes. The exception, by the owner's
   choice, is `ns-img-171.png` (home, beside "Junte-se às pequenas empresas..."): the template's photo,
   with our two chips ("Ordem de serviço aberta", "Peça reservada") drawn over it.
+- Each blog post has its own cover in `assets/cache/images/blog/` (761×740, also its share image),
+  shared by the three translations of the post, so the covers carry numbers and icons, no words. They
+  are drawn on saturated brand gradients that read in both themes. A new post gets a new cover;
+  `ns-img-453.png` (`defaultImage`) is only the fallback.
 - The theme toggle reads `localStorage` and system preferences via `cache/assets/main.js` (source: `assets/cache/assets/main.js`); no forced
   theme attribute is emitted, so the toggle stays functional.
 

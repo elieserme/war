@@ -5,7 +5,7 @@ author: "Equipe decisao.net"
 authorImage: "/cache/images/shared/mark.svg"
 categories: ["Tributos", "Tecnologia"]
 tags: ["CNPJ", "Receita Federal", "Cadastros"]
-image: "/cache/images/ns-img-453.png"
+image: "/cache/images/blog/cnpj-alfanumerico.png"
 readTime: 4
 description: "Desde julho de 2026, a Receita Federal emite CNPJs com letras e números. Entenda o novo formato e o que verificar nos seus sistemas e cadastros."
 keywords: ["CNPJ alfanumérico", "Receita Federal", "cadastro de clientes", "ERP", "2026"]

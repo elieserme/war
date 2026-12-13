@@ -5,7 +5,7 @@ author: "Equipo decisao.net"
 authorImage: "/cache/images/shared/mark.svg"
 categories: ["Servicios", "Gestión"]
 tags: ["Orden de servicio", "Servicio técnico", "Talleres"]
-image: "/cache/images/ns-img-453.png"
+image: "/cache/images/blog/ordens-de-servico.png"
 readTime: 5
 description: "Desde la apertura hasta la entrega: una guía para que talleres y servicios técnicos organicen sus órdenes de servicio, cobren todo lo que utilizan y entreguen a tiempo."
 keywords: ["orden de servicio", "taller técnico", "servicio técnico", "OS", "gestión de servicios"]

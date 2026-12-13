@@ -5,7 +5,7 @@ author: "decisao.net Team"
 authorImage: "/cache/images/shared/mark.svg"
 categories: ["Services", "Management"]
 tags: ["Work Orders", "Repair Shops", "Workshops"]
-image: "/cache/images/ns-img-453.png"
+image: "/cache/images/blog/ordens-de-servico.png"
 readTime: 5
 description: "From intake to delivery: a practical guide for repair shops and workshops to organize work orders, bill for every part used, and deliver on time."
 keywords: ["work order", "repair shop", "workshop", "service order", "service management"]

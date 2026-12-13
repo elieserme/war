@@ -5,7 +5,7 @@ author: "Equipo decisao.net"
 authorImage: "/cache/images/shared/mark.svg"
 categories: ["Inventario", "Gestión"]
 tags: ["Stock", "Inventario", "Pequeñas empresas"]
-image: "/cache/images/ns-img-453.png"
+image: "/cache/images/blog/controle-de-estoque.png"
 readTime: 5
 description: "Un paso a paso sencillo para organizar el inventario de la pequeña empresa: catálogo, saldo inicial, stock mínimo, conteos periódicos y costo promedio."
 keywords: ["control de inventario", "inventario", "stock mínimo", "costo promedio", "pequeña empresa"]

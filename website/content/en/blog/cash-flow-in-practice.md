@@ -5,7 +5,7 @@ author: "decisao.net Team"
 authorImage: "/cache/images/shared/mark.svg"
 categories: ["Finance", "Management"]
 tags: ["Cash Flow", "Accounts Payable", "Accounts Receivable"]
-image: "/cache/images/ns-img-453.png"
+image: "/cache/images/blog/fluxo-de-caixa.png"
 readTime: 5
 description: "How to build and track cash flow for a small business, anticipate tight months, and make decisions ahead of time."
 keywords: ["cash flow", "accounts payable", "accounts receivable", "working capital", "income statement"]

@@ -5,7 +5,7 @@ author: "Equipe decisao.net"
 authorImage: "/cache/images/shared/mark.svg"
 categories: ["Serviços", "Gestão"]
 tags: ["Ordem de serviço", "Assistência técnica", "Oficinas"]
-image: "/cache/images/ns-img-453.png"
+image: "/cache/images/blog/ordens-de-servico.png"
 readTime: 5
 description: "Da abertura à entrega: um roteiro para assistências técnicas e oficinas organizarem as ordens de serviço, cobrarem tudo o que usam e entregarem no prazo."
 keywords: ["ordem de serviço", "assistência técnica", "oficina", "OS", "gestão de serviços"]
