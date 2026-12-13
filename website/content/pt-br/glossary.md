@@ -14,7 +14,7 @@ Glossário heading section
 
 <section class="md:pt-[192px] pt-[150px] md:pb-24 pb-14">
   <div class="main-container">
-    <div class="space-y-4 text-center lg:text-left">
+    <div class="space-y-4 text-center">
       <h1 data-ns-animate data-delay="0.1" class="md:text-heading-2 text-heading-3 font-normal">
         Glossário de gestão
       </h1>
@@ -36,7 +36,7 @@ Glossário cards section
 <div
   data-ns-animate
   data-delay="0.3"
-  class="flex items-center md:justify-start justify-center gap-x-2 glossary-filters-buttons-container flex-wrap gap-y-2 xl:gap-y-0"
+  class="flex items-center justify-center gap-x-1 glossary-filters-buttons-container flex-wrap gap-y-2 xl:gap-y-0"
 >
   <button
     class="size-[41.5px] cursor-pointer rounded-[10px] bg-primary-500 text-white data-[selected=true]:bg-primary-500 transition-colors duration-500 shrink-0 data-[selected=true]:text-white data-[selected=false]:bg-background-12 p-2 font-inter-tight text-tagline-1 font-normal leading-[150%] data-[selected=false]:text-secondary"
