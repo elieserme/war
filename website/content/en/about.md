@@ -113,19 +113,19 @@ Feature  section
           class="bg-secondary dark:bg-accent flex h-auto w-full flex-col items-start gap-1 rounded-2xl p-4 md:h-[91px] md:w-[148px]"
         >
           <h3 class="text-tagline-2 text-accent dark:text-secondary font-normal">
-            Sales target
+            Gross margin
           </h3>
           <h3
             class="text-heading-5 text-ns-green dark:text-secondary flex items-center justify-center gap-0.5 font-normal"
           >
             <span
               data-counter
-              data-number="76"
+              data-number="36"
               data-speed="1000"
               data-interval="180"
               data-rooms="2"
               data-height-space="2.6"
-              >76</span
+              >36</span
             >%
           </h3>
         </div>

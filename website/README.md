@@ -345,6 +345,13 @@ hugo --gc --minify
   `go run ./cmd/dev seed` (Loja Demo), with the theme tab hidden; retake them when the screens change.
   Social proof is only what is true: no stock faces as customers or authors (the blog author image is
   the brand mark, `shared/mark.svg`).
+- None of the template's art is left: the `ns-img-*` files keep their names (and sizes, so no layout
+  moved) but hold our own drawings. Stock photos became brand art (the three circles of the mark over the
+  palette, with short product chips) or screens of the app (changelog, support, use cases, about,
+  analytics); the template's English widgets became small cards in Portuguese with the demo company's
+  values or plain feature names, no made-up numbers of customers or users; the gradient shapes use the
+  site's palette. They were drawn in HTML and rendered at 2× by a headless browser; the `.svg` ones wrap
+  a PNG. Redraw rather than download stock images when one changes.
 - The theme toggle reads `localStorage` and system preferences via `cache/assets/main.js` (source: `assets/cache/assets/main.js`); no forced
   theme attribute is emitted, so the toggle stays functional.
 
