@@ -300,36 +300,6 @@ Nossa Missão Section
           <div class="text-center -mt-20">
             <div class="flex items-center justify-center gap-4 mb-4">
               <div class="flex -space-x-3.5 group">
-                <figure
-                  class="inline-block size-11 rounded-full ring-3 ring-white bg-linear-[156deg,_#FFF_32.92%,_#A585FF_91%] overflow-hidden relative"
-                >
-                  <img src="/cache/images/ns-avatar-1.png" alt="avatar" class="max-w-full" />
-                  <img
-                    src="/cache/images/ns-author-avatar-bg.png"
-                    alt="avatar"
-                    class="absolute top-0 left-0 -z-10"
-                  />
-                </figure>
-                <figure
-                  class="inline-block size-11 rounded-full ring-3 ring-white bg-linear-[156deg,_#FFF_32.92%,_#A585FF_91%] overflow-hidden relative"
-                >
-                  <img src="/cache/images/ns-avatar-2.png" alt="avatar" class="max-w-full" />
-                  <img
-                    src="/cache/images/ns-author-avatar-bg.png"
-                    alt="avatar"
-                    class="absolute top-0 left-0 -z-10"
-                  />
-                </figure>
-                <figure
-                  class="inline-block size-11 rounded-full ring-3 ring-white bg-linear-[156deg,_#FFF_32.92%,_#A585FF_91%] overflow-hidden relative"
-                >
-                  <img src="/cache/images/ns-avatar-3.png" alt="avatar" class="max-w-full" />
-                  <img
-                    src="/cache/images/ns-author-avatar-bg.png"
-                    alt="avatar"
-                    class="absolute top-0 left-0 -z-10"
-                  />
-                </figure>
                 <div
                   class="inline-flex overflow-hidden items-center justify-center size-12 rounded-full ring-3 ring-white text-secondary/80 bg-ns-yellow text-tagline-3 font-medium relative z-10"
                 >

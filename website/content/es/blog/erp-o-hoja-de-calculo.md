@@ -2,7 +2,7 @@
 title: "ERP u hoja de cálculo: cuándo es momento de cambiar"
 date: 2026-09-15
 author: "Equipo decisao.net"
-authorImage: "/cache/images/ns-avatar-13.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Gestión", "Tecnología"]
 tags: ["ERP", "Hojas de cálculo", "Pequeñas empresas"]
 image: "/cache/images/ns-img-453.png"

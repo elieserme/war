@@ -2,7 +2,7 @@
 title: "Cash Flow in Practice: What Every Business Owner Needs to Track"
 date: 2026-10-05
 author: "decisao.net Team"
-authorImage: "/cache/images/ns-avatar-15.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Finance", "Management"]
 tags: ["Cash Flow", "Accounts Payable", "Accounts Receivable"]
 image: "/cache/images/ns-img-453.png"

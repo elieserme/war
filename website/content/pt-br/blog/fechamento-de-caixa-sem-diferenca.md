@@ -2,7 +2,7 @@
 title: "Fechamento de caixa sem diferença: 7 hábitos para o fim do dia"
 date: 2026-11-10
 author: "Equipe decisao.net"
-authorImage: "/cache/images/ns-avatar-6.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Vendas", "Financeiro"]
 tags: ["Caixa", "PDV", "Varejo"]
 image: "/cache/images/ns-img-453.png"

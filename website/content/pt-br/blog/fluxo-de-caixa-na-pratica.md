@@ -2,7 +2,7 @@
 title: "Fluxo de caixa na prática: o que todo dono de empresa precisa acompanhar"
 date: 2026-10-05
 author: "Equipe decisao.net"
-authorImage: "/cache/images/ns-avatar-15.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Financeiro", "Gestão"]
 tags: ["Fluxo de caixa", "Contas a pagar", "Contas a receber"]
 image: "/cache/images/ns-img-453.png"

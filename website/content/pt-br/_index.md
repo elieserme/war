@@ -59,48 +59,10 @@ Hero section
       </ul>
     </div>
 
-    <!-- Avatars and Trust Indicator -->
+    <!-- Who it is for -->
     <div
       class="mb-[50px] flex flex-row items-center justify-center gap-4 max-[400px]:flex-col md:mb-[100px]"
     >
-      <div class="flex -space-x-3.5">
-        <img
-          data-ns-animate
-          data-delay="0.3"
-          data-direction="right"
-          data-offset="50"
-          class="inline-block size-12 rounded-full bg-[#98AAC3] ring-2 ring-white max-[400px]:size-10 dark:ring-black"
-          src="/cache/images/ns-avatar-1.png"
-          alt="Avatar 1"
-        />
-        <img
-          data-ns-animate
-          data-delay="0.4"
-          data-direction="right"
-          data-offset="50"
-          class="inline-block size-12 rounded-full bg-[#98AAC3] ring-2 ring-white max-[400px]:size-10 dark:ring-black"
-          src="/cache/images/ns-avatar-2.png"
-          alt="Avatar 2"
-        />
-        <img
-          data-ns-animate
-          data-delay="0.5"
-          data-direction="right"
-          data-offset="50"
-          class="inline-block size-12 rounded-full bg-[#98AAC3] ring-2 ring-white max-[400px]:size-10 dark:ring-black"
-          src="/cache/images/ns-avatar-3.png"
-          alt="Avatar 3"
-        />
-        <div
-          data-ns-animate
-          data-delay="0.6"
-          data-direction="right"
-          data-offset="50"
-          class="text-secondary/80 dark:text-accent/80 text-tagline-3 inline-flex size-12 items-center justify-center rounded-full bg-white font-medium ring-2 ring-white max-[400px]:size-10 dark:bg-black dark:ring-black"
-        >
-          99+
-        </div>
-      </div>
       <div
         data-ns-animate
         data-delay="0.7"
@@ -118,8 +80,8 @@ Hero section
       data-delay="0.8"
       class="lp:max-w-[1240px] mx-auto w-full max-w-[320px] min-[425px]:max-w-[350px] min-[475px]:max-w-[450px] sm:max-w-[600px] md:max-w-[700px] lg:max-w-[980px] xl:max-w-[1140px]"
     >
-      <img src="/cache/images/ns-img-222.png" alt="Tela do ERP decisao.net" class="dark:hidden" />
-      <img src="/cache/images/ns-img-dark-150.png" alt="Tela do ERP decisao.net" class="hidden dark:block" />
+      <img src="/cache/images/decisao-dashboard.png" alt="Tela do ERP decisao.net" class="dark:hidden" />
+      <img src="/cache/images/decisao-dashboard-dark.png" alt="Tela do ERP decisao.net" class="hidden dark:block" />
     </figure>
 
     <!--Hero Bottom item-->

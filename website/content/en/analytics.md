@@ -177,15 +177,15 @@ Analytics Details section
     <div class="grid-column-12 grid gap-y-[50px] overflow-hidden">
       <div data-ns-animate data-delay="0.2" class="cols-span-12">
         <figure>
-          <img src="/cache/images/ns-img-367.png" alt="decisao.net reports" class="rounded-[20px]" />
+          <img src="/cache/images/decisao-report-sales.png" alt="decisao.net reports" class="rounded-[20px]" />
         </figure>
       </div>
       <div class="cols-span-12 flex flex-col gap-[50px] md:col-span-6 md:flex-row">
         <figure data-ns-animate data-delay="0.2">
-          <img src="/cache/images/ns-img-368.png" alt="decisao.net reports" class="rounded-[24px]" />
+          <img src="/cache/images/decisao-report-dre.png" alt="decisao.net reports" class="rounded-[24px]" />
         </figure>
         <figure data-ns-animate data-delay="0.3">
-          <img src="/cache/images/ns-img-369.png" alt="decisao.net reports" class="rounded-[24px]" />
+          <img src="/cache/images/decisao-dashboard-chart.png" alt="decisao.net reports" class="rounded-[24px]" />
         </figure>
       </div>
     </div>

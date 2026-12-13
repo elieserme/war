@@ -2,7 +2,7 @@
 title: "Small Business Inventory Control: Where to Start"
 date: 2026-10-20
 author: "decisao.net Team"
-authorImage: "/cache/images/ns-avatar-16.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Inventory", "Management"]
 tags: ["Inventory", "Stocktaking", "Small Business"]
 image: "/cache/images/ns-img-453.png"

@@ -2,7 +2,7 @@
 title: "Flujo de caja en la práctica: lo que todo dueño de empresa debe controlar"
 date: 2026-10-05
 author: "Equipo decisao.net"
-authorImage: "/cache/images/ns-avatar-15.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Finanzas", "Gestión"]
 tags: ["Flujo de caja", "Cuentas por pagar", "Cuentas por cobrar"]
 image: "/cache/images/ns-img-453.png"
