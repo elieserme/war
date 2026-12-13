@@ -118,8 +118,8 @@ Hero section
       data-delay="0.8"
       class="lp:max-w-[1240px] mx-auto w-full max-w-[320px] min-[425px]:max-w-[350px] min-[475px]:max-w-[450px] sm:max-w-[600px] md:max-w-[700px] lg:max-w-[980px] xl:max-w-[1140px]"
     >
-      <img src="/cache/images/decisao-dashboard.png" alt="decisao.net ERP screen" class="dark:hidden" />
-      <img src="/cache/images/decisao-dashboard-dark.png" alt="decisao.net ERP screen" class="hidden dark:block" />
+      <img src="/cache/images/decisao-dashboard.png" alt="decisao.net ERP screen" class="dark:hidden rounded-xl" />
+      <img src="/cache/images/decisao-dashboard-dark.png" alt="decisao.net ERP screen" class="hidden dark:block rounded-xl" />
     </figure>
 
     <!--Hero Bottom item-->
