@@ -10,12 +10,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 
       <section class="xl:pt-[170px] pt-[140px] xl:pb-28 lg:pb-20 pb-16">
   <div class="main-container">
-    <div class="space-y-4 text-center lg:text-left">
+    <div class="space-y-4 text-center">
       <h1 data-ns-animate data-delay="0.1" class="font-normal">What's New</h1>
       <p
         data-ns-animate
         data-delay="0.2"
-        class="lg:max-w-full sm:max-w-[550px] max-w-full mx-auto lg:mx-0"
+        class="lg:max-w-[850px] sm:max-w-[550px] max-w-full mx-auto"
       >
         Follow the latest releases, improvements, and fixes in decisao.net, so you and your team
  <span class="hidden lg:block"></span>
@@ -230,7 +230,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
               <img
                 src="/cache/images/ns-img-381.jpg"
                 alt="What's new"
-                class="h-full w-full object-cover"
+                class="h-full w-full object-cover dark:hidden"
+              />
+              <img
+                src="/cache/images/ns-img-dark-381.jpg"
+                alt="What's new"
+                class="h-full w-full object-cover hidden dark:block"
               />
             </figure>
           </div>
@@ -371,7 +376,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
               <img
                 src="/cache/images/ns-img-382.jpg"
                 alt="What's new"
-                class="h-full w-full object-cover"
+                class="h-full w-full object-cover dark:hidden"
+              />
+              <img
+                src="/cache/images/ns-img-dark-382.jpg"
+                alt="What's new"
+                class="h-full w-full object-cover hidden dark:block"
               />
             </figure>
           </div>
@@ -490,7 +500,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
               <img
                 src="/cache/images/ns-img-383.jpg"
                 alt="What's new"
-                class="h-full w-full object-cover"
+                class="h-full w-full object-cover dark:hidden"
+              />
+              <img
+                src="/cache/images/ns-img-dark-383.jpg"
+                alt="What's new"
+                class="h-full w-full object-cover hidden dark:block"
               />
             </figure>
           </div>
@@ -608,7 +623,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
               <img
                 src="/cache/images/ns-img-381.jpg"
                 alt="What's new"
-                class="h-full w-full object-cover"
+                class="h-full w-full object-cover dark:hidden"
+              />
+              <img
+                src="/cache/images/ns-img-dark-381.jpg"
+                alt="What's new"
+                class="h-full w-full object-cover hidden dark:block"
               />
             </figure>
           </div>
@@ -749,7 +769,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
               <img
                 src="/cache/images/ns-img-382.jpg"
                 alt="What's new"
-                class="h-full w-full object-cover"
+                class="h-full w-full object-cover dark:hidden"
+              />
+              <img
+                src="/cache/images/ns-img-dark-382.jpg"
+                alt="What's new"
+                class="h-full w-full object-cover hidden dark:block"
               />
             </figure>
           </div>
@@ -868,7 +893,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
               <img
                 src="/cache/images/ns-img-383.jpg"
                 alt="What's new"
-                class="h-full w-full object-cover"
+                class="h-full w-full object-cover dark:hidden"
+              />
+              <img
+                src="/cache/images/ns-img-dark-383.jpg"
+                alt="What's new"
+                class="h-full w-full object-cover hidden dark:block"
               />
             </figure>
           </div>
@@ -986,7 +1016,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
               <img
                 src="/cache/images/ns-img-381.jpg"
                 alt="What's new"
-                class="h-full w-full object-cover"
+                class="h-full w-full object-cover dark:hidden"
+              />
+              <img
+                src="/cache/images/ns-img-dark-381.jpg"
+                alt="What's new"
+                class="h-full w-full object-cover hidden dark:block"
               />
             </figure>
           </div>
