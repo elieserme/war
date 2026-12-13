@@ -23,7 +23,7 @@ defaultContentLanguageInSubdir = true
   author = "decisao.net"
   ogImage = "/cache/images/shared/og-image.png"
   defaultImage = "/cache/images/ns-img-453.png"
-  authorImage = "/cache/images/ns-avatar-6.png"
+  authorImage = "/cache/images/shared/mark.svg"
 
   [params.comments]
     enabled = false

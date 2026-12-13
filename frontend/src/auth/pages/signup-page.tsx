@@ -153,11 +153,30 @@ function blurIfFilled(field: { value: unknown; onBlur: () => void }) {
 }
 
 /** Criar conta: Empresa → Endereço → Seus dados (06 §5). */
+const REFERRAL_KEY = 'decisao.referralCode';
+
+/** The referral code of the link, or the one kept from an earlier visit in this session. */
+export function useReferralCode(fromLink: string | null): string | null {
+  const [code] = useState(() => {
+    const given = fromLink?.trim().slice(0, 30) || null;
+    try {
+      if (given) sessionStorage.setItem(REFERRAL_KEY, given);
+      return given ?? sessionStorage.getItem(REFERRAL_KEY);
+    } catch {
+      return given;
+    }
+  });
+  return code;
+}
+
 export function SignUpPage() {
   const t = useT();
   const navigate = useNavigate();
   // The e-mail typed on the website ("Começar": /auth/signup?email=)
   const [params] = useSearchParams();
+  // The partner's referral link (?ref=CODE, 10 §3.5): kept for the session, in case the visitor
+  // goes away and comes back to the signup without it
+  const referralCode = useReferralCode(params.get('ref'));
   const { register } = useAuth();
   const [step, setStep] = useState(1);
   const [error, setError] = useState<string | null>(null);
@@ -275,7 +294,7 @@ export function SignUpPage() {
   async function onSubmit(values: Values) {
     setError(null);
     try {
-      await register(toSignUpRequest(values));
+      await register({ ...toSignUpRequest(values), ...(referralCode ? { referralCode } : {}) });
       navigate('/', { replace: true });
     } catch (e) {
       setError(applyApiErrors(form, e, API_FIELDS));

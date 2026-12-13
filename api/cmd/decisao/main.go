@@ -78,6 +78,8 @@ func run() error {
 	if pusher := syncer.NewPusher(app); pusher != nil {
 		pusher.Start(listening)
 	}
+	// /metrics on the internal listener, when METRICS_ADDR is set (02 §13)
+	server.ServeMetrics(listening, settings.MetricsAddr, db.Pool)
 	api := server.Fiber(app)
 	listener, err := server.Listen(settings, "")
 	if err != nil {

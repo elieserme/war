@@ -10,7 +10,8 @@ import { BrandMark } from '@/components/erp/brand';
 import { Link } from 'react-router-dom';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { flattenTree, useCategoryTree } from '@/api/registers';
-import { discountPercentOf, fromCents, MAX_DISCOUNT_WITHOUT_APPROVAL, type SalesOrder, type SalesPayment } from '@/api/sales';
+import { discountPercentOf, fromCents, type SalesOrder, type SalesPayment } from '@/api/sales';
+import { useMaxDiscountWithoutApproval } from '@/api/company-settings';
 import { useAuth } from '@/auth/auth-context';
 import { useStore } from '@/providers/store-provider';
 import { decimalText, formatDateTime, formatMoney, parseDecimal } from '@/shared/format';
@@ -22,6 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import { useScrolling } from '@/hooks/use-scrolling';
 import { FormAlert } from '@/components/erp/form-alert';
+import { DiscountApprovalNotice, useDiscountApproval } from '@/components/erp/discount-approval';
 import { CustomerPicker, ProductSearch, type ProductSearchHandle } from '@/components/erp/pickers';
 import { SafeImage } from '@/components/erp/safe-image';
 import { currentPrice, type Product } from '@/pages/registry/products/product-model';
@@ -100,7 +102,13 @@ export function PosPage() {
   const { local, server, error: calcError, calculating } = useSaleTotals(draft, storeId, 'pos');
   const total = server ? Math.round(Number(server.total) * 100) : local.total;
   const discountPercent = discountPercentOf(local);
-  const overLimit = discountPercent > MAX_DISCOUNT_WITHOUT_APPROVAL + 1e-9 && !can('sales.discount_override');
+  const maxDiscount = useMaxDiscountWithoutApproval();
+  const approval = useDiscountApproval();
+  // The API also counts a price typed below the catalog (it answers discount_requires_approval)
+  const [refused, setRefused] = useState(false);
+  const aboveLimit = (refused || discountPercent > maxDiscount + 1e-9) && !can('sales.discount_override');
+  // Above the limit, a manager's approval lets the sale go
+  const overLimit = aboveLimit && !approval.token;
 
   // Without an open session the operator is asked once to open one
   const asked = useRef<string | null>(null);
@@ -130,17 +138,23 @@ export function PosPage() {
 
   const complete = useMutation({
     mutationFn: (payments: SalesPayment[]) =>
-      api.post<SalesOrder>('/sales-orders', { ...draftToBody(draft, { storeId: storeId!, channel: 'pos' }), payments, complete: true }),
+      api.post<SalesOrder>('/sales-orders', { ...draftToBody(draft, { storeId: storeId!, channel: 'pos' }), payments, complete: true, approvalToken: aboveLimit ? approval.token : undefined }),
     onSuccess: (order) => {
       setPaying(false);
       setDone(order);
       setDraft(emptyDraft());
+      approval.clear();
+      setRefused(false);
       queryClient.invalidateQueries({ queryKey: ['sales-orders'] });
       queryClient.invalidateQueries({ queryKey: ['cash-sessions'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
     onError: (error) => {
       // Cash needs an open session: open it and pay again
+      if (error instanceof ApiError && error.problem.code === 'discount_requires_approval') {
+        setPaying(false);
+        setRefused(true);
+      }
       if (error instanceof ApiError && error.problem.code === 'cash_session_required') {
         setPaying(false);
         setCashOpen(true);
@@ -339,7 +353,7 @@ export function PosPage() {
                 onChange={(event) => setDraft((current) => ({ ...current, discountMode: 'amount', discount: event.target.value }))}
               />
             </div>
-            {overLimit && <FormAlert message={`Desconto acima de ${MAX_DISCOUNT_WITHOUT_APPROVAL}% exige a aprovação de um gerente.`} />}
+            {aboveLimit && <DiscountApprovalNotice limit={maxDiscount} approverName={approval.approverName} onAsk={approval.ask} />}
             {calcError && <FormAlert message={errorMessage(calcError)} />}
             <div className="flex items-end justify-between border-t border-dashed border-border pt-3">
               <span className="text-sm font-medium text-foreground">Total</span>
@@ -361,6 +375,7 @@ export function PosPage() {
         </aside>
       </div>
 
+      {approval.dialog}
       <PaymentDialog
         open={paying}
         onOpenChange={setPaying}

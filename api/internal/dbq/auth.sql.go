@@ -127,7 +127,8 @@ func (q *Queries) CompanyByID(ctx context.Context, id string) (CompanyByIDRow, e
 
 const companyDetail = `-- name: CompanyDetail :one
 select id, legal_name, trade_name, tax_regime, state_registration, email, phone, zip_code, street,
-  number, complement, district, city, city_ibge_code, state, municipal_registration, logo_path, created_at
+  number, complement, district, city, city_ibge_code, state, municipal_registration, logo_path, created_at,
+  cnae, website
 from company where id = $1
 `
 
@@ -150,6 +151,8 @@ type CompanyDetailRow struct {
 	MunicipalRegistration *string
 	LogoPath              *string
 	CreatedAt             *time.Time
+	Cnae                  *string
+	Website               *string
 }
 
 func (q *Queries) CompanyDetail(ctx context.Context, id string) (CompanyDetailRow, error) {
@@ -174,6 +177,8 @@ func (q *Queries) CompanyDetail(ctx context.Context, id string) (CompanyDetailRo
 		&i.MunicipalRegistration,
 		&i.LogoPath,
 		&i.CreatedAt,
+		&i.Cnae,
+		&i.Website,
 	)
 	return i, err
 }
@@ -653,8 +658,8 @@ update company set legal_name = $1, trade_name = $2, tax_regime = $3,
   state_registration = $4, email = $5, phone = $6, zip_code = $7,
   street = $8, number = $9, complement = $10, district = $11, city = $12,
   city_ibge_code = $13, state = $14, municipal_registration = $15,
-  updated_at = $16, updated_by = $17
-where id = $18
+  cnae = $16, website = $17, updated_at = $18, updated_by = $19
+where id = $20
 `
 
 type UpdateCompanyParams struct {
@@ -673,6 +678,8 @@ type UpdateCompanyParams struct {
 	CityIbgeCode          *string
 	State                 *string
 	MunicipalRegistration *string
+	Cnae                  *string
+	Website               *string
 	Now                   *time.Time
 	UpdatedBy             *uuid.UUID
 	ID                    string
@@ -695,6 +702,8 @@ func (q *Queries) UpdateCompany(ctx context.Context, arg UpdateCompanyParams) er
 		arg.CityIbgeCode,
 		arg.State,
 		arg.MunicipalRegistration,
+		arg.Cnae,
+		arg.Website,
 		arg.Now,
 		arg.UpdatedBy,
 		arg.ID,

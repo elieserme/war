@@ -2,7 +2,7 @@
 title: "Alphanumeric CNPJ: What Changes for Your Business"
 date: 2026-11-03
 author: "decisao.net Team"
-authorImage: "/cache/images/ns-avatar-14.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Taxes", "Technology"]
 tags: ["CNPJ", "Receita Federal", "Records"]
 image: "/cache/images/ns-img-453.png"

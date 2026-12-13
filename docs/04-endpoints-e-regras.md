@@ -17,7 +17,7 @@ Para um recurso `{r}` com permissão base `{p}`:
 | `GET /{r}/trash` | `{p}.trash` | Lixeira: revisões `delete` vigentes, mais recentes primeiro, paginadas (02 §7.3) |
 | `POST /{r}/{id}/restore` | `{p}.trash` | Restaurar (mesmo id) |
 | `GET /{r}/{id}/revisions` | `{p}.audit` | Histórico de revisões, mais antigo primeiro, sem paginação (02 §7.2) |
-| `GET /{r}/export?format=csv` | `{p}.read` | **Prevista:** exporta a lista filtrada (CSV `;`, UTF-8 com BOM) |
+| `GET /{r}/export?format=csv` | `{p}.read` | exporta a lista filtrada, todas as páginas (CSV `;`, UTF-8 com BOM; 02 §8.1); acima de `REPORT_MAX_ROWS` linhas, `422 too_many_rows` |
 
 Não há `PATCH` nem `/search`. `GET /{r}` é a lista das telas: filtros `campo=valor` ou `campo:operador=valor` nos campos de texto, `sort`, `page`/`size` e total em `X-Total-Count` (arquivo 02 §8.1). Documentos com fluxo (vendas, compras, OS, títulos) usam resources próprios com as mesmas rotas.
 
@@ -91,6 +91,7 @@ Formato `modulo.recurso.acao` simplificado para `recurso.acao`. Ações: `read`,
 | `POST /auth/recover-password` | público | `{ email }` → `202` |
 | `POST /auth/reset-password` | público | `{ token, newPassword }` → `204` |
 | `POST /auth/change-password` | autenticado | `{ currentPassword, newPassword }` → `204` |
+| `POST /auth/verify-approval` | membro ativo | `{ email, password }` de um membro ativo com `sales.discount_override` (ou o dono) → `{ approvalToken, approvedBy, approverName, expiresAt }`, token de 5 min para o vendedor que pediu; qualquer recusa é `403 approval_denied` (nunca `401`); senhas erradas contam no bloqueio da conta do aprovador, como no signin |
 | `GET /auth/me` | autenticado | usuário, empresa atual, roles, permissões, lojas, empresas disponíveis |
 | `PUT /auth/me` | autenticado | `{ name, phone, locale }` |
 | `PUT /auth/me/avatar` / `DELETE` | autenticado | multipart |
@@ -147,9 +148,10 @@ Exemplo `POST /auth/signup`:
 | Rota | Permissão | Observações |
 |------|-----------|-------------|
 | `GET /companies/current` | `company.read` | o cadastro da empresa do token: `cnpj`, `legalName`, `tradeName`, `taxRegime`, `stateRegistration`, `email`, `phone`, endereço (`zipCode`, `street`, `number`, `complement`, `district`, `city`, `cityIbgeCode`, `state`), `logoUrl`, `logoThumbUrl` |
-| `PUT /companies/current` | `company.update` | o cadastro inteiro (o que fica de fora é esvaziado), respondido como o `GET`; o CNPJ **não** muda (é o tenant; alteração cadastral exige suporte); e-mail em minúsculas, UF em maiúsculas |
+| `PUT /companies/current` | `company.update` | o cadastro inteiro (o que fica de fora é esvaziado), respondido como o `GET`; o CNPJ **não** muda (é o tenant; alteração cadastral exige suporte); e-mail em minúsculas, UF em maiúsculas; `cnae` com 7 dígitos (a máscara `4751-2/01` é aceita e tirada), `website` http(s) com domínio (sem esquema ganha `https://`), senão `422` |
 | `PUT/DELETE /companies/current/logo` | `company.update` | imagem |
-| `GET/PUT /companies/current/settings` | `settings.update` | **Prevista:** `settings` JSON validado por schema |
+| `GET /companies/current/settings` | qualquer membro ativo (os clientes aplicam as regras) | `maxDiscountPercentWithoutApproval` (texto, 2 casas), `quoteValidityDays`, `defaultWarrantyDays`, `allowNegativeStock`, `requireCashSession` (02 §11) |
+| `PUT /companies/current/settings` | `settings.update` | só os campos enviados mudam: percentual de 0 a 100 com até 2 casas, validade de 1 a 365 dias, garantia de 0 a 3650 dias (`422`), os dois booleanos; respondido como o `GET` |
 | `GET/PUT /companies/current/sequences` | `settings.update` | **Prevista:** numeração de documentos |
 | `GET /companies/current/revisions` | `company.read` | **Prevista:** histórico |
 | `GET /users` | `users.read` | memberships do tenant (`id`, `user { id, name, email, mfaEnabled }`, `roles [{ id, code, name }]`, `storeIds`, `status`, `isOwner`, `jobTitle`, `commissionPercent`, `defaultStoreId`, `joinedAt`). Paginado (`page`, `size`, `X-Total-Count`, `Link`), sempre ordenado por `joinedAt`; **não** aceita filtros nem `sort` |
@@ -164,7 +166,7 @@ Exemplo `POST /auth/signup`:
 | `DELETE /users/invitations/{id}` | `users.invite` | revoga |
 | `GET /permissions` | `roles.read` | catálogo agrupado por módulo |
 | `/roles` | CRUD padrão (`roles`); lixeira e restauração com `roles.delete` (o catálogo não tem `roles.trash`) | corpo `{ code, name, description, permissionCodes[] }`; roles `is_system` não podem ser excluídas; permissões de `owner` não são editáveis |
-| `/stores` | CRUD padrão (`stores`) + imagem | ao criar loja, cria depósito padrão; `name` (obrigatório) é gravado e devolvido em maiúsculas; `cnpj` opcional, validado e guardado sem pontuação (02 §7.1); `openingHours` opcional, texto livre até 500 caracteres (o horário de funcionamento, impresso nos documentos) |
+| `/stores` | CRUD padrão (`stores`) + imagem | ao criar loja, cria depósito padrão; `name` (obrigatório) é gravado e devolvido em maiúsculas; `cnpj` opcional, validado e guardado sem pontuação (02 §7.1); `openingHours` opcional, texto livre até 500 caracteres (o horário de funcionamento, impresso nos documentos). Desde 2026-12-12: `stateRegistration`, `email`, `phone` e o endereço (`zipCode` de 8 dígitos, `street`, `number`, `complement`, `district`, `city`, `cityIbgeCode`, `state` UF), que saem na impressão da venda, do orçamento e da OS (`store.address`, `store.phone`) quando a loja os tem; `isHeadquarters` (a loja do cadastro é a matriz; marcar outra tira a marca da anterior; um PUT sem o campo a mantém); a foto em `PUT/DELETE /stores/{id}/image` (`stores.update`), devolvida em `imageUrl`/`imageThumbUrl` |
 
 ## 5. Cadastros
 
@@ -241,7 +243,7 @@ Implementado na F5, exceto `parse-nfe-xml` (v1.1), os anexos e o título a pagar
 
 Implementado na F6:
 - Criação com `status: "quote"` ou rascunho; `complete: true` exige também `sales.complete`. `generalDiscountAmount` (ou `discountPercent`) é o desconto geral; `discountAmount` volta como o total dos descontos. `unitPrice` ausente = preço atual (promoção vigente). `sellerId` é o usuário, salvo para quem tem `sales.view_all`.
-- Desconto total acima de 10% do subtotal sem `sales.discount_override` → `403 discount_requires_approval`; quem aprova fica em `approvedDiscountBy`. O token de aprovação do gerente (`/auth/verify-approval`) segue previsto.
+- Desconto total acima de `settings.maxDiscountPercentWithoutApproval` (padrão 10%) do subtotal sem `sales.discount_override` → `403 discount_requires_approval`; um preço unitário abaixo do preço de referência (o atual, ou o que o item já tinha na venda, ou numa venda offline o menor desde ela) conta como desconto (API-14); quem aprova fica em `approvedDiscountBy`. Sem a permissão, o `approvalToken` do corpo aprova: o token de um gerente, de `POST /auth/verify-approval`, dado a este vendedor nesta empresa (vencido ou inválido → `403 approval_expired`/`approval_invalid`).
 - Sem `sales.view_all`, a venda de outro vendedor responde `404`; `totalCost` e `unitCost` voltam `null` sem `products.view_cost`.
 - `GET /cash-sessions` mostra só as do operador sem `cash_sessions.read_all`. `POST /cash-sessions/open` aceita `fromAccountId`, que transfere a abertura de outra conta (`cash_opening`). A venda entra na sessão aberta do operador na loja; o dinheiro cai na conta da sessão. A venda com `offlineAt` entra na sessão do operador na loja que estava aberta naquela hora (a mais nova, se houver duas); se ela já foi fechada, a venda fica com `lateEntry`, o esperado do fechamento cresce pelo dinheiro dela, a diferença é refeita, o ajuste do fechamento é corrigido pelo mesmo valor (a conta fica com o contado) e `lateCash` da sessão soma esse dinheiro. Sem sessão que cubra o `offlineAt`, a aberta agora; sem nenhuma, `409 cash_session_required` (13 §3.3).
 
@@ -338,7 +340,7 @@ Implementado na F7:
 | `GET /financial-accounts/{id}/statement` | `financial_transactions.read` | extrato `dateFrom`, `dateTo` (padrão: os últimos 30 dias) com saldo inicial, créditos, débitos, lançamentos e saldo final |
 | `/financial-categories` | `financial_categories` | `GET /financial-categories/tree` (por código e nome); `q` (código, nome). A categoria pai deve existir e ter o mesmo `kind`, sem ciclos; `isSystem` é somente leitura, e as do seed (02 §11) não podem ser excluídas (`409 system_record`) |
 | `/cost-centers` | `cost_centers` | CRUD padrão; `q` (código, nome) |
-| `/financial-titles` | `financial_titles` + anexos | filtros `kind` (obrigatório na UI), `status`, `partnerId`, `categoryId`, `dueFrom`, `dueTo`, `overdue`, `sourceType`, `q`. Criação manual: `{ kind, partnerId, description, categoryId, totalAmount, installments: [{ dueDate, amount }] | paymentTermId + firstDueDate }` |
+| `/financial-titles` | `financial_titles` + anexos | filtros `kind` (obrigatório na UI), `status`, `partnerId`, `categoryId`, `dueFrom`, `dueTo`, `overdue`, `sourceType`, `q`. Criação manual: `{ kind, partnerId, description, categoryId, totalAmount, installments: [{ dueDate, amount }] | paymentTermId + firstDueDate, repeat? }`. `repeat: { frequency: weekly\|monthly\|yearly, count: 2–60 }` (só na criação) cria este título e `count-1` cópias, com a emissão, a competência e os vencimentos um período depois a cada uma (o dia 31 cai no último dia dos meses mais curtos); cada uma é um título manual que se altera, paga e cancela sozinho, com `recurrence: { frequency, count, number, firstTitleId }` (só leitura) |
 | `GET /financial-installments` | `financial_titles.read` | visão por parcela (agenda de contas a pagar/receber) com os mesmos filtros |
 | `POST /financial-installments/{id}/settle` | `financial_titles.settle` | baixa `{ accountId, paymentMethodId, paidAt, amount, interest, fine, discount }`; baixa parcial permitida |
 | `POST /financial-installments/settle-batch` | `financial_titles.settle` | baixa em lote |
@@ -448,7 +450,7 @@ Efeitos:
 
 | Pedido | Transição |
 |--------|-----------|
-| `draft → sent` | registra `sent_at` (envio por e-mail ao fornecedor fica para v1.1; v1 gera dados para PDF) |
+| `draft → sent` | registra `sent_at` (envio por e-mail ao fornecedor fica para v1.1; v1 imprime: `GET /purchase-orders/{id}/print`, `purchase_orders.read`, devolve empresa, loja, fornecedor com o endereço padrão, o pedido, a condição de pagamento e o total por extenso, e o web imprime em A4 ou salva em PDF em `/print/purchase-orders/:id`) |
 | `sent → partially_received/received` | automática ao confirmar recebimentos (`received_quantity` acumulado) |
 | `draft/sent → cancelled` | sem recebimentos confirmados |
 
@@ -689,6 +691,12 @@ waiting_support ──(o suporte responde)──▶ waiting_user ──(a empres
 | `POST /platform/support/tickets` | `{ companyId, userId, subject, category, body }` e os arquivos: abre para um usuário da empresa (`422 userId` se não for), esperando o usuário |
 | `GET /platform/support/tickets/{id}` | o chamado com as mensagens |
 | `POST /platform/support/tickets/{id}/messages` | `{ body }` e os arquivos: espera o usuário (reaberto, se estava encerrado) |
+| `GET/POST /platform/partners`, `GET/PUT /platform/partners/{id}` | parceiros (operador): cadastro com `kind`, `referralCode` (vazio: gerado), `commissionPercent`, `commissionMonths`, `status`; código repetido → `409 referral_code_taken` (10 §3.5.1) |
+| `GET /platform/partners/{id}/companies`, `/commissions?unpaid=`, `/payouts`; `POST /platform/partners/{id}/payouts` | empresas, comissões e repasses do parceiro; o repasse quita o saldo (`409 nothing_to_pay`) |
+| `PUT /platform/companies/{id}/partner` | `{ partnerId \| null }`: liga (só parceiro ativo), troca ou tira; auditado |
+| `GET /platform/dashboard?month=AAAA-MM` | os indicadores do painel: empresas por situação, MRR, receita do mês, cadastros, conversão do teste, cancelamentos, inadimplência (10 §4.2.1) |
+| `GET /platform/reports/{name}?from=&to=&format=csv` | `revenue`, `mrr`, `plans`, `partners`, `overdue`, `cancellations`: colunas, linhas e totais, ou o CSV; desconhecido → `404`; mais de 36 meses → `422` |
+| `GET /platform/partner`, `/partner/companies`, `/partner/commissions`, `/partner/payouts` | o portal da conta de parceiro (papel `partner`); as outras rotas → `403` |
 | `POST /platform/support/tickets/{id}/close` | encerra; já encerrado → `409 ticket_closed` |
 
 As escritas do operador vão para a auditoria (`support.ticket_opened`, `support.ticket_replied`,

@@ -2,7 +2,7 @@
 title: "Control de inventario en la pequeña empresa: por dónde empezar"
 date: 2026-10-20
 author: "Equipo decisao.net"
-authorImage: "/cache/images/ns-avatar-16.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Inventario", "Gestión"]
 tags: ["Stock", "Inventario", "Pequeñas empresas"]
 image: "/cache/images/ns-img-453.png"

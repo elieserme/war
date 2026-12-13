@@ -69,7 +69,7 @@ O `Core` não referencia o Avalonia nem APIs de um sistema só: o que muda entre
 | `sales_order` | as dos últimos 90 dias que o usuário vê (sem `sales.view_all`, as dele), com itens e pagamentos |
 | `service_order` | as abertas (até `completed`) e as dos últimos 90 dias que o usuário vê, com equipamentos, itens e pagamentos |
 | `cash_session` | as sessões do usuário (operador) nas lojas dele: as abertas e as abertas nos últimos 90 dias |
-| `settings` | `allowNegativeStock`, o desconto máximo sem aprovação e o que o PDV precisa. **Adiado** até as configurações da empresa existirem (02 §11): hoje são constantes, iguais no app |
+| `settings` | não vem nas mudanças: depois de cada pull, o desktop lê `GET /companies/current/settings` (02 §11) e guarda na tabela `meta` do banco da empresa (`CompanySettings`): o desconto máximo sem aprovação, `allowNegativeStock` e `requireCashSession`. Valem offline; antes da primeira leitura, os padrões da API (10%, sem estoque negativo, caixa exigido). Uma recusa da API mantém o que estava guardado |
 
 Cada linha desce no mesmo formato do `GET /{recurso}/{id}` (o JSON da API), para o app reaproveitar a leitura.
 
@@ -108,7 +108,9 @@ Cada linha desce no mesmo formato do `GET /{recurso}/{id}` (o JSON da API), para
 - Preço, promoção, desconto máximo e formas de pagamento vêm do que desceu; o app calcula os totais com as mesmas regras (04 §11.1), testadas contra os exemplos da API.
 - O código provisório é `D{estação}-{n}` (ex.: `D03-000124`), mostrado no comprovante como "provisório"; o definitivo (`PV-…`) aparece depois do envio. A estação é `pos.station` nas configurações do computador (01 a 99, padrão 01), e o número segue em `meta`; a impressora do comprovante é `pos.printer` (vazia: a padrão do sistema).
 - A venda é gravada numa transação só: a venda (`completed`, com o código provisório), o item da fila com o corpo do `POST /sales-orders` (`channel: desktop`, `offlineAt`, `complete: true`, os pagamentos com `receivedAmount` só no dinheiro com troco) e a baixa do saldo local do depósito padrão da loja, até a sincronização trazer o da API.
-- Sem o caixa aberto a venda não fecha; o botão "Abrir caixa" (online, com `cash_sessions.open`) usa a conta caixa da loja, ou a da empresa, e guarda a sessão na hora. O desconto acima de 10% pede `sales.discount_override`, como na API.
+- Com `requireCashSession` (o padrão), sem o caixa aberto a venda não fecha; desligado, ela fecha e o dinheiro vai para a conta da forma de pagamento, como na API. O botão "Abrir caixa" (online, com `cash_sessions.open`) usa a conta caixa da loja, ou a da empresa, e guarda a sessão na hora.
+- O desconto acima do limite da empresa pede `sales.discount_override` ou a aprovação de um gerente: o diálogo manda o e-mail e a senha dele a `POST /auth/verify-approval` (online) e o `approvalToken` vai com a venda (não fica no registro local). O token vale 5 minutos: uma aprovação com menos de 1 minuto pela frente é pedida de novo ao pagar; a venda que chegar à API depois disso vira conflito na fila, com a mensagem dela.
+- Sem `allowNegativeStock`, a venda que leva mais do que a loja tem (o depósito padrão, como o sync trouxe, menos as vendas ainda na fila) não fecha, com os produtos na mensagem.
 - O comprovante não é documento fiscal e diz isso; sai pela impressora do sistema (§1, Impressão), em 42 colunas.
 
 ### 4.2 Ao chegar no servidor

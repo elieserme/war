@@ -25,9 +25,12 @@ import (
 const (
 	cacheControl = "public, max-age=31536000, immutable"
 	maxInputSide = 8000
-	maxSide      = 1600
-	thumbSide    = 320
-	jpegQuality  = 82
+	// At most 24 MP decoded (about 96 MB as RGBA): a small PNG of 8000×8000 would take 256 MB
+	// per upload (API-17)
+	maxInputPixels = 24_000_000
+	maxSide        = 1600
+	thumbSide      = 320
+	jpegQuality    = 82
 )
 
 type Processed struct {
@@ -48,7 +51,7 @@ func IsImage(b []byte) bool { return isJPEG(b) || isPNG(b) || isWebP(b) }
 func invalidImage() error { return Invalid("file", "Imagem inválida ou corrompida.") }
 
 // ProcessImage normalizes an uploaded image (02 §9.3): JPEG, PNG or WebP by content, at most
-// 8000×8000, turned by the EXIF orientation, without metadata, at most 1600 px on the
+// 8000 px on a side and 24 megapixels, turned by the EXIF orientation, without metadata, at most 1600 px on the
 // longest side plus a 320 px thumbnail. Written as JPEG (quality 82), or PNG when there is
 // transparency.
 func ProcessImage(data []byte) (*Processed, error) {
@@ -60,8 +63,11 @@ func ProcessImage(data []byte) (*Processed, error) {
 	if err != nil {
 		return nil, invalidImage()
 	}
-	if config.Width > maxInputSide || config.Height > maxInputSide {
-		return nil, Invalid("file", "A imagem pode ter no máximo 8000×8000 pixels.")
+	if config.Width <= 0 || config.Height <= 0 {
+		return nil, invalidImage()
+	}
+	if config.Width > maxInputSide || config.Height > maxInputSide || int64(config.Width)*int64(config.Height) > maxInputPixels {
+		return nil, Invalid("file", "A imagem pode ter no máximo 8000 pixels de lado e 24 megapixels.")
 	}
 	source, err := imaging.Decode(bytes.NewReader(data), imaging.AutoOrientation(true))
 	if err != nil {

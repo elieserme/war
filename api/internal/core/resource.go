@@ -711,6 +711,7 @@ func Routes(app *App, g *Router, spec *Spec) {
 	g.GET("", r.list)
 	g.POST("", r.create)
 	g.GET("/count", r.count)
+	g.GET("/export", r.export)
 	g.GET("/trash", r.trashList)
 	g.GET("/:id", r.one)
 	g.PUT("/:id", r.put)
@@ -743,27 +744,7 @@ func (r *resource) list(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	tenant, err := caller.Company()
-	if err != nil {
-		return err
-	}
-	columns := spec.ColumnsFor(caller)
-	var search []string
-	for _, name := range spec.Search {
-		search = append(search, spec.column(name))
-	}
-	// Build the WHERE clause once and reuse for both COUNT and SELECT.
-	where := NewQuery(" where tenant_id = ").Bind(tenant)
-	where.Tenant = tenant
-	OwnerFilter(r.app, caller, spec, where)
-	StoreFilter(caller, spec, where)
-	if err := ApplyFilters(where, columns, origin.Params, spec.Extra, search); err != nil {
-		return err
-	}
-	if err := spec.Hooks.Filter(origin, where); err != nil {
-		return err
-	}
-	order, err := OrderBy(columns, origin.Params, "id")
+	tenant, where, order, err := r.filtered(caller, origin)
 	if err != nil {
 		return err
 	}
@@ -798,6 +779,36 @@ func (r *resource) list(c fiber.Ctx) error {
 		return err
 	}
 	return Page(c, origin, items, page, size, total)
+}
+
+// filtered is the WHERE (the company, the owner and store scopes, the filters of the query
+// string and of the hooks) and the ORDER BY of a list, shared by the page and the export
+func (r *resource) filtered(caller *Caller, origin Origin) (string, *Query, string, error) {
+	spec := r.spec
+	tenant, err := caller.Company()
+	if err != nil {
+		return "", nil, "", err
+	}
+	columns := spec.ColumnsFor(caller)
+	var search []string
+	for _, name := range spec.Search {
+		search = append(search, spec.column(name))
+	}
+	where := NewQuery(" where tenant_id = ").Bind(tenant)
+	where.Tenant = tenant
+	OwnerFilter(r.app, caller, spec, where)
+	StoreFilter(caller, spec, where)
+	if err := ApplyFilters(where, columns, origin.Params, spec.Extra, search); err != nil {
+		return "", nil, "", err
+	}
+	if err := spec.Hooks.Filter(origin, where); err != nil {
+		return "", nil, "", err
+	}
+	order, err := OrderBy(columns, origin.Params, "id")
+	if err != nil {
+		return "", nil, "", err
+	}
+	return tenant, where, order, nil
 }
 
 func (r *resource) count(c fiber.Ctx) error {

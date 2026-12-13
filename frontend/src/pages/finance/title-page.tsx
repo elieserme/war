@@ -26,6 +26,8 @@ import { StatusBadge } from '@/components/erp/status-badge';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { invalidateFinance, type Settleable, SettleDialog } from './settle-dialog';
 
+const REPEAT_LABEL = { weekly: 'semanal', monthly: 'mensal', yearly: 'anual' } as const;
+
 function Info({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[130px_1fr] gap-3 py-1.5 text-sm">
@@ -232,6 +234,19 @@ export function TitlePage() {
               {stores.length > 1 && <Info label="Loja">{stores.find((store) => store.id === title.storeId)?.name ?? 'Empresa'}</Info>}
               <Info label="Emissão">{formatDate(title.issueDate)}</Info>
               <Info label="Documento">{title.documentNumber}</Info>
+              {title.recurrence && (
+                <Info label="Repetição">
+                  {title.recurrence.number} de {title.recurrence.count}, {REPEAT_LABEL[title.recurrence.frequency]}
+                  {title.recurrence.firstTitleId !== title.id && (
+                    <>
+                      {' · '}
+                      <Link to={`/finance/titles/${title.recurrence.firstTitleId}`} className="hover:text-primary">
+                        ver o primeiro
+                      </Link>
+                    </>
+                  )}
+                </Info>
+              )}
               <Info label="Observações">{title.notes}</Info>
             </dl>
             <div className="mt-3 space-y-1.5 border-t border-border pt-3 text-sm">

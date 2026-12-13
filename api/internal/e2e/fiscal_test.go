@@ -329,6 +329,9 @@ func TestThePrefectureCredentialsAreSealedAndSentWithTheNFSeConfiguration(t *tes
 	eqJSON(t, acbr.get(acbr.nfse, cnpj)["prefeitura"], `{"login":"loja","senha":"s3cr3t"}`)
 	sealed := scalar[string](t, "", "select nfse_prefecture_sealed from fiscal_settings where tenant_id = $1", cnpj)
 	truth(t, !strings.Contains(sealed, "s3cr3t") && !strings.Contains(sealed, "loja"), "not sealed")
+	// Curitiba has no homologação (11 §10): known after the first sync, it is refused
+	eqJSON(t, at(settings, "nfse.cityEnvironments"), `["producao"]`)
+	api.put("/v1/fiscal/settings", M{"nfse": M{"municipalCode": "0101"}}, o).Invalid("nfse.environment")
 	// A later change of the NFS-e sends them again (the configuration is replaced whole)
 	api.put("/v1/fiscal/settings", M{"nfse": M{"environment": "producao"}, "confirmProduction": true}, o).Expect(200)
 	eqJSON(t, acbr.get(acbr.nfse, cnpj)["prefeitura"], `{"login":"loja","senha":"s3cr3t"}`)

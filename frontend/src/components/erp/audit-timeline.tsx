@@ -3,11 +3,14 @@
  * first, with who did it and the fields that changed from the revision before.
  */
 import { useQuery } from '@tanstack/react-query';
-import { History, Pencil, Plus, Trash2 } from '@/components/icons';
+import { useState } from 'react';
+import { ChevronDown, History, Pencil, Plus, Trash2 } from '@/components/icons';
 import { api } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
 import { formatDateTime } from '@/shared/format';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { cn } from '@/lib/utils';
 import { STALE } from '@/providers/query-provider';
 
 export interface Revision<T = Record<string, unknown>> {
@@ -100,5 +103,24 @@ export function AuditTimeline({ resource, id, labels = {} }: { resource: string;
         );
       })}
     </ol>
+  );
+}
+
+/**
+ * The Histórico of a screen without tabs (a transfer, a count, a register in its dialog): closed
+ * until asked, so the revisions are only loaded when someone wants them.
+ */
+export function HistorySection({ resource, id, labels, className }: { resource: string; id: string; labels?: Record<string, string>; className?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className={cn('rounded-lg border', className)}>
+      <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 px-4 py-3 text-sm font-medium text-foreground hover:bg-muted/50">
+        <span className="flex items-center gap-2">
+          <History className="size-4 text-muted-foreground" /> Histórico
+        </span>
+        <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', open && 'rotate-180')} />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="max-h-96 overflow-y-auto border-t px-4 py-3">{open && <AuditTimeline resource={resource} id={id} labels={labels} />}</CollapsibleContent>
+    </Collapsible>
   );
 }

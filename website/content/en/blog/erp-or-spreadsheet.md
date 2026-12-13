@@ -2,7 +2,7 @@
 title: "ERP or Spreadsheet: When Is It Time to Switch?"
 date: 2026-09-15
 author: "decisao.net Team"
-authorImage: "/cache/images/ns-avatar-13.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Management", "Technology"]
 tags: ["ERP", "Spreadsheets", "Small Business"]
 image: "/cache/images/ns-img-453.png"

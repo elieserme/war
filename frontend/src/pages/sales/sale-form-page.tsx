@@ -10,7 +10,8 @@ import { LoaderCircle, Save, Send, Trash2, Wallet } from '@/components/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/api/client';
-import { discountPercentOf, EDITABLE, fromCents, MAX_DISCOUNT_WITHOUT_APPROVAL, type SalesOrder, type SalesPayment, usePaymentTerms } from '@/api/sales';
+import { discountPercentOf, EDITABLE, fromCents, type SalesOrder, type SalesPayment, usePaymentTerms } from '@/api/sales';
+import { useLoadedCompanySettings, useMaxDiscountWithoutApproval } from '@/api/company-settings';
 import { useAuth } from '@/auth/auth-context';
 import { useStore } from '@/providers/store-provider';
 import { formatMoney, parseDecimal, today } from '@/shared/format';
@@ -25,6 +26,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useUserNames } from '@/components/erp/audit-timeline';
 import { FormAlert } from '@/components/erp/form-alert';
+import { DiscountApprovalNotice, useDiscountApproval } from '@/components/erp/discount-approval';
 import { CustomerPicker, ProductSearch } from '@/components/erp/pickers';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { PaymentDialog } from './payment-dialog';
@@ -78,7 +80,10 @@ export function SaleFormPage() {
     enabled: !!id,
   });
   const order = existing.data;
-  const [draft, setDraft] = useState<SaleDraft | null>(() => (id ? null : { ...emptyDraft(), validUntil: quote ? addDays(15) : '' }));
+  // A new quote waits for the company settings (its validity)
+  const settings = useLoadedCompanySettings();
+  const newDraft = (days: number): SaleDraft => ({ ...emptyDraft(), validUntil: quote ? addDays(days) : '' });
+  const [draft, setDraft] = useState<SaleDraft | null>(() => (id || !settings ? null : newDraft(settings.quoteValidityDays)));
   const { allowLeave } = useUnsavedChanges(useDraftChanged(draft));
   const [storeId, setStoreId] = useState<string | null>(chosenStore ?? (stores.length === 1 ? stores[0].id : null));
   const [paying, setPaying] = useState(false);
@@ -90,6 +95,10 @@ export function SaleFormPage() {
     }
   }, [order, draft]);
   useEffect(() => {
+    if (!id && !draft && settings) setDraft(newDraft(settings.quoteValidityDays));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- newDraft follows quote, fixed per page
+  }, [id, draft, settings]);
+  useEffect(() => {
     if (!id && !storeId && chosenStore) setStoreId(chosenStore);
   }, [id, storeId, chosenStore]);
 
@@ -100,14 +109,20 @@ export function SaleFormPage() {
     ? { subtotal: server.subtotal, discount: server.discountAmount, freight: server.freightAmount, other: server.otherAmount, total: server.total }
     : { subtotal: fromCents(local.subtotal), discount: fromCents(local.discount), freight: safeDraft.freight || '0', other: safeDraft.other || '0', total: fromCents(local.total) };
   const totalCents = Math.round(Number(totals.total) * 100);
-  const overLimit = discountPercentOf(local) > MAX_DISCOUNT_WITHOUT_APPROVAL + 1e-9 && !can('sales.discount_override');
+  const maxDiscount = useMaxDiscountWithoutApproval();
+  const approval = useDiscountApproval();
+  // The API also counts a price typed below the catalog (it answers discount_requires_approval)
+  const [refused, setRefused] = useState(false);
+  const aboveLimit = (refused || discountPercentOf(local) > maxDiscount + 1e-9) && !can('sales.discount_override');
+  // Above the limit, a manager's approval lets the sale go
+  const overLimit = aboveLimit && !approval.token;
 
   const set = <K extends keyof SaleDraft>(key: K, value: SaleDraft[K]) => setDraft((current) => (current ? { ...current, [key]: value } : current));
   const setItem = (key: string, patch: Partial<DraftItem>) => set('items', safeDraft.items.map((item) => (item.key === key ? { ...item, ...patch } : item)));
 
   const save = useMutation({
     mutationFn: ({ status, payments }: { status?: 'draft' | 'quote'; payments?: SalesPayment[] }) => {
-      const body = draftToBody(safeDraft, { storeId: storeId!, channel });
+      const body = { ...draftToBody(safeDraft, { storeId: storeId!, channel }), approvalToken: aboveLimit ? approval.token : undefined };
       if (id) return api.put<SalesOrder>(`/sales-orders/${id}`, body);
       return api.post<SalesOrder>('/sales-orders', payments ? { ...body, payments, complete: true } : { ...body, status });
     },
@@ -117,6 +132,12 @@ export function SaleFormPage() {
       setPaying(false);
       toast.success(payments ? `Venda ${saved.code} concluída.` : id ? 'Venda salva.' : `${saved.status === 'quote' ? 'Orçamento' : 'Venda'} ${saved.code} criado.`);
       navigate(`/sales/orders/${saved.id}`);
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.problem.code === 'discount_requires_approval') {
+        setPaying(false);
+        setRefused(true);
+      }
     },
   });
   // The payment of an existing order is done on its page
@@ -376,13 +397,14 @@ export function SaleFormPage() {
                 {formatMoney(totals.total)}
               </span>
             </div>
-            {overLimit && <FormAlert message={`Desconto acima de ${MAX_DISCOUNT_WITHOUT_APPROVAL}% exige a aprovação de um gerente.`} />}
+            {aboveLimit && <DiscountApprovalNotice limit={maxDiscount} approverName={approval.approverName} onAsk={approval.ask} />}
             {errors.general && <FormAlert message={errors.general} />}
             {!storeId && <p className="text-xs text-muted-foreground">Escolha a loja da venda.</p>}
           </CardContent>
         </Card>
       </div>
 
+      {approval.dialog}
       <PaymentDialog
         open={paying}
         onOpenChange={setPaying}

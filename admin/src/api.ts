@@ -212,6 +212,24 @@ export const api = {
   },
 };
 
+/** Downloads a file of /v1/platform (a report's CSV) with the session; a 401 refreshes once. */
+export async function download(path: string, filename: string, retry = true): Promise<void> {
+  const token = getAccessToken();
+  const response = await fetch(`${BASE}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (response.status === 401 && retry && (token || hasRefreshToken())) {
+    const refreshed = await refreshSession(token);
+    if (refreshed === "ok") return download(path, filename, false);
+    if (refreshed === "expired") onSessionEnd();
+  }
+  if (!response.ok) throw new ApiError(await problemOf(response));
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function signout(): Promise<void> {
   const refreshToken = localStorage.getItem(REFRESH_KEY);
   clearSession();

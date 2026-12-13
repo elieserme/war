@@ -2,7 +2,7 @@
 title: "CNPJ alfanumérico: qué cambia para tu empresa"
 date: 2026-11-03
 author: "Equipo decisao.net"
-authorImage: "/cache/images/ns-avatar-14.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Impuestos", "Tecnología"]
 tags: ["CNPJ", "Receita Federal", "Registros"]
 image: "/cache/images/ns-img-453.png"

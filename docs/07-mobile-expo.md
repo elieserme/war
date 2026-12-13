@@ -109,7 +109,8 @@ A jornada 3 (§10) está feita, com as regras das OS do web (`frontend/src/pages
 - **Convite** (`AcceptInvite`): o link do e-mail (`https://app.decisao.net/auth/accept-invite?token=`) e `decisao://accept-invite?token=` abrem o app, que lê o token (`src/hooks/useInviteLink.ts`, aberto pelo link ou já aberto) e mostra o aceite por cima de qualquer estado: sem conta, nome e senha (as regras de 02 §5.2) com a confirmação; com conta, a senha dela; conectado com o mesmo e-mail, só o botão. Como no web; com a verificação em duas etapas, pede o código (`MfaStep`, agora em `components/erp`, o mesmo da entrada). A sessão começa mantida. **Agora não** fecha sem aceitar.
 - **O link https abre o app só com os arquivos de verificação** no domínio `app.decisao.net`, servidos pelo web: `/.well-known/apple-app-site-association` (com o Team ID da Apple) e `/.well-known/assetlinks.json` (com a impressão SHA-256 do certificado de assinatura do Android). Eles dependem das contas da Apple e do Google; a impressão do Android sai no resumo de cada release do APK (§3.1). Até lá, o link do e-mail abre o web e `decisao://` abre o app.
 - **Biometria** (`expo-local-authentication`): em Configurações > Preferências, **Desbloquear com biometria** aparece quando o aparelho tem biometria cadastrada e a sessão está mantida; ligar pede a biometria uma vez. Ao abrir o app com a sessão mantida, a tela **Desbloquear** pede a digital, o rosto ou o PIN do aparelho antes do refresh; **Entrar com a senha** esquece a sessão guardada (o carrinho e as fotos ficam). Sair desliga a biometria do aparelho.
-- **Ainda não feito:** os arquivos de verificação dos links e abrir no aparelho; bloquear de novo quando o app volta do segundo plano.
+- **Bloquear de novo:** com a biometria ligada, o app que volta do segundo plano depois de 5 minutos (`auth/relock.ts`) mostra o desbloqueio por cima, sem desmontar as telas (o carrinho e um formulário aberto continuam); uma ida rápida à câmera ou ao compartilhar não bloqueia. "Entrar com a senha" esquece a sessão, como na abertura.
+- **Ainda não feito:** os arquivos de verificação dos links e abrir no aparelho.
 
 ## 3. Stack (template + dependências adicionadas)
 
@@ -181,9 +182,9 @@ gh secret set MOBILE_RELEASES_TOKEN
 | Itens da OS | `ServiceOrderItems` | `screens/Shopping.tsx` | mesmo padrão do carrinho |
 | Concluir / Entregar OS | `ServiceOrderComplete`, `ServiceOrderDeliver` | `screens/Booking.tsx` + `screens/Shopping.tsx` (resumo de valores) | laudo, solução, garantia; pagamento e assinatura |
 | Assinatura | `Signature` | — (tela nova) | canvas em tela cheia, horizontal |
-| Caixa | `CashSession` | `screens/Settings.tsx` (seções em cards) | abrir, sangria, suprimento, fechar |
+| Caixa | `CashSession`, `OpenCash` | `screens/Settings.tsx` (seções em cards) | o caixa aberto com os totais (`/summary`), sangria, suprimento e fechar com o contado (avisa das vendas na fila dos aparelhos); sem caixa, abrir. Só online |
 | Perfil | `Profile` | `screens/Profile.tsx` | avatar, nome, e-mail, empresa e loja atuais, roles. Remover posts/seguidores/álbum |
-| Configurações | `Settings` | `screens/Settings.tsx` | **Preferências:** modo escuro, idioma, biometria (o "Face ID" do template), notificações. **Conta:** trocar senha, trocar empresa, trocar loja, sessões, sair. **Privacidade:** termos, política de privacidade, sobre. Remover a seção de pagamento do template |
+| Configurações | `Settings` | `screens/Settings.tsx` | **Preferências:** modo escuro, idioma, biometria (o "Face ID" do template), notificações. **Conta:** trocar senha (`ChangePassword`: encerra as outras sessões), trocar empresa, trocar loja, sessões (`Sessions`: onde a conta está conectada, este aparelho primeiro, e encerrar as outras), sair. **Privacidade:** termos, política de privacidade, sobre. Remover a seção de pagamento do template. Feito, menos o idioma (o app só tem pt-BR) e as notificações (v1.1) |
 | Notificações (v1.1) | `Notifications`, `NotificationsSettings` | `screens/Notifications.tsx`, `screens/NotificationsSettings.tsx` | OS atribuídas, OS atrasadas |
 | Termos, Privacidade, Sobre | `Agreement`, `Privacy`, `About` | mesmos arquivos | textos do ERP |
 | **Remover** | — | `Articles.tsx`, `Chat.tsx`, `Components.tsx`, `Rentals.tsx`/`Rental.tsx`/`Booking.tsx`/`Extras.tsx` originais (depois de copiados como base), `Register.tsx` original | `Components.tsx` pode ficar só em build de desenvolvimento como vitrine de componentes |
@@ -239,7 +240,7 @@ Início
 Estoque
 Nova venda
 Ordens de serviço
-Caixa                (se requireCashSession e permissão)
+Caixa                (com cash_sessions.open)
 Perfil
 Configurações
 ──────────

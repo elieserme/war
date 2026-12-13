@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -65,6 +66,8 @@ type Settings struct {
 	TenantInactiveDays    int
 	TenantRetentionEnable bool
 	Port                  int
+	// The internal listener of /metrics (host:port); empty serves none
+	MetricsAddr string
 	// HTTPS (HTTP/1.1) when both are set (the PEM files of the certificate chain and its key);
 	// otherwise clear text HTTP/1.1, for a proxy in front that terminates TLS
 	TLSCertFile string
@@ -76,6 +79,8 @@ type Settings struct {
 	// The hosts the API answers for (API_DOMAIN, comma-separated, lower case, without the
 	// port); a request to another Host is refused with 403. Empty: any host (dev and tests)
 	APIDomains []string
+	// TRUSTED_PROXIES: the peers whose forwarding headers are believed (core.ClientIP)
+	TrustedProxies []netip.Prefix
 	// The key (32 bytes, base64) that seals the TOTP secrets of the platform accounts
 	// (PLATFORM_TOTP_KEY); empty: derived from the JWT private key, so it stays the same while
 	// that key does
@@ -203,6 +208,7 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		TenantInactiveDays:         atLeastOne("TENANT_INACTIVE_DAYS", 90),
 		TenantRetentionEnable:      flag("TENANT_RETENTION_ENABLED", true),
 		Port:                       int(number("PORT", 8080)),
+		MetricsAddr:                strings.TrimSpace(get("METRICS_ADDR")),
 		TLSCertFile:                strings.TrimSpace(get("TLS_CERT_FILE")),
 		TLSKeyFile:                 strings.TrimSpace(get("TLS_KEY_FILE")),
 		TLSClientCAFile:            strings.TrimSpace(get("TLS_CLIENT_CA_FILE")),
@@ -229,6 +235,11 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 	if failure != nil {
 		return nil, failure
 	}
+	proxies, err := ParseTrustedProxies(text("TRUSTED_PROXIES", DefaultTrustedProxies))
+	if err != nil {
+		return nil, err
+	}
+	s.TrustedProxies = proxies
 	for _, domain := range strings.Split(get("API_DOMAIN"), ",") {
 		domain = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(domain)), ".")
 		if domain == "" {

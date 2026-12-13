@@ -14,6 +14,7 @@ import { useAuth } from '@/auth/auth-context';
 import { decimalText, formatDate, formatDateTime, formatQuantity, parseDecimal } from '@/shared/format';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { HistorySection } from '@/components/erp/audit-timeline';
 import { DataTableColumnHeader, DataTable } from '@/components/erp/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -334,6 +335,7 @@ export function TransferPage() {
           </CardContent>
         </Card>
       </div>
+      <HistorySection className="mt-5" resource="/stock/transfers" id={transfer.id!} />
     </div>
   );
 }

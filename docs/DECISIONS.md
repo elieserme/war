@@ -296,7 +296,7 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
   (`STORAGE_BACKEND=memory`, para testes).
 - **Avatar e logo** (`PUT/DELETE /auth/me/avatar`, `PUT/DELETE /companies/current/logo` com
   `company.update`), multipart com o campo `file`. O processamento (`core/images.go`) segue 02 §9.3:
-  JPEG, PNG ou WebP pelo conteúdo, até 8000×8000, orientação EXIF, sem metadados, 1600 px e miniatura
+  JPEG, PNG ou WebP pelo conteúdo, até 8000 px de lado e 24 megapixels, orientação EXIF, sem metadados, 1600 px e miniatura
   de 320 px, JPEG com qualidade 82 ou PNG com transparência. As respostas trazem
   `avatarUrl`/`avatarThumbUrl` e `logoUrl`/`logoThumbUrl`.
 - **Chave do avatar sem empresa:** `users/{userId}/avatar/{uuid}.{ext}`, porque o usuário é global. O
@@ -367,9 +367,13 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
   `occurred_at` (`clock_timestamp()`) **depois** do lock: dois documentos que esperam um pelo outro
   entram no histórico e no kardex na ordem em que mudaram o saldo, com os `balanceAfter` em sequência
   (`created_at` segue sendo a hora da transação).
-- **Estoque negativo bloqueado** (`409 insufficient_stock` com `errors.items[i]`): a empresa ainda não
-  tem configurações; só o fechamento do inventário pode deixar o saldo negativo, porque a contagem é a
-  verdade.
+- **Estoque negativo bloqueado** (`409 insufficient_stock` com `errors.items[i]`) salvo
+  `settings.allowNegativeStock`, que vale para toda saída e reserva (venda, transferência, ajuste,
+  peças da OS); o fechamento do inventário e a venda offline sempre podem deixar o saldo negativo (a
+  contagem é a verdade; a venda já aconteceu).
+- **Caixa para dinheiro:** `settings.requireCashSession` (padrão ligado) exige o caixa aberto do
+  operador; desligado, a venda sem caixa lança o dinheiro na conta da forma de pagamento (sem conta,
+  `422`), e com caixa aberto entra nele. O desktop segue exigindo o caixa (o PDV offline depende dele).
 - **Documentos numerados:** `number`/`code` vêm de `document_sequence` (trava da linha) na criação
   (`core/document.go`); `status`, totais e datas são somente leitura; só o rascunho (`open` no
   inventário) é alterado ou excluído (`409 invalid_status`); as ações (`send`, `complete`, `confirm`,
@@ -529,11 +533,8 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
 
 ## Pendente
 
-- Funcionalidades da especificação ainda sem implementação: a imagem e os demais campos da loja, anexos (02 §9.4), a limpeza de órfãos do storage
-  (02 §9.5), o health check do storage, as configurações da empresa (`settings`: estoque negativo,
-  caixa obrigatório, limite de desconto), o token de aprovação de desconto do gerente (hoje é a
-  permissão `sales.discount_override`), `parse-nfe-xml` (v1.1), recorrência de títulos, conciliação e
-  a emissão de documentos fiscais (D04; ver `examples/dfe`).
-- Filtro por loja (`membership_store`) nos dados: as lojas do vínculo já vêm em `/auth/me`, mas nenhum
-  endpoint as usa ainda.
+- Funcionalidades da especificação ainda sem implementação: o código e o ativo da loja (a foto só na API, sem tela, como a das categorias), anexos (02 §9.4) e o fuso por empresa
+  (as configurações da empresa, o token de aprovação de desconto, a limpeza de órfãos do storage, CNAE e site e a
+  recorrência de títulos existem desde 2026-12-12), `parse-nfe-xml` (v1.1), conciliação e
+  a NFC-e e o regime normal na emissão fiscal (11 §12).
 - O app mobile (07): no SDK 58, limpo, com a entrada, a consulta de estoque, a venda e as OS (07 §2.4 a §2.8), o convite pelo link e a biometria; faltam o EAS, os arquivos de verificação dos links e o teste em aparelho.

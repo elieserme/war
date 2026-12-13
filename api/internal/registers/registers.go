@@ -4,6 +4,7 @@
 package registers
 
 import (
+	"context"
 	"fmt"
 	"slices"
 
@@ -25,17 +26,56 @@ var Store = core.Spec{
 		core.F("cnpj", "cnpj", core.Text).As(core.CNPJ),
 		// Free text printed on the service orders and the quotes, e.g. "Seg a sex 8h às 18h"
 		core.F("openingHours", "opening_hours", core.Text).With(core.Max(500)),
+		core.F("stateRegistration", "state_registration", core.Text).With(core.Max(30)),
+		core.F("email", "email", core.Text).With(core.Email, core.Max(255)).As(core.EmailTransform),
+		core.F("phone", "phone", core.Text).With(core.Max(20)),
+		// The address of the store, printed on its documents instead of the company's
+		core.F("zipCode", "zip_code", core.Text).With(core.PatternMsg("[0-9]{8}", "CEP deve ter 8 dígitos.")).As(core.DigitsTransform),
+		core.F("street", "street", core.Text).With(core.Max(255)),
+		core.F("number", "number", core.Text).With(core.Max(20)),
+		core.F("complement", "complement", core.Text).With(core.Max(255)),
+		core.F("district", "district", core.Text).With(core.Max(255)),
+		core.F("city", "city", core.Text).With(core.Max(255)),
+		core.F("cityIbgeCode", "city_ibge_code", core.Text).With(core.Pattern("[0-9]{7}")),
+		core.F("state", "state", core.Text).With(core.PatternMsg(states, "UF inválida.")).As(core.TrimUpper),
+		// The photo of the store, set by PUT/DELETE /{id}/image
+		core.F("imagePath", "image_path", core.Text).In(core.Hidden),
+		// One per company at most: marking a store takes the mark off the other
+		core.F("isHeadquarters", "is_headquarters", core.Bool).Value(false),
 	},
-	Hooks: storeHooks{},
+	Search: []string{"name", "cnpj", "city"},
+	Hooks:  storeHooks{},
 }
 
 type storeHooks struct{ core.NoHooks }
 
-// A branch may have its own CNPJ; when given, it must be valid (numeric or alphanumeric)
-func (storeHooks) Validate(_ *core.Tx, _ *core.Caller, record, _ *core.Record) error {
+// A branch may have its own CNPJ; when given, it must be valid (numeric or alphanumeric). The
+// headquarters is one: a store marked as it takes the mark off the one that had it
+func (storeHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *core.Record) error {
+	// A PUT without the mark (a client older than it) keeps it
+	if _, given := record.Body["isHeadquarters"]; !given && existing != nil {
+		record.Set("isHeadquarters", existing.Get("isHeadquarters"))
+	}
 	if cnpj, ok := record.Text("cnpj"); ok && !core.IsValidCNPJ(cnpj) {
 		return core.Invalid("cnpj", "CNPJ inválido.")
 	}
+	if headquarters, _ := record.Get("isHeadquarters").(bool); headquarters {
+		if record.ID == nil {
+			id := core.NewID()
+			record.ID = &id
+		}
+		if err := tx.X("update store set is_headquarters = false where tenant_id = $1 and is_headquarters and id <> $2",
+			tx.Tenant, record.Id()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (storeHooks) Present(ctx context.Context, app *core.App, _ *core.Caller, record *core.Record, view *core.Object) error {
+	path := record.Get("imagePath")
+	view.Set("imageUrl", app.Images.URLOf(ctx, path))
+	view.Set("imageThumbUrl", app.Images.ThumbnailURLOf(ctx, path))
 	return nil
 }
 
@@ -239,7 +279,9 @@ func (warehouseHooks) BeforeDelete(tx *core.Tx, record *core.Record) error {
 
 // Routes adds the registers
 func Routes(app *core.App, e *core.Router) {
-	core.Routes(app, e.Group("/v1/stores"), &Store)
+	stores := e.Group("/v1/stores")
+	imageRoutes(app, stores, &Store, "stores")
+	core.Routes(app, stores, &Store)
 	core.Routes(app, e.Group("/v1/units"), &Unit)
 	core.Routes(app, e.Group("/v1/brands"), &Brand)
 	core.Routes(app, e.Group("/v1/colors"), &Color)

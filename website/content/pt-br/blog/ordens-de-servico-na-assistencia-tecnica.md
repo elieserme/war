@@ -2,7 +2,7 @@
 title: "Como organizar as ordens de serviço da sua assistência técnica"
 date: 2026-08-25
 author: "Equipe decisao.net"
-authorImage: "/cache/images/ns-avatar-18.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Serviços", "Gestão"]
 tags: ["Ordem de serviço", "Assistência técnica", "Oficinas"]
 image: "/cache/images/ns-img-453.png"

@@ -25,6 +25,9 @@ type companyRow struct {
 	Owners                           *string
 	Plan, Subscription               *string
 	TrialEndsAt                      *time.Time
+	PartnerID                        *uuid.UUID
+	PartnerName                      *string
+	PartnerSince                     *time.Time
 }
 
 const companyColumns = `c.id, c.trade_name, c.legal_name, c.status, c.email, c.created_at, c.last_access_at, c.blocked_at,
@@ -32,15 +35,17 @@ const companyColumns = `c.id, c.trade_name, c.legal_name, c.status, c.email, c.c
 	(select count(*) from user_company uc where uc.company_id = c.id and uc.status = 'active'),
 	(select string_agg(u.email, ', ' order by u.email) from user_company uc join custom_user u on u.id = uc.user_id
 		where uc.company_id = c.id and uc.status = 'active' and 'owner' = any(uc.roles)),
-	p.name, s.status, s.trial_ends_at`
+	p.name, s.status, s.trial_ends_at, pp.id, pp.name, s.partner_since`
 
 // companyFrom joins the subscription and its plan, aliased s and p
-const companyFrom = " from company c left join subscription s on s.company_id = c.id left join plan p on p.id = s.plan_id "
+const companyFrom = " from company c left join subscription s on s.company_id = c.id left join plan p on p.id = s.plan_id " +
+	"left join platform_partner pp on pp.id = s.partner_id "
 
 func scanCompany(row interface{ Scan(...any) error }) (*companyRow, error) {
 	var r companyRow
 	err := row.Scan(&r.ID, &r.TradeName, &r.LegalName, &r.Status, &r.Email, &r.CreatedAt, &r.LastAccessAt,
-		&r.BlockedAt, &r.BlockedReason, &r.Members, &r.Owners, &r.Plan, &r.Subscription, &r.TrialEndsAt)
+		&r.BlockedAt, &r.BlockedReason, &r.Members, &r.Owners, &r.Plan, &r.Subscription, &r.TrialEndsAt,
+		&r.PartnerID, &r.PartnerName, &r.PartnerSince)
 	return &r, err
 }
 
@@ -48,7 +53,15 @@ func (r *companyRow) view() *core.Object {
 	return core.Obj("id", r.ID, "cnpj", r.ID, "tradeName", r.TradeName, "legalName", r.LegalName, "status", r.Status,
 		"email", r.Email, "createdAt", core.InstantPtr(r.CreatedAt), "lastAccessAt", core.InstantPtr(r.LastAccessAt), "blockedAt", core.InstantPtr(r.BlockedAt),
 		"blockedReason", r.BlockedReason, "members", r.Members, "owners", r.Owners, "plan", r.Plan,
-		"subscriptionStatus", r.Subscription, "trialEndsAt", core.InstantPtr(r.TrialEndsAt))
+		"subscriptionStatus", r.Subscription, "trialEndsAt", core.InstantPtr(r.TrialEndsAt), "partner", r.partner())
+}
+
+// partner is the partner of the company's subscription, {id, name, since}, or nil
+func (r *companyRow) partner() any {
+	if r.PartnerID == nil {
+		return nil
+	}
+	return core.Obj("id", *r.PartnerID, "name", r.PartnerName, "since", core.InstantPtr(r.PartnerSince))
 }
 
 // companies is GET /v1/platform/companies?q=&status=&subscription=: the newest first
@@ -65,9 +78,10 @@ func (h *handlers) companies(c fiber.Ctx) error {
 	q, _ := origin.Param("q")
 	status, _ := origin.Param("status")
 	where := `($1 = '' or c.trade_name ilike $2 or c.legal_name ilike $2 or c.id ilike $2 or c.email ilike $2)
-		and ($3 = '' or c.status = $3) and ($4 = '' or s.status = $4)`
+		and ($3 = '' or c.status = $3) and ($4 = '' or s.status = $4) and ($5 = '' or s.partner_id::text = $5)`
 	subscription, _ := origin.Param("subscription")
-	args := []any{q, like(q), status, subscription}
+	partner, _ := origin.Param("partnerId")
+	args := []any{q, like(q), status, subscription, partner}
 	items := []any{}
 	var total int64
 	if err := h.read(ctx, func(db core.Querier) error {
@@ -75,7 +89,7 @@ func (h *handlers) companies(c fiber.Ctx) error {
 			return core.DBErr(err)
 		}
 		rows, err := db.Query(ctx, "select "+companyColumns+companyFrom+"where "+where+
-			" order by c.created_at desc nulls last, c.id limit $5 offset $6", append(args, size, page*size)...)
+			" order by c.created_at desc nulls last, c.id limit $6 offset $7", append(args, size, page*size)...)
 		if err != nil {
 			return core.DBErr(err)
 		}

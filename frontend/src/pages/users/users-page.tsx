@@ -76,6 +76,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { HistorySection } from '@/components/erp/audit-timeline';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import { DataTable } from '@/components/erp/data-table';
 import { TextField } from '@/components/erp/fields';
@@ -351,6 +352,12 @@ const accessSchema = z.object({
 });
 type AccessValues = z.infer<typeof accessSchema>;
 
+/** The Histórico of the access (role, stores, status): users.audit only. */
+function MemberHistory({ member }: { member: Member }) {
+  const { can } = useAuth();
+  return can('users.audit') ? <HistorySection resource="/users" id={member.id} /> : null;
+}
+
 function AccessDialog({
   member,
   onClose,
@@ -444,6 +451,7 @@ function AccessDialog({
                 />
               )}
               <DevicesSection member={member} />
+              <MemberHistory member={member} />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>

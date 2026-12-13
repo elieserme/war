@@ -18,7 +18,7 @@ import (
 //     dates also gt, gte, lt and lte (?salePrice:gte=10).
 //   - ?q=text searches the given fields, ignoring case; ?sort=name,-rgb orders, then by id.
 
-var reserved = []string{"page", "size", "sort", "q"}
+var reserved = []string{"page", "size", "sort", "q", "format"}
 
 // Column is what a filter or sort may name, by its JSON name
 type Column struct {

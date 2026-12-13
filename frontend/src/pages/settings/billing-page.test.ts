@@ -83,3 +83,11 @@ describe('the subscription banner', () => {
     ).toContain('venceu');
   });
 });
+
+describe('the price of a plan', () => {
+  it('says Grátis for the free plan', async () => {
+    const { planPrice } = await import('./billing-page');
+    expect(planPrice('0.00')).toBe('Grátis');
+    expect(planPrice('499.00')).toMatch(/499,00 por mês$/);
+  });
+});

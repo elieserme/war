@@ -275,7 +275,15 @@ func OriginOf(c fiber.Ctx) Origin {
 		v, _, _ := strings.Cut(c.Get(name), ",")
 		return strings.TrimSpace(v)
 	}
-	o := Origin{Scheme: header("X-Forwarded-Proto"), Host: header("X-Forwarded-Host"), Path: c.Path()}
+	// The forwarded scheme and host only from a trusted proxy: from anyone else they would
+	// go into the Location and Link of the answer (API-19)
+	o := Origin{Path: c.Path()}
+	if fromTrustedProxy(c) {
+		o.Scheme, o.Host = header("X-Forwarded-Proto"), header("X-Forwarded-Host")
+	}
+	if o.Scheme != "http" && o.Scheme != "https" {
+		o.Scheme = ""
+	}
 	if o.Scheme == "" {
 		// Without a proxy in front, the scheme of the connection (the API serving TLS itself)
 		o.Scheme = "http"

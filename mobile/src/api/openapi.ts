@@ -1560,6 +1560,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/verify-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aprovação de desconto por um gerente: o e-mail e a senha dele dão um token de 5 minutos para a venda */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApprovalResponse"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Aprovação negada (approval_denied) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Dados inválidos */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/billing/invoices": {
         parameters: {
             query?: never;
@@ -2729,6 +2805,86 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/brands/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (brands.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -4101,6 +4257,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/colors/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (colors.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/colors/trash": {
         parameters: {
             query?: never;
@@ -4794,6 +5030,129 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/companies/current/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** As configurações da empresa (qualquer membro ativo) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CompanySettings"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Acesso suspenso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        /** Altera as configurações enviadas (settings.update) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CompanySettingsInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CompanySettings"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Dados inválidos */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/contact": {
         parameters: {
             query?: never;
@@ -5123,6 +5482,88 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contract-templates/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (contract_templates.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5788,6 +6229,88 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cost-centers/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (cost_centers.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, name */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -6716,6 +7239,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/financial-accounts/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (financial_accounts.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name, bankName */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/financial-accounts/trash": {
         parameters: {
             query?: never;
@@ -7443,6 +8048,88 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/financial-categories/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (financial_categories.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, name */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8545,6 +9232,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/financial-titles/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (financial_titles.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, description, documentNumber */
+                    q?: string;
+                    dueFrom?: string;
+                    dueTo?: string;
+                    overdue?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/financial-titles/trash": {
         parameters: {
             query?: never;
@@ -9587,6 +10359,88 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/financial-transfers/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (financial_transfers.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em description */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -12029,6 +12883,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inventory-counts/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (stock.inventory) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, notes */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/inventory-counts/trash": {
         parameters: {
             query?: never;
@@ -13030,6 +13966,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/partners/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (partners.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name, tradeName, document, email, phone, mobile */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/partners/lookup": {
         parameters: {
             query?: never;
@@ -13853,6 +14871,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/payment-methods/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (payment_methods.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/payment-methods/trash": {
         parameters: {
             query?: never;
@@ -14492,6 +15592,88 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payment-terms/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (payment_terms.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -16269,6 +17451,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/platform/companies/{id}/partner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Liga, troca ou tira o parceiro da empresa */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CompanyPartnerInput"];
+                };
+            };
+            responses: {
+                /** @description Feito */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Empresa sem assinatura */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Parceiro não encontrado ou inativo */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/platform/companies/{id}/subscription/discount": {
         parameters: {
             query?: never;
@@ -17035,6 +18302,81 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Os indicadores do painel */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description AAAA-MM; padrão: o mês atual */
+                    month?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlatformDashboard"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Mês inválido */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -18475,6 +19817,902 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/platform/partner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Portal: o parceiro da conta */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlatformPartner"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/partner/commissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Portal: as comissões do parceiro */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description true: só as sem repasse (o saldo) */
+                    unpaid?: "true" | "false";
+                    /** @description A página, de 0 */
+                    page?: number;
+                    /** @description Itens por página */
+                    size?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Uma página; X-Total-Count tem o total e Link as outras páginas */
+                200: {
+                    headers: {
+                        Link?: string;
+                        "X-Total-Count"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PartnerCommission"][];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/partner/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Portal: as empresas do parceiro */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description A página, de 0 */
+                    page?: number;
+                    /** @description Itens por página */
+                    size?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Uma página; X-Total-Count tem o total e Link as outras páginas */
+                200: {
+                    headers: {
+                        Link?: string;
+                        "X-Total-Count"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PartnerCompany"][];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/partner/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Portal: os repasses ao parceiro */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description A página, de 0 */
+                    page?: number;
+                    /** @description Itens por página */
+                    size?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Uma página; X-Total-Count tem o total e Link as outras páginas */
+                200: {
+                    headers: {
+                        Link?: string;
+                        "X-Total-Count"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PartnerPayout"][];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/partners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Os parceiros (operador) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Busca no nome, código, e-mail ou documento */
+                    q?: string;
+                    status?: "active" | "inactive";
+                    /** @description A página, de 0 */
+                    page?: number;
+                    /** @description Itens por página */
+                    size?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Uma página; X-Total-Count tem o total e Link as outras páginas */
+                200: {
+                    headers: {
+                        Link?: string;
+                        "X-Total-Count"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlatformPartner"][];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Cadastra um parceiro */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PlatformPartnerInput"];
+                };
+            };
+            responses: {
+                /** @description Criado */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlatformPartner"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Código de indicação já usado */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Dados inválidos */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/partners/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Um parceiro, com as suas contas */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlatformPartnerDetail"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        /** Altera o parceiro (percentual e prazo valem a partir da próxima fatura paga) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PlatformPartnerInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlatformPartner"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Código de indicação já usado */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Dados inválidos */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/partners/{id}/commissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** As comissões do parceiro */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description true: só as sem repasse (o saldo) */
+                    unpaid?: "true" | "false";
+                    /** @description A página, de 0 */
+                    page?: number;
+                    /** @description Itens por página */
+                    size?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Uma página; X-Total-Count tem o total e Link as outras páginas */
+                200: {
+                    headers: {
+                        Link?: string;
+                        "X-Total-Count"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PartnerCommission"][];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Parceiro não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/partners/{id}/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** As empresas do parceiro */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description A página, de 0 */
+                    page?: number;
+                    /** @description Itens por página */
+                    size?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Uma página; X-Total-Count tem o total e Link as outras páginas */
+                200: {
+                    headers: {
+                        Link?: string;
+                        "X-Total-Count"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PartnerCompany"][];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Parceiro não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/partners/{id}/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Os repasses ao parceiro */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description A página, de 0 */
+                    page?: number;
+                    /** @description Itens por página */
+                    size?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Uma página; X-Total-Count tem o total e Link as outras páginas */
+                200: {
+                    headers: {
+                        Link?: string;
+                        "X-Total-Count"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PartnerPayout"][];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Parceiro não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Registra o pagamento do saldo, feito fora */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PartnerPayoutInput"];
+                };
+            };
+            responses: {
+                /** @description Criado */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PartnerPayout"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem saldo a pagar */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Dados inválidos */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/platform/plans": {
         parameters: {
             query?: never;
@@ -18696,6 +20934,97 @@ export interface paths {
                 };
             };
         };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/reports/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Um relatório da plataforma */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description AAAA-MM; padrão: 11 meses antes de to */
+                    from?: string;
+                    /** @description AAAA-MM; padrão: o mês atual */
+                    to?: string;
+                    /** @description csv: o relatório em CSV */
+                    format?: "csv";
+                };
+                header?: never;
+                path: {
+                    name: "revenue" | "mrr" | "plans" | "partners" | "overdue" | "cancellations";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description O relatório; em CSV com format=csv */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlatformReport"];
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Relatório desconhecido */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Período inválido (no máximo 36 meses) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -19822,6 +22151,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/product-categories/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (categories.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name, slug */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/product-categories/trash": {
         parameters: {
             query?: never;
@@ -20760,6 +23171,91 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/products/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (products.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name, sku, barcode */
+                    q?: string;
+                    categoryId?: string;
+                    lowStock?: string;
+                    storeId?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -22146,6 +24642,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/purchase-orders/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (purchase_orders.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, notes */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/purchase-orders/trash": {
         parameters: {
             query?: never;
@@ -22525,6 +25103,80 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/purchase-orders/{id}/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Os dados do pedido de compra impresso, para enviar ao fornecedor (purchase_orders.read) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description O documento */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PurchasePrint"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -23038,6 +25690,88 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/purchase-receipts/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (purchase_receipts.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, invoiceNumber, invoiceKey */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -24055,6 +26789,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/roles/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (roles.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, name */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/roles/trash": {
         parameters: {
             query?: never;
@@ -24772,6 +27588,90 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sales-orders/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (sales.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, customerName, customerDocument */
+                    q?: string;
+                    dateFrom?: string;
+                    dateTo?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -26192,6 +29092,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/service-order-questions/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (service_order_questions.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em question */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/service-order-questions/trash": {
         parameters: {
             query?: never;
@@ -26899,6 +29881,93 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/service-orders/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (service_orders.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos */
+                    q?: string;
+                    openedFrom?: string;
+                    openedTo?: string;
+                    promisedFrom?: string;
+                    promisedTo?: string;
+                    overdue?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -29364,6 +32433,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/stock/transfers/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (stock.transfer) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, notes */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stock/transfers/trash": {
         parameters: {
             query?: never;
@@ -30002,6 +33153,8 @@ export interface paths {
                     size?: number;
                     /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name, cnpj, city */
+                    q?: string;
                     /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
                     filters?: {
                         [key: string]: string;
@@ -30167,6 +33320,88 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stores/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (stores.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name, cnpj, city */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -30468,6 +33703,161 @@ export interface paths {
                 };
                 /** @description Em uso */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stores/{id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Troca a imagem (stores.update) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Com a imagem */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Store"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não é multipart */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Imagem inválida */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Remove a imagem (stores.update) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removida */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -31667,6 +35057,88 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/units/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (units.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, description */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -33367,6 +36839,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/warehouses/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (warehouses.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, name */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/warehouses/trash": {
         parameters: {
             query?: never;
@@ -33848,6 +37402,19 @@ export interface components {
             quantity?: string;
             unitCost?: string;
         };
+        ApprovalRequest: {
+            /** Format: email */
+            email: string;
+            password: string;
+        };
+        ApprovalResponse: {
+            approvalToken: string;
+            /** Format: uuid */
+            approvedBy: string;
+            approverName: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
         AuthResponse: {
             accessToken: string;
             /** Format: date-time */
@@ -34020,6 +37587,8 @@ export interface components {
         CompanyDetail: {
             city?: string | null;
             cityIbgeCode?: string | null;
+            /** @description CNAE principal, 7 dígitos (4751201) */
+            cnae?: string | null;
             cnpj: string;
             complement?: string | null;
             /** Format: date-time */
@@ -34039,11 +37608,15 @@ export interface components {
             /** @enum {string} */
             taxRegime: "mei" | "simples_nacional" | "simples_excesso" | "lucro_presumido" | "lucro_real";
             tradeName: string;
+            /** @description O site, com http(s):// */
+            website?: string | null;
             zipCode?: string | null;
         };
         CompanyInput: {
             city?: string | null;
             cityIbgeCode?: string | null;
+            /** @description 7 dígitos; a máscara (4751-2/01) é aceita */
+            cnae?: string | null;
             complement?: string | null;
             district?: string | null;
             email?: string | null;
@@ -34057,7 +37630,40 @@ export interface components {
             /** @enum {string} */
             taxRegime?: "mei" | "simples_nacional" | "simples_excesso" | "lucro_presumido" | "lucro_real";
             tradeName: string;
+            /** @description Sem esquema, ganha https:// */
+            website?: string | null;
             zipCode?: string | null;
+        };
+        CompanyPartnerInput: {
+            /**
+             * Format: uuid
+             * @description Nulo: tira o parceiro
+             */
+            partnerId: string | null;
+        };
+        CompanySettings: {
+            /** @description Uma saída maior que o disponível passa, deixando o saldo negativo; false: 409 insufficient_stock */
+            allowNegativeStock: boolean;
+            /** @description Garantia padrão da OS, em dias */
+            defaultWarrantyDays: number;
+            /**
+             * @description Percentual (decimal em texto) acima do qual o desconto exige sales.discount_override
+             * @example 10.00
+             */
+            maxDiscountPercentWithoutApproval: string;
+            /** @description Validade do orçamento, em dias */
+            quoteValidityDays: number;
+            /** @description Receber em dinheiro exige o caixa aberto do operador na loja; false: sem caixa aberto, o dinheiro vai à conta da forma de pagamento */
+            requireCashSession: boolean;
+        };
+        /** @description Só os campos enviados mudam */
+        CompanySettingsInput: {
+            allowNegativeStock?: boolean;
+            defaultWarrantyDays?: number;
+            /** @description 0 a 100, até 2 casas */
+            maxDiscountPercentWithoutApproval?: string | number;
+            quoteValidityDays?: number;
+            requireCashSession?: boolean;
         };
         CompanyView: {
             cnpj: string;
@@ -34429,6 +38035,15 @@ export interface components {
             readonly paidAmount: string;
             /** Format: uuid */
             partnerId: string | null;
+            /** @description O título de uma série (repeat) */
+            readonly recurrence: {
+                count: number;
+                /** Format: uuid */
+                firstTitleId: string;
+                /** @enum {string} */
+                frequency: "weekly" | "monthly" | "yearly";
+                number: number;
+            } | null;
             /** Format: uuid */
             readonly sourceId: string | null;
             /** @default manual */
@@ -34478,6 +38093,12 @@ export interface components {
              * @description Divide o total pela condição
              */
             paymentTermId?: string;
+            /** @description Na criação: repete o título (este e count-1 cópias), cada um uma frequência depois do outro */
+            repeat?: {
+                count: number;
+                /** @enum {string} */
+                frequency: "weekly" | "monthly" | "yearly";
+            };
             /** Format: uuid */
             storeId?: string | null;
             /**
@@ -35268,6 +38889,38 @@ export interface components {
             street: string;
             zipCode?: string | null;
         };
+        PartnerCommission: {
+            /** @description Negativo: a parte de um reembolso */
+            amount: string;
+            base: string;
+            companyId: string;
+            companyName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            invoiceId: string;
+            invoiceNumber: number;
+            /** Format: uuid */
+            payoutId: string | null;
+            percent: string;
+            /** Format: date-time */
+            periodStart: string;
+        };
+        PartnerCompany: {
+            cnpj: string;
+            /** Format: date-time */
+            createdAt: string | null;
+            earned: string;
+            id: string;
+            /** Format: date-time */
+            partnerSince: string | null;
+            plan: string;
+            status: string;
+            subscriptionStatus: string;
+            tradeName: string;
+        };
         PartnerContact: {
             /** Format: email */
             email: string | null;
@@ -35335,6 +38988,29 @@ export interface components {
             tags?: string[];
             tradeName?: string | null;
             whatsapp?: string | null;
+        };
+        PartnerPayout: {
+            accountName: string | null;
+            amount: string;
+            commissions: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            method: string;
+            /** Format: date */
+            paidAt: string;
+            reference: string | null;
+        };
+        PartnerPayoutInput: {
+            /** @description pix, transferência… */
+            method: string;
+            /**
+             * Format: date
+             * @description Vazio: hoje
+             */
+            paidAt?: string | null;
+            reference?: string | null;
         };
         PartnerSummary: {
             /** Format: date-time */
@@ -35559,7 +39235,17 @@ export interface components {
         PlatformAccountInput: {
             email: string;
             name: string;
+            /**
+             * Format: uuid
+             * @description O parceiro da conta, com role partner
+             */
+            partnerId?: string;
             password: string;
+            /**
+             * @description operator (padrão) ou partner
+             * @enum {string}
+             */
+            role?: "operator" | "partner";
         };
         PlatformAccountNameInput: {
             name: string;
@@ -35618,6 +39304,7 @@ export interface components {
             members: number;
             /** @description Os e-mails dos donos */
             owners?: string | null;
+            partner?: components["schemas"]["PlatformCompanyPartner"];
             /** @description O nome do plano */
             plan?: string | null;
             /** @enum {string} */
@@ -35644,6 +39331,7 @@ export interface components {
             members: number;
             /** @description Os e-mails dos donos */
             owners?: string | null;
+            partner?: components["schemas"]["PlatformCompanyPartner"];
             /** @description O nome do plano */
             plan?: string | null;
             /** @enum {string} */
@@ -35666,6 +39354,48 @@ export interface components {
                 /** Format: uuid */
                 userId: string;
             }[];
+        };
+        /** @description O parceiro da assinatura */
+        PlatformCompanyPartner: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            since: string | null;
+        } | null;
+        PlatformDashboard: {
+            cancellations: number;
+            companies: {
+                active: number;
+                blocked: number;
+                canceled: number;
+                pastDue: number;
+                readOnly: number;
+                total: number;
+                trialing: number;
+                withoutSubscription: number;
+            };
+            month: string;
+            /** @description O preço mensal das assinaturas pagantes, com desconto */
+            mrr: string;
+            overdue: {
+                amount: string;
+                companies: number;
+            };
+            payingCompanies: number;
+            revenue: {
+                commissions: string;
+                net: string;
+                received: string;
+                refunded: string;
+            };
+            signups: number;
+            trialConversion: {
+                converted: number;
+                ended: number;
+                /** @description Percentual; nulo sem testes encerrados no mês */
+                rate: string | null;
+            };
         };
         /** @description Uma NFS-e da plataforma: a fatura é a origem (sourceCode é o número dela) */
         PlatformFiscalDocument: {
@@ -35797,6 +39527,76 @@ export interface components {
             taxRegime?: "mei" | "simples_nacional" | "simples_excesso" | "lucro_presumido" | "lucro_real";
             tradeName?: string | null;
         };
+        PlatformPartner: {
+            /** @description As comissões sem repasse */
+            balance: string;
+            /** @description Meses de comissão desde a ligação; nulo: sempre */
+            commissionMonths: number | null;
+            commissionPercent: string;
+            companies: number;
+            /** Format: date-time */
+            createdAt: string;
+            document: string | null;
+            /** @description Tudo o que ganhou */
+            earned: string;
+            email: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "consultant" | "accountant" | "other";
+            name: string;
+            /** @description Do operador; nulo no portal */
+            notes: string | null;
+            phone: string | null;
+            pixKey: string | null;
+            referralCode: string;
+            /** @enum {string} */
+            status: "active" | "inactive";
+        };
+        PlatformPartnerDetail: {
+            accounts: components["schemas"]["PlatformAccount"][];
+            /** @description As comissões sem repasse */
+            balance: string;
+            /** @description Meses de comissão desde a ligação; nulo: sempre */
+            commissionMonths: number | null;
+            commissionPercent: string;
+            companies: number;
+            /** Format: date-time */
+            createdAt: string;
+            document: string | null;
+            /** @description Tudo o que ganhou */
+            earned: string;
+            email: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "consultant" | "accountant" | "other";
+            name: string;
+            /** @description Do operador; nulo no portal */
+            notes: string | null;
+            phone: string | null;
+            pixKey: string | null;
+            referralCode: string;
+            /** @enum {string} */
+            status: "active" | "inactive";
+        };
+        PlatformPartnerInput: {
+            commissionMonths?: number | null;
+            commissionPercent?: string | number;
+            /** @description CPF ou CNPJ */
+            document?: string | null;
+            email?: string | null;
+            /** @enum {string} */
+            kind?: "consultant" | "accountant" | "other";
+            name: string;
+            notes?: string | null;
+            phone?: string | null;
+            pixKey?: string | null;
+            /** @description Vazio: gerado do nome */
+            referralCode?: string | null;
+            /** @enum {string} */
+            status?: "active" | "inactive";
+        };
         PlatformPasswordInput: {
             currentPassword: string;
             newPassword: string;
@@ -35820,6 +39620,25 @@ export interface components {
             price: string;
             public: boolean;
             sortOrder: number;
+        };
+        PlatformReport: {
+            columns: {
+                key: string;
+                label: string;
+                /** @enum {string} */
+                type: "text" | "money" | "integer" | "percent" | "date" | "instant" | "month";
+            }[];
+            from: string | null;
+            name: string;
+            rows: {
+                [key: string]: unknown;
+            }[];
+            title: string;
+            to: string | null;
+            /** @description A soma do dinheiro e das contagens; nulo sem totais */
+            totals: {
+                [key: string]: unknown;
+            } | null;
         };
         PlatformSigninInput: {
             email: string;
@@ -36310,6 +40129,36 @@ export interface components {
              * @description No mínimo 0
              */
             unitCost: string;
+        };
+        PurchasePrint: {
+            company: {
+                address: string | null;
+                document: string;
+                email: string | null;
+                name: string;
+                phone: string | null;
+            };
+            order: components["schemas"]["PurchaseOrder"];
+            /** @description A condição de pagamento */
+            paymentTerm: string | null;
+            store: {
+                address: string | null;
+                document: string | null;
+                email: string | null;
+                name: string;
+                /** @description O horário de funcionamento da loja, como foi digitado */
+                openingHours: string | null;
+                phone: string | null;
+            };
+            /** @description null se o fornecedor foi excluído */
+            supplier: {
+                address: string | null;
+                document: string | null;
+                email: string | null;
+                name: string;
+                phone: string | null;
+            } | null;
+            totalInWords: string;
         };
         PurchaseReceipt: {
             readonly code: string;
@@ -37067,6 +40916,8 @@ export interface components {
             warehouseId: string | null;
         };
         SalesOrderInput: {
+            /** @description A aprovação do gerente (POST /v1/auth/verify-approval) para o desconto acima do limite */
+            approvalToken?: string;
             /**
              * @default counter
              * @enum {string}
@@ -37993,6 +41844,8 @@ export interface components {
                 taxRegime?: "mei" | "simples_nacional" | "simples_excesso" | "lucro_presumido" | "lucro_real";
                 tradeName?: string;
             };
+            /** @description O código do parceiro que indicou (?ref=); um desconhecido ou inativo é ignorado */
+            referralCode?: string | null;
             user?: {
                 acceptTerms?: boolean;
                 email?: string;
@@ -38126,21 +41979,51 @@ export interface components {
             quantity: string;
         };
         Store: {
+            city: string | null;
+            cityIbgeCode: string | null;
             cnpj: string | null;
+            complement: string | null;
+            district: string | null;
+            /** Format: email */
+            email: string | null;
             /** Format: uuid */
             id: string;
+            readonly imageThumbUrl: string | null;
+            readonly imageUrl: string | null;
+            /** @default false */
+            isHeadquarters: boolean;
             name: string;
+            number: string | null;
             openingHours: string | null;
+            phone: string | null;
+            state: string | null;
+            stateRegistration: string | null;
+            street: string | null;
+            zipCode: string | null;
         };
         StoreInput: {
+            city?: string | null;
+            cityIbgeCode?: string | null;
             cnpj?: string | null;
+            complement?: string | null;
+            district?: string | null;
+            /** Format: email */
+            email?: string | null;
             /**
              * Format: uuid
              * @description Opcional: o id v7 do registro novo
              */
             id?: string;
+            /** @default false */
+            isHeadquarters?: boolean;
             name: string;
+            number?: string | null;
             openingHours?: string | null;
+            phone?: string | null;
+            state?: string | null;
+            stateRegistration?: string | null;
+            street?: string | null;
+            zipCode?: string | null;
         };
         Subscription: {
             /** Format: date-time */

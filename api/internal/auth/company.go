@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -33,13 +34,17 @@ type companyRequest struct {
 
 	// The inscrição municipal, of the NFS-e (11 §3)
 	MunicipalRegistration *string `json:"municipalRegistration"`
+	// The main CNAE, 7 digits (the mask is taken out)
+	Cnae *string `json:"cnae"`
+	// The site; without a scheme it gets https://
+	Website *string `json:"website"`
 }
 
 func (h *handlers) companyDetailView(ctx context.Context, c *dbq.CompanyDetailRow) *core.Object {
 	images := h.app.Images
 	return core.Obj("id", c.ID, "cnpj", c.ID, "legalName", c.LegalName, "tradeName", c.TradeName,
 		"taxRegime", c.TaxRegime, "stateRegistration", c.StateRegistration,
-		"municipalRegistration", c.MunicipalRegistration, "email", c.Email, "phone", c.Phone,
+		"municipalRegistration", c.MunicipalRegistration, "cnae", c.Cnae, "website", c.Website, "email", c.Email, "phone", c.Phone,
 		"zipCode", c.ZipCode, "street", c.Street, "number", c.Number, "complement", c.Complement,
 		"district", c.District, "city", c.City, "cityIbgeCode", c.CityIbgeCode, "state", c.State,
 		"logoUrl", images.URL(ctx, c.LogoPath), "logoThumbUrl", images.ThumbnailURL(ctx, c.LogoPath),
@@ -82,6 +87,25 @@ func trimmed(p *string) *string {
 		return nil
 	}
 	return &s
+}
+
+// siteOf is the site with its scheme (https:// when typed without one); false when it is not
+// an http(s) address with a host name
+func siteOf(p *string) (*string, bool) {
+	if p == nil {
+		return nil, true
+	}
+	site := *p
+	lower := strings.ToLower(site)
+	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+		site = "https://" + site
+	}
+	u, err := url.Parse(site)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !strings.Contains(u.Hostname(), ".") ||
+		u.User != nil || len(site) > 255 {
+		return nil, false
+	}
+	return &site, true
 }
 
 // putCompany is PUT /v1/companies/current: the whole registration (a field left out is
@@ -131,6 +155,17 @@ func (h *handlers) putCompany(c fiber.Ctx) error {
 	if !slices.Contains(taxRegimes, taxRegime) {
 		e.Add("taxRegime", "Regime tributário inválido.")
 	}
+	cnae := trimmed(r.Cnae)
+	if cnae != nil {
+		*cnae = strings.NewReplacer(".", "", "-", "", "/", "", " ", "").Replace(*cnae)
+		if len(*cnae) != 7 || strings.Trim(*cnae, "0123456789") != "" {
+			e.Add("cnae", "Informe o CNAE com 7 dígitos (4751-2/01).")
+		}
+	}
+	website, ok := siteOf(trimmed(r.Website))
+	if !ok {
+		e.Add("website", "Informe um endereço válido (ex.: loja.com.br), com até 255 caracteres.")
+	}
 	if err := e.Check(); err != nil {
 		return err
 	}
@@ -149,7 +184,7 @@ func (h *handlers) putCompany(c fiber.Ctx) error {
 		StateRegistration: trimmed(r.StateRegistration), MunicipalRegistration: trimmed(r.MunicipalRegistration), Email: email, Phone: trimmed(r.Phone),
 		ZipCode: trimmed(r.ZipCode), Street: trimmed(r.Street), Number: trimmed(r.Number),
 		Complement: trimmed(r.Complement), District: trimmed(r.District), City: trimmed(r.City),
-		CityIbgeCode: trimmed(r.CityIbgeCode), State: state}); err != nil {
+		CityIbgeCode: trimmed(r.CityIbgeCode), State: state, Cnae: cnae, Website: website}); err != nil {
 		return core.DBErr(err)
 	}
 	// The ACBr API has the company as it was: the next fiscal write sends it again (11 §3)

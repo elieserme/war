@@ -3,6 +3,8 @@ package sales
 import (
 	"context"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -44,16 +46,21 @@ func StoreParty(ctx context.Context, q core.Querier, store *uuid.UUID) (any, err
 		return nil, nil
 	}
 	var name string
-	var cnpj, hours *string
-	err := q.QueryRow(ctx, "select name, cnpj, opening_hours from store where tenant_id = $1 and id = $2", q.TenantID(), *store).
-		Scan(&name, &cnpj, &hours)
+	var cnpj, hours, email, phone, street, number, district, city, state *string
+	err := q.QueryRow(ctx, "select name, cnpj, opening_hours, email, phone, street, number, district, city, state from store "+
+		"where tenant_id = $1 and id = $2", q.TenantID(), *store).Scan(&name, &cnpj, &hours, &email, &phone, &street, &number, &district, &city, &state)
 	if core.IsNoRows(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
-	result := party(name, orNil(cnpj), nil, nil, nil)
+	// The store's own contact and address, when it has them (its documents print them)
+	var where any
+	if street != nil || city != nil {
+		where = address(street, number, district, city, state)
+	}
+	result := party(name, orNil(cnpj), orNil(email), orNil(phone), where)
 	result.Set("openingHours", orNil(hours))
 	return result, nil
 }
@@ -116,7 +123,8 @@ var (
 	tens     = []string{"", "", "vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"}
 	hundreds = []string{"", "cento", "duzentos", "trezentos", "quatrocentos", "quinhentos", "seiscentos", "setecentos",
 		"oitocentos", "novecentos"}
-	scales = [][2]string{{"", ""}, {"mil", "mil"}, {"milhão", "milhões"}, {"bilhão", "bilhões"}}
+	scales = [][2]string{{"", ""}, {"mil", "mil"}, {"milhão", "milhões"}, {"bilhão", "bilhões"}, {"trilhão", "trilhões"},
+		{"quatrilhão", "quatrilhões"}, {"quintilhão", "quintilhões"}}
 )
 
 // InWords is "cento e oitenta reais e trinta e cinco centavos"
@@ -151,9 +159,17 @@ func InWords(amount decimal.Decimal) string {
 	return words.String()
 }
 
+// Integer is the number in words, up to the quintillions (all of an int64; API-24). A
+// negative number is its absolute value preceded by "menos".
 func Integer(value int64) string {
 	if value == 0 {
 		return units[0]
+	}
+	if value < 0 {
+		if value == math.MinInt64 {
+			return strconv.FormatInt(value, 10) // has no positive counterpart; never an amount
+		}
+		return "menos " + Integer(-value)
 	}
 	var groups []*string
 	var numbers []int64
@@ -221,4 +237,26 @@ func hundredsOf(value int64) string {
 		parts = append(parts, units[rest])
 	}
 	return strings.Join(parts, " e ")
+}
+
+// PartnerParty is a partner as a party of a document (the supplier of a purchase order): the
+// name, document, e-mail, phone and the default address (the main one when none is default)
+func PartnerParty(ctx context.Context, q core.Querier, partner *uuid.UUID) (any, error) {
+	if partner == nil {
+		return nil, nil
+	}
+	var name string
+	var document, email, phone, street, number, district, city, state *string
+	err := q.QueryRow(ctx, `select p.name, p.document, p.email, p.phone, a.street, a.number, a.district, a.city, a.state
+		from partner p left join lateral (select street, number, district, city, state from partner_address
+		    where tenant_id = p.tenant_id and partner_id = p.id order by is_default desc, kind = 'main' desc, created_at limit 1) a on true
+		where p.tenant_id = $1 and p.id = $2`, q.TenantID(), *partner).
+		Scan(&name, &document, &email, &phone, &street, &number, &district, &city, &state)
+	if core.IsNoRows(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	return party(name, orNil(document), orNil(email), orNil(phone), address(street, number, district, city, state)), nil
 }

@@ -1,11 +1,12 @@
 /**
  * The root of the navigation (07 §6): the template's fonts, splash screen, status bar and
- * navigation theme; then, by the session, the lock of the biometrics, an invitation opened by its
+ * navigation theme; then, by the session, the lock of the biometrics (at the opening, or over the
+ * app when it comes back from the background), an invitation opened by its
  * link, the AuthStack (signed out), the choice of company and of store (right after the signin, when
  * there is more than one), or the drawer.
  */
 import React, {useEffect} from 'react';
-import {StatusBar} from 'react-native';
+import {Modal, StatusBar} from 'react-native';
 import {useFonts} from 'expo-font';
 import {NavigationContainer, DefaultTheme} from '@react-navigation/native';
 import {createStackNavigator} from '@react-navigation/stack';
@@ -48,7 +49,7 @@ function Root() {
 
 export default function AppNavigation() {
   const {isDark, theme} = useData();
-  const {status} = useAuth();
+  const {status, relocked} = useAuth();
   const {loading: storeLoading} = useStore();
 
   useEffect(() => {
@@ -91,6 +92,10 @@ export default function AppNavigation() {
         <NavigationContainer theme={navigationTheme}>
           <Root />
         </NavigationContainer>
+        {/* Locked again on the way back: over the app, which keeps its screens and the cart */}
+        <Modal visible={relocked} animationType="fade" onRequestClose={() => undefined}>
+          {relocked ? <Unlock /> : null}
+        </Modal>
       </ThemeProvider>
     </TranslationProvider>
   );

@@ -2,7 +2,7 @@
 title: "Controle de estoque na pequena empresa: por onde começar"
 date: 2026-10-20
 author: "Equipe decisao.net"
-authorImage: "/cache/images/ns-avatar-16.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Estoque", "Gestão"]
 tags: ["Estoque", "Inventário", "Pequenas empresas"]
 image: "/cache/images/ns-img-453.png"

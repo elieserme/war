@@ -2,7 +2,7 @@
 title: "Cierre de caja sin diferencias: 7 hábitos para el final del día"
 date: 2026-11-10
 author: "Equipo decisao.net"
-authorImage: "/cache/images/ns-avatar-6.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Ventas", "Finanzas"]
 tags: ["Caja", "PDV", "Comercio minorista"]
 image: "/cache/images/ns-img-453.png"

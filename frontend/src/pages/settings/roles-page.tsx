@@ -29,6 +29,7 @@ import {
 import { Form, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import { DataTableColumnHeader } from '@/components/erp/data-table';
 import { TextareaField, TextField } from '@/components/erp/fields';
+import { HistorySection } from '@/components/erp/audit-timeline';
 import { FormAlert } from '@/components/erp/form-alert';
 import { RegisterPage } from '@/components/erp/register-page';
 import { TrashPage } from '@/components/erp/trash-page';
@@ -297,6 +298,7 @@ function RoleDialog({
                   )}
                 />
               )}
+              {role && <HistorySection resource="/roles" id={role.id} />}
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>

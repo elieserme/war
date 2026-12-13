@@ -51,6 +51,7 @@ func Routes(app *core.App, e *core.Router) {
 	g.POST("/recover-password", h.recoverPassword)
 	g.POST("/reset-password", h.resetPassword)
 	g.POST("/change-password", h.changePassword)
+	g.POST("/verify-approval", h.verifyApproval)
 	g.GET("/me", h.me)
 	g.PUT("/me", h.updateMe)
 	g.PUT("/me/avatar", h.putAvatar)
@@ -70,6 +71,8 @@ func Routes(app *core.App, e *core.Router) {
 	e.PUT("/v1/companies/current", h.putCompany)
 	e.PUT("/v1/companies/current/logo", h.putLogo)
 	e.DELETE("/v1/companies/current/logo", h.deleteLogo)
+	e.GET("/v1/companies/current/settings", h.getSettings)
+	e.PUT("/v1/companies/current/settings", h.putSettings)
 }
 
 // client is where a request comes from, kept with its session
@@ -290,6 +293,9 @@ type signupCompany struct {
 type signupRequest struct {
 	User    *signupUser    `json:"user"`
 	Company *signupCompany `json:"company"`
+	// The code of the partner who referred the company (?ref= of the site, 10 §3.5); an unknown
+	// or inactive one is ignored, never in the way of the signup
+	ReferralCode *string `json:"referralCode"`
 }
 
 var (
@@ -422,6 +428,11 @@ func (h *handlers) signup(c fiber.Ctx) error {
 	// The free trial of the default plan (10 §3.3)
 	if err := billing.Start(tx, cnpj, h.app.Settings.BillingTrialDays); err != nil {
 		return err
+	}
+	if request.ReferralCode != nil {
+		if err := billing.Refer(tx, cnpj, *request.ReferralCode); err != nil {
+			return err
+		}
 	}
 	tx.Auditing = false
 	owner, err := Seed(tx, cnpj)

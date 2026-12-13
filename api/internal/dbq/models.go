@@ -137,6 +137,9 @@ type Company struct {
 	BlockedReason         *string
 	BlockedAt             *time.Time
 	MunicipalRegistration *string
+	Settings              []byte
+	Cnae                  *string
+	Website               *string
 }
 
 type CompanyCredit struct {
@@ -342,6 +345,7 @@ type FinancialTitle struct {
 	Notes          *string
 	CancelledAt    *time.Time
 	CancelReason   *string
+	Recurrence     []byte
 	CreatedAt      *time.Time
 	CreatedBy      *uuid.UUID
 	UpdatedAt      *time.Time
@@ -650,6 +654,19 @@ type PartnerAddress struct {
 	UpdatedBy    *uuid.UUID
 }
 
+type PartnerCommission struct {
+	ID          uuid.UUID
+	PartnerID   uuid.UUID
+	CompanyID   string
+	CompanyName string
+	InvoiceID   uuid.UUID
+	Base        decimal.Decimal
+	Percent     decimal.Decimal
+	Amount      decimal.Decimal
+	PayoutID    *uuid.UUID
+	CreatedAt   time.Time
+}
+
 type PartnerContact struct {
 	TenantID  string
 	ID        uuid.UUID
@@ -663,6 +680,17 @@ type PartnerContact struct {
 	CreatedBy *uuid.UUID
 	UpdatedAt *time.Time
 	UpdatedBy *uuid.UUID
+}
+
+type PartnerPayout struct {
+	ID        uuid.UUID
+	PartnerID uuid.UUID
+	Amount    decimal.Decimal
+	PaidAt    time.Time
+	Method    string
+	Reference *string
+	AccountID *uuid.UUID
+	CreatedAt time.Time
 }
 
 type PasswordResetToken struct {
@@ -843,6 +871,24 @@ type PlatformFiscalSetting struct {
 	AcbrSyncedAt          *time.Time
 	UpdatedAt             *time.Time
 	UpdatedBy             *uuid.UUID
+}
+
+type PlatformPartner struct {
+	ID                uuid.UUID
+	Kind              string
+	Name              string
+	Document          *string
+	Email             *string
+	Phone             *string
+	ReferralCode      string
+	CommissionPercent decimal.Decimal
+	CommissionMonths  *int32
+	PixKey            *string
+	Status            string
+	Notes             *string
+	CreatedAt         time.Time
+	CreatedBy         *uuid.UUID
+	UpdatedAt         *time.Time
 }
 
 type PlatformSession struct {
@@ -1357,15 +1403,28 @@ type StockTransferItem struct {
 }
 
 type Store struct {
-	TenantID     string
-	ID           uuid.UUID
-	Name         string
-	Cnpj         *string
-	OpeningHours *string
-	CreatedAt    *time.Time
-	CreatedBy    *uuid.UUID
-	UpdatedAt    *time.Time
-	UpdatedBy    *uuid.UUID
+	TenantID          string
+	ID                uuid.UUID
+	Name              string
+	Cnpj              *string
+	OpeningHours      *string
+	StateRegistration *string
+	Email             *string
+	Phone             *string
+	ZipCode           *string
+	Street            *string
+	Number            *string
+	Complement        *string
+	District          *string
+	City              *string
+	CityIbgeCode      *string
+	State             *string
+	ImagePath         *string
+	IsHeadquarters    bool
+	CreatedAt         *time.Time
+	CreatedBy         *uuid.UUID
+	UpdatedAt         *time.Time
+	UpdatedBy         *uuid.UUID
 }
 
 type Subscription struct {
@@ -1381,6 +1440,8 @@ type Subscription struct {
 	DiscountUntil   *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       *time.Time
+	PartnerID       *uuid.UUID
+	PartnerSince    *time.Time
 }
 
 type SupportAttachment struct {

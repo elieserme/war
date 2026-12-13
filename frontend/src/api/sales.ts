@@ -130,7 +130,6 @@ export function paymentBalance(total: number, payments: Pick<SalesPayment, 'amou
   return { paid, remaining: total - paid, change };
 }
 
-/** The percent of the discount over the gross (the approval needs sales.discount_override above 10%). */
+/** The percent of the discount over the gross (above the company's limit the approval needs sales.discount_override). */
 export const discountPercentOf = (totals: Totals) => (totals.subtotal ? (totals.discount * 100) / totals.subtotal : 0);
 
-export const MAX_DISCOUNT_WITHOUT_APPROVAL = 10;

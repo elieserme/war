@@ -5,7 +5,7 @@
  */
 import { ReactNode, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, CheckCheck, PackageOpen, Pencil, Send, Trash2 } from '@/components/icons';
+import { Ban, CheckCheck, PackageOpen, Pencil, Printer, Send, Trash2 } from '@/components/icons';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
@@ -156,6 +156,11 @@ export function PurchasePage({ kind }: { kind: PurchaseKind }) {
             <Link to={`${PATH[kind]}/${doc.id}/edit`}>
               <Pencil /> Editar
             </Link>
+          </Button>
+        )}
+        {kind === 'order' && (
+          <Button variant="outline" onClick={() => window.open(`/print/purchase-orders/${doc.id}`, '_blank', 'noopener')}>
+            <Printer /> Imprimir
           </Button>
         )}
         {kind === 'order' && draft && can('purchase_orders.approve') && (

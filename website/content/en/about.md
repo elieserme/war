@@ -113,19 +113,19 @@ Feature  section
           class="bg-secondary dark:bg-accent flex h-auto w-full flex-col items-start gap-1 rounded-2xl p-4 md:h-[91px] md:w-[148px]"
         >
           <h3 class="text-tagline-2 text-accent dark:text-secondary font-normal">
-            Sales target
+            Gross margin
           </h3>
           <h3
             class="text-heading-5 text-ns-green dark:text-secondary flex items-center justify-center gap-0.5 font-normal"
           >
             <span
               data-counter
-              data-number="76"
+              data-number="36"
               data-speed="1000"
               data-interval="180"
               data-rooms="2"
               data-height-space="2.6"
-              >76</span
+              >36</span
             >%
           </h3>
         </div>
@@ -300,36 +300,6 @@ Our Mission Section
           <div class="text-center -mt-20">
             <div class="flex items-center justify-center gap-4 mb-4">
               <div class="flex -space-x-3.5 group">
-                <figure
-                  class="inline-block size-11 rounded-full ring-3 ring-white bg-linear-[156deg,_#FFF_32.92%,_#A585FF_91%] overflow-hidden relative"
-                >
-                  <img src="/cache/images/ns-avatar-1.png" alt="avatar" class="max-w-full" />
-                  <img
-                    src="/cache/images/ns-author-avatar-bg.png"
-                    alt="avatar"
-                    class="absolute top-0 left-0 -z-10"
-                  />
-                </figure>
-                <figure
-                  class="inline-block size-11 rounded-full ring-3 ring-white bg-linear-[156deg,_#FFF_32.92%,_#A585FF_91%] overflow-hidden relative"
-                >
-                  <img src="/cache/images/ns-avatar-2.png" alt="avatar" class="max-w-full" />
-                  <img
-                    src="/cache/images/ns-author-avatar-bg.png"
-                    alt="avatar"
-                    class="absolute top-0 left-0 -z-10"
-                  />
-                </figure>
-                <figure
-                  class="inline-block size-11 rounded-full ring-3 ring-white bg-linear-[156deg,_#FFF_32.92%,_#A585FF_91%] overflow-hidden relative"
-                >
-                  <img src="/cache/images/ns-avatar-3.png" alt="avatar" class="max-w-full" />
-                  <img
-                    src="/cache/images/ns-author-avatar-bg.png"
-                    alt="avatar"
-                    class="absolute top-0 left-0 -z-10"
-                  />
-                </figure>
                 <div
                   class="inline-flex overflow-hidden items-center justify-center size-12 rounded-full ring-3 ring-white text-secondary/80 bg-ns-yellow text-tagline-3 font-medium relative z-10"
                 >

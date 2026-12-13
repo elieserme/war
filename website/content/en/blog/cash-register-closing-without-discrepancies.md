@@ -2,7 +2,7 @@
 title: "Closing the Cash Register Without Discrepancies: 7 End-of-Day Habits"
 date: 2026-11-10
 author: "decisao.net Team"
-authorImage: "/cache/images/ns-avatar-6.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Sales", "Finance"]
 tags: ["Cash Register", "POS", "Retail"]
 image: "/cache/images/ns-img-453.png"

@@ -14,6 +14,9 @@ import {
   MenuOutlined,
   PeopleAltOutlined,
   ShieldOutlined,
+  HandshakeOutlined,
+  InsightsOutlined,
+  AssessmentOutlined,
 } from "@mui/icons-material";
 import {
   AppBar,
@@ -40,7 +43,9 @@ import { ThemeModeButton } from "./ThemeModeButton";
 
 const WIDTH = 240;
 
-const MENU: { to: string; label: string; icon: ReactNode; operatorOnly?: boolean }[] = [
+const MENU: { to: string; label: string; icon: ReactNode; operatorOnly?: boolean; partnerOnly?: boolean }[] = [
+  { to: "/partner", label: "Portal do parceiro", icon: <HandshakeOutlined />, partnerOnly: true },
+  { to: "/dashboard", label: "Painel", icon: <InsightsOutlined />, operatorOnly: true },
   { to: "/companies", label: "Empresas", icon: <ApartmentOutlined />, operatorOnly: true },
   { to: "/users", label: "Contas de usuário", icon: <PeopleAltOutlined />, operatorOnly: true },
   { to: "/support", label: "Suporte", icon: <SupportAgentOutlined />, operatorOnly: true },
@@ -48,6 +53,8 @@ const MENU: { to: string; label: string; icon: ReactNode; operatorOnly?: boolean
   { to: "/invoices", label: "Faturas", icon: <ReceiptLongOutlined />, operatorOnly: true },
   { to: "/fiscal", label: "Fiscal", icon: <RequestQuoteOutlined />, operatorOnly: true },
   { to: "/plans", label: "Planos", icon: <SellOutlined />, operatorOnly: true },
+  { to: "/partners", label: "Parceiros", icon: <HandshakeOutlined />, operatorOnly: true },
+  { to: "/reports", label: "Relatórios", icon: <AssessmentOutlined />, operatorOnly: true },
   { to: "/operators", label: "Operadores", icon: <ShieldOutlined />, operatorOnly: true },
   { to: "/audit", label: "Auditoria", icon: <HistoryOutlined />, operatorOnly: true },
 ];
@@ -71,7 +78,7 @@ export const Layout = () => {
       </Toolbar>
       <Divider />
       <List sx={{ px: 1 }}>
-        {MENU.filter((item) => !item.operatorOnly || account?.role === "operator").map((item) => (
+        {MENU.filter((item) => (!item.operatorOnly || account?.role === "operator") && (!item.partnerOnly || account?.role === "partner")).map((item) => (
           <ListItemButton
             key={item.to}
             component={NavLink}

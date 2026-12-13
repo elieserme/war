@@ -163,6 +163,44 @@ func TestTheStoreCNPJIsKeptWithoutPunctuation(t *testing.T) {
 	truth(t, at(api.post("/v1/stores", M{"name": "Sem CNPJ", "cnpj": ""}, o).Expect(201), "cnpj") == nil, "no cnpj")
 }
 
+func TestTheStoreHasItsAddressPhotoAndHeadquarters(t *testing.T) {
+	api := start(t)
+	o := api.signup("Loja A")
+	stores := api.get("/v1/stores", o).Expect(200)
+	matriz := s(t, stores, "[0].id")
+	// The store of the signup is the headquarters; a PUT without the mark keeps it
+	eqJSON(t, at(stores, "[0].isHeadquarters"), "true")
+	api.put("/v1/stores/"+matriz, M{"name": "Matriz", "phone": "1133334444"}, o).Expect(204)
+	eqJSON(t, at(api.get("/v1/stores/"+matriz, o).Expect(200), "isHeadquarters"), "true")
+	// The address is checked
+	api.post("/v1/stores", M{"name": "Filial", "zipCode": "123"}, o).Invalid("zipCode")
+	api.post("/v1/stores", M{"name": "Filial", "state": "XX"}, o).Invalid("state")
+	api.post("/v1/stores", M{"name": "Filial", "email": "x"}, o).Invalid("email")
+	filial := api.create(o, "/v1/stores", M{"name": "Filial", "email": "Filial@Loja.com", "phone": "1144445555",
+		"zipCode": "01310-100", "street": "Av. Paulista", "number": "1000", "district": "Bela Vista", "city": "São Paulo",
+		"cityIbgeCode": "3550308", "state": "sp", "stateRegistration": "123456789"})
+	got := api.get("/v1/stores/"+filial, o).Expect(200)
+	eq(t, s(t, got, "zipCode"), "01310100")
+	eq(t, s(t, got, "state"), "SP")
+	eq(t, s(t, got, "email"), "filial@loja.com")
+	eqJSON(t, at(got, "isHeadquarters"), "false")
+	eqJSON(t, at(got, "imageUrl"), "null")
+	// One headquarters: marking the branch takes the mark off the other
+	changed := obj(t, clone(got))
+	changed["isHeadquarters"] = true
+	api.put("/v1/stores/"+filial, changed, o).Expect(204)
+	eqJSON(t, at(api.get("/v1/stores/"+filial, o).Expect(200), "isHeadquarters"), "true")
+	eqJSON(t, at(api.get("/v1/stores/"+matriz, o).Expect(200), "isHeadquarters"), "false")
+	// The photo
+	photo := api.send("PUT", "/v1/stores/"+filial+"/image", upload("loja.png"), o.Access).Expect(200)
+	truth(t, s(t, photo, "imageUrl") != "", "no imageUrl")
+	_, hidden := obj(t, photo)["imagePath"]
+	truth(t, !hidden, "imagePath in the answer")
+	api.send("PUT", "/v1/stores/"+filial+"/image", upload("loja.png"), api.member(o, "seller").Access).Problem(403, "forbidden")
+	api.delete("/v1/stores/"+filial+"/image", o).Expect(204)
+	eqJSON(t, at(api.get("/v1/stores/"+filial, o).Expect(200), "imageUrl"), "null")
+}
+
 func TestJSONResponsesAreCompressed(t *testing.T) {
 	api := start(t)
 	o := api.signup("Loja A")

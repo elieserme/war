@@ -78,6 +78,9 @@ const SalePage = lazyPage(() =>
 const SalePrintPage = lazyPage(() =>
   import('@/pages/sales/sale-print-page').then((m) => m.SalePrintPage),
 );
+const PurchasePrintPage = lazyPage(() =>
+  import('@/pages/purchasing/purchase-print-page').then((m) => m.PurchasePrintPage),
+);
 const SalesPage = lazyPage(() =>
   import('@/pages/sales/sales-page').then((m) => m.SalesPage),
 );
@@ -408,6 +411,7 @@ export function AppRoutingSetup() {
             </Bare>,
           )}
           {guarded('print/sales/:id', 'sales.read', <SalePrintPage />)}
+          {guarded('print/purchase-orders/:id', 'purchase_orders.read', <PurchasePrintPage />)}
           {guarded(
             'print/service-orders/:id',
             'service_orders.read',

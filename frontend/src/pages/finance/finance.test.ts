@@ -19,6 +19,8 @@ describe('finance', () => {
   it('the body of a title by mode', () => {
     const base = { ...emptyTitle('s1'), description: ' Aluguel ', categoryId: 'c1', total: '1.000,00', dueDate: '2026-12-10' };
     expect(titleBody('payable', base)).toMatchObject({ kind: 'payable', description: 'Aluguel', totalAmount: '1000.00', storeId: 's1', installments: [{ dueDate: '2026-12-10', amount: '1000.00' }] });
+    expect(titleBody('payable', base)).not.toHaveProperty('repeat');
+    expect(titleBody('payable', { ...base, repeat: 'monthly', repeatCount: '12' })).toMatchObject({ repeat: { frequency: 'monthly', count: 12 } });
     const term = titleBody('payable', { ...base, mode: 'term', paymentTermId: 't1', firstDueDate: '2026-11-05' });
     expect(term).toMatchObject({ installments: [], paymentTermId: 't1', firstDueDate: '2026-11-05' });
     const manual = titleBody('receivable', { ...base, mode: 'manual', rows: [{ key: 'a', id: 'i1', dueDate: '2026-11-10', amount: '600' }, { key: 'b', dueDate: '2026-12-10', amount: '400' }] });

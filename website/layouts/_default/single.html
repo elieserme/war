@@ -18,7 +18,7 @@ Details Body
         >
           <img
             src="{{ with $.Params.authorImage }}{{ partial "asset-url.html" . }}{{ else }}{{ partial "asset-url.html" site.Params.authorImage }}{{ end }}"
-            class="object-cover object-center"
+            class="size-full object-contain object-center p-2"
             alt="{{ . }}"
             width="48"
             height="48"

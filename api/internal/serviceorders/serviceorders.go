@@ -412,6 +412,14 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 				}
 			}
 			record.Set("openedAt", tx.Now)
+			// The warranty the company chose, unless the order says its own (02 §11)
+			if _, sent := record.Body["warrantyDays"]; !sent {
+				settings, err := core.LoadCompanySettings(tx.Ctx(), tx, tx.Tenant)
+				if err != nil {
+					return err
+				}
+				record.Set("warrantyDays", int64(settings.DefaultWarrantyDays))
+			}
 			if at, ok := record.Get("offlineAt").(time.Time); ok {
 				// Opened without connection: who may (13 §1)
 				if err := caller.Require(Offline); err != nil {

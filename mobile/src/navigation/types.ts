@@ -28,6 +28,9 @@ export type AppStackParams = {
   CustomerPicker: {returnTo?: 'ServiceOrderNew'} | undefined;
   Payment: undefined;
   OpenCash: undefined;
+  CashSession: undefined;
+  ChangePassword: undefined;
+  Sessions: undefined;
   /** local: kept on the device with a provisional code, not sent yet (13 §4.1) */
   SaleDone: {id: string; quote?: boolean; change?: string; local?: boolean};
   ServiceOrders: undefined;

@@ -136,7 +136,8 @@ update invitation set status = 'accepted', accepted_at = $1, accepted_user_id = 
 
 -- name: CompanyDetail :one
 select id, legal_name, trade_name, tax_regime, state_registration, email, phone, zip_code, street,
-  number, complement, district, city, city_ibge_code, state, municipal_registration, logo_path, created_at
+  number, complement, district, city, city_ibge_code, state, municipal_registration, logo_path, created_at,
+  cnae, website
 from company where id = $1;
 
 -- name: UpdateCompany :exec
@@ -144,5 +145,5 @@ update company set legal_name = @legal_name, trade_name = @trade_name, tax_regim
   state_registration = @state_registration, email = @email, phone = @phone, zip_code = @zip_code,
   street = @street, number = @number, complement = @complement, district = @district, city = @city,
   city_ibge_code = @city_ibge_code, state = @state, municipal_registration = @municipal_registration,
-  updated_at = @now, updated_by = @updated_by
+  cnae = @cnae, website = @website, updated_at = @now, updated_by = @updated_by
 where id = @id;

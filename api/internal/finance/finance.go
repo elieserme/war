@@ -209,6 +209,8 @@ var Title = core.Spec{
 		core.F("notes", "notes", core.Text).With(core.Max(5000)),
 		core.F("cancelledAt", "cancelled_at", core.InstantKind).In(core.ReadOnly),
 		core.F("cancelReason", "cancel_reason", core.Text).In(core.ReadOnly),
+		// Of a title of a series (the body's repeat): {frequency, count, number, firstTitleId}
+		core.F("recurrence", "recurrence", core.JSONKind).In(core.ReadOnly),
 	},
 	// Instead of the installments the body may give paymentTermId (and firstDueDate) to
 	// split the total by the term
@@ -304,8 +306,19 @@ func (titleHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *core.R
 	} else if numbered {
 		record.Set("status", "open")
 		record.Set("sourceType", "manual")
-		for _, name := range []string{"sourceId", "cancelledAt", "cancelReason"} {
+		for _, name := range []string{"sourceId", "cancelledAt", "cancelReason", "recurrence"} {
 			record.Set(name, nil)
+		}
+		plan, err := repeatOf(record)
+		if err != nil {
+			return err
+		}
+		if plan != nil {
+			if record.ID == nil {
+				id := core.NewID()
+				record.ID = &id
+			}
+			record.Set("recurrence", plan.of(1, record.Id()))
 		}
 	}
 	record.Set("paidAmount", zero2)
@@ -390,6 +403,111 @@ func (titleHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *core.R
 		})
 	}
 	NumberInstallments(record)
+	return nil
+}
+
+// repeat is the body's repeat of a new manual title: the title and count-1 copies, each one
+// frequency after the other (03, financial_title.recurrence)
+type repeat struct {
+	Frequency string
+	Count     int
+}
+
+func (p repeat) of(number int, first uuid.UUID) core.JSON {
+	return core.JSON{V: map[string]any{"frequency": p.Frequency, "count": p.Count, "number": number, "firstTitleId": first.String()}}
+}
+
+// shift is the date n periods later
+func (p repeat) shift(date time.Time, n int) time.Time {
+	switch p.Frequency {
+	case "weekly":
+		return date.AddDate(0, 0, 7*n)
+	case "yearly":
+		return AddMonths(date, 12*n)
+	}
+	return AddMonths(date, n)
+}
+
+func repeatOf(record *core.Record) (*repeat, error) {
+	raw, ok := record.Body["repeat"]
+	if !ok || raw == nil {
+		return nil, nil
+	}
+	body, ok := raw.(map[string]any)
+	if !ok {
+		return nil, core.Invalid("repeat", "Informe a frequência e a quantidade.")
+	}
+	frequency, _ := body["frequency"].(string)
+	if frequency != "weekly" && frequency != "monthly" && frequency != "yearly" {
+		return nil, core.Invalid("repeat.frequency", "Use weekly, monthly ou yearly.")
+	}
+	count, ok := countOf(body["count"])
+	if !ok || count < 2 || count > 60 {
+		return nil, core.Invalid("repeat.count", "Informe de 2 a 60 títulos.")
+	}
+	return &repeat{Frequency: frequency, Count: count}, nil
+}
+
+func countOf(v any) (int, bool) {
+	var d decimal.Decimal
+	switch n := v.(type) {
+	case float64:
+		d = decimal.NewFromFloat(n)
+	case int:
+		d = decimal.NewFromInt(int64(n))
+	case int64:
+		d = decimal.NewFromInt(n)
+	case decimal.Decimal:
+		d = n
+	case interface{ String() string }:
+		parsed, err := decimal.NewFromString(n.String())
+		if err != nil {
+			return 0, false
+		}
+		d = parsed
+	default:
+		return 0, false
+	}
+	if !d.IsInteger() {
+		return 0, false
+	}
+	return int(d.IntPart()), true
+}
+
+// AfterCreate creates the rest of the series of a repeated title: the same title, each with
+// its dates one more period ahead, numbered from the sequence; each one is a manual title
+// that changes, cancels and is paid on its own
+func (titleHooks) AfterCreate(tx *core.Tx, record *core.Record) error {
+	plan, err := repeatOf(record)
+	if err != nil || plan == nil {
+		return err
+	}
+	for n := 1; n < plan.Count; n++ {
+		next := record.Clone()
+		id := core.NewID()
+		next.ID = &id
+		next.Set("number", nil)
+		next.Set("code", nil)
+		for _, name := range []string{"issueDate", "competenceDate"} {
+			if date, ok := dateOf(next.Get(name)); ok {
+				next.Set(name, core.Date{Time: plan.shift(date, n)})
+			}
+		}
+		for i := range next.Children[0] {
+			row := &next.Children[0][i]
+			row.ID = nil
+			if date, ok := dateOf(Value(row, "dueDate")); ok {
+				Set(row, "dueDate", core.Date{Time: plan.shift(date, n)})
+			}
+		}
+		next.Set("recurrence", plan.of(n+1, record.Id()))
+		if _, err := core.Number(tx, next, "financial_title"); err != nil {
+			return err
+		}
+		if err := core.Insert(tx, next); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

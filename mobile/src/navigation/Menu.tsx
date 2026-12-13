@@ -96,6 +96,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
     ...(can('products.read') ? [{name: t('navigation.stock'), to: 'Stock' as const, icon: assets.search}] : []),
     ...(can('sales.create') ? [{name: t('navigation.cart'), to: 'Cart' as const, icon: assets.basket}] : []),
     ...(can('service_orders.read') ? [{name: t('navigation.serviceOrders'), to: 'ServiceOrders' as const, icon: assets.document}] : []),
+    ...(can('cash_sessions.open') ? [{name: t('navigation.cash'), to: 'CashSession' as const, icon: assets.payment}] : []),
     {name: t('navigation.profile'), to: 'Profile', icon: assets.profile},
     {name: t('navigation.settings'), to: 'Settings', icon: assets.settings},
   ];

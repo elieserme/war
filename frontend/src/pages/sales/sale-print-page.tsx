@@ -37,6 +37,27 @@ export function OpeningHours({ hours }: { hours: string | null | undefined }) {
   return hours ? <div className="whitespace-pre-line">Horário: {hours}</div> : null;
 }
 
+interface PrintStore {
+  address?: string | null;
+  phone?: string | null;
+  openingHours?: string | null;
+}
+
+/** The store's own address and phone, when it has them (the company's are in the header), and its hours. */
+export function StorePlace({ store }: { store: PrintStore }) {
+  return (
+    <>
+      {store.address && (
+        <div>
+          Loja: {store.address}
+          {store.phone && ` · ${store.phone}`}
+        </div>
+      )}
+      <OpeningHours hours={store.openingHours} />
+    </>
+  );
+}
+
 function Receipt({ data }: { data: SalesPrint }) {
   const { order } = data;
   const line = <div className="my-1.5 border-t border-dashed border-black" />;
@@ -46,7 +67,7 @@ function Receipt({ data }: { data: SalesPrint }) {
       <div className="text-center">
         <Party party={data.company} />
         {data.store.name && <div>Loja: {data.store.name}</div>}
-        <OpeningHours hours={data.store.openingHours} />
+        <StorePlace store={data.store} />
       </div>
       {line}
       <div className="text-center font-semibold">
@@ -117,7 +138,7 @@ function A4({ data, withContract }: { data: SalesPrint; withContract: boolean })
       <header className="flex items-start justify-between gap-6 border-b-2 border-black pb-3">
         <div>
           <Party party={data.company} />
-          <OpeningHours hours={data.store.openingHours} />
+          <StorePlace store={data.store} />
         </div>
         <div className="text-end">
           <div className="text-lg font-bold">{quote ? 'Orçamento' : 'Pedido de venda'}</div>

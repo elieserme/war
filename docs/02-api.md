@@ -111,7 +111,8 @@ O `compressed` é o mais de fora, para comprimir também o corpo que o `ErrorHan
 - **Compressão:** gzip (`compressed`), no nível 1 e a partir de 1 KiB, quando o cliente envia `Accept-Encoding: gzip`; os PDFs dos relatórios saem sem recompressão. Não há descompressão de requisições.
 - **Limite do corpo:** `MAX_BODY_BYTES` (padrão 11 MB), igual para JSON e upload: o corpo que passa do limite responde `413 payload_too_large` em problem+json. O limite fica acima de `MAX_UPLOAD_BYTES` (10 MB) mais o envelope multipart, para que uma imagem de 10 a 11 MB receba o `413` do upload (§9), que informa o tamanho máximo do arquivo.
 - **Autenticação:** não há middleware de autenticação. O token é lido pelo `Caller` (`core/access.go`) nos handlers que o pedem, e a permissão é verificada no handler, por `caller.Require("colors.create")` (§5).
-- **Proxy reverso:** o `Location` e o `Link` das listas usam `X-Forwarded-Proto` e `X-Forwarded-Host` (senão o esquema da conexão, `https` com TLS na API, §18.4, ou `http`, e o `Host`). O IP gravado no `refresh_token` e no `password_reset_token` é o `CF-Connecting-IP` (o Cloudflare, na frente da API em produção, o põe com o endereço que se conectou a ele), senão o primeiro de `X-Forwarded-For` (que um cliente forja atrás do Cloudflare, por isso vem depois), senão o da conexão; só informativo. O rate limit, que precisaria de um IP confiável, fica na CDN (§8.3).
+- **Proxies confiáveis** (`TRUSTED_PROXIES`, `core/clientip.go`): redes (CIDR) ou endereços separados por vírgula cujos cabeçalhos de encaminhamento (`X-Forwarded-*`, `CF-Connecting-IP`) a API aceita; padrão loopback e redes privadas (o Caddy do `docker-compose.prod.yml`), `none` para nenhum. De outro par os cabeçalhos são ignorados e valem o `Host` e o IP da conexão. Com a API servindo TLS direto atrás do Cloudflare (§18.4), inclua as faixas do Cloudflare.
+- **Proxy reverso:** o `Location` e o `Link` das listas usam `X-Forwarded-Proto` e `X-Forwarded-Host` vindos de um proxy confiável (senão o esquema da conexão, `https` com TLS na API, §18.4, ou `http`, e o `Host`). O IP gravado no `refresh_token` e no `password_reset_token` é o `CF-Connecting-IP` (o Cloudflare, na frente da API em produção, o põe com o endereço que se conectou a ele), senão o primeiro de `X-Forwarded-For` (que um cliente forja atrás do Cloudflare, por isso vem depois), senão o da conexão; só informativo. O rate limit, que precisaria de um IP confiável, fica na CDN (§8.3).
 - **Request id** (`core.RequestID`): usa o `X-Request-Id` do cliente quando é um token seguro (`[A-Za-z0-9._-]{1,64}`); senão gera um UUID. Toda resposta leva o `X-Request-Id`, inclusive as de rota inexistente e de falha de autenticação, e todo problem+json leva o mesmo valor em `requestId` (§8.2). Os erros `5xx` vão para o log com o request id, o método e o caminho (§13).
 - **Versão:** a resposta não leva `X-API-Version`; a versão está só no caminho (`/v1`).
 - **Timeouts:** não há timeout por requisição; só a espera por conexão do pool (`DATABASE_ACQUISITION_TIMEOUT`, §3.2) e a fila dos PDFs (`REPORT_TIMEOUT_SECONDS`, §17.3).
@@ -144,6 +145,7 @@ DATABASE_URL=postgres://decisao:decisao@localhost:5432/decisao   # o dono do dat
 DATABASE_MAX_CONNECTIONS=20                 # o pool único, de todas as empresas (§3.2, §6.1)
 DATABASE_ACQUISITION_TIMEOUT=5S             # espera por conexão do pool antes de 503 (5S, 500MS, 2M, 1H)
 MIGRATE_AT_START=true                       # aplica db/migrations ao subir (§18.1)
+METRICS_ADDR=                               # /metrics (Prometheus) num listener à parte, ex.: 127.0.0.1:9090 ou a rede interna das réplicas; vazio não serve (§13)
 SHUTDOWN_DELAY=0S                           # no SIGTERM, serve ainda por este tempo com o /health/ready em 503, para o proxy das réplicas tirá-la da roda (§18.5); produção: 5S
 
 WEB_URL=http://localhost:5174               # links de e-mail (convite, reset) e origem do CORS
@@ -271,6 +273,7 @@ Não há um objeto de contexto com usuário, tenant, papéis e IP. Cada parte ve
 
 - **Usuário, membership e empresa:** das claims do token, lidas por `app.Authenticate(c)`, que devolve o `Caller` (`sub`, `mid`, `tid`, `sid`).
 - **Permissões:** o `Caller` carrega o `Access` da membership pelo `Accesses` (perfis, permissões e lojas, em cache de 60 s). O handler testa com `caller.Require("colors.create")` (`403 forbidden` se faltar); o dono passa em todas.
+- **Lojas do vínculo:** um membro (não o dono) com lojas em `membership_store` só vê e opera documentos dessas lojas (`caller.StoreScope()`, `caller.AllowedStore()`), nas listas, nos detalhes, nos relatórios e no painel; sem lojas, vê todas (`TestStoreScopeEnforcedAcrossRestEndpoints`).
 - **Empresa:** `caller.Company()` dá a empresa do `tid`, que abre o `Tx` da escrita e entra como parâmetro em todo SQL de tabela de empresa (§6). Nos fluxos sem token da empresa, o service abre o `Tx` com a empresa que acabou de resolver (§6.2).
 - **Request id, IP e user agent:** não ficam em contexto. O request id está no header `X-Request-Id` da resposta (§3). O IP e o user agent são lidos da requisição pelo serviço de auth e gravados só no `refresh_token` (o IP também no `password_reset_token`).
 
@@ -526,7 +529,8 @@ Campos booleanos, UUID, numéricos e de data (`DateKind`, `InstantKind`) aceitam
 - As colunas pesquisadas das tabelas grandes têm índice GIN trigram sobre `search_text` (em `db/schema.sql`, sobre a expressão `public.search_text(coluna)` com a classe `public.gin_trgm_ops`), então o `like '%x%'` usa o índice: numa tabela de 200 mil linhas, a contagem filtrada levou 0,6 ms. Um texto com menos de 3 caracteres não aproveita o índice.
 - Teste: `TestTheSearchIgnoresCaseAndAccents` (`internal/tenancy/tenancy_test.go`).
 
-- **Não há `/search`, `ids` nem `/export`:** as telas de listagem usam o próprio `GET /{r}` com filtros, `q` e `X-Total-Count`.
+- **Não há `/search` nem `ids`:** as telas de listagem usam o próprio `GET /{r}` com filtros, `q` e `X-Total-Count`.
+- **Exportação** (`GET /{r}/export?format=csv`, `core/export.go`): os mesmos filtros, busca, ordem e escopos (dono, lojas) da lista, todas as páginas, até `REPORT_MAX_ROWS` (acima, `422 too_many_rows`); colunas = os campos simples do registro como a lista os responde (sem filhos nem objetos; os escondidos, como o custo sem `products.view_cost`, ficam vazios), cabeçalho com o nome JSON; CSV com `;`, UTF-8 com BOM, CRLF, decimal com vírgula, booleanos Sim/Não, instantes no horário de Brasília e células neutralizadas contra fórmulas (`core.CSVSafe`, o mesmo dos relatórios).
 - **Não há `PATCH`** e não há envelope: item é o objeto, lista é o array.
 - Campo de `sort` ou de filtro inexistente (ou, no filtro, uma coleção/array), operador inválido ou valor que não converte → `400` (os filtros por campo são lidos da URL, não declarados um a um).
 - O JSON da entidade é o contrato (camelCase, os nomes dos campos do `Spec`): campos de auditoria ficam fora (§7.1); referências são ids (`categoryId`); campos mantidos pela API são somente leitura (`core.ReadOnly`: `averageCost`, `isSystem`; `core.Derived`: `currentBalance`), e caminhos de imagem são `core.Hidden`, expostos como `imageUrl`/`imageThumbUrl`. Campos condicionados a permissão (`costPrice`, `averageCost`) voltam `null` para quem não tem `products.view_cost` (gancho `Present`), e no `PUT` dessa pessoa o custo gravado é mantido.
@@ -643,7 +647,7 @@ ex.: 12ABC34501DE35/products/0192f5e0-.../0192f6aa-....jpg
 ### 9.3 Imagens (produto, galeria, categoria, loja, logo da empresa, avatar)
 
 - Upload: `PUT /products/{id}/image` (multipart, campo `file`). Também: `/product-categories/{id}/image`, `/stores/{id}/image`, `/companies/current/logo`, `/auth/me/avatar`, `POST /products/{id}/images` (galeria).
-- Aceitos (pelo conteúdo, magic bytes): JPEG, PNG, WebP. Máx. 10 MB. Dimensão máx. de entrada 8000×8000.
+- Aceitos (pelo conteúdo, magic bytes): JPEG, PNG, WebP. Máx. 10 MB. Dimensão máx. de entrada 8000 px de lado e 24 megapixels (uma imagem pequena comprimida não estoura a memória ao abrir).
 - Processamento (`core.ProcessImage`, com `disintegration/imaging` e `x/image/webp`, limitado por `IMAGE_MAX_CONCURRENT`, §3.2): corrige orientação EXIF, descarta metadados, redimensiona para no máximo **1600 px** no maior lado e gera **thumbnail 320 px**. Saída em **JPEG** (qualidade 82); imagens com transparência saem em **PNG**. A saída é a mesma das APIs anteriores, então as imagens já gravadas continuam válidas.
 - Fluxo transacional (`Images.Replace`, `core/images.go`): 1) faz upload dos objetos novos; 2) atualiza `image_path` na transação; 3) após o commit, apaga os objetos antigos (em caso de falha no passo 2, apaga os novos).
 - `DELETE /products/{id}/image` remove a imagem (zera o caminho e apaga o objeto após commit).
@@ -659,7 +663,7 @@ ex.: 12ABC34501DE35/products/0192f5e0-.../0192f6aa-....jpg
 
 ### 9.5 Limpeza
 
-Job diário compara objetos do bucket com caminhos referenciados no banco (por prefixo de tenant), **incluindo os snapshots de registros na lixeira** (revisões `DEL` sem restauração), e remove órfãos com mais de 24 h.
+Job diário (`core.DeleteOrphans`, trava `1007`) compara objetos do bucket com caminhos referenciados no banco, **incluindo os snapshots de registros na lixeira** (os textos com `/` das revisões `DEL`), e remove órfãos com mais de 24 h (a miniatura de uma chave referenciada conta como referenciada). Só toca os prefixos de dono conhecido: uma empresa que existe (`{cnpj}/…`, lida no contexto dela), os avatares (`users/…`) e as notas da plataforma (`platform/…`); os de uma empresa removida vão com ela (§18.2) e um prefixo desconhecido fica. **Trava de segurança:** se os órfãos de um dono passam de metade dos arquivos dele (e são 20 ou mais), nada dele é apagado e o job registra um aviso: um defeito nas referências nunca esvazia o bucket. O job roda ao subir o processo e a cada 24 h.
 
 ## 10. Numeração de documentos
 
@@ -680,11 +684,11 @@ O `seeder` (`internal/auth/seeder.go`) grava, na transação do signup, sem hist
 - Condições de pagamento: À vista; 30 dias; 30/60; 30/60/90.
 - Plano de contas padrão, com as raízes `1 Receitas` e `2 Despesas` (receitas: 1.01 Vendas de mercadorias, 1.02 Prestação de serviços, 1.03 Outras receitas; despesas: 2.01 Compras de mercadorias, 2.02 Fornecedores, Salários, Pró-labore, Aluguel, Energia, Água, Internet/Telefone, Impostos (DAS), Tarifas bancárias, Taxas de cartão, Marketing, Manutenção, 2.14 Outras despesas), com o grupo da DRE de cada uma.
 - Sequências de documentos com `next_value = 1` e prefixos: `PV-` (pedido de venda), `ORC-`, `PC-`, `REC-`, `OS-`, `TIT-`, `TRF-`, `INV-`.
-- **(previsto)** Configurações (`companies.settings`): `{ "allowNegativeStock": false, "requireCashSession": true, "maxDiscountPercentWithoutApproval": "10", "defaultWarrantyDays": 90, "quoteValidityDays": 15 }`.
+- Configurações (`company.settings`, JSONB, `core/companysettings.go`): nascem vazias e cada chave ausente vale o padrão: `{ "maxDiscountPercentWithoutApproval": "10", "quoteValidityDays": 15, "defaultWarrantyDays": 90, "allowNegativeStock": false, "requireCashSession": true }`; usadas na aprovação do desconto e na validade do orçamento (vendas), na garantia de uma OS nova que não diz a sua, em toda saída e reserva de estoque (`stock.NegativeAllowed`: com `allowNegativeStock`, a saída maior que o disponível passa e o saldo fica negativo) e no pagamento em dinheiro (`requireCashSession` desligado: sem caixa aberto, o dinheiro vai à conta da forma de pagamento; com caixa aberto, entra nele como antes).
 
 ## 12. Tarefas em segundo plano
 
-`server.Jobs` (`internal/server/server.go`) sobe uma goroutine por job, cada uma com o seu intervalo: e-mails a cada 10 s; limpeza, expiração de orçamentos e retenção das empresas (§18.2) a cada hora. Uma falha vai para o log (`warn`) e não para o laço. Com várias réplicas, todas rodam os laços; cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (`core.SendLock` = 1001, `core.CleanupLock` = 1002, `core.RetentionLock` = 1003, `core.FiscalLock` = 1005, `sales.ExpiryLock` = 1101). Jobs por empresa passam por cada uma, na transação dela (`core.Begin` com o seu `tenant_id`). `JOBS_ENABLED=false` desliga todos (testes, que chamam os jobs direto).
+`server.Jobs` (`internal/server/server.go`) sobe uma goroutine por job, cada uma com o seu intervalo: e-mails a cada 10 s; limpeza, expiração de orçamentos e retenção das empresas (§18.2) a cada hora. Uma falha vai para o log (`warn`) e não para o laço. Com várias réplicas, todas rodam os laços; cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (`core.SendLock` = 1001, `core.CleanupLock` = 1002, `core.RetentionLock` = 1003, `core.FiscalLock` = 1005, `core.StorageLock` = 1007, `sales.ExpiryLock` = 1101). Jobs por empresa passam por cada uma, na transação dela (`core.Begin` com o seu `tenant_id`). `JOBS_ENABLED=false` desliga todos (testes, que chamam os jobs direto).
 
 | Job | Frequência | Ação |
 |-----|-----------|------|
@@ -694,7 +698,7 @@ O `seeder` (`internal/auth/seeder.go`) grava, na transação do signup, sem hist
 | Expiração de orçamentos (`sales.ExpireQuotes`) | 1 h | orçamentos com `valid_until` antes de hoje → `expired`, empresa por empresa, por `UPDATE` direto (sem revisão) |
 | Avisos do certificado digital (`fiscal.Run`) | 1 h | e-mail aos donos 30, 7 e 1 dia antes do vencimento e ao vencer (11 §3) |
 | Documentos fiscais (`fiscal.Poll`, trava `1006`) | 30 s | consulta na ACBr as notas `pending`/`cancelling` cuja hora chegou, das empresas e da plataforma (`platform_fiscal_document`, 11 §8), 50 por vez; guarda o XML da autorizada; `error` após 24 h sem resposta (11 §4). |
-| Arquivos órfãos | diário | **previsto** (§9.5) |
+| Arquivos órfãos (`core.DeleteOrphans`) | 24 h (e ao subir) | apaga do storage o que nenhuma linha nem snapshot da lixeira referencia, com mais de 24 h, com a trava de segurança (§9.5) |
 
 E-mails são gravados em `email_outbox` na transação de negócio (`core.Enqueue`) e enviados pelo job com o `net/smtp` (`SMTPMailer`; com `MAIL_MOCK=true`, o `MockMailer` só registra no log; as linhas são tomadas com `FOR UPDATE SKIP LOCKED`). O outbox é commitado junto com o negócio, o que garante o envio mesmo se o SMTP falhar no momento.
 
@@ -703,11 +707,12 @@ Cada e-mail vai em texto e em HTML (`multipart/alternative`), montado por `core.
 ## 13. Observabilidade
 
 - **Health**: `GET /health`, `GET /health/live` e `GET /health/ready`, com o JSON `status` e `checks`.
-  - O live responde `UP` sem consultar nada; o ready e o `/health` fazem `select 1` no banco e respondem `503` com `DOWN` se falhar, e também durante o `SHUTDOWN_DELAY` de uma réplica que vai parar (o check `Shutting down`, §18.5). **Não** há check do storage.
+  - O live responde `UP` sem consultar nada; o ready faz `select 1` no banco e responde `503` com `DOWN` se falhar, e também durante o `SHUTDOWN_DELAY` de uma réplica que vai parar (o check `Shutting down`, §18.5).
+  - O `/health` (para o monitoramento) traz também o check `Storage health check`: o bucket responde (`Storage.Ping`, no máximo a cada 30 s, com 3 s de prazo); com o storage fora, só o `/health` fica `503`: o ready não, para uma queda do S3 não tirar todas as réplicas da roda.
   - O Caddy da produção consulta o `/health/ready` de cada réplica a cada 2 s.
   - O `HEALTHCHECK` da imagem usa `/health/live`.
 - **Logs:** `log/slog` em texto no stderr, com o nível de `LOG_LEVEL` (padrão `info`; `debug` registra cada requisição). Os erros `5xx` levam `request_id`, método e caminho; cada relatório registra linhas, tempo, empresa e usuário. Não há log JSON nem span por requisição com `tenantId` e `userId` (previsto).
-- **Métricas:** não há `/metrics`. Previsto, exposto só na rede interna (OpenTelemetry ou `metrics` com exportador Prometheus).
+- **Métricas** (desde 2026-12-12): `GET /metrics` no formato texto do Prometheus, num listener próprio em `METRICS_ADDR` (vazio, o padrão, não serve), nunca na porta pública. Sem dependência nova: `http_requests_total{method,route,status}` (a rota é o padrão, `/v1/stores/:id`, e o status a classe, `2xx`; o que não casa com rota é `unmatched`), o histograma `http_request_duration_seconds`, `http_requests_in_flight`, o pool do banco (`db_pool_*`: conexões, aquisições, esperas e desistências) e o runtime (`go_goroutines`, `go_memstats_*`, `go_gc_cycles_total`, `process_start_time_seconds`). Cada réplica expõe as suas.
 
 ## 14. Testes da API
 

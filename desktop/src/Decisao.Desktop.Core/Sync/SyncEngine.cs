@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Decisao.Desktop.Core.Api;
 using Decisao.Desktop.Core.Data;
+using Decisao.Desktop.Core.Sales;
 
 namespace Decisao.Desktop.Core.Sync;
 
@@ -12,7 +13,8 @@ public sealed record OutboxItem(string Id, string Kind, string EntityId, string 
 /// The sync of the local database with the API (docs/12 §3, §5.3), one step at a time and with no
 /// task of its own (<see cref="SyncService"/> runs it; the tests drive it):
 /// - Pull: GET /v1/sync/changes from the cursor kept, page by page, each page and its cursor in one
-///   transaction; a 410 sync_reset empties the mirrors and loads everything again.
+///   transaction; a 410 sync_reset empties the mirrors and loads everything again. Then the settings
+///   of the company (<see cref="CompanySettings"/>).
 /// - Push: the outbox in the order it was made (a new customer before its sale). Sent, the answer of
 ///   the API (the final code) replaces the local record. A refusal (4xx) stops that item as a
 ///   conflict, with the message of the API; a failure of the server (5xx, 408, 429) waits longer at
@@ -113,6 +115,7 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
             more = obj.Bool("more");
         } while (more);
         ForgetOld();
+        await CompanySettings.RefreshAsync(db, api, ct).ConfigureAwait(false);
         return applied;
     }
 

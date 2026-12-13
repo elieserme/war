@@ -64,7 +64,8 @@ export const emptyEquipment = (): EquipmentDraft => ({
   notes: '',
 });
 
-export const emptyServiceOrder = (): ServiceOrderDraft => ({
+/** A new order, with the warranty the company chose (company settings, 02 §11). */
+export const emptyServiceOrder = (warrantyDays = 90): ServiceOrderDraft => ({
   customer: null,
   contactName: '',
   contactPhone: '',
@@ -80,7 +81,7 @@ export const emptyServiceOrder = (): ServiceOrderDraft => ({
   items: [],
   discount: '',
   other: '',
-  warrantyDays: '90',
+  warrantyDays: String(warrantyDays),
   paymentTermId: '',
   answers: {},
 });

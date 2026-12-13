@@ -2,7 +2,7 @@
 title: "ERP ou planilha: quando é hora de mudar"
 date: 2026-09-15
 author: "Equipe decisao.net"
-authorImage: "/cache/images/ns-avatar-13.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Gestão", "Tecnologia"]
 tags: ["ERP", "Planilhas", "Pequenas empresas"]
 image: "/cache/images/ns-img-453.png"

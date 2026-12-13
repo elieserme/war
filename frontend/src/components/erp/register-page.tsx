@@ -34,6 +34,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Form } from '@/components/ui/form';
+import { HistorySection } from '@/components/erp/audit-timeline';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import { DataTable } from '@/components/erp/data-table';
 import { FormAlert } from '@/components/erp/form-alert';
@@ -44,6 +45,8 @@ export interface RegisterPageProps<
 > {
   /** "/units" */
   resource: string;
+  /** false: the resource has no /revisions (no Histórico when editing). */
+  history?: boolean;
   /** The prefix of the permissions: "units" (units.create, units.update...). */
   permission: string;
   /** The route of the trash ("/registry/units/trash"); none: no trash button. */
@@ -159,6 +162,7 @@ function RegisterDialog<T extends { id: string }, V extends FieldValues>({
             <div className="space-y-4 py-4">
               <FormAlert message={error} onClose={() => setError(null)} />
               {props.fields(form, row)}
+              {row && props.history !== false && <HistorySection resource={props.resource} id={row.id} />}
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>

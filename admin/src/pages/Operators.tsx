@@ -53,7 +53,7 @@ const ACTIONS: Record<Action, { title: string; text: string; confirm: string; do
 /** The accounts of the platform: create, rename, block, take the second factor off. */
 export const OperatorList = () => {
   const { account: me, signOut } = useAuth();
-  const { data, error, loading, reload } = useLoad(() => api.get<Account[]>("/accounts"), []);
+  const { data, error, loading, reload } = useLoad(async () => (await api.get<Account[]>("/accounts")).filter((a) => a.role === "operator"), []);
   const [menu, setMenu] = useState<{ anchor: HTMLElement; account: Account } | null>(null);
   const [action, setAction] = useState<{ action: Action; account: Account } | null>(null);
   const [creating, setCreating] = useState(false);

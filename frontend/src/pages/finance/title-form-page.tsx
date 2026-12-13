@@ -51,6 +51,9 @@ export interface TitleDraft {
   firstDueDate: string;
   rows: Row[];
   notes: string;
+  /** On a new title: none, or the series it starts (02, recurrence) */
+  repeat: '' | 'weekly' | 'monthly' | 'yearly';
+  repeatCount: string;
 }
 
 let sequence = 0;
@@ -72,6 +75,8 @@ export const emptyTitle = (storeId: string | null): TitleDraft => ({
   firstDueDate: today(),
   rows: [],
   notes: '',
+  repeat: '',
+  repeatCount: '12',
 });
 
 export function titleBody(kind: TitleKind, draft: TitleDraft) {
@@ -95,6 +100,7 @@ export function titleBody(kind: TitleKind, draft: TitleDraft) {
     notes: draft.notes.trim() || null,
     installments,
     ...(draft.mode === 'term' ? { paymentTermId: draft.paymentTermId, firstDueDate: draft.firstDueDate } : {}),
+    ...(draft.repeat ? { repeat: { frequency: draft.repeat, count: Number(draft.repeatCount) } } : {}),
   };
 }
 
@@ -142,6 +148,8 @@ export function TitleFormPage() {
       mode: 'manual',
       rows: title.installments.map((installment) => ({ key: installment.id ?? key(), id: installment.id, dueDate: installment.dueDate, amount: moneyInput(installment.amount) })),
       notes: title.notes ?? '',
+      repeat: '',
+      repeatCount: '12',
     });
   }, [title, draft, partnerName]);
 
@@ -155,7 +163,7 @@ export function TitleFormPage() {
     onSuccess: (saved) => {
       allowLeave();
       invalidateFinance(queryClient);
-      toast.success(id ? 'Título salvo.' : `Título ${saved.code} criado.`);
+      toast.success(id ? 'Título salvo.' : draft?.repeat ? `Títulos criados a partir de ${saved.code}.` : `Título ${saved.code} criado.`);
       navigate(`/finance/titles/${saved.id}`);
     },
   });
@@ -173,8 +181,10 @@ export function TitleFormPage() {
   const set = <K extends keyof TitleDraft>(name: K, value: TitleDraft[K]) => setDraft((current) => (current ? { ...current, [name]: value } : current));
   const setRow = (rowKey: string, patch: Partial<Row>) => set('rows', draft.rows.map((row) => (row.key === rowKey ? { ...row, ...patch } : row)));
   const gap = draft.mode === 'manual' ? installmentsGap(draft.total, draft.rows) : 0;
+  const repeatCount = Number(draft.repeatCount);
+  const repeatValid = !draft.repeat || (Number.isInteger(repeatCount) && repeatCount >= 2 && repeatCount <= 60);
   const ready =
-    !!draft.description.trim() && !!draft.categoryId && (Number(parseDecimal(draft.total)) || 0) > 0 && (draft.mode !== 'term' || !!draft.paymentTermId) && (draft.mode !== 'manual' || (draft.rows.length > 0 && gap === 0)) && !save.isPending;
+    !!draft.description.trim() && !!draft.categoryId && (Number(parseDecimal(draft.total)) || 0) > 0 && (draft.mode !== 'term' || !!draft.paymentTermId) && (draft.mode !== 'manual' || (draft.rows.length > 0 && gap === 0)) && repeatValid && !save.isPending;
 
   return (
     <div>
@@ -334,6 +344,33 @@ export function TitleFormPage() {
                   <Plus /> Parcela
                 </Button>
                 {gap !== 0 && <p className="text-xs text-amber-600">{gap > 0 ? `Faltam ${formatMoney(fromCents(gap))}` : `Sobram ${formatMoney(fromCents(-gap))}`} para fechar o total.</p>}
+              </div>
+            )}
+            {!id && (
+              <div className="grid grid-cols-2 gap-3 border-t pt-4">
+                <Field label="Repetir">
+                  <Select value={draft.repeat || NONE} onValueChange={(value) => set('repeat', value === NONE ? '' : (value as TitleDraft['repeat']))}>
+                    <SelectTrigger aria-label="Repetir">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE}>Não repetir</SelectItem>
+                      <SelectItem value="weekly">Toda semana</SelectItem>
+                      <SelectItem value="monthly">Todo mês</SelectItem>
+                      <SelectItem value="yearly">Todo ano</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                {draft.repeat && (
+                  <Field label="Quantos títulos" htmlFor="title-repeat-count">
+                    <Input id="title-repeat-count" inputMode="numeric" value={draft.repeatCount} aria-invalid={!repeatValid} onChange={(event) => set('repeatCount', event.target.value)} />
+                  </Field>
+                )}
+                {draft.repeat && (
+                  <p className="col-span-2 text-xs text-muted-foreground">
+                    Cria este título e as cópias seguintes, cada uma com as datas um período depois. Cada título é alterado, pago ou cancelado sozinho. {repeatValid ? '' : 'Informe de 2 a 60.'}
+                  </p>
+                )}
               </div>
             )}
           </CardContent>

@@ -26,6 +26,7 @@
 - **Vendas e financeiro da F6**: seguem as §8 e §10, com estas diferenças:
   - `sales_order.general_discount_amount` guarda o desconto geral informado; `discount_amount` é o total (itens + geral), calculado; `sales_order_item.apportioned_discount` guarda o rateio do geral; as colunas fiscais (`fiscal_*`) ainda não existem;
   - `financial_installment.status` não tem `overdue`: o vencimento é calculado na leitura;
+  - `financial_title.recurrence` (desde 2026-12-12) guarda `{frequency, count, number, firstTitleId}` em cada título da série criada pelo `repeat` (04): os títulos futuros são criados de uma vez, como títulos manuais (`source_type = 'manual'`, não `'recurrence'`), para cada um se alterar e cancelar sozinho;
   - `financial_transaction` ganha `principal_amount`, `interest_amount`, `fine_amount` e `discount_amount` da baixa, para o estorno devolver à parcela o que ela recebeu; `transfer_id` não tem FK, porque excluir a transferência é o que estorna os seus lançamentos;
   - `financial_account.current_balance` não é auditado (o extrato é a sua história);
   - um só caixa aberto por operador e loja (`operator_id, store_id`, parcial).
@@ -110,7 +111,10 @@ CREATE TABLE company (
   updated_at         TIMESTAMPTZ,
   updated_by         UUID
 );
--- Previstos e ainda não implementados: municipal_registration, cnae, website, timezone, settings (JSONB).
+-- settings JSONB NOT NULL DEFAULT '{}' (02 §11; as chaves ausentes valem o padrão).
+-- cnae VARCHAR(7) (CNAE principal, só dígitos) e website VARCHAR(255) (com http(s)://).
+-- Previsto e ainda não implementado: timezone (hoje todo dia e horário é o de Brasília,
+-- America/Sao_Paulo; um fuso por empresa mudaria os limites de dia de relatórios, caixa e prazos).
 
 -- Usuário global (pode pertencer a várias empresas). Sem histórico de password_hash
 -- nem os campos de login.
@@ -281,7 +285,9 @@ CREATE TABLE stores (
 );
 CREATE UNIQUE INDEX ux_stores_code ON stores (code);
 CREATE UNIQUE INDEX ux_stores_hq ON stores (is_headquarters) WHERE is_headquarters;   -- uma matriz por empresa
--- Hoje a tabela store tem só id, name, cnpj, opening_hours e as colunas padrão; as demais colunas são previstas.
+-- Desde 2026-12-12 a tabela store tem também state_registration, email, phone, o endereço, image_path e
+-- is_headquarters (índice único parcial uq_store_headquarters por empresa; a migração marcou a loja mais antiga
+-- de cada empresa); code e active seguem previstos.
 -- opening_hours VARCHAR(500): o horário de funcionamento, texto livre (ex.: "Seg a sex, 8h às 18h"),
 -- impresso nas OS, nos orçamentos e nos comprovantes de venda.
 ```

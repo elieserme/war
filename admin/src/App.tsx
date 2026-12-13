@@ -26,6 +26,11 @@ const Login = lazyNamed(() => import("./pages/Login"), "Login");
 const MyAccount = lazyNamed(() => import("./pages/MyAccount"), "MyAccount");
 const OperatorList = lazyNamed(() => import("./pages/Operators"), "OperatorList");
 const PlanList = lazyNamed(() => import("./pages/Plans"), "PlanList");
+const Dashboard = lazyNamed(() => import("./pages/Dashboard"), "Dashboard");
+const Reports = lazyNamed(() => import("./pages/Reports"), "Reports");
+const PartnerList = lazyNamed(() => import("./pages/Partners"), "PartnerList");
+const PartnerShow = lazyNamed(() => import("./pages/Partners"), "PartnerShow");
+const PartnerPortal = lazyNamed(() => import("./pages/Partners"), "PartnerPortal");
 const SupportList = lazyNamed(() => import("./pages/Support"), "SupportList");
 const SupportShow = lazyNamed(() => import("./pages/Support"), "SupportShow");
 const UserList = lazyNamed(() => import("./pages/Users"), "UserList");
@@ -76,10 +81,24 @@ const Guard = ({ signedIn }: { signedIn: boolean }) => {
   return <Outlet />;
 };
 
+/** The home of the account: the companies for an operator, the portal for a partner. */
+const Home = () => {
+  const { account } = useAuth();
+  return <Navigate to={account?.role === "partner" ? "/partner" : "/dashboard"} replace />;
+};
+
+/** The portal: only a partner's account. */
+const PartnerGuard = () => {
+  const { account } = useAuth();
+  if (account?.role !== "partner") return <Navigate to="/" replace />;
+  return <Outlet />;
+};
+
 /** Only platform operators can access operator-only routes (non-operators land on /account). */
 const OperatorGuard = () => {
   const { account } = useAuth();
   if (!account) return <Navigate to="/login" replace />;
+  if (account.role === "partner") return <Navigate to="/partner" replace />;
   if (account.role !== "operator") {
     return (
       <Box sx={{ p: 3 }}>
@@ -112,8 +131,11 @@ export const App = () => (
               <Route element={<Guard signedIn />}>
                 <Route element={<Layout />}>
                   <Route path="/account" element={<MyAccount />} />
+                  <Route index element={<Home />} />
+                  <Route element={<PartnerGuard />}>
+                    <Route path="/partner" element={<PartnerPortal />} />
+                  </Route>
                   <Route element={<OperatorGuard />}>
-                    <Route index element={<Navigate to="/companies" replace />} />
                     <Route path="/companies" element={<CompanyList />} />
                     <Route path="/companies/:id" element={<CompanyShow />} />
                     <Route path="/users" element={<UserList />} />
@@ -125,9 +147,13 @@ export const App = () => (
                     <Route path="/contacts" element={<ContactList />} />
                     <Route path="/contacts/:id" element={<ContactShow />} />
                     <Route path="/plans" element={<PlanList />} />
+                    <Route path="/dashboard" element={<Dashboard />} />
+                    <Route path="/reports" element={<Reports />} />
+                    <Route path="/partners" element={<PartnerList />} />
+                    <Route path="/partners/:id" element={<PartnerShow />} />
                     <Route path="/operators" element={<OperatorList />} />
                     <Route path="/audit" element={<AuditList />} />
-                    <Route path="*" element={<Navigate to="/companies" replace />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
                   </Route>
                 </Route>
               </Route>

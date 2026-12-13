@@ -390,29 +390,6 @@ Why Choose Us section
           class="w-full h-full object-cover hidden dark:block"
         />
       </figure>
-      <div
-        data-ns-animate
-        data-delay="1.3"
-        data-direction="up"
-        data-offset="100"
-        data-spring="true"
-        data-duration="2"
-        class="absolute top-[20%] right-0 xl:-right-[4%] w-[92px] z-10"
-      >
-        <div
-          class="text-heading-6 md:text-heading-5 font-normal flex items-center justify-center -rotate-[14deg] py-1 px-2 bg-ns-yellow rounded-[8px]"
-        >
-          <span
-            data-counter
-            data-number="20"
-            data-speed="2000"
-            data-delay="1"
-            data-interval="200"
-            data-rooms="2"
-            >20</span
-          >%
-        </div>
-      </div>
       <figure
         data-ns-animate
         data-delay="0.7"

@@ -2,7 +2,7 @@
 title: "Cómo organizar las órdenes de servicio de tu taller técnico"
 date: 2026-08-25
 author: "Equipo decisao.net"
-authorImage: "/cache/images/ns-avatar-18.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Servicios", "Gestión"]
 tags: ["Orden de servicio", "Servicio técnico", "Talleres"]
 image: "/cache/images/ns-img-453.png"

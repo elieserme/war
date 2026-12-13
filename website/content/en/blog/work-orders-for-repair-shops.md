@@ -2,7 +2,7 @@
 title: "How to Organize Work Orders in Your Repair Shop"
 date: 2026-08-25
 author: "decisao.net Team"
-authorImage: "/cache/images/ns-avatar-18.png"
+authorImage: "/cache/images/shared/mark.svg"
 categories: ["Services", "Management"]
 tags: ["Work Orders", "Repair Shops", "Workshops"]
 image: "/cache/images/ns-img-453.png"

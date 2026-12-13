@@ -197,8 +197,8 @@ func (q *Queries) SeedSequence(ctx context.Context, arg SeedSequenceParams) erro
 }
 
 const seedStore = `-- name: SeedStore :exec
-insert into store (tenant_id, id, created_at, created_by, updated_at, updated_by, name, cnpj)
-values ($1, $2, $3, $4, $3, $4, 'MATRIZ', $5)
+insert into store (tenant_id, id, created_at, created_by, updated_at, updated_by, name, cnpj, is_headquarters)
+values ($1, $2, $3, $4, $3, $4, 'MATRIZ', $5, true)
 `
 
 type SeedStoreParams struct {

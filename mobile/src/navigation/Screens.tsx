@@ -6,6 +6,9 @@ import {
   About,
   SyncQueue,
   Cart,
+  CashSession,
+  ChangePassword,
+  Sessions,
   CustomerPicker,
   Home,
   OpenCash,
@@ -51,6 +54,7 @@ export default function Screens() {
       <Stack.Screen name="Cart" component={Cart} options={(props) => ({...options.back(props), title: t('navigation.cart')})} />
       <Stack.Screen name="CustomerPicker" component={CustomerPicker} options={(props) => ({...options.back(props), title: t('navigation.customer')})} />
       <Stack.Screen name="Payment" component={Payment} options={(props) => ({...options.back(props), title: t('navigation.payment')})} />
+      <Stack.Screen name="CashSession" component={CashSession} options={(props) => ({...options.back(props), title: t('navigation.cash')})} />
       <Stack.Screen name="OpenCash" component={OpenCash} options={(props) => ({...options.back(props), title: t('navigation.openCash')})} />
       <Stack.Screen name="SaleDone" component={SaleDone} options={{headerShown: false, gestureEnabled: false}} />
       <Stack.Screen name="ServiceOrders" component={ServiceOrders} options={(props) => ({...options.back(props), title: t('navigation.serviceOrders')})} />
@@ -67,6 +71,8 @@ export default function Screens() {
         options={(props) => ({...options.back(props), title: t('navigation.serviceOrderComplete')})}
       />
       <Stack.Screen name="ServiceOrderDeliver" component={ServiceOrderDeliver} options={(props) => ({...options.back(props), title: t('navigation.serviceOrderDeliver')})} />
+      <Stack.Screen name="ChangePassword" component={ChangePassword} options={(props) => ({...options.back(props), title: t('navigation.password')})} />
+      <Stack.Screen name="Sessions" component={Sessions} options={(props) => ({...options.back(props), title: t('navigation.sessions')})} />
       <Stack.Screen name="About" component={About} options={(props) => ({...options.back(props), title: t('navigation.about')})} />
       <Stack.Screen name="SyncQueue" component={SyncQueue} options={(props) => ({...options.back(props), title: t('navigation.syncQueue')})} />
     </Stack.Navigator>
