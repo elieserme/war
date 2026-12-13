@@ -95,7 +95,13 @@ Feature  section
           src="/cache/images/ns-img-365.png"
           alt="Panel principal de decisao.net"
           loading="lazy"
-          class="size-full object-cover"
+          class="size-full object-cover rounded-xl dark:hidden"
+        />
+        <img
+          src="/cache/images/ns-img-dark-365.png"
+          alt="Panel principal de decisao.net"
+          loading="lazy"
+          class="size-full object-cover rounded-xl hidden dark:block"
         />
       </figure>
 
@@ -412,9 +418,14 @@ Nuestra Visión Section
             class="size-[140px] rounded-2xl lg:absolute lg:top-0 lg:left-11 overflow-hidden"
           >
             <img
-              src="/cache/images/ns-img-359.png"
-              alt="Cliente"
-              class="w-full h-full object-cover"
+              src="/cache/images/ns-img-about-kpi-1.png"
+              alt="Facturación de los últimos 30 días"
+              class="w-full h-full object-cover dark:hidden"
+            />
+            <img
+              src="/cache/images/ns-img-about-kpi-dark-1.png"
+              alt="Facturación de los últimos 30 días"
+              class="w-full h-full object-cover hidden dark:block"
             />
           </figure>
           <figure
@@ -423,9 +434,14 @@ Nuestra Visión Section
             class="size-[140px] rounded-2xl lg:absolute lg:top-[41%] lg:right-[14%] overflow-hidden"
           >
             <img
-              src="/cache/images/ns-img-359.png"
-              alt="Cliente"
-              class="w-full h-full object-cover"
+              src="/cache/images/ns-img-about-kpi-2.png"
+              alt="Ticket promedio"
+              class="w-full h-full object-cover dark:hidden"
+            />
+            <img
+              src="/cache/images/ns-img-about-kpi-dark-2.png"
+              alt="Ticket promedio"
+              class="w-full h-full object-cover hidden dark:block"
             />
           </figure>
           <figure
@@ -434,9 +450,14 @@ Nuestra Visión Section
             class="size-[140px] rounded-2xl lg:absolute lg:-bottom-22 xl:bottom-0 lg:left-96 xl:left-0 overflow-hidden"
           >
             <img
-              src="/cache/images/ns-img-361.png"
-              alt="Cliente"
-              class="w-full h-full object-cover"
+              src="/cache/images/ns-img-about-kpi-3.png"
+              alt="Órdenes de servicio por estado"
+              class="w-full h-full object-cover dark:hidden"
+            />
+            <img
+              src="/cache/images/ns-img-about-kpi-dark-3.png"
+              alt="Órdenes de servicio por estado"
+              class="w-full h-full object-cover hidden dark:block"
             />
           </figure>
         </div>
