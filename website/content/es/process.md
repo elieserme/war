@@ -178,8 +178,8 @@ FAQ section
         </p>
       </div>
     </div>
-    <div data-ns-animate data-delay="0.4" class="sm:max-w-[850px] max-w-full sm:mx-auto space-y-4">
-      <div class="bg-background-1 dark:bg-background-6 rounded-[20px] sm:px-8 px-6 accordion-item">
+    <div data-ns-animate data-delay="0.4" class="accordion sm:max-w-[850px] max-w-full sm:mx-auto space-y-4" role="region">
+      <div class="bg-background-1 dark:bg-background-6 rounded-[20px] sm:px-8 px-6 accordion-item active-accordion">
         <button
           class="accordion-action flex items-center cursor-pointer justify-between sm:pt-8 pt-6 sm:pb-8 pb-6 w-full"
         >
