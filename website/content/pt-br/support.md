@@ -44,7 +44,8 @@ Need Help section
     </div>
     <div data-ns-animate data-delay="0.6" data-instant class="section-reveal">
       <figure class="overflow-hidden rounded-[20px]">
-        <img src="/cache/images/ns-img-401.jpg" alt="Suporte da decisao.net" />
+        <img src="/cache/images/ns-img-401.jpg" alt="Suporte da decisao.net" class="dark:hidden" />
+        <img src="/cache/images/ns-img-dark-401.jpg" alt="Suporte da decisao.net" class="hidden dark:block" />
       </figure>
     </div>
   </div>
@@ -188,7 +189,8 @@ Support section
           data-delay="0.4"
           class="w-full overflow-hidden rounded-[20px] lg:max-w-[595px]"
         >
-          <img src="/cache/images/ns-img-402.jpg" class="size-full object-cover" alt="Contato com o suporte" />
+          <img src="/cache/images/ns-img-402.jpg" class="size-full object-cover dark:hidden" alt="Contato com o suporte" />
+          <img src="/cache/images/ns-img-dark-402.jpg" class="size-full object-cover hidden dark:block" alt="Contato com o suporte" />
         </figure>
       </div>
       <div class="col-span-12 lg:col-span-6">
