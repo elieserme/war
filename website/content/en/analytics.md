@@ -64,12 +64,17 @@ Hero section
         />
       </figure>
       <figure
-        class="relative z-10 mx-auto max-w-[860px] overflow-hidden rounded-[20px] px-10 lg:px-0 xl:mx-0 xl:translate-x-[36%]"
+        class="relative z-10 mx-auto max-w-[860px] overflow-hidden rounded-[20px] px-10 lg:px-0 xl:mr-0 xl:ml-auto"
       >
         <img
           src="/cache/images/ns-img-78.png"
           alt="Highlight"
-          class="h-full w-full rounded-[20px] object-cover lg:rounded-none"
+          class="h-full w-full rounded-[20px] object-cover lg:rounded-none dark:hidden"
+        />
+        <img
+          src="/cache/images/ns-img-dark-78.png"
+          alt="Highlight"
+          class="h-full w-full rounded-[20px] object-cover lg:rounded-none hidden dark:block"
         />
       </figure>
       <figure
@@ -177,15 +182,18 @@ Analytics Details section
     <div class="grid-column-12 grid gap-y-[50px] overflow-hidden">
       <div data-ns-animate data-delay="0.2" class="cols-span-12">
         <figure>
-          <img src="/cache/images/decisao-report-sales.png" alt="decisao.net reports" class="rounded-[20px]" />
+          <img src="/cache/images/decisao-report-sales.png" alt="decisao.net reports" class="rounded-[20px] dark:hidden" />
+          <img src="/cache/images/decisao-report-sales-dark.png" alt="decisao.net reports" class="rounded-[20px] hidden dark:block" />
         </figure>
       </div>
       <div class="cols-span-12 flex flex-col gap-[50px] md:col-span-6 md:flex-row">
         <figure data-ns-animate data-delay="0.2">
-          <img src="/cache/images/decisao-report-dre.png" alt="decisao.net reports" class="rounded-[24px]" />
+          <img src="/cache/images/decisao-report-dre.png" alt="decisao.net reports" class="rounded-[24px] dark:hidden" />
+          <img src="/cache/images/decisao-report-dre-dark.png" alt="decisao.net reports" class="rounded-[24px] hidden dark:block" />
         </figure>
         <figure data-ns-animate data-delay="0.3">
-          <img src="/cache/images/decisao-dashboard-chart.png" alt="decisao.net reports" class="rounded-[24px]" />
+          <img src="/cache/images/decisao-dashboard-chart.png" alt="decisao.net reports" class="rounded-[24px] dark:hidden" />
+          <img src="/cache/images/decisao-dashboard-chart-dark.png" alt="decisao.net reports" class="rounded-[24px] hidden dark:block" />
         </figure>
       </div>
     </div>

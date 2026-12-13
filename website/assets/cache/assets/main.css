@@ -13214,6 +13214,8 @@ svg.leaflet-zoom-animated {
     .xl\:h-14 { height: calc(var(--spacing) * 14); }
     .xl\:px-6 { padding-inline: calc(var(--spacing) * 6); }
     .xl\:justify-center { justify-content: center; }
+    .xl\:mr-0 { margin-right: calc(var(--spacing) * 0); }
+    .xl\:ml-auto { margin-left: auto; }
   }
 
   .dark\:text-accent\/70:where(.dark, .dark *) { color: #fcfcfcb3; }
