@@ -5,7 +5,7 @@ author: "Equipe decisao.net"
 authorImage: "/cache/images/shared/mark.svg"
 categories: ["Gestão", "Tecnologia"]
 tags: ["ERP", "Planilhas", "Pequenas empresas"]
-image: "/cache/images/ns-img-453.png"
+image: "/cache/images/blog/erp-ou-planilha.png"
 readTime: 4
 description: "Planilhas ajudam no começo, mas cobram um preço quando a empresa cresce. Veja os sinais de que chegou a hora de usar um ERP."
 keywords: ["ERP", "planilha", "sistema de gestão", "pequena empresa", "MEI"]

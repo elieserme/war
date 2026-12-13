@@ -5,7 +5,7 @@ author: "Equipe decisao.net"
 authorImage: "/cache/images/shared/mark.svg"
 categories: ["Financeiro", "Gestão"]
 tags: ["Fluxo de caixa", "Contas a pagar", "Contas a receber"]
-image: "/cache/images/ns-img-453.png"
+image: "/cache/images/blog/fluxo-de-caixa.png"
 readTime: 5
 description: "Como montar e acompanhar o fluxo de caixa da pequena empresa, prever os meses apertados e tomar decisões com antecedência."
 keywords: ["fluxo de caixa", "contas a pagar", "contas a receber", "capital de giro", "DRE"]

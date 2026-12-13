@@ -5,7 +5,7 @@ author: "Equipo decisao.net"
 authorImage: "/cache/images/shared/mark.svg"
 categories: ["Finanzas", "Gestión"]
 tags: ["Flujo de caja", "Cuentas por pagar", "Cuentas por cobrar"]
-image: "/cache/images/ns-img-453.png"
+image: "/cache/images/blog/fluxo-de-caixa.png"
 readTime: 5
 description: "Cómo armar y dar seguimiento al flujo de caja de la pequeña empresa, anticipar los meses ajustados y tomar decisiones con tiempo."
 keywords: ["flujo de caja", "cuentas por pagar", "cuentas por cobrar", "capital de trabajo", "estado de resultados"]

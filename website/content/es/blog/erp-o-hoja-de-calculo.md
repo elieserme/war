@@ -5,7 +5,7 @@ author: "Equipo decisao.net"
 authorImage: "/cache/images/shared/mark.svg"
 categories: ["Gestión", "Tecnología"]
 tags: ["ERP", "Hojas de cálculo", "Pequeñas empresas"]
-image: "/cache/images/ns-img-453.png"
+image: "/cache/images/blog/erp-ou-planilha.png"
 readTime: 4
 description: "Las hojas de cálculo ayudan al principio, pero pasan factura cuando la empresa crece. Conoce las señales de que llegó la hora de usar un ERP."
 keywords: ["ERP", "hoja de cálculo", "sistema de gestión", "pequeña empresa", "microempresa"]

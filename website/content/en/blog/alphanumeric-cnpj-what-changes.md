@@ -5,7 +5,7 @@ author: "decisao.net Team"
 authorImage: "/cache/images/shared/mark.svg"
 categories: ["Taxes", "Technology"]
 tags: ["CNPJ", "Receita Federal", "Records"]
-image: "/cache/images/ns-img-453.png"
+image: "/cache/images/blog/cnpj-alfanumerico.png"
 readTime: 4
 description: "Since July 2026, Brazil's Federal Revenue Service (Receita Federal) has been issuing CNPJs with letters and numbers. Understand the new format and what to check in your systems and records."
 keywords: ["alphanumeric CNPJ", "Receita Federal", "customer records", "ERP", "2026"]

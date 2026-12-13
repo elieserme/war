@@ -5,7 +5,7 @@ author: "decisao.net Team"
 authorImage: "/cache/images/shared/mark.svg"
 categories: ["Management", "Technology"]
 tags: ["ERP", "Spreadsheets", "Small Business"]
-image: "/cache/images/ns-img-453.png"
+image: "/cache/images/blog/erp-ou-planilha.png"
 readTime: 4
 description: "Spreadsheets help at the beginning, but they come at a cost as your business grows. See the signs that it is time to switch to an ERP."
 keywords: ["ERP", "spreadsheet", "management software", "small business", "sole proprietor"]

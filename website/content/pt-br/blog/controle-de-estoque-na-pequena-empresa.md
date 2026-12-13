@@ -5,7 +5,7 @@ author: "Equipe decisao.net"
 authorImage: "/cache/images/shared/mark.svg"
 categories: ["Estoque", "Gestão"]
 tags: ["Estoque", "Inventário", "Pequenas empresas"]
-image: "/cache/images/ns-img-453.png"
+image: "/cache/images/blog/controle-de-estoque.png"
 readTime: 5
 description: "Um passo a passo simples para organizar o estoque da pequena empresa: cadastro, saldo inicial, estoque mínimo, inventário e custo médio."
 keywords: ["controle de estoque", "inventário", "estoque mínimo", "custo médio", "pequena empresa"]

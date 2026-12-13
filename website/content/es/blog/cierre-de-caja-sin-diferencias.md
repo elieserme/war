@@ -5,7 +5,7 @@ author: "Equipo decisao.net"
 authorImage: "/cache/images/shared/mark.svg"
 categories: ["Ventas", "Finanzas"]
 tags: ["Caja", "PDV", "Comercio minorista"]
-image: "/cache/images/ns-img-453.png"
+image: "/cache/images/blog/fechamento-de-caixa.png"
 readTime: 4
 description: "Siete hábitos sencillos para cerrar la caja de la tienda todos los días, verificar los montos por medio de pago y terminar con los descuadres."
 keywords: ["cierre de caja", "PDV", "retiro de caja", "fondo de caja", "comercio minorista"]

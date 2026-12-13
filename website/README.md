@@ -343,15 +343,22 @@ hugo --gc --minify
   (1900×1100: viewport 1520×880 at 1.25×), `decisao-report-dre.png` and `decisao-dashboard-chart.png`
   (analytics, 900×1100: viewport 640 wide at 900/640). They come from the demo company of
   `go run ./cmd/dev seed` (Loja Demo), with the theme tab hidden; retake them when the screens change.
-  Social proof is only what is true: no stock faces as customers or authors (the blog author image is
-  the brand mark, `shared/mark.svg`).
+  Social proof is only what is true: no stock faces as authors (the blog author image is the brand
+  mark, `shared/mark.svg`). The one exception, by the owner's choice, is the home hero's three faces
+  (`ns-avatar-1..3`) beside "Feito para MEI e pequenas empresas do Brasil", with a "1+" badge.
 - None of the template's art is left: the `ns-img-*` files keep their names (and sizes, so no layout
   moved) but hold our own drawings. Stock photos became brand art (the three circles of the mark over the
   palette, with short product chips) or screens of the app (changelog, support, use cases, about,
   analytics); the template's English widgets became small cards in Portuguese with the demo company's
   values or plain feature names, no made-up numbers of customers or users; the gradient shapes use the
   site's palette. They were drawn in HTML and rendered at 2× by a headless browser; the `.svg` ones wrap
-  a PNG. Redraw rather than download stock images when one changes.
+  a PNG. Redraw rather than download stock images when one changes. The exception, by the owner's
+  choice, is `ns-img-171.png` (home, beside "Junte-se às pequenas empresas..."): the template's photo,
+  with our two chips ("Ordem de serviço aberta", "Peça reservada") drawn over it.
+- Each blog post has its own cover in `assets/cache/images/blog/` (761×740, also its share image),
+  shared by the three translations of the post, so the covers carry numbers and icons, no words. They
+  are drawn on saturated brand gradients that read in both themes. A new post gets a new cover;
+  `ns-img-453.png` (`defaultImage`) is only the fallback.
 - The theme toggle reads `localStorage` and system preferences via `cache/assets/main.js` (source: `assets/cache/assets/main.js`); no forced
   theme attribute is emitted, so the toggle stays functional.
 

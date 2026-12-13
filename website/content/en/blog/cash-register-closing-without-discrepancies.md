@@ -5,7 +5,7 @@ author: "decisao.net Team"
 authorImage: "/cache/images/shared/mark.svg"
 categories: ["Sales", "Finance"]
 tags: ["Cash Register", "POS", "Retail"]
-image: "/cache/images/ns-img-453.png"
+image: "/cache/images/blog/fechamento-de-caixa.png"
 readTime: 4
 description: "Seven simple habits to close your store's cash register every day, reconcile totals by payment method, and eliminate discrepancies."
 keywords: ["cash register closing", "POS", "cash drop", "cash float", "retail"]

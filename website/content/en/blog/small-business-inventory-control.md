@@ -5,7 +5,7 @@ author: "decisao.net Team"
 authorImage: "/cache/images/shared/mark.svg"
 categories: ["Inventory", "Management"]
 tags: ["Inventory", "Stocktaking", "Small Business"]
-image: "/cache/images/ns-img-453.png"
+image: "/cache/images/blog/controle-de-estoque.png"
 readTime: 5
 description: "A simple step-by-step guide to organizing small business inventory: product catalog, opening balances, minimum stock levels, stock counts, and average cost."
 keywords: ["inventory control", "stock count", "minimum stock", "average cost", "small business"]
