@@ -55,7 +55,7 @@ Finance and Operation section
   <div class="main-container">
     <div class="space-y-[70px]">
       <!-- finance and operation  -->
-      <div class="space-y-3">
+      <div class="details-body">
         <h3 data-ns-animate data-delay="0.1">Finanzas</h3>
         <p data-ns-animate data-delay="0.2">
           Cuentas por pagar y por cobrar, cuotas, liquidaciones y conciliación de caja en un solo lugar. El área financiera deja de perseguir papeles y pasa a ver qué entra y qué sale, día a día.

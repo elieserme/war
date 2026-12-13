@@ -55,7 +55,7 @@ Finance and Operation section
   <div class="main-container">
     <div class="space-y-[70px]">
       <!-- finance and operation  -->
-      <div class="space-y-3">
+      <div class="details-body">
         <h3 data-ns-animate data-delay="0.1">Finance</h3>
         <p data-ns-animate data-delay="0.2">
           Accounts payable and receivable, installments, settlements, and cash register reconciliation all in one place. Finance stops chasing paper and gains clear visibility into every dollar coming in and going out, day by day.

@@ -55,7 +55,7 @@ Finance and Operation section
   <div class="main-container">
     <div class="space-y-[70px]">
       <!-- finance and operation  -->
-      <div class="space-y-3">
+      <div class="details-body">
         <h3 data-ns-animate data-delay="0.1">Financeiro</h3>
         <p data-ns-animate data-delay="0.2">
           Contas a pagar e a receber, parcelas, baixas e conciliação do caixa em um só lugar. O financeiro deixa de correr atrás de papel e passa a enxergar o que entra e o que sai, dia a dia.
