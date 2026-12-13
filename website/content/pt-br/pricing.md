@@ -816,7 +816,7 @@ Accordian Icon
         />
         <img
           class="size-full object-cover dark:inline-block hidden"
-          src="/cache/images/ns-img-52.png"
+          src="/cache/images/ns-img-dark-plans.png"
           alt="Planos da decisao.net"
           loading="lazy"
         />
