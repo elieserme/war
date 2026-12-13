@@ -37,7 +37,12 @@ Feature Intro section
       <img
         src="/cache/images/ns-img-353.png"
         alt="Casos de uso da decisao.net"
-        class="size-full object-cover object-center"
+        class="size-full object-cover object-center dark:hidden"
+      />
+      <img
+        src="/cache/images/ns-img-dark-353.png"
+        alt="Casos de uso da decisao.net"
+        class="size-full object-cover object-center hidden dark:block"
       />
     </figure>
   </div>
@@ -164,286 +169,76 @@ Finance and Operation section
         </div>
       </div>
 
-      <!-- Product & development teams -->
-      <div class="space-y-4">
-        <div class="space-y-2">
-          <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="product-teams">
-            Lojas &amp; varejo
-          </h3>
-          <p data-ns-animate data-delay="0.2">
-            <span class="text-secondary dark:text-accent"
-              >Atenda mais rápido. Venda mais. Feche o caixa sem susto.</span
-            >
-            <br />
-            Do balcão ao fechamento do dia, lojas usam a decisao.net para vender com agilidade, controlar o estoque de cada unidade e conferir o caixa por forma de pagamento.
-          </p>
-        </div>
-
-        <!-- key benefits  -->
-        <div class="space-y-2">
-          <h4
-            data-ns-animate
-            data-delay="0.3"
-            class="text-tagline-1 text-secondary dark:text-accent"
-          >
-            Principais benefícios
-          </h4>
-          <ul>
-            <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>PDV com vários pagamentos na mesma venda</p>
-            </li>
-            <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Orçamentos que viram pedido</p>
-            </li>
-
-            <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Comissões por vendedor</p>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- Marketing teams -->
-      <div class="space-y-4">
-        <div class="space-y-2">
-          <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="marketing-teams">
-            Estoque &amp; compras
-          </h3>
-          <p data-ns-animate data-delay="0.2">
-            <span class="text-secondary dark:text-accent"
-              >Compre certo. Receba sem erro. Nunca falte produto.</span
-            >
-            <br />
-            Quem cuida do estoque usa a decisao.net para receber mercadorias, transferir entre depósitos e fazer inventários, com o custo médio sempre atualizado.
-          </p>
-        </div>
-
-        <!-- key benefits  -->
-        <div class="space-y-2">
-          <h4
-            data-ns-animate
-            data-delay="0.3"
-            class="text-tagline-1 text-secondary dark:text-accent"
-          >
-            Principais benefícios
-          </h4>
-          <ul>
-            <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Recebimento de compra com entrada no estoque</p>
-            </li>
-            <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Alerta de estoque mínimo</p>
-            </li>
-
-            <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Inventário e ajustes com histórico</p>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <!--Customer support & success -->
-      <div class="space-y-4">
-        <div class="space-y-2">
-          <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="customer-support">
-            Assistências técnicas &amp; oficinas
-          </h3>
-          <p data-ns-animate data-delay="0.2">
-            <span class="text-secondary dark:text-accent"
-              >Entregue no prazo, com tudo cobrado.</span
-            >
-            <br />
-            Controle equipamentos, peças, serviços e aprovações em ordens de serviço que vão da abertura à entrega.
-          </p>
-        </div>
-
-        <!-- key benefits  -->
-        <div class="space-y-2">
-          <h4
-            data-ns-animate
-            data-delay="0.3"
-            class="text-tagline-1 text-secondary dark:text-accent"
-          >
-            Principais benefícios
-          </h4>
-          <ul>
-            <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Fluxo de status de cada OS</p>
-            </li>
-            <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Peças baixadas do estoque automaticamente</p>
-            </li>
-
-            <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Aprovação do cliente e assinatura na entrega</p>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <!--Founders & executives -->
-      <div class="space-y-4">
-        <div class="space-y-2">
-          <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="founders">
-            Donos &amp; gerentes
-          </h3>
-          <p data-ns-animate data-delay="0.2">
-            <span class="text-secondary dark:text-accent"
-              >Decida com números, não com palpites.</span
-            >
-            <br />
-            A decisao.net dá ao dono e ao gerente a visão de todas as lojas e áreas da empresa em um só painel.
-          </p>
-        </div>
-
-        <!-- key benefits  -->
-        <div class="space-y-2">
-          <h4
-            data-ns-animate
-            data-delay="0.3"
-            class="text-tagline-1 text-secondary dark:text-accent"
-          >
-            Principais benefícios
-          </h4>
-          <ul>
-            <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Dashboard de vendas, estoque e financeiro</p>
-            </li>
-            <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Relatórios por loja, vendedor e produto</p>
-            </li>
-
-            <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Permissões e histórico de alterações</p>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <!--Freelancers & small teams -->
-      <div class="space-y-4">
-        <div class="space-y-2">
-          <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="freelancers">
-            MEIs &amp; pequenos negócios
-          </h3>
-          <p data-ns-animate data-delay="0.2">
-            <span class="text-secondary dark:text-accent"
-              >Organize-se desde o início. Cresça sem bagunça.</span
-            >
-            <br />
-            Mesmo quem trabalha sozinho ganha tempo com a decisao.net: cadastre produtos e clientes, registre vendas e acompanhe o que tem a receber e a pagar.
-          </p>
-        </div>
-
-        <!-- key benefits  -->
-        <div class="space-y-2">
-          <h4
-            data-ns-animate
-            data-delay="0.3"
-            class="text-tagline-1 text-secondary dark:text-accent"
-          >
-            Principais benefícios
-          </h4>
-          <ul>
-            <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Vendas e contas a receber em um só lugar</p>
-            </li>
-            <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Estoque sempre atualizado</p>
-            </li>
-
-            <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Configuração fácil, sem precisar de conhecimento técnico</p>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- How to manage or delete your data  -->
-      <div class="space-y-6">
-        <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="data-management">
-          Não encontrou o seu tipo de negócio?
-        </h3>
-        <ul class="space-y-3">
-          <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-            <span
-              class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-              aria-hidden="true"
-            ></span>
-            <p>A decisao.net serve para a maioria das empresas que compram, estocam, vendem ou prestam serviços.</p>
-          </li>
-          <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-            <span
-              class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-              aria-hidden="true"
-            ></span>
-            <p>
-              Conte para nós como funciona a sua empresa e mostramos como o sistema pode ajudar:
-              <span class="text-secondary">info@decisao.net</span>
-            </p>
-          </li>
+      <article class="details-body">
+        <h3 id="product-teams">Lojas &amp; varejo</h3>
+        <p>
+          <span class="font-medium text-secondary dark:text-accent">Atenda mais rápido. Venda mais. Feche o caixa sem susto.</span>
+          <br />
+          Do balcão ao fechamento do dia, lojas usam a decisao.net para vender com agilidade, controlar o estoque de cada unidade e conferir o caixa por forma de pagamento.
+        </p>
+        <h4>Principais benefícios</h4>
+        <ul>
+          <li>PDV com vários pagamentos na mesma venda</li>
+          <li>Orçamentos que viram pedido</li>
+          <li>Comissões por vendedor</li>
         </ul>
-      </div>
+
+        <h3 id="marketing-teams">Estoque &amp; compras</h3>
+        <p>
+          <span class="font-medium text-secondary dark:text-accent">Compre certo. Receba sem erro. Nunca falte produto.</span>
+          <br />
+          Quem cuida do estoque usa a decisao.net para receber mercadorias, transferir entre depósitos e fazer inventários, com o custo médio sempre atualizado.
+        </p>
+        <h4>Principais benefícios</h4>
+        <ul>
+          <li>Recebimento de compra com entrada no estoque</li>
+          <li>Alerta de estoque mínimo</li>
+          <li>Inventário e ajustes com histórico</li>
+        </ul>
+
+        <h3 id="customer-support">Assistências técnicas &amp; oficinas</h3>
+        <p>
+          <span class="font-medium text-secondary dark:text-accent">Entregue no prazo, com tudo cobrado.</span>
+          <br />
+          Controle equipamentos, peças, serviços e aprovações em ordens de serviço que vão da abertura à entrega.
+        </p>
+        <h4>Principais benefícios</h4>
+        <ul>
+          <li>Fluxo de status de cada OS</li>
+          <li>Peças baixadas do estoque automaticamente</li>
+          <li>Aprovação do cliente e assinatura na entrega</li>
+        </ul>
+
+        <h3 id="founders">Donos &amp; gerentes</h3>
+        <p>
+          <span class="font-medium text-secondary dark:text-accent">Decida com números, não com palpites.</span>
+          <br />
+          A decisao.net dá ao dono e ao gerente a visão de todas as lojas e áreas da empresa em um só painel.
+        </p>
+        <h4>Principais benefícios</h4>
+        <ul>
+          <li>Dashboard de vendas, estoque e financeiro</li>
+          <li>Relatórios por loja, vendedor e produto</li>
+          <li>Permissões e histórico de alterações</li>
+        </ul>
+
+        <h3 id="freelancers">MEIs &amp; pequenos negócios</h3>
+        <p>
+          <span class="font-medium text-secondary dark:text-accent">Organize-se desde o início. Cresça sem bagunça.</span>
+          <br />
+          Mesmo quem trabalha sozinho ganha tempo com a decisao.net: cadastre produtos e clientes, registre vendas e acompanhe o que tem a receber e a pagar.
+        </p>
+        <h4>Principais benefícios</h4>
+        <ul>
+          <li>Vendas e contas a receber em um só lugar</li>
+          <li>Estoque sempre atualizado</li>
+          <li>Configuração fácil, sem precisar de conhecimento técnico</li>
+        </ul>
+
+        <h3 id="data-management">Não encontrou o seu tipo de negócio?</h3>
+        <p>A decisao.net serve para a maioria das empresas que compram, estocam, vendem ou prestam serviços.</p>
+        <p>Conte para nós como funciona a sua empresa e mostramos como o sistema pode ajudar: <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent underline">info@decisao.net</a></p>
+      </article>
     </div>
   </div>
 </section>

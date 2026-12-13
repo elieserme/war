@@ -37,7 +37,12 @@ Feature Intro section
       <img
         src="/cache/images/ns-img-353.png"
         alt="Casos de uso de decisao.net"
-        class="size-full object-cover object-center"
+        class="size-full object-cover object-center dark:hidden"
+      />
+      <img
+        src="/cache/images/ns-img-dark-353.png"
+        alt="Casos de uso de decisao.net"
+        class="size-full object-cover object-center hidden dark:block"
       />
     </figure>
   </div>
@@ -164,286 +169,76 @@ Finance and Operation section
         </div>
       </div>
 
-      <!-- Product & development teams -->
-      <div class="space-y-4">
-        <div class="space-y-2">
-          <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="product-teams">
-            Tiendas &amp; comercio minorista
-          </h3>
-          <p data-ns-animate data-delay="0.2">
-            <span class="text-secondary dark:text-accent"
-              >Atiende más rápido. Vende más. Cierra la caja sin sorpresas.</span
-            >
-            <br />
-            Desde el mostrador hasta el cierre del día, las tiendas usan decisao.net para vender con agilidad, controlar el inventario de cada sucursal y verificar la caja por medio de pago.
-          </p>
-        </div>
-
-        <!-- key benefits  -->
-        <div class="space-y-2">
-          <h4
-            data-ns-animate
-            data-delay="0.3"
-            class="text-tagline-1 text-secondary dark:text-accent"
-          >
-            Principales beneficios
-          </h4>
-          <ul>
-            <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>PDV con varios medios de pago en la misma venta</p>
-            </li>
-            <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Presupuestos que se convierten en pedido</p>
-            </li>
-
-            <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Comisiones por vendedor</p>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- Marketing teams -->
-      <div class="space-y-4">
-        <div class="space-y-2">
-          <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="marketing-teams">
-            Inventario &amp; compras
-          </h3>
-          <p data-ns-animate data-delay="0.2">
-            <span class="text-secondary dark:text-accent"
-              >Compra bien. Recibe sin errores. Nunca te quedes sin producto.</span
-            >
-            <br />
-            Quienes gestionan el inventario usan decisao.net para recibir mercaderías, transferir entre almacenes y hacer conteos de inventario, con el costo promedio siempre actualizado.
-          </p>
-        </div>
-
-        <!-- key benefits  -->
-        <div class="space-y-2">
-          <h4
-            data-ns-animate
-            data-delay="0.3"
-            class="text-tagline-1 text-secondary dark:text-accent"
-          >
-            Principales beneficios
-          </h4>
-          <ul>
-            <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Recepción de compras con entrada al inventario</p>
-            </li>
-            <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Alerta de inventario mínimo</p>
-            </li>
-
-            <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Conteo de inventario y ajustes con historial</p>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <!--Customer support & success -->
-      <div class="space-y-4">
-        <div class="space-y-2">
-          <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="customer-support">
-            Servicios técnicos &amp; talleres
-          </h3>
-          <p data-ns-animate data-delay="0.2">
-            <span class="text-secondary dark:text-accent"
-              >Entrega a tiempo, con todo cobrado.</span
-            >
-            <br />
-            Controla equipos, repuestos, servicios y aprobaciones en órdenes de servicio que van desde la apertura hasta la entrega.
-          </p>
-        </div>
-
-        <!-- key benefits  -->
-        <div class="space-y-2">
-          <h4
-            data-ns-animate
-            data-delay="0.3"
-            class="text-tagline-1 text-secondary dark:text-accent"
-          >
-            Principales beneficios
-          </h4>
-          <ul>
-            <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Flujo de estados de cada OS</p>
-            </li>
-            <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Repuestos descontados del inventario automáticamente</p>
-            </li>
-
-            <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Aprobación del cliente y firma en la entrega</p>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <!--Founders & executives -->
-      <div class="space-y-4">
-        <div class="space-y-2">
-          <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="founders">
-            Dueños &amp; gerentes
-          </h3>
-          <p data-ns-animate data-delay="0.2">
-            <span class="text-secondary dark:text-accent"
-              >Decide con números, no con suposiciones.</span
-            >
-            <br />
-            decisao.net ofrece al dueño y al gerente la visión de todas las tiendas y áreas de la empresa en un solo panel.
-          </p>
-        </div>
-
-        <!-- key benefits  -->
-        <div class="space-y-2">
-          <h4
-            data-ns-animate
-            data-delay="0.3"
-            class="text-tagline-1 text-secondary dark:text-accent"
-          >
-            Principales beneficios
-          </h4>
-          <ul>
-            <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Dashboard de ventas, inventario y finanzas</p>
-            </li>
-            <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Informes por tienda, vendedor y producto</p>
-            </li>
-
-            <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Permisos e historial de cambios</p>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <!--Freelancers & small teams -->
-      <div class="space-y-4">
-        <div class="space-y-2">
-          <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="freelancers">
-            MEIs &amp; pequeños negocios
-          </h3>
-          <p data-ns-animate data-delay="0.2">
-            <span class="text-secondary dark:text-accent"
-              >Organízate desde el principio. Crece sin desorden.</span
-            >
-            <br />
-            Incluso quienes trabajan solos ahorran tiempo con decisao.net: registra productos y clientes, anota ventas y haz seguimiento de lo que tienes por cobrar y por pagar.
-          </p>
-        </div>
-
-        <!-- key benefits  -->
-        <div class="space-y-2">
-          <h4
-            data-ns-animate
-            data-delay="0.3"
-            class="text-tagline-1 text-secondary dark:text-accent"
-          >
-            Principales beneficios
-          </h4>
-          <ul>
-            <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Ventas y cuentas por cobrar en un solo lugar</p>
-            </li>
-            <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Inventario siempre actualizado</p>
-            </li>
-
-            <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Configuración fácil, sin necesitar conocimientos técnicos</p>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- How to manage or delete your data  -->
-      <div class="space-y-6">
-        <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="data-management">
-          ¿No encontraste tu tipo de negocio?
-        </h3>
-        <ul class="space-y-3">
-          <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-            <span
-              class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-              aria-hidden="true"
-            ></span>
-            <p>decisao.net sirve para la mayoría de las empresas que compran, almacenan, venden o prestan servicios.</p>
-          </li>
-          <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-            <span
-              class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-              aria-hidden="true"
-            ></span>
-            <p>
-              Cuéntanos cómo funciona tu empresa y te mostramos cómo puede ayudarte el sistema:
-              <span class="text-secondary">info@decisao.net</span>
-            </p>
-          </li>
+      <article class="details-body">
+        <h3 id="product-teams">Tiendas &amp; comercio minorista</h3>
+        <p>
+          <span class="font-medium text-secondary dark:text-accent">Atiende más rápido. Vende más. Cierra la caja sin sorpresas.</span>
+          <br />
+          Desde el mostrador hasta el cierre del día, las tiendas usan decisao.net para vender con agilidad, controlar el inventario de cada sucursal y verificar la caja por medio de pago.
+        </p>
+        <h4>Principales beneficios</h4>
+        <ul>
+          <li>PDV con varios medios de pago en la misma venta</li>
+          <li>Presupuestos que se convierten en pedido</li>
+          <li>Comisiones por vendedor</li>
         </ul>
-      </div>
+
+        <h3 id="marketing-teams">Inventario &amp; compras</h3>
+        <p>
+          <span class="font-medium text-secondary dark:text-accent">Compra bien. Recibe sin errores. Nunca te quedes sin producto.</span>
+          <br />
+          Quienes gestionan el inventario usan decisao.net para recibir mercaderías, transferir entre almacenes y hacer conteos de inventario, con el costo promedio siempre actualizado.
+        </p>
+        <h4>Principales beneficios</h4>
+        <ul>
+          <li>Recepción de compras con entrada al inventario</li>
+          <li>Alerta de inventario mínimo</li>
+          <li>Conteo de inventario y ajustes con historial</li>
+        </ul>
+
+        <h3 id="customer-support">Servicios técnicos &amp; talleres</h3>
+        <p>
+          <span class="font-medium text-secondary dark:text-accent">Entrega a tiempo, con todo cobrado.</span>
+          <br />
+          Controla equipos, repuestos, servicios y aprobaciones en órdenes de servicio que van desde la apertura hasta la entrega.
+        </p>
+        <h4>Principales beneficios</h4>
+        <ul>
+          <li>Flujo de estados de cada OS</li>
+          <li>Repuestos descontados del inventario automáticamente</li>
+          <li>Aprobación del cliente y firma en la entrega</li>
+        </ul>
+
+        <h3 id="founders">Dueños &amp; gerentes</h3>
+        <p>
+          <span class="font-medium text-secondary dark:text-accent">Decide con números, no con suposiciones.</span>
+          <br />
+          decisao.net ofrece al dueño y al gerente la visión de todas las tiendas y áreas de la empresa en un solo panel.
+        </p>
+        <h4>Principales beneficios</h4>
+        <ul>
+          <li>Dashboard de ventas, inventario y finanzas</li>
+          <li>Informes por tienda, vendedor y producto</li>
+          <li>Permisos e historial de cambios</li>
+        </ul>
+
+        <h3 id="freelancers">MEIs &amp; pequeños negocios</h3>
+        <p>
+          <span class="font-medium text-secondary dark:text-accent">Organízate desde el principio. Crece sin desorden.</span>
+          <br />
+          Incluso quienes trabajan solos ahorran tiempo con decisao.net: registra productos y clientes, anota ventas y haz seguimiento de lo que tienes por cobrar y por pagar.
+        </p>
+        <h4>Principales beneficios</h4>
+        <ul>
+          <li>Ventas y cuentas por cobrar en un solo lugar</li>
+          <li>Inventario siempre actualizado</li>
+          <li>Configuración fácil, sin necesitar conocimientos técnicos</li>
+        </ul>
+
+        <h3 id="data-management">¿No encontraste tu tipo de negocio?</h3>
+        <p>decisao.net sirve para la mayoría de las empresas que compran, almacenan, venden o prestan servicios.</p>
+        <p>Cuéntanos cómo funciona tu empresa y te mostramos cómo puede ayudarte el sistema: <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent underline">info@decisao.net</a></p>
+      </article>
     </div>
   </div>
 </section>

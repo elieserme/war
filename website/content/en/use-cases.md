@@ -37,7 +37,12 @@ Feature Intro section
       <img
         src="/cache/images/ns-img-353.png"
         alt="decisao.net use cases"
-        class="size-full object-cover object-center"
+        class="size-full object-cover object-center dark:hidden"
+      />
+      <img
+        src="/cache/images/ns-img-dark-353.png"
+        alt="decisao.net use cases"
+        class="size-full object-cover object-center hidden dark:block"
       />
     </figure>
   </div>
@@ -164,286 +169,76 @@ Finance and Operation section
         </div>
       </div>
 
-      <!-- Product & development teams -->
-      <div class="space-y-4">
-        <div class="space-y-2">
-          <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="product-teams">
-            Stores &amp; retail
-          </h3>
-          <p data-ns-animate data-delay="0.2">
-            <span class="text-secondary dark:text-accent"
-              >Serve faster. Sell more. Close the register with confidence.</span
-            >
-            <br />
-            From counter checkout to end-of-day closing, retail stores use decisao.net to sell quickly, control stock at every location, and reconcile the register by payment method.
-          </p>
-        </div>
-
-        <!-- key benefits  -->
-        <div class="space-y-2">
-          <h4
-            data-ns-animate
-            data-delay="0.3"
-            class="text-tagline-1 text-secondary dark:text-accent"
-          >
-            Key benefits
-          </h4>
-          <ul>
-            <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>POS with multiple payment methods on the same sale</p>
-            </li>
-            <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Quotes that convert into orders</p>
-            </li>
-
-            <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Commissions per salesperson</p>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- Marketing teams -->
-      <div class="space-y-4">
-        <div class="space-y-2">
-          <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="marketing-teams">
-            Inventory &amp; purchasing
-          </h3>
-          <p data-ns-animate data-delay="0.2">
-            <span class="text-secondary dark:text-accent"
-              >Buy right. Receive without errors. Never run out of stock.</span
-            >
-            <br />
-            Inventory teams use decisao.net to receive goods, transfer between warehouses, and run stock counts, with moving average cost always up to date.
-          </p>
-        </div>
-
-        <!-- key benefits  -->
-        <div class="space-y-2">
-          <h4
-            data-ns-animate
-            data-delay="0.3"
-            class="text-tagline-1 text-secondary dark:text-accent"
-          >
-            Key benefits
-          </h4>
-          <ul>
-            <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Purchase receiving with automatic stock entry</p>
-            </li>
-            <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Low-stock alerts</p>
-            </li>
-
-            <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Stock counts and adjustments with full history</p>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <!--Customer support & success -->
-      <div class="space-y-4">
-        <div class="space-y-2">
-          <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="customer-support">
-            Repair shops &amp; workshops
-          </h3>
-          <p data-ns-animate data-delay="0.2">
-            <span class="text-secondary dark:text-accent"
-              >Deliver on time, with every part and service billed.</span
-            >
-            <br />
-            Track equipment, parts, labor, and customer approvals in work orders that follow every job from intake to delivery.
-          </p>
-        </div>
-
-        <!-- key benefits  -->
-        <div class="space-y-2">
-          <h4
-            data-ns-animate
-            data-delay="0.3"
-            class="text-tagline-1 text-secondary dark:text-accent"
-          >
-            Key benefits
-          </h4>
-          <ul>
-            <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Status workflow for every work order</p>
-            </li>
-            <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Parts automatically deducted from inventory</p>
-            </li>
-
-            <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Customer approval and signature on delivery</p>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <!--Founders & executives -->
-      <div class="space-y-4">
-        <div class="space-y-2">
-          <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="founders">
-            Owners &amp; managers
-          </h3>
-          <p data-ns-animate data-delay="0.2">
-            <span class="text-secondary dark:text-accent"
-              >Make decisions with numbers, not guesswork.</span
-            >
-            <br />
-            decisao.net gives owners and managers visibility across every store and department from a single dashboard.
-          </p>
-        </div>
-
-        <!-- key benefits  -->
-        <div class="space-y-2">
-          <h4
-            data-ns-animate
-            data-delay="0.3"
-            class="text-tagline-1 text-secondary dark:text-accent"
-          >
-            Key benefits
-          </h4>
-          <ul>
-            <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Sales, inventory, and finance dashboard</p>
-            </li>
-            <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Reports by store, salesperson, and product</p>
-            </li>
-
-            <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Role permissions and change history</p>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <!--Freelancers & small teams -->
-      <div class="space-y-4">
-        <div class="space-y-2">
-          <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="freelancers">
-            Solo entrepreneurs &amp; small businesses
-          </h3>
-          <p data-ns-animate data-delay="0.2">
-            <span class="text-secondary dark:text-accent"
-              >Stay organized from day one. Grow without the chaos.</span
-            >
-            <br />
-            Even if you work solo, decisao.net saves you time: register products and customers, record sales, and track what you owe and what you're owed.
-          </p>
-        </div>
-
-        <!-- key benefits  -->
-        <div class="space-y-2">
-          <h4
-            data-ns-animate
-            data-delay="0.3"
-            class="text-tagline-1 text-secondary dark:text-accent"
-          >
-            Key benefits
-          </h4>
-          <ul>
-            <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Sales and accounts receivable in one place</p>
-            </li>
-            <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Inventory always up to date</p>
-            </li>
-
-            <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
-              <span
-                class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-                aria-hidden="true"
-              ></span>
-              <p>Easy setup with no technical knowledge required</p>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- How to manage or delete your data  -->
-      <div class="space-y-6">
-        <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="data-management">
-          Didn't see your type of business?
-        </h3>
-        <ul class="space-y-3">
-          <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
-            <span
-              class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-              aria-hidden="true"
-            ></span>
-            <p>decisao.net works for most companies that buy, stock, sell, or provide services.</p>
-          </li>
-          <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
-            <span
-              class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
-              aria-hidden="true"
-            ></span>
-            <p>
-              Tell us how your business operates and we'll show you how the system can help:
-              <span class="text-secondary">info@decisao.net</span>
-            </p>
-          </li>
+      <article class="details-body">
+        <h3 id="product-teams">Stores &amp; retail</h3>
+        <p>
+          <span class="font-medium text-secondary dark:text-accent">Serve faster. Sell more. Close the register with confidence.</span>
+          <br />
+          From counter checkout to end-of-day closing, retail stores use decisao.net to sell quickly, control stock at every location, and reconcile the register by payment method.
+        </p>
+        <h4>Key benefits</h4>
+        <ul>
+          <li>POS with multiple payment methods on the same sale</li>
+          <li>Quotes that convert into orders</li>
+          <li>Commissions per salesperson</li>
         </ul>
-      </div>
+
+        <h3 id="marketing-teams">Inventory &amp; purchasing</h3>
+        <p>
+          <span class="font-medium text-secondary dark:text-accent">Buy right. Receive without errors. Never run out of stock.</span>
+          <br />
+          Inventory teams use decisao.net to receive goods, transfer between warehouses, and run stock counts, with moving average cost always up to date.
+        </p>
+        <h4>Key benefits</h4>
+        <ul>
+          <li>Purchase receiving with automatic stock entry</li>
+          <li>Low-stock alerts</li>
+          <li>Stock counts and adjustments with full history</li>
+        </ul>
+
+        <h3 id="customer-support">Repair shops &amp; workshops</h3>
+        <p>
+          <span class="font-medium text-secondary dark:text-accent">Deliver on time, with every part and service billed.</span>
+          <br />
+          Track equipment, parts, labor, and customer approvals in work orders that follow every job from intake to delivery.
+        </p>
+        <h4>Key benefits</h4>
+        <ul>
+          <li>Status workflow for every work order</li>
+          <li>Parts automatically deducted from inventory</li>
+          <li>Customer approval and signature on delivery</li>
+        </ul>
+
+        <h3 id="founders">Owners &amp; managers</h3>
+        <p>
+          <span class="font-medium text-secondary dark:text-accent">Make decisions with numbers, not guesswork.</span>
+          <br />
+          decisao.net gives owners and managers visibility across every store and department from a single dashboard.
+        </p>
+        <h4>Key benefits</h4>
+        <ul>
+          <li>Sales, inventory, and finance dashboard</li>
+          <li>Reports by store, salesperson, and product</li>
+          <li>Role permissions and change history</li>
+        </ul>
+
+        <h3 id="freelancers">Solo entrepreneurs &amp; small businesses</h3>
+        <p>
+          <span class="font-medium text-secondary dark:text-accent">Stay organized from day one. Grow without the chaos.</span>
+          <br />
+          Even if you work solo, decisao.net saves you time: register products and customers, record sales, and track what you owe and what you're owed.
+        </p>
+        <h4>Key benefits</h4>
+        <ul>
+          <li>Sales and accounts receivable in one place</li>
+          <li>Inventory always up to date</li>
+          <li>Easy setup with no technical knowledge required</li>
+        </ul>
+
+        <h3 id="data-management">Didn't see your type of business?</h3>
+        <p>decisao.net works for most companies that buy, stock, sell, or provide services.</p>
+        <p>Tell us how your business operates and we'll show you how the system can help: <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent underline">info@decisao.net</a></p>
+      </article>
     </div>
   </div>
 </section>
