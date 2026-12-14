@@ -159,6 +159,9 @@ namespace Decisao.Desktop.Core.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("EntityId", "Status")
+                        .HasDatabaseName("ix_outbox_entity");
+
                     b.HasIndex("Status", "CreatedAt")
                         .HasDatabaseName("ix_outbox_status");
 

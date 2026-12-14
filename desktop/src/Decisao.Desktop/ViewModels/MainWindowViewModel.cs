@@ -22,7 +22,9 @@ public sealed partial class MainWindowViewModel(AppServices services) : Observab
         ResumeResult resumed;
         try
         {
-            resumed = await services.Session.ResumeAsync();
+            // Off the UI thread: the local database opens and migrates and the token is unsealed
+            // (on Linux, by a tool that may wait for the keyring) before the first await in there
+            resumed = await Task.Run(() => services.Session.ResumeAsync());
         }
         catch (Exception e)
         {

@@ -76,6 +76,8 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
             "AND id NOT IN (SELECT entity_id FROM outbox WHERE status <> 'sent')", "day", day);
         db.Execute("DELETE FROM service_order WHERE status IN ('delivered', 'cancelled') AND opened_at < $at " +
             "AND id NOT IN (SELECT entity_id FROM outbox WHERE status <> 'sent')", "at", UtcStamp(-WindowDays * 86400));
+        // What went up that long ago: the body of every sale would stay here forever
+        db.Execute("DELETE FROM outbox WHERE status = 'sent' AND sent_at < $at", "at", UtcStamp(-WindowDays * 86400));
     }
 
     /// <summary>The changes since the last pull, applied; how many.</summary>

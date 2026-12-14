@@ -92,6 +92,18 @@ public class SyncEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task WhatWentUpLongAgoLeavesTheOutbox()
+    {
+        foreach (var id in new[] { "old", "recent", "waiting" })
+            SyncEngine.Enqueue(db, "partner", id, new JsonObject { ["id"] = id, ["name"] = id });
+        db.Execute("UPDATE outbox SET status = 'sent', sent_at = $at WHERE entity_id = 'old'", "at", SyncEngine.UtcStamp(-200 * 86400));
+        db.Execute("UPDATE outbox SET status = 'sent', sent_at = $at WHERE entity_id = 'recent'", "at", SyncEngine.UtcStamp(-86400));
+        fake.On("GET /sync/changes", (_, _) => (200, Page("n1", false).ToJsonString()));
+        await engine.PullAsync();
+        Assert.Equal("recent,waiting", db.Scalar("SELECT group_concat(entity_id) FROM (SELECT entity_id FROM outbox ORDER BY entity_id)"));
+    }
+
+    [Fact]
     public async Task TheQueueGoesInOrderWithConflictsAndRetries()
     {
         var bodies = new[] { "first", "second", "third" };

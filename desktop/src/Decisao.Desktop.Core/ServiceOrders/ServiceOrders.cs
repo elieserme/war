@@ -199,10 +199,10 @@ public static class ServiceOrderStore
         else if (status.Length > 0)
             sql += "AND o.status = $status ";
         if (text.Trim().Length > 0)
-            sql += "AND (o.code LIKE $text ESCAPE '!' OR p.name LIKE $text ESCAPE '!' OR EXISTS (SELECT 1 FROM " +
-                "json_each(o.json, '$.equipments') e WHERE json_extract(e.value, '$.equipmentType') LIKE $text ESCAPE '!' " +
-                "OR json_extract(e.value, '$.brand') LIKE $text ESCAPE '!' OR json_extract(e.value, '$.model') LIKE $text ESCAPE '!' " +
-                "OR json_extract(e.value, '$.serialNumber') LIKE $text ESCAPE '!' OR json_extract(e.value, '$.imei') LIKE $text ESCAPE '!')) ";
+            sql += "AND (fold(o.code) LIKE $text ESCAPE '!' OR fold(p.name) LIKE $text ESCAPE '!' OR EXISTS (SELECT 1 FROM " +
+                "json_each(o.json, '$.equipments') e WHERE fold(json_extract(e.value, '$.equipmentType')) LIKE $text ESCAPE '!' " +
+                "OR fold(json_extract(e.value, '$.brand')) LIKE $text ESCAPE '!' OR fold(json_extract(e.value, '$.model')) LIKE $text ESCAPE '!' " +
+                "OR fold(json_extract(e.value, '$.serialNumber')) LIKE $text ESCAPE '!' OR fold(json_extract(e.value, '$.imei')) LIKE $text ESCAPE '!')) ";
         sql += "ORDER BY o.opened_at DESC LIMIT $limit";
         return db.Rows(sql, r =>
         {
@@ -218,7 +218,7 @@ public static class ServiceOrderStore
             return new OrderRow(r.GetString(0), r.IsDBNull(1) ? "" : r.GetString(1), r.IsDBNull(2) ? "" : r.GetString(2),
                 data.Str("priority") is { Length: > 0 } p ? p : "normal", r.IsDBNull(5) ? "" : r.GetString(5),
                 Json.Local(r.IsDBNull(3) ? null : r.GetString(3)), Json.Local(data.Str("promisedAt")), equipment, r.GetInt64(6) > 0);
-        }, "store", storeId, "status", status, "text", "%" + SaleStore.Escaped(text.Trim()) + "%", "limit", limit);
+        }, "store", storeId, "status", status, "text", SaleStore.Pattern(text), "limit", limit);
     }
 
     /// <summary>The order as the API answered it, with the name and document of the customer, or null.</summary>

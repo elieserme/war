@@ -41,11 +41,12 @@ public sealed class LocalDb(string file) : DbContext
         var db = new LocalDb(file);
         try
         {
-            if (db.Database.GetAppliedMigrations().Except(db.Database.GetMigrations()).Any())
+            var applied = db.Database.GetAppliedMigrations().ToList();
+            if (applied.Except(db.Database.GetMigrations()).Any())
                 throw new InvalidOperationException("O banco local é de uma versão mais nova do app.");
             // Tables without the history of the migrations: a file of another app (the Lazarus one had
             // the same names), on which Migrate would fail with "table already exists"
-            if (!db.Database.GetAppliedMigrations().Any() &&
+            if (applied.Count == 0 &&
                 db.Scalar("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'") != "0")
                 throw new InvalidOperationException($"O arquivo {file} não é um banco deste app (é do app Lazarus?): use outra pasta de dados.");
             db.Database.Migrate();
@@ -60,7 +61,7 @@ public sealed class LocalDb(string file) : DbContext
     }
 
     protected override void OnConfiguring(DbContextOptionsBuilder options) =>
-        options.UseSqlite(new SqliteConnectionStringBuilder
+        options.AddInterceptors(Fold.Function).UseSqlite(new SqliteConnectionStringBuilder
         {
             DataSource = File,
             Pooling = true,
@@ -78,6 +79,8 @@ public sealed class LocalDb(string file) : DbContext
             e.HasKey(x => x.Id);
             e.Property(x => x.Status).HasDefaultValue("pending");
             e.HasIndex(x => new { x.Status, x.CreatedAt }).HasDatabaseName("ix_outbox_status");
+            // The lists ask, for each record, whether it still waits to go up
+            e.HasIndex(x => new { x.EntityId, x.Status }).HasDatabaseName("ix_outbox_entity");
         });
         Mirror<StoreRow>(model, "store");
         Mirror<WarehouseRow>(model, "warehouse");
