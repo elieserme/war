@@ -86,11 +86,6 @@ func TooLarge() *Problem {
 		"O corpo da requisição excede o limite.")
 }
 
-func TooManyRequests() *Problem {
-	return NewProblem(429, "rate_limited", "Muitas tentativas",
-		"Aguarde alguns instantes antes de tentar novamente.")
-}
-
 func Unavailable() *Problem {
 	return NewProblem(503, "service_unavailable", "Serviço indisponível",
 		"A API está ocupada; tente de novo em instantes.")

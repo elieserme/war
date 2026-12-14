@@ -16,7 +16,7 @@
           "Contact"
         ],
         "summary": "Envia uma mensagem pelo formulário de contato do site",
-        "description": "Público, com limite de requisições por IP. Grava a entrada e avisa SUPPORT_EMAIL quando configurado.",
+        "description": "Público (o limite de requisições é o do Cloudflare, na frente da API). Grava a entrada e avisa SUPPORT_EMAIL quando configurado.",
         "requestBody": {
           "required": true,
           "content": {
@@ -50,16 +50,6 @@
           },
           "422": {
             "description": "Campos inválidos",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Muitas requisições",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -5164,7 +5164,7 @@ export interface paths {
         put?: never;
         /**
          * Envia uma mensagem pelo formulário de contato do site
-         * @description Público, com limite de requisições por IP. Grava a entrada e avisa SUPPORT_EMAIL quando configurado.
+         * @description Público (o limite de requisições é o do Cloudflare, na frente da API). Grava a entrada e avisa SUPPORT_EMAIL quando configurado.
          */
         post: {
             parameters: {
@@ -5199,15 +5199,6 @@ export interface paths {
                 };
                 /** @description Campos inválidos */
                 422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-                /** @description Muitas requisições */
-                429: {
                     headers: {
                         [name: string]: unknown;
                     };

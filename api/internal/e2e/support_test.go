@@ -35,7 +35,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"decisao/db"
 	"decisao/internal/core"
 	"decisao/internal/docs"
 	"decisao/internal/server"
@@ -124,16 +123,6 @@ func run(m *testing.M) int {
 		panic(err)
 	}
 	root.Close(ctx)
-	// What a superuser does once in production (db/privileged.sql): the role of the row level
-	// security and the LEAKPROOF of the searches
-	privileged, err := pgx.Connect(ctx, withDatabase(adminURL, database, "", ""))
-	if err != nil {
-		panic(err)
-	}
-	if _, err := privileged.Exec(ctx, db.Privileged); err != nil {
-		panic(err)
-	}
-	privileged.Close(ctx)
 	shared.appURL = withDatabase(adminURL, database, "decisao_app", "decisao")
 	shared.private, shared.public = writeKeys(dir)
 	shared.admin, err = pgxpool.New(ctx, withDatabase(adminURL, database, "", ""))
@@ -174,18 +163,17 @@ func run(m *testing.M) int {
 
 func baseEnv(stubs string) map[string]string {
 	return map[string]string{
-		"DATABASE_URL":               shared.appURL,
-		"DATABASE_MAX_CONNECTIONS":   "5",
-		"JWT_PRIVATE_KEY_LOCATION":   shared.private,
-		"JWT_PUBLIC_KEY_LOCATION":    shared.public,
-		"STORAGE_BACKEND":            "memory",
-		"MAIL_MOCK":                  "true",
-		"JOBS_ENABLED":               "false",
-		"BRASILAPI_URL":              stubs + "/brasilapi",
-		"VIACEP_URL":                 stubs + "/viacep",
-		"IBGE_URL":                   stubs + "/ibge",
-		"EXTERNAL_LOOKUPS_ENABLED":   "true",
-		"AUTH_RATE_LIMIT_PER_MINUTE": "0",
+		"DATABASE_URL":             shared.appURL,
+		"DATABASE_MAX_CONNECTIONS": "5",
+		"JWT_PRIVATE_KEY_LOCATION": shared.private,
+		"JWT_PUBLIC_KEY_LOCATION":  shared.public,
+		"STORAGE_BACKEND":          "memory",
+		"MAIL_MOCK":                "true",
+		"JOBS_ENABLED":             "false",
+		"BRASILAPI_URL":            stubs + "/brasilapi",
+		"VIACEP_URL":               stubs + "/viacep",
+		"IBGE_URL":                 stubs + "/ibge",
+		"EXTERNAL_LOOKUPS_ENABLED": "true",
 	}
 }
 

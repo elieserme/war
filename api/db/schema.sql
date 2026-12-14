@@ -6,8 +6,7 @@
 -- lead with tenant_id, so a row can only reference rows of its own company, and tenant_id
 -- references company (id) on delete cascade, so deleting a company deletes its rows. Every
 -- statement of the API filters each company table it reads or writes by tenant_id
--- (core.TenantGuard checks it in the tests), and the row level security checks it below: its
--- policies and grants are db/security.sql, applied by the API after the migrations.
+-- (core.TenantGuard checks it in the tests).
 --
 -- The extensions (pg_trgm, unaccent) and the functions (public.search_text) are in
 -- db/prelude.sql, applied before this file and before the migrations: Atlas diffs them only

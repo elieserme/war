@@ -337,20 +337,15 @@ func TestStoreScopeEnforcedAcrossRestEndpoints(t *testing.T) {
 	eqJSON(t, api.get("/v1/sales-orders/count", mgr).Expect(200), "1")
 }
 
-// M6 & L2: Public auth routes enforce per-IP rate limiting (429 + Retry-After) and every response carries security headers.
-func TestAuthRateLimitAndSecurityHeaders(t *testing.T) {
-	api := start(t, "AUTH_RATE_LIMIT_PER_MINUTE", "3")
+// L2: every response carries the security headers, and the auth routes are not cached (the
+// rate limit of the auth routes is Cloudflare's, in front of the API)
+func TestSecurityHeaders(t *testing.T) {
+	api := start(t)
 	reply := api.post("/v1/auth/signin", M{"email": "nobody@example.com", "password": "wrong"}, nil)
 	eq(t, reply.Header.Get("X-Content-Type-Options"), "nosniff")
 	eq(t, reply.Header.Get("X-Frame-Options"), "DENY")
 	eq(t, reply.Header.Get("Referrer-Policy"), "no-referrer")
 	eq(t, reply.Header.Get("Cache-Control"), "no-store")
-	for range 2 {
-		api.post("/v1/auth/signin", M{"email": "nobody@example.com", "password": "wrong"}, nil).Expect(401)
-	}
-	limited := api.post("/v1/auth/signin", M{"email": "nobody@example.com", "password": "wrong"}, nil)
-	limited.Problem(429, "rate_limited")
-	truth(t, limited.Header.Get("Retry-After") != "", "Retry-After header expected on 429")
 }
 
 // M9: Dashboard and partner summary respect module read permissions and store scope.

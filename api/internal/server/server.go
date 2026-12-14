@@ -78,7 +78,6 @@ func Build(s *core.Settings, db *core.DB) (*core.App, error) {
 // Migrate brings the schema to the newest migration, then the catalog of permissions in step
 // with the code
 func Migrate(ctx context.Context, app *core.App) error {
-	// As the owner of the tables (core.DB.Acquire), whatever the session of the connection
 	conn, err := app.DB.Acquire(ctx)
 	if err != nil {
 		return fmt.Errorf("migrations: %w", err)
@@ -99,9 +98,6 @@ var exposed = []string{"Link", "X-Total-Count", "X-Request-Id", "Content-Disposi
 // Fiber is the HTTP API
 func Fiber(app *core.App) *fiber.App {
 	s := app.Settings
-	if s.TrustedProxies != nil {
-		core.TrustProxies(s.TrustedProxies)
-	}
 	f := fiber.New(fiber.Config{
 		ErrorHandler: core.ErrorHandler,
 		// Above it the server answers 413 before reading the rest
@@ -118,7 +114,7 @@ func Fiber(app *core.App) *fiber.App {
 		ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute,
 	})
 	// compressed is outermost, so it sees the body the error handler wrote
-	f.Use(compressed, requests, core.RequestID, securityHeaders, recovered, core.Domain(s.APIDomains), core.AuthRateLimit(s.AuthRateLimitPerMinute))
+	f.Use(compressed, requests, core.RequestID, securityHeaders, recovered)
 	if s.TLSCertFile != "" {
 		f.Use(hsts)
 	}
@@ -239,11 +235,9 @@ func compressed(c fiber.Ctx) error {
 	return nil
 }
 
-// health: live always answers UP; ready also asks the database, and is DOWN while the
-// replica drains before shutting down (core.App.Draining): it decides whether Caddy sends the
-// replica requests. The whole /health also asks the storage (the bucket answering, checked at
-// most every 30 s): a storage outage is shown there, for monitoring, without taking every
-// replica out of the rotation, since most routes work without it.
+// health: live always answers UP; ready also asks the database. The whole /health also asks
+// the storage (the bucket answering, checked at most every 30 s): a storage outage is shown
+// there, for monitoring, without failing ready, since most routes work without it.
 func health(app *core.App, r *core.Router) {
 	var storageMu sync.Mutex
 	var storageAt time.Time
@@ -266,10 +260,6 @@ func health(app *core.App, r *core.Router) {
 		return core.OK(c, core.Obj("status", "UP", "checks", []any{}))
 	}
 	ready := func(c fiber.Ctx) error {
-		if app.Draining.Load() {
-			return core.JSONStatus(c, http.StatusServiceUnavailable, core.Obj("status", "DOWN",
-				"checks", []any{core.Obj("name", "Shutting down", "status", "DOWN")}))
-		}
 		ctx, cancel := context.WithTimeout(c.Context(), 5*time.Second)
 		defer cancel()
 		_, err := app.DB.Pool.Exec(ctx, "select 1")
@@ -281,9 +271,6 @@ func health(app *core.App, r *core.Router) {
 			"checks", []any{core.Obj("name", "Database connections health check", "status", status)}))
 	}
 	full := func(c fiber.Ctx) error {
-		if app.Draining.Load() {
-			return ready(c)
-		}
 		ctx, cancel := context.WithTimeout(c.Context(), 5*time.Second)
 		defer cancel()
 		database, files := "UP", "UP"

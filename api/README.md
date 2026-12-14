@@ -2,8 +2,7 @@
 
 A API do ERP, em Go com fiber v3 (fasthttp), pgx/v5 (pgxpool), sqlc, shopspring/decimal e
 go-playground/validator, sobre PostgreSQL 18. As empresas dividem as mesmas tabelas, em
-`public`, pela coluna `tenant_id` (o CNPJ): cada consulta filtra por ela, e a row level security
-do PostgreSQL confere o filtro (`db/security.sql`, `db/privileged.sql`, 02 §6.1). Uma empresa sem uso por 90 dias é avisada e excluída. Especificação:
+`public`, pela coluna `tenant_id` (o CNPJ): cada consulta filtra por ela (02 §6.1). Uma empresa sem uso por 90 dias é avisada e excluída. Especificação:
 `../docs/02-api.md` e `../docs/04-endpoints-e-regras.md`. As APIs anteriores (Quarkus,
 ASP.NET Core, Rust) estão em `../docs/DEPRECATED.md`.
 
@@ -170,14 +169,15 @@ roda antes de publicar a imagem, e os comandos para rodar à mão estão no cabe
 
 ## Produção
 
-`docker-compose.prod.yml` (projeto `decisao-go`) sobe o PostgreSQL 18, duas réplicas da imagem
-que o CI (`../.github/workflows/api.yml`) publica da `main` como `<DOCKER_USER>/api:latest` e o
-Caddy na frente delas (`docker/caddy/`, o HTTPS por `PROXY_MODE`). O servidor se atualiza
-sozinho: `docker/update.sh`, a cada 5 minutos pelo cron (`docker/decisao-update.cron`), baixa a
-imagem e, quando ela mudou, recria as réplicas uma por vez, cada uma esperando o healthcheck, sem
-parada (instalação e volta a uma versão anterior em `../docs/01-visao-geral.md` §6).
+`docker-compose.prod.yml` (projeto `decisao-go`) sobe o PostgreSQL 18 e a API, a imagem que o CI
+(`../.github/workflows/api.yml`) publica da `main` como `<DOCKER_USER>/api:latest`, um processo só,
+atrás do Cloudflare: a API serve o TLS com o certificado de origem do Cloudflare e, com o
+Authenticated Origin Pulls (`TLS_CLIENT_CA_FILE`), só o Cloudflare chega a ela; o rate limit é o do
+Cloudflare. O servidor se atualiza sozinho: `docker/update.sh`, a cada 5 minutos pelo cron
+(`docker/decisao-update.cron`), baixa a imagem e, quando ela mudou, recria a API e espera o
+healthcheck (alguns segundos fora do ar). Instalação e volta a uma versão anterior em
+`../docs/01-visao-geral.md` §6.
 
-`API_DOMAIN` é obrigatório no `.env`: o nome pelo qual a API é chamada (`api.decisao.net`;
-vários separados por vírgula). Outro `Host` recebe `403 forbidden_host`, fora os `/health*`.
-Se um proxy na frente trocar o `Host`, esse nome também entra na lista. O passo a passo do
-deploy está em `../docs/01-visao-geral.md` §6.
+Sem Docker, no Debian 13 (`deploy/debian/install.sh <binário>`) ou no Oracle Linux 9
+(`deploy/oracle-linux/install.sh <binário>`): instala o PostgreSQL, roda a API pelo supervisor e
+faz o backup diário do banco num S3 compatível (`../docs/01-visao-geral.md` §6).

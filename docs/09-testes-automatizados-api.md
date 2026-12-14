@@ -362,7 +362,6 @@ O teste de fumaça (`internal/smoke/smoke_test.go`) espera até 2 minutos pelo `
 | Verificação | Esperado |
 |-------------|----------|
 | `GET /health/ready` | `200`, banco `UP` |
-| `GET /v1/enums` por `127.0.0.1` (`API_DOMAIN=localhost`) | `403 forbidden_host` |
 | `GET /openapi/v1.json` com `Accept-Encoding: gzip` | `Content-Encoding: gzip` |
 | `POST /v1/auth/signup` | `201` (o banco migrado pela API ao subir) |
 | `PUT /v1/product-categories/{id}/image` (PNG opaco) → `GET imageUrl` | a imagem no RustFS, lida pela URL pública, é um JPEG |

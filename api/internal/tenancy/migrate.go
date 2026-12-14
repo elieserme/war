@@ -231,6 +231,5 @@ func Migrate(ctx context.Context, conn interface {
 		}
 		slog.Info("Migrated", "migration", m.name)
 	}
-	// The tables as they are now under the row level security (security.go)
-	return rowSecurity(ctx, conn)
+	return nil
 }

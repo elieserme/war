@@ -24,8 +24,6 @@ func seedDemo(args []string) error {
 		return err
 	}
 	settings.JobsEnabled = false
-	// The seed calls the API on the loopback, by 127.0.0.1: not by the domain of API_DOMAIN
-	settings.APIDomains = nil
 	ctx := context.Background()
 	db, err := core.Connect(ctx, settings)
 	if err != nil {

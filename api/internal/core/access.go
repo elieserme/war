@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -33,9 +32,6 @@ type App struct {
 	Sealer *Sealer
 	// The changes of the synced tables, for the event streams (changes.go)
 	Changes *Changes
-	// Shutting down: /health/ready answers 503 while the requests are still served, so the
-	// proxy takes this replica out first (SHUTDOWN_DELAY, cmd/decisao)
-	Draining atomic.Bool
 }
 
 // Access is what a membership may do in its company: its roles, their permissions and its
@@ -70,10 +66,6 @@ type Accesses struct {
 	entries map[string]map[uuid.UUID]accessEntry
 	count   int
 	flight  singleflight.Group
-	// This instance, in its notifications (its own are not cleared twice)
-	instance string
-	// Where the notifications go (set by Listen); nil, this instance only
-	db atomic.Pointer[DB]
 }
 
 type accessEntry struct {
@@ -82,7 +74,7 @@ type accessEntry struct {
 }
 
 func NewAccesses() *Accesses {
-	return &Accesses{entries: map[string]map[uuid.UUID]accessEntry{}, instance: uuid.NewString()}
+	return &Accesses{entries: map[string]map[uuid.UUID]accessEntry{}}
 }
 
 // Load reads the access, once per key: the requests that miss it together wait for that one
@@ -132,30 +124,20 @@ func (a *Accesses) Load(ctx context.Context, db *DB, company string, membership 
 	return v.(*Access), nil
 }
 
-// Invalidate forgets every cached access, here and in the other replicas
+// Invalidate forgets every cached access
 func (a *Accesses) Invalidate() {
-	a.clear()
-	a.publish("")
-}
-
-// InvalidateTenant forgets cached access for one company only, here and in the other replicas
-func (a *Accesses) InvalidateTenant(tenant string) {
-	if tenant == "" {
-		a.Invalidate()
-		return
-	}
-	a.clearTenant(tenant)
-	a.publish(tenant)
-}
-
-func (a *Accesses) clear() {
 	a.mu.Lock()
 	a.entries = map[string]map[uuid.UUID]accessEntry{}
 	a.count = 0
 	a.mu.Unlock()
 }
 
-func (a *Accesses) clearTenant(tenant string) {
+// InvalidateTenant forgets the cached access of one company only
+func (a *Accesses) InvalidateTenant(tenant string) {
+	if tenant == "" {
+		a.Invalidate()
+		return
+	}
 	a.mu.Lock()
 	if byTenant := a.entries[tenant]; byTenant != nil {
 		a.count -= len(byTenant)

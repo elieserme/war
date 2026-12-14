@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -52,34 +51,6 @@ func RequestIDOf(c fiber.Ctx) string {
 	c.Locals(requestIDKey, id)
 	c.Set("X-Request-Id", id)
 	return id
-}
-
-// Domain refuses with 403 a request whose Host is none of the domains (API_DOMAIN), so the
-// API answers only by its own name, not by the IP of the server nor a name pointed at it by
-// someone else. The health checks are open: the healthcheck of the container calls localhost.
-// Without domains, any host passes.
-func Domain(domains []string) fiber.Handler {
-	allowed := make(map[string]bool, len(domains))
-	for _, d := range domains {
-		allowed[d] = true
-	}
-	return func(c fiber.Ctx) error {
-		if len(allowed) == 0 {
-			return c.Next()
-		}
-		path := c.Path()
-		if path == "/health" || strings.HasPrefix(path, "/health/") {
-			return c.Next()
-		}
-		host := string(c.Request().Host())
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
-		}
-		if !allowed[strings.TrimSuffix(strings.ToLower(host), ".")] {
-			return Forbidden("forbidden_host", "Domínio não permitido.")
-		}
-		return c.Next()
-	}
 }
 
 // ErrorHandler writes every failure as application/problem+json (02 §8.2), with the request
@@ -270,29 +241,12 @@ type Origin struct {
 	Params [][2]string
 }
 
+// OriginOf is the scheme of the connection (https when the API serves TLS, as behind
+// Cloudflare) and the Host of the request; no X-Forwarded-* header is read (API-19)
 func OriginOf(c fiber.Ctx) Origin {
-	header := func(name string) string {
-		v, _, _ := strings.Cut(c.Get(name), ",")
-		return strings.TrimSpace(v)
-	}
-	// The forwarded scheme and host only from a trusted proxy: from anyone else they would
-	// go into the Location and Link of the answer (API-19)
-	o := Origin{Path: c.Path()}
-	if fromTrustedProxy(c) {
-		o.Scheme, o.Host = header("X-Forwarded-Proto"), header("X-Forwarded-Host")
-	}
-	if o.Scheme != "http" && o.Scheme != "https" {
-		o.Scheme = ""
-	}
-	if o.Scheme == "" {
-		// Without a proxy in front, the scheme of the connection (the API serving TLS itself)
-		o.Scheme = "http"
-		if c.RequestCtx().IsTLS() {
-			o.Scheme = "https"
-		}
-	}
-	if o.Host == "" {
-		o.Host = string(c.Request().Host())
+	o := Origin{Path: c.Path(), Scheme: "http", Host: string(c.Request().Host())}
+	if c.RequestCtx().IsTLS() {
+		o.Scheme = "https"
 	}
 	if o.Host == "" {
 		o.Host = "localhost"

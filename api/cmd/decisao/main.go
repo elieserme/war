@@ -68,11 +68,9 @@ func run() error {
 	if settings.JobsEnabled {
 		waitJobs = server.Jobs(ctx, app)
 	}
-	// The access cache hears the other replicas until the very end, the drain included
 	listening, stopListening := context.WithCancel(context.Background())
 	defer stopListening()
-	app.Accesses.Listen(listening, app.DB)
-	// The changes of every replica, for the event streams of the sync open here
+	// The changes committed, for the event streams of the sync (core/changes.go)
 	app.Changes.Listen(listening, app.DB)
 	// The silent push to the phones of the companies whose data changed (docs/13 §3.4)
 	if pusher := syncer.NewPusher(app); pusher != nil {
@@ -97,15 +95,8 @@ func run() error {
 		return fmt.Errorf("listen: %w", err)
 	case <-ctx.Done():
 	}
-	// Behind the proxy of the replicas (Caddy, docker-compose.prod.yml): /health/ready answers
-	// 503 while this one still serves, until the proxy has taken it out of the rotation
-	// The event streams end first: their clients connect again, to a replica that stays
+	// The event streams end first: their clients connect again once the API is back
 	app.Changes.Close()
-	if settings.ShutdownDelay > 0 {
-		app.Draining.Store(true)
-		slog.Info("Draining", "for", settings.ShutdownDelay.String())
-		time.Sleep(settings.ShutdownDelay)
-	}
 	// Ctrl+C, or the SIGTERM of docker stop: the requests in flight finish first
 	slog.Info("Stopping")
 	shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)

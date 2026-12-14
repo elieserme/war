@@ -14,10 +14,7 @@ CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public;
 
 -- The text of the search of the lists (02-api.md): without accents, then in lower case, as
 -- lower() only changes ASCII letters under the C ctype of the database. Written only when it is
--- missing or its body changed: CREATE OR REPLACE takes away its LEAKPROOF, which only a
--- superuser gives (db/security.sql; without it the searches leave their indexes under the row
--- level security). A change of the body here: the API marks it again when it connects as a
--- superuser, otherwise run the end of db/security.sql as one.
+-- missing or its body changed.
 DO $prelude$
 BEGIN
     IF coalesce((SELECT prosrc FROM pg_proc WHERE oid = to_regprocedure('public.search_text(text)')), '')

@@ -158,7 +158,7 @@ func TestClearTextOnHTTP1(t *testing.T) {
 	if _, scheme := get(t, client(nil, true, false, false), strings.Replace(url, "/ping", "/origin", 1)); scheme != "http" {
 		t.Fatalf("links in clear text: %s", scheme)
 	}
-	// A proxy in front says the scheme the client used
+	// A forwarded scheme is not believed
 	request, _ := http.NewRequest(http.MethodGet, strings.Replace(url, "/ping", "/origin", 1), nil)
 	request.Header.Set("X-Forwarded-Proto", "https")
 	if response, err := client(nil, true, false, false).Do(request); err != nil {
@@ -166,8 +166,8 @@ func TestClearTextOnHTTP1(t *testing.T) {
 	} else {
 		scheme, _ := io.ReadAll(response.Body)
 		response.Body.Close()
-		if string(scheme) != "https" {
-			t.Fatalf("links behind a proxy: %s", scheme)
+		if string(scheme) != "http" {
+			t.Fatalf("X-Forwarded-Proto believed: %s", scheme)
 		}
 	}
 }

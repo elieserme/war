@@ -195,6 +195,7 @@
   - **Locations:** [`api/internal/core/http.go#L237-L269`](../api/internal/core/http.go#L237-L269), [`api/internal/core/clientip.go#L17-L31`](../api/internal/core/clientip.go#L17-L31)
   - **Issue:** `OriginOf` reflects untrusted `X-Forwarded-Host`/`X-Forwarded-Proto` into `Location` and `Link` headers; `ClientIP` trusts proxy headers without checking trusted proxy CIDRs.
   - **Remediation:** Use validated `Host` / canonical `API_PUBLIC_URL` in `OriginOf`, and honor forwarding headers only from configured trusted proxy CIDRs or mTLS peers.
+  - **Since 2026-12-14:** `OriginOf` reads no `X-Forwarded-*` (the scheme of the connection and the `Host`), and `ClientIP` reads only `CF-Connecting-IP` (a valid IP), without `TRUSTED_PROXIES`: in production only Cloudflare connects (Authenticated Origin Pulls), and the IP is informative only (02 §3).
 
 - [ ] **`API-20` — Account Enumeration via Lockout Differential & Unscoped Mercado Pago `X-Idempotency-Key`**
   - **Locations:** [`api/internal/auth/auth.go#L510-L517`](../api/internal/auth/auth.go#L510-L517), [`api/internal/platform/session.go#L121-L127`](../api/internal/platform/session.go#L121-L127), [`api/internal/billing/routes.go#L473-L477`](../api/internal/billing/routes.go#L473-L477)

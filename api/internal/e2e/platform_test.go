@@ -170,9 +170,9 @@ func TestTheAuditKeepsTheIPOfTheOperator(t *testing.T) {
 	audit := api.get("/v1/platform/audit?targetType=company&targetId="+owner.CompanyID, op).Expect(200)
 	eq(t, s(t, audit, "[0].action"), "company.blocked")
 	eq(t, s(t, audit, "[0].ip"), "203.0.113.7")
-	// Without Cloudflare (another proxy), the first X-Forwarded-For
+	// Without Cloudflare, the peer: X-Forwarded-For is not read
 	api.send("POST", "/v1/platform/companies/"+owner.CompanyID+"/unblock", M{}, token(op),
 		"X-Forwarded-For", "198.51.100.9, 10.0.0.1").Expect(200)
 	audit = api.get("/v1/platform/audit?targetType=company&targetId="+owner.CompanyID, op).Expect(200)
-	eq(t, s(t, audit, "[0].ip"), "198.51.100.9")
+	truth(t, s(t, audit, "[0].ip") != "198.51.100.9", "X-Forwarded-For was believed")
 }
