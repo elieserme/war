@@ -2,7 +2,8 @@
 # Production without Docker, on Oracle Linux 9: PostgreSQL (PGDG), the API under supervisor (EPEL)
 # and a daily backup of the database to an S3-compatible storage (rclone). The same as
 # deploy/debian/install.sh, with the packages, paths and services of Oracle Linux; it also opens
-# the port of the API in firewalld and leaves SELinux enforcing. Run as root, from any
+# the port of the API in firewalld to the IP ranges of Cloudflare only (refreshed weekly) and
+# leaves SELinux enforcing. Run as root, from any
 # folder, with the binary of the API built for the server:
 #
 #   CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o decisao ./cmd/decisao
@@ -48,6 +49,8 @@ APP_USER=${APP_USER:-decisao}
 API_PORT=${API_PORT:-443}
 # The daily backup, in the local time of the server (minute hour)
 BACKUP_AT=${BACKUP_AT:-"17 3"}
+# firewalld: the port of the API only from the IP ranges of Cloudflare (0: from anywhere)
+CLOUDFLARE_ONLY=${CLOUDFLARE_ONLY:-1}
 
 ETC=/etc/decisao
 LIB=/usr/local/lib/decisao
@@ -348,10 +351,92 @@ EOF
 say "Starting"
 systemctl enable --now supervisord >/dev/null
 
-# firewalld is on by default: the port of the API (Cloudflare connects to it)
-if systemctl is-active --quiet firewalld; then
-  firewall-cmd --quiet --permanent --add-port="$API_PORT/tcp"
+# firewalld is on by default. The port of the API only from Cloudflare: a zone "cloudflare"
+# whose sources are the ipsets of its ranges (https://www.cloudflare.com/ips/), with the port
+# open; the default zone (SSH and the rest) does not have it. The ranges change rarely: they
+# are read again every week (cloudflare-ips, /etc/cron.d/decisao-cloudflare-ips).
+cat >"$LIB/cloudflare-ips" <<'SCRIPT'
+#!/bin/bash
+# The IP ranges of Cloudflare into the ipsets cloudflare4 and cloudflare6 of firewalld, from
+# https://www.cloudflare.com/ips-v4 and ips-v6. A download that fails or looks wrong changes
+# nothing. By install.sh and weekly by cron; the result goes to the journal (tag decisao-firewall).
+set -euo pipefail
+log() { logger -t decisao-firewall -- "$*"; echo "$*"; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+changed=0
+for family in 4 6; do
+  curl -fsS --max-time 30 "https://www.cloudflare.com/ips-v$family" -o "$work/new" ||
+    { log "ips-v$family: download failed, the ranges stay as they were"; exit 1; }
+  # One CIDR per line, and at least a few: else it is not the list
+  if [ "$family" = 4 ]; then
+    pattern='^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$'
+  else
+    pattern='^[0-9a-f:]+/[0-9]{1,3}$'
+  fi
+  tr -d '\r' <"$work/new" | grep -Ev '^[[:space:]]*$' | sort -u >"$work/want"
+  if [ "$(wc -l <"$work/want")" -lt 3 ] || grep -Evq "$pattern" "$work/want"; then
+    log "ips-v$family: unexpected content, the ranges stay as they were"
+    exit 1
+  fi
+  firewall-cmd --permanent --ipset="cloudflare$family" --get-entries | tr ' ' '\n' | grep -v '^$' | sort -u >"$work/have" || true
+  comm -13 "$work/want" "$work/have" >"$work/remove"
+  comm -23 "$work/want" "$work/have" >"$work/add"
+  if [ -s "$work/remove" ]; then
+    firewall-cmd --quiet --permanent --ipset="cloudflare$family" --remove-entries-from-file="$work/remove"
+    changed=1
+  fi
+  if [ -s "$work/add" ]; then
+    firewall-cmd --quiet --permanent --ipset="cloudflare$family" --add-entries-from-file="$work/add"
+    changed=1
+  fi
+done
+if [ "$changed" = 1 ]; then
   firewall-cmd --quiet --reload
+  log "the IP ranges of Cloudflare were updated"
+fi
+SCRIPT
+chmod 0700 "$LIB/cloudflare-ips"
+
+if systemctl is-active --quiet firewalld; then
+  if [ "$CLOUDFLARE_ONLY" = 1 ]; then
+    firewall-cmd --permanent --get-ipsets | grep -qw cloudflare4 ||
+      firewall-cmd --quiet --permanent --new-ipset=cloudflare4 --type=hash:net --option=family=inet
+    firewall-cmd --permanent --get-ipsets | grep -qw cloudflare6 ||
+      firewall-cmd --quiet --permanent --new-ipset=cloudflare6 --type=hash:net --option=family=inet6
+    firewall-cmd --permanent --get-zones | grep -qw cloudflare ||
+      firewall-cmd --quiet --permanent --new-zone=cloudflare
+    for source in ipset:cloudflare4 ipset:cloudflare6; do
+      firewall-cmd --permanent --zone=cloudflare --query-source="$source" >/dev/null ||
+        firewall-cmd --quiet --permanent --zone=cloudflare --add-source="$source"
+    done
+    firewall-cmd --permanent --zone=cloudflare --query-port="$API_PORT/tcp" >/dev/null ||
+      firewall-cmd --quiet --permanent --zone=cloudflare --add-port="$API_PORT/tcp"
+    # Not from anywhere else (an install before this one opened it in the default zone)
+    if firewall-cmd --permanent --query-port="$API_PORT/tcp" >/dev/null; then
+      firewall-cmd --quiet --permanent --remove-port="$API_PORT/tcp"
+    fi
+    firewall-cmd --quiet --reload
+    # Without the ranges the API is closed to Cloudflare too: stop here rather than go on
+    "$LIB/cloudflare-ips" >/dev/null ||
+      die "the IP ranges of Cloudflare could not be read: see journalctl -t decisao-firewall"
+    cat >/etc/cron.d/decisao-cloudflare-ips <<CRON
+# The IP ranges of Cloudflare in firewalld, weekly ($LIB/cloudflare-ips); journalctl -t decisao-firewall
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+23 4 * * 1 root $LIB/cloudflare-ips >/dev/null 2>&1
+CRON
+    chmod 0644 /etc/cron.d/decisao-cloudflare-ips
+  else
+    firewall-cmd --permanent --query-port="$API_PORT/tcp" >/dev/null ||
+      firewall-cmd --quiet --permanent --add-port="$API_PORT/tcp"
+    if firewall-cmd --permanent --get-zones | grep -qw cloudflare &&
+      firewall-cmd --permanent --zone=cloudflare --query-port="$API_PORT/tcp" >/dev/null; then
+      firewall-cmd --quiet --permanent --zone=cloudflare --remove-port="$API_PORT/tcp"
+    fi
+    rm -f /etc/cron.d/decisao-cloudflare-ips
+    firewall-cmd --quiet --reload
+  fi
 fi
 supervisorctl reread >/dev/null
 pending=""
