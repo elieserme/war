@@ -75,6 +75,7 @@ func fail(tx *core.Tx, a *account, err error) error {
 	count, locked := a.Failed+1, a.LockedUntil
 	if count >= maxFailed {
 		count, locked = 0, ptr(tx.Now.Add(15*time.Minute))
+		core.SecurityLog("platform_account_locked", "accountId", a.ID)
 	}
 	if e := tx.X("update platform_account set failed_login_count = $1, locked_until = $2 where id = $3",
 		count, locked, a.ID); e != nil {
@@ -310,6 +311,7 @@ func (h *handlers) refresh(c fiber.Ctx) error {
 	}
 	if revoked != nil {
 		// Used again: someone else holds this session too; it ends for both
+		core.SecurityEvent(c, "platform_refresh_token_reuse", "accountId", accountID)
 		if err := tx.X("update platform_session set revoked_at = $1 where family_id = $2 and revoked_at is null",
 			tx.Now, family); err != nil {
 			return err

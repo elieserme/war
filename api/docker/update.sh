@@ -24,24 +24,43 @@ compose() { docker compose --progress quiet -f docker-compose.prod.yml "$@"; }
 
 compose pull --quiet api
 before=$(compose ps -q api 2>/dev/null || true)
+running=
+pulled=$(docker image inspect --format '{{.Id}}' "$(compose config --images api)")
+if [ -n "$before" ]; then
+  running=$(docker inspect --format '{{.Image}}' "$before")
+fi
+# An image that did not get healthy is not tried again every 5 minutes (each try is 2 minutes
+# of the API away): it waits for the next image, or for FORCE=1 ./docker/update.sh
+failed=.update-failed
+if [ -f "$failed" ] && [ "$(cat "$failed")" = "$pulled" ] && [ "${FORCE:-0}" != 1 ]; then
+  exit 0
+fi
 # A new image migrates the database when it starts: a backup first (docker/backup.sh, label
 # pre-update). A backup that fails cancels the update, with the API as it was; SKIP_BACKUP=1
 # updates without one. Not on the first start (no api container yet: the database is empty).
-if [ -n "$before" ] && [ "${SKIP_BACKUP:-0}" != 1 ]; then
-  running=$(docker inspect --format '{{.Image}}' "$before")
-  pulled=$(docker image inspect --format '{{.Id}}' "$(compose config --images api)")
-  if [ "$running" != "$pulled" ]; then
-    /bin/sh docker/backup.sh pre-update || {
-      echo "decisao-update: the backup before the update failed: the api was not updated (SKIP_BACKUP=1 to update without one)" >&2
-      exit 1
-    }
-  fi
+if [ -n "$running" ] && [ "$running" != "$pulled" ] && [ "${SKIP_BACKUP:-0}" != 1 ]; then
+  /bin/sh docker/backup.sh pre-update || {
+    echo "decisao-update: the backup before the update failed: the api was not updated (SKIP_BACKUP=1 to update without one)" >&2
+    exit 1
+  }
 fi
 # up -d recreates the container only when its image (or its settings) changed
-compose up -d --no-build --no-deps --wait --wait-timeout 120 api || {
-  echo "decisao-update: api did not get healthy; see docker compose logs api" >&2
+if ! compose up -d --no-build --no-deps --wait --wait-timeout 120 api; then
+  echo "decisao-update: api did not get healthy with $pulled; see docker compose logs api" >&2
+  # Back to the image that was running, by its id. It may not start either, when the new image
+  # migrated the database to a schema the old code does not take (docs/01 §6): then the API
+  # stays away, and the backup pre-update is what there is
+  if [ -n "$running" ] && [ "$running" != "$pulled" ]; then
+    echo "$pulled" >"$failed"
+    if API_IMAGE="$running" compose up -d --no-build --no-deps --wait --wait-timeout 120 api; then
+      echo "decisao-update: back on $running; the image $pulled is not tried again (FORCE=1 to try)" >&2
+    else
+      echo "decisao-update: the image before ($running) did not get healthy either: the api is DOWN" >&2
+    fi
+  fi
   exit 1
-}
+fi
+rm -f "$failed"
 if [ "$before" != "$(compose ps -q api)" ]; then
   echo "decisao-update: updated api to $(compose images -q api | head -n 1)"
   # The image replaced, untagged by the pull, once the new one is healthy (never one in use)

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"log/slog"
 	"net/netip"
 	"strings"
 
@@ -20,4 +21,17 @@ func ClientIP(c fiber.Ctx) string {
 		return remote.String()
 	}
 	return ""
+}
+
+// SecurityEvent leaves in the log (warn, so with LOG_LEVEL=info too) what an attack on an
+// account looks like: an account locked by wrong passwords, a rotated refresh token used again.
+// The rate limit is at the CDN, so the API is the one place that sees them by account. Ids and
+// the IP only: never the e-mail, the password or a token (docs/01 §7).
+func SecurityEvent(c fiber.Ctx, event string, attrs ...any) {
+	SecurityLog(event, append([]any{"requestId", RequestIDOf(c), "ip", ClientIP(c)}, attrs...)...)
+}
+
+// SecurityLog is SecurityEvent where the request is not at hand
+func SecurityLog(event string, attrs ...any) {
+	slog.Warn("security: "+event, attrs...)
 }

@@ -69,6 +69,7 @@ func failCode(tx *core.Tx, u *user, err error) error {
 	count, locked := u.FailedLoginCount+1, u.LockedUntil
 	if count >= maxFailedLogins {
 		count, locked = 0, ptr(tx.Now.Add(15*time.Minute))
+		core.SecurityLog("account_locked", "userId", u.ID, "by", "mfa_code")
 	}
 	if e := dbq.New(tx).RecordFailedLogin(tx.Ctx(), dbq.RecordFailedLoginParams{FailedLoginCount: count,
 		LockedUntil: locked, ID: u.ID}); e != nil {
