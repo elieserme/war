@@ -228,6 +228,8 @@ docker compose -f docker-compose.prod.yml exec database psql -U postgres -d deci
 
 Ou torne o usuário da API o dono: `alter database decisao owner to decisao`.
 
+**Sem Docker, no Debian 13:** `api/deploy/debian/install.sh <binário>` instala o PostgreSQL 18 (do apt.postgresql.org), roda a API pelo supervisor (`decisao-api`, com as variáveis em `/etc/decisao/api.env` e a porta 443 por `setcap`, sem root) e agenda pelo cron um backup diário (`pg_dump` no formato custom) para um S3 compatível pelo rclone, com retenção em dias (`/etc/decisao/backup.env`). A API conecta pelo socket Unix com autenticação `peer`, sem senha de banco. O binário é o `go build` de `cmd/decisao` com `CGO_ENABLED=0` para a arquitetura do servidor; rodar o script de novo com um binário novo o troca e reinicia a API (alguns segundos fora do ar). A restauração de um backup está no cabeçalho do script. A atualização automática do `docker/update.sh` não vale aqui: a troca é a nova execução do script.
+
 **Um banco de antes da saída da row level security** (2026-12-14): a migration `20261214120000_drop_row_security` tira as políticas, o RLS das tabelas e os grants do papel `decisao_tenant`. O papel em si só um superusuário apaga, uma vez e opcional:
 
 ```sh
