@@ -89,6 +89,12 @@ export interface SyncReport {
   /** The queue waits for a retry (5xx, 408, 429) */
   held: boolean;
   syncedAt: string | null;
+  /**
+   * What the local data is made of now: the cursor of the pull and what the queue sent or had
+   * refused. The same as before, nothing the screens read has changed (a pull that brought
+   * nothing still moves syncedAt)
+   */
+  dataVersion: string;
 }
 
 interface ChangesPage {
@@ -215,7 +221,12 @@ export class SyncEngine {
   }
 
   private async report(outcome: SyncOutcome, held = false): Promise<SyncReport> {
-    return {outcome, held, ...(await this.counts()), syncedAt: await this.syncedAt()};
+    const counts = await this.counts();
+    const made = await this.db.first<{cursor: string | null; sent: string | null}>(
+      "select (select cursor from sync_state where id = 1) as cursor, (select max(sent_at) from outbox where status = 'sent') as sent",
+    );
+    const dataVersion = [made?.cursor ?? "", made?.sent ?? "", counts.pending, counts.conflicts].join("|");
+    return {outcome, held, ...counts, syncedAt: await this.syncedAt(), dataVersion};
   }
 
   private async syncOnce(pull: boolean): Promise<SyncReport> {

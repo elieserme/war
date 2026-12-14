@@ -15,6 +15,7 @@ import { BrandPicker } from '@/components/erp/pickers';
 import { useAuth } from '@/auth/auth-context';
 import { applyApiErrors } from '@/lib/forms';
 import { decimalText, formatDateTime, formatMoney, formatPercent, formatQuantity, parseDecimal, toNumber } from '@/shared/format';
+import { cents, fromCents } from '@/api/sales';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -62,8 +63,9 @@ function ProductForm({ product, readOnly }: { product: Product | null; readOnly:
 
   const applyMarkup = () => {
     if (!cost || !markup) return;
-    const value = Math.round(toNumber(cost) * (1 + toNumber(markup) / 100) * 100) / 100;
-    form.setValue('salePrice', decimalText(value.toFixed(2)), { shouldDirty: true, shouldValidate: true });
+    // In cents, as the API computes: 1.005 * 100 is 100.49999999999999 in floats
+    const value = Math.round(Number((cents(cost) * (1 + toNumber(markup) / 100)).toPrecision(15)));
+    form.setValue('salePrice', decimalText(fromCents(value)), { shouldDirty: true, shouldValidate: true });
   };
 
   const save = useMutation({

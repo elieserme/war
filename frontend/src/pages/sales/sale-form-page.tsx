@@ -10,6 +10,7 @@ import { LoaderCircle, Save, Send, Trash2, Wallet } from '@/components/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/api/client';
+import { invalidateAfter } from '@/api/invalidate';
 import { discountPercentOf, EDITABLE, fromCents, type SalesOrder, type SalesPayment, usePaymentTerms } from '@/api/sales';
 import { useLoadedCompanySettings, useMaxDiscountWithoutApproval } from '@/api/company-settings';
 import { useAuth } from '@/auth/auth-context';
@@ -34,12 +35,6 @@ import { addProduct, draftToBody, type DraftItem, emptyDraft, orderToDraft, type
 import { useDraftChanged, useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 
 const NONE = '__none__';
-
-function addDays(days: number) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return date.toISOString().slice(0, 10);
-}
 
 function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
   return (
@@ -82,7 +77,7 @@ export function SaleFormPage() {
   const order = existing.data;
   // A new quote waits for the company settings (its validity)
   const settings = useLoadedCompanySettings();
-  const newDraft = (days: number): SaleDraft => ({ ...emptyDraft(), validUntil: quote ? addDays(days) : '' });
+  const newDraft = (days: number): SaleDraft => ({ ...emptyDraft(), validUntil: quote ? today(days) : '' });
   const [draft, setDraft] = useState<SaleDraft | null>(() => (id || !settings ? null : newDraft(settings.quoteValidityDays)));
   const { allowLeave } = useUnsavedChanges(useDraftChanged(draft));
   const [storeId, setStoreId] = useState<string | null>(chosenStore ?? (stores.length === 1 ? stores[0].id : null));
@@ -128,7 +123,7 @@ export function SaleFormPage() {
     },
     onSuccess: (saved, { payments }) => {
       allowLeave();
-      queryClient.invalidateQueries({ queryKey: ['sales-orders'] });
+      invalidateAfter(queryClient, 'sale');
       setPaying(false);
       toast.success(payments ? `Venda ${saved.code} concluída.` : id ? 'Venda salva.' : `${saved.status === 'quote' ? 'Orçamento' : 'Venda'} ${saved.code} criado.`);
       navigate(`/sales/orders/${saved.id}`);

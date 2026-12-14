@@ -30,6 +30,8 @@ import (
 
 const (
 	maxFailedLogins = 5
+	// The least time between two e-mails of password recovery to the same account
+	recoverEvery = 2 * time.Minute
 	// Version of the terms of use and privacy policy accepted at signup (01 §7)
 	termsVersion = "1"
 )
@@ -548,6 +550,7 @@ func (h *handlers) signin(c fiber.Ctx) error {
 		count, locked := u.FailedLoginCount+1, u.LockedUntil
 		if count >= maxFailedLogins {
 			count, locked = 0, ptr(now.Add(15*time.Minute))
+			core.SecurityEvent(c, "account_locked", "userId", u.ID)
 		}
 		if err := q.RecordFailedLogin(ctx, dbq.RecordFailedLoginParams{FailedLoginCount: count, LockedUntil: locked,
 			ID: u.ID}); err != nil {
@@ -680,6 +683,7 @@ func (h *handlers) refresh(c fiber.Ctx) error {
 	}
 	if token.RevokedAt != nil {
 		// Reuse of a rotated token: it may have been stolen, so the session ends
+		core.SecurityEvent(c, "refresh_token_reuse", "userId", token.UserID)
 		if err := q.RevokeFamily(ctx, token.FamilyID); err != nil {
 			return core.DBErr(err)
 		}
@@ -990,7 +994,18 @@ func (h *handlers) recoverPassword(c fiber.Ctx) error {
 	if err != nil && !core.IsNoRows(err) {
 		return core.DBErr(err)
 	}
+	// One e-mail per account every recoverEvery: the rate limit of the CDN is by IP, and without
+	// this anyone could fill the mailbox of a user (and the reputation of the domain) from many
+	// addresses. The answer is the same 202
 	if err == nil {
+		var recent bool
+		if err := tx.Row(`select exists (select 1 from password_reset_token
+			where user_id = $1 and used_at is null and created_at > $2)`, u.ID, tx.Now.Add(-recoverEvery)).Scan(&recent); err != nil {
+			return core.DBErr(err)
+		}
+		if recent {
+			return core.Status(c, 202)
+		}
 		token := core.OpaqueToken()
 		minutes := h.app.Settings.PasswordResetTTLMinutes
 		if err := q.InsertPasswordReset(ctx, dbq.InsertPasswordResetParams{ID: core.NewID(), UserID: u.ID,

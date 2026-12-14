@@ -3,7 +3,7 @@
  * first, with who did it and the fields that changed from the revision before.
  */
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronDown, History, Pencil, Plus, Trash2 } from '@/components/icons';
 import { api } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
@@ -34,7 +34,8 @@ export function useUserNames(): Map<string, string> {
     enabled: can('users.read'),
     staleTime: STALE.register,
   });
-  return new Map((query.data?.rows ?? []).map((member) => [member.user.id, member.user.name]));
+  // The same Map while the users are the same: a useMemo that depends on it is not undone
+  return useMemo(() => new Map((query.data?.rows ?? []).map((member) => [member.user.id, member.user.name])), [query.data]);
 }
 
 const TYPES = {

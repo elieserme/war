@@ -27,7 +27,7 @@ import {pickPhotos} from '../lib/pickPhotos';
 import type {AppStackParams} from '../navigation/types';
 import {formatDateTime, formatMoney, formatPhone, formatQuantity, toNumber} from '../shared/format';
 import {APPROVAL_CHANNELS, EDITABLE, LOCATION_LABEL, nextSteps, PRIORITY_LABEL, STATUS_LABEL, type Step} from '../shared/serviceOrder';
-import {useOffline, useSync} from '../sync/context';
+import {useOffline, useSyncHandles} from '../sync/context';
 
 export default function ServiceOrderDetail() {
   const {t} = useTranslation();
@@ -44,7 +44,7 @@ export default function ServiceOrderDetail() {
   // Opened here without connection and not sent yet (13 §4.3)
   const provisional = !!(order as {provisional?: boolean} | undefined)?.provisional;
   const attachments = useAttachments(id, !!order && !provisional);
-  const {db, engine} = useSync();
+  const {db, engine} = useSyncHandles();
   const {company} = useAuth();
   const names = usePartnerNames([order?.customerId]);
   const members = useMembers();

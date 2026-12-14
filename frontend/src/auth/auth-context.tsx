@@ -4,11 +4,14 @@
  */
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, API_URL, setUnauthorizedHandler } from '@/api/client';
+import { api, ApiError, API_URL, setUnauthorizedHandler } from '@/api/client';
 import type { AuthResponse, CompanyAccess, CompanyView, InvitationPreview, MeResponse, MfaChallenge, SignInResult, SignUpRequest, UserView } from '@/api/types';
 import { clearSession, getRefreshToken, onSession, refreshSession, saveSession } from './session';
 
 export type AuthStatus = 'loading' | 'signedIn' | 'signedOut';
+
+/** The waits between the tries of the start while the API does not answer: about 15 s in all */
+const START_RETRIES = [1000, 2000, 4000, 8000];
 
 export interface AuthState {
   status: AuthStatus;
@@ -87,17 +90,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!cancelled) setState(signedOut);
         return;
       }
-      try {
-        const auth = await refreshSession(API_URL, null);
-        if (!auth) {
-          if (!cancelled) setState({ ...signedOut, endedBy: 'expired' });
+      // The API may be away for a moment (a deploy restarts it, the network blinks): the session
+      // is still good, so the start waits and tries again before it gives up to the signin
+      for (let attempt = 0; !cancelled; attempt++) {
+        try {
+          const auth = await refreshSession(API_URL, null);
+          if (!auth) {
+            if (!cancelled) setState({ ...signedOut, endedBy: 'expired' });
+            return;
+          }
+          const me = await api.get<MeResponse>('/auth/me');
+          if (!cancelled) setState(fromAuth(me));
           return;
+        } catch (error) {
+          const refused = error instanceof ApiError && error.status < 500 && error.status !== 408 && error.status !== 429;
+          if (refused || attempt >= START_RETRIES.length) {
+            // Still no API: nothing to show without it; the signin says it when tried
+            if (!cancelled) setState(signedOut);
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, START_RETRIES[attempt]));
         }
-        const me = await api.get<MeResponse>('/auth/me');
-        if (!cancelled) setState(fromAuth(me));
-      } catch {
-        // No connection: nothing to show without the API; the signin says it when tried
-        if (!cancelled) setState(signedOut);
       }
     })();
     return () => {

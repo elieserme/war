@@ -180,6 +180,9 @@ public static class SaleStore
     /// <summary>For LIKE ... ESCAPE '!'.</summary>
     internal static string Escaped(string text) => text.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_");
 
+    /// <summary>The pattern of a search that contains the text, for fold(column) LIKE ... ESCAPE '!': without case nor accents.</summary>
+    internal static string Pattern(string text) => "%" + Escaped(Fold.Text(text.Trim())) + "%";
+
     const string ProductSelect = "SELECT p.id, p.name, p.sku, p.barcode, p.category_id, p.json, " +
         "(SELECT b.available FROM stock_balance b JOIN warehouse w ON w.id = b.warehouse_id " +
         " WHERE b.product_id = p.id AND w.store_id = $store ORDER BY w.is_default DESC LIMIT 1) AS available " +
@@ -202,11 +205,11 @@ public static class SaleStore
         var sql = ProductSelect;
         text = text.Trim();
         if (text.Length > 0)
-            sql += "AND (p.name LIKE $text ESCAPE '!' OR p.sku LIKE $text ESCAPE '!' OR p.barcode = $code) ";
+            sql += "AND (fold(p.name) LIKE $text ESCAPE '!' OR fold(p.sku) LIKE $text ESCAPE '!' OR p.barcode = $code) ";
         if (categoryId.Length > 0)
             sql += "AND p.category_id = $category ";
         sql += "ORDER BY p.name COLLATE NOCASE LIMIT $limit";
-        return db.Rows(sql, ReadProduct, "store", storeId, "text", "%" + Escaped(text) + "%", "code", text,
+        return db.Rows(sql, ReadProduct, "store", storeId, "text", Pattern(text), "code", text,
             "category", categoryId, "limit", limit);
     }
 
@@ -218,10 +221,10 @@ public static class SaleStore
     public static List<CustomerInfo> FindCustomers(LocalDb db, string text, int limit = 30)
     {
         var digits = new string(text.Where(char.IsAsciiDigit).ToArray());
-        return db.Rows("SELECT id, name, document FROM partner WHERE active = 1 AND (name LIKE $text ESCAPE '!' " +
+        return db.Rows("SELECT id, name, document FROM partner WHERE active = 1 AND (fold(name) LIKE $text ESCAPE '!' " +
             "OR ($digits <> '' AND document LIKE $digits || '%')) ORDER BY name COLLATE NOCASE LIMIT $limit",
             r => new CustomerInfo(r.GetString(0), r.IsDBNull(1) ? "" : r.GetString(1), r.IsDBNull(2) ? "" : r.GetString(2)),
-            "text", "%" + Escaped(text.Trim()) + "%", "digits", digits, "limit", limit);
+            "text", Pattern(text), "digits", digits, "limit", limit);
     }
 
     /// <summary>The active categories that have a product to sell, by name.</summary>

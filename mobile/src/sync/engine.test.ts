@@ -147,8 +147,16 @@ describe('the pull', () => {
     expect(await db.first('select search from partner')).toEqual({search: 'jose 12345678909 11988887777'});
     expect(await db.first('select cursor from sync_state')).toEqual({cursor: 'c2'});
     // The next sync from the cursor: the delete
-    await engine(http).sync();
+    const second = await engine(http).sync();
     expect(await read(db, 'product', 'p1')).toBeNull();
+    // What the screens read changed: another version of the data
+    expect(second.dataVersion).not.toBe(report.dataVersion);
+    // A sync that brings nothing: the same version, though it ended later
+    pages.c3 = {cursor: 'c3', more: false, changes: []};
+    clock = new Date(clock.getTime() + 30_000);
+    const third = await engine(http).sync();
+    expect(third.syncedAt).not.toBe(second.syncedAt);
+    expect(third.dataVersion).toBe(second.dataVersion);
   });
 
   it('loads everything again on 410, keeping what waits in the queue', async () => {

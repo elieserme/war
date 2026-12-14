@@ -8,6 +8,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Eraser, LoaderCircle } from '@/components/icons';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
+import { invalidateAfter } from '@/api/invalidate';
 import { APPROVAL_CHANNELS, type DeliverBody, type ServiceOrder } from '@/api/service-orders';
 import { usePaymentTerms } from '@/api/sales';
 import { formatMoney, toNumber } from '@/shared/format';
@@ -28,7 +29,7 @@ export function useServiceOrderAction<B>(id: string | null, action: string, succ
   return useMutation({
     mutationFn: (body: B) => api.post<ServiceOrder>(`/service-orders/${id}/${action}`, body),
     onSuccess: (order) => {
-      queryClient.invalidateQueries({ queryKey: ['service-orders'] });
+      invalidateAfter(queryClient, 'serviceOrder');
       toast.success(success);
       onDone?.(order);
     },

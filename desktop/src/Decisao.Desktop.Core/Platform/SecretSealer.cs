@@ -96,13 +96,15 @@ public sealed class SecretServiceSealer : ISecretSealer
             if (input is not null)
                 process.StandardInput.Write(input);
             process.StandardInput.Close();
-            var output = process.StandardOutput.ReadToEnd();
+            // Read while it runs: a ReadToEnd first would wait for the tool to end (a keyring that
+            // asks to be unlocked never does), and the time limit below would never start
+            var output = process.StandardOutput.ReadToEndAsync();
             if (!process.WaitForExit(10_000))
             {
-                process.Kill();
+                process.Kill(entireProcessTree: true);
                 return null;
             }
-            return process.ExitCode == 0 ? output : null;
+            return process.ExitCode == 0 ? output.GetAwaiter().GetResult() : null;
         }
         catch (System.ComponentModel.Win32Exception)
         {

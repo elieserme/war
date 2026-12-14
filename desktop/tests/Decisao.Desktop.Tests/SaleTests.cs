@@ -143,6 +143,10 @@ public class SaleTests : IDisposable
         Assert.Single(SaleStore.FindProducts(db, "", "c2", "s1"));
         Assert.Single(SaleStore.FindProducts(db, "7891000100103", "", "s1"));
         Assert.Single(SaleStore.FindProducts(db, "cafe-", "", "s1"));
+        // Without case nor accents, on both sides: the LIKE of SQLite only folds the ASCII letters
+        Assert.Single(SaleStore.FindProducts(db, "CAFÉ", "", "s1"));
+        Assert.Equal("acao joao", Fold.Text("AÇÃO João"));
+        Assert.Equal("cafe-1", Fold.Text("cafe-1"));
         Assert.Empty(SaleStore.FindProducts(db, "100%", "", "s1"));
         Assert.Equal("c1", SaleStore.FindCustomers(db, "maria").Single().Id);
         Assert.Equal("c2", SaleStore.FindCustomers(db, "987.654").Single().Id);

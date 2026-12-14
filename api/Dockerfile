@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Built natively for the platform of the image (the CI runner and the server are ARM64)
-FROM golang:1.27.3-trixie AS build
+FROM golang:1.27.5-trixie AS build
 WORKDIR /source
 # The modules first, in their own layer: downloaded again only when go.mod or go.sum change
 COPY go.mod go.sum ./

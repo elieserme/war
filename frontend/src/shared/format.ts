@@ -39,9 +39,13 @@ export const formatDateTime = (value: unknown): string =>
 
 export const formatBoolean = (value: unknown): string => (empty(value) ? '—' : value ? 'Sim' : 'Não');
 
-/** Today in the browser's zone, as a LocalDate. */
-export const today = (): string => {
+/**
+ * Today in the browser's zone, as a LocalDate; with days, that many days from today. Never
+ * toISOString(): it is the day in UTC, already tomorrow in Brazil from 21:00.
+ */
+export const today = (days = 0): string => {
   const now = new Date();
+  now.setDate(now.getDate() + days);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 };

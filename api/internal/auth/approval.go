@@ -90,6 +90,7 @@ func (h *handlers) verifyApproval(c fiber.Ctx) error {
 		count, locked := u.FailedLoginCount+1, u.LockedUntil
 		if count >= maxFailedLogins {
 			count, locked = 0, ptr(now.Add(15*time.Minute))
+			core.SecurityLog("account_locked", "userId", u.ID, "by", "approval")
 		}
 		if err := dbq.New(tx).RecordFailedLogin(ctx, dbq.RecordFailedLoginParams{FailedLoginCount: count, LockedUntil: locked,
 			ID: u.ID}); err != nil {

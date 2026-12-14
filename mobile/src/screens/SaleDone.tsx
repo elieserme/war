@@ -22,7 +22,7 @@ import {formatMoney, toNumber} from '../shared/format';
 import {receiptHtml} from '../shared/receipt';
 import type {SalesPrint} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
-import {useSync} from '../sync/context';
+import {useSyncHandles} from '../sync/context';
 import {keepHeading, localPrint} from '../sync/sale';
 
 export default function SaleDone() {
@@ -30,7 +30,7 @@ export default function SaleDone() {
   const {assets, colors, gradients, sizes} = useTheme();
   const navigation = useNavigation<StackNavigationProp<AppStackParams>>();
   const {id, quote, change, local} = useRoute<RouteProp<AppStackParams, 'SaleDone'>>().params;
-  const {db, engine} = useSync();
+  const {db, engine} = useSyncHandles();
   const {company} = useAuth();
   const print = useQuery({
     queryKey: ['sales-orders', id, 'print', local ? 'local' : 'api'],

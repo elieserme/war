@@ -7,25 +7,33 @@
  *   the duotone fill blurs at 16px; bold is about the stroke of the old lucide icons.
  * - fill: the dot of a radio or a menu item.
  *
- * A screen may pass weight to change one (<Star weight="fill" />). Every icon is 24px unless a
+ * A screen may pass weight only to the icons declared here with another weight (<Star weight="fill" />). Every icon is 24px unless a
  * class sizes it, as lucide was (the buttons size their svg to 16px).
  */
-import { forwardRef } from 'react';
+import { forwardRef, type ForwardRefExoticComponent, type RefAttributes } from 'react';
 import * as P from '@phosphor-icons/react';
 import type { Icon, IconProps, IconWeight } from '@phosphor-icons/react';
 
-export type IconComponent = Icon;
+/**
+ * An icon in its weight. The build leaves in each icon only the weights this file names
+ * (vite-icon-weights.ts), so an icon takes the weight prop only for the other weights it was
+ * declared with here: duotone(P.StarIcon, 'fill') is what lets a screen write <Star weight="fill" />.
+ */
+export type PresetIcon<Other extends IconWeight = never> = ForwardRefExoticComponent<
+  Omit<IconProps, 'weight'> & { weight?: Other } & RefAttributes<SVGSVGElement>
+>;
+export type IconComponent = PresetIcon;
 export type { IconProps, IconWeight };
 
-function preset(Base: Icon, weight: IconWeight): Icon {
-  const Preset = forwardRef<SVGSVGElement, IconProps>((props, ref) => (
+function preset<Other extends IconWeight = never>(Base: Icon, weight: IconWeight, ..._others: Other[]): PresetIcon<Other> {
+  const Preset = forwardRef<SVGSVGElement, Omit<IconProps, 'weight'> & { weight?: Other }>((props, ref) => (
     <Base ref={ref} {...props} size={props.size ?? 24} weight={props.weight ?? weight} />
   ));
   Preset.displayName = Base.displayName;
   return Preset;
 }
-const duotone = (Base: Icon) => /*#__PURE__*/ preset(Base, 'duotone');
-const bold = (Base: Icon) => /*#__PURE__*/ preset(Base, 'bold');
+const duotone = <Other extends IconWeight = never>(Base: Icon, ...others: Other[]) => /*#__PURE__*/ preset(Base, 'duotone', ...others);
+const bold = <Other extends IconWeight = never>(Base: Icon, ...others: Other[]) => /*#__PURE__*/ preset(Base, 'bold', ...others);
 
 // ---- the controls (bold)
 
@@ -126,7 +134,7 @@ export const MapPin = /*#__PURE__*/ duotone(P.MapPinIcon);
 export const MessageCircle = /*#__PURE__*/ duotone(P.WhatsappLogoIcon);
 export const Monitor = /*#__PURE__*/ duotone(P.MonitorIcon);
 export const MonitorSmartphone = /*#__PURE__*/ duotone(P.DevicesIcon);
-export const Moon = /*#__PURE__*/ duotone(P.MoonIcon);
+export const Moon = /*#__PURE__*/ duotone(P.MoonIcon, 'regular');
 export const OctagonXIcon = /*#__PURE__*/ duotone(P.XCircleIcon);
 export const XCircle = OctagonXIcon;
 export const Package = /*#__PURE__*/ duotone(P.PackageIcon);
@@ -156,9 +164,9 @@ export const ShieldOff = /*#__PURE__*/ duotone(P.ShieldSlashIcon);
 export const ShoppingBag = /*#__PURE__*/ duotone(P.ShoppingBagIcon);
 export const ShoppingCart = /*#__PURE__*/ duotone(P.ShoppingCartIcon);
 export const Smartphone = /*#__PURE__*/ duotone(P.DeviceMobileIcon);
-export const Star = /*#__PURE__*/ duotone(P.StarIcon);
+export const Star = /*#__PURE__*/ duotone(P.StarIcon, 'fill');
 export const Store = /*#__PURE__*/ duotone(P.StorefrontIcon);
-export const Sun = /*#__PURE__*/ duotone(P.SunIcon);
+export const Sun = /*#__PURE__*/ duotone(P.SunIcon, 'regular');
 export const ThumbsUp = /*#__PURE__*/ duotone(P.ThumbsUpIcon);
 export const Ticket = /*#__PURE__*/ duotone(P.TicketIcon);
 export const Trash = /*#__PURE__*/ duotone(P.TrashIcon);

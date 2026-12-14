@@ -21,9 +21,34 @@ export interface SyncContextValue {
 
 export const SyncContext = createContext<SyncContextValue>({db: null, engine: null, state: null, wake: () => {}, erase: async () => {}});
 
+/** With the state of the sync: the screen renders again at every step of a sync (the queue, the menu) */
 export function useSync(): SyncContextValue {
   return useContext(SyncContext);
 }
+
+/**
+ * What the data hooks and most screens need of the sync, and nothing that changes at each of its
+ * steps: a sync round moves the state several times, and every screen that read it would render
+ * again each time.
+ */
+export interface SyncHandles {
+  db: Db | null;
+  engine: SyncEngine | null;
+  /** The first load ended: the screens read the database */
+  ready: boolean;
+  /** The number of the device for the provisional codes (null until the first registration) */
+  deviceNumber: number | null;
+  wake: () => void;
+  erase: () => Promise<void>;
+}
+
+export const SyncHandlesContext = createContext<SyncHandles>({db: null, engine: null, ready: false, deviceNumber: null, wake: () => {}, erase: async () => {}});
+
+export function useSyncHandles(): SyncHandles {
+  return useContext(SyncHandlesContext);
+}
+
+export const OfflineContext = createContext(false);
 
 /**
  * The database the screens read (13 §5.4): once the first load ended (syncedAt), else null and
@@ -31,13 +56,13 @@ export function useSync(): SyncContextValue {
  * sync that brought something reads them again.
  */
 export function useLocalDb(): Db | null {
-  const {db, state} = useSync();
-  return db && state?.syncedAt ? db : null;
+  const {db, ready} = useSyncHandles();
+  return db && ready ? db : null;
 }
 
 export const LOCAL = 'local';
 
 /** Without connection, as the last sync found (13 §5.4): the actions that need the API are off */
 export function useOffline(): boolean {
-  return useSync().state?.status === 'offline';
+  return useContext(OfflineContext);
 }

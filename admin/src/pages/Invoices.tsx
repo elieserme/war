@@ -29,7 +29,7 @@ import { errorMessage, Field, FieldGrid, useToast } from "../components/common";
 import { endOfDay, FormDialog, moneyInput } from "../components/FormDialog";
 import { PageHeader } from "../components/Layout";
 import { ServerDataGrid } from "../components/ServerDataGrid";
-import { formatDate, formatDateTime, formatInteger, formatMoney, formatPeriod, INVOICE_STATUS, paymentMethod } from "../format";
+import { daysFromToday, formatDate, formatDateTime, formatInteger, formatMoney, formatPeriod, INVOICE_STATUS, paymentMethod } from "../format";
 import { useDebounced, useLoad } from "../useLoad";
 import { DocumentDialog, NFSeChip } from "./Fiscal";
 
@@ -196,8 +196,7 @@ export const InvoiceDialog = ({ id, onClose, onChanged }: { id: string; onClose:
     show(message);
     onChanged?.();
   };
-  const today = new Date();
-  const inAWeek = new Date(today.getTime() + 7 * 86400000).toISOString().slice(0, 10);
+  const inAWeek = daysFromToday(7);
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="md">

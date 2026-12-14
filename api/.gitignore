@@ -8,3 +8,4 @@ tls/
 /decisao-go
 .smoke/
 backups/
+.update-failed

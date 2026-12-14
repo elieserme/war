@@ -8,6 +8,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle } from '@/components/icons';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
+import { invalidateAfter } from '@/api/invalidate';
 import { type InstallmentView, moneyInput, settlementTotal, type TitleKind, useAccounts } from '@/api/finance';
 import { fromCents, usePaymentMethods } from '@/api/sales';
 import { formatDate, formatMoney, parseDecimal, today } from '@/shared/format';
@@ -34,11 +35,9 @@ export const settleableOf = (row: InstallmentView): Settleable => ({
   remaining: row.remaining,
 });
 
-/** Invalidates what a settlement changes: installments, titles, accounts and statements. */
+/** Invalidates what a settlement changes: installments, titles, accounts, statements, the cash session and the dashboard. */
 export function invalidateFinance(queryClient: ReturnType<typeof useQueryClient>) {
-  for (const key of ['financial-installments', 'financial-titles', 'financial-accounts', 'financial-transactions', 'statement']) {
-    queryClient.invalidateQueries({ queryKey: [key] });
-  }
+  invalidateAfter(queryClient, 'settlement');
 }
 
 export function SettleDialog({ target: current, onOpenChange }: { target: Settleable | null; onOpenChange: (open: boolean) => void }) {

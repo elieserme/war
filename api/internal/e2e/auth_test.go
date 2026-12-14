@@ -132,6 +132,10 @@ func TestRecoverAndResetThePassword(t *testing.T) {
 	api.post("/v1/auth/recover-password", M{"email": email("ninguem")}, nil).Expect(202)
 	api.post("/v1/auth/recover-password", M{"email": owner.Email}, nil).Expect(202)
 	tok := api.mailedToken(owner.Email, "reset_password")
+	// Asked again right away: the same answer, and no second e-mail to that account
+	api.post("/v1/auth/recover-password", M{"email": owner.Email}, nil).Expect(202)
+	eq(t, scalar[int64](t, "", `select count(*) from public.email_outbox where to_email = $1 and template = 'reset_password'`,
+		strings.ToLower(owner.Email)), int64(1))
 	api.post("/v1/auth/reset-password", M{"token": tok, "newPassword": "123"}, nil).Invalid("newPassword")
 	api.post("/v1/auth/reset-password", M{"token": tok, "newPassword": "Outra@Senha2026"}, nil).Expect(204)
 	// Single use

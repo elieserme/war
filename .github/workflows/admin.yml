@@ -8,9 +8,22 @@ on:
     paths:
       - '.github/workflows/admin.yml'
       - 'admin/**'
+  # A pull request is checked (lint, tests, build) before the merge; only main is deployed
+  pull_request:
+    paths:
+      - '.github/workflows/admin.yml'
+      - 'admin/**'
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer push to a pull request cancels the checks of the older one; a deploy is never cancelled
+  group: admin-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -18,6 +31,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # The token of the job does not stay in .git/config for the steps after
+          persist-credentials: false
 
       - name: Install Node.js
         uses: actions/setup-node@v7
@@ -33,12 +49,16 @@ jobs:
         run: cd admin && npm run type-check
 
       - name: Configure environment
-        run: echo "VITE_API_URL=${{ secrets.VITE_API_URL }}" > admin/.env.local
+        # By the environment, not written into the script of the step
+        env:
+          VITE_API_URL: ${{ secrets.VITE_API_URL }}
+        run: echo "VITE_API_URL=$VITE_API_URL" > admin/.env.local
 
       - name: Build with Vite
         run: cd admin && npm run build
 
       - name: Upload to Cloudflare Pages
+        if: github.event_name != 'pull_request'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -47,7 +67,9 @@ jobs:
           # Optional: Enable this if you want to have GitHub Deployments triggered
           # gitHubToken: ${{ secrets.GITHUB_TOKEN }}
 
+      # Also after a step that failed: the runner is the same machine for the next job
       - uses: mathio/gha-cleanup@v1
+        if: always()
         with:
           remove-browsers: true
           verbose: true

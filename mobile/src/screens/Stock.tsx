@@ -4,7 +4,7 @@
  * (the balances of a page of cards in one call). The scanner button opens Scan. Opened by the cart
  * (pick), a tap puts the product in the sale and goes back to it (07 §9.1).
  */
-import React, {useMemo, useState} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, RefreshControl} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -18,6 +18,7 @@ import {availabilityQuery, useProducts, type ProductKind} from '../api/stock';
 import {useAuth} from '../hooks/useAuth';
 import {useCart} from '../hooks/useCart';
 import {useDebounced} from '../hooks/useDebounced';
+import type {Product} from '../api/types';
 import {addProduct} from '../shared/sale';
 import {useStore} from '../hooks/useStore';
 import {useTheme, useTranslation} from '../hooks';
@@ -61,6 +62,16 @@ export default function Stock() {
     const data = seeStock ? balances[pageOf.get(id) ?? -1]?.data : undefined;
     return data ? (data[id] ?? 0) : undefined;
   };
+
+  // One function for every card (ProductCard is memo)
+  const onProduct = useCallback(
+    (item: Product) => {
+      if (!pick) return navigation.navigate('Product', {id: item.id, name: item.name});
+      update((cart) => ({...cart, lines: addProduct(cart.lines, item)}));
+      navigation.goBack();
+    },
+    [pick, navigation, update],
+  );
 
   const tab = (value: ProductKind, label: string) => {
     const active = kind === value;
@@ -148,15 +159,7 @@ export default function Stock() {
         onEndReached={() => list.hasNextPage && !list.isFetchingNextPage && list.fetchNextPage()}
         refreshControl={<RefreshControl refreshing={list.isRefetching && !list.isFetchingNextPage} onRefresh={() => void list.refetch()} />}
         renderItem={({item}) => (
-          <ProductCard
-            product={item}
-            available={availableOf(item.id)}
-            onPress={() => {
-              if (!pick) return navigation.navigate('Product', {id: item.id, name: item.name});
-              update((cart) => ({...cart, lines: addProduct(cart.lines, item)}));
-              navigation.goBack();
-            }}
-          />
+          <ProductCard product={item} available={availableOf(item.id)} onPress={onProduct} />
         )}
         ListHeaderComponent={
           list.isError ? (

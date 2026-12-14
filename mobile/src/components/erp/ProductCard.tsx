@@ -9,7 +9,7 @@ import {useTheme, useTranslation} from '../../hooks';
 import type {Product} from '../../api/types';
 import {currentPrice, formatMoney, formatQuantity} from '../../shared/format';
 
-export default function ProductCard({
+function ProductCard({
   product,
   available,
   onPress,
@@ -17,7 +17,8 @@ export default function ProductCard({
   product: Product;
   /** The available quantity in the store; undefined while it loads or without stock.read */
   available: number | undefined;
-  onPress: () => void;
+  /** With the product, so the list gives every card the same function (and memo holds) */
+  onPress: (product: Product) => void;
 }) {
   const {t} = useTranslation();
   const {assets, colors, sizes} = useTheme();
@@ -35,7 +36,7 @@ export default function ProductCard({
         shadow={false}
         justify="flex-start"
         align="stretch"
-        onPress={onPress}
+        onPress={() => onPress(product)}
         accessibilityRole="button"
         accessibilityLabel={product.name}>
         {thumb ? (
@@ -102,3 +103,6 @@ export default function ProductCard({
     </Block>
   );
 }
+
+/** A card renders again only when its product or its stock changes: not at every key typed in the search */
+export default React.memo(ProductCard);

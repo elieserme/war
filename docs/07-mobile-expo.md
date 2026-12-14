@@ -71,7 +71,7 @@ A jornada 1 (§8) está feita:
 - **Estoque:** a busca por nome, SKU ou código de barras (`q`, com espera de 350 ms), as abas Produtos e Serviços, a lista com páginas de 20 e os cards com o disponível na loja escolhida. Os saldos de uma página de cards vêm numa chamada só: `GET /stock/balances` passou a aceitar `productId` repetido (até 100) (04 §6).
 - **Escanear:** a câmera (`expo-camera`) com a moldura, a lanterna e o botão fechar; ao ler, vibra e chama `GET /products/lookup`. Encontrado, o detalhe abre no lugar do scanner; não encontrado, a mensagem oferece a busca por texto (o código vira a busca) ou ler de novo.
 - **Detalhe do produto:** a galeria, o preço de agora (o promocional dentro do período), o custo médio só com `products.view_cost`, o saldo por depósito (os da loja escolhida primeiro), o estoque mínimo, a localização e as 10 últimas movimentações (com `stock.read`). **Compartilhar** manda o nome, o SKU e o preço; **Adicionar à venda** fica "Em breve" até a jornada 2.
-- **Offline de leitura:** as consultas do detalhe ficam no aparelho por uma semana (`PersistQueryClientProvider` com o AsyncStorage); sem conexão, um produto já visto abre com "Sem conexão: dados de HH:MM". Sair limpa essa cópia.
+- **Offline de leitura:** os produtos, os códigos e os saldos vêm do banco local cifrado (SQLCipher, 13 §5.4), com ou sem conexão. As movimentações e as imagens do detalhe vêm só da API: a cópia das consultas no AsyncStorage (`PersistQueryClientProvider`) foi retirada, por guardar dados pessoais e custos em texto puro no aparelho.
 - O atalho **Consultar estoque** do Início e o item **Estoque** do menu pedem `products.read`; o disponível nos cards e no detalhe, `stock.read`.
 - **Ainda não feito:** abrir no aparelho (só os bundles foram gerados) e a câmera num aparelho de verdade.
 
@@ -118,7 +118,7 @@ A jornada 3 (§10) está feita, com as regras das OS do web (`frontend/src/pages
 |------|---------|
 | Base | Template `examples/mobile/` (Expo, TypeScript, React Navigation drawer + stack) |
 | UI | Componentes do template (`src/components/`) + tema `light`/`dark` |
-| Estado servidor | TanStack Query (+ `@tanstack/query-async-storage-persister` para cache offline de leitura) |
+| Estado servidor | TanStack Query; a leitura offline vem do banco local cifrado (13 §5.4), não de um cache das consultas |
 | Formulários | react-hook-form + zod (`src/shared/`) usando o `Input` do template como campo controlado |
 | Cliente HTTP | `src/api/` (openapi-fetch) com refresh de token |
 | Ícones | assets PNG do template (`src/assets/icons/`) e `@expo/vector-icons` (Ionicons, já usado pelo `Button social`) para ícones que faltarem |

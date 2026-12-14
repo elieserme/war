@@ -52,6 +52,15 @@ services:
       database:
         condition: service_healthy
     mem_limit: ${API_MEM_LIMIT:-1g}
+    # Nothing in the container needs more: the binary is static, runs as uid 1654, listens on
+    # 8080 and writes no file (the storage is S3, the secrets are mounted read-only). The smoke
+    # test of the CI runs the image like this (docker-compose.smoke.yml)
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
     # SIGTERM: the requests in flight finish (up to 30 s)
     stop_grace_period: 35s
     environment:

@@ -25,9 +25,9 @@ import {pushToken} from '../sync/push';
 import {registerSync, unregisterSync} from '../sync/task';
 import {useAuth} from './useAuth';
 import {useTranslation} from './useTranslation';
-import {LOCAL, SyncContext, type SyncContextValue, useSync} from '../sync/context';
+import {LOCAL, OfflineContext, SyncContext, type SyncContextValue, type SyncHandles, SyncHandlesContext, useSyncHandles} from '../sync/context';
 
-export {LOCAL, useLocalDb, useSync} from '../sync/context';
+export {LOCAL, useLocalDb, useSync, useSyncHandles} from '../sync/context';
 
 const closed: SyncContextValue = {db: null, engine: null, state: null, wake: () => {}, erase: async () => {}};
 
@@ -162,19 +162,33 @@ export function SyncProvider({children}: {children: React.ReactNode}) {
     };
   }, [userId, companyId, erase]);
 
-  // A sync that ended reads again what the screens read from the database
+  // A sync that changed the local data reads again what the screens read from the database. Not
+  // every sync: one that brought and sent nothing (most of them, every 30 s) leaves the data as
+  // it was, and reading every list again would cost battery for nothing
   const queryClient = useQueryClient();
-  const syncedAt = useRef<string | null>(null);
+  const seen = useRef<string | null>(null);
+  const dataVersion = value.state?.syncedAt ? value.state.dataVersion : null;
   useEffect(() => {
-    const at = value.state?.syncedAt ?? null;
-    if (at && at !== syncedAt.current) {
-      syncedAt.current = at;
+    if (dataVersion !== null && dataVersion !== seen.current) {
+      seen.current = dataVersion;
       void queryClient.invalidateQueries({predicate: (query) => query.queryKey.includes(LOCAL)});
     }
-  }, [value.state?.syncedAt, queryClient]);
+  }, [dataVersion, queryClient]);
 
-  const memo = useMemo(() => value, [value]);
-  return <SyncContext.Provider value={memo}>{children}</SyncContext.Provider>;
+  const {db, engine, wake, erase: eraseNow} = value;
+  const ready = !!value.state?.syncedAt;
+  const deviceNumber = value.state?.deviceNumber ?? null;
+  const handles = useMemo<SyncHandles>(
+    () => ({db, engine, ready, deviceNumber, wake, erase: eraseNow}),
+    [db, engine, ready, deviceNumber, wake, eraseNow],
+  );
+  return (
+    <SyncContext.Provider value={value}>
+      <SyncHandlesContext.Provider value={handles}>
+        <OfflineContext.Provider value={value.state?.status === 'offline'}>{children}</OfflineContext.Provider>
+      </SyncHandlesContext.Provider>
+    </SyncContext.Provider>
+  );
 }
 
 /**
@@ -183,7 +197,7 @@ export function SyncProvider({children}: {children: React.ReactNode}) {
  * session ends.
  */
 export function useSignOut(): (allDevices?: boolean) => Promise<void> {
-  const {engine, erase} = useSync();
+  const {engine, erase} = useSyncHandles();
   const {signOut} = useAuth();
   const {t} = useTranslation();
   return useCallback(
@@ -217,8 +231,8 @@ export function useSignOut(): (allDevices?: boolean) => Promise<void> {
  * database loaded and the device's number for the provisional code; null when it cannot be.
  */
 export function useOfflineWriter(permission: 'sales.offline' | 'service_orders.offline') {
-  const {db, engine, state, wake} = useSync();
+  const {db, engine, ready: loaded, deviceNumber, wake} = useSyncHandles();
   const {can, user} = useAuth();
-  const ready = !!db && !!engine && !!state?.syncedAt && state.deviceNumber !== null && !!user && can(permission);
-  return ready ? {db: db!, engine: engine!, deviceNumber: state!.deviceNumber!, userId: user!.id, wake} : null;
+  const ready = !!db && !!engine && loaded && deviceNumber !== null && !!user && can(permission);
+  return ready ? {db: db!, engine: engine!, deviceNumber: deviceNumber!, userId: user!.id, wake} : null;
 }
