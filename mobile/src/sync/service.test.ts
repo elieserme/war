@@ -8,6 +8,7 @@ const report = (over: Partial<SyncReport> = {}): SyncReport => ({
   conflicts: 0,
   held: false,
   syncedAt: '2026-11-24T12:00:00.000Z',
+  dataVersion: 'v1',
   ...over,
 });
 

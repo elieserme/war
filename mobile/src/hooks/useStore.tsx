@@ -11,7 +11,7 @@ import {api} from '../api/client';
 import type {Store} from '../api/types';
 import {useAuth} from './useAuth';
 import {NetworkError} from '../api/errors';
-import {useSync} from '../sync/context';
+import {useSyncHandles} from '../sync/context';
 
 interface StoreContextValue {
   stores: Store[];
@@ -33,7 +33,7 @@ const key = (companyId: string) => `decisao.store.${companyId}`;
 export function StoreProvider({children}: {children: React.ReactNode}) {
   const {status, company, stores: allowed} = useAuth();
   const companyId = status === 'signedIn' ? company?.id : undefined;
-  const {db} = useSync();
+  const {db} = useSyncHandles();
   const query = useQuery({
     queryKey: ['stores', companyId, 'switcher', db ? 'db' : 'api'],
     queryFn: async ({signal}) => {

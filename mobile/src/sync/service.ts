@@ -25,6 +25,8 @@ export interface SyncState {
   held: boolean;
   /** When the last pull ended */
   syncedAt: string | null;
+  /** SyncReport.dataVersion of the last sync: it changes when what the screens read changed */
+  dataVersion: string | null;
   /** The number of the device for the provisional codes (null until the first registration) */
   deviceNumber: number | null;
 }
@@ -74,7 +76,7 @@ const wait = (ms: number, signal: AbortSignal) =>
   });
 
 export class SyncService {
-  private current: SyncState = {status: 'starting', pending: 0, conflicts: 0, held: false, syncedAt: null, deviceNumber: null};
+  private current: SyncState = {status: 'starting', pending: 0, conflicts: 0, held: false, syncedAt: null, dataVersion: null, deviceNumber: null};
   private readonly listeners = new Set<(state: SyncState) => void>();
   private running = false;
   private again = false;
@@ -167,7 +169,7 @@ export class SyncService {
         this.again = false;
         const report = await this.options.engine.sync();
         const deviceNumber = await this.options.engine.deviceNumber();
-        const {pending, conflicts, held, syncedAt} = report;
+        const {pending, conflicts, held, syncedAt, dataVersion} = report;
         let status: SyncStatus;
         switch (report.outcome) {
           case 'offline':
@@ -182,7 +184,7 @@ export class SyncService {
         }
         // busy: the background task syncs now; the state stays as it was
         if (report.outcome === 'busy') this.set({pending, conflicts, deviceNumber});
-        else this.set({status, pending, conflicts, held, syncedAt, deviceNumber});
+        else this.set({status, pending, conflicts, held, syncedAt, dataVersion, deviceNumber});
         if (report.outcome === 'signedOut' || report.outcome === 'revoked') {
           this.stop();
           this.options.onEnd?.(report.outcome);

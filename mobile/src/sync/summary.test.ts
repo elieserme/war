@@ -11,6 +11,7 @@ const state = (over: Partial<SyncState>): SyncState => ({
   conflicts: 0,
   held: false,
   syncedAt: '2026-11-24T13:30:00.000Z',
+  dataVersion: 'v1',
   deviceNumber: 14,
   ...over,
 });

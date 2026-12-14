@@ -2,7 +2,7 @@
  * The data of the stock journey (07 §8): the products, a code read by the scanner, the balances
  * and the last movements. Once the local database has the company (13 §5.4), the products, the
  * codes and the balances come from it, with or without connection; the movements and the images
- * come from the API, kept on the device (persist: true in App.tsx) once seen.
+ * come from the API only (with connection).
  */
 import {queryOptions, useInfiniteQuery, useQuery} from '@tanstack/react-query';
 
