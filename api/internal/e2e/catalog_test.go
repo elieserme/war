@@ -3,7 +3,10 @@ package e2e_test
 // The CRUD of the resources on colors, brands and stores (02 §8.1)
 
 import (
+	"bytes"
+	"compress/gzip"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"sort"
@@ -211,4 +214,23 @@ func TestJSONResponsesAreCompressed(t *testing.T) {
 	reply := api.send("GET", "/v1/colors?size=40", nil, o.Access, "Accept-Encoding", "gzip")
 	eq(t, reply.Status, 200)
 	eq(t, reply.Header.Get("Content-Encoding"), "gzip")
+	truth(t, strings.Contains(reply.Header.Get("Vary"), "Accept-Encoding"), "Vary: ", reply.Header.Get("Vary"))
+	// The same body as the plain one, and much smaller
+	plain := api.send("GET", "/v1/colors?size=40", nil, o.Access, "Accept-Encoding", "identity")
+	eq(t, plain.Header.Get("Content-Encoding"), "")
+	reader, err := gzip.NewReader(bytes.NewReader(reply.Body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unzipped, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, string(unzipped), string(plain.Body))
+	truth(t, len(reply.Body)*3 < len(plain.Body), "gzip ", len(reply.Body), " bytes of ", len(plain.Body))
+	// q=0 refuses gzip; an answer under 1 KiB goes as it is
+	eq(t, api.send("GET", "/v1/colors?size=40", nil, o.Access, "Accept-Encoding", "gzip;q=0").Header.Get("Content-Encoding"), "")
+	small := api.send("GET", "/v1/colors?size=1", nil, o.Access, "Accept-Encoding", "gzip")
+	truth(t, len(small.Body) < 1024, "a small page: ", len(small.Body))
+	eq(t, small.Header.Get("Content-Encoding"), "")
 }
