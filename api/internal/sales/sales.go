@@ -293,17 +293,42 @@ func Complete(tx *core.Tx, order *core.Record, wasConfirmed bool) error {
 		order.Set("stockReview", short)
 	}
 	child := items()
+	// The cost of what did not move the stock (a service, a product without stock control): the
+	// average cost of the product, all of them in one query
+	var unmoved []uuid.UUID
+	for i, m := range moved {
+		if id := uuidOf(order.Children[0][i].Get(child, "productId")); m == nil && id != nil {
+			unmoved = append(unmoved, *id)
+		}
+	}
+	average := map[uuid.UUID]decimal.Decimal{}
+	if len(unmoved) > 0 {
+		rows, err := tx.Query(tx.Ctx(), "select id, average_cost from product where tenant_id = $1 and id = any($2)", tx.Tenant, unmoved)
+		if err != nil {
+			return core.DBErr(err)
+		}
+		for rows.Next() {
+			var id uuid.UUID
+			var cost decimal.Decimal
+			if err := rows.Scan(&id, &cost); err != nil {
+				rows.Close()
+				return core.DBErr(err)
+			}
+			average[id] = cost
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return core.DBErr(err)
+		}
+	}
 	totalCost := decimal.Zero
 	for i, m := range moved {
 		row := &order.Children[0][i]
 		var unitCost decimal.Decimal
 		if m != nil {
 			unitCost = m.UnitCost
-		} else {
-			err := tx.Row("select average_cost from product where tenant_id = $1 and id = $2", tx.Tenant, row.Get(child, "productId")).Scan(&unitCost)
-			if err != nil && !core.IsNoRows(err) {
-				return core.DBErr(err)
-			}
+		} else if id := uuidOf(row.Get(child, "productId")); id != nil {
+			unitCost = average[*id]
 		}
 		totalCost = totalCost.Add(dec(row.Get(child, "quantity")).Mul(unitCost))
 		row.Set(child, "unitCost", unitCost.Round(4))

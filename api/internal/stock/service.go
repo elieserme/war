@@ -533,14 +533,12 @@ func updateAverageCosts(tx *core.Tx, fallbacks map[uuid.UUID]decimal.Decimal) er
 	if err := rows.Err(); err != nil {
 		return core.DBErr(err)
 	}
-	for _, record := range existing {
-		changed := record.Clone()
-		changed.Set("averageCost", averages[record.Id()])
-		if err := core.Write(tx, record, changed); err != nil {
-			return err
-		}
+	changed := make([]*core.Record, len(existing))
+	for i, record := range existing {
+		changed[i] = record.Clone()
+		changed[i].Set("averageCost", averages[record.Id()])
 	}
-	return nil
+	return core.WriteAll(tx, existing, changed)
 }
 
 // lockStocked are the products of the lines that control stock and their balances, locked

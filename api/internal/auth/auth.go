@@ -537,6 +537,12 @@ func (h *handlers) signin(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	// Again, now with the row locked: a burst of parallel requests all read "not locked" above,
+	// and one of them locked the account while the others waited for the hash of the password
+	if u.LockedUntil != nil && u.LockedUntil.After(now) {
+		return core.Unauthorized("account_locked",
+			"Conta bloqueada por excesso de tentativas. Tente de novo em alguns minutos.")
+	}
 	q := dbq.New(tx)
 	if !matches {
 		count, locked := u.FailedLoginCount+1, u.LockedUntil

@@ -1,0 +1,12 @@
+# The daily backup of the database (docker/backup.sh), at 03:17. Install once (docs/01 §6), with
+# the folder of docker-compose.prod.yml on the server in place of /srv/decisao/api:
+#
+#   sudo install -m 644 docker/decisao-backup.cron /etc/cron.d/decisao-backup
+#   grep decisao-backup /var/log/syslog      # what each run did (or journalctl -t decisao-backup)
+#
+# cron reads /etc/cron.d by itself, no reload. It skips a file whose name has a dot, and a line
+# without a newline at the end.
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+17 3 * * * root /bin/sh /srv/decisao/api/docker/backup.sh 2>&1 | logger -t decisao-backup

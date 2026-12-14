@@ -171,7 +171,7 @@ func (s *Spec) columns(caller *Caller) []Column {
 		if f.ReadPermission != "" && caller != nil && !caller.Can(f.ReadPermission) {
 			continue
 		}
-		columns = append(columns, Column{Name: f.Name, SQL: f.Column, Kind: f.Kind, Nullable: !f.RequiredValue})
+		columns = append(columns, Column{Name: f.Name, SQL: f.Column, Kind: f.Kind, Nullable: !f.RequiredValue, Exact: f.fixedValues()})
 	}
 	return append(columns,
 		Column{Name: "createdAt", SQL: "created_at", Kind: InstantKind, Nullable: true},
@@ -365,10 +365,11 @@ func Insert(tx *Tx, record *Record) error {
 	for c := range spec.Children {
 		queueChildren(batch, tx, &spec.Children[c], record.Id(), record.Children[c], nil)
 	}
-	if err := tx.Send(batch); err != nil {
+	// The history goes in the same round trip
+	if err := tx.queueAudit(batch, spec.Entity, record.Id(), RevCreate, Marshal(record.Snapshot())); err != nil {
 		return err
 	}
-	return tx.Audit(spec.Entity, record.Id(), RevCreate, record.Snapshot())
+	return tx.Send(batch)
 }
 
 // The rows of one insert of children: PostgreSQL takes at most 65535 parameters a statement
@@ -447,12 +448,43 @@ func Update(tx *Tx, existing, record *Record) error {
 }
 
 // Write stores the record over existing as it is, and records the update when an audited
-// value changed: the record and its children in one round trip
+// value changed: the record, its children and the history in one round trip
 func Write(tx *Tx, existing, record *Record) error {
+	batch := &pgx.Batch{}
+	if err := queueWrite(tx, batch, existing, record); err != nil {
+		return err
+	}
+	return tx.Send(batch)
+}
+
+// The records of one round trip of WriteAll: a batch is kept whole in memory, here and in
+// PostgreSQL
+const recordsPerWrite = 500
+
+// WriteAll is Write of each record over the existing one of the same position, the writes of
+// recordsPerWrite records in one round trip: a price change of a whole category, the costs of
+// the products of a receipt
+func WriteAll(tx *Tx, existing, records []*Record) error {
+	for start := 0; start < len(records); start += recordsPerWrite {
+		batch := &pgx.Batch{}
+		for i := start; i < min(start+recordsPerWrite, len(records)); i++ {
+			if err := queueWrite(tx, batch, existing[i], records[i]); err != nil {
+				return err
+			}
+		}
+		if err := tx.Send(batch); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// queueWrite queues the statements of a Write, the history included; nothing when nothing changed
+func queueWrite(tx *Tx, batch *pgx.Batch, existing, record *Record) error {
 	spec := record.Spec
 	id := existing.Id()
 	record.ID = existing.ID
-	batch := &pgx.Batch{}
+	before := batch.Len()
 	stamped := !equalValues(record.Values, existing.Values)
 	if stamped {
 		q := updateQuery(tx, spec.Table, spec.Fields, record.Values).Push(" where tenant_id = ").Bind(tx.Tenant).Push(" and id = ").Bind(id)
@@ -500,7 +532,7 @@ func Write(tx *Tx, existing, record *Record) error {
 		}
 	}
 	// Nothing written, nothing to record
-	if batch.Len() == 0 {
+	if batch.Len() == before {
 		return nil
 	}
 	// Only children changed: the record is stamped all the same, as the sync (GET
@@ -509,12 +541,9 @@ func Write(tx *Tx, existing, record *Record) error {
 		q := updateQuery(tx, spec.Table, nil, nil).Push(" where tenant_id = ").Bind(tx.Tenant).Push(" and id = ").Bind(id)
 		batch.Queue(q.SQL(), q.Args...)
 	}
-	if err := tx.Send(batch); err != nil {
-		return err
-	}
 	snapshot := Marshal(record.Snapshot())
 	if !bytes.Equal(snapshot, Marshal(existing.Snapshot())) {
-		return tx.auditJSON(spec.Entity, id, RevUpdate, snapshot)
+		return tx.queueAudit(batch, spec.Entity, id, RevUpdate, snapshot)
 	}
 	return nil
 }
@@ -898,6 +927,9 @@ func (r *resource) create(c fiber.Ctx) error {
 		}
 		if existing != nil {
 			// Sent again: what was created the first time, as it is now
+			// Nothing else to read in this transaction: its connection goes back before Present,
+			// which may take one of its own (a pool full of queues sending again would wait on itself)
+			tx.Close()
 			if err := RequireVisible(r.app, caller, existing); err != nil {
 				return err
 			}

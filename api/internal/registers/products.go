@@ -620,7 +620,8 @@ func (p products) bulkPrice(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	for _, product := range list {
+	changes := make([]*core.Record, len(list))
+	for i, product := range list {
 		price, _ := product.DecimalOf("salePrice")
 		var next decimal.Decimal
 		if percent {
@@ -635,9 +636,11 @@ func (p products) bulkPrice(c fiber.Ctx) error {
 		changed := product.Clone()
 		// Half away from zero
 		changed.Set("salePrice", next.Round(2))
-		if err := core.Update(tx, product, changed); err != nil {
-			return err
-		}
+		core.Keep(product, changed)
+		changes[i] = changed
+	}
+	if err := core.WriteAll(tx, list, changes); err != nil {
+		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return err

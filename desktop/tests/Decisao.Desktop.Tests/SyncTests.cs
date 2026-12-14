@@ -74,6 +74,24 @@ public class SyncEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task A410KeepsWhatStillWaitsInTheOutbox()
+    {
+        var writer = new MirrorWriter(db);
+        writer.Upsert("partner", Json.Parse("""{"id":"synced","name":"Da API"}"""));
+        writer.Upsert("partner", Json.Parse("""{"id":"waiting","name":"Feito aqui"}"""));
+        writer.Upsert("partner", Json.Parse("""{"id":"refused","name":"Recusado"}"""));
+        SyncEngine.Enqueue(db, "partner", "waiting", new JsonObject { ["id"] = "waiting", ["name"] = "Feito aqui" });
+        SyncEngine.Enqueue(db, "partner", "refused", new JsonObject { ["id"] = "refused", ["name"] = "Recusado" });
+        db.Execute("UPDATE outbox SET status = 'conflict' WHERE entity_id = 'refused'");
+        db.Execute("INSERT INTO sync_state (entity, cursor) VALUES ('changes', 'stale')");
+        fake.On("GET /sync/changes", (request, _) => request.RequestUri!.Query.Contains("since=stale")
+            ? (410, FakeApi.ProblemBody("sync_reset", "O escopo mudou."))
+            : (200, Page("n1", false).ToJsonString()));
+        await engine.PullAsync();
+        Assert.Equal("refused,waiting", db.Scalar("SELECT group_concat(id) FROM (SELECT id FROM partner ORDER BY id)"));
+    }
+
+    [Fact]
     public async Task TheQueueGoesInOrderWithConflictsAndRetries()
     {
         var bodies = new[] { "first", "second", "third" };

@@ -58,11 +58,15 @@ public static class Mirrors
     public static MirrorTable Of(string entity) =>
         ByEntity.TryGetValue(entity, out var mirror) ? mirror : throw new ArgumentException($"Entidade sem espelho: {entity}");
 
-    /// <summary>Empties every mirrored table (a 410 sync_reset: everything loads again).</summary>
+    /// <summary>
+    /// Empties every mirrored table (a 410 sync_reset: everything loads again), but for the records
+    /// made here that still wait in the outbox (pending or refused): the API does not have them yet,
+    /// so the reload would not bring them back and the operator would lose sight of them.
+    /// </summary>
     public static void Clear(LocalDb db)
     {
         foreach (var mirror in All)
-            db.Execute("DELETE FROM " + mirror.Entity);
+            db.Execute("DELETE FROM " + mirror.Entity + " WHERE id NOT IN (SELECT entity_id FROM outbox WHERE status <> 'sent')");
     }
 }
 

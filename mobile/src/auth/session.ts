@@ -11,6 +11,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import {API_URL} from '../config';
 import {NetworkError} from '../api/errors';
+import {fetchWithTimeout} from '../api/timeout';
 import type {AuthResponse} from '../api/types';
 
 const REFRESH_KEY = 'decisao.refreshToken';
@@ -112,7 +113,7 @@ export function refreshSession(failedToken: string | null = accessToken): Promis
     const epochAtStart = sessionEpoch;
     let response: Response;
     try {
-      response = await fetch(`${API_URL}/auth/refresh`, {
+      response = await fetchWithTimeout(`${API_URL}/auth/refresh`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
         body: JSON.stringify({refreshToken: tokenToUse}),

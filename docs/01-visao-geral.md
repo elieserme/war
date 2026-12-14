@@ -246,8 +246,19 @@ journalctl -t decisao-update          # o mesmo, num servidor sem /var/log/syslo
 ```
 
 - Uma imagem nova que não fica saudável em 2 minutos faz a execução falhar (a mensagem vai para o syslog, com a tag `decisao-update`) e a API fica fora até a volta a uma versão boa. Uma execução que começa com a anterior ainda em andamento sai sem fazer nada (`flock`). Para voltar a uma versão boa: `API_IMAGE=<DOCKER_USER>/api:<sha do commit>` no `.env` (o CI marca cada imagem também pelo commit) e `./docker/update.sh`. Voltar para antes de uma migration exige que o código antigo aceite o schema novo: uma migration que só acrescenta (uma tabela, uma coluna opcional) em geral é aceita; uma que remove, renomeia ou torna obrigatória uma coluna não é.
+- Antes de trocar a imagem, o `update.sh` faz um backup do banco (`docker/backup.sh pre-update`): a API nova migra o banco ao subir. Um backup que falha cancela a atualização, com a API como estava (a mensagem vai para o syslog); `SKIP_BACKUP=1 ./docker/update.sh` atualiza sem ele.
 - Depois de uma atualização, as imagens sem tag (as substituídas) são apagadas com `docker image prune`, de todo o servidor.
 - Só a imagem se atualiza sozinha: uma mudança nos arquivos do servidor (`docker-compose.prod.yml`, o `.env`, `docker/`) continua à mão, seguida de `./docker/update.sh` (o `up -d` recria a API quando a configuração dela mudou).
+
+**O backup do banco** é o `docker/backup.sh`: um `pg_dump` no formato custom e os papéis (`pg_dumpall --globals-only`), feitos dentro do container `database`, conferidos com `pg_restore --list` e guardados em `backups/` por 7 dias (`KEEP_LOCAL_DAYS`). Com um bucket S3 no `.env.backup` (`cp .env.backup.example .env.backup`; outro bucket que não o dos arquivos da API), cada backup é também enviado para lá pelo rclone do servidor (`apt install rclone`), com retenção de 30 dias (`RETENTION_DAYS`); sem ele, a única cópia fica no próprio servidor e se perde com ele. Uma vez por dia pelo cron, instalado uma vez:
+
+```shell
+sudo install -m 644 docker/decisao-backup.cron /etc/cron.d/decisao-backup
+./docker/backup.sh                    # um backup agora, para conferir
+journalctl -t decisao-backup          # o que cada execução fez
+```
+
+A restauração está no cabeçalho do `docker/backup.sh`.
 
 | Serviço | Imagem | Detalhes |
 |---------|--------|----------|

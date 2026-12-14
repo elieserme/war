@@ -2014,13 +2014,9 @@ ALTER TABLE ONLY public.financial_installment
 
 CREATE INDEX ix_audit_record_entity ON public.audit_record USING btree (tenant_id, entity_type, entity_id, revision_id);
 
-CREATE INDEX ix_audit_record_rev_type ON public.audit_record USING btree (tenant_id, entity_type, rev_type);
-
 CREATE INDEX ix_audit_record_sync_delete ON public.audit_record USING btree (tenant_id, revision_id) WHERE (rev_type = 2);
 
 CREATE INDEX ix_audit_record_trash ON public.audit_record USING btree (tenant_id, entity_type, revision_id DESC) WHERE (rev_type = 2);
-
-CREATE INDEX ix_audit_revision_user_id ON public.audit_revision USING btree (tenant_id, user_id);
 
 CREATE INDEX ix_brand_model_brand_id ON public.brand_model USING btree (tenant_id, brand_id);
 
@@ -2276,7 +2272,7 @@ CREATE INDEX ix_stock_movement_product_id_occurred_at ON public.stock_movement U
 
 CREATE INDEX ix_stock_balance_sync ON public.stock_balance USING btree (tenant_id, updated_at, id);
 
-CREATE INDEX ix_stock_movement_reversal_of ON public.stock_movement USING btree (tenant_id, reversal_of);
+CREATE INDEX ix_stock_movement_occurred_at ON public.stock_movement USING btree (tenant_id, occurred_at DESC, id DESC);
 
 CREATE UNIQUE INDEX uq_stock_movement_reversal_of ON public.stock_movement USING btree (tenant_id, reversal_of) WHERE (reversal_of IS NOT NULL);
 

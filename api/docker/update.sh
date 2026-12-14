@@ -24,6 +24,19 @@ compose() { docker compose --progress quiet -f docker-compose.prod.yml "$@"; }
 
 compose pull --quiet api
 before=$(compose ps -q api 2>/dev/null || true)
+# A new image migrates the database when it starts: a backup first (docker/backup.sh, label
+# pre-update). A backup that fails cancels the update, with the API as it was; SKIP_BACKUP=1
+# updates without one. Not on the first start (no api container yet: the database is empty).
+if [ -n "$before" ] && [ "${SKIP_BACKUP:-0}" != 1 ]; then
+  running=$(docker inspect --format '{{.Image}}' "$before")
+  pulled=$(docker image inspect --format '{{.Id}}' "$(compose config --images api)")
+  if [ "$running" != "$pulled" ]; then
+    /bin/sh docker/backup.sh pre-update || {
+      echo "decisao-update: the backup before the update failed: the api was not updated (SKIP_BACKUP=1 to update without one)" >&2
+      exit 1
+    }
+  fi
+fi
 # up -d recreates the container only when its image (or its settings) changed
 compose up -d --no-build --no-deps --wait --wait-timeout 120 api || {
   echo "decisao-update: api did not get healthy; see docker compose logs api" >&2
