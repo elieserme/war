@@ -6,9 +6,10 @@
 #   CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o decisao ./cmd/decisao
 #   scp decisao install.sh server: && ssh server sudo ./install.sh ./decisao
 #
-# Idempotent: the first run installs everything; a later one with a new binary replaces it and
-# restarts the API (the migrations run as it starts), and keeps the configuration, the keys and
-# the data. What the script makes and never overwrites:
+# Idempotent: the first run installs everything; a later one with a new binary backs the
+# database up (to the S3 of backup.env, or locally to /var/backups/decisao when it is not set;
+# SKIP_BACKUP=1 skips it), replaces the binary and restarts the API (the migrations run as it
+# starts), and keeps the configuration, the keys and the data. A failed backup stops the update. What the script makes and never overwrites:
 #
 #   /etc/decisao/api.env      the settings of the API (02 §4): fill in the CHANGE_ME, then run again
 #   /etc/decisao/backup.env   the S3 of the backups: fill in the CHANGE_ME
@@ -200,8 +201,86 @@ fi
 chown root:root "$ETC/backup.env"
 chmod 0600 "$ETC/backup.env"
 
+say "Backups of PostgreSQL"
+cat >"$LIB/backup-postgres" <<EOF
+#!/bin/bash
+# A backup of the database $DB_NAME (pg_dump, custom format) and of the roles, to the S3 of
+# $ETC/backup.env; then the ones older than RETENTION_DAYS are deleted there. By cron
+# (/etc/cron.d/decisao-backup), by install.sh before it replaces the API (label pre-update) or
+# by hand; the result goes to syslog (tag decisao-backup).
+#   backup-postgres [label]     # the label goes in the name of the files
+set -euo pipefail
+log() { logger -t decisao-backup -- "\$*"; echo "\$*"; }
+set -a
+. $ETC/backup.env
+set +a
+if grep -q CHANGE_ME $ETC/backup.env; then
+  log "not configured: fill in $ETC/backup.env"
+  exit 1
+fi
+# rclone without a config file: the remote "backup" from the environment
+export RCLONE_CONFIG_BACKUP_TYPE=s3 RCLONE_CONFIG_BACKUP_PROVIDER=Other
+export RCLONE_CONFIG_BACKUP_ENDPOINT="\$S3_ENDPOINT" RCLONE_CONFIG_BACKUP_REGION="\$S3_REGION"
+export RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID="\$S3_ACCESS_KEY_ID" RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY="\$S3_SECRET_ACCESS_KEY"
+# A key that only writes to the bucket cannot check or create it
+export RCLONE_CONFIG_BACKUP_NO_CHECK_BUCKET=true
+
+exec 9>/run/decisao-backup.lock
+# The cron leaves when one is running; a labeled one (pre-update) waits for it, to make its own
+if [ -n "\${1:-}" ]; then
+  flock 9
+else
+  flock -n 9 || { log "another backup is running"; exit 0; }
+fi
+
+stamp=\$(date -u +%Y%m%dT%H%M%SZ)\${1:+-\$1}
+work=\$(mktemp -d /var/tmp/decisao-backup.XXXXXX)
+trap 'rm -rf "\$work"' EXIT
+chmod 0700 "\$work"
+dump="\$work/$DB_NAME-\$stamp.dump"
+globals="\$work/globals-\$stamp.sql"
+runuser -u postgres -- pg_dump --cluster $PG_VERSION/main --format=custom --compress=zstd:6 --dbname=$DB_NAME >"\$dump"
+runuser -u postgres -- pg_dumpall --cluster $PG_VERSION/main --globals-only --no-role-passwords >"\$globals"
+# A dump that pg_restore cannot read is not sent
+pg_restore --list "\$dump" >/dev/null
+target="backup:\$S3_BUCKET/\$S3_PREFIX"
+rclone copyto --s3-no-check-bucket "\$dump" "\$target/\$(basename "\$dump")"
+rclone copyto --s3-no-check-bucket "\$globals" "\$target/\$(basename "\$globals")"
+log "sent \$(basename "\$dump") (\$(du -h "\$dump" | cut -f1)) to \$target"
+if [ "\${RETENTION_DAYS:-0}" -gt 0 ]; then
+  rclone delete --min-age "\${RETENTION_DAYS}d" "\$target" ||
+    log "the old backups were not deleted (a key without delete?)"
+fi
+EOF
+chmod 0700 "$LIB/backup-postgres"
+
+cat >/etc/cron.d/decisao-backup <<EOF
+# The daily backup of PostgreSQL to S3 ($LIB/backup-postgres); what each run did:
+# journalctl -t decisao-backup (or grep decisao-backup /var/log/syslog)
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+$BACKUP_AT * * * root $LIB/backup-postgres >/dev/null 2>&1
+EOF
+chmod 0644 /etc/cron.d/decisao-backup
+systemctl enable --now cron >/dev/null
+
 say "The API"
 if [ ! -f "$BIN" ] || ! cmp -s "$BINARY" "$BIN"; then
+  # A backup before the new binary migrates the database (not on the first install: the
+  # database is still empty). Without the S3 of backup.env, a local dump. A failed backup stops
+  # here, with the API as it was; SKIP_BACKUP=1 updates without one.
+  if [ -f "$BIN" ] && [ "${SKIP_BACKUP:-0}" != 1 ]; then
+    if grep -q CHANGE_ME "$ETC/backup.env"; then
+      install -d -m 0700 /var/backups/decisao
+      local_dump=/var/backups/decisao/$DB_NAME-$(date -u +%Y%m%dT%H%M%SZ)-pre-update.dump
+      echo "No S3 in $ETC/backup.env: a local backup in $local_dump (delete the old ones by hand)"
+      runuser -u postgres -- pg_dump --cluster "$PG_VERSION/main" --format=custom --compress=zstd:6 \
+        --dbname="$DB_NAME" >"$local_dump" || { rm -f "$local_dump"; die "the backup before the update failed: the API was not replaced"; }
+      pg_restore --list "$local_dump" >/dev/null || die "the backup $local_dump is not readable: the API was not replaced"
+    else
+      "$LIB/backup-postgres" pre-update || die "the backup before the update failed: the API was not replaced (SKIP_BACKUP=1 to update without one)"
+    fi
+  fi
   install -m 0755 "$BINARY" "$BIN.new"
   # Port 443 without root
   setcap cap_net_bind_service=+ep "$BIN.new"
@@ -243,62 +322,6 @@ stdout_logfile=$LOG/api.log
 stdout_logfile_maxbytes=20MB
 stdout_logfile_backups=5
 EOF
-
-say "Backups of PostgreSQL"
-cat >"$LIB/backup-postgres" <<EOF
-#!/bin/bash
-# A backup of the database $DB_NAME (pg_dump, custom format) and of the roles, to the S3 of
-# $ETC/backup.env; then the ones older than RETENTION_DAYS are deleted there. By cron
-# (/etc/cron.d/decisao-backup) or by hand; the result goes to syslog (tag decisao-backup).
-set -euo pipefail
-log() { logger -t decisao-backup -- "\$*"; echo "\$*"; }
-set -a
-. $ETC/backup.env
-set +a
-if grep -q CHANGE_ME $ETC/backup.env; then
-  log "not configured: fill in $ETC/backup.env"
-  exit 1
-fi
-# rclone without a config file: the remote "backup" from the environment
-export RCLONE_CONFIG_BACKUP_TYPE=s3 RCLONE_CONFIG_BACKUP_PROVIDER=Other
-export RCLONE_CONFIG_BACKUP_ENDPOINT="\$S3_ENDPOINT" RCLONE_CONFIG_BACKUP_REGION="\$S3_REGION"
-export RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID="\$S3_ACCESS_KEY_ID" RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY="\$S3_SECRET_ACCESS_KEY"
-# A key that only writes to the bucket cannot check or create it
-export RCLONE_CONFIG_BACKUP_NO_CHECK_BUCKET=true
-
-exec 9>/run/decisao-backup.lock
-flock -n 9 || { log "another backup is running"; exit 0; }
-
-stamp=\$(date -u +%Y%m%dT%H%M%SZ)
-work=\$(mktemp -d /var/tmp/decisao-backup.XXXXXX)
-trap 'rm -rf "\$work"' EXIT
-chmod 0700 "\$work"
-dump="\$work/$DB_NAME-\$stamp.dump"
-globals="\$work/globals-\$stamp.sql"
-runuser -u postgres -- pg_dump --cluster $PG_VERSION/main --format=custom --compress=zstd:6 --dbname=$DB_NAME >"\$dump"
-runuser -u postgres -- pg_dumpall --cluster $PG_VERSION/main --globals-only --no-role-passwords >"\$globals"
-# A dump that pg_restore cannot read is not sent
-pg_restore --list "\$dump" >/dev/null
-target="backup:\$S3_BUCKET/\$S3_PREFIX"
-rclone copyto --s3-no-check-bucket "\$dump" "\$target/\$(basename "\$dump")"
-rclone copyto --s3-no-check-bucket "\$globals" "\$target/\$(basename "\$globals")"
-log "sent \$(basename "\$dump") (\$(du -h "\$dump" | cut -f1)) to \$target"
-if [ "\${RETENTION_DAYS:-0}" -gt 0 ]; then
-  rclone delete --min-age "\${RETENTION_DAYS}d" "\$target" ||
-    log "the old backups were not deleted (a key without delete?)"
-fi
-EOF
-chmod 0700 "$LIB/backup-postgres"
-
-cat >/etc/cron.d/decisao-backup <<EOF
-# The daily backup of PostgreSQL to S3 ($LIB/backup-postgres); what each run did:
-# journalctl -t decisao-backup (or grep decisao-backup /var/log/syslog)
-SHELL=/bin/sh
-PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-$BACKUP_AT * * * root $LIB/backup-postgres >/dev/null 2>&1
-EOF
-chmod 0644 /etc/cron.d/decisao-backup
-systemctl enable --now cron >/dev/null
 
 say "Starting"
 systemctl enable --now supervisor >/dev/null
