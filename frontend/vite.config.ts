@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { iconWeights } from './vite-icon-weights';
 
 // The API (../api) serves on http://localhost:8080; API_TARGET proxies somewhere else.
 // /api/* goes through Vite to the API (/api/v1/x → /v1/x), so there is no CORS in dev.
@@ -19,7 +20,7 @@ const proxy = {
 const PORT = 5174;
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), iconWeights(fileURLToPath(new URL('./src/components/icons.tsx', import.meta.url)))],
   base: process.env.VITE_BASE_URL || '/',
   resolve: {
     alias: {

@@ -12,7 +12,7 @@ import { type FinancialTitle, INSTALLMENT_STATUS, TITLE_KIND, TITLE_STATUS, titl
 import { usePaymentMethods } from '@/api/sales';
 import { useAuth } from '@/auth/auth-context';
 import { useStore } from '@/providers/store-provider';
-import { formatDate, formatMoney, toNumber } from '@/shared/format';
+import { formatDate, formatMoney, today, toNumber } from '@/shared/format';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -165,7 +165,7 @@ export function TitlePage() {
               <TableBody>
                 {title.installments.map((installment) => {
                   const remaining = toNumber(installment.amount) - toNumber(installment.paidAmount);
-                  const overdue = remaining > 0 && installment.status !== 'cancelled' && installment.dueDate < new Date().toISOString().slice(0, 10);
+                  const overdue = remaining > 0 && installment.status !== 'cancelled' && installment.dueDate < today();
                   return (
                     <TableRow key={installment.id}>
                       <TableCell>

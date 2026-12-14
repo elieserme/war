@@ -13,6 +13,7 @@ import { useAuth } from '@/auth/auth-context';
 import { cn } from '@/lib/utils';
 import { FINANCIAL_ACCOUNT_KIND } from '@/shared/labels';
 import { formatDate, formatMoney, parseDecimal, toNumber, today } from '@/shared/format';
+import { cents, fromCents } from '@/api/sales';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -138,7 +139,8 @@ export function AccountsPage() {
   const { can } = useAuth();
   const accounts = useAccounts();
   const [entry, setEntry] = useState(false);
-  const total = (accounts.data ?? []).reduce((sum, account) => sum + toNumber(account.currentBalance), 0);
+  // Summed in cents: floats drift after a few accounts
+  const total = (accounts.data ?? []).reduce((sum, account) => sum + cents(account.currentBalance), 0);
   return (
     <div>
       <PageToolbar
@@ -176,7 +178,7 @@ export function AccountsPage() {
             ))}
           </div>
           <p className="mt-4 text-end text-sm text-muted-foreground">
-            Saldo de todas as contas: <span className={cn('font-semibold', total < 0 ? 'text-red-600' : 'text-foreground')}>{formatMoney(total)}</span>
+            Saldo de todas as contas: <span className={cn('font-semibold', total < 0 ? 'text-red-600' : 'text-foreground')}>{formatMoney(fromCents(total))}</span>
           </p>
         </>
       )}
@@ -208,10 +210,10 @@ export function StatementPage() {
   };
   // Running balance: the statement brings the transactions oldest first
   const rows = useMemo(() => {
-    let balance = toNumber(statement?.openingBalance);
+    let balance = cents(statement?.openingBalance);
     return (statement?.transactions ?? []).map((transaction) => {
-      balance += (transaction.direction === 'credit' ? 1 : -1) * toNumber(transaction.amount);
-      return { ...transaction, running: balance };
+      balance += (transaction.direction === 'credit' ? 1 : -1) * cents(transaction.amount);
+      return { ...transaction, running: fromCents(balance) };
     });
   }, [statement]);
 

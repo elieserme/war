@@ -9,6 +9,7 @@ import { ArrowLeft, CircleDollarSign, LoaderCircle, Minus, Plus, ShoppingCart, S
 import { BrandMark } from '@/components/erp/brand';
 import { Link } from 'react-router-dom';
 import { api, ApiError, errorMessage } from '@/api/client';
+import { invalidateAfter } from '@/api/invalidate';
 import { flattenTree, useCategoryTree } from '@/api/registers';
 import { discountPercentOf, fromCents, type SalesOrder, type SalesPayment } from '@/api/sales';
 import { useMaxDiscountWithoutApproval } from '@/api/company-settings';
@@ -145,9 +146,7 @@ export function PosPage() {
       setDraft(emptyDraft());
       approval.clear();
       setRefused(false);
-      queryClient.invalidateQueries({ queryKey: ['sales-orders'] });
-      queryClient.invalidateQueries({ queryKey: ['cash-sessions'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      invalidateAfter(queryClient, 'sale');
     },
     onError: (error) => {
       // Cash needs an open session: open it and pay again

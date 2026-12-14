@@ -9,6 +9,7 @@ import { ArrowRight, Ban, CheckCheck, MessageCircle, PackageCheck, Pencil, Print
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
+import { invalidateAfter } from '@/api/invalidate';
 import {
   APPROVAL_CHANNELS,
   EDITABLE,
@@ -99,7 +100,7 @@ export function ServiceOrderPage() {
 
   const refreshed = (next: ServiceOrder) => {
     queryClient.setQueryData(key, next);
-    queryClient.invalidateQueries({ queryKey: ['service-orders'] });
+    invalidateAfter(queryClient, 'serviceOrder');
   };
   const move = useMutation({
     mutationFn: (to: ServiceOrderStatus) => api.post<ServiceOrder>(`/service-orders/${id}/status`, { status: to }),

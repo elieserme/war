@@ -9,6 +9,7 @@ import { AlertTriangle, Ban, CheckCheck, ChevronDown, PackageCheck, Copy, FileTe
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
+import { invalidateAfter } from '@/api/invalidate';
 import { CHANNELS, EDITABLE, SALES_STATUS, type SalesOrder, type SalesPayment, usePaymentMethods, usePaymentTerms } from '@/api/sales';
 import { useAuth } from '@/auth/auth-context';
 import { formatDate, formatDateTime, formatMoney, formatQuantity, toNumber } from '@/shared/format';
@@ -113,7 +114,7 @@ export function SalePage() {
 
   const refresh = (next?: SalesOrder) => {
     if (next) queryClient.setQueryData(key, next);
-    queryClient.invalidateQueries({ queryKey: ['sales-orders'] });
+    invalidateAfter(queryClient, 'sale');
   };
   const action = (path: string, body?: unknown) => api.post<SalesOrder>(`/sales-orders/${id}/${path}`, body).then(refresh);
 

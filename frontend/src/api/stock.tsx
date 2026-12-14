@@ -192,7 +192,7 @@ export function usePartnerNames(ids: (string | null | undefined)[]) {
     enabled: unique.length > 0 && can('partners.read'),
     staleTime: STALE.register,
   });
-  return new Map((query.data ?? []).map((partner) => [partner.id, partner.name]));
+  return useMemo(() => new Map((query.data ?? []).map((partner) => [partner.id, partner.name])), [query.data]);
 }
 
 /** The name of one partner (cells of the lists: the same id is fetched once). */

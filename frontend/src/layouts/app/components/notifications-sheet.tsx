@@ -30,6 +30,8 @@ export function useNotices(): { notices: Notice[]; loading: boolean } {
     queryFn: ({ signal }) => api.get<DashboardSummary>('/dashboard/summary', { storeId, period: 'today' }, { signal }),
     enabled: can('dashboard.read'),
     staleTime: 60_000,
+    // The bell is on every page: its numbers follow the day without a reload
+    refetchInterval: 5 * 60_000,
   });
   // The certificate A1 of the fiscal emission, 30 days before it expires (11 §3)
   const fiscal = useQuery({

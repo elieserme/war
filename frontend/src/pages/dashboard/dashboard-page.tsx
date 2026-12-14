@@ -3,21 +3,20 @@
  * status, the bills of the day, the balances, low stock and the top products. Each block comes
  * from GET /dashboard/summary, which leaves out (null) what the user cannot see.
  */
-import { ReactNode, useState } from 'react';
+import { ReactNode, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowDownCircle, ArrowUpCircle, PackageMinus, Receipt, ShoppingCart, TrendingDown, TrendingUp, Wallet } from '@/components/icons';
 import { Link } from 'react-router-dom';
-import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { api } from '@/api/client';
 import type { DashboardPeriod, DashboardSummary, SalesChartPoint } from '@/api/types';
 import { useAuth } from '@/auth/auth-context';
 import { useT } from '@/i18n/i18n';
+import { lazyPage } from '@/lib/lazy-page';
 import { cn } from '@/lib/utils';
 import { FINANCIAL_ACCOUNT_KIND, SERVICE_ORDER_STATUS } from '@/shared/labels';
 import { formatDate, formatInteger, formatMoney, formatPercent, formatQuantity, toNumber } from '@/shared/format';
 import { useStore } from '@/providers/store-provider';
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { StatusBadge } from '@/components/erp/status-badge';
@@ -25,7 +24,8 @@ import { PageToolbar } from '@/layouts/app/components/page-header';
 
 const PERIODS: Exclude<DashboardPeriod, 'custom'>[] = ['today', '7d', '30d', 'month'];
 
-const chartConfig = { total: { label: 'Vendas', color: 'var(--color-primary)' } } satisfies ChartConfig;
+// recharts comes after the page, with the chart (sales-chart.tsx)
+const SalesChart = lazyPage(() => import('./sales-chart').then((m) => m.default));
 
 function Kpi({ icon: Icon, label, value, hint, loading }: { icon: typeof Receipt; label: string; value: ReactNode; hint?: ReactNode; loading: boolean }) {
   return (
@@ -149,33 +149,9 @@ export function DashboardPage() {
             ) : points.length === 0 ? (
               <Empty>{t('dashboard.noSales')}</Empty>
             ) : (
-              <ChartContainer config={chartConfig} className="h-[280px] w-full">
-                <AreaChart data={points} margin={{ left: 8, right: 8, top: 8 }}>
-                  <defs>
-                    <linearGradient id="fillTotal" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="var(--color-total)" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="var(--color-total)" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                  <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(value: string) => formatDate(value).slice(0, 5)} />
-                  <YAxis tickLine={false} axisLine={false} width={80} tickFormatter={(value: number) => formatMoney(value)} />
-                  <ChartTooltip
-                    content={
-                      <ChartTooltipContent
-                        labelFormatter={(_, payload) => formatDate(payload?.[0]?.payload?.date)}
-                        formatter={(value, _name, item) => (
-                          <span className="flex w-full justify-between gap-4">
-                            <span>{formatMoney(value)}</span>
-                            <span className="text-muted-foreground">{t('dashboard.salesCount', { count: item.payload.count })}</span>
-                          </span>
-                        )}
-                      />
-                    }
-                  />
-                  <Area dataKey="total" type="monotone" stroke="var(--color-total)" strokeWidth={2} fill="url(#fillTotal)" />
-                </AreaChart>
-              </ChartContainer>
+              <Suspense fallback={<Skeleton className="h-[280px] w-full" />}>
+                <SalesChart points={points} />
+              </Suspense>
             )}
           </Block>
         </div>

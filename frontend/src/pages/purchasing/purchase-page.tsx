@@ -9,6 +9,7 @@ import { Ban, CheckCheck, PackageOpen, Pencil, Printer, Send, Trash2 } from '@/c
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
+import { invalidateAfter } from '@/api/invalidate';
 import { ORDER_STATUS, type PurchaseOrder, type PurchaseOrderItem, type PurchaseReceipt, type PurchaseReceiptItem, RECEIPT_STATUS } from '@/api/purchases';
 import { usePaymentTerms } from '@/api/sales';
 import { usePartnerNames, useWarehouses, warehouseLabel } from '@/api/stock';
@@ -78,9 +79,7 @@ export function PurchasePage({ kind }: { kind: PurchaseKind }) {
   const changed = (next: Doc, message: string) => {
     queryClient.setQueryData(key, next);
     // A receipt changes its order (received quantities, status) and an order its receipts
-    queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
-    queryClient.invalidateQueries({ queryKey: ['purchase-receipts'] });
-    queryClient.invalidateQueries({ predicate: (query) => String(query.queryKey[0]).startsWith('stock') });
+    invalidateAfter(queryClient, 'receipt');
     toast.success(message);
   };
   const action = useMutation({

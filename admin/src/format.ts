@@ -21,6 +21,17 @@ export const formatDate = (value: unknown): string => {
   return new Date(text).toLocaleDateString(LOCALE);
 };
 
+/**
+ * The calendar date (YYYY-MM-DD) that many days from today, in the browser's zone. Never
+ * toISOString(): it is the day in UTC, already tomorrow in Brazil from 21:00.
+ */
+export const daysFromToday = (days: number): string => {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
 /** A CNPJ (numeric or alphanumeric) as 00.000.000/0000-00. */
 export const formatCnpj = (value: unknown): string => {
   const raw = String(value ?? "").trim();
