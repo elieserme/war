@@ -12,12 +12,18 @@ on:
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: self-hosted
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # The token of the job does not stay in .git/config for the steps after
+          persist-credentials: false
 
       - name: Setup Hugo
         uses: peaceiris/actions-hugo@v3
@@ -44,7 +50,9 @@ jobs:
           # Optional: Enable this if you want to have GitHub Deployments triggered
           # gitHubToken: ${{ secrets.GITHUB_TOKEN }}
 
+      # Also after a step that failed: the runner is the same machine for the next job
       - uses: mathio/gha-cleanup@v1
+        if: always()
         with:
           remove-browsers: true
           verbose: true

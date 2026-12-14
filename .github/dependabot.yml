@@ -1,0 +1,41 @@
+# Dependabot opens a pull request when a dependency has a new version: once a week, grouped by
+# project so each is one pull request to read, not one per package. The security updates come
+# as soon as they exist, apart from this schedule.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /api
+    schedule: { interval: weekly }
+    groups:
+      go: { patterns: ["*"] }
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly }
+    groups:
+      frontend: { patterns: ["*"], update-types: [minor, patch] }
+
+  - package-ecosystem: npm
+    directory: /admin
+    schedule: { interval: weekly }
+    groups:
+      admin: { patterns: ["*"], update-types: [minor, patch] }
+
+  # Expo pins the versions of its SDK (npx expo install --fix): only the security updates here
+  - package-ecosystem: npm
+    directory: /mobile
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: nuget
+    directory: /desktop
+    schedule: { interval: weekly }
+    groups:
+      desktop: { patterns: ["*"], update-types: [minor, patch] }
+
+  # The actions of the workflows (some deploy with secrets): kept on their newest version
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }
