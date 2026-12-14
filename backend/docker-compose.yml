@@ -1,0 +1,61 @@
+# Local development: PostgreSQL 18, RustFS and the Rust API on http://localhost:8080
+services:
+  database:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: decisao
+      POSTGRES_USER: decisao
+      POSTGRES_PASSWORD: decisao
+      TZ: America/Sao_Paulo
+    volumes:
+      - pgdata:/var/lib/postgresql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U decisao -d decisao"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  storage:
+    image: rustfs/rustfs:1.0.2
+    environment:
+      RUSTFS_ACCESS_KEY: rustfsadmin
+      RUSTFS_SECRET_KEY: rustfsadmin
+      RUSTFS_CONSOLE_ENABLE: "true"
+    volumes:
+      - rustfs-data:/data
+    ports:
+      - "9000:9000"
+      - "127.0.0.1:9001:9001"
+
+  api:
+    build: .
+    depends_on:
+      database:
+        condition: service_healthy
+      storage:
+        condition: service_started
+    environment:
+      PORT: "8080"
+      DATABASE_URL: postgres://decisao:decisao@database:5432/decisao
+      JWT_PRIVATE_KEY_LOCATION: /run/secrets/jwt-private.pem
+      JWT_PUBLIC_KEY_LOCATION: /run/secrets/jwt-public.pem
+      STORAGE_BACKEND: s3
+      S3_ENDPOINT: http://storage:9000
+      S3_BUCKET: erp-files
+      S3_ACCESS_KEY_ID: rustfsadmin
+      S3_SECRET_ACCESS_KEY: rustfsadmin
+      S3_FORCE_PATH_STYLE: "true"
+      S3_PUBLIC_BASE_URL: http://localhost:9000/erp-files
+      S3_AUTO_CREATE_BUCKET: "true"
+      MAIL_MOCK: "true"
+      CORS_ENABLED: "true"
+    volumes:
+      - ./dev/jwt:/run/secrets:ro
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:
+  rustfs-data:

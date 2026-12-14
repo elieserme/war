@@ -1,0 +1,18 @@
+[tools]
+rust = "1.100.0"
+
+[tasks.dev]
+description = "Run the Rust API locally on :8080"
+run = "cargo run"
+
+[tasks.check]
+description = "Run cargo check and clippy"
+run = ["cargo check --all-targets", "cargo clippy --all-targets -- -D warnings"]
+
+[tasks.test]
+description = "Run Rust unit and integration tests"
+run = "cargo test"
+
+[tasks.fmt]
+description = "Format Rust code"
+run = "cargo fmt"
