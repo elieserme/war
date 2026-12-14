@@ -9,7 +9,8 @@
 # Idempotent: the first run installs everything; a later one with a new binary backs the
 # database up (to the S3 of backup.env, or locally to /var/backups/decisao when it is not set;
 # SKIP_BACKUP=1 skips it), replaces the binary and restarts the API (the migrations run as it
-# starts), and keeps the configuration, the keys and the data. A failed backup stops the update. What the script makes and never overwrites:
+# starts), and keeps the configuration, the keys and the data. A failed backup stops the update.
+# What the script makes and never overwrites:
 #
 #   /etc/decisao/api.env      the settings of the API (02 §4): fill in the CHANGE_ME, then run again
 #   /etc/decisao/backup.env   the S3 of the backups: fill in the CHANGE_ME

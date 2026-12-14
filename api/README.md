@@ -178,5 +178,6 @@ Cloudflare. O servidor se atualiza sozinho: `docker/update.sh`, a cada 5 minutos
 healthcheck (alguns segundos fora do ar). Instalação e volta a uma versão anterior em
 `../docs/01-visao-geral.md` §6.
 
-Sem Docker, no Debian 13: `deploy/debian/install.sh <binário>` instala o PostgreSQL, roda a API
-pelo supervisor e faz o backup diário do banco num S3 compatível (`../docs/01-visao-geral.md` §6).
+Sem Docker, no Debian 13 (`deploy/debian/install.sh <binário>`) ou no Oracle Linux 9
+(`deploy/oracle-linux/install.sh <binário>`): instala o PostgreSQL, roda a API pelo supervisor e
+faz o backup diário do banco num S3 compatível (`../docs/01-visao-geral.md` §6).
