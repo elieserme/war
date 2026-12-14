@@ -241,29 +241,12 @@ type Origin struct {
 	Params [][2]string
 }
 
+// OriginOf is the scheme of the connection (https when the API serves TLS, as behind
+// Cloudflare) and the Host of the request; no X-Forwarded-* header is read (API-19)
 func OriginOf(c fiber.Ctx) Origin {
-	header := func(name string) string {
-		v, _, _ := strings.Cut(c.Get(name), ",")
-		return strings.TrimSpace(v)
-	}
-	// The forwarded scheme and host only from a trusted proxy: from anyone else they would
-	// go into the Location and Link of the answer (API-19)
-	o := Origin{Path: c.Path()}
-	if fromTrustedProxy(c) {
-		o.Scheme, o.Host = header("X-Forwarded-Proto"), header("X-Forwarded-Host")
-	}
-	if o.Scheme != "http" && o.Scheme != "https" {
-		o.Scheme = ""
-	}
-	if o.Scheme == "" {
-		// Without a proxy in front, the scheme of the connection (the API serving TLS itself)
-		o.Scheme = "http"
-		if c.RequestCtx().IsTLS() {
-			o.Scheme = "https"
-		}
-	}
-	if o.Host == "" {
-		o.Host = string(c.Request().Host())
+	o := Origin{Path: c.Path(), Scheme: "http", Host: string(c.Request().Host())}
+	if c.RequestCtx().IsTLS() {
+		o.Scheme = "https"
 	}
 	if o.Host == "" {
 		o.Host = "localhost"

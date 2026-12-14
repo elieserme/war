@@ -2,7 +2,6 @@ package core
 
 import (
 	"fmt"
-	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -73,8 +72,6 @@ type Settings struct {
 	// connection from outside the host must present one (mutual TLS). For the Authenticated
 	// Origin Pulls of Cloudflare: its origin-pull CA, so only Cloudflare reaches the API.
 	TLSClientCAFile string
-	// TRUSTED_PROXIES: the peers whose forwarding headers are believed (core.ClientIP)
-	TrustedProxies []netip.Prefix
 	// The key (32 bytes, base64) that seals the TOTP secrets of the platform accounts
 	// (PLATFORM_TOTP_KEY); empty: derived from the JWT private key, so it stays the same while
 	// that key does
@@ -223,11 +220,6 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 	if failure != nil {
 		return nil, failure
 	}
-	proxies, err := ParseTrustedProxies(text("TRUSTED_PROXIES", DefaultTrustedProxies))
-	if err != nil {
-		return nil, err
-	}
-	s.TrustedProxies = proxies
 	if (s.TLSCertFile == "") != (s.TLSKeyFile == "") {
 		return nil, fmt.Errorf("TLS_CERT_FILE and TLS_KEY_FILE go together: set both for HTTPS, or neither")
 	}

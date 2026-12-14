@@ -98,9 +98,6 @@ var exposed = []string{"Link", "X-Total-Count", "X-Request-Id", "Content-Disposi
 // Fiber is the HTTP API
 func Fiber(app *core.App) *fiber.App {
 	s := app.Settings
-	if s.TrustedProxies != nil {
-		core.TrustProxies(s.TrustedProxies)
-	}
 	f := fiber.New(fiber.Config{
 		ErrorHandler: core.ErrorHandler,
 		// Above it the server answers 413 before reading the rest

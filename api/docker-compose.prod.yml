@@ -64,9 +64,6 @@ services:
       TLS_CERT_FILE: ${TLS_CERT_FILE:-}
       TLS_KEY_FILE: ${TLS_KEY_FILE:-}
       TLS_CLIENT_CA_FILE: ${TLS_CLIENT_CA_FILE:-}
-      # Whose CF-Connecting-IP is believed (core.ClientIP): every peer, as only Cloudflare
-      # connects (TLS_CLIENT_CA_FILE); without the Authenticated Origin Pulls, its IP ranges
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-0.0.0.0/0,::/0}
       METRICS_ADDR: ${METRICS_ADDR:-}
       WEB_URL: ${WEB_URL:?set WEB_URL in .env}
       ADMIN_URL: ${ADMIN_URL:?set ADMIN_URL in .env}
