@@ -1,6 +1,7 @@
 #!/bin/bash
 # Production without Docker, on Debian 13 (trixie): PostgreSQL (PGDG), the API under supervisor
-# and a daily backup of the database to an S3-compatible storage (rclone). Run as root, from any
+# and a daily backup of the database to an S3-compatible storage (rclone); nftables lets only the
+# IP ranges of Cloudflare reach the port of the API (refreshed weekly). Run as root, from any
 # folder, with the binary of the API built for the server:
 #
 #   CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o decisao ./cmd/decisao
@@ -46,6 +47,8 @@ APP_USER=${APP_USER:-decisao}
 API_PORT=${API_PORT:-443}
 # The daily backup, in the local time of the server (minute hour)
 BACKUP_AT=${BACKUP_AT:-"17 3"}
+# nftables: the port of the API only from the IP ranges of Cloudflare (0: from anywhere)
+CLOUDFLARE_ONLY=${CLOUDFLARE_ONLY:-1}
 
 ETC=/etc/decisao
 LIB=/usr/local/lib/decisao
@@ -67,7 +70,7 @@ BINARY=${1:-}
 say "Packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl postgresql-common supervisor rclone cron libcap2-bin openssl >/dev/null
+apt-get install -y -qq ca-certificates curl postgresql-common supervisor rclone cron libcap2-bin openssl nftables >/dev/null
 
 say "PostgreSQL $PG_VERSION (apt.postgresql.org)"
 if [ ! -f /etc/apt/sources.list.d/pgdg.sources ] && [ ! -f /etc/apt/sources.list.d/pgdg.list ]; then
@@ -326,6 +329,113 @@ EOF
 
 say "Starting"
 systemctl enable --now supervisor >/dev/null
+
+# The port of the API only from Cloudflare: a table of its own (inet decisao) that drops a
+# connection to API_PORT from outside the IP ranges of Cloudflare (https://www.cloudflare.com/ips/)
+# and leaves everything else to the rest of the firewall (ufw, firewalld, /etc/nftables.conf),
+# which it never touches. Loaded at boot by decisao-firewall.service (not nftables.service,
+# whose flush ruleset would wipe the other rules); the ranges are read again every week.
+cat >"$LIB/cloudflare-ips" <<'SCRIPT'
+#!/bin/bash
+# The IP ranges of Cloudflare into /etc/decisao/nftables.nft, the table inet decisao, applied at
+# once (nft -f, one transaction). From https://www.cloudflare.com/ips-v4 and ips-v6: a download
+# that fails or looks wrong changes nothing. By install.sh and weekly by cron; the result goes to
+# syslog (tag decisao-firewall).
+set -euo pipefail
+log() { logger -t decisao-firewall -- "$*"; echo "$*"; }
+# shellcheck disable=SC1091
+. /etc/decisao/firewall.env
+rules=/etc/decisao/nftables.nft
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+for family in 4 6; do
+  curl -fsS --max-time 30 "https://www.cloudflare.com/ips-v$family" -o "$work/new" ||
+    { log "ips-v$family: download failed, the ranges stay as they were"; exit 1; }
+  # One CIDR per line, and at least a few: else it is not the list
+  if [ "$family" = 4 ]; then
+    pattern='^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$'
+  else
+    pattern='^[0-9a-f:]+/[0-9]{1,3}$'
+  fi
+  tr -d '\r' <"$work/new" | grep -Ev '^[[:space:]]*$' | sort -u >"$work/v$family"
+  if [ "$(wc -l <"$work/v$family")" -lt 3 ] || grep -Evq "$pattern" "$work/v$family"; then
+    log "ips-v$family: unexpected content, the ranges stay as they were"
+    exit 1
+  fi
+done
+elements() { paste -sd, "$1" | sed 's/,/, /g'; }
+cat >"$work/rules" <<EOF
+# Made by $0: the port of the API ($API_PORT) only from Cloudflare. Do not edit.
+table inet decisao
+delete table inet decisao
+table inet decisao {
+  set cloudflare4 {
+    type ipv4_addr
+    flags interval
+    elements = { $(elements "$work/v4") }
+  }
+  set cloudflare6 {
+    type ipv6_addr
+    flags interval
+    elements = { $(elements "$work/v6") }
+  }
+  chain input {
+    type filter hook input priority filter - 10; policy accept;
+    iif "lo" accept
+    tcp dport $API_PORT ip saddr != @cloudflare4 drop
+    tcp dport $API_PORT ip6 saddr != @cloudflare6 drop
+  }
+}
+EOF
+nft -c -f "$work/rules"
+if [ -f "$rules" ] && cmp -s "$work/rules" "$rules" && nft list table inet decisao >/dev/null 2>&1; then
+  exit 0
+fi
+install -m 0644 "$work/rules" "$rules"
+nft -f "$rules"
+log "the IP ranges of Cloudflare were updated"
+SCRIPT
+chmod 0700 "$LIB/cloudflare-ips"
+
+if [ "$CLOUDFLARE_ONLY" = 1 ]; then
+  echo "API_PORT=$API_PORT" >"$ETC/firewall.env"
+  # Without the ranges the API is closed to Cloudflare too: stop here rather than go on
+  "$LIB/cloudflare-ips" >/dev/null ||
+    die "the IP ranges of Cloudflare could not be read: see journalctl -t decisao-firewall"
+  cat >/etc/systemd/system/decisao-firewall.service <<'UNIT'
+[Unit]
+Description=decisao: the port of the API only from Cloudflare (nftables table inet decisao)
+Wants=network-pre.target
+Before=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/decisao/nftables.nft
+ExecStop=/usr/sbin/nft delete table inet decisao
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable decisao-firewall >/dev/null 2>&1
+  cat >/etc/cron.d/decisao-cloudflare-ips <<CRON
+# The IP ranges of Cloudflare in nftables, weekly ($LIB/cloudflare-ips); journalctl -t decisao-firewall
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+23 4 * * 1 root $LIB/cloudflare-ips >/dev/null 2>&1
+CRON
+  chmod 0644 /etc/cron.d/decisao-cloudflare-ips
+else
+  # From anywhere: the table and its unit go away
+  if [ -f /etc/systemd/system/decisao-firewall.service ]; then
+    systemctl disable decisao-firewall >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/decisao-firewall.service
+    systemctl daemon-reload
+  fi
+  nft delete table inet decisao 2>/dev/null || true
+  rm -f /etc/cron.d/decisao-cloudflare-ips "$ETC/nftables.nft" "$ETC/firewall.env"
+fi
 supervisorctl reread >/dev/null
 pending=""
 grep -q CHANGE_ME "$ETC/api.env" && pending="$ETC/api.env"
