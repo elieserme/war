@@ -197,28 +197,22 @@ go run ./cmd/dev keys                     # dev/jwt/
 docker compose up --build                 # API em http://localhost:8080, pgAdmin em http://localhost:5050
 ```
 
-**Em produção**, `api/docker-compose.prod.yml` (projeto `decisao-go`) sobe o PostgreSQL 18, **duas réplicas da API** (`api` e `api-2`, a mesma imagem e as mesmas variáveis) e o **Caddy** na frente delas (`proxy`, `docker/caddy/`). Só o Caddy tem porta (`API_PORT`): ele reparte as requisições (`least_conn`), consulta o `/health/ready` de cada réplica a cada 2 s e não manda nada à que falha, e repete numa réplica a requisição que a outra recusou ao conectar. Assim a atualização troca uma réplica por vez sem parada, e uma imagem quebrada para na primeira, com a outra ainda servindo. Não há pgAdmin nem autoheal. O que o servidor precisa para duas réplicas:
+**Em produção**, `api/docker-compose.prod.yml` (projeto `decisao-go`) sobe só o **PostgreSQL 18** e **a API** (um processo), atrás do **Cloudflare**. A API tem a porta (`API_PORT`, padrão `443`) e serve o TLS ela mesma (02 §18.4); não há proxy no servidor, pgAdmin nem autoheal. O Cloudflare na frente faz o resto:
 
-- **Jobs:** cada um pega um advisory lock e roda numa réplica por vez (02 §12); as migrations, sob o seu lock, numa réplica por vez.
-- **Cache de acessos** (60 s por membro, `core.Accesses`): uma mudança de papel, de membro ou de assinatura limpa o cache da réplica que a fez e, por `NOTIFY decisao_access` do PostgreSQL, o das outras na hora (cada réplica escuta numa conexão só sua, fora do pool).
-- **Saída sem erro:** no SIGTERM a réplica responde `503` no `/health/ready` por `SHUTDOWN_DELAY` (5 s) ainda servindo, o Caddy a tira da roda, e só então ela para de aceitar conexões e termina as requisições em andamento (até 30 s; `stop_grace_period: 40s`).
-- **Conexões:** `DATABASE_MAX_CONNECTIONS` (20) é por réplica, mais uma de cada que escuta as outras; todas juntas ficam abaixo do `max_connections` do PostgreSQL (100).
-- **Memória:** 512 MB por réplica (`mem_limit`), mais o Caddy.
-- **Uma terceira réplica:** mais um serviço como o `api-2` (`<<: *api`) e mais um upstream em `docker/caddy/proxy.caddy`. Num servidor só, réplicas não dão mais vazão (uma réplica já usa todos os núcleos): elas servem à troca sem parada; mais vazão é mais CPU, ou réplicas em outros servidores.
-
-O HTTPS (a API fala só HTTP/1.1; 02 §18.4) fica com o Caddy, de um destes três jeitos (`PROXY_MODE` no `.env`, que escolhe `docker/caddy/<PROXY_MODE>.caddyfile`):
-
-- **`tls`, no Caddy:** `TLS_CERT_FILE` e `TLS_KEY_FILE` no `.env`, apontando para os PEM em `TLS_DIR` (montado em `/run/secrets/tls`), e `API_PORT=443`. O Caddy fala HTTP/1.1 e HTTP/2 com os clientes. Um certificado renovado vale depois de `docker compose -f docker-compose.prod.yml exec proxy caddy reload --force --adapter caddyfile --config /etc/caddy/tls.caddyfile` (o deploy hook do certbot, abaixo, faz isso). Com o Cloudflare na frente, um **certificado de origem** dele (Origin CA, válido por até 15 anos, sem certbot) com o SSL em *Full (strict)*;
-- **`tls-client-ca`:** o `tls` com o **Authenticated Origin Pulls**, para que só o Cloudflare chegue à API: a CA de origin pull do Cloudflare em `TLS_DIR` e `TLS_CLIENT_CA_FILE=/run/secrets/tls/<arquivo>` no `.env`, com a opção ligada no painel do Cloudflare (SSL/TLS → Origin Server) *antes* de reiniciar o Caddy, ou o Cloudflare, sem apresentar o certificado, recebe erro de handshake;
-- **`http` (o padrão), num proxy ou CDN na frente**, que termina o TLS e encaminha para a porta `API_PORT` (padrão `8081`): as variáveis `TLS_*` ficam vazias. O Caddy só mantém o `X-Forwarded-For`, o `X-Forwarded-Proto` e o `X-Forwarded-Host` de quem está em `TRUSTED_PROXIES` (padrão: os endereços privados); de outro, põe os seus. Um proxy com endereço público entra nessa lista. O `CF-Connecting-IP` do Cloudflare passa sem mudança.
+- **TLS público, HTTP/2 e HTTP/3** com os clientes; com a origem, HTTPS em *Full (strict)* com um **certificado de origem** dele (SSL/TLS → Origin Server: Origin CA, válido por até 15 anos, sem certbot), em `TLS_DIR` com `TLS_CERT_FILE` e `TLS_KEY_FILE` no `.env`. Um certificado trocado vale sozinho em até um minuto (a API relê os arquivos), sem reiniciar.
+- **Só o Cloudflare chega à API:** o **Authenticated Origin Pulls**, com a CA de origin pull do Cloudflare em `TLS_DIR` e `TLS_CLIENT_CA_FILE=/run/secrets/tls/<arquivo>` no `.env`, e a opção ligada no painel (SSL/TLS → Origin Server) *antes* de subir a API com ela, ou o Cloudflare, sem apresentar o certificado, recebe erro de handshake. Assim só os nomes da zona chegam à API (a antiga lista `API_DOMAIN` saiu) e o IP do servidor não responde a ninguém.
+- **Rate limit** das rotas de autenticação e do formulário de contato: as regras de rate limiting do Cloudflare (02 §8.3); a API não tem limite próprio.
+- **O IP do cliente:** a API lê o `CF-Connecting-IP` dos pares de `TRUSTED_PROXIES`, que na produção é todo endereço (`0.0.0.0/0,::/0`), já que só o Cloudflare conecta. Sem o Authenticated Origin Pulls, ponha ali as faixas do Cloudflare (https://www.cloudflare.com/ips/).
+- **Conexões e memória:** `DATABASE_MAX_CONNECTIONS` (40), mais uma que escuta as mudanças do sync, abaixo do `max_connections` do PostgreSQL (100); `mem_limit` de `API_MEM_LIMIT` (1 GB). A API usa todos os núcleos; mais vazão é mais CPU.
+- **Atualização com uma parada curta:** um processo só, então a troca de imagem deixa a API fora por alguns segundos (mais as migrations da imagem nova), e o Cloudflare responde `502` nesse intervalo; os clientes repetem. No SIGTERM a API fecha os streams do sync e termina as requisições em andamento (até 30 s; `stop_grace_period: 35s`).
 
 ```shell
 cd api
-cp .env.prod.example .env                 # senhas do banco, API_DOMAIN, URLs, S3 e SMTP
-mkdir -p jwt
+cp .env.prod.example .env                 # senhas do banco, URLs, S3, SMTP e o TLS
+mkdir -p jwt tls                          # tls/: o certificado de origem, a chave e a CA de origin pull
 openssl genrsa -out jwt/private.pem 2048 && openssl rsa -in jwt/private.pem -pubout -out jwt/public.pem
-sudo chown -R 1654 jwt                    # o usuário app da imagem lê as chaves
-docker compose -f docker-compose.prod.yml pull         # a imagem do CI (API_IMAGE) e o Caddy; ou up -d --build
+sudo chown -R 1654 jwt tls                # o usuário app da imagem lê as chaves
+docker compose -f docker-compose.prod.yml pull         # a imagem do CI (API_IMAGE); ou up -d --build
 docker compose -f docker-compose.prod.yml up -d
 docker compose -f docker-compose.prod.yml run --rm api seed-demo   # opcional: empresa de demonstração (08 §4)
 docker compose -f docker-compose.prod.yml run --rm -e PLATFORM_OPERATOR_PASSWORD='...' api \
@@ -234,14 +228,14 @@ docker compose -f docker-compose.prod.yml exec database psql -U postgres -d deci
 
 Ou torne o usuário da API o dono: `alter database decisao owner to decisao`.
 
-**A row level security** (02 §6.1): o papel `decisao_tenant` e o `LEAKPROOF` das buscas são de um superusuário (`db/privileged.sql`). O `docker/init-prod.sh` os faz num volume novo; num banco de antes dele (ou depois de restaurar um dump), rode uma vez, da pasta do compose, antes de a API nova subir (sem o papel ela não sobe). O superusuário é `postgres`, não `$POSTGRES_USER`, que só existe dentro do entrypoint da imagem:
+**Um banco de antes da saída da row level security** (2026-12-14): a migration `20261214120000_drop_row_security` tira as políticas, o RLS das tabelas e os grants do papel `decisao_tenant`. O papel em si só um superusuário apaga, uma vez e opcional:
 
 ```sh
-docker compose -f docker-compose.prod.yml exec -T database psql -v ON_ERROR_STOP=1 \
-  -U postgres -d decisao < db/privileged.sql
+docker compose -f docker-compose.prod.yml exec database psql -U postgres -d decisao \
+  -c "drop owned by decisao_tenant" -c "drop role decisao_tenant"
 ```
 
-**A atualização da API é automática.** Um push na `main` testa, constrói e publica a imagem (`api.yml`); no servidor, o cron roda `docker/update.sh` a cada 5 minutos, que baixa `API_IMAGE` e, só quando a imagem mudou, recria as réplicas uma por vez (o banco não é tocado), cada uma esperando o healthcheck, enquanto o Caddy manda as requisições à outra. A primeira réplica nova aplica as migrations ao subir, com a antiga ainda servindo: uma migration precisa servir também ao código anterior (só acrescentar: uma tabela, uma coluna opcional). Uma vez, no servidor (a pasta do compose em `/srv/decisao/api`; outra pasta, troque-a no caminho de `docker/decisao-update.cron`):
+**A atualização da API é automática.** Um push na `main` testa, constrói e publica a imagem (`api.yml`); no servidor, o cron roda `docker/update.sh` a cada 5 minutos, que baixa `API_IMAGE` e, só quando a imagem mudou, recria o container `api` (o banco não é tocado) e espera o healthcheck; a API nova aplica as migrations ao subir. Uma vez, no servidor (a pasta do compose em `/srv/decisao/api`; outra pasta, troque-a no caminho de `docker/decisao-update.cron`):
 
 ```shell
 sudo install -m 644 docker/decisao-update.cron /etc/cron.d/decisao-update   # o cron lê sozinho, sem reload
@@ -249,36 +243,22 @@ grep decisao-update /var/log/syslog   # o que cada execução fez (só escreve q
 journalctl -t decisao-update          # o mesmo, num servidor sem /var/log/syslog
 ```
 
-- Uma imagem nova que não fica saudável em 2 minutos faz a execução falhar na primeira réplica (a mensagem vai para o syslog, com a tag `decisao-update`), e a outra continua servindo a imagem antiga. Uma execução que começa com a anterior ainda em andamento sai sem fazer nada (`flock`). Para voltar a uma versão boa: `API_IMAGE=<DOCKER_USER>/api:<sha do commit>` no `.env` (o CI marca cada imagem também pelo commit) e `./docker/update.sh`. Voltar para antes de uma migration exige que o código antigo aceite o schema novo: uma migration que só acrescenta (uma tabela, uma coluna opcional) em geral é aceita; uma que remove, renomeia ou torna obrigatória uma coluna não é.
+- Uma imagem nova que não fica saudável em 2 minutos faz a execução falhar (a mensagem vai para o syslog, com a tag `decisao-update`) e a API fica fora até a volta a uma versão boa. Uma execução que começa com a anterior ainda em andamento sai sem fazer nada (`flock`). Para voltar a uma versão boa: `API_IMAGE=<DOCKER_USER>/api:<sha do commit>` no `.env` (o CI marca cada imagem também pelo commit) e `./docker/update.sh`. Voltar para antes de uma migration exige que o código antigo aceite o schema novo: uma migration que só acrescenta (uma tabela, uma coluna opcional) em geral é aceita; uma que remove, renomeia ou torna obrigatória uma coluna não é.
 - Depois de uma atualização, as imagens sem tag (as substituídas) são apagadas com `docker image prune`, de todo o servidor.
-- Só a imagem se atualiza sozinha: uma mudança nos arquivos do servidor (`docker-compose.prod.yml`, o `.env`, `docker/`) continua à mão, seguida de `./docker/update.sh` (o `up -d` recria, uma por vez, as réplicas cuja configuração mudou). Uma mudança em `docker/caddy/` vale com `docker compose -f docker-compose.prod.yml up -d proxy` e, para a configuração em si, o `caddy reload` acima.
+- Só a imagem se atualiza sozinha: uma mudança nos arquivos do servidor (`docker-compose.prod.yml`, o `.env`, `docker/`) continua à mão, seguida de `./docker/update.sh` (o `up -d` recria a API quando a configuração dela mudou).
 
 | Serviço | Imagem | Detalhes |
 |---------|--------|----------|
 | `database` | `postgres:18` | Volume `pgdata`; porta só em `127.0.0.1` (`DB_PORT`, padrão `5433`; backup, `psql`); `docker/init-prod.sh` cria, no primeiro start, o papel `DB_USERNAME`, dono do database `DB_NAME` e não superusuário, com que a API conecta e migra |
-| `api`, `api-2` | `API_IMAGE` (`<DOCKER_USER>/api:latest`, publicada pelo `api.yml`; ou construída do `Dockerfile` com `--build`) | As duas do bloco `x-api`, sem porta: `mem_limit: 512m`, `restart: unless-stopped`, `SHUTDOWN_DELAY=5S` e `stop_grace_period: 40s` (o SIGTERM sai da roda do Caddy e termina as requisições em andamento), `STORAGE_BACKEND=s3`, `CORS_ENABLED=true`, chaves do JWT montadas de `JWT_DIR` em `/run/secrets/jwt`, logs `json-file` com rotação |
-| `proxy` | `caddy:2.11` | A porta `API_PORT`; `docker/caddy/<PROXY_MODE>.caddyfile` (`http`, `tls` ou `tls-client-ca`), que importa `proxy.caddy` (as réplicas e o healthcheck); `TLS_DIR` em `/run/secrets/tls`; volume `caddy-data` |
+| `api` | `API_IMAGE` (`<DOCKER_USER>/api:latest`, publicada pelo `api.yml`; ou construída do `Dockerfile` com `--build`) | A porta `API_PORT` (443) para a 8080 do container, com o TLS da própria API (`TLS_DIR` em `/run/secrets/tls`); `mem_limit` de `API_MEM_LIMIT` (1 GB), `restart: unless-stopped`, `stop_grace_period: 35s`, `STORAGE_BACKEND=s3`, `CORS_ENABLED=true`, chaves do JWT montadas de `JWT_DIR` em `/run/secrets/jwt`, logs `json-file` com rotação |
 
-- O `.env` (fora do git e da imagem) traz `POSTGRES_PASSWORD`, `DB_PASSWORD`, `API_DOMAIN`, `WEB_URL`, `ADMIN_URL`, `S3_*` e `SMTP_*`; o compose recusa subir sem os obrigatórios. O modelo é `api/.env.prod.example`.
-- **`API_DOMAIN` (obrigatório desde o PR #9):** o nome pelo qual a API é chamada, por exemplo `api.decisao.net` (vários separados por vírgula, sem `https://`, porta nem caminho). A API responde `403 forbidden_host` a qualquer outro `Host` (02 §3), menos os `/health*`. Antes do primeiro deploy com essa versão:
-  1. acrescente `API_DOMAIN=<domínio da API>` ao `.env` do servidor; sem ela, `docker compose up` para com `set API_DOMAIN in .env`;
-  2. confira que o nome é o mesmo do `VITE_API_URL` do admin e do frontend e do certificado TLS;
-  3. se um proxy ou CDN na frente trocar o `Host` (um *origin rule* com *host header override*, ou um proxy que encaminha para o nome interno do servidor), ponha também esse nome na lista;
-  4. depois do `up -d`, `curl -s -o /dev/null -w '%{http_code}' https://<domínio>/v1/enums` responde `401` (chegou à API) e o mesmo pelo IP do servidor responde `403`.
-  Um valor errado não impede a API de subir: todas as rotas, fora os `/health*`, passam a responder `403`, então o healthcheck do container continua verde.
-- **Certificado do Let's Encrypt no Caddy** (`PROXY_MODE=tls`): o certbot grava em `/etc/letsencrypt/live/<domínio>/` links simbólicos fora do `TLS_DIR`. Um deploy hook copia o par para `TLS_DIR` e recarrega o Caddy, a cada emissão e renovação:
-
-  ```shell
-  sudo certbot certonly --standalone -d api.decisao.net \
-    --deploy-hook 'install -m 0644 $RENEWED_LINEAGE/fullchain.pem /srv/decisao/api/tls/ && install -m 0600 $RENEWED_LINEAGE/privkey.pem /srv/decisao/api/tls/ && cd /srv/decisao/api && docker compose -f docker-compose.prod.yml exec -T proxy caddy reload --force --adapter caddyfile --config /etc/caddy/tls.caddyfile'
-  ```
-
-  (`--standalone` usa a porta 80 só durante a emissão; com o Caddy na 443, que não abre a 80, a renovação do certbot funciona sem pará-lo.) O `tls/`, como o `jwt/`, fica fora do git e da imagem.
+- O `.env` (fora do git e da imagem) traz `POSTGRES_PASSWORD`, `DB_PASSWORD`, `WEB_URL`, `ADMIN_URL`, `S3_*`, `SMTP_*` e o TLS; o compose recusa subir sem os obrigatórios. O modelo é `api/.env.prod.example`. O `tls/`, como o `jwt/`, fica fora do git e da imagem.
+- **Vindo da produção com o Caddy** (antes de 2026-12-14): tire do `.env` `API_DOMAIN`, `PROXY_MODE` e `SHUTDOWN_DELAY`, ponha `API_PORT=443` e os `TLS_*` que o Caddy usava (os mesmos arquivos), e rode `docker compose -f docker-compose.prod.yml up -d --remove-orphans` para parar o `proxy` e a `api-2`; depois, `docker volume rm decisao-go_caddy-data`.
 - O storage em produção é um S3 externo (AWS, R2, B2, MinIO...; variáveis `S3_*`, 02 §4, com `S3_ENDPOINT` sempre informado); o compose de produção não sobe RustFS nem Mailpit.
-- A API aplica as migrations que faltam ao subir (sob um advisory lock: as réplicas que sobem juntas esperam a vez) e sincroniza o catálogo de permissões com o código.
+- A API aplica as migrations que faltam ao subir (sob um advisory lock) e sincroniza o catálogo de permissões com o código.
 - O banco usa **um papel**, o dono do database, sem superusuário, que roda as migrations e as consultas (arquivo 03 §13).
 - **Migração de um banco de schema por empresa (antes do PR #16):** o baseline do Atlas exige um banco vazio, e não há conversão dos dados. Um deploy dessa versão sobre um volume antigo precisa de um volume novo (o `init-prod.sh` só roda no primeiro start).
-- 512 MB por réplica é o teto (`mem_limit`); a API usa o limite do container para o GC (`GOMEMLIMIT` a 80%) e fica bem abaixo dele.
+- `API_MEM_LIMIT` (1 GB) é o teto (`mem_limit`); a API usa o limite do container para o GC (`GOMEMLIMIT` a 80%) e fica bem abaixo dele.
 
 ### Portas padrão de desenvolvimento
 

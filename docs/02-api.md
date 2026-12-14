@@ -1,6 +1,6 @@
 # 02 — API (Go, fiber)
 
-A API fica em `api/` (Go, fiber v3 sobre o fasthttp, pgx/v5 com `pgxpool`, sqlc, shopspring/decimal, go-playground/validator, PostgreSQL 18), desde 2026-11-01. **As empresas dividem as mesmas tabelas**, em `public`, pela coluna `tenant_id`, toda consulta da API filtra por ela e a row level security do PostgreSQL o confere (§6.1); uma empresa sem uso por 90 dias é avisada e excluída (§18). As APIs anteriores (Quarkus, ASP.NET Core, Rust e a Django da taligent.com.br) estão em [DEPRECATED.md](DEPRECATED.md).
+A API fica em `api/` (Go, fiber v3 sobre o fasthttp, pgx/v5 com `pgxpool`, sqlc, shopspring/decimal, go-playground/validator, PostgreSQL 18), desde 2026-11-01. **As empresas dividem as mesmas tabelas**, em `public`, pela coluna `tenant_id`, e toda consulta da API filtra por ela (§6.1); uma empresa sem uso por 90 dias é avisada e excluída (§18). As APIs anteriores (Quarkus, ASP.NET Core, Rust e a Django da taligent.com.br) estão em [DEPRECATED.md](DEPRECATED.md).
 
 ## 1. Dependências (`api/go.mod`)
 
@@ -89,7 +89,7 @@ Cada módulo segue um de dois padrões:
 
 Regras:
 - Toda escrita roda num `Tx` (`core/audit.go`): a transação da empresa (`core/db.go`), a empresa, o usuário e a revisão do histórico. Regras que envolvem várias entidades recebem o mesmo `Tx`.
-- O isolamento entre empresas é o filtro por `tenant_id` (§6.1): toda consulta de uma tabela de empresa o leva, com o `tenant_id` da empresa do token (`tx.Tenant`, `q.TenantID()`), e os testes reprovam o comando que roda sem ele (`core.TenantGuard`). A row level security do PostgreSQL confere o mesmo filtro por baixo (§6.1).
+- O isolamento entre empresas é o filtro por `tenant_id` (§6.1): toda consulta de uma tabela de empresa o leva, com o `tenant_id` da empresa do token (`tx.Tenant`, `q.TenantID()`), e os testes reprovam o comando que roda sem ele (`core.TenantGuard`).
 - Handlers não contêm regra de negócio além da leitura do corpo e da permissão; delegam para o CRUD genérico, os ganchos ou o service.
 
 ## 3. Configuração HTTP: CORS, compressão e middlewares
@@ -98,7 +98,7 @@ Middlewares do fiber (`internal/server/server.go`), na ordem:
 
 ```go
 fiber.Config{ErrorHandler: core.ErrorHandler, BodyLimit: MAX_BODY_BYTES, ...} // erros → problem+json (§8.2); 413 acima do limite
-f.Use(compressed, requests, core.RequestID, recovered, core.Domain(...)) // gzip, log, request id, panic → 500, 403 fora de API_DOMAIN
+f.Use(compressed, requests, core.RequestID, securityHeaders, recovered) // gzip, log, request id, headers de segurança, panic → 500
 f.Use(hsts)                                   // só com TLS na própria API (§18.4)
 f.Use(cors.New(...))                          // só com CORS_ENABLED=true
 // rotas (core.Router.Mount): /v1/*, /health*, /openapi/v1.json, /docs; rota inexistente → 404 (problem+json ou a página, §8.2)
@@ -107,12 +107,12 @@ f.Use(cors.New(...))                          // só com CORS_ENABLED=true
 O `compressed` é o mais de fora, para comprimir também o corpo que o `ErrorHandler` escreveu.
 
 - **CORS:** desligado até `CORS_ENABLED=true`. Ligado, aceita as origens `ADMIN_URL` e `WEB_URL`, os métodos `GET`, `POST`, `PUT`, `PATCH`, `DELETE` e `OPTIONS`, com credenciais, e expõe `Link`, `X-Total-Count`, `X-Request-Id`, `Content-Disposition` (nome do arquivo dos relatórios) e `Retry-After`. Desligado, um cliente de navegador só chama a API pela mesma origem: o admin e o frontend em dev usam o proxy do Vite (`/api/*` → `http://localhost:8080`). Os clientes publicados no Cloudflare Pages chamam a API direto (`VITE_API_URL`), então em produção `CORS_ENABLED=true` e as origens precisam estar nas variáveis. O mobile não depende de CORS.
-- **Domínio** (`core.Domain`): com `API_DOMAIN` definido (um ou mais nomes separados por vírgula, sem esquema, porta nem caminho), uma requisição cujo `Host` não é um deles responde `403 forbidden_host` em problem+json, antes do CORS e das rotas, inclusive o preflight, a documentação e o 404. A comparação ignora maiúsculas, a porta e o ponto final; subdomínios não passam. Ficam abertos só os `/health*`, que o healthcheck do container chama por `localhost`. O `seed-demo` desliga a checagem na API que sobe no loopback. Vazio (dev e testes): qualquer `Host`. Em produção é obrigatório (`docker-compose.prod.yml`), para que a API não responda pelo IP do servidor nem por um nome apontado para ele por outra pessoa.
+- **Domínio:** a API responde por qualquer `Host`; quem limita os nomes é o Cloudflare na frente, com o Authenticated Origin Pulls (§18.4), que só deixa chegar à API o que passou por ele (a antiga lista `API_DOMAIN` saiu em 2026-12-14).
 - **Compressão:** gzip (`compressed`), no nível 1 e a partir de 1 KiB, quando o cliente envia `Accept-Encoding: gzip`; os PDFs dos relatórios saem sem recompressão. Não há descompressão de requisições.
 - **Limite do corpo:** `MAX_BODY_BYTES` (padrão 11 MB), igual para JSON e upload: o corpo que passa do limite responde `413 payload_too_large` em problem+json. O limite fica acima de `MAX_UPLOAD_BYTES` (10 MB) mais o envelope multipart, para que uma imagem de 10 a 11 MB receba o `413` do upload (§9), que informa o tamanho máximo do arquivo.
 - **Autenticação:** não há middleware de autenticação. O token é lido pelo `Caller` (`core/access.go`) nos handlers que o pedem, e a permissão é verificada no handler, por `caller.Require("colors.create")` (§5).
-- **Proxies confiáveis** (`TRUSTED_PROXIES`, `core/clientip.go`): redes (CIDR) ou endereços separados por vírgula cujos cabeçalhos de encaminhamento (`X-Forwarded-*`, `CF-Connecting-IP`) a API aceita; padrão loopback e redes privadas (o Caddy do `docker-compose.prod.yml`), `none` para nenhum. De outro par os cabeçalhos são ignorados e valem o `Host` e o IP da conexão. Com a API servindo TLS direto atrás do Cloudflare (§18.4), inclua as faixas do Cloudflare.
-- **Proxy reverso:** o `Location` e o `Link` das listas usam `X-Forwarded-Proto` e `X-Forwarded-Host` vindos de um proxy confiável (senão o esquema da conexão, `https` com TLS na API, §18.4, ou `http`, e o `Host`). O IP gravado no `refresh_token` e no `password_reset_token` é o `CF-Connecting-IP` (o Cloudflare, na frente da API em produção, o põe com o endereço que se conectou a ele), senão o primeiro de `X-Forwarded-For` (que um cliente forja atrás do Cloudflare, por isso vem depois), senão o da conexão; só informativo. O rate limit, que precisaria de um IP confiável, fica na CDN (§8.3).
+- **Proxies confiáveis** (`TRUSTED_PROXIES`, `core/clientip.go`): redes (CIDR) ou endereços separados por vírgula cujos cabeçalhos de encaminhamento (`X-Forwarded-*`, `CF-Connecting-IP`) a API aceita; padrão loopback e redes privadas, `none` para nenhum. De outro par os cabeçalhos são ignorados e valem o `Host` e o IP da conexão. Na produção, com a API servindo TLS direto ao Cloudflare e o Authenticated Origin Pulls (§18.4), `0.0.0.0/0,::/0` (`docker-compose.prod.yml`): só o Cloudflare conecta; sem ele, as faixas do Cloudflare.
+- **Proxy reverso:** o `Location` e o `Link` das listas usam `X-Forwarded-Proto` e `X-Forwarded-Host` vindos de um proxy confiável (senão o esquema da conexão, `https` com TLS na API, §18.4, ou `http`, e o `Host`). O IP gravado no `refresh_token` e no `password_reset_token` é o `CF-Connecting-IP` (o Cloudflare, na frente da API em produção, o põe com o endereço que se conectou a ele), senão o primeiro de `X-Forwarded-For` (que um cliente forja atrás do Cloudflare, por isso vem depois), senão o da conexão; só informativo. O rate limit fica no Cloudflare (§8.3).
 - **Request id** (`core.RequestID`): usa o `X-Request-Id` do cliente quando é um token seguro (`[A-Za-z0-9._-]{1,64}`); senão gera um UUID. Toda resposta leva o `X-Request-Id`, inclusive as de rota inexistente e de falha de autenticação, e todo problem+json leva o mesmo valor em `requestId` (§8.2). Os erros `5xx` vão para o log com o request id, o método e o caminho (§13).
 - **Versão:** a resposta não leva `X-API-Version`; a versão está só no caminho (`/v1`).
 - **Timeouts:** não há timeout por requisição; só a espera por conexão do pool (`DATABASE_ACQUISITION_TIMEOUT`, §3.2) e a fila dos PDFs (`REPORT_TIMEOUT_SECONDS`, §17.3).
@@ -145,13 +145,11 @@ DATABASE_URL=postgres://decisao:decisao@localhost:5432/decisao   # o dono do dat
 DATABASE_MAX_CONNECTIONS=20                 # o pool único, de todas as empresas (§3.2, §6.1)
 DATABASE_ACQUISITION_TIMEOUT=5S             # espera por conexão do pool antes de 503 (5S, 500MS, 2M, 1H)
 MIGRATE_AT_START=true                       # aplica db/migrations ao subir (§18.1)
-METRICS_ADDR=                               # /metrics (Prometheus) num listener à parte, ex.: 127.0.0.1:9090 ou a rede interna das réplicas; vazio não serve (§13)
-SHUTDOWN_DELAY=0S                           # no SIGTERM, serve ainda por este tempo com o /health/ready em 503, para o proxy das réplicas tirá-la da roda (§18.5); produção: 5S
+METRICS_ADDR=                               # /metrics (Prometheus) num listener à parte, ex.: 127.0.0.1:9090; vazio não serve (§13)
 
 WEB_URL=http://localhost:5174               # links de e-mail (convite, reset) e origem do CORS
 ADMIN_URL=http://localhost:5173             # origem do CORS, com WEB_URL (§3)
 CORS_ENABLED=false
-API_DOMAIN=                                 # ex.: api.decisao.net (vírgula para mais de um); outro Host → 403 forbidden_host (§3); vazio: qualquer
 MAX_UPLOAD_BYTES=10485760
 MAX_BODY_BYTES=11534336                     # corpo máximo de qualquer requisição (11 MB, §3)
 
@@ -254,7 +252,7 @@ Emissão e validação pela struct `Jwt` (`core/security.go`), com a chave priva
 }
 ```
 
-- **Permissões não vão no token** (para não inflar e para refletir mudanças rápido). O `Accesses` (`core/access.go`) carrega o `Access` da membership (perfis, permissões e lojas, lidos nas tabelas da empresa) e o guarda num cache por 60 s, invalidado ao alterar roles/permissões, nesta instância e nas outras réplicas (`NOTIFY decisao_access`, §18.5); as requisições que pedem a mesma membership ao mesmo tempo esperam uma leitura só. O handler verifica a **permissão** com `caller.Require("products.read")`. O membro com a role `owner` passa em todas.
+- **Permissões não vão no token** (para não inflar e para refletir mudanças rápido). O `Accesses` (`core/access.go`) carrega o `Access` da membership (perfis, permissões e lojas, lidos nas tabelas da empresa) e o guarda num cache por 60 s, invalidado ao alterar roles/permissões (§18.5); as requisições que pedem a mesma membership ao mesmo tempo esperam uma leitura só. O handler verifica a **permissão** com `caller.Require("products.read")`. O membro com a role `owner` passa em todas.
 - O `Require` também confere (pelo mesmo cache) que a membership `mid` continua `active`, que a empresa não está suspensa (bloqueada pela plataforma) e que a conta do usuário não está bloqueada; senão responde `403 membership_inactive`.
 - **Rotação de refresh:** cada `POST /auth/refresh` revoga o token usado e emite outro na mesma `family_id`. Se um token **já revogado** for reapresentado (reuso), **revogar toda a família** (possível roubo) e retornar 401.
 - Signout revoga a família atual. "Sair de todos os dispositivos" revoga todas as famílias do usuário.
@@ -341,14 +339,10 @@ sem letras e dígitos que se confundem; guardados só como SHA-256).
 
 - O tenant é o **id da empresa**: o CNPJ (ou CPF) sem máscara, até 14 caracteres alfanuméricos (`company.id`, já preparado para o CNPJ alfanumérico). O claim `tid` do token leva esse id.
 - **Tudo em `public`.** As **tabelas globais** (`company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox`, `company_deletion`) não têm empresa. As **47 tabelas de empresa** (do `role` ao `audit_record`) têm `tenant_id varchar(14) not null`, **sem default**, com FK para `company(id)` `on delete cascade`: todo `insert` informa o `tenant_id`, e um que o esqueça falha no `not null`.
-- **O isolamento é do SQL da API, conferido pela row level security.** **Toda consulta de uma tabela de empresa filtra por `tenant_id`**, e cada `join` também o traz (para usar as chaves `(tenant_id, id)`). O `tenant_id` vem de `tx.Tenant` (escritas), de `q.TenantID()` (leituras, `DB.Read`) ou de `core.Query.BindTenant()` no que um gancho acrescenta. Um `Querier` das tabelas globais (`DB.Global`) usado numa tabela de empresa é recusado (`core.TenantOf`) em vez de ler todas as empresas.
+- **O isolamento é do SQL da API.** **Toda consulta de uma tabela de empresa filtra por `tenant_id`**, e cada `join` também o traz (para usar as chaves `(tenant_id, id)`). O `tenant_id` vem de `tx.Tenant` (escritas), de `q.TenantID()` (leituras, `DB.Read`) ou de `core.Query.BindTenant()` no que um gancho acrescenta. Um `Querier` das tabelas globais (`DB.Global`) usado numa tabela de empresa é recusado (`core.TenantOf`) em vez de ler todas as empresas.
 - **A guarda dos testes** (`core.TenantGuard`, `internal/core/guard.go`): nos testes, todo comando passa por uma heurística que reprova o que cita tabelas de empresa mais vezes do que cita `tenant_id`; a execução inteira reprova se algum escapar (`testguard`). Não é um parser: um comando que passa pode estar errado, mas um que esquece o filtro de uma tabela não passa.
-- **Row level security (2026-12-05).** Toda tabela de empresa tem a política `tenant_isolation` (`tenant_id = current_setting('app.tenant_id', true)`) para o papel `decisao_tenant`: com ele, uma sessão só vê e só grava as linhas da empresa do seu `app.tenant_id`, e nenhuma sem ele. É a segunda barreira: um comando que esqueça o filtro não vê outra empresa. O filtro explícito continua, porque é ele que escolhe as linhas pelo índice; a política só as confere (cerca de 0,06 µs por linha lida, `bench/README-rls.md`).
-  - **Dois papéis.** A API entra com o **dono** do database e das tabelas, que roda as migrations e os contextos globais (entrada, plataforma, jobs, que leem todas as empresas): como as tabelas não são `force`, a política não vale para ele. Os comandos de uma empresa trocam para `decisao_tenant` (`set role`, sem login), membro do dono. `DB.Read(ctx, "")`, `DB.Global` e `DB.Acquire` (os jobs) são do dono; `DB.Read(ctx, empresa)` e `core.Begin` com empresa, do `decisao_tenant`.
-  - **Sem ida e volta a mais** (`internal/core/session.go`): cada conexão do pool guarda a sua sessão (o papel e o `app.tenant_id`) entre usos, e o pool lembra qual é. Uma leitura da mesma empresa da conexão não manda nada a mais; de outra, a troca (`select set_config('role', ...), set_config('app.tenant_id', ...)`) vai no mesmo pipeline do primeiro comando. Uma escrita põe os dois no `BEGIN` (`begin; set local role ...; set local app.tenant_id = ...`).
-  - **Aplicada pela API ao subir**, depois das migrations e sob a mesma trava (`db/security.sql`, `internal/tenancy/security.go`): os grants a `decisao_tenant`, a política e o `enable row level security` de **toda tabela de `public` com `tenant_id`**, então uma tabela nova de empresa já nasce sob ela. Idempotente, não escreve nada quando está tudo no lugar.
-  - **O que só um superusuário faz** (`db/privileged.sql`): criar `decisao_tenant` e pô-lo no dono, e marcar `LEAKPROOF` `public.search_text` e `pg_catalog.textlike`, sem o que as buscas (`?q=`) deixam os índices trigram sob a política e leem todas as linhas da empresa. Rodado pelo `init.sql` (dev, smoke) e pelo `init-prod.sh` num volume novo, pelos testes e pela própria API quando entra como superusuário; num banco que já existe, **uma vez à mão** (`psql -d <banco> -f db/privileged.sql`), e de novo depois de restaurar um dump. Sem o papel a API não sobe; sem o `LEAKPROOF` sobe com um aviso no log. O `db/prelude.sql` só reescreve `search_text` quando o corpo muda, porque um `create or replace` tira o `LEAKPROOF`.
-- **Um papel com login**, dono do database e das tabelas, que roda as migrations ao subir, sem superusuário (`api/docker/init.sql`, `init-prod.sh`; 03 §13), e o `decisao_tenant` acima.
+- **Sem row level security (desde 2026-12-14).** De 2026-12-05 a 2026-12-14 uma política `tenant_isolation` conferia o filtro por baixo, com o papel `decisao_tenant`; saiu para simplificar o acesso ao banco (sem `set role` nem `app.tenant_id` por conexão, sem o passo de superusuário de `db/privileged.sql`). A barreira é o filtro de cada comando, a guarda dos testes e as chaves que começam por `tenant_id` (uma linha não aponta para a de outra empresa). A migration `20261214120000_drop_row_security` tira as políticas, o RLS e os grants de um banco que os tinha (01 §6).
+- **Um papel com login**, dono do database e das tabelas, que roda as migrations ao subir, sem superusuário (`api/docker/init.sql`, `init-prod.sh`; 03 §13).
 - **A empresa nos comandos** (`internal/core/db.go`): `core.CheckTenant` confere o id (`[0-9A-Z]{12}[0-9]{2}`) antes de ele entrar numa consulta, sempre como parâmetro (`tenant_id = $1`), e um pool só (`pgxpool`) atende todas as empresas:
   - uma **escrita** abre uma transação (`core.Begin`), depois de pegar uma vaga de escrita da empresa (§3.2);
   - uma **leitura** não abre transação: cada comando vê o seu próprio snapshot (a contagem e a página de uma listagem podem ver momentos diferentes);
@@ -474,7 +468,7 @@ Toda entidade de negócio com `Spec` é auditada. Exceções: tabelas imutáveis
 ### 7.5 Cache
 
 - **Não há cache de segundo nível** de entidades: toda leitura vai ao banco; as consultas repetidas viram prepared statements (§3.2).
-- Os únicos caches são em memória, por instância: as permissões da membership (`Accesses`, 60 s, §5) as assinaturas JWT já conferidas (§18.3) e as consultas externas de CEP/CNPJ/municípios (`Lookups`, `internal/util/lookups.go`). Com várias réplicas, uma mudança de perfil limpa o cache de acessos de todas na hora (§18.5); os outros caches não mudam com as escritas.
+- Os únicos caches são em memória, por instância: as permissões da membership (`Accesses`, 60 s, §5) as assinaturas JWT já conferidas (§18.3) e as consultas externas de CEP/CNPJ/municípios (`Lookups`, `internal/util/lookups.go`).Uma mudança de perfil limpa o cache de acessos na hora (§18.5); os outros caches não mudam com as escritas.
 
 ## 8. Convenções de requisição e resposta
 
@@ -595,8 +589,8 @@ Mapeamentos (`core/problem.go`):
 
 O rate limit **não é feito pela API**: fica nas regras de rate limiting da CDN que fica na frente do servidor. A API não tem filtro de limite, variáveis `RATE_LIMIT_*` nem headers `RateLimit-*`, e não responde `429`.
 
-- **Por quê:** a CDN barra o excesso antes de ele chegar às instâncias, conta as requisições de todas as réplicas juntas (a API guardaria os contadores em memória, por instância) e já conhece o IP real do cliente.
-- **O que a API mantém:** o bloqueio progressivo de conta (§5.2), que fica no banco, vale entre réplicas e não depende do IP.
+- **Por quê:** a CDN barra o excesso antes de ele chegar ao servidor e já conhece o IP real do cliente. O limite em memória por IP que a API teve nas rotas de autenticação saiu em 2026-12-14.
+- **O que a API mantém:** o bloqueio progressivo de conta (§5.2), que fica no banco e não depende do IP.
 - **Regras recomendadas na CDN** (por IP do cliente; ajustar conforme o uso real):
 
 | Regra | Rotas | Limite |
@@ -688,7 +682,7 @@ O `seeder` (`internal/auth/seeder.go`) grava, na transação do signup, sem hist
 
 ## 12. Tarefas em segundo plano
 
-`server.Jobs` (`internal/server/server.go`) sobe uma goroutine por job, cada uma com o seu intervalo: e-mails a cada 10 s; limpeza, expiração de orçamentos e retenção das empresas (§18.2) a cada hora. Uma falha vai para o log (`warn`) e não para o laço. Com várias réplicas, todas rodam os laços; cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (`core.SendLock` = 1001, `core.CleanupLock` = 1002, `core.RetentionLock` = 1003, `core.FiscalLock` = 1005, `core.StorageLock` = 1007, `sales.ExpiryLock` = 1101). Jobs por empresa passam por cada uma, na transação dela (`core.Begin` com o seu `tenant_id`). `JOBS_ENABLED=false` desliga todos (testes, que chamam os jobs direto).
+`server.Jobs` (`internal/server/server.go`) sobe uma goroutine por job, cada uma com o seu intervalo: e-mails a cada 10 s; limpeza, expiração de orçamentos e retenção das empresas (§18.2) a cada hora. Uma falha vai para o log (`warn`) e não para o laço. Cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (`core.SendLock` = 1001, `core.CleanupLock` = 1002, `core.RetentionLock` = 1003, `core.FiscalLock` = 1005, `core.StorageLock` = 1007, `sales.ExpiryLock` = 1101). Jobs por empresa passam por cada uma, na transação dela (`core.Begin` com o seu `tenant_id`). `JOBS_ENABLED=false` desliga todos (testes, que chamam os jobs direto).
 
 | Job | Frequência | Ação |
 |-----|-----------|------|
@@ -707,9 +701,8 @@ Cada e-mail vai em texto e em HTML (`multipart/alternative`), montado por `core.
 ## 13. Observabilidade
 
 - **Health**: `GET /health`, `GET /health/live` e `GET /health/ready`, com o JSON `status` e `checks`.
-  - O live responde `UP` sem consultar nada; o ready faz `select 1` no banco e responde `503` com `DOWN` se falhar, e também durante o `SHUTDOWN_DELAY` de uma réplica que vai parar (o check `Shutting down`, §18.5).
-  - O `/health` (para o monitoramento) traz também o check `Storage health check`: o bucket responde (`Storage.Ping`, no máximo a cada 30 s, com 3 s de prazo); com o storage fora, só o `/health` fica `503`: o ready não, para uma queda do S3 não tirar todas as réplicas da roda.
-  - O Caddy da produção consulta o `/health/ready` de cada réplica a cada 2 s.
+  - O live responde `UP` sem consultar nada; o ready faz `select 1` no banco e responde `503` com `DOWN` se falhar.
+  - O `/health` (para o monitoramento) traz também o check `Storage health check`: o bucket responde (`Storage.Ping`, no máximo a cada 30 s, com 3 s de prazo); com o storage fora, só o `/health` fica `503`: o ready não, já que a maior parte das rotas funciona sem ele.
   - O `HEALTHCHECK` da imagem usa `/health/live`.
 - **Logs:** `log/slog` em texto no stderr, com o nível de `LOG_LEVEL` (padrão `info`; `debug` registra cada requisição). Os erros `5xx` levam `request_id`, método e caminho; cada relatório registra linhas, tempo, empresa e usuário. Não há log JSON nem span por requisição com `tenantId` e `userId` (previsto).
 - **Métricas** (desde 2026-12-12): `GET /metrics` no formato texto do Prometheus, num listener próprio em `METRICS_ADDR` (vazio, o padrão, não serve), nunca na porta pública. Sem dependência nova: `http_requests_total{method,route,status}` (a rota é o padrão, `/v1/stores/:id`, e o status a classe, `2xx`; o que não casa com rota é `unmatched`), o histograma `http_request_duration_seconds`, `http_requests_in_flight`, o pool do banco (`db_pool_*`: conexões, aquisições, esperas e desistências) e o runtime (`go_goroutines`, `go_memstats_*`, `go_gc_cycles_total`, `process_start_time_seconds`). Cada réplica expõe as suas.
@@ -774,7 +767,7 @@ A API é um **binário estático** do Go (`CGO_ENABLED=0 go build`), com o GC li
 - Build: `api/Dockerfile`, em dois estágios: `go build` no `golang:<versão>-trixie` (os módulos numa camada própria, refeita só quando `go.mod` ou `go.sum` mudam; as migrations e o OpenAPI entram no binário) e execução no `debian:trixie-slim`, com `ca-certificates` (TLS do S3, SMTP e consultas externas) e `curl` (healthcheck). A imagem é construída para a arquitetura da plataforma; o CI constrói `linux/arm64`, a arquitetura do servidor e do runner.
 - Execução como o usuário `app` (uid `1654`, não root), porta `8080` (`PORT`), `TZ=America/Sao_Paulo`, `HEALTHCHECK` em `/health/live` (por HTTPS quando a API serve TLS, §18.4).
 - As chaves do JWT e as senhas entram por secrets e variáveis (§4), nunca na imagem.
-- **Produção** (`api/docker-compose.prod.yml`, projeto `decisao-go`, arquivo 01 §6): duas réplicas da API (`api`, `api-2`) com `mem_limit: 512m` cada, atrás do Caddy (§18.5), e o PostgreSQL 18; S3 externo. HTTPS no Caddy (`PROXY_MODE=tls`) ou num proxy na frente dele.
+- **Produção** (`api/docker-compose.prod.yml`, projeto `decisao-go`, arquivo 01 §6): a API (um processo, `mem_limit` de `API_MEM_LIMIT`, 1 GB) e o PostgreSQL 18, atrás do Cloudflare; S3 externo. HTTPS na própria API (§18.4).
 - **CI** (`.github/workflows/api.yml`): `gofmt -l`, `go vet ./...`, `go test ./...`, o código do sqlc em dia (`sqlc diff`), os tipos do frontend em dia (`api-client-types`, §15.3) e o build da imagem, publicada no Docker Hub (`<DOCKER_USER>/api:latest` e `:<sha>`) só a partir da `main` (arquivo 01 §5); qualquer falha impede a imagem.
 - Metas: inicialização < 5 s; RSS em repouso < 256 MB; jornada completa e carga do benchmark dentro de 512 MB.
 
@@ -834,7 +827,7 @@ GET /reports/abc-curve?dateFrom=2026-07-01&dateTo=2026-09-30&criterion=revenue&f
 - **`db/schema.sql` é a fonte da verdade** do schema, e um diretório versionado do [Atlas](https://atlasgo.io) (`api/atlas.hcl`, `api/db/migrations`) tem as migrations: o baseline `20261114051359_baseline.sql` (as tabelas globais e as de empresa) e as seguintes, cada uma um arquivo SQL. O `atlas.sum` é o hash do diretório.
 - **As extensões e as funções** (`pg_trgm`, `unaccent`, a `search_text`) estão em `db/prelude.sql`, escrito à mão e idempotente (`if not exists`, `or replace`), que a API aplica antes das migrations a cada subida: o Atlas gratuito não as compara (só com `atlas login`), então elas ficam fora do que ele compara, e o `schema.sql` e as migrations as usam sem criá-las. Uma função muda no próprio `prelude.sql` (e, se o resultado mudar, uma migration refaz os índices que a usam); uma removida sai dele e uma migration a apaga, no mesmo commit.
 - **Uma mudança no banco** se escreve em `db/schema.sql`, e o Atlas escreve a migration pela diferença (`mise run migration -- <nome>`; `api/README.md`), sem `atlas login` nem Docker: o `go run ./cmd/dev atlas` dá ao Atlas um PostgreSQL 18 embutido com o `prelude.sql` aplicado, escopado ao schema `public` (as migrations novas não escrevem `public.`, e a API as roda com `search_path` `public`). O `migrate lint` do Atlas exige o login: a migration gerada é revisada à mão antes do commit, e o `mise run migration:validate` confere o `atlas.sum` e que o diretório roda do zero. Uma migration já aplicada nunca é editada (depois de editar uma nova, `mise run migration:hash`).
-- **A API migra ao subir** (`MIGRATE_AT_START`, `internal/tenancy/migrate.go`): aplica o `db/prelude.sql` e, na ordem das versões, as migrations embutidas no binário que o banco ainda não tem, sob um advisory lock (réplicas que sobem juntas esperam a vez), e recusa um `atlas.sum` que não confere com os arquivos. Depois sincroniza o catálogo de permissões com o código (`internal/auth/catalog`).
+- **A API migra ao subir** (`MIGRATE_AT_START`, `internal/tenancy/migrate.go`): aplica o `db/prelude.sql` e, na ordem das versões, as migrations embutidas no binário que o banco ainda não tem, sob um advisory lock, e recusa um `atlas.sum` que não confere com os arquivos. Depois sincroniza o catálogo de permissões com o código (`internal/auth/catalog`).
 - **Uma tabela nova de empresa** leva `tenant_id varchar(14) not null references company (id) on delete cascade`, sem default, com a chave primária, as únicas e as FKs começando por `tenant_id`, como as do baseline. `TestEveryCompanyTableIsKeyedByTenant` recusa uma tabela que não siga isso, e `TestTheMigrationsMakeTheSchema` compara o banco das migrations com o de `db/schema.sql`.
 - O signup não cria nada no schema: grava a empresa e o seed nas tabelas (§6.2, §11).
 - Os testes migram um banco novo por execução, como a API ao subir (09 §3.1).
@@ -866,7 +859,7 @@ Uma empresa que ninguém usa por `TENANT_INACTIVE_DAYS` (90, mínimo 15) dias é
 
 ### 18.4 HTTPS
 
-O servidor (`internal/server/listen.go`) é o fasthttp, pelo fiber: **só HTTP/1.1**, porque o fasthttp não tem HTTP/2 (um proxy ou CDN na frente pode falar HTTP/2 com os clientes). Na produção o TLS fica no Caddy, na frente das réplicas (`PROXY_MODE`, §18.5, com o mesmo `TLS_CERT_FILE`, `TLS_KEY_FILE` e `TLS_CLIENT_CA_FILE`, e o HSTS), e a API fala texto puro; o TLS na própria API continua para quem a roda sozinha. Dois modos:
+O servidor (`internal/server/listen.go`) é o fasthttp, pelo fiber: **só HTTP/1.1**, porque o fasthttp não tem HTTP/2 (um proxy ou CDN na frente pode falar HTTP/2 com os clientes). Na produção a API serve o TLS ela mesma, com o certificado de origem do Cloudflare e o Authenticated Origin Pulls (01 §6); o Cloudflare fala HTTP/2 e HTTP/3 com os clientes. Dois modos:
 
 | Modo | Quando | Protocolos |
 |------|--------|-----------|
@@ -874,7 +867,7 @@ O servidor (`internal/server/listen.go`) é o fasthttp, pelo fiber: **só HTTP/1
 | **Texto puro** (padrão) | sem os dois | HTTP/1.1, para um proxy na frente que termina o TLS |
 
 - **Certificado:** os PEM da cadeia (`fullchain.pem`) e da chave, lidos no start (um arquivo inválido impede o start). Um handshake confere, no máximo uma vez por minuto, se os arquivos mudaram e relê o par: a renovação (certbot, acme.sh, a cópia de um certificado de origem da CDN) vale sem reiniciar. Uma renovação pela metade (a cadeia nova com a chave antiga) falha ao carregar: o certificado atual continua e a leitura é tentada de novo no minuto seguinte.
-- **Certificado de cliente (TLS mútuo), opcional:** com `TLS_CLIENT_CA_FILE` (que exige `TLS_CERT_FILE`), uma conexão de fora do host precisa apresentar um certificado de cliente assinado pela CA do arquivo, ou o handshake falha antes de qualquer requisição. É o **Authenticated Origin Pulls** do Cloudflare: o arquivo é a CA de origin pull dele, e só o Cloudflare chega à API; quem chama o IP do servidor, por fora dele, não. As conexões do próprio host (loopback) não precisam do certificado: o healthcheck do container (`curl` em `localhost`) não tem um, e uma porta publicada pelo Docker chega ao container pelo endereço da rede do Docker, nunca pelo loopback. A CA é lida no start (um arquivo ausente ou sem certificado impede o start); trocá-la pede reiniciar a API. No modo da zona, o Cloudflare apresenta o mesmo certificado para todos os seus clientes: ele prova que a conexão veio do Cloudflare, não da sua conta (outra zona do Cloudflare apontada para o IP do servidor também passa, e para nela o `API_DOMAIN`, §3). O modo por hostname, com um certificado de cliente seu enviado ao Cloudflare e a CA dele em `TLS_CLIENT_CA_FILE`, fecha isso.
+- **Certificado de cliente (TLS mútuo), opcional:** com `TLS_CLIENT_CA_FILE` (que exige `TLS_CERT_FILE`), uma conexão de fora do host precisa apresentar um certificado de cliente assinado pela CA do arquivo, ou o handshake falha antes de qualquer requisição. É o **Authenticated Origin Pulls** do Cloudflare: o arquivo é a CA de origin pull dele, e só o Cloudflare chega à API; quem chama o IP do servidor, por fora dele, não. As conexões do próprio host (loopback) não precisam do certificado: o healthcheck do container (`curl` em `localhost`) não tem um, e uma porta publicada pelo Docker chega ao container pelo endereço da rede do Docker, nunca pelo loopback. A CA é lida no start (um arquivo ausente ou sem certificado impede o start); trocá-la pede reiniciar a API. No modo da zona, o Cloudflare apresenta o mesmo certificado para todos os seus clientes: ele prova que a conexão veio do Cloudflare, não da sua conta (outra zona do Cloudflare apontada para o IP do servidor, com o SSL em *Full* sem *strict*, também passa). O modo por hostname, com um certificado de cliente seu enviado ao Cloudflare e a CA dele em `TLS_CLIENT_CA_FILE`, fecha isso.
 - **HSTS:** com TLS na API, toda resposta leva `Strict-Transport-Security: max-age=31536000`; atrás de um proxy, quem o envia é o proxy.
 - **Links:** o `Location` e o `Link` (§6.1, proxy reverso) usam `https` quando a requisição chegou por TLS e não há `X-Forwarded-Proto`.
 - **Log:** os erros do fasthttp vão para o slog; um handshake TLS que falha (scanners, clientes sem TLS 1.2) é `debug`, o resto `warn`.
@@ -883,11 +876,6 @@ O servidor (`internal/server/listen.go`) é o fasthttp, pelo fiber: **só HTTP/1
 - **Corpo acima do limite:** o fasthttp responde `413` e fecha a conexão enquanto o cliente ainda envia; o `lingerListener` fecha como o `net/http` faria (envia o fim da resposta e lê o resto por um tempo), para o cliente receber o `413` em vez de um reset.
 - Testes: `internal/server/listen_test.go` (HTTPS e texto puro em HTTP/1.1, a releitura do certificado, o certificado de cliente exigido de fora e não do host, as variáveis que vão juntas e a conexão ociosa fechada em silêncio).
 
-### 18.5 Réplicas
+### 18.5 Um processo
 
-A produção roda duas réplicas atrás do Caddy (arquivo 01 §6), para trocar a imagem sem parada. O que a API faz para isso:
-
-- **Estado compartilhado só no banco:** os jobs e as migrations pegam advisory locks (§12, §18.1); o bloqueio de conta, os refresh tokens e as sessões ficam no banco; os arquivos, no S3. Os caches em memória (§7.5) são por réplica.
-- **Cache de acessos entre réplicas** (`core/accessnotify.go`): `Accesses.Invalidate()`, chamado depois do commit de uma mudança de papel, membro ou assinatura, limpa o cache desta réplica e faz `select pg_notify('decisao_access', <id da réplica>)`. Cada réplica escuta o canal (`Accesses.Listen`, de `cmd/decisao`) numa conexão só dela, fora do pool, e limpa o seu cache ao receber o aviso de outra. Ao perder a conexão, limpa o cache (um aviso pode ter se perdido) e reconecta em 1 s. Sem o `Listen` (os testes), vale só a réplica local.
-- **Saída sem erro** (`SHUTDOWN_DELAY`): no SIGTERM, a réplica marca `App.Draining`, o `/health/ready` passa a `503` (o check `Shutting down`) e ela continua servindo por `SHUTDOWN_DELAY`; o Caddy, que consulta o ready a cada 2 s, a tira da roda. Só então ela fecha o listener e termina as requisições em andamento (até 30 s). Uma requisição que encontra a conexão recusada é repetida pelo Caddy na outra réplica.
-- Testes: `internal/e2e/replicas_test.go` (duas APIs no mesmo banco: um membro suspenso numa perde o acesso na outra na hora, sem esperar os 60 s) e `TestHealth` (o ready em `503` durante a saída, com o live e as rotas ainda respondendo).
+A produção roda um processo da API (01 §6): os caches em memória (§7.5) e o cache de acessos (§5) são dele, e uma mudança de papel, membro ou assinatura (`Accesses.Invalidate`) vale na hora. Os jobs e as migrations continuam sob advisory locks (§12, §18.1), o que permite rodar um `seed-demo` ou um `platform-operator` ao lado da API. Os streams do sync recebem as mudanças por `LISTEN/NOTIFY` do PostgreSQL (`core/changes.go`), que só entrega o aviso depois do commit. A troca de imagem deixa a API fora por alguns segundos; no SIGTERM ela fecha os streams do sync e termina as requisições em andamento (até 30 s).

@@ -16,7 +16,6 @@ type Settings struct {
 	DatabaseMaxConnections     int32
 	DatabaseAcquisitionTimeout time.Duration
 	MigrateAtStart             bool
-	ShutdownDelay              time.Duration
 	JWTPrivateKeyLocation      string
 	JWTPublicKeyLocation       string
 	JWTIssuer                  string
@@ -56,12 +55,10 @@ type Settings struct {
 	ImageMaxConcurrent        int
 	PasswordHashMaxConcurrent int
 	TenantWriteMaxConcurrent  int
-	// Max public auth requests per IP per minute (AUTH_RATE_LIMIT_PER_MINUTE; 0 disables)
-	AuthRateLimitPerMinute int
-	JobsEnabled            bool
-	ReportMaxRows          int
-	ReportTimeoutSeconds   int
-	ReportMaxConcurrent    int
+	JobsEnabled               bool
+	ReportMaxRows             int
+	ReportTimeoutSeconds      int
+	ReportMaxConcurrent       int
 	// A company nobody signed in to for this many days is deleted, schema and all
 	TenantInactiveDays    int
 	TenantRetentionEnable bool
@@ -76,9 +73,6 @@ type Settings struct {
 	// connection from outside the host must present one (mutual TLS). For the Authenticated
 	// Origin Pulls of Cloudflare: its origin-pull CA, so only Cloudflare reaches the API.
 	TLSClientCAFile string
-	// The hosts the API answers for (API_DOMAIN, comma-separated, lower case, without the
-	// port); a request to another Host is refused with 403. Empty: any host (dev and tests)
-	APIDomains []string
 	// TRUSTED_PROXIES: the peers whose forwarding headers are believed (core.ClientIP)
 	TrustedProxies []netip.Prefix
 	// The key (32 bytes, base64) that seals the TOTP secrets of the platform accounts
@@ -152,16 +146,11 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 	if !ok {
 		return nil, fmt.Errorf("DATABASE_ACQUISITION_TIMEOUT must be a duration such as 5S")
 	}
-	shutdownDelay, ok := ParseDuration(text("SHUTDOWN_DELAY", "0S"))
-	if !ok {
-		return nil, fmt.Errorf("SHUTDOWN_DELAY must be a duration such as 5S")
-	}
 	s := &Settings{
 		DatabaseURL:                text("DATABASE_URL", "postgres://decisao:decisao@localhost:5432/decisao"),
 		DatabaseMaxConnections:     int32(number("DATABASE_MAX_CONNECTIONS", 20)),
 		DatabaseAcquisitionTimeout: acquisition,
 		MigrateAtStart:             flag("MIGRATE_AT_START", true),
-		ShutdownDelay:              shutdownDelay,
 		JWTPrivateKeyLocation:      text("JWT_PRIVATE_KEY_LOCATION", "/run/secrets/jwt-private.pem"),
 		JWTPublicKeyLocation:       text("JWT_PUBLIC_KEY_LOCATION", "/run/secrets/jwt-public.pem"),
 		JWTIssuer:                  text("JWT_ISSUER", "https://decisao.net/issuer"),
@@ -200,7 +189,6 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		ImageMaxConcurrent:         atLeastOne("IMAGE_MAX_CONCURRENT", 4),
 		PasswordHashMaxConcurrent:  atLeastOne("PASSWORD_HASH_MAX_CONCURRENT", 4),
 		TenantWriteMaxConcurrent:   atLeastOne("TENANT_WRITE_MAX_CONCURRENT", 4),
-		AuthRateLimitPerMinute:     int(max(number("AUTH_RATE_LIMIT_PER_MINUTE", 30), 0)),
 		JobsEnabled:                flag("JOBS_ENABLED", true),
 		ReportMaxRows:              atLeastOne("REPORT_MAX_ROWS", 20_000),
 		ReportTimeoutSeconds:       atLeastOne("REPORT_TIMEOUT_SECONDS", 60),
@@ -240,16 +228,6 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		return nil, err
 	}
 	s.TrustedProxies = proxies
-	for _, domain := range strings.Split(get("API_DOMAIN"), ",") {
-		domain = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(domain)), ".")
-		if domain == "" {
-			continue
-		}
-		if strings.ContainsAny(domain, "/:@ ") {
-			return nil, fmt.Errorf("API_DOMAIN takes host names only (api.example.com), without scheme, port or path: %q", domain)
-		}
-		s.APIDomains = append(s.APIDomains, domain)
-	}
 	if (s.TLSCertFile == "") != (s.TLSKeyFile == "") {
 		return nil, fmt.Errorf("TLS_CERT_FILE and TLS_KEY_FILE go together: set both for HTTPS, or neither")
 	}

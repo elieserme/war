@@ -4,8 +4,8 @@
 //	open ──(an operator replies by e-mail)──▶ replied ──(an operator closes)──▶ closed
 //	closed ──(an operator replies or reopens)──▶ replied / open
 //
-// contact_message and contact_reply are global, platform-internal tables (no tenant_id and
-// never granted to decisao_tenant). New submissions notify SUPPORT_EMAIL when configured; each
+// contact_message and contact_reply are global, platform-internal tables (no tenant_id). New
+// submissions notify SUPPORT_EMAIL when configured; each
 // operator reply sends an e-mail to the sender and is recorded in platform_audit.
 package contact
 

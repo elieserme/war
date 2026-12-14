@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -52,34 +51,6 @@ func RequestIDOf(c fiber.Ctx) string {
 	c.Locals(requestIDKey, id)
 	c.Set("X-Request-Id", id)
 	return id
-}
-
-// Domain refuses with 403 a request whose Host is none of the domains (API_DOMAIN), so the
-// API answers only by its own name, not by the IP of the server nor a name pointed at it by
-// someone else. The health checks are open: the healthcheck of the container calls localhost.
-// Without domains, any host passes.
-func Domain(domains []string) fiber.Handler {
-	allowed := make(map[string]bool, len(domains))
-	for _, d := range domains {
-		allowed[d] = true
-	}
-	return func(c fiber.Ctx) error {
-		if len(allowed) == 0 {
-			return c.Next()
-		}
-		path := c.Path()
-		if path == "/health" || strings.HasPrefix(path, "/health/") {
-			return c.Next()
-		}
-		host := string(c.Request().Host())
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
-		}
-		if !allowed[strings.TrimSuffix(strings.ToLower(host), ".")] {
-			return Forbidden("forbidden_host", "Domínio não permitido.")
-		}
-		return c.Next()
-	}
 }
 
 // ErrorHandler writes every failure as application/problem+json (02 §8.2), with the request

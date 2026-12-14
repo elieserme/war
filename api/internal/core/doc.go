@@ -44,10 +44,9 @@
 //
 // The companies share the tables of the schema public, by the column tenant_id (the CNPJ).
 // Every statement on a company table filters it by tenant_id, and a join carries tenant_id
-// too; the row level security of PostgreSQL checks the same below it (session.go). The
-// company comes from tx.Tenant or q.TenantID(), and Query.BindTenant() binds it. Forgetting
-// the filter finds nothing of other companies (the policy), and TenantGuard makes the tests
-// fail when a statement does.
+// too, and the keys lead with tenant_id, so a row never points at another company's. The
+// company comes from tx.Tenant or q.TenantID(), and Query.BindTenant() binds it; TenantGuard
+// makes the tests fail when a statement forgets the filter.
 //
 // # Writes
 //

@@ -1,21 +1,15 @@
-# Production: two replicas of the API (api and api-2) behind Caddy (proxy), and their
-# PostgreSQL. The files (images, logos) go to an external S3. Caddy (docker/caddy) is the only
-# one on a port (API_PORT): it spreads the requests, skips a replica that fails /health/ready,
-# and so docker/update.sh replaces them one at a time with no downtime. HTTPS three ways
-# (PROXY_MODE in .env):
-#   - http (the default): a proxy or CDN in front terminates the TLS; its address goes in
-#     TRUSTED_PROXIES when it is not a private one;
-#   - tls: Caddy serves the TLS, with TLS_CERT_FILE and TLS_KEY_FILE in TLS_DIR (e.g. copied
-#     there by a certbot deploy hook, docs/01 §6); API_PORT=443;
-#   - tls-client-ca: as tls, and only Cloudflare gets in (Authenticated Origin Pulls,
-#     TLS_CLIENT_CA_FILE).
-# A third replica is one more service like api-2 and one more upstream in docker/caddy/proxy.caddy.
+# Production: the API and its PostgreSQL, behind Cloudflare. The files (images, logos) go to an
+# external S3. The API itself is on the port (API_PORT, 443 by default) and serves the TLS with
+# the Cloudflare Origin CA certificate (TLS_CERT_FILE, TLS_KEY_FILE in TLS_DIR); with
+# TLS_CLIENT_CA_FILE (the origin-pull CA of the Authenticated Origin Pulls) only Cloudflare gets
+# in. Cloudflare in front does the rest: the public certificate, HTTP/2 and 3, the rate limit of
+# the auth routes, and only the hostnames of the zone reach the API (docs/01 §6).
 # The project name (and so the volume) and the ports are the ones of the first deploy:
 # changing the name starts on an empty volume.
 #
 #   cp .env.prod.example .env      # and fill it in
 #   mkdir -p jwt && openssl genrsa -out jwt/private.pem 2048 && openssl rsa -in jwt/private.pem -pubout -out jwt/public.pem
-#   sudo chown -R 1654 jwt                                              # the user app of the image reads them
+#   sudo chown -R 1654 jwt tls                                          # the user app of the image reads them
 #   docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d   # the image of the CI
 #   (or up -d --build, to build it here)
 #   docker compose -f docker-compose.prod.yml run --rm api seed-demo     # a demonstration company (optional)
@@ -25,66 +19,6 @@
 # Then the API updates itself to each image the CI publishes from main: docker/update.sh,
 # every 5 minutes by cron, docker/decisao-update.cron (install it once: docs/01 §6).
 name: decisao-go
-
-# The replicas of the API: the same image and settings
-x-api: &api
-  image: ${API_IMAGE:?set API_IMAGE in .env}
-  restart: unless-stopped
-  depends_on:
-    database:
-      condition: service_healthy
-  mem_limit: 512m
-  # SIGTERM drains first (SHUTDOWN_DELAY, /health/ready at 503 so Caddy stops sending), then
-  # the requests in flight finish (up to 30 s)
-  stop_grace_period: 40s
-  environment:
-    DATABASE_URL: Host=database;Port=5432;Database=${DB_NAME:-decisao};Username=${DB_USERNAME:-decisao};Password=${DB_PASSWORD}
-    # Per replica (plus one connection that listens to the others): all of them together stay
-    # under the max_connections of PostgreSQL (100)
-    DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-20}
-    SHUTDOWN_DELAY: ${SHUTDOWN_DELAY:-5S}
-    JWT_PRIVATE_KEY_LOCATION: /run/secrets/jwt/private.pem
-    JWT_PUBLIC_KEY_LOCATION: /run/secrets/jwt/public.pem
-    # The API answers only by these hosts (comma-separated); another Host gets 403
-    API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in .env}
-    WEB_URL: ${WEB_URL:?set WEB_URL in .env}
-    ADMIN_URL: ${ADMIN_URL:?set ADMIN_URL in .env}
-    WEBSITE_URL: ${WEBSITE_URL:-https://decisao.net}
-    CORS_ENABLED: "true"
-    STORAGE_BACKEND: s3
-    S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT in .env}
-    S3_REGION: ${S3_REGION:-us-east-1}
-    S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET in .env}
-    S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID in .env}
-    S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY in .env}
-    S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
-    S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
-    MAIL_MOCK: ${MAIL_MOCK:-false}
-    MAIL_FROM: ${MAIL_FROM:-decisao.net <nao-responda@decisao.net>}
-    SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
-    SMTP_HOST: ${SMTP_HOST:-}
-    SMTP_PORT: ${SMTP_PORT:-587}
-    SMTP_USERNAME: ${SMTP_USERNAME:-}
-    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-    SMTP_TLS: ${SMTP_TLS:-true}
-    LOG_LEVEL: ${LOG_LEVEL:-info}
-    TENANT_INACTIVE_DAYS: ${TENANT_INACTIVE_DAYS:-90}
-    TENANT_RETENTION_ENABLED: ${TENANT_RETENTION_ENABLED:-true}
-    PLATFORM_TOTP_KEY: ${PLATFORM_TOTP_KEY:-}
-    # The billing of the companies (docs/10 §3.3-3.4); without the token and the public key of
-    # Mercado Pago, the invoices are made but paying them answers 503 billing_unavailable
-    BILLING_TRIAL_DAYS: ${BILLING_TRIAL_DAYS:-14}
-    BILLING_INVOICE_DAYS_BEFORE: ${BILLING_INVOICE_DAYS_BEFORE:-5}
-    BILLING_GRACE_DAYS: ${BILLING_GRACE_DAYS:-7}
-    MERCADOPAGO_ACCESS_TOKEN: ${MERCADOPAGO_ACCESS_TOKEN:-}
-    MERCADOPAGO_PUBLIC_KEY: ${MERCADOPAGO_PUBLIC_KEY:-}
-    MERCADOPAGO_WEBHOOK_SECRET: ${MERCADOPAGO_WEBHOOK_SECRET:-}
-    MERCADOPAGO_NOTIFICATION_URL: ${MERCADOPAGO_NOTIFICATION_URL:-}
-  volumes:
-    - ${JWT_DIR:-./jwt}:/run/secrets/jwt:ro
-  logging:
-    driver: json-file
-    options: { max-size: 20m, max-file: "5" }
 
 services:
   database:
@@ -99,8 +33,6 @@ services:
     volumes:
       # Run only on the first start, with an empty volume
       - ./docker/init-prod.sh:/docker-entrypoint-initdb.d/init.sh:ro
-      # Run by init-prod.sh in the database of the API (the row level security, 02 §6.1)
-      - ./db/privileged.sql:/privileged.sql:ro
       - pgdata:/var/lib/postgresql
     # Only from the server itself (backups, psql); the API reaches it by the compose network
     ports:
@@ -113,32 +45,79 @@ services:
       retries: 20
 
   api:
-    <<: *api
+    image: ${API_IMAGE:?set API_IMAGE in .env}
     build: .
-
-  api-2:
-    <<: *api
-
-  proxy:
-    image: caddy:2.11
     restart: unless-stopped
-    command: caddy run --adapter caddyfile --config /etc/caddy/${PROXY_MODE:-http}.caddyfile
+    depends_on:
+      database:
+        condition: service_healthy
+    mem_limit: ${API_MEM_LIMIT:-1g}
+    # SIGTERM: the requests in flight finish (up to 30 s)
+    stop_grace_period: 35s
     environment:
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-private_ranges}
+      DATABASE_URL: Host=database;Port=5432;Database=${DB_NAME:-decisao};Username=${DB_USERNAME:-decisao};Password=${DB_PASSWORD}
+      # Under the max_connections of PostgreSQL (100), with room for psql and the backups
+      DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-40}
+      JWT_PRIVATE_KEY_LOCATION: /run/secrets/jwt/private.pem
+      JWT_PUBLIC_KEY_LOCATION: /run/secrets/jwt/public.pem
+      # HTTPS on the API itself (read again when the files change); paths in /run/secrets/tls
       TLS_CERT_FILE: ${TLS_CERT_FILE:-}
       TLS_KEY_FILE: ${TLS_KEY_FILE:-}
-      # The CA of the client certificates (Authenticated Origin Pulls of Cloudflare), in TLS_DIR
       TLS_CLIENT_CA_FILE: ${TLS_CLIENT_CA_FILE:-}
+      # Whose CF-Connecting-IP is believed (core.ClientIP): every peer, as only Cloudflare
+      # connects (TLS_CLIENT_CA_FILE); without the Authenticated Origin Pulls, its IP ranges
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-0.0.0.0/0,::/0}
+      METRICS_ADDR: ${METRICS_ADDR:-}
+      WEB_URL: ${WEB_URL:?set WEB_URL in .env}
+      ADMIN_URL: ${ADMIN_URL:?set ADMIN_URL in .env}
+      WEBSITE_URL: ${WEBSITE_URL:-https://decisao.net}
+      CORS_ENABLED: "true"
+      STORAGE_BACKEND: s3
+      S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT in .env}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET in .env}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID in .env}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY in .env}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+      MAIL_MOCK: ${MAIL_MOCK:-false}
+      MAIL_FROM: ${MAIL_FROM:-decisao.net <nao-responda@decisao.net>}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_TLS: ${SMTP_TLS:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TENANT_INACTIVE_DAYS: ${TENANT_INACTIVE_DAYS:-90}
+      TENANT_RETENTION_ENABLED: ${TENANT_RETENTION_ENABLED:-true}
+      PLATFORM_TOTP_KEY: ${PLATFORM_TOTP_KEY:-}
+      EXPO_PUSH_ACCESS_TOKEN: ${EXPO_PUSH_ACCESS_TOKEN:-}
+      # The billing of the companies (docs/10 §3.3-3.4); without the token and the public key of
+      # Mercado Pago, the invoices are made but paying them answers 503 billing_unavailable
+      BILLING_TRIAL_DAYS: ${BILLING_TRIAL_DAYS:-14}
+      BILLING_INVOICE_DAYS_BEFORE: ${BILLING_INVOICE_DAYS_BEFORE:-5}
+      BILLING_GRACE_DAYS: ${BILLING_GRACE_DAYS:-7}
+      MERCADOPAGO_ACCESS_TOKEN: ${MERCADOPAGO_ACCESS_TOKEN:-}
+      MERCADOPAGO_PUBLIC_KEY: ${MERCADOPAGO_PUBLIC_KEY:-}
+      MERCADOPAGO_WEBHOOK_SECRET: ${MERCADOPAGO_WEBHOOK_SECRET:-}
+      MERCADOPAGO_NOTIFICATION_URL: ${MERCADOPAGO_NOTIFICATION_URL:-}
+      # The fiscal issue (docs/11): an empty ACBR_CLIENT_ID turns it off
+      ACBR_CLIENT_ID: ${ACBR_CLIENT_ID:-}
+      ACBR_CLIENT_SECRET: ${ACBR_CLIENT_SECRET:-}
+      ACBR_BASE_URL: ${ACBR_BASE_URL:-https://prod.acbr.api.br}
+      FISCAL_TECH_CNPJ: ${FISCAL_TECH_CNPJ:-}
+      FISCAL_TECH_CONTACT: ${FISCAL_TECH_CONTACT:-}
+      FISCAL_TECH_EMAIL: ${FISCAL_TECH_EMAIL:-}
+      FISCAL_TECH_PHONE: ${FISCAL_TECH_PHONE:-}
     volumes:
-      - ./docker/caddy:/etc/caddy:ro
+      - ${JWT_DIR:-./jwt}:/run/secrets/jwt:ro
       - ${TLS_DIR:-./tls}:/run/secrets/tls:ro
-      - caddy-data:/data
     ports:
-      - "${API_PORT:-8081}:8080"
+      - "${API_PORT:-443}:8080"
     logging:
       driver: json-file
       options: { max-size: 20m, max-file: "5" }
 
 volumes:
   pgdata:
-  caddy-data:

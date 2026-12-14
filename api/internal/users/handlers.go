@@ -27,7 +27,7 @@ import (
 //
 // Every write that changes what someone may do calls h.app.Accesses.Invalidate() after the
 // commit: the access of a membership is cached for 60 s (core.Accesses), and this instance
-// must not answer with the old one. Other replicas catch up when the cache expires.
+// must not answer with the old one.
 //
 // The owner rules: only an owner gives or takes the owner role, and the company always keeps
 // one active owner (RequireOtherOwner), so it can never be left without someone who can

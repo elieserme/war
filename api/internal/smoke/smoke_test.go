@@ -5,11 +5,10 @@ package smoke_test
 // The smoke test of the image (09 §8): the image the CI built, up with PostgreSQL, RustFS and
 // Mailpit (docker-compose.smoke.yml), called over HTTP as a client would. It checks what the
 // tests of internal/e2e cannot, as they run the code without the image: the binary starts
-// and migrates an empty database as a role that is not a superuser, answers only by its
-// domain, compresses, writes the image to the S3, makes the PDF, and the outbox job sends
+// and migrates an empty database as a role that is not a superuser, compresses, writes the image to the S3, makes the PDF, and the outbox job sends
 // the e-mail over SMTP.
 //
-//	SMOKE_API_URL     the API by its domain (http://localhost:18080)
+//	SMOKE_API_URL     the API (http://localhost:18080)
 //	SMOKE_MAIL_URL    the HTTP API of Mailpit (http://localhost:18025)
 
 import (
@@ -152,13 +151,6 @@ func TestTheImage(t *testing.T) {
 	expect(t, ready, 200, "/health/ready")
 	if !bytes.Contains(ready.body, []byte(`"UP"`)) {
 		t.Fatalf("/health/ready: %s", ready.body)
-	}
-	// Only by its domain (API_DOMAIN=localhost): by the IP, 403
-	byIP := strings.Replace(apiURL, "localhost", "127.0.0.1", 1)
-	forbidden := call(t, "GET", byIP+"/v1/enums", nil, "", "")
-	expect(t, forbidden, 403, "the API by its IP")
-	if !bytes.Contains(forbidden.body, []byte("forbidden_host")) {
-		t.Fatalf("the API by its IP: %s", forbidden.body)
 	}
 	// The document, compressed
 	doc := call(t, "GET", apiURL+"/openapi/v1.json", nil, "", "", "Accept-Encoding", "gzip")

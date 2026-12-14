@@ -149,8 +149,8 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
   (`internal/core/resource.go`) atende os cadastros, e as consultas fixas são SQL escrito à mão,
   geradas pelo sqlc em `internal/dbq`. Escolhida contra a API ASP.NET Core e a Rust no benchmark de
   2026-11-14 (1,45× e 1,7× as requisições, a menor CPU por requisição; DEPRECATED.md).
-- **As empresas nas mesmas tabelas, filtradas por `tenant_id`** (02 §6), com row level security desde 2026-12-05 (abaixo),
-  em vez de um schema por empresa: `tenant_id` em cada tabela de empresa, sem default (todo `insert`
+- **As empresas nas mesmas tabelas, filtradas por `tenant_id`** (02 §6), em vez de um schema por
+  empresa: `tenant_id` em cada tabela de empresa, sem default (todo `insert`
   o informa), chaves e FKs compostas começando por ele, e toda consulta da API filtrando por ele. As
   migrations rodam uma vez, e não uma vez por empresa, e um prepared statement serve a todas. O
   isolamento fica no SQL da API, guardado nos testes: `core.TenantGuard` reprova o comando que cita
@@ -159,7 +159,7 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
 - **Migrations pelo Atlas, aplicadas pela própria API ao subir** (02 §18.1): `db/schema.sql` é a
   fonte da verdade, o Atlas escreve a migration pela diferença, e a API aplica as que faltam sob um
   advisory lock, recusando um `atlas.sum` que não confere. Sem serviço `migrate` à parte: um papel
-  com login, dono do database, e um superusuário só uma vez por banco (`db/privileged.sql`).
+  com login, dono do database, sem superusuário.
 - **Row level security por baixo do filtro (2026-12-05; 02 §6.1)**, do jeito mais barato medido em
   `bench/README-rls.md`: a política estrita (`tenant_id = app.tenant_id`, cerca de 0,06 µs por
   linha lida, contra 0,15 µs da que também abria tudo com a empresa vazia); os contextos globais
@@ -169,13 +169,19 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
   ficarem nos índices trigram. A política e os grants saem de `db/security.sql`, aplicado pela API
   depois das migrations (o Atlas grátis não escreve políticas), e cobrem sozinhos uma tabela nova
   com `tenant_id`. O filtro explícito fica: ele usa o índice; a política só confere.
+- **Sem row level security (2026-12-14; 02 §6.1)**, revertendo a decisão acima: a política custava
+  pouco por linha, mas pedia um segundo papel (`decisao_tenant`), um passo de superusuário em cada
+  banco (`db/privileged.sql`, o `LEAKPROOF` das buscas), o `set role`/`app.tenant_id` controlado por
+  conexão do pool e o `security.sql` a cada subida. O isolamento é o filtro de cada comando, a guarda
+  dos testes (`core.TenantGuard`) e as chaves que começam por `tenant_id`; a migration
+  `20261214120000_drop_row_security` limpa um banco que tinha a política.
 - **O servidor se atualiza sozinho, pelo cron** (01 §6, `docker/decisao-update.cron`, não um timer
   do systemd): `docker/update.sh` baixa a imagem que o CI publica e recria a API quando ela mudou,
   esperando o healthcheck; um `flock` impede duas execuções juntas. Sem acesso do CI
   ao servidor (nenhuma chave SSH nos segredos do GitHub) e sem um container com o socket do Docker
   (Watchtower e afins): o script usa o mesmo `docker compose` do deploy à mão. A volta a uma versão
   é por `API_IMAGE=…:<sha>` no `.env`.
-- **Duas réplicas da API atrás do Caddy** (01 §6, `docker/caddy/`): para trocar a imagem sem parada,
+- **Duas réplicas da API atrás do Caddy** (até 2026-12-14; abaixo): para trocar a imagem sem parada,
   não por vazão (uma réplica já usa todos os núcleos). O Caddy e não o Traefik (que descobre os
   containers pelo socket do Docker, que nenhum container recebe), o HAProxy (configuração mais
   longa) ou o nginx (sem healthcheck ativo na versão livre). Réplicas como serviços com nome
@@ -183,6 +189,13 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
   upstreams fixos, não nos descobertos por DNS, e o `update.sh` troca um serviço por vez. O
   cache de acessos de cada réplica é limpo nas outras por `LISTEN/NOTIFY` do PostgreSQL, sem Redis.
   No SIGTERM, `SHUTDOWN_DELAY` com o `/health/ready` em `503` antes de fechar as conexões.
+- **Um processo da API, sem proxy, atrás do Cloudflare (2026-12-14; 01 §6)**: o compose de produção
+  sobe só o PostgreSQL e a API, que serve o TLS ela mesma (o certificado de origem do Cloudflare e o
+  Authenticated Origin Pulls). Saem o Caddy, a `api-2`, o `SHUTDOWN_DELAY`, o `/health/ready` em
+  `503` na saída e o `LISTEN/NOTIFY` do cache de acessos; a troca de imagem passa a ter alguns
+  segundos fora do ar (o Cloudflare responde `502`), aceitos em troca de menos peças no servidor.
+  Também saem o rate limit em memória das rotas de autenticação (fica nas regras do Cloudflare) e a
+  lista `API_DOMAIN` (só o Cloudflare chega à API).
 - **O Atlas gratuito, sem `atlas login`** (02 §18.1): as extensões e as funções, que o Atlas só
   compara com login, saíram do `schema.sql` e do baseline para `db/prelude.sql`, escrito à mão e
   idempotente, que a API aplica antes das migrations a cada subida. O Atlas compara só as tabelas,
@@ -225,7 +238,7 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
   `status`, `code` (o código estável), `detail`, `errors` (do caminho do campo às mensagens em pt-BR)
   e `requestId`. Um campo a mais no corpo é ignorado, para o cliente poder devolver o que leu.
 - **Rate limit na CDN, não na API** (02 §8.3): as regras ficam na CDN na frente do servidor, que já
-  conhece o IP real do cliente e conta as requisições de todas as réplicas juntas. A API não tem rate
+  conhece o IP real do cliente. A API não tem rate
   limit próprio nem headers `RateLimit-*`; o bloqueio progressivo de conta (02 §5.2) continua na API.
 - **Scalar em `/docs`**, que lê `/openapi/v1.json`, em dev e em produção.
 - **`switch-tenant` abre uma sessão nova e revoga a atual** (02 §5.4), para o refresh token da
@@ -248,8 +261,8 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
   de regra (`last_owner`, `invalid_status`, `insufficient_stock`) saem em problem+json.
 - **problem+json** (02 §8.2): `type`, `title`, `status`, `code`, `detail` e `errors` por campo.
   Validação responde `422 validation_error`.
-- **A API só responde pelo seu domínio** (`API_DOMAIN`, 02 §3): outro `Host` recebe `403
-  forbidden_host`, menos os `/health*` do healthcheck. Obrigatório em produção; vazio em dev e testes.
+- **A API responde por qualquer `Host`** (desde 2026-12-14, 02 §3): a lista `API_DOMAIN` e o `403
+  forbidden_host` saíram; quem limita os nomes é o Cloudflare, com o Authenticated Origin Pulls.
 - **Página HTML só para o 404 de rota de um navegador** (`core/notfound.html`): os clientes da API
   recebem problem+json, e um registro inexistente nunca vira página.
 
@@ -274,9 +287,8 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
   (`owner`, `admin`, `manager`, `seller`, `technician`, `stock_keeper`, `finance`) semeados no signup.
   `owner` recebe todas as permissões em tempo de execução e não pode ser editado; perfis de sistema não
   podem ser excluídos nem ter o código trocado.
-- **Permissões checadas no servidor**, com perfis, permissões e lojas do vínculo em cache de 60 s por
-  réplica (`core/access.go`), invalidado em cada escrita de perfil ou vínculo: uma mudança vale na hora
-  na mesma réplica e em até 60 s nas outras. Vínculo suspenso responde `403 membership_inactive` e tem
+- **Permissões checadas no servidor**, com perfis, permissões e lojas do vínculo em cache de 60 s
+  (`core/access.go`), invalidado em cada escrita de perfil ou vínculo: uma mudança vale na hora. Vínculo suspenso responde `403 membership_inactive` e tem
   as sessões daquela empresa revogadas.
 - **Lixeira e restauração de perfis** pedem `roles.delete`, porque o catálogo não tem `roles.trash`.
 - **Usuários não são excluídos (2026-11-16):** um vínculo só é bloqueado (`suspended`) e aprovado de novo

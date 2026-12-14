@@ -2,7 +2,7 @@
 
 ## 0. Convenções deste arquivo
 
-- **Tudo em `public`, filtrado por `tenant_id` e conferido pela row level security** (arquivo 02 §6.1; a política e os grants são de `api/db/security.sql`, aplicado pela API ao subir, fora das migrations): cada tabela de empresa tem `tenant_id VARCHAR(14) NOT NULL`, sem default (todo `INSERT` o informa), com FK para `company(id)` `ON DELETE CASCADE`, e toda consulta da API filtra por ele. As chaves primárias, as únicas e as FKs começam por `tenant_id`. O DDL abaixo omite o `tenant_id`, que toda tabela de empresa tem.
+- **Tudo em `public`, filtrado por `tenant_id`** (arquivo 02 §6.1): cada tabela de empresa tem `tenant_id VARCHAR(14) NOT NULL`, sem default (todo `INSERT` o informa), com FK para `company(id)` `ON DELETE CASCADE`, e toda consulta da API filtra por ele. As chaves primárias, as únicas e as FKs começam por `tenant_id`. O DDL abaixo omite o `tenant_id`, que toda tabela de empresa tem.
 - **`api/db/schema.sql` é a fonte da verdade**; o Atlas escreve as migrations pela diferença em `api/db/migrations` (o baseline e as seguintes, com o `atlas.sum`), e a API as aplica ao subir (02 §18.1). Migration já aplicada nunca é editada: mudança = nova migration.
 - O DDL abaixo é a **especificação** das tabelas; o DDL exato, com o nome real das colunas, índices e constraints, é o de `api/db/schema.sql` (convenção `pk_<tabela>`, `fk_<tabela>_<coluna>`, `ix_<tabela>_<colunas>`, `uq_<tabela>_<colunas>`, `ck_<tabela>_<coluna>`).
 - **Tabelas globais** (em `public`): `company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox` e `company_deletion` (§2 e §11), sem `tenant_id`.

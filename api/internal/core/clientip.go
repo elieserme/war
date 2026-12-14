@@ -10,8 +10,8 @@ import (
 )
 
 // DefaultTrustedProxies are the peers whose forwarding headers are believed when
-// TRUSTED_PROXIES is not set: loopback and the private networks, where the proxy in front of
-// the API (Caddy in docker-compose.prod.yml) connects from
+// TRUSTED_PROXIES is not set: loopback and the private networks. In production, where only
+// Cloudflare connects (Authenticated Origin Pulls), docker-compose.prod.yml trusts every peer
 const DefaultTrustedProxies = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
 
 var trustedProxies atomic.Pointer[[]netip.Prefix]
