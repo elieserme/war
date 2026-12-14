@@ -842,3 +842,43 @@ func Param(kind Kind, value any) any {
 	}
 	return value
 }
+
+// fixedValues says whether a text field only takes a fixed list of lowercase values: the ones
+// of OneOf, or a pattern that is just their alternatives ("draft|confirmed|cancelled"). Such a
+// column is filtered as it is (Column.Exact)
+func (f Field) fixedValues() bool {
+	if f.Kind != Text {
+		return false
+	}
+	if len(f.OneOfValues) > 0 {
+		for _, v := range f.OneOfValues {
+			if !lowerWords(v, false) {
+				return false
+			}
+		}
+		return true
+	}
+	for _, r := range f.Rules {
+		if r.Pattern != "" {
+			return lowerWords(r.Pattern, true)
+		}
+	}
+	return false
+}
+
+// lowerWords: only a-z, 0-9 and _ (and, in a pattern, the | between the alternatives)
+func lowerWords(s string, alternatives bool) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '_':
+		case c == '|' && alternatives && i > 0 && i < len(s)-1 && s[i-1] != '|':
+		default:
+			return false
+		}
+	}
+	return true
+}

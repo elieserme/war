@@ -218,19 +218,7 @@ func Post(tx *core.Tx, t Transaction) (Transaction, error) {
 	if !t.Amount.IsPositive() {
 		return t, core.Invalid("amount", "O valor deve ser maior que zero.")
 	}
-	var balance decimal.Decimal
-	err := tx.Row("select current_balance from financial_account where tenant_id = $1 and id = $2 for update", tx.Tenant, t.AccountID).Scan(&balance)
-	if core.IsNoRows(err) {
-		return t, core.Invalid("accountId", "Conta financeira não encontrada.")
-	}
-	if err != nil {
-		return t, core.DBErr(err)
-	}
 	t.Amount = scale(t.Amount, 2)
-	t.BalanceAfter = scale(balance.Add(t.Signed()), 2)
-	if err := tx.X("update financial_account set current_balance = $1 where tenant_id = $3 and id = $2", t.BalanceAfter, t.AccountID, tx.Tenant); err != nil {
-		return t, err
-	}
 	t.ID = core.NewID()
 	t.CreatedAt = tx.Now
 	actor := tx.Actor
@@ -238,12 +226,20 @@ func Post(tx *core.Tx, t Transaction) (Transaction, error) {
 	if t.TransactionDate.IsZero() {
 		t.TransactionDate = core.Today()
 	}
-	err = tx.X("insert into financial_transaction (tenant_id, "+TransactionColumns+`)
-		values ($24, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
+	// One statement: the balance of the account moves (its row locked until the commit) and the
+	// transaction is recorded with the balance after. No account, no row back
+	err := tx.Row(`with a as (update financial_account set current_balance = current_balance + $23::numeric
+			where tenant_id = $24 and id = $4 returning current_balance)
+		insert into financial_transaction (tenant_id, `+TransactionColumns+`)
+		select $24, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, a.current_balance
+		from a returning balance_after`,
 		t.ID, t.CreatedAt, t.CreatedBy, t.AccountID, t.Direction, t.Amount, t.TransactionDate, t.Description,
 		t.CategoryID, t.CostCenterID, t.PartnerID, t.InstallmentID, t.Principal, t.Interest, t.Fine, t.Discount,
-		t.TransferID, t.CashSessionID, t.Kind, t.ReversalOf, t.ReversedAt, t.Reconciled, t.BalanceAfter, tx.Tenant)
-	return t, err
+		t.TransferID, t.CashSessionID, t.Kind, t.ReversalOf, t.ReversedAt, t.Reconciled, t.Signed(), tx.Tenant).Scan(&t.BalanceAfter)
+	if core.IsNoRows(err) {
+		return t, core.Invalid("accountId", "Conta financeira não encontrada.")
+	}
+	return t, core.DBErr(err)
 }
 
 // LockTransaction is the transaction, locked until the commit; nil when there is none

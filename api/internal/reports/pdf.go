@@ -15,6 +15,7 @@ import (
 	"image/jpeg"
 	_ "image/png"
 	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -157,6 +158,11 @@ type op struct {
 // wrap is the lines of a text that fit in the width, breaking at the spaces (or inside a
 // word too long for a line)
 func wrap(text string, f font, size, width float64) []string {
+	// Nearly every cell of a table: one line that fits, measured once (the loop below measures
+	// the line again at every word, and drops the spaces at its start)
+	if !strings.HasPrefix(text, " ") && !strings.Contains(text, "\n") && f.width(text, size) <= width {
+		return []string{text}
+	}
 	var lines []string
 	for _, paragraph := range strings.Split(text, "\n") {
 		line := ""
@@ -468,7 +474,7 @@ func deflate(data []byte) []byte {
 }
 
 func n(value float64) string {
-	text := fmt.Sprintf("%.2f", value)
+	text := strconv.FormatFloat(value, 'f', 2, 64)
 	text = strings.TrimRight(text, "0")
 	text = strings.TrimSuffix(text, ".")
 	if text == "-0" {

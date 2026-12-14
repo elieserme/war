@@ -195,11 +195,37 @@ func (t *Tx) Audit(entity string, id uuid.UUID, rev RevType, data any) error {
 	return t.auditJSON(entity, id, rev, Marshal(data))
 }
 
+const auditRecordSQL = `insert into audit_record (tenant_id, revision_id, entity_type, entity_id, rev_type, data)
+		values ($1, $2, $3, $4, $5, $6)
+		on conflict (tenant_id, revision_id, entity_type, entity_id) do update set data = excluded.data,
+		    rev_type = case when audit_record.rev_type = 0 and excluded.rev_type <> 2 then 0 else excluded.rev_type end`
+
 // auditJSON is Audit of the record already as JSON
 func (t *Tx) auditJSON(entity string, id uuid.UUID, rev RevType, data []byte) error {
 	if !t.Auditing {
 		return nil
 	}
+	if err := t.openRevision(); err != nil {
+		return err
+	}
+	return t.X(auditRecordSQL, t.Tenant, *t.revision, entity, id, int16(rev), string(data))
+}
+
+// queueAudit is auditJSON in the batch of the write it records, sent by the caller: one round
+// trip for both (the revision of the transaction, on its first change, is one of its own)
+func (t *Tx) queueAudit(b *pgx.Batch, entity string, id uuid.UUID, rev RevType, data []byte) error {
+	if !t.Auditing {
+		return nil
+	}
+	if err := t.openRevision(); err != nil {
+		return err
+	}
+	b.Queue(auditRecordSQL, t.Tenant, *t.revision, entity, id, int16(rev), string(data))
+	return nil
+}
+
+// openRevision makes the revision of the transaction, on its first change
+func (t *Tx) openRevision() error {
 	if t.revision == nil {
 		var revision int64
 		err := t.Row("insert into audit_revision (tenant_id, timestamp, user_id) values ($1, $2, $3) returning id",
@@ -209,11 +235,7 @@ func (t *Tx) auditJSON(entity string, id uuid.UUID, rev RevType, data []byte) er
 		}
 		t.revision = &revision
 	}
-	return t.X(`insert into audit_record (tenant_id, revision_id, entity_type, entity_id, rev_type, data)
-		values ($1, $2, $3, $4, $5, $6)
-		on conflict (tenant_id, revision_id, entity_type, entity_id) do update set data = excluded.data,
-		    rev_type = case when audit_record.rev_type = 0 and excluded.rev_type <> 2 then 0 else excluded.rev_type end`,
-		t.Tenant, *t.revision, entity, id, int16(rev), string(data))
+	return nil
 }
 
 // Revision is a change of a record: the revision, who made it, when, and the record after it

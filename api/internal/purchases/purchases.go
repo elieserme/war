@@ -669,16 +669,18 @@ func (h handlers) confirm(c fiber.Ctx) error {
 		if err != nil {
 			return err
 		}
-		for _, existing := range existingProducts {
+		updatedProducts := make([]*core.Record, len(existingProducts))
+		for i, existing := range existingProducts {
 			u := updates[existing.Id()]
 			updated := existing.Clone()
 			updated.Set("costPrice", u.cost)
 			if u.updateSalePrice {
 				updated.Set("salePrice", u.newSalePrice)
 			}
-			if err := core.Write(tx, existing, updated); err != nil {
-				return err
-			}
+			updatedProducts[i] = updated
+		}
+		if err := core.WriteAll(tx, existingProducts, updatedProducts); err != nil {
+			return err
 		}
 	}
 	if generate, _ := receipt.Get("generatePayable").(bool); generate {

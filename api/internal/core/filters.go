@@ -25,6 +25,9 @@ type Column struct {
 	Name, SQL string
 	Kind      Kind
 	Nullable  bool
+	// A text column of fixed lowercase values (a status, a kind): compared as it is, without
+	// lower(), so that its indexes serve the filter
+	Exact bool
 }
 
 // EscapeLike escapes with '!' (not '\\': some databases read a backslash in a literal)
@@ -125,6 +128,11 @@ func ApplyFilters(q *Query, columns []Column, params [][2]string, extra, search 
 
 func textFilter(q *Query, c *Column, op string, values []string, key string) error {
 	sql := c.SQL
+	// The column in lowercase, for the comparisons with a whole value (eq, ne, in)
+	lowered := "lower(" + sql + ")"
+	if c.Exact {
+		lowered = sql
+	}
 	switch op {
 	case "null":
 		q.Push(fmt.Sprintf(" and (%s is null or %s = '')", sql, sql))
@@ -137,7 +145,7 @@ func textFilter(q *Query, c *Column, op string, values []string, key string) err
 		for i, v := range values {
 			list[i] = strings.ToLower(v)
 		}
-		q.Push(" and lower(" + sql + ") = any(").Bind(list).Push(")")
+		q.Push(" and " + lowered + " = any(").Bind(list).Push(")")
 		return nil
 	case "eq", "ne", "contains", "ncontains", "startswith", "endswith":
 	default:
@@ -148,9 +156,9 @@ func textFilter(q *Query, c *Column, op string, values []string, key string) err
 		escaped := EscapeLike(lower)
 		switch op {
 		case "eq":
-			q.Push(" and lower(" + sql + ") = ").Bind(lower)
+			q.Push(" and " + lowered + " = ").Bind(lower)
 		case "ne":
-			q.Push(fmt.Sprintf(" and (%s is null or lower(%s) <> ", sql, sql)).Bind(lower).Push(")")
+			q.Push(fmt.Sprintf(" and (%s is null or %s <> ", sql, lowered)).Bind(lower).Push(")")
 		case "contains":
 			q.Push(" and lower(" + sql + ") like ").Bind("%" + escaped + "%").Push(" escape '!'")
 		case "ncontains":

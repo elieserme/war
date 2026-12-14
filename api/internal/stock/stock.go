@@ -169,7 +169,9 @@ func Movements(ctx context.Context, q core.Querier, f *MovementFilter, page *Pag
 	if err != nil {
 		return nil, 0, err
 	}
-	count := core.NewQuery("select count(*)" + movementsFrom)
+	// Every filter is on the movement itself, and it always has its product and warehouse: the
+	// total needs neither join
+	count := core.NewQuery("select count(*) from stock_movement m")
 	count.Tenant = tenant
 	movementWhere(count, f)
 	var total int64
