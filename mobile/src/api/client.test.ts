@@ -99,6 +99,33 @@ test('without connection the error says so', async () => {
   expect(errorMessage(error)).toMatch(/Sem conexão/);
 });
 
+/** A request that never answers: it only settles when its signal is aborted */
+function stalled(_url: string, init: RequestInit): Promise<Response> {
+  return new Promise((_, reject) => {
+    init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), {name: 'AbortError'})));
+  });
+}
+
+test('a request that never answers ends as no connection, past the time limit', async () => {
+  jest.useFakeTimers();
+  try {
+    fetchMock.mockImplementationOnce(stalled);
+    const pending = api.get('/x', undefined, {auth: false}).catch((e) => e);
+    await jest.advanceTimersByTimeAsync(30_000);
+    expect(await pending).toBeInstanceOf(NetworkError);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('an abort of the caller stays an abort, not a lost connection', async () => {
+  fetchMock.mockImplementationOnce(stalled);
+  const controller = new AbortController();
+  const pending = api.get('/x', undefined, {auth: false, signal: controller.signal}).catch((e: Error) => e);
+  controller.abort();
+  expect(((await pending) as Error).name).toBe('AbortError');
+});
+
 test('a page reads the total of X-Total-Count', async () => {
   await saveSession(auth(1), false);
   fetchMock.mockResolvedValueOnce(answer(200, [{id: 's1'}], {'X-Total-Count': '7'}));

@@ -277,6 +277,8 @@ export class SyncEngine {
     for (const item of items) {
       const now = this.now();
       if (item.next_try_at && new Date(item.next_try_at) > now) return true;
+      // A long queue keeps the lock: without it the background task would send the same items
+      await this.lock();
       let answer: unknown;
       try {
         answer = await this.send(item);

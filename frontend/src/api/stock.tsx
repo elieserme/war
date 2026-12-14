@@ -2,7 +2,8 @@
  * Estoque (04 §11, 06 §5): warehouses, balances, movements, manual adjustments, transfers and
  * inventory counts. The labels mirror api/internal/util/enums.go.
  */
-import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import { type UseQueryResult, useQueries, useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/auth/auth-context';
 import { STALE } from '@/providers/query-provider';
 import { api } from './client';
@@ -150,17 +151,35 @@ export interface ProductName {
   name: string;
 }
 
-/** The names of the products of a document (the items carry only the id). */
+/** Ids per request of names: under the largest page of the API (500) and a URL any proxy takes. */
+const NAMES_PER_REQUEST = 100;
+
+const joinNames = (results: UseQueryResult<ProductName[]>[]) => results.flatMap((result) => result.data ?? []);
+
+/**
+ * The names of the products of a document (the items carry only the id). A count of the whole
+ * stock has thousands of items: the ids go in requests of NAMES_PER_REQUEST.
+ */
 export function useProductNames(ids: string[]) {
   const { company } = useAuth();
-  const unique = [...new Set(ids)].sort();
-  const query = useQuery({
-    queryKey: ['products', company?.id, 'names', unique],
-    queryFn: ({ signal }) => api.get<ProductName[]>('/products', { 'id:in': unique, size: unique.length }, { signal }),
-    enabled: unique.length > 0,
-    staleTime: STALE.register,
+  const key = [...new Set(ids)].sort().join(',');
+  const chunks = useMemo(() => {
+    const unique = key ? key.split(',') : [];
+    const parts: string[][] = [];
+    for (let i = 0; i < unique.length; i += NAMES_PER_REQUEST) parts.push(unique.slice(i, i + NAMES_PER_REQUEST));
+    return parts;
+  }, [key]);
+  const products = useQueries({
+    queries: chunks.map((part) => ({
+      queryKey: ['products', company?.id, 'names', part],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        api.get<ProductName[]>('/products', { 'id:in': part, size: part.length }, { signal }),
+      staleTime: STALE.register,
+    })),
+    combine: joinNames,
   });
-  return new Map((query.data ?? []).map((product) => [product.id, product]));
+  // The same Map while the names are the same: a useMemo that depends on it is not undone
+  return useMemo(() => new Map(products.map((product) => [product.id, product])), [products]);
 }
 
 /** The names of partners (suppliers of the purchases), by id. */

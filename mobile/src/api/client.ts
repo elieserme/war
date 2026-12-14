@@ -6,6 +6,7 @@
 import {API_URL} from '../config';
 import {getAccessToken, refreshSession} from '../auth/session';
 import {ApiError, NetworkError} from './errors';
+import {fetchWithTimeout, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS} from './timeout';
 import type {Page, Problem, Schema} from './types';
 
 export {ApiError, NetworkError, errorMessage, problemMessage} from './errors';
@@ -46,12 +47,11 @@ async function send(path: string, options: RequestOptions, token: string | null)
   }
   if (token) headers.Authorization = `Bearer ${token}`;
   try {
-    return await fetch(buildUrl(path, options.query), {
-      method: options.method ?? (body ? 'POST' : 'GET'),
-      headers,
-      body,
-      signal: options.signal,
-    });
+    return await fetchWithTimeout(
+      buildUrl(path, options.query),
+      {method: options.method ?? (body ? 'POST' : 'GET'), headers, body, signal: options.signal},
+      options.body instanceof FormData ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
+    );
   } catch (error) {
     if ((error as Error)?.name === 'AbortError') throw error;
     throw new NetworkError();
