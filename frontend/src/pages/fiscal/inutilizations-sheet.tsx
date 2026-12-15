@@ -1,6 +1,7 @@
 /**
- * The inutilizações of numbering of the NF-e (11 §11.4): the list, newest first, and the form that
- * inutilizes numbers the numbering passed and no NF-e used (a rejected one, a gap), at the SEFAZ.
+ * The inutilizações of numbering of the NF-e and of the NFC-e (11 §11.4, §14): the list, newest
+ * first, and the form that inutilizes numbers the numbering passed and no nota used (a rejected
+ * one, a gap), at the SEFAZ.
  */
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,12 +15,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { FormAlert } from '@/components/erp/form-alert';
 import { download } from './fiscal-document-card';
 
-const EMPTY: InutilizationValues = { series: '', start: '', end: '', reason: '' };
+const EMPTY: InutilizationValues = { model: 'nfe', series: '', start: '', end: '', reason: '' };
 
 export function InutilizationsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { can, company } = useAuth();
@@ -36,14 +38,14 @@ export function InutilizationsSheet({ open, onOpenChange }: { open: boolean; onO
   const send = useMutation({
     mutationFn: (body: NonNullable<ReturnType<typeof inutilizationBody>['body']>) => api.post<FiscalEvent>('/fiscal/inutilizations', body),
     onSuccess: (event) => {
-      setValues(EMPTY);
+      setValues((v) => ({ ...EMPTY, model: v.model }));
       setError(null);
       toast.success(event.status === 'registered' ? 'Numeração inutilizada.' : 'Inutilização enviada à SEFAZ.');
     },
     onError: (e) => setError(errorMessage(e)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
   });
-  const field = (name: keyof InutilizationValues) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+  const field = (name: Exclude<keyof InutilizationValues, 'model'>) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setValues((v) => ({ ...v, [name]: name === 'reason' ? event.target.value : event.target.value.replace(/\D/g, '') }));
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -60,12 +62,24 @@ export function InutilizationsSheet({ open, onOpenChange }: { open: boolean; onO
       <SheetContent className="w-full overflow-y-auto sm:w-[460px] sm:max-w-none">
         <SheetHeader className="border-b">
           <SheetTitle>Inutilização de numeração</SheetTitle>
-          <SheetDescription>Números de NF-e que a numeração pulou ou que ficaram com uma nota rejeitada, inutilizados na SEFAZ.</SheetDescription>
+          <SheetDescription>Números de NF-e ou NFC-e que a numeração pulou ou que ficaram com uma nota rejeitada, inutilizados na SEFAZ.</SheetDescription>
         </SheetHeader>
         <div className="space-y-6 p-4 text-sm">
           {can('fiscal.manage') && (
             <form className="space-y-3" onSubmit={submit}>
               {error && <FormAlert message={error} onClose={() => setError(null)} />}
+              <div className="space-y-1.5">
+                <Label htmlFor="inutilization-model">Numeração</Label>
+                <Select value={values.model} onValueChange={(model) => setValues((v) => ({ ...v, model: model as InutilizationValues['model'] }))}>
+                  <SelectTrigger id="inutilization-model">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="nfe">NF-e (modelo 55)</SelectItem>
+                    <SelectItem value="nfce">NFC-e (modelo 65)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="inutilization-series">Série</Label>
@@ -85,7 +99,7 @@ export function InutilizationsSheet({ open, onOpenChange }: { open: boolean; onO
                 <Textarea id="inutilization-reason" maxLength={255} value={values.reason} onChange={field('reason')} />
               </div>
               <p className="text-xs text-muted-foreground">
-                Só números já passados pela numeração, sem NF-e autorizada, cancelada ou em processamento; até 1000 de uma vez. A inutilização não pode
+                Só números já passados pela numeração, sem nota autorizada, cancelada ou em processamento; até 1000 de uma vez. A inutilização não pode
                 ser desfeita e o número não volta a ser usado.
               </p>
               <Button type="submit" size="sm" disabled={send.isPending}>
@@ -102,7 +116,7 @@ export function InutilizationsSheet({ open, onOpenChange }: { open: boolean; onO
                 <li key={item.id} className="space-y-1 rounded-md border border-border p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-foreground">
-                      Série {item.series}: {item.start === item.end ? `nº ${item.start}` : `nº ${item.start} a ${item.end}`}
+                      {item.model === 'nfce' ? 'NFC-e' : 'NF-e'} série {item.series}: {item.start === item.end ? `nº ${item.start}` : `nº ${item.start} a ${item.end}`}
                     </span>
                     <Badge variant={EVENT_STATUS_VARIANT[item.status]}>
                       {item.status === 'pending' && <LoaderCircle className="animate-spin" />}

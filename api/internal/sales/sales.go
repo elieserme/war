@@ -1115,7 +1115,7 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 		return err
 	}
 	var order *core.Record
-	var company, store, customer, contract any
+	var company, store, customer, contract, nfce any
 	payments := []any{}
 	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		var err error
@@ -1159,6 +1159,9 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 				"installments", row.Get(child, "installments"), "receivedAmount", money("receivedAmount")))
 			paid = append(paid, payment{method: orNil(method), installments: row.Get(child, "installments"), amount: dec(row.Get(child, "amount"))})
 		}
+		if nfce, err = authorizedNFCe(ctx, q, id); err != nil {
+			return err
+		}
 		values, err := contractValues(ctx, q, order, paid)
 		if err != nil {
 			return err
@@ -1174,7 +1177,27 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 		return err
 	}
 	return core.OK(c, core.Obj("company", company, "store", store, "customer", customer, "order", view,
-		"payments", payments, "totalInWords", InWords(dec(order.Get("total"))), "contract", contract))
+		"payments", payments, "totalInWords", InWords(dec(order.Get("total"))), "contract", contract, "nfce", nfce))
+}
+
+// authorizedNFCe is the authorized NFC-e of the sale (11 §14), for the coupon: its number, the
+// access key, the QR code and the address of the consultation; nil without one
+func authorizedNFCe(ctx context.Context, q core.Querier, id uuid.UUID) (any, error) {
+	var series, number, key, qr, consult *string
+	var environment string
+	var authorized *time.Time
+	err := q.QueryRow(ctx, `select series, number, access_key, qr_code, consult_url, environment, authorized_at
+		from fiscal_document where tenant_id = $1 and source_type = 'sales_order' and source_id = $2 and kind = 'nfce'
+		and status = 'authorized' order by created_at desc limit 1`, q.TenantID(), id).
+		Scan(&series, &number, &key, &qr, &consult, &environment, &authorized)
+	if core.IsNoRows(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	return core.Obj("series", series, "number", number, "accessKey", key, "qrCode", qr, "consultUrl", consult,
+		"environment", environment, "authorizedAt", authorized), nil
 }
 
 type payment struct {

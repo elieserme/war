@@ -54,6 +54,7 @@ func TestAnNFCeIsIssuedFromASaleAtTheCounter(t *testing.T) {
 	product := fiscalProduct(api, o, "CABO", "19.90", "85444200")
 	sale := counterSale(api, o, product, "pos", nil)
 	issue := "/v1/sales-orders/" + sale + "/nfce"
+	eqJSON(t, at(api.get("/v1/sales-orders/"+sale+"/print", o).Expect(200), "nfce"), `null`)
 	api.nfeCompany(o)
 	api.post(issue, M{}, o).Problem(422, "fiscal_not_ready")
 	api.put("/v1/fiscal/settings", M{"nfce": M{"enabled": true}}, o).Expect(200)
@@ -98,6 +99,12 @@ func TestAnNFCeIsIssuedFromASaleAtTheCounter(t *testing.T) {
 	truth(t, strings.HasPrefix(s(t, authorized, "qrCode"), "https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p="), authorized)
 	eq(t, s(t, authorized, "consultUrl"), "https://www.homologacao.nfce.fazenda.sp.gov.br/consulta")
 	eq(t, s(t, api.get("/v1/fiscal-documents/"+docID+"/pdf", o).Expect(200), "fileName"), "nfce-1.pdf")
+	// The coupon of the sale prints it
+	printed := at(api.get("/v1/sales-orders/"+sale+"/print", o).Expect(200), "nfce")
+	eq(t, s(t, printed, "number"), "1")
+	eq(t, s(t, printed, "accessKey"), "35261112345678000195650010000000011000000017")
+	eq(t, s(t, printed, "consultUrl"), "https://www.homologacao.nfce.fazenda.sp.gov.br/consulta")
+	eq(t, s(t, printed, "environment"), "homologacao")
 	api.post("/v1/fiscal-documents/"+docID+"/email", M{"emails": A{"ana@cliente.com.br"}}, o).Expect(204)
 	eq(t, size(t, api.get("/v1/fiscal-documents?kind=nfce", o).Expect(200)), 1)
 	// No carta de correção

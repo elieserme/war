@@ -1,11 +1,15 @@
 /**
  * The end of a sale (06 §8.1): the code, the total and
- * the change, and print (80 mm receipt or A4), WhatsApp and a new sale.
+ * the change, the NFC-e (11 §14), and print (80 mm receipt or A4), WhatsApp and a new sale.
  */
-import { useState } from 'react';
-import { CheckCircle2, FileText, LoaderCircle, MessageCircle, Plus, Printer } from '@/components/icons';
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { CheckCircle2, FileText, LoaderCircle, MessageCircle, Plus, Printer, ReceiptText } from '@/components/icons';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
+import { DOCUMENT_STATUS_LABEL, type FiscalDocument, type FiscalSettings, isWaiting, NFCE_CHANNELS } from '@/api/fiscal';
+import { useAuth } from '@/auth/auth-context';
+import { FormAlert } from '@/components/erp/form-alert';
 import type { SalesOrder, SalesPrint } from '@/api/sales';
 import { formatMoney, formatQuantity, toNumber } from '@/shared/format';
 import { openExternalTab } from '@/shared/url';
@@ -67,6 +71,68 @@ export function WhatsAppButton({ orderId, variant = 'outline' }: { orderId: stri
   );
 }
 
+/**
+ * The NFC-e of the sale just done: issued at a click, followed while the SEFAZ answers; the 80 mm
+ * coupon prints it (number, key and QR code) once authorized. Shown when the NFC-e is on (or the
+ * settings are not visible to the user: the API answers).
+ */
+export function NfceIssue({ order }: { order: SalesOrder }) {
+  const { can } = useAuth();
+  const [doc, setDoc] = useState<FiscalDocument | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const settings = useQuery({
+    queryKey: ['fiscal', 'settings'],
+    queryFn: ({ signal }) => api.get<FiscalSettings>('/fiscal/settings', undefined, { signal }),
+    enabled: can('fiscal.read'),
+  });
+  const issue = useMutation({
+    mutationFn: () => api.post<FiscalDocument>(`/sales-orders/${encodeURIComponent(order.id!)}/nfce`),
+    onSuccess: (next) => {
+      setError(null);
+      setDoc(next);
+    },
+    onError: (e) => setError(errorMessage(e)),
+  });
+  // While the SEFAZ answers, asked again every few seconds
+  const waiting = doc !== null && isWaiting(doc);
+  const docId = doc?.id;
+  useEffect(() => {
+    if (!waiting || !docId) return;
+    const timer = setInterval(() => {
+      api.post<FiscalDocument>(`/fiscal-documents/${docId}/refresh`).then(setDoc, () => undefined);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [waiting, docId]);
+  const enabled = can('fiscal.read') ? (settings.data?.nfce.enabled ?? false) : true;
+  if (!can('fiscal.issue') || !enabled || !NFCE_CHANNELS.includes(order.channel)) return null;
+  const failed = doc && (doc.status === 'rejected' || doc.status === 'error' || doc.status === 'denied');
+  return (
+    <div className="w-full space-y-2">
+      {error && <FormAlert message={error} onClose={() => setError(null)} />}
+      {doc && (
+        <div className="rounded-lg border border-border p-3 text-start text-sm">
+          <div className="flex items-center gap-2 font-medium text-foreground">
+            {waiting && <LoaderCircle className="size-4 animate-spin" />}
+            NFC-e{doc.number ? ` nº ${doc.number}` : ''}: {DOCUMENT_STATUS_LABEL[doc.status]}
+          </div>
+          {doc.status === 'authorized' && <p className="text-muted-foreground">Imprima o cupom 80 mm: ele leva a chave e o QR code da NFC-e.</p>}
+          {failed &&
+            doc.messages.map((message, index) => (
+              <p key={index} className="text-destructive">
+                {message.code} {message.description}
+              </p>
+            ))}
+        </div>
+      )}
+      {(!doc || failed) && (
+        <Button type="button" variant="outline" className="w-full" disabled={issue.isPending} onClick={() => issue.mutate()}>
+          {issue.isPending ? <LoaderCircle className="animate-spin" /> : <ReceiptText />} {doc ? 'Emitir a NFC-e de novo' : 'Emitir NFC-e'}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function SaleDone({ order, onNew }: { order: SalesOrder; onNew: () => void }) {
   const change = toNumber(order.changeAmount);
   return (
@@ -87,6 +153,7 @@ export function SaleDone({ order, onNew }: { order: SalesOrder; onNew: () => voi
             <div className={`text-xl font-semibold ${change > 0 ? 'text-green-600' : 'text-foreground'}`}>{formatMoney(order.changeAmount)}</div>
           </div>
         </div>
+        <NfceIssue order={order} />
         <div className="flex flex-wrap justify-center gap-2">
           <Button type="button" variant="outline" onClick={() => openPrint(order.id!, 'receipt')}>
             <Printer /> Cupom 80 mm

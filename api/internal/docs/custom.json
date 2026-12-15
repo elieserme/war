@@ -23906,6 +23906,72 @@
           },
           "contract": {
             "$ref": "#/components/schemas/PrintContract"
+          },
+          "nfce": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "description": "A NFC-e autorizada da venda (11 §14), para o cupom",
+                "properties": {
+                  "series": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "number": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "accessKey": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "qrCode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "consultUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "environment": {
+                    "type": "string",
+                    "enum": [
+                      "homologacao",
+                      "producao"
+                    ]
+                  },
+                  "authorizedAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "series",
+                  "number",
+                  "accessKey",
+                  "qrCode",
+                  "consultUrl",
+                  "environment",
+                  "authorizedAt"
+                ]
+              }
+            ]
           }
         },
         "required": [
@@ -23915,7 +23981,8 @@
           "order",
           "payments",
           "totalInWords",
-          "contract"
+          "contract",
+          "nfce"
         ]
       },
       "CashSession": {

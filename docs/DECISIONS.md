@@ -5,6 +5,23 @@ Cada item cita a seção afetada. Só entra aqui o que vale para o código em us
 abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core, frontend Metronic, PgBouncer, app desktop Lazarus) estão em
 [DEPRECATED.md](DEPRECATED.md).
 
+## NFC-e pela ACBr API, sem contingência offline (2026-12-15; 11 §14)
+
+- **O mesmo `fiscal_document`** (`kind` `nfce`) e o mesmo job da NF-e, com o corpo montado pelo mesmo
+  código (o modelo é um parâmetro): o que muda no modelo 65 (CFOP interno, `indPres`, frete em
+  `vOutro`, `dest` opcional, texto de homologação no primeiro item) fica num lugar só.
+- **Uma nota de mercadoria por venda**: NF-e ou NFC-e, não as duas (`409 fiscal_document_exists`).
+- **Numeração e série próprias** (`nfce_series`, `nfce_next_number_*`), e a inutilização escolhe o
+  modelo (`fiscal_event.model`), porque são faixas diferentes na SEFAZ.
+- **QR code versão 3 por padrão**: sem CSC, a ACBr gera o QR v3 (NT 2025.001); o CSC é opcional e
+  fica selado, para os estados que ainda pedem a versão 2.
+- **Sem contingência offline**: o certificado só existe na ACBr (11 §1), e a contingência é assinada
+  no PDV. A venda offline do desktop emite a NFC-e depois de sincronizada.
+- **Só nos canais presenciais** (`counter`, `pos`, `mobile`, `desktop`, `field`); o canal `field`
+  vai com `indPres` 5.
+- **O cupom traz a NFC-e** (`print.nfce`): autorizada, o cupom da venda mostra a chave, a consulta e
+  o QR, além do PDF da ACBr.
+
 ## Rastreamento por número de série ou lote/validade (2026-12-15; 03 §6; 04 §6.3)
 
 - **Opcional por produto** (`products.tracking`: `none`, `serial`, `lot`), e só muda com o estoque
@@ -42,7 +59,7 @@ abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core
   alimentos e afins), e um lote sem as duas datas ou com número mais longo também não cabe: esses
   vão no `infAdProd` do item ("Nº de série SN1, SN2", "Lote L3 (1) val. 31/03/2027"), para a nota
   dizer o que saiu sem ser rejeitada. Vale para a venda e para as peças da OS (Go e .NET).
-- **Pendente**: a NFC-e ainda não existe (11 §12); quando vier, monta o `rastro` da mesma forma.
+- **NFC-e** (11 §14): monta o `rastro` e o `infAdProd` da mesma forma.
 
 ## API ASP.NET Core de volta (2026-12-14; 02)
 

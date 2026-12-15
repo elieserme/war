@@ -30,6 +30,15 @@ const settings: FiscalSettings = {
     additionalInfo: null,
     crt: 1,
   },
+  nfce: {
+    enabled: true,
+    environment: 'homologacao',
+    series: 2,
+    nextNumberHomologacao: 1,
+    nextNumberProducao: 40,
+    cscId: 1,
+    cscSet: true,
+  },
   nfse: {
     enabled: true,
     environment: 'producao',
@@ -86,6 +95,27 @@ describe('the fiscal settings form', () => {
     expect(goesToProduction(settings, values)).toEqual([]);
     values.nfe.environment = 'producao';
     expect(goesToProduction(settings, values)).toEqual(['NF-e']);
+    values.nfce.environment = 'producao';
+    expect(goesToProduction(settings, values)).toEqual(['NF-e', 'NFC-e']);
+  });
+
+  it('sends the CSC of the NFC-e only when it changes', () => {
+    const values = fiscalValues(settings);
+    expect(values.nfce.cscId).toBe('1');
+    expect(values.nfce.csc).toBe('');
+    expect(fiscalBody(values).nfce).toEqual({
+      enabled: true,
+      environment: 'homologacao',
+      series: 2,
+      nextNumberHomologacao: 1,
+      nextNumberProducao: 40,
+    });
+    values.nfce.cscId = '2';
+    values.nfce.csc = ' NOVO-CSC ';
+    expect(fiscalBody(values).nfce).toMatchObject({ cscId: 2, csc: 'NOVO-CSC' });
+    values.nfce.clearCsc = true;
+    expect(fiscalBody(values).nfce?.csc).toBe('');
+    expect(fiscalBody(values).nfce?.cscId).toBeUndefined();
   });
 });
 
@@ -140,11 +170,14 @@ describe('the events of the NF-e', () => {
 
   it('makes the body of an inutilização', () => {
     const reason = 'Número pulado por falha na emissão';
-    expect(inutilizationBody({ series: '', start: '3', end: '5', reason })).toEqual({ body: { series: null, start: 3, end: 5, reason } });
-    expect(inutilizationBody({ series: '2', start: '7', end: '7', reason }).body?.series).toBe(2);
-    expect(inutilizationBody({ series: '', start: '5', end: '3', reason }).problem).toContain('menor');
-    expect(inutilizationBody({ series: '', start: '1', end: '1001', reason }).problem).toContain('1000');
-    expect(inutilizationBody({ series: '', start: '', end: '3', reason }).problem).toContain('primeiro');
-    expect(inutilizationBody({ series: '', start: '3', end: '3', reason: 'Curto' }).problem).toContain('15');
+    expect(inutilizationBody({ model: 'nfe', series: '', start: '3', end: '5', reason })).toEqual({
+      body: { model: 'nfe', series: null, start: 3, end: 5, reason },
+    });
+    expect(inutilizationBody({ model: 'nfce', series: '', start: '3', end: '5', reason }).body?.model).toBe('nfce');
+    expect(inutilizationBody({ model: 'nfe', series: '2', start: '7', end: '7', reason }).body?.series).toBe(2);
+    expect(inutilizationBody({ model: 'nfe', series: '', start: '5', end: '3', reason }).problem).toContain('menor');
+    expect(inutilizationBody({ model: 'nfe', series: '', start: '1', end: '1001', reason }).problem).toContain('1000');
+    expect(inutilizationBody({ model: 'nfe', series: '', start: '', end: '3', reason }).problem).toContain('primeiro');
+    expect(inutilizationBody({ model: 'nfe', series: '', start: '3', end: '3', reason: 'Curto' }).problem).toContain('15');
   });
 });

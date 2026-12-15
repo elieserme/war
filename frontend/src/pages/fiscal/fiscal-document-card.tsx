@@ -1,10 +1,12 @@
 /**
  * A fiscal document and what can be done with it (06 §5, 11 §4): its status and the messages of the
  * SEFAZ or the prefecture, the PDF and the XML, the public link, asking the ACBr API again, the
- * e-mail and the cancellation. FiscalSection is the card of a service order (its NFS-e) or of a sale
- * (its NF-e): the issue and the latest one, followed every few seconds while it waits.
+ * e-mail and the cancellation; the QR code of an NFC-e. FiscalSection is the card of a service order
+ * (its NFS-e) or of a sale (its NF-e or NFC-e): the issue and the latest one, followed every few
+ * seconds while it waits.
  */
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Ban, ExternalLink, FileCode, FilePen, FileText, LoaderCircle, Mail, ReceiptText, RefreshCw } from '@/components/icons';
 import { Link } from 'react-router';
@@ -54,6 +56,22 @@ export async function download(id: string, kind: 'pdf' | 'xml', of: 'fiscal-docu
   } catch (error) {
     toast.error(errorMessage(error));
   }
+}
+
+/** The QR code of an authorized NFC-e, as the coupon prints it. */
+export function NfceQrCode({ value, size = 160 }: { value: string; size?: number }) {
+  const [image, setImage] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    QRCode.toDataURL(value, { margin: 1, width: size }).then(
+      (data) => alive && setImage(data),
+      () => alive && setImage(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [value, size]);
+  return image ? <img src={image} alt="QR code da NFC-e" width={size} height={size} /> : null;
 }
 
 /** The detail and the actions of a document; onChange gets it as the API answered. */
@@ -118,7 +136,12 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
       description: (
         <span className="mt-2 block space-y-2">
           <span className="block">
-            {d.kind === 'nfe' ? 'O cancelamento vai à SEFAZ (até 24 horas depois da autorização)' : 'O cancelamento vai à prefeitura'} e não pode ser desfeito.
+            {d.kind === 'nfe'
+              ? 'O cancelamento vai à SEFAZ (até 24 horas depois da autorização)'
+              : d.kind === 'nfce'
+                ? 'O cancelamento vai à SEFAZ (em muitos estados, só nos primeiros 30 minutos depois da autorização)'
+                : 'O cancelamento vai à prefeitura'}{' '}
+            e não pode ser desfeito.
           </span>
           <Label htmlFor="fiscal-cancel-reason">Motivo (15 a 255 caracteres)</Label>
           <Textarea id="fiscal-cancel-reason" maxLength={255} onChange={(event) => (reason.current = event.target.value)} />
@@ -140,7 +163,7 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
           code: code.current.trim() || null,
         });
         onChange(next);
-        toast.success(next.status === 'cancelled' ? 'Nota cancelada.' : 'Cancelamento enviado à prefeitura.');
+        toast.success(next.status === 'cancelled' ? 'Nota cancelada.' : d.kind === 'nfse' ? 'Cancelamento enviado à prefeitura.' : 'Cancelamento enviado à SEFAZ.');
       },
     });
   };
@@ -205,6 +228,12 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
         )}
       </dl>
       {d.cancelReason && <p className="text-muted-foreground">Motivo do cancelamento: {d.cancelReason}</p>}
+      {d.kind === 'nfce' && d.status === 'authorized' && d.qrCode && (
+        <div className="flex flex-col items-center gap-1">
+          <NfceQrCode value={d.qrCode} />
+          <span className="text-xs text-muted-foreground">Consulta pelo QR code ou pela chave de acesso</span>
+        </div>
+      )}
       {corrections.length > 0 && (
         <div className="space-y-2">
           <p className="font-medium text-foreground">Cartas de correção</p>
@@ -256,12 +285,19 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
         {hasFiles(d) && (
           <>
             <Button size="sm" variant="outline" onClick={() => download(d.id, 'pdf')}>
-              <FileText /> PDF
+              <FileText /> {d.kind === 'nfce' ? 'DANFE NFC-e' : 'PDF'}
             </Button>
             <Button size="sm" variant="outline" onClick={() => download(d.id, 'xml')}>
               <FileCode /> XML
             </Button>
           </>
+        )}
+        {safeExternalUrl(d.consultUrl) && (
+          <Button asChild size="sm" variant="outline">
+            <a href={safeExternalUrl(d.consultUrl)!} target="_blank" rel="noopener noreferrer">
+              <ExternalLink /> Consulta na SEFAZ
+            </a>
+          </Button>
         )}
         {safeExternalUrl(d.linkUrl) && (
           <Button asChild size="sm" variant="outline">
@@ -296,8 +332,21 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
 }
 
 /** What each source issues: the NFS-e of the services of an OS, the NF-e of its parts (once delivered, with
- * the payments of the delivery) and the NF-e of the products of a sale. */
-const SOURCES = {
+ * the payments of the delivery) and the NF-e or the NFC-e of the products of a sale (one of them: rival). */
+const SOURCES: Record<
+  string,
+  {
+    kind: FiscalDocument['kind'];
+    rival?: FiscalDocument['kind'];
+    label: string;
+    path: (id: string) => string;
+    ready: readonly string[];
+    sent: string;
+    none: string;
+    later: string;
+    of: string;
+  }
+> = {
   service_order: {
     kind: 'nfse',
     label: 'NFS-e',
@@ -327,8 +376,20 @@ const SOURCES = {
     none: 'A NF-e dos produtos ainda não foi emitida.',
     later: 'A NF-e é emitida depois que a venda é concluída.',
     of: 'da venda',
+    rival: 'nfce',
   },
-} as const;
+  sales_order_nfce: {
+    kind: 'nfce',
+    label: 'NFC-e',
+    path: (id: string) => `/sales-orders/${id}/nfce`,
+    ready: ['completed'],
+    sent: 'NFC-e enviada à SEFAZ.',
+    none: 'A NFC-e da venda ainda não foi emitida.',
+    later: 'A NFC-e é emitida depois que a venda é concluída.',
+    of: 'da venda',
+    rival: 'nfe',
+  },
+};
 
 /** The card of the nota of a service order (NFS-e) or of a sale (NF-e), shown when its emission is on. */
 /**
@@ -342,7 +403,7 @@ export function FiscalSection({
   sourceStatus,
   warnings,
 }: {
-  source: keyof typeof SOURCES;
+  source: 'service_order' | 'service_order_nfe' | 'sales_order' | 'sales_order_nfce';
   sourceId: string;
   sourceStatus: string;
   warnings?: (settings: FiscalSettings) => string[];
@@ -351,14 +412,15 @@ export function FiscalSection({
   const { can, company } = useAuth();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
-  const key = ['fiscal-documents', company?.id, 'source', sourceId, config.kind];
+  const key = ['fiscal-documents', company?.id, 'source', sourceId];
   const settings = useQuery({
     queryKey: ['fiscal', 'settings'],
     queryFn: ({ signal }) => api.get<FiscalSettings>('/fiscal/settings', undefined, { signal }),
   });
   const documents = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => api.get<FiscalDocument[]>('/fiscal-documents', { sourceId, kind: config.kind }, { signal }),
+    // All the notas of the source: the rival kind (the NF-e of a sale with an NFC-e) blocks the issue
+    queryFn: ({ signal }) => api.get<FiscalDocument[]>('/fiscal-documents', { sourceId, size: 50 }, { signal }),
     // While it waits for the SEFAZ or the prefecture the job asks every 30 s; the screen follows it
     refetchInterval: (query) => (query.state.data?.some(isWaiting) ? 5000 : false),
   });
@@ -377,12 +439,14 @@ export function FiscalSection({
     onError: (e) => setError(errorMessage(e)),
   });
 
-  const list = documents.data ?? [];
+  const all = documents.data ?? [];
+  const list = all.filter((item) => item.kind === config.kind);
+  const rival = all.find((item) => item.kind === config.rival && isLive(item));
   const latest = list[0];
   const enabled = settings.data?.[config.kind].enabled ?? false;
-  if (!enabled && list.length === 0) return null;
-  const ready = (config.ready as readonly string[]).includes(sourceStatus);
-  const canIssue = can('fiscal.issue') && enabled && ready && !list.some(isLive);
+  if ((!enabled || rival) && list.length === 0) return null;
+  const ready = config.ready.includes(sourceStatus);
+  const canIssue = can('fiscal.issue') && enabled && ready && !rival && !list.some(isLive);
   const notices = settings.data && enabled && !list.some(isLive) ? (warnings?.(settings.data) ?? []) : [];
 
   return (
