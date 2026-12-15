@@ -17,7 +17,7 @@ uses
   {$ifdef unix}cthreads, cmem,{$endif}
   Classes, SysUtils, BaseUnix, fpjson,
   DFe.Utils, DFe.Config, DFe.Log, DFe.Db, DFe.Http, DFe.Auth, DFe.Api,
-  DFe.Jobs, DFe.Empresas, DFe.ACBr, DFe.NFe, DFe.NFSe;
+  DFe.Jobs, DFe.Empresas, DFe.ACBr, DFe.NFe, DFe.NFSe, DFe.Boletos;
 
 const
   Version = '1.0.0';
@@ -56,6 +56,7 @@ begin
   RegisterEmpresaRoutes;
   RegisterNFeRoutes;
   RegisterNFSeRoutes;
+  RegisterBoletoRoutes;
 
   Server := THttpServer.Create(@Dispatch, Config.HttpThreads, Config.HttpTimeoutMs, Config.MaxBodyBytes);
   if Config.HttpPort > 0 then
@@ -137,6 +138,11 @@ var
   Cmd: string;
 begin
   MaskFPUExceptions;
+  // Datas como no Brasil: o ACBr imprime boletos e DANFEs com o formato do sistema
+  DefaultFormatSettings.ShortDateFormat := 'dd/mm/yyyy';
+  DefaultFormatSettings.DateSeparator := '/';
+  DefaultFormatSettings.LongTimeFormat := 'hh:nn:ss';
+  DefaultFormatSettings.TimeSeparator := ':';
   Config.Load;
   SetLogLevel(Config.LogLevel);
   Cmd := LowerCase(ParamStr(1));

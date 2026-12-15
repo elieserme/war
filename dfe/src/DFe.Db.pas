@@ -48,7 +48,7 @@ uses
   ctypes, DFe.Log;
 
 const
-  Migrations: array[1..1] of string = (
+  Migrations: array[1..2] of string = (
     // 1: schema inicial
     'CREATE TABLE clients ('#10 +
     '  client_id TEXT PRIMARY KEY,'#10 +
@@ -187,7 +187,54 @@ const
     '  last_error TEXT,'#10 +
     '  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);'#10 +
     'CREATE INDEX ix_jobs_status ON jobs(status, run_after);'#10 +
-    'CREATE INDEX ix_jobs_target ON jobs(target_id);'#10
+    'CREATE INDEX ix_jobs_target ON jobs(target_id);'#10,
+
+    // 2: boletos (cobrança registrada pelas APIs dos bancos)
+    'CREATE TABLE contas_cobranca ('#10 +
+    '  id TEXT PRIMARY KEY,'#10 +
+    '  cpf_cnpj TEXT NOT NULL,'#10 +
+    '  nome TEXT,'#10 +
+    '  banco TEXT NOT NULL,'#10 +              // código público (banco_do_brasil, itau...)
+    '  ambiente TEXT NOT NULL,'#10 +
+    '  ativa INTEGER NOT NULL DEFAULT 1,'#10 +
+    '  data TEXT NOT NULL,'#10 +               // configuração (JSON) sem segredos
+    '  segredos TEXT,'#10 +                    // JSON cifrado: client_secret, certificados
+    '  nosso_numero_proximo INTEGER NOT NULL DEFAULT 1,'#10 +
+    '  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);'#10 +
+    'CREATE INDEX ix_contas_cobranca ON contas_cobranca(cpf_cnpj);'#10 +
+
+    'CREATE TABLE boletos ('#10 +
+    '  id TEXT PRIMARY KEY,'#10 +
+    '  cpf_cnpj TEXT NOT NULL,'#10 +
+    '  conta_id TEXT NOT NULL,'#10 +
+    '  ambiente TEXT NOT NULL,'#10 +
+    '  status TEXT NOT NULL,'#10 +             // pendente registrado rejeitado erro liquidado baixado
+    '  referencia TEXT,'#10 +
+    '  nosso_numero TEXT, seu_numero TEXT, numero_documento TEXT,'#10 +
+    '  vencimento TEXT NOT NULL, valor REAL NOT NULL,'#10 +
+    '  linha_digitavel TEXT, codigo_barras TEXT, url TEXT,'#10 +
+    '  pix_emv TEXT, pix_txid TEXT, pix_url TEXT,'#10 +
+    '  situacao_banco TEXT, valor_pago REAL, data_pagamento TEXT, data_baixa TEXT,'#10 +
+    '  titulo TEXT NOT NULL,'#10 +             // dados do título (JSON) usados em cada comando
+    '  mensagens TEXT,'#10 +
+    '  pagador_email TEXT,'#10 +
+    '  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);'#10 +
+    'CREATE UNIQUE INDEX ux_boletos_referencia ON boletos(cpf_cnpj, referencia) WHERE referencia IS NOT NULL;'#10 +
+    'CREATE UNIQUE INDEX ux_boletos_nosso_numero ON boletos(conta_id, nosso_numero) WHERE nosso_numero IS NOT NULL AND nosso_numero <> '''';'#10 +
+    'CREATE INDEX ix_boletos_cpf_cnpj ON boletos(cpf_cnpj, created_at);'#10 +
+
+    'CREATE TABLE boleto_comandos ('#10 +
+    '  id TEXT PRIMARY KEY,'#10 +
+    '  boleto_id TEXT,'#10 +                   // nulo na sincronização de conta
+    '  conta_id TEXT NOT NULL,'#10 +
+    '  tipo TEXT NOT NULL,'#10 +               // registro consulta baixa alteracao sincronizacao
+    '  comando TEXT,'#10 +                     // na alteração: o que muda
+    '  dados TEXT,'#10 +                       // pedido (JSON)
+    '  status TEXT NOT NULL,'#10 +             // pendente concluido rejeitado erro
+    '  mensagens TEXT,'#10 +
+    '  resposta TEXT,'#10 +                    // resultado (JSON)
+    '  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);'#10 +
+    'CREATE INDEX ix_boleto_comandos ON boleto_comandos(boleto_id, created_at);'
   );
 
 { TDb }

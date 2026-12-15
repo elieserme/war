@@ -11,7 +11,7 @@ uses
   Classes, SysUtils, fpjson, DFe.Http;
 
 const
-  AllScopes = 'empresa nfe nfse conta';
+  AllScopes = 'empresa nfe nfse boleto conta';
 
 procedure HandleToken(Req: THttpRequest; Res: THttpResponse);
 { Confere o Bearer; preenche Req.ClientId e Req.Scopes. Falso = já respondeu }

@@ -24,7 +24,7 @@ export_dir() {
 }
 
 mkdir -p "$ACBR_DIR/Fontes" "$ACBR_DIR/Schemas"
-for d in ACBrComum ACBrDFe ACBrOpenSSL ACBrLibXML2 PCNComum Terceiros ACBrDiversos ACBrTCP ACBrBoleto ACBrSerial; do
+for d in ACBrComum ACBrDFe ACBrOpenSSL ACBrLibXML2 PCNComum Terceiros ACBrDiversos ACBrTCP ACBrBoleto ACBrSerial ACBrIntegrador ACBrPIXCD; do
   echo "Fontes/$d"
   export_dir "Fontes/$d" "$ACBR_DIR/Fontes/$d"
 done

@@ -1,0 +1,17 @@
+{
+  "conta_id": "CONTA_ID",
+  "referencia": "smoke-boleto-1",
+  "titulo": {
+    "vencimento": "2030-01-20",
+    "valor": 150.5,
+    "numero_documento": "NF123",
+    "pagador": {
+      "nome": "Fulano de Tal",
+      "cpf_cnpj": "12345678909",
+      "email": "fulano@example.com",
+      "endereco": {"logradouro": "Rua A", "numero": "10", "bairro": "Centro", "cidade": "São Paulo", "uf": "SP", "cep": "01001000"}
+    },
+    "descontos": [{"tipo": "valor_fixo", "valor": 5, "data": "2030-01-10"}],
+    "mensagem": "Pedido de teste"
+  }
+}

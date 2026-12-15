@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test do binário (sem SEFAZ/prefeitura: o que depende delas só é conferido
+# Smoke test do binário (sem SEFAZ/prefeitura/banco: o que depende deles só é conferido
 # até a fila). Gera certificados de teste: TLS do servidor, cliente do "AOP" e um
 # A1 autoassinado da empresa.
 #
@@ -21,7 +21,7 @@ bad()  { echo "FALHA $1: $2"; FAIL=1; }
 check() {
   local name="$1" want="$2" grep_="$3"; shift 3
   local out code
-  out=$(curl -s -w '\n%{http_code}' "$@"); code="${out##*$'\n'}"; out="${out%$'\n'*}"
+  out=$(curl -s -w '\n%{http_code}' "$@" | tr -d '\000'); code="${out##*$'\n'}"; out="${out%$'\n'*}"
   if [ "$code" != "$want" ]; then bad "$name" "HTTP $code (esperado $want): ${out:0:300}"; return; fi
   if [ -n "$grep_" ] && ! grep -q -- "$grep_" <<<"$out"; then bad "$name" "corpo sem '$grep_': ${out:0:300}"; return; fi
   ok "$name"
@@ -52,7 +52,7 @@ if curl -sk -o /dev/null "https://127.0.0.1:$HTTPS/health"; then bad "aop sem ce
 check "aop com certificado" 200 '' -k --cert cli.crt --key cli.key "https://127.0.0.1:$HTTPS/health"
 
 TOK=$(curl -s "$B/oauth/token" -d grant_type=client_credentials -d client_id=smoke -d client_secret=smoke-secret-0123456789abcdef \
-  -d scope="empresa nfe nfse" | python3 -c 'import json,sys;print(json.load(sys.stdin)["access_token"])')
+  -d scope="empresa nfe nfse boleto" | python3 -c 'import json,sys;print(json.load(sys.stdin)["access_token"])')
 [ -n "$TOK" ] && ok "token" || bad "token" "sem access_token"
 H="Authorization: Bearer $TOK"
 J="Content-Type: application/json"
@@ -99,6 +99,40 @@ fi
 check "nfse referência repetida" 200 "$ID" -X POST -H "$H" -H "$J" -d @"$FIX/dps.json" "$B/nfse/dps"
 check "nfse cancelar não autorizada" 400 '' -X POST -H "$H" -H "$J" -d '{"codigo":"1","motivo":"x"}' "$B/nfse/$ID/cancelamento"
 check "nfse listar" 200 "$ID" -H "$H" "$B/nfse?cpf_cnpj=11222333000181"
+
+# boletos (sem banco: o registro fica na fila; confere contas, cálculo, PDF e regras)
+check "boleto bancos" 200 '"numero":"001"' -H "$H" "$B/boletos/bancos"
+check "boleto conta incompleta" 400 'validacao' -X POST -H "$H" -H "$J" -d '{"banco":"banco_do_brasil"}' \
+  "$B/empresas/11222333000181/contas-cobranca"
+CONTA=$(curl -s -X POST -H "$H" -H "$J" "$B/empresas/11222333000181/contas-cobranca" -d '{
+  "nome":"BB","banco":"banco_do_brasil","ambiente":"homologacao","agencia":"1234","agencia_digito":"5",
+  "conta":"12345","conta_digito":"6","convenio":"3128557","carteira":"17","modalidade":"35",
+  "codigo_beneficiario":"3128557","credenciais":{"client_id":"cid","client_secret":"segredo-smoke","key_user":"app-key"},
+  "titulo_padrao":{"multa":{"tipo":"percentual","valor":2}},"nosso_numero":{"proximo":100}}')
+CID=$(python3 -c 'import json,sys;print(json.loads(sys.argv[1]).get("id",""))' "$CONTA")
+[ -n "$CID" ] && ok "boleto conta" || bad "boleto conta" "${CONTA:0:300}"
+if grep -q 'segredo-smoke' <<<"$CONTA"; then bad "boleto conta esconde segredo" "client_secret na resposta"; else ok "boleto conta esconde segredo"; fi
+check "boleto contas listar" 200 "$CID" -H "$H" "$B/empresas/11222333000181/contas-cobranca"
+sed "s/CONTA_ID/$CID/" "$FIX/boleto.json" > boleto.json
+check "boleto prévia pdf" 200 '%PDF' -X POST -H "$H" -H "$J" -d @boleto.json "$B/boletos/previa/pdf"
+check "boleto validação" 400 'pagador' -X POST -H "$H" -H "$J" -d "{\"conta_id\":\"$CID\",\"titulo\":{\"valor\":1,\"vencimento\":\"2030-01-01\"}}" "$B/boletos"
+BOL=$(curl -s -X POST -H "$H" -H "$J" -d @boleto.json "$B/boletos")
+BID=$(python3 -c 'import json,sys;print(json.loads(sys.argv[1]).get("id",""))' "$BOL")
+if grep -q '"nosso_numero":"100"' <<<"$BOL" && grep -q '"linha_digitavel":"00190.00009 03128.557000 00000.100' <<<"$BOL"; then
+  ok "boleto criar (nosso número e linha digitável)"; else bad "boleto criar" "${BOL:0:300}"; fi
+check "boleto referência repetida" 200 "$BID" -X POST -H "$H" -H "$J" -d @boleto.json "$B/boletos"
+check "boleto nosso número duplicado" 409 'nosso_numero_duplicado' -X POST -H "$H" -H "$J" \
+  -d "$(sed 's/smoke-boleto-1/smoke-boleto-2/; s/"valor": 150.5,/"valor": 150.5, "nosso_numero": "100",/' boleto.json)" "$B/boletos"
+check "boleto pdf" 200 '%PDF' -H "$H" "$B/boletos/$BID/pdf"
+check "boleto comandos" 200 '"tipo":"registro"' -H "$H" "$B/boletos/$BID/comandos"
+check "boleto alteração inválida" 400 'comando' -X POST -H "$H" -H "$J" -d '{"comando":"xyz"}' "$B/boletos/$BID/alteracao"
+check "boleto listar" 200 "$BID" -H "$H" "$B/boletos?cpf_cnpj=11222333000181"
+check "boleto proximo já usado" 400 'nosso_numero.proximo' -X PUT -H "$H" -H "$J" "$B/empresas/11222333000181/contas-cobranca/$CID" -d '{
+  "banco":"banco_do_brasil","ambiente":"homologacao","agencia":"1234","agencia_digito":"5","conta":"12345","conta_digito":"6",
+  "convenio":"3128557","carteira":"17","modalidade":"35","codigo_beneficiario":"3128557","nosso_numero":{"proximo":100}}'
+TOK2=$(curl -s "$B/oauth/token" -d grant_type=client_credentials -d client_id=smoke -d client_secret=smoke-secret-0123456789abcdef \
+  -d scope="nfe" | python3 -c 'import json,sys;print(json.load(sys.stdin)["access_token"])')
+check "boleto sem escopo" 403 '' -H "Authorization: Bearer $TOK2" "$B/boletos/bancos"
 
 echo
 [ $FAIL -eq 0 ] && echo "smoke: tudo certo" || { echo "smoke: houve falhas (log: $W/serve.log)"; exit 1; }

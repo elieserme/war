@@ -35,6 +35,9 @@ function LogoFile(const CpfCnpj: string): string;                  // '' se não
 
 { Certificado }
 function ReadCertificate(const Pfx: RawByteString; const Senha: string): TCertInfo;
+{ OpenSSL/libxml2 num componente do ACBr; A1 da empresa (aberto do banco) }
+procedure ConfigSSL(SSL: TDFeSSL);
+procedure LoadCertificate(const CpfCnpj: string; out Pfx: RawByteString; out Senha: string);
 
 { Componentes configurados para a empresa }
 function AmbienteFromStr(const S: string): TACBrTipoAmbiente;
@@ -411,7 +414,7 @@ begin
     M.FromName := Config.SmtpFromName;
     M.Subject := Assunto;
     M.IsHTML := False;
-    M.Body.Text := Corpo;
+    M.AltBody.Text := Corpo; // no ACBrMail o texto puro vai no AltBody (Body é o HTML)
     for I := 0 to Destinatarios.Count - 1 do
       if Trim(Destinatarios[I]) <> '' then
         M.AddAddress(Trim(Destinatarios[I]));

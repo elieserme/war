@@ -24,7 +24,7 @@ RUN ACBR_DIR=/opt/acbr BUILD_DIR=/src/build ./scripts/build.sh \
 
 FROM --platform=linux/amd64 ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
-# OpenSSL 3 (TLS do servidor, assinatura e comunicação com SEFAZ/prefeituras),
+# OpenSSL 3 (TLS do servidor, assinatura e comunicação com SEFAZ/prefeituras/bancos),
 # libxml2 (assinatura e validação de schema do ACBr), SQLite, fuso horário e curl
 # para o health check. O ACBr carrega libxml2/libssl/libcrypto pelo nome sem
 # versão (".so"), que no Ubuntu só vem nos pacotes -dev: os links resolvem isso.
@@ -41,10 +41,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=build /src/build/dfe /usr/local/bin/dfe
 COPY --from=build /opt/acbr/Schemas /opt/dfe/schemas
 COPY --from=build /opt/acbr/REVISION /opt/dfe/ACBR_REVISION
+# logotipos dos bancos (NNN.png) usados no PDF dos boletos
+COPY --from=build /opt/acbr/Fontes/ACBrBoleto/Logos/Colorido/png /opt/dfe/boleto-logos
 
 ENV TZ=America/Sao_Paulo \
     DFE_DATA_DIR=/data \
     DFE_SCHEMAS_DIR=/opt/dfe/schemas \
+    DFE_BOLETO_LOGOS_DIR=/opt/dfe/boleto-logos \
     DFE_HTTP_PORT=8080 \
     DFE_HTTP_BIND=0.0.0.0
 VOLUME /data

@@ -33,7 +33,7 @@ CFG="$BUILD_DIR/fpc.cfg"
   echo "-Fi$LAZ_DIR/components/lazutils"
   # Todas as pastas de fontes do ACBr, menos as de relatórios visuais (Fortes, FastReport,
   # LazReport), Delphi/VCL/FMX/Android e o NFS-e antigo (o NFSeX substitui).
-  find "$ACBR_DIR/Fontes" -name '*.pas' -printf '%h\n' | sort -u \
+  find -L "$ACBR_DIR/Fontes" -name '*.pas' -printf '%h\n' | sort -u \
     | grep -v -E '/(FR|Fortes|LazReport|Fast|Rave|QR|RL|Android|iOS|IntraWeb|VCL|FMX|Indy|Delphi)($|/)|ACBrDFe/ACBrNFSe($|/)|JediWin32|CodeGear|/Ole($|/)|TGif|ZLibExGZ|json4delphi|JsonDataObjects|Elgin|Gertec|TecToy' \
     | while read -r d; do echo "-Fu$d"; echo "-Fi$d"; done
 } > "$CFG"
