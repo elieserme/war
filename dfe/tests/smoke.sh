@@ -151,6 +151,21 @@ PY
 )
 [ "$OUT" = ok ] && ok "openapi completo (rotas, refs, operationId)" || bad "openapi completo" "$OUT"
 check "docs (scalar)" 200 '/openapi/v1.json' "$B/docs"
+# o Scalar vem do próprio dfe (embutido), em gzip para quem aceita e puro para quem não
+JS=$(curl -s "$B/docs" | grep -o '/docs/scalar-[0-9.]*\.js' | head -1)
+if [ -z "$JS" ] || curl -s "$B/docs" | grep -q 'https\?://'; then
+  bad "docs sem CDN" "script: '${JS:-nenhum}'"
+else
+  curl -s -D gz.h -o scalar.gz -H 'Accept-Encoding: gzip' "$B$JS"
+  curl -s -D plain.h -o scalar.js "$B$JS"
+  if grep -qi '^content-encoding: gzip' gz.h && ! grep -qi '^content-encoding' plain.h \
+     && grep -qi '^content-type: text/javascript' plain.h \
+     && gunzip -c scalar.gz | cmp -s - scalar.js && [ "$(stat -c %s scalar.js)" -gt 1000000 ]; then
+    ok "docs: scalar embutido ($JS)"
+  else
+    bad "docs: scalar embutido" "$JS: $(head -c 300 gz.h plain.h)"
+  fi
+fi
 
 echo
 [ $FAIL -eq 0 ] && echo "smoke: tudo certo" || { echo "smoke: houve falhas (log: $W/serve.log)"; exit 1; }

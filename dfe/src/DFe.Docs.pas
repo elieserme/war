@@ -1,6 +1,8 @@
 unit DFe.Docs;
 
 { O documento OpenAPI (/openapi/v1.json) e a página do Scalar que o lê (/docs).
+  O Scalar vem embutido no binário (scripts/fetch-scalar.sh baixa do npm e o build.sh
+  embute comprimido) e é servido em /docs/scalar-<versão>.js: a página não usa CDN.
 
   O documento junta, ao subir, dois arquivos embutidos no binário:
   - docs/acbr.json: as operações da ACBr API que o dfe replica, com os schemas delas
@@ -25,14 +27,16 @@ function OpenAPIDocument: string;
 implementation
 
 uses
-  SysUtils, Classes, fpjson, jsonparser,
+  SysUtils, Classes, fpjson, jsonparser, zstream,
   DFe.Http, DFe.Api, DFe.Log;
 
 {$I openapi_acbr.inc}
 {$I openapi_dfe.inc}
+{$I scalar_version.inc} // a mesma da API em Go (api/internal/docs)
+{$I scalar_js.inc}      // ScalarJsGz: dist/browser/standalone.js em gzip
 
 const
-  ScalarVersion = '1.25.130'; // a mesma da API em Go (api/internal/docs)
+  ScalarPath = '/docs/scalar-' + ScalarVersion + '.js';
 
   DocsPage =
     '<!doctype html>'#10 +
@@ -44,7 +48,7 @@ const
     '</head>'#10 +
     '<body>'#10 +
     '<script id="api-reference" data-url="/openapi/v1.json"></script>'#10 +
-    '<script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@' + ScalarVersion + '"></script>'#10 +
+    '<script src="' + ScalarPath + '"></script>'#10 +
     '</body>'#10 +
     '</html>'#10;
 
@@ -52,6 +56,7 @@ const
 
 var
   Document: RawByteString;
+  ScalarGz, ScalarJs: RawByteString;
 
 function BytesToString(const B: array of Byte): string;
 begin
@@ -157,8 +162,9 @@ begin
     for I := 0 to Router.Count - 1 do
     begin
       R := Router.Item(I);
-      if (Length(R.Pattern) > 1) and (R.Pattern[Length(R.Pattern)] = '/') then
-        Continue; // apelido com barra no fim (/docs/)
+      if ((Length(R.Pattern) > 1) and (R.Pattern[Length(R.Pattern)] = '/'))
+        or (R.Pattern = ScalarPath) then
+        Continue; // apelido com barra no fim (/docs/) e o script da página
       M := LowerCase(R.Method);
       Item := Obj(Paths, R.Pattern);
       if Item.IndexOfName(M) < 0 then
@@ -211,11 +217,62 @@ begin
   Res.SendText(DocsPage, 'text/html; charset=utf-8');
 end;
 
+{ Descomprime um gzip de um membro só (o que o gzip -n gera) }
+function Gunzip(const Gz: RawByteString): RawByteString;
+var
+  Flg: Byte;
+  P, N: Integer;
+  Src: TStringStream;
+  Z: TDecompressionStream;
+begin
+  if (Length(Gz) < 18) or (Gz[1] <> #$1F) or (Gz[2] <> #$8B) or (Gz[3] <> #8) then
+    raise Exception.Create('scalar: gzip inválido');
+  Flg := Ord(Gz[4]);
+  P := 11; // depois do cabeçalho fixo
+  if Flg and 4 <> 0 then P := P + 2 + Ord(Gz[P]) + Ord(Gz[P + 1]) shl 8; // FEXTRA
+  if Flg and 8 <> 0 then begin while Gz[P] <> #0 do Inc(P); Inc(P); end; // FNAME
+  if Flg and 16 <> 0 then begin while Gz[P] <> #0 do Inc(P); Inc(P); end; // FCOMMENT
+  if Flg and 2 <> 0 then Inc(P, 2); // FHCRC
+  // ISIZE: o tamanho original, nos 4 últimos bytes
+  N := Ord(Gz[Length(Gz) - 3]) or Ord(Gz[Length(Gz) - 2]) shl 8 or
+    Ord(Gz[Length(Gz) - 1]) shl 16 or Ord(Gz[Length(Gz)]) shl 24;
+  Result := '';
+  SetLength(Result, N);
+  Src := TStringStream.Create(Copy(Gz, P, Length(Gz) - P + 1 - 8));
+  try
+    Z := TDecompressionStream.Create(Src, True); // deflate cru, sem cabeçalho zlib
+    try
+      if N > 0 then Z.ReadBuffer(Result[1], N);
+    finally
+      Z.Free;
+    end;
+  finally
+    Src.Free;
+  end;
+end;
+
+procedure HandleScalar(Req: THttpRequest; Res: THttpResponse);
+begin
+  // o nome muda com a versão: pode ficar em cache para sempre
+  Res.Headers.Add('Cache-Control: public, max-age=31536000, immutable');
+  Res.Headers.Add('Vary: Accept-Encoding');
+  if Pos('gzip', LowerCase(Req.Header('Accept-Encoding'))) > 0 then
+  begin
+    Res.Headers.Add('Content-Encoding: gzip');
+    Res.SendText(ScalarGz, 'text/javascript; charset=utf-8');
+  end
+  else
+    Res.SendText(ScalarJs, 'text/javascript; charset=utf-8');
+end;
+
 procedure RegisterDocsRoutes(const Version: string);
 begin
+  ScalarGz := BytesToString(ScalarJsGz);
+  ScalarJs := Gunzip(ScalarGz);
   Router.Add('GET', '/openapi/v1.json', @HandleOpenAPI, '', True);
   Router.Add('GET', '/docs', @HandleDocs, '', True);
   Router.Add('GET', '/docs/', @HandleDocs, '', True);
+  Router.Add('GET', ScalarPath, @HandleScalar, '', True);
   Document := BuildOpenAPI(Version);
 end;
 

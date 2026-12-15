@@ -29,6 +29,13 @@ embed() {
 }
 embed docs/acbr.json OpenAPIAcbr "$BUILD_DIR/inc/openapi_acbr.inc"
 embed docs/dfe.json OpenAPIDfe "$BUILD_DIR/inc/openapi_dfe.inc"
+# o Scalar da página /docs (baixado uma vez do npm, comprimido)
+SCALAR_DIR="$BUILD_DIR/scalar" ./scripts/fetch-scalar.sh
+embed "$BUILD_DIR/scalar/scalar.js.gz" ScalarJsGz "$BUILD_DIR/inc/scalar_js.inc"
+echo "const ScalarVersion = '$(cat "$BUILD_DIR/scalar/VERSION")';" > "$BUILD_DIR/inc/scalar_version.inc.tmp"
+cmp -s "$BUILD_DIR/inc/scalar_version.inc.tmp" "$BUILD_DIR/inc/scalar_version.inc" 2>/dev/null \
+  && rm "$BUILD_DIR/inc/scalar_version.inc.tmp" \
+  || mv "$BUILD_DIR/inc/scalar_version.inc.tmp" "$BUILD_DIR/inc/scalar_version.inc"
 CFG="$BUILD_DIR/fpc.cfg"
 {
   echo "-Mobjfpc"

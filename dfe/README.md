@@ -121,8 +121,16 @@ Tudo por variáveis de ambiente (ou `.env`, ver `.env.example`). As principais:
 
 `GET /docs` é a referência da API no [Scalar](https://scalar.com), lendo o OpenAPI 3.0 de
 `GET /openapi/v1.json`. As duas rotas são públicas (sem token), para consulta externa;
-`DFE_DOCS=false` as desliga. A página carrega o Scalar do jsDelivr no navegador, na mesma
-versão da API em Go.
+`DFE_DOCS=false` as desliga.
+
+O Scalar (o mesmo 1.25.130 da API em Go) vem embutido no binário e é servido pelo próprio
+dfe em `/docs/scalar-1.25.130.js` (gzip para quem aceita, cache de um ano): a página não
+depende de CDN. Só as fontes (Inter), que o CSS do Scalar busca em `fonts.scalar.com`,
+vêm de fora; sem acesso a elas, o navegador usa as do sistema. O `scripts/build.sh` chama
+`scripts/fetch-scalar.sh`, que baixa o pacote `@scalar/api-reference` do registro npm uma
+vez (fica em `build/scalar`), confere o sha512 publicado pelo npm e comprime o
+`dist/browser/standalone.js`. Para trocar de versão, mude `SCALAR_VERSION` e
+`SCALAR_SHA512` nesse script.
 
 O documento é montado ao subir, de dois arquivos embutidos no binário:
 
@@ -173,7 +181,7 @@ Erros no formato do ACBr: `{"error":{"code","message","errors":[{"message"}]}}`.
 Ubuntu 24.04 x86-64:
 
 ```sh
-sudo apt install fpc lazarus-src subversion libssl-dev libsqlite3-dev libxml2
+sudo apt install fpc lazarus-src subversion curl libssl-dev libsqlite3-dev libxml2
 sudo ln -sf libxml2.so.2 /usr/lib/x86_64-linux-gnu/libxml2.so   # o ACBr carrega pelo nome sem versão
 sudo scripts/fetch-acbr.sh             # /opt/acbr (ACBR_DIR, ACBR_REV)
 scripts/build.sh                       # build/dfe (MODE=debug para símbolos)
