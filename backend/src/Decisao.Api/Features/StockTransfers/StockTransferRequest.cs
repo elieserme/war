@@ -27,4 +27,7 @@ public sealed class StockTransferItemRequest : IChildRequest
     public Guid? Id { get; init; }
     public Guid? ProductId { get; init; }
     public decimal? Quantity { get; init; }
+
+    /// <summary>Of a product tracked by lot or serial (04 §6.3): the lots that go, adding to the quantity; required to complete</summary>
+    public List<Stock.LotInput?>? Lots { get; init; }
 }

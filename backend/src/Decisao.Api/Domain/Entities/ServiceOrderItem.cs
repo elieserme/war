@@ -21,4 +21,7 @@ public sealed class ServiceOrderItem : AuditedEntity
 
     /// <summary>The service code of the product when the item was written (a service), for the NFS-e</summary>
     public string? ServiceCode { get; set; }
+
+    /// <summary>[{code, quantity, expirationDate, manufacturingDate}] of a tracked product (jsonb; 04 §6.3)</summary>
+    public string Lots { get; set; } = "[]";
 }

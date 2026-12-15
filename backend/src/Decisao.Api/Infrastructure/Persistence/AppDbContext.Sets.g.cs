@@ -42,6 +42,9 @@ public sealed partial class AppDbContext
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<StockBalance> StockBalances => Set<StockBalance>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<StockLot> StockLots => Set<StockLot>();
+    public DbSet<StockLotBalance> StockLotBalances => Set<StockLotBalance>();
+    public DbSet<StockMovementLot> StockMovementLots => Set<StockMovementLot>();
     public DbSet<StockTransfer> StockTransfers => Set<StockTransfer>();
     public DbSet<StockTransferItem> StockTransferItems => Set<StockTransferItem>();
     public DbSet<InventoryCount> InventoryCounts => Set<InventoryCount>();

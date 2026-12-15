@@ -116,7 +116,7 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
         e.ConfirmedAt, e.CompletedAt, e.CancelledAt, e.CancelReason, e.OfflineAt, e.StockReview, e.LateEntry,
         e.Items.OrderBy(i => i.Line).ThenBy(i => i.Id).Select(i => new SalesOrderItemResponse(i.Id, i.Line, i.ProductId, i.Description,
             i.UnitCode, i.Quantity, i.UnitPrice, i.DiscountPercent, i.DiscountAmount, i.ApportionedDiscount, i.Total, i.UnitCost,
-            i.CommissionPercent, i.Notes)).ToList(),
+            i.CommissionPercent, i.Notes, Stock.Lots.Views(i.Lots))).ToList(),
         e.Payments.OrderBy(p => p.Id).Select(p => new SalesOrderPaymentResponse(p.Id, p.PaymentMethodId, p.Amount, p.Installments,
             p.ReceivedAmount, p.AuthorizationCode, p.CardBrand, p.PixTxid, p.FirstDueDate, p.Notes)).ToList());
 
@@ -182,6 +182,7 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
             i.DiscountAmount = row.DiscountAmount ?? 0;
             i.CommissionPercent = SaleFlows.Round(row.CommissionPercent ?? 0, 4);
             i.Notes = row.Notes;
+            i.Lots = Stock.Lots.Raw(row.Lots);
         });
         Children.Replace(e.Payments, r.Payments, ApplyPayment);
     }
@@ -266,6 +267,9 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
         {
             throw Problem.Invalid("warehouseId", "O depósito não permite venda.").ToException();
         }
+        // The lots may still be missing until the sale is completed
+        await context.Services.GetRequiredService<StockService>().CheckItemLots(record.Items, i => i.ProductId, i => i.Quantity,
+            i => i.Lots, (i, lots) => i.Lots = lots, false);
         if (record.CustomerId is { } customer)
         {
             var partner = await db.Partners.Where(p => p.Id == customer)

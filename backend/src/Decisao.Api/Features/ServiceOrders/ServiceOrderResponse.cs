@@ -14,7 +14,7 @@ public sealed record ServiceItemResponse(Guid Id, short Line, string Kind, Guid 
     [property: Scale(2)] decimal DiscountAmount,
     [property: Scale(2)] decimal Total,
     [property: Scale(4)] decimal? UnitCost,
-    Guid? TechnicianId, bool StockApplied, string? ServiceCode = null);
+    Guid? TechnicianId, bool StockApplied, IReadOnlyList<Stock.LotView> Lots, string? ServiceCode = null);
 
 /// <summary>A payment of the delivery, with the name and the kind of its method</summary>
 public sealed record ServicePaymentResponse(Guid Id, Guid PaymentMethodId, string PaymentMethodName, string PaymentMethodKind,

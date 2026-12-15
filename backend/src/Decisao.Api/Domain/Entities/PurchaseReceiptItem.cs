@@ -17,4 +17,7 @@ public sealed class PurchaseReceiptItem : AuditedEntity
     public decimal Total { get; set; }
     public bool UpdateSalePrice { get; set; }
     public decimal? NewSalePrice { get; set; }
+
+    /// <summary>[{code, quantity, expirationDate, manufacturingDate}] of a tracked product (jsonb; 04 §6.3)</summary>
+    public string Lots { get; set; } = "[]";
 }

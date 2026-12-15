@@ -47,7 +47,7 @@ public sealed class StartInventoryCount : EndpointWithoutRequest<InventoryCountR
             }
             else
             {
-                var query = db.Products.Where(p => p.ControlsStock && p.Active);
+                var query = db.Products.Where(p => p.ControlsStock && p.Active && p.Tracking == Stock.Tracking.None);
                 if (count.Scope == "category")
                 {
                     var tree = await ProductCategoryResource.Subtree(db, count.CategoryId!.Value);

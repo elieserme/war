@@ -14,6 +14,7 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.ToTable("product", t =>
         {
             t.HasCheckConstraint("ck_product_kind", "kind in ('product', 'service')");
+            t.HasCheckConstraint("ck_product_tracking", "tracking in ('none', 'serial', 'lot')");
             t.HasCheckConstraint("ck_product_origin", "origin between 0 and 8");
             t.HasCheckConstraint("ck_product_warranty_days", "warranty_days >= 0");
         });
@@ -21,6 +22,7 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(e => e.TenantId).HasMaxLength(14);
         builder.Property(e => e.Id).ValueGeneratedNever();
         builder.Property(e => e.Kind).HasMaxLength(20);
+        builder.Property(e => e.Tracking).HasMaxLength(10).HasDefaultValue("none");
         builder.Property(e => e.Sku).HasMaxLength(60);
         builder.Property(e => e.Barcode).HasMaxLength(14);
         builder.Property(e => e.Name).HasMaxLength(255);

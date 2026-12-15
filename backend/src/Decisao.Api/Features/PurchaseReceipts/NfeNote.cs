@@ -13,9 +13,15 @@ public sealed class NfeDet
     public string Number = "", Code = "", Ean = "", Description = "", Ncm = "", Cest = "", Cfop = "", Unit = "", Quantity = "",
         Value = "", EanTrib = "", Discount = "";
 
+    /// <summary>The lots of the item (grupo rastro): number, quantity, manufacturing and expiration</summary>
+    public List<NfeLot> Lots = [];
+
     /// <summary>The barcode of the item: the GTIN of the commercial unit, or of the taxed one</summary>
     public string? Gtin() => new[] { Ean, EanTrib }.Select(c => c.Trim()).FirstOrDefault(c => c.Length > 0 && Cnpj.IsValidGtin(c));
 }
+
+/// <summary>A lot of an item of the NF-e (rastro): nLote, qLote, dFab, dVal</summary>
+public sealed record NfeLot(string Number, string Quantity, string Manufacturing, string Expiration);
 
 /// <summary>The issuer (emit) or the recipient (dest) of the NF-e</summary>
 public sealed class NfeParty
@@ -153,6 +159,8 @@ public sealed partial class NfeNote
                 Code = Text(prod, "cProd"), Ean = Text(prod, "cEAN"), Description = Text(prod, "xProd"), Ncm = Text(prod, "NCM"),
                 Cest = Text(prod, "CEST"), Cfop = Text(prod, "CFOP"), Unit = Text(prod, "uCom"), Quantity = Text(prod, "qCom"),
                 Value = Text(prod, "vProd"), EanTrib = Text(prod, "cEANTrib"), Discount = Text(prod, "vDesc"),
+                Lots = prod?.Elements().Where(x => x.Name.LocalName == "rastro")
+                    .Select(r => new NfeLot(Text(r, "nLote"), Text(r, "qLote"), Text(r, "dFab"), Text(r, "dVal"))).ToList() ?? [],
             });
         }
         var id = n.Id.Trim();

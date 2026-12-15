@@ -13,7 +13,8 @@ public sealed record SalesOrderItemResponse(Guid Id, short Line, Guid ProductId,
     [property: Scale(2)] decimal Total,
     [property: Scale(4)] decimal? UnitCost,
     [property: Scale(4)] decimal CommissionPercent,
-    string? Notes);
+    string? Notes,
+    IReadOnlyList<Stock.LotView> Lots);
 
 public sealed record SalesOrderPaymentResponse(Guid Id, Guid PaymentMethodId,
     [property: Scale(2)] decimal Amount,

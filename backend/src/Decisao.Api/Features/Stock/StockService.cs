@@ -9,12 +9,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Stock;
 
-/// <summary>A product and quantity; UnitCost only for entries (null = the current average cost)</summary>
-public sealed record StockLine(Guid Product, decimal? Quantity, decimal? UnitCost = null, string? Notes = null);
+/// <summary>A product and quantity; UnitCost only for entries (null = the current average cost); Lots of a tracked product, adding to the quantity</summary>
+public sealed record StockLine(Guid Product, decimal? Quantity, decimal? UnitCost = null, string? Notes = null,
+    IReadOnlyList<LotQty>? Lots = null);
 
 /// <summary>What made the movements</summary>
 public sealed record StockSource(string Reason, string? SourceType, Guid? SourceId, Guid? ReversalOf = null)
 {
+    /// <summary>
+    /// The lines of tracked products may come without lots (a sale made offline, the return of
+    /// what left before the product was tracked): they move the product only
+    /// </summary>
+    public bool LotsOptional { get; init; }
+
     public static StockSource Of(string reason, string sourceType, Guid id) => new(reason, sourceType, id);
 }
 
@@ -22,9 +29,12 @@ public sealed record StockSource(string Reason, string? SourceType, Guid? Source
 public sealed record Moved(Guid Id, decimal UnitCost);
 
 /// <summary>What the stock needs of a product</summary>
-public sealed record StockProduct(Guid Id, string Sku, string Kind, bool ControlsStock, decimal CostPrice)
+public sealed record StockProduct(Guid Id, string Sku, string Kind, bool ControlsStock, decimal CostPrice, string Tracking = "none")
 {
     public bool Stocked => ControlsStock && Kind != "service";
+
+    /// <summary>Moves its stock by lot or serial number (04 §6.3)</summary>
+    public bool Tracked => Stocked && Tracking is Stock.Tracking.Lot or Stock.Tracking.Serial;
 }
 
 /// <summary>
@@ -33,7 +43,7 @@ public sealed record StockProduct(Guid Id, string Sku, string Kind, bool Control
 /// documents never oversell. Entries recompute the weighted average cost; exits take the
 /// current one and keep it. Products that do not control stock (services) make no movement.
 /// </summary>
-public sealed class StockService(AppDbContext db, AuditTrail trail)
+public sealed partial class StockService(AppDbContext db, AuditTrail trail)
 {
     public const string In = "in";
     public const string Out = "out";
@@ -47,7 +57,7 @@ public sealed class StockService(AppDbContext db, AuditTrail trail)
     public static decimal Scale(decimal value, int places) => Math.Round(value, places, MidpointRounding.AwayFromZero);
 
     public Task<StockProduct?> Product(Guid id) => db.Products.Where(p => p.Id == id)
-        .Select(p => new StockProduct(p.Id, p.Sku, p.Kind, p.ControlsStock, p.CostPrice)).FirstOrDefaultAsync();
+        .Select(p => new StockProduct(p.Id, p.Sku, p.Kind, p.ControlsStock, p.CostPrice, p.Tracking)).FirstOrDefaultAsync();
 
     /// <summary>422 on field unless the warehouse exists and is active</summary>
     public async Task RequireWarehouse(Guid? id, string field)
@@ -123,6 +133,10 @@ public sealed class StockService(AppDbContext db, AuditTrail trail)
             {
                 throw Problem.Invalid($"items[{first + i}].quantity", "A quantidade deve ser maior que zero.").ToException();
             }
+            if (product.Tracked)
+            {
+                Lots.Check(product, line.Quantity.Value, line.Lots ?? [], !source.LotsOptional, $"items[{first + i}].lots");
+            }
             stocked.Add((i, product, line.Quantity.Value));
         }
         if (stocked.Count == 0)
@@ -134,6 +148,7 @@ public sealed class StockService(AppDbContext db, AuditTrail trail)
             allowNegative = await NegativeAllowed();
         }
         var balances = await LockBalances(stocked.Select(s => s.Product.Id), warehouse);
+        var work = new List<LotWork>();
         foreach (var (i, product, quantity) in stocked)
         {
             var balance = balances[product.Id];
@@ -143,12 +158,17 @@ public sealed class StockService(AppDbContext db, AuditTrail trail)
                 continue;
             }
             moved[i] = Apply(product, balance, direction, source, lines[i], quantity);
+            if (product.Tracked && lines[i].Lots is { Count: > 0 } lots)
+            {
+                work.Add(new LotWork(first + i, product, moved[i]!.Id, lots));
+            }
         }
         if (shortages.Count > 0)
         {
             throw Insufficient(shortages);
         }
         await db.SaveChangesAsync();
+        await MoveLots(warehouse, direction, work, allowNegative);
         if (direction == In)
         {
             await UpdateAverageCosts(stocked.Select(s => s.Product.Id).Distinct().ToDictionary(p => p, p => balances[p].AverageCost));
@@ -161,7 +181,7 @@ public sealed class StockService(AppDbContext db, AuditTrail trail)
     {
         var list = ids.Distinct().ToList();
         return await db.Products.Where(p => list.Contains(p.Id))
-            .Select(p => new StockProduct(p.Id, p.Sku, p.Kind, p.ControlsStock, p.CostPrice)).ToDictionaryAsync(p => p.Id);
+            .Select(p => new StockProduct(p.Id, p.Sku, p.Kind, p.ControlsStock, p.CostPrice, p.Tracking)).ToDictionaryAsync(p => p.Id);
     }
 
     /// <summary>The balance rows of the products in the warehouse, created when missing and locked (in product order) until the commit</summary>

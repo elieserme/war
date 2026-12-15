@@ -10,7 +10,8 @@ public sealed record PurchaseReceiptItemResponse(Guid Id, Guid? PurchaseOrderIte
     [property: Scale(2)] decimal ApportionedCosts,
     [property: Scale(2)] decimal Total,
     bool UpdateSalePrice,
-    [property: Scale(2)] decimal? NewSalePrice);
+    [property: Scale(2)] decimal? NewSalePrice,
+    IReadOnlyList<Stock.LotView> Lots);
 
 public sealed record PurchaseReceiptResponse(Guid Id, long Number, string Code, Guid? PurchaseOrderId, Guid SupplierId, Guid WarehouseId,
     string Status, string? InvoiceNumber, string? InvoiceSeries, string? InvoiceKey, DateOnly? InvoiceDate, DateTime? ReceivedAt,

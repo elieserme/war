@@ -19,7 +19,7 @@ public sealed class SaleFlows(AppDbContext db, StockService stock, Charges charg
     private static decimal PercentOf(decimal value, decimal percent) => Round(value * percent / 100);
 
     public static List<StockLine> Lines(SalesOrder order) =>
-        order.Items.OrderBy(i => i.Line).Select(i => new StockLine(i.ProductId, i.Quantity)).ToList();
+        order.Items.OrderBy(i => i.Line).Select(i => new StockLine(i.ProductId, i.Quantity, null, null, Lots.Stored(i.Lots))).ToList();
 
     public Task Reserve(SalesOrder order) => stock.Reserve(order.WarehouseId, Lines(order));
 
@@ -81,8 +81,9 @@ public sealed class SaleFlows(AppDbContext db, StockService stock, Charges charg
         var rows = order.Items.OrderBy(i => i.Line).ToList();
         // Sold offline: the goods are gone already, so it may take more than the stock had
         var offline = order.OfflineAt is not null;
-        var moved = await stock.MoveLines(order.WarehouseId, StockService.Out, StockSource.Of("sale", "sales_order", order.Id), Lines(order),
-            offline);
+        // A sale made offline goes through without the lots it did not give (13 §3)
+        var moved = await stock.MoveLines(order.WarehouseId, StockService.Out,
+            StockSource.Of("sale", "sales_order", order.Id) with { LotsOptional = offline }, Lines(order), offline);
         if (offline)
         {
             var products = order.Items.Select(i => i.ProductId).ToList();
@@ -122,8 +123,10 @@ public sealed class SaleFlows(AppDbContext db, StockService stock, Charges charg
                 .ToException();
         }
         await charges.Undo("sales_order", order.Id, "Cancelamento da venda " + order.Code);
-        var back = order.Items.OrderBy(i => i.Line).Select(i => new StockLine(i.ProductId, i.Quantity, i.UnitCost)).ToList();
-        await stock.MoveLines(order.WarehouseId, StockService.In, StockSource.Of("sale_return", "sales_order", order.Id), back, false);
+        var back = order.Items.OrderBy(i => i.Line)
+            .Select(i => new StockLine(i.ProductId, i.Quantity, i.UnitCost, null, Lots.Stored(i.Lots))).ToList();
+        await stock.MoveLines(order.WarehouseId, StockService.In,
+            StockSource.Of("sale_return", "sales_order", order.Id) with { LotsOptional = true }, back, false);
     }
 
     /// <summary>

@@ -23,9 +23,12 @@ abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core
 - **Inventário sem rastreados**: contar por lote pediria uma contagem por código; o acerto deles é o
   ajuste com lotes. Fica para depois a contagem por lote.
 - **Lista em ordem de validade (FEFO)**, para a tela e para quem escolhe o lote na saída.
-- **Pendente**: a API .NET (`backend/`) ainda não tem o rastreamento (o snapshot do contrato em
-  `backend/tests/.../Contract/openapi.json` não foi atualizado), nem o app mobile e o desktop; a
-  emissão da NF-e/NFC-e de saída ainda não envia o grupo `rastro`.
+- **Na API .NET também** (`backend/`): as mesmas tabelas (migração EF `StockTracking`), as mesmas
+  regras em `StockService` (`Features/Stock/Lots.cs`, `StockLots.cs`) e as mesmas rotas
+  (`LotViews.cs`), com o snapshot do contrato atualizado. As datas do lote entram como texto, para
+  uma data inválida ser `422` no campo do lote, como na Go, e não o `400` da leitura do corpo.
+- **Pendente**: o app mobile e o desktop ainda não têm o rastreamento; a emissão da NF-e/NFC-e de
+  saída ainda não envia o grupo `rastro`.
 
 ## API ASP.NET Core de volta (2026-12-14; 02)
 

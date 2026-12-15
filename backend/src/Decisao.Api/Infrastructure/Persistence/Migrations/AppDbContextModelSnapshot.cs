@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261215173013_SocialLogin";
+    public override string LastMigrationId => "20261215201936_StockTracking";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4652,6 +4652,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text[]")
                     .HasColumnName("tags");
 
+                b.Property<string>("Tracking")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)")
+                    .HasDefaultValue("none")
+                    .HasColumnName("tracking");
+
                 b.Property<Guid>("UnitId")
                     .HasColumnType("uuid")
                     .HasColumnName("unit_id");
@@ -4709,6 +4717,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_product_kind", "kind in ('product', 'service')");
 
                         t.HasCheckConstraint("ck_product_origin", "origin between 0 and 8");
+
+                        t.HasCheckConstraint("ck_product_tracking", "tracking in ('none', 'serial', 'lot')");
 
                         t.HasCheckConstraint("ck_product_warranty_days", "warranty_days >= 0");
                     });
@@ -5257,6 +5267,13 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("numeric(15,2)")
                     .HasColumnName("discount_amount");
 
+                b.Property<string>("Lots")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("lots")
+                    .HasDefaultValueSql("'[]'");
+
                 b.Property<decimal?>("NewSalePrice")
                     .HasPrecision(15, 2)
                     .HasColumnType("numeric(15,2)")
@@ -5751,6 +5768,13 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<short>("Line")
                     .HasColumnType("smallint")
                     .HasColumnName("line");
+
+                b.Property<string>("Lots")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("lots")
+                    .HasDefaultValueSql("'[]'");
 
                 b.Property<string>("Notes")
                     .HasMaxLength(5000)
@@ -6369,6 +6393,13 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("smallint")
                     .HasColumnName("line");
 
+                b.Property<string>("Lots")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("lots")
+                    .HasDefaultValueSql("'[]'");
+
                 b.Property<Guid>("ProductId")
                     .HasColumnType("uuid")
                     .HasColumnName("product_id");
@@ -6708,6 +6739,120 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("stock_balance");
             });
 
+        modelBuilder.Entity("Decisao.Api.Domain.Entities.StockLot", b =>
+            {
+                b.Property<string>("TenantId")
+                    .HasMaxLength(14)
+                    .HasColumnType("character varying(14)")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)")
+                    .HasColumnName("code");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid?>("CreatedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by");
+
+                b.Property<DateOnly?>("ExpirationDate")
+                    .HasColumnType("date")
+                    .HasColumnName("expiration_date");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)")
+                    .HasColumnName("kind");
+
+                b.Property<DateOnly?>("ManufacturingDate")
+                    .HasColumnType("date")
+                    .HasColumnName("manufacturing_date");
+
+                b.Property<Guid>("ProductId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("product_id");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("TenantId", "Id")
+                    .HasName("pk_stock_lot");
+
+                b.HasIndex("TenantId", "Code")
+                    .HasDatabaseName("ix_stock_lot_code");
+
+                b.HasIndex("TenantId", "ExpirationDate")
+                    .HasDatabaseName("ix_stock_lot_expiration_date");
+
+                b.HasIndex("TenantId", "ProductId", "Code")
+                    .IsUnique()
+                    .HasDatabaseName("uq_stock_lot_product_id_code");
+
+                b.ToTable("stock_lot", t =>
+                    {
+                        t.HasCheckConstraint("ck_stock_lot_kind", "kind in ('serial', 'lot')");
+                    });
+            });
+
+        modelBuilder.Entity("Decisao.Api.Domain.Entities.StockLotBalance", b =>
+            {
+                b.Property<string>("TenantId")
+                    .HasMaxLength(14)
+                    .HasColumnType("character varying(14)")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("LotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("lot_id");
+
+                b.Property<Guid>("ProductId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("product_id");
+
+                b.Property<decimal>("Quantity")
+                    .HasPrecision(15, 4)
+                    .HasColumnType("numeric(15,4)")
+                    .HasColumnName("quantity");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<Guid>("WarehouseId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("warehouse_id");
+
+                b.HasKey("TenantId", "Id")
+                    .HasName("pk_stock_lot_balance");
+
+                b.HasIndex("TenantId", "WarehouseId")
+                    .HasDatabaseName("ix_stock_lot_balance_warehouse_id");
+
+                b.HasIndex("TenantId", "LotId", "WarehouseId")
+                    .IsUnique()
+                    .HasDatabaseName("uq_stock_lot_balance_lot_id_warehouse_id");
+
+                b.HasIndex("TenantId", "ProductId", "WarehouseId")
+                    .HasDatabaseName("ix_stock_lot_balance_product_id_warehouse_id");
+
+                b.ToTable("stock_lot_balance");
+            });
+
         modelBuilder.Entity("Decisao.Api.Domain.Entities.StockMovement", b =>
             {
                 b.Property<string>("TenantId")
@@ -6820,6 +6965,45 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Decisao.Api.Domain.Entities.StockMovementLot", b =>
+            {
+                b.Property<string>("TenantId")
+                    .HasMaxLength(14)
+                    .HasColumnType("character varying(14)")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("LotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("lot_id");
+
+                b.Property<Guid>("MovementId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("movement_id");
+
+                b.Property<decimal>("Quantity")
+                    .HasPrecision(15, 4)
+                    .HasColumnType("numeric(15,4)")
+                    .HasColumnName("quantity");
+
+                b.HasKey("TenantId", "Id")
+                    .HasName("pk_stock_movement_lot");
+
+                b.HasIndex("TenantId", "LotId")
+                    .HasDatabaseName("ix_stock_movement_lot_lot_id");
+
+                b.HasIndex("TenantId", "MovementId")
+                    .HasDatabaseName("ix_stock_movement_lot_movement_id");
+
+                b.ToTable("stock_movement_lot", t =>
+                    {
+                        t.HasCheckConstraint("ck_stock_movement_lot_quantity", "quantity > 0");
+                    });
+            });
+
         modelBuilder.Entity("Decisao.Api.Domain.Entities.StockTransfer", b =>
             {
                 b.Property<string>("TenantId")
@@ -6917,6 +7101,13 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("CreatedBy")
                     .HasColumnType("uuid")
                     .HasColumnName("created_by");
+
+                b.Property<string>("Lots")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("lots")
+                    .HasDefaultValueSql("'[]'");
 
                 b.Property<Guid>("ProductId")
                     .HasColumnType("uuid")
@@ -8861,6 +9052,54 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_stock_balance_warehouse_id");
             });
 
+        modelBuilder.Entity("Decisao.Api.Domain.Entities.StockLot", b =>
+            {
+                b.HasOne("Decisao.Api.Domain.Entities.Company", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_stock_lot_tenant_id");
+
+                b.HasOne("Decisao.Api.Domain.Entities.Product", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "ProductId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_stock_lot_product_id");
+            });
+
+        modelBuilder.Entity("Decisao.Api.Domain.Entities.StockLotBalance", b =>
+            {
+                b.HasOne("Decisao.Api.Domain.Entities.Company", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_stock_lot_balance_tenant_id");
+
+                b.HasOne("Decisao.Api.Domain.Entities.StockLot", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "LotId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_stock_lot_balance_lot_id");
+
+                b.HasOne("Decisao.Api.Domain.Entities.Product", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "ProductId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_stock_lot_balance_product_id");
+
+                b.HasOne("Decisao.Api.Domain.Entities.Warehouse", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "WarehouseId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_stock_lot_balance_warehouse_id");
+            });
+
         modelBuilder.Entity("Decisao.Api.Domain.Entities.StockMovement", b =>
             {
                 b.HasOne("Decisao.Api.Domain.Entities.Company", null)
@@ -8889,6 +9128,30 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_stock_movement_warehouse_id");
+            });
+
+        modelBuilder.Entity("Decisao.Api.Domain.Entities.StockMovementLot", b =>
+            {
+                b.HasOne("Decisao.Api.Domain.Entities.Company", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_stock_movement_lot_tenant_id");
+
+                b.HasOne("Decisao.Api.Domain.Entities.StockLot", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "LotId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_stock_movement_lot_lot_id");
+
+                b.HasOne("Decisao.Api.Domain.Entities.StockMovement", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "MovementId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_stock_movement_lot_movement_id");
             });
 
         modelBuilder.Entity("Decisao.Api.Domain.Entities.StockTransfer", b =>

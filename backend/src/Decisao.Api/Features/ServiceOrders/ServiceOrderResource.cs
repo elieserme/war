@@ -154,7 +154,8 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
         e.Equipment.OrderBy(x => x.Id).Select(x => new EquipmentResponse(x.Id, x.EquipmentType, x.Brand, x.Model, x.SerialNumber, x.Imei,
             x.Accessories, x.Condition, x.PasswordHint, x.Notes)).ToList(),
         e.Items.OrderBy(i => i.Line).ThenBy(i => i.Id).Select(i => new ServiceItemResponse(i.Id, i.Line, i.Kind, i.ProductId, i.Description,
-            i.Quantity, i.UnitPrice, i.DiscountAmount, i.Total, i.UnitCost, i.TechnicianId, i.StockApplied, i.ServiceCode)).ToList(),
+            i.Quantity, i.UnitPrice, i.DiscountAmount, i.Total, i.UnitCost, i.TechnicianId, i.StockApplied,
+            Stock.Lots.Views(i.Lots), i.ServiceCode)).ToList(),
         ImageUrls.Current?.Url(e.CustomerSignaturePath), ImageUrls.Current?.Url(e.TechnicianSignaturePath), ServiceOrderFlows.Overdue(e.PromisedAt, e.Status),
         e.StatusHistory.OrderBy(h => h.ChangedAt).ThenBy(h => h.Id).Select(h => new StatusEntry(h.Id, h.CreatedAt, h.CreatedBy,
             h.ServiceOrderId, h.FromStatus, h.ToStatus, h.Notes, h.ChangedAt)).ToList(),
@@ -214,6 +215,7 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
         i.Quantity = ServiceOrderFlows.Round(r.Quantity!.Value, 4);
         i.DiscountAmount = r.DiscountAmount ?? 0;
         i.TechnicianId = r.TechnicianId;
+        i.Lots = Stock.Lots.Raw(r.Lots);
         i.Kind = "product";
     }
 

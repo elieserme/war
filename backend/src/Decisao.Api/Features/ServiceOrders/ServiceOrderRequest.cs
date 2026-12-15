@@ -95,6 +95,9 @@ public sealed class ServiceItemRequest : IChildRequest
 
     public decimal? DiscountAmount { get; init; }
     public Guid? TechnicianId { get; init; }
+
+    /// <summary>Of a part tracked by lot or serial (04 §6.3): the lots that leave, adding to the quantity; required to complete</summary>
+    public List<Stock.LotInput?>? Lots { get; init; }
 }
 
 /// <summary>PUT /v1/service-orders/{id}/items</summary>

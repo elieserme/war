@@ -20,4 +20,7 @@ public sealed class SalesOrderItem : AuditedEntity
     public decimal UnitCost { get; set; }
     public decimal CommissionPercent { get; set; }
     public string? Notes { get; set; }
+
+    /// <summary>[{code, quantity, expirationDate, manufacturingDate}] of a tracked product (jsonb; 04 §6.3)</summary>
+    public string Lots { get; set; } = "[]";
 }

@@ -88,6 +88,9 @@ public sealed class SalesOrderItemRequest : IChildRequest
     public decimal? DiscountAmount { get; init; }
     public decimal? CommissionPercent { get; init; } = 0m;
     public string? Notes { get; init; }
+
+    /// <summary>Of a product tracked by lot or serial (04 §6.3): the lots that leave, adding to the quantity; required to complete</summary>
+    public List<Stock.LotInput?>? Lots { get; init; }
 }
 
 public sealed class SalesOrderPaymentRequest : IChildRequest
