@@ -17,7 +17,7 @@ uses
   {$ifdef unix}cthreads, cmem,{$endif}
   Classes, SysUtils, BaseUnix, fpjson,
   DFe.Utils, DFe.Config, DFe.Log, DFe.Db, DFe.Http, DFe.Auth, DFe.Api,
-  DFe.Jobs, DFe.Empresas, DFe.ACBr, DFe.NFe, DFe.NFSe, DFe.Boletos;
+  DFe.Jobs, DFe.Empresas, DFe.ACBr, DFe.NFe, DFe.NFSe, DFe.Boletos, DFe.Docs;
 
 const
   Version = '1.0.0';
@@ -57,6 +57,8 @@ begin
   RegisterNFeRoutes;
   RegisterNFSeRoutes;
   RegisterBoletoRoutes;
+  if Config.Docs then
+    RegisterDocsRoutes(Version);
 
   Server := THttpServer.Create(@Dispatch, Config.HttpThreads, Config.HttpTimeoutMs, Config.MaxBodyBytes);
   if Config.HttpPort > 0 then
@@ -136,6 +138,7 @@ end;
 
 var
   Cmd: string;
+  I: Integer;
 begin
   MaskFPUExceptions;
   // Datas como no Brasil: o ACBr imprime boletos e DANFEs com o formato do sistema
@@ -157,11 +160,27 @@ begin
     end
     else if Cmd = 'client' then
       RunClient
+    else if (Cmd = 'openapi') or (Cmd = 'routes') then
+    begin
+      // sem subir o servidor: o documento de /openapi/v1.json, ou as rotas ("GET /nfe")
+      LogToStdErr;
+      RegisterBaseRoutes;
+      RegisterEmpresaRoutes;
+      RegisterNFeRoutes;
+      RegisterNFSeRoutes;
+      RegisterBoletoRoutes;
+      RegisterDocsRoutes(Version);
+      if Cmd = 'openapi' then
+        WriteLn(OpenAPIDocument)
+      else
+        for I := 0 to Router.Count - 1 do
+          WriteLn(Router.Item(I).Method, ' ', Router.Item(I).Pattern);
+    end
     else if (Cmd = 'version') or (Cmd = '--version') then
       WriteLn('dfe ', Version)
     else
     begin
-      WriteLn('Uso: dfe [serve|migrate|client|version]');
+      WriteLn('Uso: dfe [serve|migrate|client|openapi|routes|version]');
       ExitCode := 2;
     end;
   except

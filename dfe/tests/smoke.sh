@@ -134,5 +134,23 @@ TOK2=$(curl -s "$B/oauth/token" -d grant_type=client_credentials -d client_id=sm
   -d scope="nfe" | python3 -c 'import json,sys;print(json.load(sys.stdin)["access_token"])')
 check "boleto sem escopo" 403 '' -H "Authorization: Bearer $TOK2" "$B/boletos/bancos"
 
+# documentação: OpenAPI de todas as rotas servidas e a página do Scalar, sem token
+check "openapi" 200 '"/boletos"' "$B/openapi/v1.json"
+curl -s "$B/openapi/v1.json" > openapi.json
+OUT=$(python3 - openapi.json <<'PY'
+import json, re, sys
+d = json.load(open(sys.argv[1], encoding='utf-8'))
+ops = [(m, p, o) for p, it in d['paths'].items() for m, o in it.items() if m in ('get', 'post', 'put', 'delete', 'patch')]
+sem = ['%s %s' % (m.upper(), p) for m, p, o in ops if o.get('x-dfe-sem-documentacao')]
+txt = json.dumps(d)
+refs = sorted({'%s/%s' % r for r in re.findall(r'"#/components/(\w+)/([^"]+)"', txt) if r[1] not in d['components'].get(r[0], {})})
+ids = [o['operationId'] for _, _, o in ops if 'operationId' in o]
+dup = sorted({i for i in ids if ids.count(i) > 1})
+print('ok' if not (sem or refs or dup) else 'sem documentação: %s; refs quebradas: %s; operationId repetido: %s' % (sem, refs, dup))
+PY
+)
+[ "$OUT" = ok ] && ok "openapi completo (rotas, refs, operationId)" || bad "openapi completo" "$OUT"
+check "docs (scalar)" 200 '/openapi/v1.json' "$B/docs"
+
 echo
 [ $FAIL -eq 0 ] && echo "smoke: tudo certo" || { echo "smoke: houve falhas (log: $W/serve.log)"; exit 1; }

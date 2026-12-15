@@ -42,6 +42,7 @@ type
     SyncWaitMs: Integer;
     SchemasDir: string;
     BoletoLogosDir: string;        // logotipos dos bancos (NNN.png) para o PDF do boleto
+    Docs: Boolean;                 // /docs (Scalar) e /openapi/v1.json
     NFSeIniDir: string;
     WsTimeoutMs: Integer;
     WsRetries: Integer;
@@ -191,6 +192,7 @@ begin
   if Workers < 1 then Workers := 1;
   SyncWaitMs := EnvInt('DFE_SYNC_WAIT_MS', 20000);
   SchemasDir := Env('DFE_SCHEMAS_DIR', './schemas');
+  Docs := EnvBool('DFE_DOCS', True);
   BoletoLogosDir := Env('DFE_BOLETO_LOGOS_DIR', '/opt/acbr/Fontes/ACBrBoleto/Logos/Colorido/png');
   NFSeIniDir := Env('DFE_NFSE_INI_DIR', '');
   WsTimeoutMs := EnvInt('DFE_WS_TIMEOUT_MS', 30000);

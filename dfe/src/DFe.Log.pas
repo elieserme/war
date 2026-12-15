@@ -12,6 +12,8 @@ type
   TLogLevel = (llDebug, llInfo, llWarn, llError);
 
 procedure SetLogLevel(const S: string);
+{ Manda o log para stderr: comandos cuja saída é o stdout (dfe openapi, dfe routes) }
+procedure LogToStdErr;
 procedure Log(Level: TLogLevel; const Msg: string; const Fields: array of const);
 procedure LogDebug(const Msg: string; const Fields: array of const);
 procedure LogInfo(const Msg: string; const Fields: array of const);
@@ -25,10 +27,16 @@ uses
 
 var
   MinLevel: TLogLevel = llInfo;
+  UseStdErr: Boolean = False;
   LogLock: TRTLCriticalSection;
 
 const
   LevelNames: array[TLogLevel] of string = ('debug', 'info', 'warn', 'error');
+
+procedure LogToStdErr;
+begin
+  UseStdErr := True;
+end;
 
 procedure SetLogLevel(const S: string);
 var
@@ -81,8 +89,13 @@ begin
   end;
   EnterCriticalSection(LogLock);
   try
-    WriteLn(Line);
-    Flush(Output);
+    if UseStdErr then
+      WriteLn(StdErr, Line)
+    else
+    begin
+      WriteLn(Line);
+      Flush(Output);
+    end;
   finally
     LeaveCriticalSection(LogLock);
   end;

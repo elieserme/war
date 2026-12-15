@@ -18,6 +18,7 @@ RUN ACBR_DIR=/opt/acbr ACBR_REV=$ACBR_REV fetch-acbr.sh
 
 WORKDIR /src
 COPY scripts/build.sh scripts/build.sh
+COPY docs docs
 COPY src src
 RUN ACBR_DIR=/opt/acbr BUILD_DIR=/src/build ./scripts/build.sh \
     || (tail -50 /src/build/build.log; exit 1)

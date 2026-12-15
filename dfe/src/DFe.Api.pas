@@ -22,7 +22,7 @@ type
   end;
 
 function ReadPage(Req: THttpRequest): TPage;
-{ {"@count": n, "data": [...]} — Items passa a pertencer ao resultado }
+// {"@count": n, "data": [...]} — Items passa a pertencer ao resultado
 function Listing(Items: TJSONArray; const Page: TPage; Total: Int64): TJSONObject;
 
 procedure RegisterBaseRoutes;

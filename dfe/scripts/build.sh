@@ -15,7 +15,20 @@ MODE="${MODE:-release}"
 [ -d "$ACBR_DIR/Fontes/ACBrComum" ] || { echo "ACBr não encontrado em $ACBR_DIR (rode scripts/fetch-acbr.sh)" >&2; exit 1; }
 [ -f "$LAZ_DIR/components/lazutils/lazutf8.pas" ] || { echo "LazUtils não encontrado em $LAZ_DIR (apt install lazarus-src)" >&2; exit 1; }
 
-mkdir -p "$BUILD_DIR/lib"
+mkdir -p "$BUILD_DIR/lib" "$BUILD_DIR/inc"
+# docs/*.json embutidos no binário (DFe.Docs) como array de bytes
+embed() {
+  local src="$1" name="$2" out="$3" n
+  n=$(stat -c %s "$src")
+  {
+    echo "const $name: array[0..$((n - 1))] of Byte = ("
+    od -An -v -tu1 -w32 "$src" | sed -E 's/^ +//; s/ +/,/g; s/$/,/' | sed '$ s/,$//'
+    echo ");"
+  } > "$out.tmp"
+  cmp -s "$out.tmp" "$out" 2>/dev/null && rm "$out.tmp" || mv "$out.tmp" "$out"
+}
+embed docs/acbr.json OpenAPIAcbr "$BUILD_DIR/inc/openapi_acbr.inc"
+embed docs/dfe.json OpenAPIDfe "$BUILD_DIR/inc/openapi_dfe.inc"
 CFG="$BUILD_DIR/fpc.cfg"
 {
   echo "-Mobjfpc"
@@ -26,6 +39,7 @@ CFG="$BUILD_DIR/fpc.cfg"
   if [ "$MODE" = "debug" ]; then echo "-g"; echo "-gl"; echo "-O0"; else echo "-O2"; echo "-Xs"; fi
   echo "-vew"
   echo "-Fusrc"
+  echo "-Fi$BUILD_DIR/inc"
   for d in components/lazutils lcl lcl/widgetset lcl/interfaces/nogui components/freetype; do
     echo "-Fu$LAZ_DIR/$d"
   done
