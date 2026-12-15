@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -837,6 +838,17 @@ func (h *handlers) issueGoods(c fiber.Ctx, source, kind string) error {
 	if err != nil {
 		return err
 	}
+	body, err := core.ReadBody(c)
+	if err != nil {
+		return err
+	}
+	var req issueRequest
+	if err := body.ParseOptional(&req); err != nil {
+		return err
+	}
+	if req.Contingency != nil && kind != "nfce" {
+		return core.Invalid("contingency", "A contingência off-line é da NFC-e.")
+	}
 	// The sale or the order of another company is not found, before anything else is said
 	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		var found bool
@@ -915,27 +927,65 @@ func (h *handlers) issueGoods(c fiber.Ctx, source, kind string) error {
 	if err := checkPlan(ctx, tx, tenant); err != nil {
 		return err
 	}
-	number, err := reserveNumber(ctx, tx, tenant, s, kind)
-	if err != nil {
-		return err
-	}
 	series, environment := s.NFeSeries, s.NFeEnvironment
 	if kind == "nfce" {
 		series, environment = s.NFCeSeries, s.NFCeEnvironment
 	}
-	body, amount, err := goodsBody(model, docID, co, s, sale, int(series), number, h.app.Settings, tx.Now)
+	// The NFC-e off-line of a PDV (11 §14.6): its series, number and key; issued again after a
+	// rejection, the same ones, as printed
+	var cont *contingency
+	err = nil
+	if kind == "nfce" && req.Contingency != nil {
+		cont, err = readContingency(ctx, tx, co, req.Contingency, tx.Now)
+	} else if kind == "nfce" {
+		cont, err = lastContingency(ctx, tx, id)
+	}
 	if err != nil {
 		return err
 	}
-	request, err := json.Marshal(body)
+	var number int
+	issued := tx.Now
+	if cont != nil {
+		var inutilized bool
+		if err := tx.QueryRow(ctx, `select exists (select 1 from fiscal_event where tenant_id = $1 and kind = 'inutilization'
+			and model = 65 and environment = $2 and series = $3 and status in ('pending', 'registered')
+			and $4 between number_start and number_end)`, tenant, environment, cont.Series, cont.Number).Scan(&inutilized); err != nil {
+			return core.DBErr(err)
+		}
+		if inutilized {
+			return unprocessable("fiscal_number_inutilized", "Número inutilizado",
+				fmt.Sprintf("O número %d da série %d foi inutilizado.", cont.Number, cont.Series))
+		}
+		if _, cont.ConsultURL, err = stationURLs(ctx, tx, tenant, environment); err != nil {
+			return err
+		}
+		series, number, issued = int16(cont.Series), cont.Number, cont.IssuedAt
+	} else if number, err = reserveNumber(ctx, tx, tenant, s, kind); err != nil {
+		return err
+	}
+	request, amount, err := goodsBody(model, docID, co, s, sale, int(series), number, h.app.Settings, issued)
+	if err != nil {
+		return err
+	}
+	var key *string
+	var kept any // the contingency, or SQL null (a nil pointer would be the JSON null)
+	if cont != nil {
+		inContingency(request, cont)
+		key, kept = &cont.AccessKey, cont
+	}
+	requestJSON, err := json.Marshal(request)
 	if err != nil {
 		return err
 	}
 	err = tx.X(`insert into fiscal_document (tenant_id, id, kind, environment, source_type, source_id, source_code, status,
-		series, number, customer_name, amount, request, next_check_at, created_at, created_by, updated_at, updated_by)
-		values ($1, $2, $14, $3, $13, $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $11, $12, $11, $12)`,
+		series, number, customer_name, amount, request, next_check_at, created_at, created_by, updated_at, updated_by,
+		access_key, contingency)
+		values ($1, $2, $14, $3, $13, $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $11, $12, $11, $12, $15, $16)`,
 		tenant, docID, environment, id, sale.Code, strconv.Itoa(int(series)), strconv.Itoa(number),
-		customerName(sale), amount, request, tx.Now, caller.UserID, source, kind)
+		customerName(sale), amount, requestJSON, tx.Now, caller.UserID, source, kind, key, kept)
+	if errors.Is(err, core.ErrConflict) && cont != nil {
+		return core.Conflict("fiscal_number_used", fmt.Sprintf("O número %d da série %d já tem outra NFC-e.", cont.Number, cont.Series))
+	}
 	if errors.Is(err, core.ErrConflict) {
 		return core.Conflict("fiscal_document_exists", src.Exists)
 	}
@@ -1003,6 +1053,9 @@ func (d *document) applyNFe(n *NFe, now time.Time) {
 	}
 	if d.Status == Authorized && before != Authorized {
 		d.AuthorizedAt = &now
+		if d.Contingency != nil && n.Key != "" && n.Key != d.Contingency.AccessKey {
+			d.Messages = append(d.Messages, contingencyKeyMessage)
+		}
 	}
 	if d.Status == Cancelled && d.CancelledAt == nil {
 		d.CancelledAt = &now

@@ -1181,15 +1181,17 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 }
 
 // authorizedNFCe is the authorized NFC-e of the sale (11 §14), for the coupon: its number, the
-// access key, the QR code and the address of the consultation; nil without one
+// access key, the QR code, the address of the consultation and whether it was issued in
+// contingência off-line (11 §14.6: the DANFE says so); nil without one
 func authorizedNFCe(ctx context.Context, q core.Querier, id uuid.UUID) (any, error) {
 	var series, number, key, qr, consult *string
 	var environment string
 	var authorized *time.Time
-	err := q.QueryRow(ctx, `select series, number, access_key, qr_code, consult_url, environment, authorized_at
-		from fiscal_document where tenant_id = $1 and source_type = 'sales_order' and source_id = $2 and kind = 'nfce'
+	var contingency bool
+	err := q.QueryRow(ctx, `select series, number, access_key, qr_code, consult_url, environment, authorized_at,
+		contingency is not null from fiscal_document where tenant_id = $1 and source_type = 'sales_order' and source_id = $2 and kind = 'nfce'
 		and status = 'authorized' order by created_at desc limit 1`, q.TenantID(), id).
-		Scan(&series, &number, &key, &qr, &consult, &environment, &authorized)
+		Scan(&series, &number, &key, &qr, &consult, &environment, &authorized, &contingency)
 	if core.IsNoRows(err) {
 		return nil, nil
 	}
@@ -1197,7 +1199,7 @@ func authorizedNFCe(ctx context.Context, q core.Querier, id uuid.UUID) (any, err
 		return nil, core.DBErr(err)
 	}
 	return core.Obj("series", series, "number", number, "accessKey", key, "qrCode", qr, "consultUrl", consult,
-		"environment", environment, "authorizedAt", authorized), nil
+		"environment", environment, "authorizedAt", authorized, "contingency", contingency), nil
 }
 
 type payment struct {

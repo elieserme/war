@@ -22,6 +22,8 @@ type fakeNFe struct {
 	status         string
 	series, number int
 	model          int
+	// key is the one the nota asked (infNFe.Id, the contingência off-line), else the fixed one
+	key string
 }
 
 func (f *fakeACBr) nfeRoutes(mux *http.ServeMux, authorized func(http.HandlerFunc) http.HandlerFunc,
@@ -34,6 +36,9 @@ func (f *fakeACBr) nfeRoutes(mux *http.ServeMux, authorized func(http.HandlerFun
 			body["chave"] = "35261112345678000195550010000000011000000017"
 			if n.model == 65 {
 				body["chave"] = "35261112345678000195650010000000011000000017"
+			}
+			if n.key != "" {
+				body["chave"] = n.key
 			}
 			body["data_emissao"] = "2026-11-22T10:00:00-03:00"
 			body["autorizacao"] = map[string]any{"status": "registrado", "codigo_status": 100, "motivo_status": "Autorizado o uso da NF-e"}
@@ -65,6 +70,9 @@ func (f *fakeACBr) nfeRoutes(mux *http.ServeMux, authorized func(http.HandlerFun
 			number, _ := at(body, "infNFe.ide.nNF").(float64)
 			n := &fakeNFe{id: kind + "-" + strconv.Itoa(len(f.nfes)+1), model: model, referencia: ref, status: "pendente", series: int(series),
 				number: int(number)}
+			if id, _ := at(body, "infNFe.Id").(string); strings.HasPrefix(id, "NFe") {
+				n.key = id[3:]
+			}
 			for _, item := range at(body, "infNFe.det").([]any) {
 				if at(item, "prod.NCM") == "99999999" {
 					n.status = "rejeitado"

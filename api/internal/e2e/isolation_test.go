@@ -110,6 +110,7 @@ func fixtures(t *testing.T, api *API, o *Session) map[string]string {
 	add("/v1/stock/lots", s(t, api.get("/v1/stock/lots?productId="+tracked, o).Expect(200), "[0].id"))
 	add("/v1/cash-sessions", openCash(api, o, "10"))
 	add("/v1/sync/devices", s(t, api.put("/v1/sync/devices/"+uuidV7(), M{"platform": "android", "pending": 1}, o).Expect(201), "id"))
+	add("/v1/fiscal/nfce-stations", s(t, api.put("/v1/fiscal/nfce-stations/"+uuidV7(), M{"name": "Caixa de A"}, o).Expect(201), "id"))
 	// An invoice of A: its trial near the end
 	exec(t, "", "update public.subscription set trial_ends_at = now() + interval '1 day' where company_id = $1", o.CompanyID)
 	api.cycle(o.CompanyID, time.Now())

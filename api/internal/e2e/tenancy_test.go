@@ -27,7 +27,7 @@ func TestEveryCompanyTableIsKeyedByTenant(t *testing.T) {
 				and f.confrelid = 'public.company'::regclass and f.confdeltype = 'c') as cascades
 		from pg_class c join pg_attribute t on t.attrelid = c.oid and t.attname = 'tenant_id'
 		where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' order by 1`)
-	eq(t, len(tables), 58)
+	eq(t, len(tables), 59)
 	for _, table := range tables {
 		name := table["name"].(string)
 		truth(t, table["lead"] == "tenant_id", name, ": the key leads with ", table["lead"])

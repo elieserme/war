@@ -89,19 +89,21 @@ type document struct {
 	// QRCode and ConsultURL are the ones of an NFC-e (infNFeSupl), read from its XML: the
 	// coupon prints them
 	QRCode, ConsultURL *string
-	CustomerName       *string
-	Amount             decimal.Decimal
-	Request            json.RawMessage
-	Messages           []Message
-	IssuedAt           *time.Time
-	AuthorizedAt       *time.Time
-	XMLPath            *string
-	PDFPath            *string
-	CancelReason       *string
-	CancelRequested    *time.Time
-	CancelledAt        *time.Time
-	CreatedAt          time.Time
-	CreatedBy          *uuid.UUID
+	// Contingency is the one of an NFC-e issued off-line by a PDV (11 §14.6), or nil
+	Contingency     *contingency
+	CustomerName    *string
+	Amount          decimal.Decimal
+	Request         json.RawMessage
+	Messages        []Message
+	IssuedAt        *time.Time
+	AuthorizedAt    *time.Time
+	XMLPath         *string
+	PDFPath         *string
+	CancelReason    *string
+	CancelRequested *time.Time
+	CancelledAt     *time.Time
+	CreatedAt       time.Time
+	CreatedBy       *uuid.UUID
 	// Platform is a NFS-e of decisao.net (platform_fiscal_document): Tenant is the company it
 	// was issued to, the source its invoice
 	Platform bool
@@ -117,7 +119,8 @@ func (d *document) table() (string, string) {
 
 const documentColumns = `tenant_id, id, kind, environment, source_type, source_id, source_code, status, acbr_id, series,
 	number, access_key, verification_code, link_url, customer_name, amount, request, messages, issued_at, authorized_at,
-	xml_path, pdf_path, cancel_reason, cancel_requested_at, cancelled_at, created_at, created_by, qr_code, consult_url`
+	xml_path, pdf_path, cancel_reason, cancel_requested_at, cancelled_at, created_at, created_by, qr_code, consult_url,
+	contingency`
 
 func scanDocument(row pgx.Row) (*document, error) {
 	var d document
@@ -125,7 +128,7 @@ func scanDocument(row pgx.Row) (*document, error) {
 	err := row.Scan(&d.Tenant, &d.ID, &d.Kind, &d.Environment, &d.SourceType, &d.SourceID, &d.SourceCode, &d.Status,
 		&d.ACBrID, &d.Series, &d.Number, &d.AccessKey, &d.VerificationCode, &d.LinkURL, &d.CustomerName, &d.Amount,
 		&d.Request, &messages, &d.IssuedAt, &d.AuthorizedAt, &d.XMLPath, &d.PDFPath, &d.CancelReason, &d.CancelRequested,
-		&d.CancelledAt, &d.CreatedAt, &d.CreatedBy, &d.QRCode, &d.ConsultURL)
+		&d.CancelledAt, &d.CreatedAt, &d.CreatedBy, &d.QRCode, &d.ConsultURL, &d.Contingency)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +142,7 @@ func scanDocument(row pgx.Row) (*document, error) {
 const platformDocumentColumns = `company_id, id, kind, environment, 'invoice', invoice_id, invoice_number::text, status, acbr_id,
 	series, number, access_key, verification_code, link_url, customer_name, amount, request, messages, issued_at,
 	authorized_at, xml_path, pdf_path, cancel_reason, cancel_requested_at, cancelled_at, created_at, created_by,
-	null::varchar, null::varchar`
+	null::varchar, null::varchar, null::jsonb`
 
 // loadPlatformDocument is a NFS-e of decisao.net (of the company, when given)
 func loadPlatformDocument(ctx context.Context, q core.Querier, company string, id uuid.UUID, lock bool) (*document, error) {
@@ -202,7 +205,7 @@ func (d *document) view() *core.Object {
 	return core.Obj("id", d.ID, "kind", d.Kind, "environment", d.Environment, "sourceType", d.SourceType,
 		"sourceId", d.SourceID, "sourceCode", d.SourceCode, "status", d.Status, "series", d.Series, "number", d.Number,
 		"accessKey", d.AccessKey, "verificationCode", d.VerificationCode, "linkUrl", d.LinkURL,
-		"qrCode", d.QRCode, "consultUrl", d.ConsultURL,
+		"qrCode", d.QRCode, "consultUrl", d.ConsultURL, "contingency", d.Contingency != nil,
 		"customerName", d.CustomerName, "amount", d.Amount.StringFixed(2), "messages", list, "issuedAt", d.IssuedAt,
 		"authorizedAt", d.AuthorizedAt, "cancelReason", d.CancelReason, "cancelledAt", d.CancelledAt,
 		"createdAt", d.CreatedAt)

@@ -19269,6 +19269,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NFCeIssueRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "O documento: pending, ou já final se a ACBr API respondeu na hora (error com as mensagens dela)",
@@ -19311,7 +19321,7 @@
             }
           },
           "409": {
-            "description": "A venda não está concluída (invalid_status), ou já tem uma NF-e ou NFC-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit)",
+            "description": "A venda já tem uma nota viva (fiscal_document_exists), ou o número do PDV já tem outra NFC-e (fiscal_number_used)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -19321,7 +19331,7 @@
             }
           },
           "422": {
-            "description": "Emissão incompleta (fiscal_not_ready), venda não presencial (fiscal_nfce_channel), sem produtos (fiscal_no_products), produtos sem NCM ou com CSOSN não emitido (fiscal_products)",
+            "description": "Emissão incompleta (fiscal_not_ready), venda não presencial (fiscal_nfce_channel), sem produtos (fiscal_no_products), produtos sem NCM ou com CSOSN não emitido (fiscal_products); a contingência com a chave errada (fiscal_contingency_key) ou num número inutilizado (fiscal_number_inutilized)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -19356,6 +19366,207 @@
         ],
         "summary": "Emite a NFC-e da venda",
         "description": "A NFC-e (modelo 65, 11 §14) da venda concluída com o consumidor presente (balcão, PDV, app, desktop ou fora da loja): dentro do estado, consumidor final, o cliente opcional (vai só com CPF ou CNPJ), o frete com as outras despesas e o DANFE NFC-e. Uma venda tem uma nota de mercadorias viva: NF-e ou NFC-e.",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/fiscal/nfce-stations": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NFCeStation"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Os PDVs da contingência off-line da NFC-e (fiscal.read)",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/fiscal/nfce-stations/{id}": {
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "O id da instalação do app"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NFCeStationInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "O PDV e o que ele precisa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NFCeStation"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Registrado, com a primeira série livre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NFCeStation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos, ou sem série livre (fiscal_station_series)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Registra o PDV da contingência off-line da NFC-e ou atualiza o nome (fiscal.issue)",
+        "description": "O app desktop chama a cada sincronização: a resposta traz a série, o próximo número, o CNPJ, o estado e os endereços do QR code, que ele guarda para emitir sem internet (11 §14.6).",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "O id da instalação do app"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NFCeStation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Um PDV da contingência off-line da NFC-e (fiscal.read)",
         "security": [
           {
             "Bearer": []
@@ -19703,6 +19914,10 @@
               "null"
             ],
             "description": "O endereço da consulta pela chave da NFC-e (urlChave)"
+          },
+          "contingency": {
+            "type": "boolean",
+            "description": "A NFC-e emitida em contingência off-line por um PDV (11 §14.6): o DANFE diz \"emitida em contingência\""
           }
         },
         "required": [
@@ -19720,6 +19935,7 @@
           "linkUrl",
           "qrCode",
           "consultUrl",
+          "contingency",
           "customerName",
           "amount",
           "messages",
@@ -23959,6 +24175,10 @@
                       "null"
                     ],
                     "format": "date-time"
+                  },
+                  "contingency": {
+                    "type": "boolean",
+                    "description": "Emitida em contingência off-line (11 §14.6): o DANFE diz \"EMITIDA EM CONTINGÊNCIA\""
                   }
                 },
                 "required": [
@@ -23968,7 +24188,8 @@
                   "qrCode",
                   "consultUrl",
                   "environment",
-                  "authorizedAt"
+                  "authorizedAt",
+                  "contingency"
                 ]
               }
             ]
@@ -26928,6 +27149,10 @@
               "null"
             ],
             "description": "Sempre null (NFS-e)"
+          },
+          "contingency": {
+            "type": "boolean",
+            "description": "Sempre false (NFS-e)"
           }
         },
         "required": [
@@ -26945,6 +27170,7 @@
           "linkUrl",
           "qrCode",
           "consultUrl",
+          "contingency",
           "customerName",
           "amount",
           "messages",
@@ -28989,6 +29215,168 @@
           "columns",
           "rows",
           "totals"
+        ]
+      },
+      "NFCeContingency": {
+        "type": "object",
+        "description": "A NFC-e que o PDV emitiu sem internet (11 §14.6): a numeração da série dele, a chave e o QR code impressos no DANFE",
+        "properties": {
+          "station": {
+            "type": "string",
+            "format": "uuid",
+            "description": "O PDV (PUT /v1/fiscal/nfce-stations/{id}), que dá a série"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999999999
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^\\d{8}$",
+            "description": "O código numérico da chave (cNF), diferente do número"
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "A emissão (dhEmi)"
+          },
+          "enteredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "A entrada em contingência (dhCont), antes da emissão"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 15,
+            "maxLength": 256,
+            "description": "A justificativa (xJust)"
+          },
+          "accessKey": {
+            "type": "string",
+            "pattern": "^[0-9A-Z]{44}$",
+            "description": "A chave impressa: a da API para os mesmos dados (tpEmis 9), senão 422 fiscal_contingency_key"
+          },
+          "qrCode": {
+            "type": "string",
+            "minLength": 60,
+            "maxLength": 1000,
+            "description": "O QR code impresso (versão 3 off-line, assinado com o certificado), com a chave"
+          }
+        },
+        "required": [
+          "station",
+          "number",
+          "code",
+          "issuedAt",
+          "enteredAt",
+          "reason",
+          "accessKey",
+          "qrCode"
+        ]
+      },
+      "NFCeIssueRequest": {
+        "type": "object",
+        "properties": {
+          "contingency": {
+            "$ref": "#/components/schemas/NFCeContingency"
+          }
+        },
+        "description": "Sem contingency, a nota online com a numeração da API; a NFC-e em contingência rejeitada é emitida de novo com o mesmo número e chave"
+      },
+      "NFCeStationInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "O nome do PDV (o computador)"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "NFCeStation": {
+        "type": "object",
+        "description": "Um PDV que emite a NFC-e em contingência off-line (11 §14.6), e o que ele precisa sem internet",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "series": {
+            "type": "integer",
+            "description": "A série só dele (nem a da API nem a de outro PDV)"
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ]
+          },
+          "nextNumber": {
+            "type": "integer",
+            "description": "O número depois do último que a API conhece da série (nota ou inutilização)"
+          },
+          "cnpj": {
+            "type": "string"
+          },
+          "ufCode": {
+            "type": "integer",
+            "description": "O código IBGE do estado (cUF); 0 sem o endereço"
+          },
+          "qrCodeUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "O endereço do QR code do estado no ambiente, da última NFC-e autorizada"
+          },
+          "consultUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "O endereço da consulta pela chave"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por que ainda não emite em contingência"
+          },
+          "seenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "series",
+          "environment",
+          "nextNumber",
+          "cnpj",
+          "ufCode",
+          "qrCodeUrl",
+          "consultUrl",
+          "available",
+          "reason",
+          "seenAt",
+          "createdAt"
         ]
       }
     }

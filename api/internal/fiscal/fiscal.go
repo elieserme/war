@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,6 +41,7 @@ func Routes(app *core.App, e *core.Router) {
 	g.DELETE("/certificate", h.deleteCertificate)
 	g.PUT("/prefecture-credentials", h.putPrefecture)
 	g.GET("/cities/:ibge", h.city)
+	stationRoutes(h, g)
 	documentRoutes(h, e)
 	eventRoutes(h, e)
 	platformRoutes(h, e)
@@ -545,6 +547,16 @@ func (h *handlers) putSettings(c fiber.Ctx) error {
 	}
 	if n := r.NFCe; n != nil {
 		h.csc(s, n, &e)
+		// The series of a PDV in contingência off-line is its own (11 §14.6)
+		if s.NFCeSeries != before.NFCeSeries {
+			var name string
+			err := tx.QueryRow(ctx, "select name from nfce_station where tenant_id = $1 and series = $2", tenant, s.NFCeSeries).Scan(&name)
+			if err == nil {
+				e.Add("nfce.series", "A série "+strconv.Itoa(int(s.NFCeSeries))+" é da contingência do PDV "+name+".")
+			} else if !core.IsNoRows(err) {
+				return core.DBErr(err)
+			}
+		}
 	}
 	if err := e.Check(); err != nil {
 		return err

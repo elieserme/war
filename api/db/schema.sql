@@ -409,6 +409,7 @@ CREATE TABLE public.fiscal_document (
     link_url character varying(1000),
     qr_code character varying(1000),
     consult_url character varying(255),
+    contingency jsonb,
     customer_name character varying(300),
     amount numeric(15,2) NOT NULL,
     request jsonb NOT NULL,
@@ -475,6 +476,23 @@ CREATE INDEX ix_fiscal_event_kind ON public.fiscal_event USING btree (tenant_id,
 CREATE INDEX ix_fiscal_event_created_at ON public.fiscal_event USING btree (tenant_id, created_at);
 
 CREATE INDEX ix_fiscal_event_next_check_at ON public.fiscal_event USING btree (next_check_at) WHERE ((status)::text = 'pending'::text);
+
+-- A PDV that issues the NFC-e in contingência off-line (11 §14.6): the install of the desktop app
+-- (its id), with a series of its own, so the numbers it takes without the server never clash with
+-- the ones of the API nor of another PDV.
+CREATE TABLE public.nfce_station (
+    tenant_id character varying(14) NOT NULL,
+    id uuid NOT NULL,
+    name character varying(100) NOT NULL,
+    series smallint NOT NULL,
+    seen_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    created_by uuid,
+    CONSTRAINT pk_nfce_station PRIMARY KEY (tenant_id, id),
+    CONSTRAINT ck_nfce_station_series CHECK (((series >= 1) AND (series <= 889)))
+);
+
+CREATE UNIQUE INDEX uq_nfce_station_series ON public.nfce_station USING btree (tenant_id, series);
 
 -- The fiscal settings of a company (11 §3), one row: what it issues (NF-e, NFS-e), in which
 -- environment, the defaults of the documents and what the ACBr API answered about the
@@ -2590,6 +2608,9 @@ ALTER TABLE ONLY public.fiscal_event
 
 ALTER TABLE ONLY public.fiscal_document
     ADD CONSTRAINT fk_fiscal_document_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.nfce_station
+    ADD CONSTRAINT fk_nfce_station_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.fiscal_settings
     ADD CONSTRAINT fk_fiscal_settings_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
