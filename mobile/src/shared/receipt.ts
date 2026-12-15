@@ -23,7 +23,10 @@ function nfceBlock(data: SalesPrint, qrSvg: string): string {
   const line = '<div class="line"></div>';
   const homologation =
     nfce.environment !== 'producao' ? `${line}<div class="center bold">EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO<br>SEM VALOR FISCAL</div>` : '';
-  const contingency = nfce.contingency ? `${line}<div class="center bold">EMITIDA EM CONTINGÊNCIA</div>` : '';
+  const extra = nfce as {issuedAt?: string | null; pending?: boolean};
+  const contingency = nfce.contingency
+    ? `${line}<div class="center bold">EMITIDA EM CONTINGÊNCIA${extra.pending ? '<br>Pendente de autorização' : ''}</div>`
+    : '';
   const consumer = data.customer?.document
     ? `CONSUMIDOR ${escape(documentLabel(data.customer.document))}${data.customer.name ? ` ${escape(data.customer.name)}` : ''}`
     : 'CONSUMIDOR NÃO IDENTIFICADO';
@@ -32,7 +35,7 @@ function nfceBlock(data: SalesPrint, qrSvg: string): string {
 ${nfce.consultUrl ? `<div class="center wrap">${escape(nfce.consultUrl)}</div>` : ''}
 <div class="center">${escape(keyGroups(nfce.accessKey ?? ''))}</div>
 ${line}<div class="center">${consumer}</div>
-<div class="center bold">NFC-e nº ${escape(nfce.number ?? '')} Série ${escape(nfce.series ?? '')} ${escape(formatDateTime(nfce.authorizedAt ?? ''))}</div>
+<div class="center bold">NFC-e nº ${escape(nfce.number ?? '')} Série ${escape(nfce.series ?? '')} ${escape(formatDateTime(nfce.authorizedAt ?? extra.issuedAt ?? ''))}</div>
 ${qrSvg ? `<div class="qr">${qrSvg}</div>` : ''}`;
 }
 

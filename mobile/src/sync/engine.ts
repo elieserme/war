@@ -22,6 +22,7 @@ import {ApiError, NetworkError} from '../api/errors';
 import type {Db} from '../db/types';
 import {getMeta, setMeta} from '../db/schema';
 import {clearMirrors, knows, remove, upsert} from './mirror';
+import {dropContingency, refreshStation} from './contingency';
 import {keepNfce, NFCE_KIND} from './nfce';
 import {uuid7} from './uuid7';
 
@@ -236,6 +237,7 @@ export class SyncEngine {
     try {
       const before = await this.counts();
       await this.register(before.pending + before.conflicts);
+      await this.station();
       const held = await this.push();
       const after = await this.counts();
       if (after.pending + after.conflicts !== before.pending + before.conflicts) {
@@ -282,6 +284,19 @@ export class SyncEngine {
     }
     await setMeta(this.db, 'device_number', String(device.number));
     return device.number;
+  }
+
+  /**
+   * Online: the device as a PDV of the NFC-e in contingência, when it keeps the certificate
+   * (contingency.ts); the contingency it was in ends
+   */
+  private async station(): Promise<void> {
+    try {
+      await refreshStation(this.db, this.http, await this.deviceId(), this.options.deviceName || `Celular ${this.options.platform}`);
+    } catch (error) {
+      if (error instanceof NetworkError) throw error;
+      this.fail(error);
+    }
   }
 
   /** Sends the queue in order; true when an item waits for a retry and holds the rest */
@@ -395,6 +410,8 @@ export class SyncEngine {
       if (item.kind === 'sales_order') {
         await tx.run("delete from outbox where kind = ? and entity_id = ? and status <> 'sent'", [NFCE_KIND, item.entity_id]);
       }
+      // The NFC-e printed off-line goes with it: its number is inutilized at the API (11 §14.6)
+      if (item.kind === 'sales_order' || item.kind === NFCE_KIND) await dropContingency(tx, item.entity_id);
       const others = await tx.first<{n: number}>("select count(*) as n from outbox where entity_id = ? and status <> 'sent'", [
         item.entity_id,
       ]);
@@ -470,6 +487,7 @@ export class SyncEngine {
     await this.db.run("delete from outbox where status = 'sent' and sent_at < ?", [since]);
     // The NFC-e kept for Venda concluída (nfce.ts)
     await this.db.run("delete from meta where key like 'nfce:%' and json_extract(value, '$.createdAt') < ?", [since]);
+    await this.db.run("delete from meta where key like 'nfce_note:%' and json_extract(value, '$.createdAt') < ?", [since]);
   }
 
   private async lock(): Promise<boolean> {

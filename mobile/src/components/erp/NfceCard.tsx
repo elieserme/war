@@ -1,9 +1,10 @@
 /**
- * The NFC-e of a sale in Venda concluída (11 §14, 13 §4.6), for the user with fiscal.issue: the
+ * The NFC-e of a sale in Venda concluída (11 §14, 13 §4.5), for the user with fiscal.issue: the
  * document kept on the device (nfce.ts), asked again at the API every 3 s while the SEFAZ works on
  * it. "Emitir NFC-e" for a sale sent without it, "Emitir de novo" after a refusal. With the
  * preference on, the NFC-e of a sale sent is asked at once here; that of a sale kept waits in the
  * outbox behind the sale. Authorized, the receipt is asked again: it becomes the DANFE NFC-e.
+ * Issued here in contingência off-line (13 §4.6), it shows the number until the API answers.
  */
 import React, {useEffect, useRef} from 'react';
 import {ActivityIndicator} from 'react-native';
@@ -16,6 +17,7 @@ import type {FiscalDocument} from '../../api/types';
 import {useTheme, useTranslation} from '../../hooks';
 import {useSyncHandles} from '../../sync/context';
 import type {OutboxError} from '../../sync/engine';
+import {nfceOffline} from '../../sync/contingency';
 import {keepNfce, keptNfce, NFCE_KIND, nfceFailed, nfceMessage, nfcePath, nfceWaiting} from '../../sync/nfce';
 
 interface Props {
@@ -54,7 +56,7 @@ export default function NfceCard({saleId, local, provisional, auto, onAuthorized
     refetchInterval: (query) => {
       const data = query.state.data;
       if (!data) return false;
-      if (data.doc) return nfceWaiting(data.doc) ? 3_000 : false;
+      if (data.doc) return nfceWaiting(data.doc) || nfceOffline(data.doc) ? 3_000 : false;
       return data.queued?.status === 'pending' ? 3_000 : false;
     },
   });
@@ -97,6 +99,15 @@ export default function NfceCard({saleId, local, provisional, auto, onAuthorized
     </Button>
   );
 
+  // Why the system refused the NFC-e kept in the outbox
+  const refusal = () => {
+    try {
+      return (JSON.parse(data?.queued?.error ?? '{}') as OutboxError).message ?? '';
+    } catch {
+      return '';
+    }
+  };
+
   let body: React.ReactNode;
   if (state.isPending) body = <ActivityIndicator color={String(colors.primary)} />;
   else if (doc && nfceWaiting(doc))
@@ -108,12 +119,32 @@ export default function NfceCard({saleId, local, provisional, auto, onAuthorized
         </Text>
       </Block>
     );
+  else if (doc && nfceOffline(doc))
+    body = (
+      <>
+        <Text size={14} semibold>
+          {t('nfce.offline', {number: doc.number ?? '', series: doc.series ?? ''})}
+        </Text>
+        {data?.queued?.status === 'conflict' ? (
+          <Notice message={t('nfce.refused', {message: refusal() || '—'})} />
+        ) : (
+          <Text size={12} gray>
+            {t('nfce.offlineHint')}
+          </Text>
+        )}
+      </>
+    );
   else if (doc && authorized)
     body = (
       <>
         <Text size={14} semibold success>
           {t('nfce.authorized', {number: doc.number ?? '', series: doc.series ?? ''})}
         </Text>
+        {doc.contingency ? (
+          <Text size={12} gray>
+            {t('nfce.contingency')}
+          </Text>
+        ) : null}
         {doc.environment !== 'producao' ? (
           <Text size={12} gray>
             {t('nfce.homologation')}
@@ -129,15 +160,8 @@ export default function NfceCard({saleId, local, provisional, auto, onAuthorized
       </>
     );
   else if (doc) body = <Text size={14}>{t(`nfce.status.${doc.status}`)}</Text>;
-  else if (data?.queued?.status === 'conflict') {
-    let reason = '';
-    try {
-      reason = (JSON.parse(data.queued.error ?? '{}') as OutboxError).message ?? '';
-    } catch {
-      // the reason as kept
-    }
-    body = <Notice message={t('nfce.refused', {message: reason || '—'})} />;
-  } else if (data?.queued) body = <Text size={14} gray>{t('nfce.queued')}</Text>;
+  else if (data?.queued?.status === 'conflict') body = <Notice message={t('nfce.refused', {message: refusal() || '—'})} />;
+  else if (data?.queued) body = <Text size={14} gray>{t('nfce.queued')}</Text>;
   else if (provisional) body = <Text size={14} gray>{t('nfce.afterSync')}</Text>;
   else body = button(t('nfce.issue'));
 

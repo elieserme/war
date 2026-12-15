@@ -15,7 +15,8 @@ import {cartTotals, itemsBody, type Cart, type CartLine} from '../shared/sale';
 import {amountInWords} from '../shared/words';
 import type {SyncEngine} from './engine';
 import {read, upsert} from './mirror';
-import {enqueueNfce} from './nfce';
+import {contingencyBody, contingencyNote, issueContingency, withContingency} from './contingency';
+import {enqueueNfce, NFCE_KIND, nfcePath} from './nfce';
 
 type Json = Record<string, unknown>;
 
@@ -52,6 +53,11 @@ export interface OfflineSale {
   now: Date;
   /** The NFC-e is asked too, behind the sale in the outbox (11 §14, nfce.ts) */
   nfce?: boolean;
+  /**
+   * With the certificate kept on the phone, the NFC-e is issued here in contingência off-line
+   * (contingency.ts): the signature of its QR code and the random of its cNF
+   */
+  contingency?: {sign: (text: string) => string; random: (bytes: Uint8Array) => Uint8Array};
 }
 
 /** The default warehouse of the store (the first one when none is marked) */
@@ -209,7 +215,19 @@ export async function recordSale(db: Db, engine: SyncEngine, sale: OfflineSale):
       },
       tx,
     );
-    if (sale.nfce) await enqueueNfce(engine, sale.id, tx);
+    if (sale.nfce) {
+      const note = sale.contingency
+        ? await issueContingency(tx, {
+            saleId: sale.id,
+            totalCents: totals.total,
+            consumerDocument: cart.customer?.document ?? '',
+            issued: now,
+            ...sale.contingency,
+          })
+        : null;
+      if (note) await engine.enqueue({kind: NFCE_KIND, entityId: sale.id, method: 'POST', path: nfcePath(sale.id), body: contingencyBody(note)}, tx);
+      else await enqueueNfce(engine, sale.id, tx);
+    }
     return order as unknown as SalesOrder;
   });
 }
@@ -265,7 +283,7 @@ export async function localPrint(db: Db, id: string, fallback: CompanyFallback):
   const store = await read<{name: string}>(db, 'store', order.storeId);
   const methods = new Map((await db.all<{id: string; name: string}>('select id, name from payment_method')).map((m) => [m.id, m.name]));
   const customer = order.customerId ? await read<{name: string; document: string | null; email?: string | null; phone?: string | null}>(db, 'partner', order.customerId) : null;
-  return {
+  const print = {
     company: heading?.company ?? {name: fallback.name, document: fallback.document, address: null, email: null, phone: null},
     store: heading?.stores[order.storeId] ?? {name: store?.name ?? '', address: null, document: null, email: null, phone: null, openingHours: null},
     customer: customer
@@ -282,4 +300,6 @@ export async function localPrint(db: Db, id: string, fallback: CompanyFallback):
     })),
     totalInWords: amountInWords(cents(order.total)),
   } as SalesPrint;
+  // The NFC-e issued here in contingência: the DANFE
+  return withContingency(print, await contingencyNote(db, id));
 }

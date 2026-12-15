@@ -30,9 +30,11 @@ export type AppStackParams = {
   OpenCash: undefined;
   CashSession: undefined;
   ChangePassword: undefined;
+  /** The certificate A1 of the NFC-e in contingência off-line (13 §4.6) */
+  Certificate: undefined;
   Sessions: undefined;
   /** local: kept on the device with a provisional code, not sent yet (13 §4.1) */
-  /** nfce: the NFC-e goes with the sale (asked here when sent, or in the outbox when kept, 13 §4.6) */
+  /** nfce: the NFC-e goes with the sale (asked here when sent, or in the outbox when kept, 13 §4.5) */
   SaleDone: {id: string; quote?: boolean; change?: string; local?: boolean; nfce?: boolean};
   ServiceOrders: undefined;
   ServiceOrderNew: {customer?: {id: string; name: string}; scanned?: Scanned} | undefined;

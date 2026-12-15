@@ -1,7 +1,7 @@
 /**
  * Configurações (07 §4, from the template's Settings.tsx). Preferências: dark mode and the unlock
  * by biometrics (07 §7: with "manter conectado" and biometrics on the device), and, with fiscal.issue,
- * the NFC-e of each sale (13 §4.6). Conta: change of
+ * the NFC-e of each sale (13 §4.5) and the certificate A1 of its contingência off-line (13 §4.6). Conta: change of
  * company and store, signing out (here or on every device). Privacidade: the terms and the policy
  * of the site, and Sobre. The template's payment section is gone; notifications and the second
  * factor come with their phases (v1.1).
@@ -93,6 +93,7 @@ export default function Settings() {
             <Text size={12} gray marginTop={4}>
               {t('settings.preferences.nfceHint')}
             </Text>
+            <Row label={t('settings.preferences.certificate')} last onPress={() => navigation.navigate('Certificate')} />
           </Block>
         ) : null}
       </Section>

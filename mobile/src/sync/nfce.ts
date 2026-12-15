@@ -1,5 +1,5 @@
 /**
- * The NFC-e of the sales made on the phone (11 §14, 13 §4.6), as the desktop's (12 §4.4). The
+ * The NFC-e of the sales made on the phone (11 §14, 13 §4.5), as the desktop's (12 §4.4). The
  * certificate is only at the ACBr API, so the nota is issued online: a sale sent at once has its
  * NFC-e asked right after (POST /sales-orders/{id}/nfce); a sale kept on the device has it asked in
  * the outbox (kind nfce), behind the sale, and it goes when the sale goes. The document answered is

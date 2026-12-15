@@ -7,7 +7,9 @@
  * Without connection, who has sales.offline concludes it on the device (13 §4.1): kept with a
  * provisional code and sent by the sync; the same when the connection drops while sending.
  * With "Emitir a NFC-e de cada venda" on (Configurações, fiscal.issue), the NFC-e goes with the sale
- * (11 §14, 13 §4.6): asked by Venda concluída for a sale sent, or in the outbox behind a sale kept.
+ * (11 §14, 13 §4.5): asked by Venda concluída for a sale sent, or in the outbox behind a sale kept.
+ * A sale kept with the certificate A1 on the phone has its NFC-e issued here in contingência
+ * off-line (13 §4.6): the number of the series of the device, the key and the QR code signed.
  */
 import React, {useState} from 'react';
 import {ActivityIndicator, StyleSheet} from 'react-native';
@@ -26,6 +28,8 @@ import {useStore} from '../hooks/useStore';
 import {useOfflineWriter} from '../hooks/useSync';
 import {recordSale} from '../sync/sale';
 import {nfceAuto} from '../lib/nfcePreference';
+import {contingencyTools} from '../lib/certificate';
+import {unready} from '../sync/contingency';
 import {useTheme, useTranslation} from '../hooks';
 import {useSubmit} from '../hooks/useSubmit';
 import {resendId} from '../lib/resendId';
@@ -67,6 +71,12 @@ export default function Payment() {
   const badDue = rows.some((row) => row.method.generatesReceivable && !row.firstDueDate);
   const offline = calcError instanceof NetworkError;
   const offlineSale = offline && !!writer;
+  // Why the NFC-e of a sale kept waits for the connection (no certificate, the PDV not registered)
+  const contingencyGap = useQuery({
+    queryKey: ['nfce-contingency', 'unready'],
+    queryFn: () => unready(writer!.db, new Date()),
+    enabled: offlineSale && nfce,
+  });
   const ready =
     rows.length > 0 &&
     remaining === 0 &&
@@ -102,6 +112,9 @@ export default function Payment() {
         }
       }
       if (!writer || !user) throw new NetworkError();
+      const now = new Date();
+      // The NFC-e in contingência off-line, when the phone keeps the certificate
+      const contingency = nfce ? await contingencyTools(writer.db, now) : null;
       const order = await recordSale(writer.db, writer.engine, {
         id,
         cart,
@@ -109,8 +122,9 @@ export default function Payment() {
         sellerId: user.id,
         payments,
         deviceNumber: writer.deviceNumber,
-        now: new Date(),
+        now,
         nfce,
+        contingency: contingency ?? undefined,
       });
       writer.wake();
       return {order, local: true};
@@ -157,6 +171,7 @@ export default function Payment() {
         </Block>
 
         {offline ? <Notice tone="warning" message={offlineSale ? t('cart.offlineSale') : t('cart.offline')} /> : null}
+        {offlineSale && nfce && contingencyGap.data ? <Notice tone="warning" message={t('payment.nfceLater', {reason: contingencyGap.data})} /> : null}
         {needsCustomer ? <Notice tone="warning" message={t('payment.needsCustomer', {method: rows.find((r) => r.method.generatesReceivable)?.method.name})} /> : null}
         {cashClosed ? (
           <Block flex={0} marginBottom={sizes.sm}>

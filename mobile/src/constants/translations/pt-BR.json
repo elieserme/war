@@ -82,6 +82,7 @@
     "syncQueue": "Fila de envio",
     "cash": "Caixa",
     "password": "Trocar senha",
+    "certificate": "Certificado A1",
     "sessions": "Sessões",
     "lots": "Lotes e séries",
     "lot": "Lote"
@@ -182,7 +183,8 @@
       "biometricsHint": "Disponível ao entrar com \"Manter conectado\".",
       "biometricsConfirm": "Confirme para ativar a biometria",
       "nfce": "Emitir a NFC-e de cada venda",
-      "nfceHint": "A nota sai com a venda e o comprovante vira o DANFE NFC-e, com o QR code. Precisa de internet: a venda feita sem ela tem a nota emitida quando a conexão voltar."
+      "nfceHint": "A nota sai com a venda e o comprovante vira o DANFE NFC-e, com o QR code. Sem internet, a nota sai em contingência com o certificado A1 guardado no aparelho; sem ele, é emitida quando a conexão voltar.",
+      "certificate": "Certificado A1 (contingência)"
     },
     "account": {
       "title": "Conta",
@@ -307,6 +309,7 @@
     "offlineSaved": "Sem conexão: o cliente fica neste aparelho e sobe antes da venda."
   },
   "payment": {
+    "nfceLater": "A NFC-e vai quando a conexão voltar. {{reason}}",
     "total": "Total",
     "remaining": "Falta pagar",
     "change": "Troco",
@@ -622,6 +625,25 @@
     "path": "Caminho: da compra ao cliente",
     "partner": "Parceiro"
   },
+  "certificate": {
+    "intro": "Com uma cópia do certificado A1 da empresa, o aparelho emite a NFC-e da venda feita sem internet, em contingência off-line: o DANFE sai na hora e a nota vai para a SEFAZ quando a conexão voltar. O certificado fica guardado criptografado neste aparelho.",
+    "kept": "Guardado neste aparelho",
+    "validUntil": "Válido até {{date}}",
+    "station": "PDV: série {{series}} em {{environment}}, próxima nota nº {{next}}",
+    "environment": {
+      "producao": "produção",
+      "homologacao": "homologação"
+    },
+    "ready": "Pronto para emitir em contingência.",
+    "keep": "Guardar o certificado",
+    "replace": "Trocar o certificado",
+    "choose": "Escolher o arquivo (.pfx)",
+    "password": "Senha do certificado",
+    "save": "Guardar",
+    "forget": "Remover o certificado",
+    "forgetText": "Sem o certificado, a NFC-e da venda feita sem internet é emitida só quando a conexão voltar.",
+    "forgetConfirm": "Remover"
+  },
   "nfce": {
     "title": "NFC-e",
     "issue": "Emitir NFC-e",
@@ -633,6 +655,9 @@
     "refused": "O sistema recusou a NFC-e: {{message}}. Corrija e reenvie na Fila de envio.",
     "queued": "A NFC-e vai quando a venda chegar ao sistema.",
     "afterSync": "A NFC-e pode ser emitida quando a venda chegar ao sistema.",
+    "offline": "NFC-e nº {{number}} (série {{series}}) emitida em contingência",
+    "offlineHint": "Sem internet: o DANFE já vale para o cliente. A nota vai para a SEFAZ quando a venda chegar ao sistema.",
+    "contingency": "Emitida em contingência off-line.",
     "status": {
       "pending": "emitindo",
       "authorized": "autorizada",

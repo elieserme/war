@@ -4,8 +4,9 @@
  * opens the share sheet (expo-sharing); Nova venda opens an empty cart. A quote (07 §9.6) shows
  * the same with its own title. A sale kept on the device (13 §4.1) shows its provisional code and
  * a receipt made here until the sync sends it; then the API's, with the final code. The user
- * with fiscal.issue sees the NFC-e of the sale (NfceCard, 13 §4.6); authorized, the receipt shared
- * is the DANFE NFC-e with the QR code.
+ * with fiscal.issue sees the NFC-e of the sale (NfceCard, 13 §4.5); authorized, the receipt shared
+ * is the DANFE NFC-e with the QR code. A sale kept with the NFC-e issued in contingência off-line
+ * (13 §4.6) has its DANFE at once, "emitida em contingência", until the API's is authorized.
  */
 import React from 'react';
 import {ActivityIndicator} from 'react-native';
@@ -26,6 +27,7 @@ import {saleReceiptHtml} from '../shared/receipt';
 import type {SalesPrint} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
 import {useSyncHandles} from '../sync/context';
+import {contingencyNote, withContingency} from '../sync/contingency';
 import {keepHeading, localPrint} from '../sync/sale';
 
 export default function SaleDone() {
@@ -47,7 +49,8 @@ export default function SaleDone() {
       const data = await salePrint(id);
       // The heading of the receipts made offline later
       if (db) await keepHeading(db, data).catch(() => undefined);
-      return {data, provisional: false};
+      // The NFC-e issued here in contingência, until the API's is authorized: the DANFE printed
+      return {data: db ? withContingency(data, await contingencyNote(db, id)) : data, provisional: false};
     },
     // Until the sync sends it: the final code shows up by itself
     refetchInterval: (query) => (query.state.data?.provisional ? 2_000 : false),

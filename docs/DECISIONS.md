@@ -5,7 +5,7 @@ Cada item cita a seção afetada. Só entra aqui o que vale para o código em us
 abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core, frontend Metronic, PgBouncer, app desktop Lazarus) estão em
 [DEPRECATED.md](DEPRECATED.md).
 
-## Contingência off-line da NFC-e no PDV do desktop (2026-12-15; 11 §14.6, 12 §4.5)
+## Contingência off-line da NFC-e no PDV do desktop e do mobile (2026-12-15; 11 §14.6, 12 §4.5, 13 §4.6)
 
 - **O certificado A1 também no caixa**, guardado selado pelo próprio app desktop (como a sessão),
   e não pela API: a API continua sem guardar o `.pfx` (11 §1). A nota em contingência tem de sair
@@ -25,8 +25,11 @@ abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core
 - **A nota rejeitada em contingência volta com o mesmo número e a mesma chave**: foi o que o consumidor
   levou impresso. A API guarda a contingência no documento (`contingency` jsonb) e o "Emitir de novo"
   a reaproveita.
-- **Só o desktop**: o mobile não guarda o certificado (a venda offline do celular emite a NFC-e
-  quando sincroniza, 13 §4.5).
+- **Também no mobile** (13 §4.6): o celular é um PDV como o caixa (o id do aparelho na sincronização
+  é o id do PDV). O `.pfx` é aberto com o `node-forge` (o Hermes não tem Web Crypto) e só a chave
+  privada fica, em PEM, no banco SQLCipher do aparelho, cuja chave está no SecureStore: o SecureStore
+  sozinho não comporta o certificado (o limite de ~2 KB por valor no Android). Sem o certificado, a
+  venda offline do celular emite a NFC-e online quando sincroniza, como antes.
 
 ## NFC-e pela ACBr API (2026-12-15; 11 §14)
 

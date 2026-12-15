@@ -196,7 +196,7 @@ O que ficou de fora das fases F11.1 a F11.8 (atualizado em 22/11/2026, com a F11
 
 1. **Teste contra o sandbox real da ACBr.** Até aqui tudo foi testado contra o stub da API. Com as credenciais de sandbox: emitir, consultar, cancelar e baixar NF-e e NFS-e em homologação; a carta de correção e a inutilização, conferindo o formato de `ano` (§11.4, enviado com 2 dígitos); as mensagens reais de rejeição (o stub recusa NCM 99999999, cTribNac 99.01.01 e textos com "recusar"); a NFS-e da mensalidade pelo CNPJ da decisao.net; os créditos (`402`) e o `429`. Ajustar o que a ACBr responder diferente do stub.
 2. **Validação do layout com um contador** antes da primeira nota em produção (CFOP, CSOSN, textos legais do Simples, `infCpl`), como no §10.
-3. ~~**NFC-e no PDV**~~ (feito em 2026-12-15, §14, também no app desktop, 12 §4.4, e no mobile, 13 §4.5), com a contingência off-line no desktop (§14.6).
+3. ~~**NFC-e no PDV**~~ (feito em 2026-12-15, §14, também no app desktop, 12 §4.4, e no mobile, 13 §4.5), com a contingência off-line no desktop e no mobile (§14.6, 12 §4.5, 13 §4.6).
 4. **Regime normal** (Lucro Presumido e Real): ICMS, PIS e COFINS por CST no cadastro do produto, as alíquotas por estado e o DIFAL; hoje a NF-e só sai para Simples Nacional e MEI (`taxRegime`).
 5. **IBS e CBS** (reforma tributária): os grupos novos da NF-e e da NFS-e, com as alíquotas de teste de 2026 e a transição até 2033, quando a SEFAZ e a ACBr publicarem o layout definitivo.
 6. **Filiais com CNPJ próprio**: hoje a empresa é um CNPJ (o tenant); uma loja com CNPJ, inscrição e certificado próprios emite em nome dela, com a sua numeração.
@@ -293,8 +293,6 @@ rota por rota).
 
 ### 14.5 O que ficou de fora
 
-- **A contingência no app mobile**: o celular não guarda o certificado, e a venda offline dele emite
-  a NFC-e quando sincroniza (13 §4.5). A contingência off-line é do desktop (§14.6).
 - O teste no sandbox real (§12, item 1) e a validação com o contador (§12, item 2) valem também para
   a NFC-e, e no sandbox se confirma que a ACBr autoriza a nota em contingência com a chave e o QR code
   pedidos (§14.6).
@@ -331,5 +329,5 @@ assina o QR code e imprime; a API manda a nota quando a conexão volta.
 - **O documento** diz `contingency: true`, e o cupom (`print`, `nfce.contingency`) imprime
   "EMITIDA EM CONTINGÊNCIA" no DANFE NFC-e (web, mobile e desktop). Configurações › Fiscal lista os
   PDVs com a série, o próximo número e a última vez em que falaram com a API.
-- **O QR code** é o da versão 3 off-line (NT 2025.001), montado e assinado no caixa (12 §4.5). Uma
+- **O QR code** é o da versão 3 off-line (NT 2025.001), montado e assinado no caixa (12 §4.5) ou no celular (13 §4.6). Uma
   nota descartada no caixa deixa o número para inutilizar (`model` `nfce`, a série do PDV).
