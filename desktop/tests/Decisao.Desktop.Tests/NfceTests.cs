@@ -315,6 +315,66 @@ public class NfcePosTests
     }
 
     [Fact]
+    public async Task OfflineWithTheCertificateTheDanfeSaysContingency()
+    {
+        using var s = await SignedIn.StartAsync("fiscal.issue");
+        s.Session.Settings.IssueNfce = true;
+        PayInCash(s);
+        // The certificate kept and the PDV registered while online
+        s.Fake.On("PUT /fiscal/nfce-stations/*", new JsonObject
+        {
+            ["id"] = "st-1", ["name"] = "PC", ["series"] = 2, ["environment"] = "homologacao", ["nextNumber"] = 4,
+            ["cnpj"] = "12345678000199", ["ufCode"] = 35, ["qrCodeUrl"] = "https://qr.test/qrcode", ["consultUrl"] = "https://consulta.test",
+            ["available"] = true, ["reason"] = null,
+        });
+        using (var db = s.Session.OpenDb())
+        {
+            NfceContingency.Keep(db, s.Session.Sealer, ContingencyTests.Pfx("12345678000199", "s"), "s", s.Session.CompanyCnpj,
+                DateTimeOffset.Now);
+            await NfceContingency.RefreshAsync(db, s.Session.Api, "PC");
+        }
+        s.Fake.Offline = true;
+        s.Session.Reached(false);
+        var pos = new PosViewModel(s.Services, () => { });
+        await Sell(pos);
+
+        var printed = Assert.Single(s.Printer.Printed);
+        Assert.Contains("DANFE NFC-e", printed);
+        Assert.Contains("EMITIDA EM CONTINGÊNCIA", printed);
+        Assert.Contains("Pendente de autorização", printed);
+        Assert.Contains("NFC-e nº 4 Série 2", printed);
+        Assert.Contains(Receipt.QrMarker + "https://qr.test/qrcode?p=35", printed);
+        Assert.DoesNotContain("Não é documento fiscal", printed);
+        Assert.Equal("NFC-e nº 4 da venda D07-000001 emitida em contingência: vai para a SEFAZ quando a conexão voltar.", pos.NfceText);
+
+        // Notas NFC-e: one line, printed again as it was
+        var notes = new NfceViewModel(s.Services, () => { });
+        notes.Refresh();
+        notes.Selected = Assert.Single(notes.Rows);
+        Assert.Equal("Em contingência (homologação)", notes.Selected.Status);
+        Assert.True(notes.PrintCommand.CanExecute(null));
+        await notes.PrintCommand.ExecuteAsync(null);
+        Assert.Equal(printed, s.Printer.Printed[1]);
+    }
+
+    [Fact]
+    public async Task OfflineWithoutTheCertificateTheNfceWaits()
+    {
+        using var s = await SignedIn.StartAsync("fiscal.issue");
+        s.Session.Settings.IssueNfce = true;
+        s.Fake.Offline = true;
+        s.Session.Reached(false);
+        PayInCash(s);
+        var pos = new PosViewModel(s.Services, () => { })
+        {
+            NfceTimeout = TimeSpan.FromMilliseconds(200), NfceEvery = TimeSpan.FromMilliseconds(20),
+        };
+        await Sell(pos);
+        Assert.Contains("Não é documento fiscal", Assert.Single(s.Printer.Printed));
+        Assert.Contains("Sem contingência: Guarde o certificado A1", pos.NfceText);
+    }
+
+    [Fact]
     public async Task WithoutThePermissionTheSaleGoesWithoutTheNfce()
     {
         using var s = await SignedIn.StartAsync();

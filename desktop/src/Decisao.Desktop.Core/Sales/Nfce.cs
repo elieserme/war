@@ -12,6 +12,12 @@ public sealed record NfceDoc(string Id, string SaleId, string Status, string Ser
     /// <summary>The code of the sale (from the local sales_order), when known.</summary>
     public string SaleCode { get; init; } = "";
 
+    /// <summary>Issued in contingência off-line (docs/12 §4.5): the DANFE says so.</summary>
+    public bool Contingency { get; init; }
+
+    /// <summary>Printed here without the internet, not yet at the API (<see cref="NfceContingency"/>).</summary>
+    public bool Offline => Status == NfceContingency.Offline;
+
     /// <summary>The ACBr API still works on it (sent to the SEFAZ, or a cancellation asked).</summary>
     public bool Waiting => Status is "pending" or "cancelling";
 
@@ -29,6 +35,7 @@ public sealed record NfceDoc(string Id, string SaleId, string Status, string Ser
         "error" => "Erro",
         "cancelling" => "Cancelando",
         "cancelled" => "Cancelada",
+        NfceContingency.Offline => "Em contingência",
         _ => Status,
     };
 
@@ -46,7 +53,7 @@ public sealed record NfceDoc(string Id, string SaleId, string Status, string Ser
         }).Where(t => t.Trim().Length > 0));
         return new NfceDoc(node.Str("id"), node.Str("sourceId"), node.Str("status"), node.Str("series"), node.Str("number"),
             node.Str("accessKey"), node.Str("qrCode"), node.Str("consultUrl"), node.Str("environment"), node.Str("authorizedAt"),
-            message.Trim());
+            message.Trim()) { Contingency = node.Bool("contingency") };
     }
 }
 
@@ -54,7 +61,8 @@ public sealed record NfceDoc(string Id, string SaleId, string Status, string Ser
 /// The NFC-e of the sales of the PDV (docs/12 §4.4, docs/11 §14). The certificate is only at the ACBr
 /// API, so the nota is issued online: asked through the outbox right after the sale (kind "nfce", the
 /// POST /sales-orders/{id}/nfce), it goes up after the sale itself, at once when online, or when the
-/// computer is back online (no contingency, docs/11 §14.5). The documents answered are kept in
+/// computer is back online; a computer that keeps the certificate prints it off-line in contingência
+/// (<see cref="NfceContingency"/>, docs/11 §14.6). The documents answered are kept in
 /// fiscal_document and followed by the sync until final; the receipt of an authorized one comes from
 /// GET /sales-orders/{id}/print (<see cref="Receipt.OfPrint"/>).
 /// </summary>
@@ -65,8 +73,10 @@ public static class Nfce
     /// <summary>The path of the issue of the sale.</summary>
     public static string IssuePath(string saleId) => $"/sales-orders/{saleId}/nfce";
 
-    /// <summary>Asks the NFC-e of a sale (in the transaction of the caller): it goes after the sale.</summary>
-    public static void Enqueue(LocalDb db, string saleId) => SyncEngine.Enqueue(db, Kind, saleId, new JsonObject());
+    /// <summary>Asks the NFC-e of a sale (in the transaction of the caller): it goes after the sale. The body is
+    /// empty online, or the contingency of a nota printed off-line (<see cref="NfceContingency.Issue"/>).</summary>
+    public static void Enqueue(LocalDb db, string saleId, JsonObject? body = null) =>
+        SyncEngine.Enqueue(db, Kind, saleId, body ?? new JsonObject());
 
     /// <summary>Keeps a document of the API (insert or update).</summary>
     public static NfceDoc Keep(LocalDb db, JsonNode document)
@@ -78,6 +88,10 @@ public static class Nfce
             "ON CONFLICT (id) DO UPDATE SET status = excluded.status, json = excluded.json",
             "id", doc.Id, "sale", doc.SaleId, "status", doc.Status,
             "at", document.Str("createdAt") is { Length: > 0 } at ? at : SyncEngine.UtcStamp(), "json", document.ToJsonString());
+        // The document of the API replaces the nota printed off-line
+        if (!doc.Offline)
+            db.Execute("DELETE FROM fiscal_document WHERE sale_id = $sale AND status = $offline",
+                "sale", doc.SaleId, "offline", NfceContingency.Offline);
         return doc;
     }
 

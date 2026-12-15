@@ -182,28 +182,97 @@ public static class Receipt
             lines.Add(Center("Não é documento fiscal"));
             return lines;
         }
-        var homologation = nfce.Str("environment") != "producao";
-        if (homologation)
+        Danfe(lines, nfce.Str("environment"), nfce.Bool("contingency"), false, nfce.Str("consultUrl"), nfce.Str("accessKey"),
+            customer.Str("document"), customer.Str("name"), nfce.Str("number"), nfce.Str("series"),
+            Json.Local(nfce.Str("authorizedAt"), "dd/MM/yyyy HH:mm:ss"), nfce.Str("qrCode"));
+        return lines;
+    }
+
+    /// <summary>The end of the DANFE NFC-e: the environment, the contingency, the consultation by the key, the
+    /// consumer, the number and the QR code.</summary>
+    static void Danfe(List<string> lines, string environment, bool contingency, bool pending, string consultUrl, string key,
+        string document, string name, string number, string series, string at, string qr)
+    {
+        if (environment != "producao")
         {
             Wrap(lines, Center("EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO"));
             Wrap(lines, Center("SEM VALOR FISCAL"));
             lines.Add(Rule);
         }
-        if (nfce.Str("consultUrl") is { Length: > 0 } url)
+        if (contingency)
+        {
+            Wrap(lines, Center("EMITIDA EM CONTINGÊNCIA"));
+            if (pending)
+                Wrap(lines, Center("Pendente de autorização"));
+            lines.Add(Rule);
+        }
+        if (consultUrl.Length > 0)
         {
             Wrap(lines, "Consulte pela Chave de Acesso em");
-            Wrap(lines, url);
+            Wrap(lines, consultUrl);
         }
-        Key(lines, nfce.Str("accessKey"));
+        Key(lines, key);
         lines.Add(Rule);
-        var doc = customer.Str("document");
-        if (doc.Length > 0)
-            Wrap(lines, "CONSUMIDOR " + (doc.Length > 11 ? "CNPJ " : "CPF ") + doc + (customer.Str("name") is { Length: > 0 } who ? " " + who : ""));
+        if (document.Length > 0)
+            Wrap(lines, "CONSUMIDOR " + (document.Length > 11 ? "CNPJ " : "CPF ") + document + (name.Length > 0 ? " " + name : ""));
         else
             lines.Add("CONSUMIDOR NÃO IDENTIFICADO");
-        Wrap(lines, $"NFC-e nº {nfce.Str("number")} Série {nfce.Str("series")} {Json.Local(nfce.Str("authorizedAt"), "dd/MM/yyyy HH:mm:ss")}");
-        if (nfce.Str("qrCode") is { Length: > 0 } qr)
+        Wrap(lines, $"NFC-e nº {number} Série {series} {at}".TrimEnd());
+        if (qr.Length > 0)
             lines.Add(QrMarker + qr);
+    }
+
+    /// <summary>
+    /// The DANFE NFC-e of a sale issued here without the internet (docs/12 §4.5): from the sale being
+    /// printed and the nota of the contingency, "EMITIDA EM CONTINGÊNCIA - Pendente de autorização", with
+    /// the key and the QR code signed by this computer.
+    /// </summary>
+    public static List<string> Contingency(ReceiptInfo info, SaleDraft draft, ContingencyNote note)
+    {
+        var lines = new List<string>();
+        var totals = draft.Totals();
+        Wrap(lines, Center(info.Company));
+        if (info.Document.Length > 0)
+            lines.Add(Center(info.Document));
+        if (info.Store.Length > 0)
+            Wrap(lines, Center(info.Store));
+        lines.Add(Rule);
+        Wrap(lines, Center("DANFE NFC-e - Documento Auxiliar"));
+        Wrap(lines, Center("da Nota Fiscal de Consumidor Eletrônica"));
+        lines.Add(Rule);
+        lines.Add("Venda " + info.Code + (info.Provisional ? " (provisório)" : ""));
+        lines.Add(info.At.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture) + "  " + info.OperatorName);
+        lines.Add(Rule);
+        for (var i = 0; i < draft.Count; i++)
+        {
+            var item = draft[i];
+            Wrap(lines, $"{i + 1:000} {item.Name}");
+            lines.Add(Spread("  " + FormatQuantity(item.Quantity) + " x " + FormatMoney(item.UnitPrice, false),
+                FormatMoney(totals.Lines[i].Total, false)));
+            if (totals.Lines[i].Discount > 0)
+                lines.Add("  desconto: -" + FormatMoney(totals.Lines[i].Discount, false));
+        }
+        lines.Add(Rule);
+        lines.Add(Spread("Qtd. total de itens", draft.Count.ToString(CultureInfo.InvariantCulture)));
+        lines.Add(Spread("Subtotal", FormatMoney(totals.Subtotal)));
+        if (totals.Discount > 0)
+            lines.Add(Spread("Desconto", "-" + FormatMoney(totals.Discount)));
+        lines.Add(Spread("VALOR A PAGAR", FormatMoney(totals.Total)));
+        lines.Add(Rule);
+        lines.Add(Spread("FORMA DE PAGAMENTO", "VALOR PAGO"));
+        foreach (var pay in draft.Payments)
+            lines.Add(Spread(pay.Installments > 1 ? $"{pay.MethodName} {pay.Installments}x" : pay.MethodName,
+                FormatMoney(pay.Received > 0 ? pay.Received : pay.Amount)));
+        if (draft.Change > 0)
+            lines.Add(Spread("Troco", FormatMoney(draft.Change)));
+        lines.Add(Rule);
+        var document = System.Text.RegularExpressions.Regex.Replace(draft.Customer.Document.ToUpperInvariant(), "[^0-9A-Z]", "");
+        if (document.Length is not (11 or 14))
+            document = "";
+        Danfe(lines, note.Environment, true, true, note.ConsultUrl, note.AccessKey, document,
+            document.Length > 0 ? draft.Customer.Name : "", note.Number.ToString(CultureInfo.InvariantCulture),
+            note.Series.ToString(CultureInfo.InvariantCulture), note.IssuedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss",
+                CultureInfo.InvariantCulture), note.QrCode);
         return lines;
     }
 }

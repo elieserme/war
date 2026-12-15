@@ -163,8 +163,14 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
         return true;
     }
 
-    /// <summary>The NFC-e still waiting at the ACBr API asked again (<see cref="Nfce.FollowAsync"/>).</summary>
-    public Task<int> FollowAsync(CancellationToken ct = default) => Nfce.FollowAsync(db, api, ct);
+    /// <summary>The NFC-e still waiting at the ACBr API asked again (<see cref="Nfce.FollowAsync"/>), and the PDV of the
+    /// contingency refreshed (<see cref="NfceContingency.RefreshAsync"/>).</summary>
+    public async Task<int> FollowAsync(CancellationToken ct = default)
+    {
+        var changed = await Nfce.FollowAsync(db, api, ct).ConfigureAwait(false);
+        await NfceContingency.RefreshAsync(db, api, Environment.MachineName, ct).ConfigureAwait(false);
+        return changed;
+    }
 
     void MarkConflict(OutboxItem item, ApiException e) =>
         db.Execute("UPDATE outbox SET status = 'conflict', error = $error, attempts = attempts + 1 WHERE id = $id",
@@ -249,9 +255,15 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
             // discarded takes its NFC-e along)
             if (found[0].Kind != Nfce.Kind)
                 db.Execute($"DELETE FROM {Mirrors.Of(found[0].Kind).Entity} WHERE id = $id", "id", found[0].EntityId);
-            if (found[0].Kind == "sales_order")
-                db.Execute("DELETE FROM outbox WHERE kind = $kind AND entity_id = $e AND status <> 'sent'",
-                    "kind", Nfce.Kind, "e", found[0].EntityId);
+            if (found[0].Kind is "sales_order" or Nfce.Kind)
+            {
+                // A nota printed off-line goes too: its number is inutilized (docs/12 §4.5)
+                if (found[0].Kind == "sales_order")
+                    db.Execute("DELETE FROM outbox WHERE kind = $kind AND entity_id = $e AND status <> 'sent'",
+                        "kind", Nfce.Kind, "e", found[0].EntityId);
+                db.Execute("DELETE FROM fiscal_document WHERE sale_id = $e AND status = $offline",
+                    "e", found[0].EntityId, "offline", NfceContingency.Offline);
+            }
             db.Execute("DELETE FROM outbox WHERE id = $id", "id", id);
         });
     }

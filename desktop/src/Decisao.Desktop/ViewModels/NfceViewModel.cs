@@ -29,7 +29,8 @@ public sealed partial class NfceViewModel(AppServices services, Action wake) : O
 {
     Session Session => services.Session;
     public string Title => "Notas NFC-e";
-    public string Info => "As NFC-e das vendas deste computador. Precisam de internet: sem ela, ficam na fila e são emitidas quando a conexão voltar.";
+    public string Info => "As NFC-e das vendas deste computador. Sem internet, saem em contingência quando o certificado está guardado " +
+        "aqui (Configurações) e vão para a SEFAZ quando a conexão voltar; sem o certificado, ficam na fila até lá.";
     public ObservableCollection<NfceRowView> Rows { get; } = [];
     [ObservableProperty] public partial string Message { get; set; } = "";
 
@@ -37,7 +38,7 @@ public sealed partial class NfceViewModel(AppServices services, Action wake) : O
     [NotifyCanExecuteChangedFor(nameof(PrintCommand), nameof(CheckCommand), nameof(IssueAgainCommand))]
     public partial NfceRowView? Selected { get; set; }
 
-    bool CanPrint => Selected?.Doc is { Authorized: true };
+    bool CanPrint => Selected?.Doc is { Authorized: true } or { Offline: true };
     bool CanCheck => Selected?.Doc is { Waiting: true };
     bool CanIssueAgain => Selected?.Doc is { Failed: true } && Session.Can("fiscal.issue");
 
@@ -49,9 +50,16 @@ public sealed partial class NfceViewModel(AppServices services, Action wake) : O
         using (var db = Session.OpenDb())
         {
             Rows.Clear();
+            var docs = Nfce.Recent(db);
+            // A nota printed off-line is its own line while its request waits in the queue
+            var printed = docs.Where(d => d.Offline).Select(d => d.SaleId).ToHashSet();
             foreach (var (saleId, code, status, error) in Nfce.InQueue(db))
+            {
+                if (printed.Contains(saleId) && status != "conflict")
+                    continue;
                 Rows.Add(new NfceRowView(saleId, code, status == "conflict" ? "Recusada na fila" : "Na fila", "", error, null));
-            foreach (var doc in Nfce.Recent(db))
+            }
+            foreach (var doc in docs)
                 Rows.Add(NfceRowView.Of(doc));
         }
         Selected = Rows.FirstOrDefault(r => (r.Doc?.Id ?? r.SaleId) == keep);
@@ -62,6 +70,17 @@ public sealed partial class NfceViewModel(AppServices services, Action wake) : O
     {
         if (Selected?.Doc is not { } doc)
             return;
+        if (doc.Offline)
+        {
+            // The DANFE of the contingency as it was printed (the API has not answered the nota yet)
+            List<string>? lines;
+            using (var db = Session.OpenDb())
+                lines = NfceContingency.Printed(db, doc.SaleId);
+            if (lines is not null)
+                await services.PrintAsync(lines, "A NFC-e " + doc.Number);
+            Message = "";
+            return;
+        }
         try
         {
             var print = await Nfce.PrintDataAsync(Session.Api, doc.SaleId);

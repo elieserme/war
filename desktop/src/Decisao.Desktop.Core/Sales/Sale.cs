@@ -33,7 +33,11 @@ public sealed record CustomerInfo(string Id, string Name, string Document)
 
 public sealed record CategoryInfo(string Id, string Name);
 
-public sealed record SavedSale(string Id, string Code, long Total, long Change);
+public sealed record SavedSale(string Id, string Code, long Total, long Change)
+{
+    /// <summary>The NFC-e issued off-line with the sale (contingência), or null.</summary>
+    public ContingencyNote? Offline { get; init; }
+}
 
 /// <summary>
 /// The sale at the counter (docs/12 §4.1): the items, the customer, the discount and the payments,
@@ -368,7 +372,13 @@ public static class SaleStore
 
     /// <summary>Saves the sale and queues it; station is the number of this computer (two digits).</summary>
     /// <param name="nfce">The NFC-e of the sale is asked too, after it in the queue (docs/12 §4.4).</param>
-    public static SavedSale Save(LocalDb db, SaleDraft draft, string storeId, string station, bool nfce = false)
+    /// <summary>
+    /// Saves the sale and puts it in the queue; with <paramref name="nfce"/>, its NFC-e after it: online, or in
+    /// contingência off-line when <paramref name="offline"/> is given (the PDV and the signature of the
+    /// certificate, <see cref="NfceContingency.Issue"/>).
+    /// </summary>
+    public static SavedSale Save(LocalDb db, SaleDraft draft, string storeId, string station, bool nfce = false,
+        (NfceStation Station, Func<string, string> Sign)? offline = null)
     {
         if (draft.Count == 0)
             throw new InvalidOperationException("A venda não tem itens.");
@@ -402,9 +412,12 @@ public static class SaleStore
                 "day", day, "total", MoneyText(totals.Total), "json", local.ToJsonString());
             TakeStock(db, draft, storeId);
             SyncEngine.Enqueue(db, "sales_order", id, body);
-            if (nfce)
+            ContingencyNote? note = null;
+            if (nfce && offline is var (pdv, sign))
+                note = NfceContingency.Issue(db, pdv, sign, id, totals.Total, draft.Customer.Document, at);
+            else if (nfce)
                 Nfce.Enqueue(db, id);
-            return new SavedSale(id, code, totals.Total, change);
+            return new SavedSale(id, code, totals.Total, change) { Offline = note };
         });
     }
 }

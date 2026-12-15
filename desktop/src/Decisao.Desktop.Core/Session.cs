@@ -30,6 +30,12 @@ public sealed class Session : IDisposable
     public AppSettings Settings { get; }
     public ApiClient Api { get; }
     public bool Online { get; private set; }
+
+    /// <summary>What the last sync found: the PDV issues the NFC-e in contingência while offline.</summary>
+    public void Reached(bool online) => Online = online;
+
+    /// <summary>Seals what this computer keeps (the session, the certificate of the contingency).</summary>
+    public ISecretSealer Sealer => sealer;
     public IReadOnlyList<StoreInfo> Stores { get; private set; } = [];
 
     public Session(AppSettings settings, ISecretSealer? sealer = null, HttpMessageHandler? handler = null)
@@ -246,6 +252,9 @@ public sealed class Session : IDisposable
     public string CompanyName => Str("company.tradeName");
     public string StoreId { get; private set; } = "";
     public string StoreName => Stores.FirstOrDefault(s => s.Id == StoreId)?.Name ?? "";
+
+    /// <summary>The CNPJ of the company, as the API has it.</summary>
+    public string CompanyCnpj => Str("company.cnpj");
 
     /// <summary>The CNPJ (or CPF) of the company, formatted.</summary>
     public string CompanyDocument

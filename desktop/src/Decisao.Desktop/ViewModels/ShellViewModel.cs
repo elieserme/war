@@ -141,6 +141,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
     async void OnSync(SyncStatus s)
     {
         status = s;
+        Session.Reached(s.Online);
         ShowStatus();
         // The final code of what was sent, or a change made on the web
         if (Page is QueueViewModel or ServiceOrdersViewModel or NfceViewModel)

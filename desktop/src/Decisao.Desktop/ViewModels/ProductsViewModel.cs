@@ -228,6 +228,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPage
         Printer = services.Session.Settings.ReceiptPrinter;
         ThemeIndex = services.Session.Settings.Theme switch { "light" => 1, "dark" => 2, _ => 0 };
         IssueNfce = services.Session.Settings.IssueNfce;
+        ShowContingency();
     }
 
     public string Title => "Configurações";
@@ -241,11 +242,84 @@ public sealed partial class SettingsViewModel : ObservableObject, IPage
     [ObservableProperty] public partial int ThemeIndex { get; set; }
     [ObservableProperty] public partial bool IssueNfce { get; set; }
     public string NfceInfo => services.Session.Can("fiscal.issue")
-        ? "A NFC-e é pedida com cada venda e o DANFE NFC-e sai com o QR code. Precisa de internet: sem ela, a nota é emitida quando a conexão voltar."
+        ? "A NFC-e é pedida com cada venda e o DANFE NFC-e sai com o QR code. Sem internet, sai em contingência com o certificado " +
+          "guardado aqui (abaixo); sem ele, a nota é emitida quando a conexão voltar."
         : "Você não tem a permissão de emitir notas (fiscal.issue): com ela ligada aqui, as suas vendas saem sem NFC-e.";
     [ObservableProperty] public partial string Message { get; set; } = "";
 
-    public void Refresh() => Message = "";
+    public void Refresh()
+    {
+        Message = "";
+        ShowContingency();
+    }
+
+    [ObservableProperty] public partial string ContingencyText { get; set; } = "";
+    [ObservableProperty] public partial bool HasCertificate { get; set; }
+
+    /// <summary>The certificate kept here and the PDV at the API (docs/12 §4.5).</summary>
+    void ShowContingency()
+    {
+        if (services.Session.DbFile is null)
+            return;
+        using var db = services.Session.OpenDb();
+        var certificate = NfceContingency.Certificate(db);
+        HasCertificate = certificate is not null;
+        var station = NfceContingency.Station(db);
+        var text = certificate is null
+            ? "Sem o certificado, a NFC-e de uma venda sem internet espera a conexão."
+            : $"Certificado de {certificate.Subject}, válido até {certificate.ValidUntil.LocalDateTime:dd/MM/yyyy}.";
+        if (certificate is not null && station is not null)
+            text += $" Este PDV emite na série {station.Series}.";
+        if (certificate is not null && NfceContingency.Unready(db, DateTimeOffset.Now) is { } reason)
+            text += " " + reason;
+        else if (certificate is not null)
+            text += " Pronto para emitir sem internet.";
+        ContingencyText = text;
+    }
+
+    [RelayCommand]
+    async Task KeepCertificate()
+    {
+        var session = services.Session;
+        var dialog = new CertificateViewModel((pfx, password) =>
+        {
+            try
+            {
+                using var db = session.OpenDb();
+                NfceContingency.Keep(db, session.Sealer, pfx, password, session.CompanyCnpj, DateTimeOffset.Now);
+                return null;
+            }
+            catch (InvalidOperationException e)
+            {
+                return e.Message;
+            }
+        });
+        if (!await services.Dialogs.ShowAsync(dialog))
+            return;
+        // The PDV at the API now, when online (else at the next sync)
+        try
+        {
+            using var db = session.OpenDb();
+            await NfceContingency.RefreshAsync(db, session.Api, Environment.MachineName);
+            Message = "Certificado guardado.";
+        }
+        catch (Exception e) when (e is NetworkException or ApiException)
+        {
+            Message = "Certificado guardado; o PDV é registrado na próxima conexão.";
+        }
+        ShowContingency();
+    }
+
+    [RelayCommand]
+    async Task ForgetCertificate()
+    {
+        if (!await services.Dialogs.ConfirmAsync("Certificado", "Remover o certificado deste computador? Sem ele, a NFC-e de uma venda " +
+                "sem internet espera a conexão."))
+            return;
+        using (var db = services.Session.OpenDb())
+            NfceContingency.Forget(db);
+        ShowContingency();
+    }
 
     [RelayCommand]
     void Save()

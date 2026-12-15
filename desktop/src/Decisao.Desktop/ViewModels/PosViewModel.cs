@@ -457,22 +457,43 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         }
         SavedSale sale;
         var nfce = IssuesNfce;
+        // Offline, a computer that keeps the certificate issues the NFC-e in contingência (docs/12 §4.5)
+        var certificate = nfce && !Session.Online ? OpenCertificate() : null;
         try
         {
             using var db = Session.OpenDb();
-            sale = SaleStore.Save(db, draft, Session.StoreId, Session.Settings.Station, nfce);
+            var offline = certificate is not null && NfceContingency.Station(db) is { } station
+                ? (station, (Func<string, string>)(text => NfceContingency.Sign(certificate, text)))
+                : ((NfceStation, Func<string, string>)?)null;
+            sale = SaleStore.Save(db, draft, Session.StoreId, Session.Settings.Station, nfce, offline);
         }
         catch (Exception e)
         {
             await services.Dialogs.AlertAsync("PDV", "A venda não foi gravada: " + e.Message);
             return;
         }
-        var lines = Receipt.Lines(new ReceiptInfo(Session.CompanyName, Session.CompanyDocument, Session.StoreName, Session.UserName,
-            sale.Code, true, DateTimeOffset.Now), draft);
+        finally
+        {
+            certificate?.Dispose();
+        }
+        var info = new ReceiptInfo(Session.CompanyName, Session.CompanyDocument, Session.StoreName, Session.UserName,
+            sale.Code, true, DateTimeOffset.Now);
+        var lines = sale.Offline is { } note ? Receipt.Contingency(info, draft, note) : Receipt.Lines(info, draft);
+        if (sale.Offline is { } kept)
+        {
+            using var db = Session.OpenDb();
+            NfceContingency.KeepPrinted(db, kept, lines);
+        }
         draft.Clear();
         ShowCart();
         LoadProducts();
-        if (nfce)
+        if (sale.Offline is { } issued)
+        {
+            saved();
+            NfceWarning = false;
+            NfceText = $"NFC-e nº {issued.Number} da venda {sale.Code} emitida em contingência: vai para a SEFAZ quando a conexão voltar.";
+        }
+        else if (nfce)
             lines = await WithNfce(sale, lines);
         else
             saved();
@@ -481,6 +502,23 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
             await services.Dialogs.AlertAsync("Venda " + sale.Code, "Troco: " + FormatMoney(sale.Change));
         FocusSearch?.Invoke();
     }
+
+    /// <summary>The certificate of the contingency when this computer can issue off-line now, or null (the reason
+    /// goes on the screen: the nota waits for the connection).</summary>
+    System.Security.Cryptography.X509Certificates.X509Certificate2? OpenCertificate()
+    {
+        using var db = Session.OpenDb();
+        if (NfceContingency.Unready(db, DateTimeOffset.Now) is { } reason)
+        {
+            contingencyProblem = reason;
+            return null;
+        }
+        var certificate = NfceContingency.Open(db, Session.Sealer);
+        contingencyProblem = certificate is null ? "O certificado guardado neste computador não abriu: guarde-o de novo em Configurações." : "";
+        return certificate;
+    }
+
+    string contingencyProblem = "";
 
     /// <summary>
     /// Waits for the NFC-e of the sale just saved: authorized, the DANFE NFC-e of the API (with the QR
@@ -531,7 +569,8 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
                 $"{doc.Message}\n\nA venda foi gravada. Corrija o cadastro e emita de novo em Notas NFC-e; sai o comprovante sem valor fiscal.");
             return receipt;
         }
-        NfceText = $"NFC-e da venda {sale.Code}: ainda não autorizada. Ela segue sozinha; imprima o DANFE em Notas NFC-e.";
+        NfceText = $"NFC-e da venda {sale.Code}: ainda não autorizada. Ela segue sozinha; imprima o DANFE em Notas NFC-e." +
+            (!Session.Online && contingencyProblem.Length > 0 ? " Sem contingência: " + contingencyProblem : "");
         var pending = new List<string>(receipt);
         Receipt.Wrap(pending, "NFC-e: emitida quando a venda chegar ao sistema. Peça o DANFE NFC-e no caixa.");
         return pending;

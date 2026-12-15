@@ -20,6 +20,12 @@
           <TextBlock Classes="h2" Text="NFC-e" />
           <CheckBox Content="Emitir a NFC-e de cada venda do PDV" IsChecked="{Binding IssueNfce}" />
           <TextBlock Text="{Binding NfceInfo}" Classes="small muted" TextWrapping="Wrap" />
+          <TextBlock Text="Contingência sem internet" FontWeight="SemiBold" Margin="0,8,0,0" />
+          <TextBlock Text="{Binding ContingencyText}" Classes="small muted" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Guardar o certificado A1..." Command="{Binding KeepCertificateCommand}" />
+            <Button Content="Remover" Command="{Binding ForgetCertificateCommand}" IsVisible="{Binding HasCertificate}" />
+          </StackPanel>
         </StackPanel>
       </Border>
       <Border Classes="card">
