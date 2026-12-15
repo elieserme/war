@@ -1,8 +1,9 @@
 unit DFe.Docs;
 
 { O documento OpenAPI (/openapi/v1.json) e a página do Scalar que o lê (/docs).
-  O Scalar vem embutido no binário (scripts/fetch-scalar.sh baixa do npm e o build.sh
-  embute comprimido) e é servido em /docs/scalar-<versão>.js: a página não usa CDN.
+  O Scalar e as fontes dele vêm embutidos no binário (scripts/fetch-scalar.sh baixa do
+  npm e o build.sh embute) e são servidos em /docs/scalar-<versão>.js e /docs/fonts/: a
+  página não busca nada fora do dfe.
 
   O documento junta, ao subir, dois arquivos embutidos no binário:
   - docs/acbr.json: as operações da ACBr API que o dfe replica, com os schemas delas
@@ -34,6 +35,7 @@ uses
 {$I openapi_dfe.inc}
 {$I scalar_version.inc} // a mesma da API em Go (api/internal/docs)
 {$I scalar_js.inc}      // ScalarJsGz: dist/browser/standalone.js em gzip
+{$I scalar_fonts.inc}   // ScalarFonts: Inter e JetBrains Mono (woff2) e as licenças
 
 const
   ScalarPath = '/docs/scalar-' + ScalarVersion + '.js';
@@ -163,8 +165,8 @@ begin
     begin
       R := Router.Item(I);
       if ((Length(R.Pattern) > 1) and (R.Pattern[Length(R.Pattern)] = '/'))
-        or (R.Pattern = ScalarPath) then
-        Continue; // apelido com barra no fim (/docs/) e o script da página
+        or (Copy(R.Pattern, 1, 6) = '/docs/') then
+        Continue; // apelido com barra no fim (/docs/) e os arquivos da página
       M := LowerCase(R.Method);
       Item := Obj(Paths, R.Pattern);
       if Item.IndexOfName(M) < 0 then
@@ -265,6 +267,29 @@ begin
     Res.SendText(ScalarJs, 'text/javascript; charset=utf-8');
 end;
 
+procedure HandleFont(Req: THttpRequest; Res: THttpResponse);
+var
+  I: Integer;
+  Name: string;
+  Data: RawByteString;
+begin
+  Name := Req.Param('arquivo');
+  for I := Low(ScalarFonts) to High(ScalarFonts) do
+    if ScalarFonts[I].Name = Name then
+    begin
+      Data := '';
+      SetLength(Data, ScalarFonts[I].Size);
+      Move(ScalarFonts[I].Data^, Data[1], ScalarFonts[I].Size);
+      Res.Headers.Add('Cache-Control: public, max-age=604800');
+      if ExtractFileExt(Name) = '.woff2' then
+        Res.SendText(Data, 'font/woff2')
+      else
+        Res.SendText(Data, 'text/plain; charset=utf-8');
+      Exit;
+    end;
+  Res.SendError(404, 'nao_encontrado', 'Arquivo não encontrado.');
+end;
+
 procedure RegisterDocsRoutes(const Version: string);
 begin
   ScalarGz := BytesToString(ScalarJsGz);
@@ -273,6 +298,7 @@ begin
   Router.Add('GET', '/docs', @HandleDocs, '', True);
   Router.Add('GET', '/docs/', @HandleDocs, '', True);
   Router.Add('GET', ScalarPath, @HandleScalar, '', True);
+  Router.Add('GET', '/docs/fonts/{arquivo}', @HandleFont, '', True);
   Document := BuildOpenAPI(Version);
 end;
 

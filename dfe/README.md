@@ -123,14 +123,15 @@ Tudo por variáveis de ambiente (ou `.env`, ver `.env.example`). As principais:
 `GET /openapi/v1.json`. As duas rotas são públicas (sem token), para consulta externa;
 `DFE_DOCS=false` as desliga.
 
-O Scalar (o mesmo 1.25.130 da API em Go) vem embutido no binário e é servido pelo próprio
-dfe em `/docs/scalar-1.25.130.js` (gzip para quem aceita, cache de um ano): a página não
-depende de CDN. Só as fontes (Inter), que o CSS do Scalar busca em `fonts.scalar.com`,
-vêm de fora; sem acesso a elas, o navegador usa as do sistema. O `scripts/build.sh` chama
-`scripts/fetch-scalar.sh`, que baixa o pacote `@scalar/api-reference` do registro npm uma
-vez (fica em `build/scalar`), confere o sha512 publicado pelo npm e comprime o
-`dist/browser/standalone.js`. Para trocar de versão, mude `SCALAR_VERSION` e
-`SCALAR_SHA512` nesse script.
+O Scalar (o mesmo 1.25.130 da API em Go) e as fontes dele vêm embutidos no binário: a
+página não busca nada fora do dfe. O script sai em `/docs/scalar-1.25.130.js` (gzip para
+quem aceita, cache de um ano) e as fontes, Inter e JetBrains Mono (licença OFL-1.1, em
+`/docs/fonts/inter-LICENSE.txt` e `mono-LICENSE.txt`), em `/docs/fonts/`. O
+`scripts/build.sh` chama `scripts/fetch-scalar.sh`, que baixa do registro npm, uma vez
+(fica em `build/scalar`), os pacotes `@scalar/api-reference`, `@fontsource-variable/inter`
+e `@fontsource-variable/jetbrains-mono`, confere o sha512 publicado pelo npm de cada um e
+troca no Scalar o endereço das fontes (`fonts.scalar.com`) por `/docs/fonts/`. Para
+trocar de versão, mude as versões e os sha512 nesse script.
 
 O documento é montado ao subir, de dois arquivos embutidos no binário:
 

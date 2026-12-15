@@ -166,6 +166,19 @@ else
     bad "docs: scalar embutido" "$JS: $(head -c 300 gz.h plain.h)"
   fi
 fi
+# as fontes que o Scalar pede também vêm do dfe
+FONTS=$(grep -o '/docs/fonts/[a-z0-9.-]*' scalar.js | sort -u)
+if grep -q 'fonts\.scalar\.com' scalar.js || [ -z "$FONTS" ]; then
+  bad "docs: fontes embutidas" "o Scalar ainda aponta para fonts.scalar.com"
+else
+  MISS=""
+  for f in $FONTS; do
+    [ "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$B$f")" = "200 font/woff2" ] || MISS="$MISS $f"
+  done
+  [ -z "$MISS" ] && ok "docs: fontes embutidas ($(echo "$FONTS" | wc -l))" || bad "docs: fontes embutidas" "faltam:$MISS"
+fi
+check "docs: licença das fontes" 200 'Open Font License' "$B/docs/fonts/inter-LICENSE.txt"
+check "docs: fonte inexistente" 404 '' "$B/docs/fonts/nada.woff2"
 
 echo
 [ $FAIL -eq 0 ] && echo "smoke: tudo certo" || { echo "smoke: houve falhas (log: $W/serve.log)"; exit 1; }

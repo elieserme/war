@@ -17,7 +17,7 @@ COPY scripts/fetch-acbr.sh /usr/local/bin/fetch-acbr.sh
 RUN ACBR_DIR=/opt/acbr ACBR_REV=$ACBR_REV fetch-acbr.sh
 
 WORKDIR /src
-# O Scalar da página /docs (npm, sha512 conferido), também em camada própria
+# O Scalar da página /docs e as fontes dele (npm, sha512 conferido), em camada própria
 COPY scripts/fetch-scalar.sh scripts/fetch-scalar.sh
 RUN SCALAR_DIR=/src/build/scalar ./scripts/fetch-scalar.sh
 COPY scripts/build.sh scripts/build.sh
