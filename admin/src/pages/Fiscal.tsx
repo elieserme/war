@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
-import { CloudUploadOutlined, DeleteOutline, DescriptionOutlined, RefreshOutlined } from "@mui/icons-material";
+import { CloudUploadOutlined, DeleteOutlined, DescriptionOutlined, RefreshOutlined } from "@mui/icons-material";
 import {
   Alert,
   Box,
@@ -223,7 +223,7 @@ export const FiscalPage = () => {
       onChange={(e) => setForm((f) => (f ? { ...f, [name]: e.target.value } : f))}
       helperText={props.helper}
       disabled={props.disabled}
-      inputProps={{ maxLength: props.maxLength ?? 255 }}
+      slotProps={{ htmlInput: { maxLength: props.maxLength ?? 255 } }}
       fullWidth
     />
   );
@@ -293,7 +293,7 @@ export const FiscalPage = () => {
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
                 helperText="Vem antes do plano, do período e do número da fatura"
-                inputProps={{ maxLength: 500 }}
+                slotProps={{ htmlInput: { maxLength: 500 } }}
                 multiline
                 minRows={2}
                 fullWidth
@@ -338,7 +338,7 @@ const CertificateSection = ({ settings, onChange }: { settings: PlatformFiscal; 
             {c ? "Trocar" : "Enviar"}
           </Button>
           {c && (
-            <Button color="error" startIcon={<DeleteOutline />} onClick={() => setRemove(true)}>
+            <Button color="error" startIcon={<DeleteOutlined />} onClick={() => setRemove(true)}>
               Remover
             </Button>
           )}

@@ -149,7 +149,7 @@ export const PartnerList = () => {
             setPaging((p) => ({ ...p, page: 0 }));
           }}
           sx={{ minWidth: 300, flexGrow: { xs: 1, sm: 0 } }}
-          InputProps={{ startAdornment: <InputAdornment position="start"><SearchOutlined fontSize="small" /></InputAdornment> }}
+          slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchOutlined fontSize="small" /></InputAdornment> } }}
         />
         <TextField select label="Situação" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 160 }}>
           <MenuItem value="">Todas</MenuItem>
@@ -239,7 +239,7 @@ const PartnerDialog = ({ partner, onClose, onSaved }: { partner?: Partner; onClo
               value={values.commissionPercent}
               onChange={set("commissionPercent")}
               inputMode="decimal"
-              InputProps={{ endAdornment: <InputAdornment position="end">%</InputAdornment> }}
+              slotProps={{ input: { endAdornment: <InputAdornment position="end">%</InputAdornment> } }}
               helperText="Sobre o valor pago de cada fatura"
             />
             <TextField label="Por quantos meses" value={values.commissionMonths} onChange={set("commissionMonths")} inputMode="numeric" helperText="Desde a ligação; vazio: sempre" />

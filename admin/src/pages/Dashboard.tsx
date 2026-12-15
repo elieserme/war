@@ -57,7 +57,7 @@ export const Dashboard = () => {
             size="small"
             value={month}
             onChange={(e) => e.target.value && setMonth(e.target.value)}
-            InputLabelProps={{ shrink: true }}
+            slotProps={{ inputLabel: { shrink: true } }}
           />
         }
       />

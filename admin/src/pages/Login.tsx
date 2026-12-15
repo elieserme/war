@@ -88,7 +88,7 @@ export const Login = () => {
                 margin="normal"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                InputProps={{ startAdornment: <InputAdornment position="start"><EmailOutlined /></InputAdornment> }}
+                slotProps={{ input: { startAdornment: <InputAdornment position="start"><EmailOutlined /></InputAdornment> } }}
               />
               <TextField
                 label="Senha"
@@ -99,7 +99,7 @@ export const Login = () => {
                 margin="normal"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                InputProps={{ startAdornment: <InputAdornment position="start"><LockOutlined /></InputAdornment> }}
+                slotProps={{ input: { startAdornment: <InputAdornment position="start"><LockOutlined /></InputAdornment> } }}
               />
               <Button type="submit" fullWidth variant="contained" size="large" disabled={busy} sx={{ mt: 2.5 }} startIcon={<LoginIcon />}>
                 {busy ? "Entrando…" : "Continuar"}
@@ -137,8 +137,10 @@ export const Login = () => {
                 autoComplete="one-time-code"
                 value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                inputProps={{ inputMode: "numeric", pattern: "[0-9]{6}", style: { letterSpacing: 6, fontSize: 20 } }}
-                InputProps={{ startAdornment: <InputAdornment position="start"><PhonelinkLockOutlined /></InputAdornment> }}
+                slotProps={{
+                  htmlInput: { inputMode: "numeric", pattern: "[0-9]{6}", style: { letterSpacing: 6, fontSize: 20 } },
+                  input: { startAdornment: <InputAdornment position="start"><PhonelinkLockOutlined /></InputAdornment> },
+                }}
               />
               <Button type="submit" fullWidth variant="contained" size="large" disabled={busy || code.length !== 6} sx={{ mt: 2 }}>
                 {busy ? "Verificando…" : "Entrar"}

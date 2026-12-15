@@ -127,8 +127,8 @@ export const Reports = () => {
         </TextField>
         {ranged && (
           <>
-            <TextField type="month" label="De" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} InputLabelProps={{ shrink: true }} />
-            <TextField type="month" label="Até" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} InputLabelProps={{ shrink: true }} />
+            <TextField type="month" label="De" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+            <TextField type="month" label="Até" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
           </>
         )}
       </Box>

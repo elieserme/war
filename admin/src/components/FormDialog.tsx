@@ -72,13 +72,14 @@ export const FormDialog = ({
                 value={values[f.name]}
                 onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}
                 helperText={f.helper}
-                InputLabelProps={f.type === "date" ? { shrink: true } : undefined}
-                inputProps={{ maxLength: f.type === "multiline" || f.type === "text" ? 500 : undefined, inputMode: f.type === "money" ? "decimal" : undefined }}
-                InputProps={
-                  f.type === "money" || f.adornment
-                    ? { [f.type === "money" ? "startAdornment" : "endAdornment"]: <InputAdornment position={f.type === "money" ? "start" : "end"}>{f.type === "money" ? "R$" : f.adornment}</InputAdornment> }
-                    : undefined
-                }
+                slotProps={{
+                  inputLabel: f.type === "date" ? { shrink: true } : undefined,
+                  htmlInput: { maxLength: f.type === "multiline" || f.type === "text" ? 500 : undefined, inputMode: f.type === "money" ? "decimal" : undefined },
+                  input:
+                    f.type === "money" || f.adornment
+                      ? { [f.type === "money" ? "startAdornment" : "endAdornment"]: <InputAdornment position={f.type === "money" ? "start" : "end"}>{f.type === "money" ? "R$" : f.adornment}</InputAdornment> }
+                      : undefined,
+                }}
               />
             ))}
           </Box>
