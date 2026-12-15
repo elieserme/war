@@ -214,29 +214,31 @@ type CostCenter struct {
 }
 
 type CustomUser struct {
-	ID                uuid.UUID
-	Name              string
-	Email             string
-	PasswordHash      string
-	Phone             *string
-	Locale            string
-	TermsAcceptedAt   *time.Time
-	PasswordChangedAt *time.Time
-	AvatarPath        *string
-	LastLoginAt       *time.Time
-	LastTenantID      *string
-	FailedLoginCount  int32
-	LockedUntil       *time.Time
-	CreatedAt         *time.Time
-	CreatedBy         *uuid.UUID
-	UpdatedAt         *time.Time
-	UpdatedBy         *uuid.UUID
-	BlockedAt         *time.Time
-	BlockedReason     *string
-	TotpSecret        *string
-	TotpEnabledAt     *time.Time
-	TotpLastStep      int64
-	TotpRecoveryCodes []string
+	ID                    uuid.UUID
+	Name                  string
+	Email                 string
+	PasswordHash          string
+	Phone                 *string
+	Locale                string
+	TermsAcceptedAt       *time.Time
+	PasswordChangedAt     *time.Time
+	AvatarPath            *string
+	LastLoginAt           *time.Time
+	LastTenantID          *string
+	FailedLoginCount      int32
+	LockedUntil           *time.Time
+	CreatedAt             *time.Time
+	CreatedBy             *uuid.UUID
+	UpdatedAt             *time.Time
+	UpdatedBy             *uuid.UUID
+	BlockedAt             *time.Time
+	BlockedReason         *string
+	TotpSecret            *string
+	TotpEnabledAt         *time.Time
+	TotpLastStep          int64
+	TotpRecoveryCodes     []string
+	SocialLoginDisabledAt *time.Time
+	SocialLoginDisabledBy *string
 }
 
 type DocumentSequence struct {
@@ -1516,6 +1518,16 @@ type UserCompany struct {
 	CompanyID    string
 	Status       string
 	Roles        []string
+}
+
+type UserIdentity struct {
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	Provider   string
+	Subject    string
+	Email      *string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
 }
 
 type Warehouse struct {

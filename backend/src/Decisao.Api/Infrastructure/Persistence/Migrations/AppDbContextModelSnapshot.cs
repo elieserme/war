@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261215023548_ListIndexes";
+    public override string LastMigrationId => "20261215173013_SocialLogin";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1085,6 +1085,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(30)")
                     .HasColumnName("phone");
 
+                b.Property<DateTime?>("SocialLoginDisabledAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("social_login_disabled_at");
+
+                b.Property<string>("SocialLoginDisabledBy")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("social_login_disabled_by");
+
                 b.Property<DateTime?>("TermsAcceptedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("terms_accepted_at");
@@ -1129,7 +1138,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("LastTenantId")
                     .HasDatabaseName("ix_custom_user_last_tenant_id");
 
-                b.ToTable("custom_user");
+                b.ToTable("custom_user", t =>
+                    {
+                        t.HasCheckConstraint("ck_custom_user_social_login_disabled_by", "social_login_disabled_by in ('owner', 'platform')");
+                    });
             });
 
         modelBuilder.Entity("Decisao.Api.Domain.Entities.DocumentSequence", b =>
@@ -7533,6 +7545,58 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("user_company");
             });
 
+        modelBuilder.Entity("Decisao.Api.Domain.Entities.UserIdentity", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Email")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("email");
+
+                b.Property<DateTime?>("LastUsedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_used_at");
+
+                b.Property<string>("Provider")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("provider");
+
+                b.Property<string>("Subject")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("subject");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_user_identity");
+
+                b.HasIndex("Provider", "Subject")
+                    .IsUnique()
+                    .HasDatabaseName("uq_user_identity_provider_subject");
+
+                b.HasIndex("UserId", "Provider")
+                    .IsUnique()
+                    .HasDatabaseName("uq_user_identity_user_id_provider");
+
+                b.ToTable("user_identity", t =>
+                    {
+                        t.HasCheckConstraint("ck_user_identity_provider", "provider in ('google', 'apple')");
+                    });
+            });
+
         modelBuilder.Entity("Decisao.Api.Domain.Entities.Warehouse", b =>
             {
                 b.Property<string>("TenantId")
@@ -9016,6 +9080,16 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_user_company_user_id");
+            });
+
+        modelBuilder.Entity("Decisao.Api.Domain.Entities.UserIdentity", b =>
+            {
+                b.HasOne("Decisao.Api.Domain.Entities.CustomUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_user_identity_user_id");
             });
 
         modelBuilder.Entity("Decisao.Api.Domain.Entities.Warehouse", b =>

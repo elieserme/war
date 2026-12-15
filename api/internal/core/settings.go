@@ -101,6 +101,14 @@ type Settings struct {
 	ACBrClientSecret string
 	ACBrBaseURL      string
 	ACBrAuthURL      string
+	// The sign in with Google and with Apple (02 §5.7): the client ids accepted as the audience of
+	// the ID tokens (GOOGLE_CLIENT_IDS: those of the web, of Android and of iOS; APPLE_CLIENT_IDS:
+	// the bundle id of the app and the Services ID of the web), separated by commas; without them
+	// the provider is off. The JWKS URLs change only in the tests.
+	GoogleClientIDs []string
+	AppleClientIDs  []string
+	GoogleJWKSURL   string
+	AppleJWKSURL    string
 	// The responsável técnico of the NF-e (infRespTec, 11 §5): decisao.net; empty, left out
 	FiscalTechCNPJ, FiscalTechContact, FiscalTechEmail, FiscalTechPhone string
 }
@@ -212,6 +220,10 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		ACBrClientSecret:           strings.TrimSpace(get("ACBR_CLIENT_SECRET")),
 		ACBrBaseURL:                strings.TrimRight(text("ACBR_BASE_URL", "https://prod.acbr.api.br"), "/"),
 		ACBrAuthURL:                text("ACBR_AUTH_URL", "https://auth.acbr.api.br/realms/ACBrAPI/protocol/openid-connect/token"),
+		GoogleClientIDs:            commaList(get("GOOGLE_CLIENT_IDS")),
+		AppleClientIDs:             commaList(get("APPLE_CLIENT_IDS")),
+		GoogleJWKSURL:              text("GOOGLE_JWKS_URL", "https://www.googleapis.com/oauth2/v3/certs"),
+		AppleJWKSURL:               text("APPLE_JWKS_URL", "https://appleid.apple.com/auth/keys"),
 		FiscalTechCNPJ:             strings.TrimSpace(get("FISCAL_TECH_CNPJ")),
 		FiscalTechContact:          strings.TrimSpace(get("FISCAL_TECH_CONTACT")),
 		FiscalTechEmail:            strings.TrimSpace(get("FISCAL_TECH_EMAIL")),
@@ -230,6 +242,17 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		return nil, fmt.Errorf("TENANT_INACTIVE_DAYS must be at least 15 (the warnings go 14 and 7 days before)")
 	}
 	return s, nil
+}
+
+// commaList is the values of a variable separated by commas, without the blank ones
+func commaList(value string) []string {
+	out := []string{}
+	for _, v := range strings.Split(value, ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // ParseDuration takes 5S, 500MS, 2M, 1H, as the settings write durations; a bare number is

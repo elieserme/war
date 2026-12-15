@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, API_URL, setUnauthorizedHandler } from '@/api/client';
 import type { AuthResponse, CompanyAccess, CompanyView, InvitationPreview, MeResponse, MfaChallenge, SignInResult, SignUpRequest, UserView } from '@/api/types';
 import { clearSession, getRefreshToken, onSession, refreshSession, saveSession } from './session';
+import type { SocialToken } from './social';
 
 export type AuthStatus = 'loading' | 'signedIn' | 'signedOut';
 
@@ -33,6 +34,8 @@ export interface AuthContextValue extends AuthState {
   isAdmin: boolean;
   /** The challenge of the second factor when the account has it (then verifyMfa), else null. */
   login: (email: string, password: string, remember: boolean) => Promise<MfaChallenge | null>;
+  /** Enters with the ID token of Google or Apple (02 §5.7): as login, the challenge of the second factor or null. */
+  loginWithSocial: (token: SocialToken, remember: boolean) => Promise<MfaChallenge | null>;
   /** The second step of the signin: the challenge and a code of the app or a recovery code. */
   verifyMfa: (challenge: string, code: string, remember: boolean) => Promise<void>;
   register: (request: SignUpRequest) => Promise<void>;
@@ -171,6 +174,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAdmin: state.roles.some((role) => role === 'admin' || role === 'owner'),
       async login(email, password, remember) {
         const result = await api.post<SignInResult>('/auth/signin', { email: email.trim(), password }, { auth: false });
+        if ('mfaRequired' in result) return result;
+        await start(result, remember);
+        return null;
+      },
+      async loginWithSocial(token, remember) {
+        const result = await api.post<SignInResult>(
+          '/auth/social',
+          { provider: token.provider, idToken: token.idToken, nonce: token.nonce },
+          { auth: false },
+        );
         if ('mfaRequired' in result) return result;
         await start(result, remember);
         return null;

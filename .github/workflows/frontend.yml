@@ -62,7 +62,15 @@ jobs:
         # By the environment, not written into the script of the step
         env:
           VITE_API_URL: ${{ secrets.VITE_API_URL }}
-        run: echo "VITE_API_URL=$VITE_API_URL" > frontend/.env.local
+          # The sign in with Google and Apple (docs/02 §5.7); empty, no button
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          VITE_APPLE_CLIENT_ID: ${{ vars.VITE_APPLE_CLIENT_ID }}
+        run: |
+          {
+            echo "VITE_API_URL=$VITE_API_URL"
+            echo "VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID"
+            echo "VITE_APPLE_CLIENT_ID=$VITE_APPLE_CLIENT_ID"
+          } > frontend/.env.local
 
       - name: Lint
         run: cd frontend && npx eslint src

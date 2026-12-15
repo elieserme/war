@@ -327,6 +327,27 @@ public static class MailTemplates
                 Callout = "Se você perdeu o celular, gere novos códigos ou reconfigure a verificação em duas etapas.",
                 Action = "Ver a segurança da conta", Note = NotYou,
             },
+            // The sign in with Google and Apple (02 §5.7): social_login_linked says which provider
+            // (provider), social_login_disabled and _enabled by whom (by)
+            "social_login_linked" => new Content($"Conta {Get("provider")} conectada", "Segurança", "success", $"Conta {Get("provider")} conectada",
+                [$"A sua conta {Get("provider")} foi conectada à sua conta decisao.net: agora você também pode entrar com ela. O e-mail e a senha continuam valendo."])
+            {
+                Action = "Ver a segurança da conta",
+                Note = "Se não foi você, desconecte a conta em Minha conta › Segurança, troque a sua senha e fale com o suporte.",
+            },
+            "social_login_disabled" => new Content("Login com Google e Apple desativado", "Segurança", "warning", "Login com Google e Apple desativado",
+            [
+                $"O login com Google e Apple da sua conta foi desativado por {Get("by")}. As contas conectadas foram desconectadas e as sessões abertas foram encerradas.",
+                "Para entrar, use o seu e-mail e a sua senha.",
+            ])
+            {
+                Action = "Ver a segurança da conta", Note = "Se você não pediu isso, fale com o proprietário da empresa ou com o suporte.",
+            },
+            "social_login_enabled" => new Content("Login com Google e Apple reativado", "Segurança", "success", "Login com Google e Apple reativado",
+                [$"O login com Google e Apple da sua conta foi reativado por {Get("by")}. Você pode conectar as suas contas de novo em Minha conta › Segurança."])
+            {
+                Action = "Ver a segurança da conta", Note = "Se você não pediu isso, fale com o proprietário da empresa ou com o suporte.",
+            },
             _ => throw new InvalidOperationException($"unknown e-mail template {template}"),
         };
         return Compose(to, greeting, Get("link"), c);

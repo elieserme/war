@@ -24,6 +24,10 @@ public class PlatformUserView
     public string? BlockedReason { get; init; }
     public long Companies { get; init; }
     public bool MfaEnabled { get; init; }
+    public bool SocialLoginEnabled { get; init; }
+    public DateTime? SocialLoginDisabledAt { get; init; }
+    public string? SocialLoginDisabledBy { get; init; }
+    public IReadOnlyList<string> SocialProviders { get; set; } = [];
 }
 
 public sealed record UserMembershipView(string CompanyId, string TradeName, string CompanyStatus, string Status, IReadOnlyList<string> Roles);
@@ -41,8 +45,22 @@ public static class PlatformUsers
         {
             Id = u.Id, Name = u.Name, Email = u.Email, CreatedAt = u.CreatedAt, LastLoginAt = u.LastLoginAt, BlockedAt = u.BlockedAt,
             BlockedReason = u.BlockedReason, Companies = db.UserCompanies.LongCount(uc => uc.UserId == u.Id),
-            MfaEnabled = u.TotpEnabledAt != null,
+            MfaEnabled = u.TotpEnabledAt != null, SocialLoginEnabled = u.SocialLoginDisabledAt == null,
+            SocialLoginDisabledAt = u.SocialLoginDisabledAt, SocialLoginDisabledBy = u.SocialLoginDisabledBy,
         });
+
+    /// <summary>The accounts of Google and Apple linked to each user of the list</summary>
+    public static async Task WithProviders<T>(AppDbContext db, IReadOnlyList<T> list, CancellationToken ct) where T : PlatformUserView
+    {
+        var ids = list.Select(u => u.Id).ToList();
+        var providers = (await db.UserIdentities.AsNoTracking().Where(i => ids.Contains(i.UserId))
+                .Select(i => new { i.UserId, i.Provider }).ToListAsync(ct))
+            .ToLookup(i => i.UserId, i => i.Provider);
+        foreach (var user in list)
+        {
+            user.SocialProviders = Common.Security.SocialVerifier.Providers.Where(providers[user.Id].Contains).ToList();
+        }
+    }
 
     /// <summary>One user with its open sessions and its companies; 404 when it does not exist</summary>
     public static async Task<PlatformUserDetail> Detail(AppDbContext db, Guid id, CancellationToken ct)
@@ -50,6 +68,7 @@ public static class PlatformUsers
         db.ChangeTracker.Clear();
         var view = await Views<PlatformUserDetail>(db, db.CustomUsers.Where(u => u.Id == id)).FirstOrDefaultAsync(ct)
             ?? throw Problem.NotFound().ToException();
+        await WithProviders(db, [view], ct);
         var now = Clock.Now();
         view.Sessions = await db.RefreshTokens.Where(t => t.UserId == id && t.RevokedAt == null && t.ExpiresAt > now)
             .Select(t => t.FamilyId).Distinct().LongCountAsync(ct);
@@ -121,6 +140,7 @@ public sealed class ListPlatformUsers(AppDbContext db, PlatformAuthenticator aut
         var list = await PlatformUsers.Views<PlatformUserView>(db,
                 query.OrderBy(u => u.CreatedAt == null).ThenByDescending(u => u.CreatedAt).ThenBy(u => u.Id).Skip(page * size).Take(size))
             .ToListAsync(ct);
+        await PlatformUsers.WithProviders(db, list, ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         await Send.OkAsync(list, ct);
     }
@@ -222,5 +242,63 @@ public sealed class SignOutPlatformUser(AppDbContext db, Writes writes, AccessCa
         var caller = await authenticator.Operator();
         await Send.OkAsync(await PlatformUsers.Set(db, writes, accesses, caller, Route<string>("id", isRequired: false), "user.signed_out",
             null, ct), ct);
+    }
+}
+
+/// <summary>
+/// POST /v1/platform/users/{id}/disable-social-login with the reason: the support turns off the
+/// sign in with Google and Apple of a user who asked for it (02 §5.7), after checking who asks. The
+/// accounts linked are unlinked, the sessions end, the user hears of it by e-mail and only the
+/// support turns it on again; 409 social_login_disabled when it is off.
+/// </summary>
+public sealed class DisablePlatformUserSocialLogin(AppDbContext db, Writes writes, AccessCache accesses,
+    PlatformAuthenticator authenticator, Common.Settings.AppSettings settings) : Endpoint<ReasonRequest, PlatformUserDetail>
+{
+    public override void Configure()
+    {
+        Post("/v1/platform/users/{id}/disable-social-login");
+    }
+
+    public override async Task HandleAsync(ReasonRequest r, CancellationToken ct) =>
+        await Send.OkAsync(await PlatformUserSocialLogin.Set(db, writes, accesses, await authenticator.Operator(), settings,
+            Route<string>("id", isRequired: false), false, r.Reason!.Trim(), ct), ct);
+}
+
+/// <summary>POST /v1/platform/users/{id}/enable-social-login with the reason; 409 social_login_enabled when it is on</summary>
+public sealed class EnablePlatformUserSocialLogin(AppDbContext db, Writes writes, AccessCache accesses,
+    PlatformAuthenticator authenticator, Common.Settings.AppSettings settings) : Endpoint<ReasonRequest, PlatformUserDetail>
+{
+    public override void Configure()
+    {
+        Post("/v1/platform/users/{id}/enable-social-login");
+    }
+
+    public override async Task HandleAsync(ReasonRequest r, CancellationToken ct) =>
+        await Send.OkAsync(await PlatformUserSocialLogin.Set(db, writes, accesses, await authenticator.Operator(), settings,
+            Route<string>("id", isRequired: false), true, r.Reason!.Trim(), ct), ct);
+}
+
+public static class PlatformUserSocialLogin
+{
+    public static async Task<PlatformUserDetail> Set(AppDbContext db, Writes writes, AccessCache accesses, PlatformCaller caller,
+        Common.Settings.AppSettings settings, string? path, bool enable, string reason, CancellationToken ct)
+    {
+        var id = Ids.FromPath(path);
+        await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
+        {
+            var user = enable
+                ? await Features.Auth.Social.SocialLogin.Enable(db, id, true, ct)
+                : await Features.Auth.Social.SocialLogin.Disable(db, id, "platform", null, ct);
+            Common.Mail.MailOutbox.Enqueue(db, null, user.Email, enable ? "social_login_enabled" : "social_login_disabled",
+                new Dictionary<string, string>
+                {
+                    ["name"] = user.Name, ["by"] = "o suporte da plataforma", ["link"] = settings.WebUrl + "/account/security",
+                });
+            PlatformAuditLog.Add(db, caller, enable ? "user.social_login_enabled" : "user.social_login_disabled", "user", id.ToString(),
+                new Dictionary<string, object?> { ["reason"] = reason });
+            await write.Commit(ct);
+        }
+        accesses.Invalidate();
+        return await PlatformUsers.Detail(db, id, ct);
     }
 }

@@ -71,7 +71,7 @@ func Build(s *core.Settings, db *core.DB) (*core.App, error) {
 		return nil, err
 	}
 	return &core.App{Settings: s, DB: db, JWT: jwt, Passwords: core.NewPasswords(s.PasswordHashMaxConcurrent),
-		Accesses: core.NewAccesses(), Changes: core.NewChanges(), Images: core.NewImages(storage, s), Mailer: mailer, Sealer: sealer,
+		Accesses: core.NewAccesses(), Changes: core.NewChanges(), Images: core.NewImages(storage, s), Mailer: mailer, Sealer: sealer, Social: core.NewSocialVerifier(s),
 		WriteSlots: core.NewWriteSlots(s.TenantWriteMaxConcurrent, s.DatabaseAcquisitionTimeout)}, nil
 }
 

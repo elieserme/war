@@ -40,6 +40,8 @@ func Routes(app *core.App, r *core.Router) {
 	g.POST("/users/:id/unblock", h.unblockUser)
 	g.POST("/users/:id/signout", h.signoutUser)
 	g.POST("/users/:id/reset-mfa", h.resetUserMFA)
+	g.POST("/users/:id/disable-social-login", h.disableUserSocialLogin)
+	g.POST("/users/:id/enable-social-login", h.enableUserSocialLogin)
 	g.GET("/accounts", h.accounts)
 	g.POST("/accounts", h.createAccount)
 	g.PUT("/accounts/:id", h.updateAccount)

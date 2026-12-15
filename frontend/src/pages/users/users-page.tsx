@@ -7,7 +7,9 @@
  * whole list) are sent, resent and revoked. The API keeps its rules: only an owner gives the
  * owner profile, and the last active owner cannot be blocked nor lose it (409 last_owner). In an
  * emergency (the phone and the recovery codes lost), an owner turns off the second factor of an
- * active member (POST /users/{id}/reset-mfa): their sessions end and they get an e-mail.
+ * active member (POST /users/{id}/reset-mfa): their sessions end and they get an e-mail. An owner
+ * also turns the sign in with Google and Apple of a member off, at their request, and on again
+ * (POST /users/{id}/disable-social-login, /enable-social-login, 02 §5.7).
  */
 import { useCallback, useMemo, useState } from 'react';
 import { api, errorMessage } from '@/api/client';
@@ -21,6 +23,8 @@ import type { ColumnDef } from '@/components/erp/data-table/table';
 import {
   Ban,
   CircleCheck,
+  LinkBreak,
+  LinkSimple,
   LoaderCircle,
   MailPlus,
   MoreHorizontal,
@@ -611,14 +615,42 @@ function useMemberActions() {
       }),
     [confirm, done],
   );
-  return { block, approve, resetMfa };
+  const disableSocial = useCallback(
+    (member: Member) =>
+      confirm({
+        title: `Desativar o login com Google e Apple de ${member.user.name}?`,
+        description:
+          'Para quando a pessoa pedir, ou por segurança da empresa: as contas Google e Apple conectadas são desconectadas, as sessões abertas são encerradas e ela passa a entrar só com o e-mail e a senha. Ela recebe um e-mail, e fica registrado no histórico.',
+        confirmLabel: 'Desativar',
+        destructive: true,
+        action: async () => {
+          await api.post(`/users/${member.id}/disable-social-login`, {});
+          done(`O login com Google e Apple de ${member.user.name} foi desativado.`);
+        },
+      }),
+    [confirm, done],
+  );
+  const enableSocial = useCallback(
+    (member: Member) =>
+      confirm({
+        title: `Reativar o login com Google e Apple de ${member.user.name}?`,
+        description: 'A pessoa poderá conectar de novo as contas Google e Apple e entrar com elas. Ela recebe um e-mail.',
+        confirmLabel: 'Reativar',
+        action: async () => {
+          await api.post(`/users/${member.id}/enable-social-login`, {});
+          done(`O login com Google e Apple de ${member.user.name} foi reativado.`);
+        },
+      }),
+    [confirm, done],
+  );
+  return { block, approve, resetMfa, disableSocial, enableSocial };
 }
 
 function MembersTab({ onEdit }: { onEdit: (member: Member) => void }) {
   const { can, user, roles: myRoles } = useAuth();
   const owner = myRoles.includes(OWNER);
   const { stores } = useStore();
-  const { block, approve, resetMfa } = useMemberActions();
+  const { block, approve, resetMfa, disableSocial, enableSocial } = useMemberActions();
   const columns = useMemo<ColumnDef<Member>[]>(
     () => [
       {
@@ -645,6 +677,18 @@ function MembersTab({ onEdit }: { onEdit: (member: Member) => void }) {
                   >
                     <title>Verificação em duas etapas ativa</title>
                   </ShieldCheck>
+                )}
+                {row.original.user.socialProviders.length > 0 && (
+                  <LinkSimple className="ms-1.5 inline size-3.5 text-muted-foreground" aria-label="Contas conectadas">
+                    <title>
+                      Entra também com {row.original.user.socialProviders.map((p) => (p === 'apple' ? 'Apple' : 'Google')).join(' e ')}
+                    </title>
+                  </LinkSimple>
+                )}
+                {!row.original.user.socialLoginEnabled && (
+                  <LinkBreak className="ms-1.5 inline size-3.5 text-muted-foreground" aria-label="Login com Google e Apple desativado">
+                    <title>Login com Google e Apple desativado</title>
+                  </LinkBreak>
                 )}
               </div>
               <div className="truncate text-xs text-muted-foreground">
@@ -752,6 +796,16 @@ function MembersTab({ onEdit }: { onEdit: (member: Member) => void }) {
                         <ShieldOff /> Desativar verificação em duas etapas
                       </DropdownMenuItem>
                     )}
+                  {owner && member.status === 'active' && member.user.socialLoginEnabled && (
+                    <DropdownMenuItem onSelect={() => disableSocial(member)} className="text-destructive focus:text-destructive">
+                      <LinkBreak /> Desativar login com Google e Apple
+                    </DropdownMenuItem>
+                  )}
+                  {owner && member.status === 'active' && !member.user.socialLoginEnabled && (
+                    <DropdownMenuItem onSelect={() => enableSocial(member)}>
+                      <LinkSimple /> Reativar login com Google e Apple
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -761,7 +815,7 @@ function MembersTab({ onEdit }: { onEdit: (member: Member) => void }) {
         meta: { cellClassName: 'text-end' },
       },
     ],
-    [can, user?.id, owner, stores, block, approve, resetMfa, onEdit],
+    [can, user?.id, owner, stores, block, approve, resetMfa, disableSocial, enableSocial, onEdit],
   );
   return (
     <DataTable<Member>

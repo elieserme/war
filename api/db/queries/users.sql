@@ -29,7 +29,11 @@ select id, code, name from role where tenant_id = @tenant_id and id = any(@ids::
 select id from store where tenant_id = @tenant_id and id = any(@ids::uuid[]) order by id;
 
 -- name: UsersByIDs :many
-select id, name, email, (totp_enabled_at is not null)::boolean as mfa_enabled from custom_user where id = any(@ids::uuid[]);
+select id, name, email, (totp_enabled_at is not null)::boolean as mfa_enabled,
+  (social_login_disabled_at is null)::boolean as social_login_enabled,
+  array(select i.provider::text from user_identity i where i.user_id = custom_user.id
+    order by array_position(array['google', 'apple']::text[], i.provider::text))::text[] as social_providers
+from custom_user where id = any(@ids::uuid[]);
 
 -- name: InsertMembership :exec
 insert into membership (tenant_id, id, created_at, created_by, updated_at, updated_by, user_id, status, is_owner, job_title,

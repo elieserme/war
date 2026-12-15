@@ -32,4 +32,12 @@ public sealed class CustomUser : GlobalAuditedEntity
 
     /// <summary>The hashes of the recovery codes left, each taken once</summary>
     public List<string> TotpRecoveryCodes { get; set; } = [];
+
+    /// <summary>
+    /// The sign in with Google and Apple turned off (02 §5.7): when, and by whom (owner, an owner of
+    /// a company of the user; platform, the support)
+    /// </summary>
+    public DateTime? SocialLoginDisabledAt { get; set; }
+
+    public string? SocialLoginDisabledBy { get; set; }
 }

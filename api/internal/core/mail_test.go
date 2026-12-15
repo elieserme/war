@@ -28,6 +28,9 @@ var mailSamples = map[string]map[string]string{
 	"mfa_enabled":            {"name": "Ana", "link": "https://app.decisao.net/account/security"},
 	"mfa_disabled":           {"name": "Ana", "by": "Bruno, proprietário de Loja A", "link": "https://app.decisao.net/account/security"},
 	"mfa_recovery_used":      {"name": "Ana", "left": "9", "link": "https://app.decisao.net/account/security"},
+	"social_login_linked":    {"name": "Ana", "provider": "Google", "link": "https://app.decisao.net/account/security"},
+	"social_login_disabled":  {"name": "Ana", "by": "o suporte da plataforma", "link": "https://app.decisao.net/account/security"},
+	"social_login_enabled":   {"name": "Ana", "by": "Bruno, proprietário de Loja A", "link": "https://app.decisao.net/account/security"},
 }
 
 func TestEveryEmailHasItsHTMLAndText(t *testing.T) {

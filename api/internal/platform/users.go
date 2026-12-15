@@ -21,21 +21,33 @@ type userRow struct {
 	BlockedReason          *string
 	MFAEnabled             bool
 	Companies              int64
+	SocialLoginDisabledAt  *time.Time
+	SocialLoginDisabledBy  *string
+	SocialProviders        []string
 }
 
 const userColumns = `u.id, u.name, u.email, u.created_at, u.last_login_at, u.blocked_at, u.blocked_reason,
 	u.totp_enabled_at is not null,
-	(select count(*) from user_company uc where uc.user_id = u.id)`
+	(select count(*) from user_company uc where uc.user_id = u.id),
+	u.social_login_disabled_at, u.social_login_disabled_by,
+	array(select i.provider::text from user_identity i where i.user_id = u.id
+		order by array_position(array['google', 'apple']::text[], i.provider::text))`
 
 func scanUser(row interface{ Scan(...any) error }) (*userRow, error) {
 	var r userRow
-	err := row.Scan(&r.ID, &r.Name, &r.Email, &r.CreatedAt, &r.LastLoginAt, &r.BlockedAt, &r.BlockedReason, &r.MFAEnabled, &r.Companies)
+	err := row.Scan(&r.ID, &r.Name, &r.Email, &r.CreatedAt, &r.LastLoginAt, &r.BlockedAt, &r.BlockedReason, &r.MFAEnabled, &r.Companies,
+		&r.SocialLoginDisabledAt, &r.SocialLoginDisabledBy, &r.SocialProviders)
+	if r.SocialProviders == nil {
+		r.SocialProviders = []string{}
+	}
 	return &r, err
 }
 
 func (r *userRow) view() *core.Object {
 	return core.Obj("id", r.ID, "name", r.Name, "email", r.Email, "createdAt", core.InstantPtr(r.CreatedAt), "lastLoginAt", core.InstantPtr(r.LastLoginAt),
-		"blockedAt", core.InstantPtr(r.BlockedAt), "blockedReason", r.BlockedReason, "mfaEnabled", r.MFAEnabled, "companies", r.Companies)
+		"blockedAt", core.InstantPtr(r.BlockedAt), "blockedReason", r.BlockedReason, "mfaEnabled", r.MFAEnabled, "companies", r.Companies,
+		"socialLoginEnabled", r.SocialLoginDisabledAt == nil, "socialLoginDisabledAt", core.InstantPtr(r.SocialLoginDisabledAt),
+		"socialLoginDisabledBy", r.SocialLoginDisabledBy, "socialProviders", r.SocialProviders)
 }
 
 // users is GET /v1/platform/users?q=&blocked=true
@@ -244,6 +256,70 @@ func (h *handlers) resetUserMFA(c fiber.Ctx) error {
 	}
 	if err := core.PlatformAudit(tx, caller, "user.mfa_reset", "user", id.String(),
 		map[string]any{"reason": *reason}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return h.user(c)
+}
+
+// disableUserSocialLogin is POST /v1/platform/users/{id}/disable-social-login with the reason:
+// the support turns off the sign in with Google and Apple of a user who asked for it (02 §5.7),
+// after checking who asks. The accounts linked are unlinked, the sessions end, the user hears of
+// it by e-mail and only the support turns it on again; 409 social_login_disabled when it is off.
+func (h *handlers) disableUserSocialLogin(c fiber.Ctx) error {
+	return h.socialLogin(c, false)
+}
+
+// enableUserSocialLogin is POST /v1/platform/users/{id}/enable-social-login with the reason;
+// 409 social_login_enabled when it is on
+func (h *handlers) enableUserSocialLogin(c fiber.Ctx) error {
+	return h.socialLogin(c, true)
+}
+
+func (h *handlers) socialLogin(c fiber.Ctx, enable bool) error {
+	caller, err := h.operator(c)
+	if err != nil {
+		return err
+	}
+	reason, err := readReason(c)
+	if err != nil {
+		return err
+	}
+	id, err := core.PathID(c, "id")
+	if err != nil {
+		return err
+	}
+	tx, err := h.begin(c, caller)
+	if err != nil {
+		return err
+	}
+	defer tx.Close()
+	action, template := "user.social_login_disabled", "social_login_disabled"
+	if enable {
+		action, template = "user.social_login_enabled", "social_login_enabled"
+		if err := core.EnableSocialLogin(tx, id, true); err != nil {
+			return err
+		}
+	} else {
+		was, err := core.DisableSocialLogin(tx, id, "platform", nil)
+		if err != nil {
+			return err
+		}
+		if !was {
+			return core.Conflict("social_login_disabled", "O login com Google e Apple deste usuário já está desativado.")
+		}
+	}
+	var name, email string
+	if err := tx.Row("select name, email from custom_user where id = $1", id).Scan(&name, &email); err != nil {
+		return core.DBErr(err)
+	}
+	if err := core.Enqueue(tx, "", email, template, map[string]string{"name": name,
+		"by": "o suporte da plataforma", "link": h.app.Settings.WebURL + "/account/security"}); err != nil {
+		return err
+	}
+	if err := core.PlatformAudit(tx, caller, action, "user", id.String(), map[string]any{"reason": *reason}); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

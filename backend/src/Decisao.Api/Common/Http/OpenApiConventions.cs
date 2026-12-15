@@ -21,7 +21,7 @@ public sealed class OpenApiConventions : IDocumentProcessor
     public static readonly HashSet<string> Public =
     [
         "post /v1/auth/signup", "post /v1/auth/signin", "post /v1/auth/refresh", "post /v1/auth/recover-password",
-        "post /v1/auth/reset-password", "post /v1/auth/mfa/verify", "post /v1/billing/mercadopago/webhook", "get /v1/auth/invitations/{token}", "post /v1/auth/invitations/{token}/accept",
+        "post /v1/auth/reset-password", "post /v1/auth/mfa/verify", "post /v1/auth/social", "post /v1/billing/mercadopago/webhook", "get /v1/auth/invitations/{token}", "post /v1/auth/invitations/{token}/accept",
         "get /v1/utils/cep/{cep}", "get /v1/utils/cnpj/{cnpj}", "get /health", "get /health/live", "get /health/ready",
     ];
 
