@@ -13,13 +13,21 @@ updates:
     directory: /frontend
     schedule: { interval: weekly }
     groups:
+      # Vite and its React plugin move together: a major of one alone does not build
+      vite: { patterns: ["vite", "@vitejs/*"] }
       frontend: { patterns: ["*"], update-types: [minor, patch] }
 
   - package-ecosystem: npm
     directory: /admin
     schedule: { interval: weekly }
     groups:
+      # Vite and its React plugin move together: a major of one alone does not build
+      vite: { patterns: ["vite", "@vitejs/*"] }
       admin: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      # The icons follow the major of @mui/material (6), which @mui/x-data-grid 7 needs
+      - dependency-name: "@mui/icons-material"
+        update-types: ["version-update:semver-major"]
 
   # Expo pins the versions of its SDK (npx expo install --fix): only the security updates here
   - package-ecosystem: npm
@@ -32,6 +40,10 @@ updates:
     schedule: { interval: weekly }
     groups:
       desktop: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      # Avalonia.Headless.XUnit 12 is built on xunit.v3 3: the screens tests break on 4
+      - dependency-name: "xunit.v3"
+        update-types: ["version-update:semver-major"]
 
   # The actions of the workflows (some deploy with secrets): kept on their newest version
   - package-ecosystem: github-actions
