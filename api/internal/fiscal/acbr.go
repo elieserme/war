@@ -379,6 +379,25 @@ func (a *ACBr) ConfigureNFe(ctx context.Context, cnpj string, c *ConfigNFe) erro
 }
 
 // RegTrib is the tax regime of the NFS-e
+// ConfigNFCe is the configuration of the NFC-e at the ACBr API: the CSC of the SEFAZ (QR code
+// version 2), or id 0 and "" (version 3, NT 2025.001, without CSC)
+type ConfigNFCe struct {
+	CRT         int    `json:"CRT"`
+	Environment string `json:"ambiente"`
+	SEFAZ       CSC    `json:"sefaz"`
+}
+
+// CSC is the código de segurança do contribuinte
+type CSC struct {
+	ID   int    `json:"id_csc"`
+	Code string `json:"csc"`
+}
+
+// ConfigureNFCe is PUT /empresas/{cnpj}/nfce
+func (a *ACBr) ConfigureNFCe(ctx context.Context, cnpj string, c *ConfigNFCe) error {
+	return a.do(ctx, http.MethodPut, "/empresas/"+url.PathEscape(cnpj)+"/nfce", c, nil)
+}
+
 type RegTrib struct {
 	OpSimpNac   int  `json:"opSimpNac"`
 	RegApTribSN *int `json:"regApTribSN,omitempty"`
@@ -599,28 +618,28 @@ func (e *Event) Messages() []Message {
 	return list
 }
 
-// IssueNFe sends an NF-e (POST /nfe)
-func (a *ACBr) IssueNFe(ctx context.Context, body json.RawMessage) (*NFe, error) {
+// IssueNFe sends an NF-e (POST /nfe) or an NFC-e (POST /nfce); kind is "nfe" or "nfce"
+func (a *ACBr) IssueNFe(ctx context.Context, kind string, body json.RawMessage) (*NFe, error) {
 	var n NFe
-	return &n, a.do(ctx, http.MethodPost, "/nfe", body, &n)
+	return &n, a.do(ctx, http.MethodPost, "/"+kind, body, &n)
 }
 
-// NFe is the NF-e as the ACBr API has it now
-func (a *ACBr) NFe(ctx context.Context, id string) (*NFe, error) {
+// NFe is the NF-e (or NFC-e) as the ACBr API has it now
+func (a *ACBr) NFe(ctx context.Context, kind, id string) (*NFe, error) {
 	var n NFe
-	return &n, a.do(ctx, http.MethodGet, "/nfe/"+url.PathEscape(id), nil, &n)
+	return &n, a.do(ctx, http.MethodGet, "/"+kind+"/"+url.PathEscape(id), nil, &n)
 }
 
 // CancelNFe asks the SEFAZ the cancellation, with the justificativa (15 to 255 characters)
-func (a *ACBr) CancelNFe(ctx context.Context, id, reason string) (*Event, error) {
+func (a *ACBr) CancelNFe(ctx context.Context, kind, id, reason string) (*Event, error) {
 	var e Event
-	return &e, a.do(ctx, http.MethodPost, "/nfe/"+url.PathEscape(id)+"/cancelamento", map[string]string{"justificativa": reason}, &e)
+	return &e, a.do(ctx, http.MethodPost, "/"+kind+"/"+url.PathEscape(id)+"/cancelamento", map[string]string{"justificativa": reason}, &e)
 }
 
 // NFeCancellation is the state of the cancellation asked
-func (a *ACBr) NFeCancellation(ctx context.Context, id string) (*Event, error) {
+func (a *ACBr) NFeCancellation(ctx context.Context, kind, id string) (*Event, error) {
 	var e Event
-	return &e, a.do(ctx, http.MethodGet, "/nfe/"+url.PathEscape(id)+"/cancelamento", nil, &e)
+	return &e, a.do(ctx, http.MethodGet, "/"+kind+"/"+url.PathEscape(id)+"/cancelamento", nil, &e)
 }
 
 // CorrectNFe asks a carta de correção of an authorized NF-e (POST /nfe/{id}/carta-correcao)
@@ -635,16 +654,17 @@ func (a *ACBr) NFeEvent(ctx context.Context, id string) (*Event, error) {
 	return &e, a.do(ctx, http.MethodGet, "/nfe/eventos/"+url.PathEscape(id), nil, &e)
 }
 
-// Inutilize asks the inutilização of numbers of NF-e (POST /nfe/inutilizacoes)
-func (a *ACBr) Inutilize(ctx context.Context, body map[string]any) (*Event, error) {
+// Inutilize asks the inutilização of numbers of NF-e (POST /nfe/inutilizacoes) or NFC-e
+// (POST /nfce/inutilizacoes)
+func (a *ACBr) Inutilize(ctx context.Context, kind string, body map[string]any) (*Event, error) {
 	var e Event
-	return &e, a.do(ctx, http.MethodPost, "/nfe/inutilizacoes", body, &e)
+	return &e, a.do(ctx, http.MethodPost, "/"+kind+"/inutilizacoes", body, &e)
 }
 
 // Inutilization is an inutilização as the ACBr API has it now
-func (a *ACBr) Inutilization(ctx context.Context, id string) (*Event, error) {
+func (a *ACBr) Inutilization(ctx context.Context, kind, id string) (*Event, error) {
 	var e Event
-	return &e, a.do(ctx, http.MethodGet, "/nfe/inutilizacoes/"+url.PathEscape(id), nil, &e)
+	return &e, a.do(ctx, http.MethodGet, "/"+kind+"/inutilizacoes/"+url.PathEscape(id), nil, &e)
 }
 
 // EventFile is the PDF or the XML of an event; base is "/nfe/eventos/" or "/nfe/inutilizacoes/"

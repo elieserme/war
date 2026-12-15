@@ -34,12 +34,14 @@ func (f *fakeACBr) eventRoutes(mux *http.ServeMux, authorized func(http.HandlerF
 	}
 	mux.HandleFunc("POST /nfe/{id}/carta-correcao", send("cce-", "correcao"))
 	mux.HandleFunc("POST /nfe/inutilizacoes", send("inut-", "justificativa"))
+	mux.HandleFunc("POST /nfce/inutilizacoes", send("inutc-", "justificativa"))
 	asked := authorized(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, `{"id": "`+r.PathValue("id")+`", "status": "registrado", "codigo_status": 135,
 			"motivo_status": "Evento registrado e vinculado a NF-e", "numero_protocolo": "135260000000001"}`)
 	})
 	mux.HandleFunc("GET /nfe/eventos/{id}", asked)
 	mux.HandleFunc("GET /nfe/inutilizacoes/{id}", asked)
+	mux.HandleFunc("GET /nfce/inutilizacoes/{id}", asked)
 	file := authorized(func(w http.ResponseWriter, r *http.Request) {
 		if r.PathValue("what") == "pdf" {
 			w.Header().Set("Content-Type", "application/pdf")
@@ -51,6 +53,7 @@ func (f *fakeACBr) eventRoutes(mux *http.ServeMux, authorized func(http.HandlerF
 	})
 	mux.HandleFunc("GET /nfe/eventos/{id}/{what}", file)
 	mux.HandleFunc("GET /nfe/inutilizacoes/{id}/{what}", file)
+	mux.HandleFunc("GET /nfce/inutilizacoes/{id}/{what}", file)
 }
 
 func TestTheCorrectionsAndTheInutilizationsOfTheNFe(t *testing.T) {

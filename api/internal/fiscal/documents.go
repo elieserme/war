@@ -3,6 +3,7 @@ package fiscal
 import (
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -55,7 +56,9 @@ func documentRoutes(h *handlers, e *core.Router) {
 	so := e.Group("/v1/service-orders")
 	so.POST("/:id/nfse", h.issueNFSe)
 	so.POST("/:id/nfe", func(c fiber.Ctx) error { return h.issueNFe(c, "service_order") })
-	e.Group("/v1/sales-orders").POST("/:id/nfe", func(c fiber.Ctx) error { return h.issueNFe(c, "sales_order") })
+	sales := e.Group("/v1/sales-orders")
+	sales.POST("/:id/nfe", func(c fiber.Ctx) error { return h.issueNFe(c, "sales_order") })
+	sales.POST("/:id/nfce", h.issueNFCe)
 	g := e.Group("/v1/fiscal-documents")
 	g.GET("", h.listDocuments)
 	g.GET("/:id", h.getDocument)
@@ -83,19 +86,22 @@ type document struct {
 	AccessKey        *string
 	VerificationCode *string
 	LinkURL          *string
-	CustomerName     *string
-	Amount           decimal.Decimal
-	Request          json.RawMessage
-	Messages         []Message
-	IssuedAt         *time.Time
-	AuthorizedAt     *time.Time
-	XMLPath          *string
-	PDFPath          *string
-	CancelReason     *string
-	CancelRequested  *time.Time
-	CancelledAt      *time.Time
-	CreatedAt        time.Time
-	CreatedBy        *uuid.UUID
+	// QRCode and ConsultURL are the ones of an NFC-e (infNFeSupl), read from its XML: the
+	// coupon prints them
+	QRCode, ConsultURL *string
+	CustomerName       *string
+	Amount             decimal.Decimal
+	Request            json.RawMessage
+	Messages           []Message
+	IssuedAt           *time.Time
+	AuthorizedAt       *time.Time
+	XMLPath            *string
+	PDFPath            *string
+	CancelReason       *string
+	CancelRequested    *time.Time
+	CancelledAt        *time.Time
+	CreatedAt          time.Time
+	CreatedBy          *uuid.UUID
 	// Platform is a NFS-e of decisao.net (platform_fiscal_document): Tenant is the company it
 	// was issued to, the source its invoice
 	Platform bool
@@ -111,7 +117,7 @@ func (d *document) table() (string, string) {
 
 const documentColumns = `tenant_id, id, kind, environment, source_type, source_id, source_code, status, acbr_id, series,
 	number, access_key, verification_code, link_url, customer_name, amount, request, messages, issued_at, authorized_at,
-	xml_path, pdf_path, cancel_reason, cancel_requested_at, cancelled_at, created_at, created_by`
+	xml_path, pdf_path, cancel_reason, cancel_requested_at, cancelled_at, created_at, created_by, qr_code, consult_url`
 
 func scanDocument(row pgx.Row) (*document, error) {
 	var d document
@@ -119,7 +125,7 @@ func scanDocument(row pgx.Row) (*document, error) {
 	err := row.Scan(&d.Tenant, &d.ID, &d.Kind, &d.Environment, &d.SourceType, &d.SourceID, &d.SourceCode, &d.Status,
 		&d.ACBrID, &d.Series, &d.Number, &d.AccessKey, &d.VerificationCode, &d.LinkURL, &d.CustomerName, &d.Amount,
 		&d.Request, &messages, &d.IssuedAt, &d.AuthorizedAt, &d.XMLPath, &d.PDFPath, &d.CancelReason, &d.CancelRequested,
-		&d.CancelledAt, &d.CreatedAt, &d.CreatedBy)
+		&d.CancelledAt, &d.CreatedAt, &d.CreatedBy, &d.QRCode, &d.ConsultURL)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +138,8 @@ func scanDocument(row pgx.Row) (*document, error) {
 // platformDocumentColumns are documentColumns of platform_fiscal_document
 const platformDocumentColumns = `company_id, id, kind, environment, 'invoice', invoice_id, invoice_number::text, status, acbr_id,
 	series, number, access_key, verification_code, link_url, customer_name, amount, request, messages, issued_at,
-	authorized_at, xml_path, pdf_path, cancel_reason, cancel_requested_at, cancelled_at, created_at, created_by`
+	authorized_at, xml_path, pdf_path, cancel_reason, cancel_requested_at, cancelled_at, created_at, created_by,
+	null::varchar, null::varchar`
 
 // loadPlatformDocument is a NFS-e of decisao.net (of the company, when given)
 func loadPlatformDocument(ctx context.Context, q core.Querier, company string, id uuid.UUID, lock bool) (*document, error) {
@@ -170,13 +177,17 @@ func store(tx *core.Tx, d *document, next *time.Time) error {
 		return err
 	}
 	table, owner := d.table()
+	args := []any{d.Tenant, d.ID, d.Status, d.ACBrID, d.Series, d.Number, d.VerificationCode, d.LinkURL, messages, d.IssuedAt,
+		d.AuthorizedAt, d.XMLPath, d.PDFPath, d.CancelReason, d.CancelRequested, d.CancelledAt, next, tx.Now, tx.Actor,
+		d.AccessKey}
+	extra := ""
+	if !d.Platform {
+		extra, args = ", qr_code = $21, consult_url = $22", append(args, d.QRCode, d.ConsultURL)
+	}
 	return tx.X(`update `+table+` set status = $3, acbr_id = $4, series = $5, number = $6, verification_code = $7,
 		link_url = $8, messages = $9, issued_at = $10, authorized_at = $11, xml_path = $12, pdf_path = $13,
 		cancel_reason = $14, cancel_requested_at = $15, cancelled_at = $16, next_check_at = $17, updated_at = $18,
-		updated_by = $19, access_key = $20 where `+owner+` = $1 and id = $2`,
-		d.Tenant, d.ID, d.Status, d.ACBrID, d.Series, d.Number, d.VerificationCode, d.LinkURL, messages, d.IssuedAt,
-		d.AuthorizedAt, d.XMLPath, d.PDFPath, d.CancelReason, d.CancelRequested, d.CancelledAt, next, tx.Now, tx.Actor,
-		d.AccessKey)
+		updated_by = $19, access_key = $20`+extra+` where `+owner+` = $1 and id = $2`, args...)
 }
 
 func (d *document) view() *core.Object {
@@ -191,6 +202,7 @@ func (d *document) view() *core.Object {
 	return core.Obj("id", d.ID, "kind", d.Kind, "environment", d.Environment, "sourceType", d.SourceType,
 		"sourceId", d.SourceID, "sourceCode", d.SourceCode, "status", d.Status, "series", d.Series, "number", d.Number,
 		"accessKey", d.AccessKey, "verificationCode", d.VerificationCode, "linkUrl", d.LinkURL,
+		"qrCode", d.QRCode, "consultUrl", d.ConsultURL,
 		"customerName", d.CustomerName, "amount", d.Amount.StringFixed(2), "messages", list, "issuedAt", d.IssuedAt,
 		"authorizedAt", d.AuthorizedAt, "cancelReason", d.CancelReason, "cancelledAt", d.CancelledAt,
 		"createdAt", d.CreatedAt)
@@ -671,7 +683,7 @@ func (h *handlers) check(ctx context.Context, platform bool, tenant string, id u
 	before := d.Status
 	var err error
 	switch {
-	case d.Kind == "nfe":
+	case d.Kind == "nfe" || d.Kind == "nfce":
 		err = h.checkNFe(ctx, d, now)
 	case d.Status == Pending && d.ACBrID == nil:
 		var n *NFSe
@@ -797,9 +809,33 @@ func (h *handlers) keep(ctx context.Context, d *document, kind string) {
 	}
 	if kind == "xml" {
 		d.XMLPath = &key
+		if d.Kind == "nfce" {
+			d.QRCode, d.ConsultURL = supplement(data)
+		}
 	} else {
 		d.PDFPath = &key
 	}
+}
+
+// supplement is the QR code and the address of the consultation of an NFC-e (infNFeSupl), read
+// from its XML (the procNFe of the ACBr API)
+func supplement(data []byte) (*string, *string) {
+	var x struct {
+		QRCode string `xml:"NFe>infNFeSupl>qrCode"`
+		URL    string `xml:"NFe>infNFeSupl>urlChave"`
+	}
+	if err := xml.Unmarshal(data, &x); err != nil || strings.TrimSpace(x.QRCode) == "" {
+		// The nota alone (without the procNFe)
+		var n struct {
+			QRCode string `xml:"infNFeSupl>qrCode"`
+			URL    string `xml:"infNFeSupl>urlChave"`
+		}
+		if xml.Unmarshal(data, &n) != nil {
+			return nil, nil
+		}
+		x.QRCode, x.URL = n.QRCode, n.URL
+	}
+	return nonEmpty(limit(strings.TrimSpace(x.QRCode), 1000)), nonEmpty(limit(strings.TrimSpace(x.URL), 255))
 }
 
 // Poll is the job of the documents (every 30 s, one replica at a time): the pending and the
@@ -973,13 +1009,19 @@ func (h *handlers) cancel(ctx context.Context, d *document, reason, code string,
 		return nil, core.NewProblem(http.StatusUnprocessableEntity, "fiscal_cancel_expired", "Prazo de cancelamento encerrado",
 			"A NF-e só pode ser cancelada até 24 horas depois da autorização. Depois disso, emita uma NF-e de devolução ou procure a SEFAZ do estado.")
 	}
+	// The NFC-e: up to 24 h in the layout; many states take it only in the first 30 minutes,
+	// and their refusal comes as fiscal_rejected
+	if d.Kind == "nfce" && d.AuthorizedAt != nil && now.Sub(*d.AuthorizedAt) > 24*time.Hour {
+		return nil, core.NewProblem(http.StatusUnprocessableEntity, "fiscal_cancel_expired", "Prazo de cancelamento encerrado",
+			"A NFC-e só pode ser cancelada até 24 horas depois da autorização (em muitos estados, só nos primeiros 30 minutos). Depois disso, procure a SEFAZ do estado.")
+	}
 	if h.acbr == nil {
 		return nil, Unavailable()
 	}
 	d.CancelReason, d.CancelRequested, d.Status = &reason, &now, Cancelling
 	var said []Message
-	if d.Kind == "nfe" {
-		event, err := h.acbr.CancelNFe(ctx, *d.ACBrID, reason)
+	if d.Kind == "nfe" || d.Kind == "nfce" {
+		event, err := h.acbr.CancelNFe(ctx, d.Kind, *d.ACBrID, reason)
 		if err != nil {
 			return nil, Problem(err)
 		}
@@ -1000,7 +1042,7 @@ func (h *handlers) cancel(ctx context.Context, d *document, reason, code string,
 			messages = append(messages, strings.TrimSpace(m.Code+" "+m.Description))
 		}
 		detail := "A prefeitura recusou o cancelamento."
-		if d.Kind == "nfe" {
+		if d.Kind != "nfse" {
 			detail = "A SEFAZ recusou o cancelamento."
 		}
 		if len(messages) > 0 {
@@ -1164,7 +1206,7 @@ func (h *handlers) listDocuments(c fiber.Ctx) error {
 	}
 	var e core.Errors
 	for name, values := range map[string][]string{
-		"kind": {"nfe", "nfse"}, "status": {Pending, Authorized, Rejected, Failed, Cancelling, Cancelled, Denied},
+		"kind": {"nfe", "nfce", "nfse"}, "status": {Pending, Authorized, Rejected, Failed, Cancelling, Cancelled, Denied},
 		"sourceType": {"service_order", "sales_order"},
 	} {
 		if v, ok := origin.Param(name); ok && v != "" {

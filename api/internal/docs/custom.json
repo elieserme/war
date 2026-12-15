@@ -1888,7 +1888,7 @@
             }
           },
           "409": {
-            "description": "A venda não está concluída (invalid_status), ou já tem uma NF-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit)",
+            "description": "A venda não está concluída (invalid_status), ou já tem uma NF-e ou NFC-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1966,6 +1966,7 @@
               "type": "string",
               "enum": [
                 "nfe",
+                "nfce",
                 "nfse"
               ]
             }
@@ -19254,6 +19255,113 @@
           }
         ]
       }
+    },
+    "/v1/sales-orders/{id}/nfce": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "O documento: pending, ou já final se a ACBr API respondeu na hora (error com as mensagens dela)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A venda não está concluída (invalid_status), ou já tem uma NF-e ou NFC-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Emissão incompleta (fiscal_not_ready), venda não presencial (fiscal_nfce_channel), sem produtos (fiscal_no_products), produtos sem NCM ou com CSOSN não emitido (fiscal_products)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Emite a NFC-e da venda",
+        "description": "A NFC-e (modelo 65, 11 §14) da venda concluída com o consumidor presente (balcão, PDV, app, desktop ou fora da loja): dentro do estado, consumidor final, o cliente opcional (vai só com CPF ou CNPJ), o frete com as outras despesas e o DANFE NFC-e. Uma venda tem uma nota de mercadorias viva: NF-e ou NFC-e.",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -19373,6 +19481,14 @@
           "year": {
             "type": "integer",
             "description": "Inutilização: o ano"
+          },
+          "model": {
+            "type": "string",
+            "enum": [
+              "nfe",
+              "nfce"
+            ],
+            "description": "Inutilização: a numeração (NF-e ou NFC-e)"
           }
         }
       },
@@ -19420,6 +19536,18 @@
             "type": "string",
             "minLength": 15,
             "maxLength": 255
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "nfe",
+              "nfce",
+              null
+            ],
+            "description": "A numeração: nfe (o padrão) ou nfce"
           }
         }
       },
@@ -19436,6 +19564,7 @@
             "type": "string",
             "enum": [
               "nfe",
+              "nfce",
               "nfse"
             ]
           },
@@ -19491,7 +19620,7 @@
               "string",
               "null"
             ],
-            "description": "A chave de acesso (NF-e)"
+            "description": "A chave de acesso (NF-e e NFC-e)"
           },
           "verificationCode": {
             "type": [
@@ -19560,6 +19689,20 @@
               "$ref": "#/components/schemas/FiscalEvent"
             },
             "description": "As cartas de correção de uma NF-e, na leitura de uma (GET, correction)"
+          },
+          "qrCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "O QR code da NFC-e autorizada (infNFeSupl), para o cupom"
+          },
+          "consultUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "O endereço da consulta pela chave da NFC-e (urlChave)"
           }
         },
         "required": [
@@ -19575,6 +19718,8 @@
           "accessKey",
           "verificationCode",
           "linkUrl",
+          "qrCode",
+          "consultUrl",
           "customerName",
           "amount",
           "messages",
@@ -19888,11 +20033,57 @@
                 "certificateExpired"
               ]
             }
+          },
+          "nfce": {
+            "type": "object",
+            "description": "A NFC-e (11 §14)",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "homologacao",
+                  "producao"
+                ]
+              },
+              "series": {
+                "type": "integer"
+              },
+              "nextNumberHomologacao": {
+                "type": "integer"
+              },
+              "nextNumberProducao": {
+                "type": "integer"
+              },
+              "cscId": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "O identificador do CSC da SEFAZ; null: QR code versão 3, sem CSC"
+              },
+              "cscSet": {
+                "type": "boolean",
+                "description": "O CSC está guardado (nunca volta)"
+              }
+            },
+            "required": [
+              "enabled",
+              "environment",
+              "series",
+              "nextNumberHomologacao",
+              "nextNumberProducao",
+              "cscId",
+              "cscSet"
+            ]
           }
         },
         "required": [
           "available",
           "nfe",
+          "nfce",
           "nfse",
           "certificate",
           "syncedAt",
@@ -19999,6 +20190,52 @@
           "confirmProduction": {
             "type": "boolean",
             "description": "Obrigatório ao passar um documento para produção"
+          },
+          "nfce": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "homologacao",
+                  "producao"
+                ]
+              },
+              "series": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 889
+              },
+              "nextNumberHomologacao": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999999999
+              },
+              "nextNumberProducao": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999999999
+              },
+              "cscId": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 999999
+              },
+              "csc": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 50,
+                "description": "O CSC (com cscId); vazio apaga os dois (QR code versão 3)"
+              }
+            }
           }
         }
       },
@@ -21211,11 +21448,17 @@
             ]
           },
           "cnae": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "CNAE principal, 7 dígitos (4751201)"
           },
           "website": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "O site, com http(s)://"
           },
           "email": {
@@ -21343,11 +21586,17 @@
             "maxLength": 50
           },
           "cnae": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "7 dígitos; a máscara (4751-2/01) é aceita"
           },
           "website": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 255,
             "description": "Sem esquema, ganha https://"
           },
@@ -26598,6 +26847,20 @@
           "companyId": {
             "type": "string",
             "description": "O CNPJ da empresa tomadora"
+          },
+          "qrCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Sempre null (NFS-e)"
+          },
+          "consultUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Sempre null (NFS-e)"
           }
         },
         "required": [
@@ -26613,6 +26876,8 @@
           "accessKey",
           "verificationCode",
           "linkUrl",
+          "qrCode",
+          "consultUrl",
           "customerName",
           "amount",
           "messages",

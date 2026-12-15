@@ -21,16 +21,20 @@ type fakeNFe struct {
 	id, referencia string
 	status         string
 	series, number int
+	model          int
 }
 
 func (f *fakeACBr) nfeRoutes(mux *http.ServeMux, authorized func(http.HandlerFunc) http.HandlerFunc,
 	read func(*http.Request) map[string]any) {
 	answer := func(n *fakeNFe) string {
 		body := map[string]any{"id": n.id, "status": n.status, "referencia": n.referencia, "ambiente": "homologacao",
-			"modelo": 55, "serie": n.series, "numero": n.number}
+			"modelo": n.model, "serie": n.series, "numero": n.number}
 		switch n.status {
 		case "autorizado", "cancelado":
 			body["chave"] = "35261112345678000195550010000000011000000017"
+			if n.model == 65 {
+				body["chave"] = "35261112345678000195650010000000011000000017"
+			}
 			body["data_emissao"] = "2026-11-22T10:00:00-03:00"
 			body["autorizacao"] = map[string]any{"status": "registrado", "codigo_status": 100, "motivo_status": "Autorizado o uso da NF-e"}
 		case "rejeitado":
@@ -40,68 +44,84 @@ func (f *fakeACBr) nfeRoutes(mux *http.ServeMux, authorized func(http.HandlerFun
 		data, _ := json.Marshal(body)
 		return string(data)
 	}
-	mux.HandleFunc("POST /nfe", authorized(func(w http.ResponseWriter, r *http.Request) {
-		body := read(r)
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		f.sent = append(f.sent, body)
-		ref, _ := body["referencia"].(string)
-		for _, n := range f.nfes {
-			if n.referencia == ref {
-				writeJSON(w, 200, answer(n))
-				return
-			}
+	for _, kind := range []string{"nfe", "nfce"} {
+		model := 55
+		if kind == "nfce" {
+			model = 65
 		}
-		series, _ := at(body, "infNFe.ide.serie").(float64)
-		number, _ := at(body, "infNFe.ide.nNF").(float64)
-		n := &fakeNFe{id: "nfe-" + strconv.Itoa(len(f.nfes)+1), referencia: ref, status: "pendente", series: int(series),
-			number: int(number)}
-		for _, item := range at(body, "infNFe.det").([]any) {
-			if at(item, "prod.NCM") == "99999999" {
-				n.status = "rejeitado"
-			}
-		}
-		f.nfes[n.id] = n
-		writeJSON(w, 200, answer(n))
-	}))
-	mux.HandleFunc("GET /nfe/{id}", authorized(func(w http.ResponseWriter, r *http.Request) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		n := f.nfes[r.PathValue("id")]
-		if n == nil {
-			writeJSON(w, 404, `{"error": {"code": "NotFound", "message": "NF-e não encontrada"}}`)
-			return
-		}
-		if n.status == "pendente" {
-			n.status = "autorizado"
-		}
-		writeJSON(w, 200, answer(n))
-	}))
-	mux.HandleFunc("POST /nfe/{id}/cancelamento", authorized(func(w http.ResponseWriter, r *http.Request) {
-		body := read(r)
-		if strings.Contains(body["justificativa"].(string), "recusar") {
-			writeJSON(w, 200, `{"id": "e1", "status": "rejeitado", "codigo_status": 501, "motivo_status": "Rejeição: prazo de cancelamento superior ao previsto"}`)
-			return
-		}
-		writeJSON(w, 200, `{"id": "e1", "status": "pendente"}`)
-	}))
-	mux.HandleFunc("GET /nfe/{id}/{what}", authorized(func(w http.ResponseWriter, r *http.Request) {
-		switch r.PathValue("what") {
-		case "cancelamento":
+		mux.HandleFunc("POST /"+kind, authorized(func(w http.ResponseWriter, r *http.Request) {
+			body := read(r)
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			f.nfes[r.PathValue("id")].status = "cancelado"
-			writeJSON(w, 200, `{"id": "e1", "status": "registrado", "codigo_status": 135, "motivo_status": "Evento registrado e vinculado a NF-e"}`)
-		case "pdf":
-			w.Header().Set("Content-Type", "application/pdf")
-			w.Write([]byte("%PDF-1.4 danfe"))
-		case "xml":
-			w.Header().Set("Content-Type", "application/xml")
-			w.Write([]byte("<nfeProc/>"))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
+			f.sent = append(f.sent, body)
+			ref, _ := body["referencia"].(string)
+			for _, n := range f.nfes {
+				if n.referencia == ref {
+					writeJSON(w, 200, answer(n))
+					return
+				}
+			}
+			series, _ := at(body, "infNFe.ide.serie").(float64)
+			number, _ := at(body, "infNFe.ide.nNF").(float64)
+			n := &fakeNFe{id: kind + "-" + strconv.Itoa(len(f.nfes)+1), model: model, referencia: ref, status: "pendente", series: int(series),
+				number: int(number)}
+			for _, item := range at(body, "infNFe.det").([]any) {
+				if at(item, "prod.NCM") == "99999999" {
+					n.status = "rejeitado"
+				}
+			}
+			f.nfes[n.id] = n
+			writeJSON(w, 200, answer(n))
+		}))
+		mux.HandleFunc("GET /"+kind+"/{id}", authorized(func(w http.ResponseWriter, r *http.Request) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			n := f.nfes[r.PathValue("id")]
+			if n == nil {
+				writeJSON(w, 404, `{"error": {"code": "NotFound", "message": "NF-e não encontrada"}}`)
+				return
+			}
+			if n.status == "pendente" {
+				n.status = "autorizado"
+			}
+			writeJSON(w, 200, answer(n))
+		}))
+		mux.HandleFunc("POST /"+kind+"/{id}/cancelamento", authorized(func(w http.ResponseWriter, r *http.Request) {
+			body := read(r)
+			if strings.Contains(body["justificativa"].(string), "recusar") {
+				writeJSON(w, 200, `{"id": "e1", "status": "rejeitado", "codigo_status": 501, "motivo_status": "Rejeição: prazo de cancelamento superior ao previsto"}`)
+				return
+			}
+			writeJSON(w, 200, `{"id": "e1", "status": "pendente"}`)
+		}))
+		mux.HandleFunc("POST /"+kind+"/{id}/email", authorized(func(w http.ResponseWriter, r *http.Request) {
+			f.mu.Lock()
+			f.emails++
+			f.mu.Unlock()
+			w.WriteHeader(204)
+		}))
+		mux.HandleFunc("GET /"+kind+"/{id}/{what}", authorized(func(w http.ResponseWriter, r *http.Request) {
+			switch r.PathValue("what") {
+			case "cancelamento":
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				f.nfes[r.PathValue("id")].status = "cancelado"
+				writeJSON(w, 200, `{"id": "e1", "status": "registrado", "codigo_status": 135, "motivo_status": "Evento registrado e vinculado a NF-e"}`)
+			case "pdf":
+				w.Header().Set("Content-Type", "application/pdf")
+				w.Write([]byte("%PDF-1.4 danfe"))
+			case "xml":
+				w.Header().Set("Content-Type", "application/xml")
+				if kind == "nfce" {
+					w.Write([]byte(`<nfeProc versao="4.00"><NFe><infNFe/><infNFeSupl><qrCode><![CDATA[https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p=35261112345678000195650010000000011000000017|3|2]]></qrCode><urlChave>https://www.homologacao.nfce.fazenda.sp.gov.br/consulta</urlChave></infNFeSupl></NFe></nfeProc>`))
+					return
+				}
+				w.Write([]byte("<nfeProc/>"))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+	}
 }
 
 // nfeCompany is a company ready for the NF-e: the registration, the certificate, the NF-e on

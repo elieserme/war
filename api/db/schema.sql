@@ -407,6 +407,8 @@ CREATE TABLE public.fiscal_document (
     access_key character varying(60),
     verification_code character varying(60),
     link_url character varying(1000),
+    qr_code character varying(1000),
+    consult_url character varying(255),
     customer_name character varying(300),
     amount numeric(15,2) NOT NULL,
     request jsonb NOT NULL,
@@ -423,14 +425,15 @@ CREATE TABLE public.fiscal_document (
     created_by uuid,
     updated_at timestamp with time zone,
     updated_by uuid,
-    CONSTRAINT ck_fiscal_document_kind CHECK (((kind)::text = ANY (ARRAY[('nfe'::character varying)::text, ('nfse'::character varying)::text]))),
+    CONSTRAINT ck_fiscal_document_kind CHECK (((kind)::text = ANY (ARRAY[('nfe'::character varying)::text, ('nfce'::character varying)::text, ('nfse'::character varying)::text]))),
     CONSTRAINT ck_fiscal_document_environment CHECK (((environment)::text = ANY (ARRAY[('homologacao'::character varying)::text, ('producao'::character varying)::text]))),
     CONSTRAINT ck_fiscal_document_source_type CHECK (((source_type)::text = ANY (ARRAY[('service_order'::character varying)::text, ('sales_order'::character varying)::text]))),
     CONSTRAINT ck_fiscal_document_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('authorized'::character varying)::text, ('rejected'::character varying)::text, ('error'::character varying)::text, ('cancelling'::character varying)::text, ('cancelled'::character varying)::text, ('denied'::character varying)::text])))
 );
 
 -- An event of an NF-e (11 §11.4): the carta de correção of an authorized NF-e (document_id,
--- sequence) or the inutilização of numbers never used (series, number_start, number_end, year),
+-- sequence) or the inutilização of numbers never used (model 55 or 65, series, number_start,
+-- number_end, year),
 -- sent to the ACBr API and followed by the job until the SEFAZ registers or rejects it.
 CREATE TABLE public.fiscal_event (
     tenant_id character varying(14) NOT NULL,
@@ -439,6 +442,7 @@ CREATE TABLE public.fiscal_event (
     environment character varying(20) NOT NULL,
     document_id uuid,
     sequence smallint,
+    model smallint DEFAULT 55 NOT NULL,
     series smallint,
     number_start integer,
     number_end integer,
@@ -460,6 +464,7 @@ CREATE TABLE public.fiscal_event (
     CONSTRAINT ck_fiscal_event_environment CHECK (((environment)::text = ANY (ARRAY[('homologacao'::character varying)::text, ('producao'::character varying)::text]))),
     CONSTRAINT ck_fiscal_event_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('registered'::character varying)::text, ('rejected'::character varying)::text, ('error'::character varying)::text]))),
     CONSTRAINT ck_fiscal_event_correction CHECK ((((kind)::text <> 'correction'::text) OR ((document_id IS NOT NULL) AND (sequence >= 1) AND (sequence <= 20)))),
+    CONSTRAINT ck_fiscal_event_model CHECK ((model = ANY (ARRAY[55, 65]))),
     CONSTRAINT ck_fiscal_event_inutilization CHECK ((((kind)::text <> 'inutilization'::text) OR ((series IS NOT NULL) AND (year IS NOT NULL) AND (number_start >= 1) AND (number_end >= number_start))))
 );
 
@@ -486,6 +491,13 @@ CREATE TABLE public.fiscal_settings (
     nfe_cfop_internal character varying(4) DEFAULT '5102'::character varying NOT NULL,
     nfe_cfop_interstate character varying(4) DEFAULT '6102'::character varying NOT NULL,
     nfe_additional_info character varying(2000),
+    nfce_enabled boolean DEFAULT false NOT NULL,
+    nfce_environment character varying(20) DEFAULT 'homologacao'::character varying NOT NULL,
+    nfce_series smallint DEFAULT 1 NOT NULL,
+    nfce_next_number_homologacao integer DEFAULT 1 NOT NULL,
+    nfce_next_number_producao integer DEFAULT 1 NOT NULL,
+    nfce_csc_id integer,
+    nfce_csc_sealed text,
     nfse_enabled boolean DEFAULT false NOT NULL,
     nfse_environment character varying(20) DEFAULT 'homologacao'::character varying NOT NULL,
     nfse_provider character varying(100),
@@ -512,7 +524,8 @@ CREATE TABLE public.fiscal_settings (
     updated_at timestamp with time zone,
     updated_by uuid,
     CONSTRAINT ck_fiscal_settings_nfe_environment CHECK (((nfe_environment)::text = ANY (ARRAY[('homologacao'::character varying)::text, ('producao'::character varying)::text]))),
-    CONSTRAINT ck_fiscal_settings_nfse_environment CHECK (((nfse_environment)::text = ANY (ARRAY[('homologacao'::character varying)::text, ('producao'::character varying)::text])))
+    CONSTRAINT ck_fiscal_settings_nfse_environment CHECK (((nfse_environment)::text = ANY (ARRAY[('homologacao'::character varying)::text, ('producao'::character varying)::text]))),
+    CONSTRAINT ck_fiscal_settings_nfce_environment CHECK (((nfce_environment)::text = ANY (ARRAY[('homologacao'::character varying)::text, ('producao'::character varying)::text])))
 );
 
 CREATE TABLE public.inventory_count (
@@ -2385,8 +2398,8 @@ CREATE UNIQUE INDEX uq_fiscal_document_source ON public.fiscal_document USING bt
 CREATE INDEX ix_fiscal_document_created_at ON public.fiscal_document USING btree (tenant_id, created_at);
 
 -- The documents the job follows
--- A number of an NF-e is used once; a rejected one (or one the ACBr API refused) is issued again
-CREATE UNIQUE INDEX uq_fiscal_document_number ON public.fiscal_document USING btree (tenant_id, environment, series, number) WHERE (((kind)::text = 'nfe'::text) AND ((status)::text <> ALL (ARRAY[('rejected'::character varying)::text, ('error'::character varying)::text])));
+-- A number of an NF-e (or NFC-e) is used once; a rejected one (or one the ACBr API refused) is issued again
+CREATE UNIQUE INDEX uq_fiscal_document_number ON public.fiscal_document USING btree (tenant_id, kind, environment, series, number) WHERE (((kind)::text = ANY (ARRAY[('nfe'::character varying)::text, ('nfce'::character varying)::text])) AND ((status)::text <> ALL (ARRAY[('rejected'::character varying)::text, ('error'::character varying)::text])));
 
 CREATE INDEX ix_fiscal_document_next_check_at ON public.fiscal_document USING btree (next_check_at) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('cancelling'::character varying)::text]));
 

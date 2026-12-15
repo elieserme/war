@@ -27,6 +27,7 @@ type fakeACBr struct {
 	empresas map[string]map[string]any
 	nfe      map[string]map[string]any
 	nfse     map[string]map[string]any
+	nfce     map[string]map[string]any
 	certs    map[string]bool
 	// unauthorized: the next request with this token answers 401 (a token revoked)
 	revoked string
@@ -45,7 +46,7 @@ const acbrClient, acbrSecret = "decisao-e2e", "segredo-e2e"
 
 func newFakeACBr(t *testing.T) *fakeACBr {
 	f := &fakeACBr{empresas: map[string]map[string]any{}, nfe: map[string]map[string]any{},
-		nfse: map[string]map[string]any{}, certs: map[string]bool{}, notas: map[string]*fakeNota{},
+		nfse: map[string]map[string]any{}, nfce: map[string]map[string]any{}, certs: map[string]bool{}, notas: map[string]*fakeNota{},
 		nfes: map[string]*fakeNFe{}, distXML: map[string]string{}, manifested: map[string]bool{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
@@ -106,6 +107,12 @@ func newFakeACBr(t *testing.T) *fakeACBr {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.nfe[r.PathValue("cnpj")] = read(r)
+		writeJSON(w, 200, `{}`)
+	}))
+	mux.HandleFunc("PUT /empresas/{cnpj}/nfce", authorized(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.nfce[r.PathValue("cnpj")] = read(r)
 		writeJSON(w, 200, `{}`)
 	}))
 	mux.HandleFunc("PUT /empresas/{cnpj}/nfse", authorized(func(w http.ResponseWriter, r *http.Request) {
