@@ -20,6 +20,11 @@ name: mobile-release
 #   MOBILE_KEY_ALIAS          the alias of the key in it
 #   MOBILE_KEY_PASSWORD       the password of the key (the keystore's, for a PKCS12 keystore)
 #   MOBILE_RELEASES_TOKEN     a fine-grained token with Contents: write on decisao/app only
+#
+# Variable of this repository: GOOGLE_WEB_CLIENT_ID, the sign in with Google (docs/02 §5.7), the
+# web client id whose ID tokens the API accepts; empty, no Google button.
+#
+# The iOS app is mobile-ios.yml, which builds the same tag after a release by the button.
 
 on:
   push:
@@ -61,6 +66,9 @@ jobs:
       run:
         shell: bash
         working-directory: mobile
+    # Read by the bundle (Gradle)
+    env:
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v7
 
@@ -145,7 +153,7 @@ jobs:
             fs.writeFileSync('app.json', JSON.stringify(app, null, 2) + '\n');
           "
 
-      # android/ is generated (ignored by git); no EXPO_PUBLIC_* here, so the app talks to
+      # android/ is generated (ignored by git); no EXPO_PUBLIC_*_URL here, so the app talks to
       # production (src/config.ts)
       - name: Generate the Android project
         env:

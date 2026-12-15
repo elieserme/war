@@ -1,7 +1,16 @@
 import { useState } from "react";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 
-import { ArrowBack, BlockOutlined, LockOpenOutlined, LogoutOutlined, SearchOutlined, ShieldOutlined } from "@mui/icons-material";
+import {
+  ArrowBack,
+  BlockOutlined,
+  LinkOffOutlined,
+  LinkOutlined,
+  LockOpenOutlined,
+  LogoutOutlined,
+  SearchOutlined,
+  ShieldOutlined,
+} from "@mui/icons-material";
 import {
   Alert,
   Box,
@@ -37,8 +46,14 @@ interface PlatformUser {
   blockedAt: string | null;
   blockedReason: string | null;
   mfaEnabled: boolean;
+  socialLoginEnabled: boolean;
+  socialLoginDisabledAt: string | null;
+  socialLoginDisabledBy: "owner" | "platform" | null;
+  socialProviders: ("google" | "apple")[];
   companies: number;
 }
+
+const providerNames = { google: "Google", apple: "Apple" };
 
 interface UserDetail extends PlatformUser {
   sessions: number;
@@ -117,7 +132,7 @@ export const UserList = () => {
 export const UserShow = () => {
   const { id = "" } = useParams();
   const { data, setData, error, loading } = useLoad(() => api.get<UserDetail>(`/users/${id}`), [id]);
-  const [dialog, setDialog] = useState<"block" | "unblock" | "signout" | "mfa" | null>(null);
+  const [dialog, setDialog] = useState<"block" | "unblock" | "signout" | "mfa" | "social-off" | "social-on" | null>(null);
   const { show, toast } = useToast();
 
   return (
@@ -140,6 +155,15 @@ export const UserShow = () => {
                 {data.mfaEnabled && (
                   <Button color="warning" variant="outlined" startIcon={<ShieldOutlined />} onClick={() => setDialog("mfa")}>
                     Desativar 2 etapas
+                  </Button>
+                )}
+                {data.socialLoginEnabled ? (
+                  <Button color="warning" variant="outlined" startIcon={<LinkOffOutlined />} onClick={() => setDialog("social-off")}>
+                    Desativar login social
+                  </Button>
+                ) : (
+                  <Button variant="outlined" startIcon={<LinkOutlined />} onClick={() => setDialog("social-on")}>
+                    Reativar login social
                   </Button>
                 )}
                 {data.blockedAt ? (
@@ -167,6 +191,13 @@ export const UserShow = () => {
               <Field label="Sessões abertas">{formatInteger(data.sessions)}</Field>
               <Field label="Verificação em duas etapas">
                 {data.mfaEnabled ? <Chip size="small" color="success" label="Ativa" /> : "Desativada"}
+              </Field>
+              <Field label="Login com Google e Apple">
+                {data.socialLoginEnabled
+                  ? data.socialProviders.length
+                    ? data.socialProviders.map((p) => <Chip key={p} size="small" label={providerNames[p]} sx={{ mr: 0.5 }} />)
+                    : "Permitido, nenhuma conta vinculada"
+                  : `Desativado em ${formatDateTime(data.socialLoginDisabledAt)} ${data.socialLoginDisabledBy === "platform" ? "pelo suporte" : "pelo dono da empresa"}`}
               </Field>
             </FieldGrid>
           </Section>
@@ -244,6 +275,31 @@ export const UserShow = () => {
         onConfirm={async (reason) => {
           setData(await api.post<UserDetail>(`/users/${id}/reset-mfa`, { reason }));
           show("Verificação em duas etapas desativada.");
+        }}
+      />
+      <ConfirmDialog
+        open={dialog === "social-off"}
+        title="Desativar o login com Google e Apple?"
+        text="Para quando a própria pessoa pede. As contas Google e Apple são desvinculadas, as sessões acabam e a pessoa recebe um e-mail; o login com e-mail e senha continua. Só o suporte reativa."
+        confirm="Desativar"
+        danger
+        reason
+        onClose={() => setDialog(null)}
+        onConfirm={async (reason) => {
+          setData(await api.post<UserDetail>(`/users/${id}/disable-social-login`, { reason }));
+          show("Login com Google e Apple desativado.");
+        }}
+      />
+      <ConfirmDialog
+        open={dialog === "social-on"}
+        title="Reativar o login com Google e Apple?"
+        text="A pessoa volta a poder vincular as contas e entrar com elas; ela recebe um e-mail."
+        confirm="Reativar"
+        reason
+        onClose={() => setDialog(null)}
+        onConfirm={async (reason) => {
+          setData(await api.post<UserDetail>(`/users/${id}/enable-social-login`, { reason }));
+          show("Login com Google e Apple reativado.");
         }}
       />
       {toast}

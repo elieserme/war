@@ -290,6 +290,23 @@ func Render(name, to string, payload map[string]string) (MailMessage, error) {
 			paragraphs: []string{fmt.Sprintf("Alguém entrou na sua conta com um código de recuperação. Restam %s códigos.", get("left"))},
 			callout:    "Se você perdeu o celular, gere novos códigos ou reconfigure a verificação em duas etapas.",
 			action:     "Ver a segurança da conta", note: "Se não foi você, troque a sua senha agora e fale com o suporte."}
+	// The sign in with Google and Apple (02 §5.7): social_login_linked says which provider
+	// (provider), social_login_disabled and _enabled by whom (by)
+	case "social_login_linked":
+		c = mailContent{subject: "Conta " + get("provider") + " conectada", eyebrow: "Segurança", tone: "success",
+			heading:    "Conta " + get("provider") + " conectada",
+			paragraphs: []string{fmt.Sprintf("A sua conta %s foi conectada à sua conta decisao.net: agora você também pode entrar com ela. O e-mail e a senha continuam valendo.", get("provider"))},
+			action:     "Ver a segurança da conta", note: "Se não foi você, desconecte a conta em Minha conta › Segurança, troque a sua senha e fale com o suporte."}
+	case "social_login_disabled":
+		c = mailContent{subject: "Login com Google e Apple desativado", eyebrow: "Segurança", tone: "warning",
+			heading:    "Login com Google e Apple desativado",
+			paragraphs: []string{fmt.Sprintf("O login com Google e Apple da sua conta foi desativado por %s. As contas conectadas foram desconectadas e as sessões abertas foram encerradas.", get("by")), "Para entrar, use o seu e-mail e a sua senha."},
+			action:     "Ver a segurança da conta", note: "Se você não pediu isso, fale com o proprietário da empresa ou com o suporte."}
+	case "social_login_enabled":
+		c = mailContent{subject: "Login com Google e Apple reativado", eyebrow: "Segurança", tone: "success",
+			heading:    "Login com Google e Apple reativado",
+			paragraphs: []string{fmt.Sprintf("O login com Google e Apple da sua conta foi reativado por %s. Você pode conectar as suas contas de novo em Minha conta › Segurança.", get("by"))},
+			action:     "Ver a segurança da conta", note: "Se você não pediu isso, fale com o proprietário da empresa ou com o suporte."}
 	default:
 		return MailMessage{}, fmt.Errorf("unknown e-mail template %s", name)
 	}

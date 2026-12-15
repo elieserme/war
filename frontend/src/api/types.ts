@@ -24,6 +24,7 @@ export type InvitationPreview = Schema<'InvitationPreview'>;
 export type SignInResult = Schema<'SignInResult'>;
 export type MfaChallenge = Schema<'MfaChallenge'>;
 export type MfaStatus = Schema<'MfaStatus'>;
+export type SocialStatus = Schema<'SocialStatus'>;
 export type MfaSetup = Schema<'MfaSetup'>;
 export type SessionView = Schema<'SessionView'>;
 export type SignUpRequest = Schema<'SignUpRequest'>;

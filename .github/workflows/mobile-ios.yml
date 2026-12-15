@@ -1,0 +1,310 @@
+name: mobile-ios
+
+# The iOS app (docs/07 §3.2), built here and sent to TestFlight (App Store Connect), from the same
+# tag mobile-v<version> as the Android APK. On the macOS runners of GitHub:
+#   - after each release of mobile-release.yml by its button (which tags the commit), on its own
+#   - pushing a tag mobile-v<version> (mobile-release.yml runs too)
+#   - the "Run workflow" button (Actions, mobile-ios): a tag, else the last mobile-v*; to build
+#     a version again
+# The first two only when the variable APPLE_TEAM_ID exists: without the Apple account set up,
+# the Android releases go on alone.
+#
+# The checks of mobile.yml run first. The version goes into app.json (expo.version, and
+# ios.buildNumber = the number of this run, which only grows, as App Store Connect requires of
+# each upload), expo prebuild writes ios/ (ignored by git; the plugins of app.json and
+# app.config.js apply), CocoaPods installs the native modules, xcodebuild archives the app signed
+# with the distribution certificate and the App Store profile, and exports it straight to App
+# Store Connect, where it goes to TestFlight after Apple processes it.
+#
+# Secrets of this repository (docs/07 §3.2):
+#   IOS_DISTRIBUTION_CERTIFICATE           the Apple Distribution certificate with its key, a .p12 in base64
+#   IOS_DISTRIBUTION_CERTIFICATE_PASSWORD  the password of the .p12
+#   IOS_PROVISIONING_PROFILE               the App Store profile of net.decisao.app, the .mobileprovision in base64
+#   APP_STORE_CONNECT_KEY_ID               an App Store Connect API key (App Manager): its id,
+#   APP_STORE_CONNECT_ISSUER_ID            the issuer id of the account
+#   APP_STORE_CONNECT_KEY                  and the .p8 file, as text
+#
+# Variables of this repository:
+#   APPLE_TEAM_ID             the Team ID of the Apple developer account
+#   GOOGLE_WEB_CLIENT_ID      the sign in with Google (docs/02 §5.7): the web client id, whose ID
+#   GOOGLE_IOS_CLIENT_ID      tokens the API accepts, and the iOS client id (app.config.js makes it
+#                             the URL scheme of Info.plist); empty, no Google button
+# Apple's sign in needs none: the bundle id net.decisao.app goes in the API's APPLE_CLIENT_IDS.
+
+on:
+  push:
+    tags:
+      - 'mobile-v*'
+
+  # A release by the button of mobile-release.yml: its tag is pushed with the token of the
+  # workflow, which starts no other workflow
+  workflow_run:
+    workflows:
+      - mobile-release
+    types:
+      - completed
+
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag mobile-v<version> to build (empty: the last one)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+# One build at a time, never cancelled
+concurrency:
+  group: mobile-ios
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (vars.APPLE_TEAM_ID != '' && (github.event_name == 'push' ||
+        (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'workflow_dispatch')))
+    # Xcode 26 (the SDK of iOS 26, which App Store Connect requires of new uploads)
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+        working-directory: mobile
+    # Read by app.config.js (prebuild) and by the bundle (the Xcode build)
+    env:
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Version of the build
+        id: version
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          BUILD: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          git fetch --force --tags origin
+          # The highest version among the tags given (numeric, so 0.1.10 comes after 0.1.9)
+          last() { sed -n 's/^mobile-v\([0-9]*\.[0-9]*\.[0-9]*\)$/\1/p' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1 | sed 's/^./mobile-v&/'; }
+          case "$GITHUB_EVENT_NAME" in
+            push) tag=$REF_NAME ;;
+            # The tag that the release put on its commit
+            workflow_run) tag=$(git tag --points-at "$RUN_SHA" -l 'mobile-v*' | last) ;;
+            *) tag=$(echo "$INPUT_TAG" | xargs); [ -n "$tag" ] || tag=$(git tag -l 'mobile-v*' | last) ;;
+          esac
+          if ! [[ "$tag" =~ ^mobile-v[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2}$ ]]; then echo "::error::No tag mobile-v<major.minor.patch> to build (got '$tag')."; exit 1; fi
+          if [ -z "$(git tag -l "$tag")" ]; then echo "::error::The tag $tag does not exist."; exit 1; fi
+          git checkout --quiet --detach "refs/tags/$tag"
+          version=${tag#mobile-v}
+          echo "Build $version ($BUILD) from $tag"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+
+      - name: The secrets
+        env:
+          TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          CERTIFICATE: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+        run: |
+          missing=0
+          for name in TEAM_ID CERTIFICATE CERTIFICATE_PASSWORD PROFILE KEY_ID ISSUER_ID KEY; do
+            if [ -z "${!name}" ]; then echo "::error::$name is missing (docs/07 §3.2)"; missing=1; fi
+          done
+          exit $missing
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The checks of mobile.yml: a build is never of a commit they would refuse
+      - name: Types
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test -- --ci
+
+      - name: The version in app.json
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const app = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+            app.expo.version = process.env.VERSION;
+            app.expo.ios.buildNumber = process.env.BUILD;
+            fs.writeFileSync('app.json', JSON.stringify(app, null, 2) + '\n');
+          "
+
+      # ios/ is generated (ignored by git); no EXPO_PUBLIC_*_URL here, so the app talks to
+      # production (src/config.ts)
+      - name: Generate the iOS project
+        env:
+          CI: 1
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Install the pods
+        working-directory: mobile/ios
+        run: pod install
+
+      # A temporary keychain with the certificate, and the profile where Xcode looks for it
+      - name: Install the certificate and the profile
+        id: signing
+        env:
+          CERTIFICATE: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(uuidgen)
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          echo "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          profile="$RUNNER_TEMP/profile.mobileprovision"
+          echo "$PROFILE" | base64 --decode > "$profile"
+          security cms -D -i "$profile" > "$RUNNER_TEMP/profile.plist"
+          uuid=$(plutil -extract UUID raw "$RUNNER_TEMP/profile.plist")
+          name=$(plutil -extract Name raw "$RUNNER_TEMP/profile.plist")
+          for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$dir"
+            cp "$profile" "$dir/$uuid.mobileprovision"
+          done
+          echo "Profile: $name ($uuid)"
+          echo "profile=$name" >> "$GITHUB_OUTPUT"
+          echo "keychain=$keychain" >> "$GITHUB_OUTPUT"
+
+      # Manual signing on the app target only (the pods are not signed apart), and push
+      # notifications of production, as the App Store profile has them
+      - name: Sign the project
+        working-directory: mobile/ios
+        env:
+          TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          PROFILE_NAME: ${{ steps.signing.outputs.profile }}
+        run: |
+          set -euo pipefail
+          project=$(ls -d *.xcodeproj | head -1)
+          target=${project%.xcodeproj}
+          echo "target=$target" >> "$GITHUB_ENV"
+          gem list -i xcodeproj > /dev/null || gem install --no-document xcodeproj
+          ruby -rxcodeproj -e '
+            project_path, target_name, team, profile = ARGV
+            project = Xcodeproj::Project.open(project_path)
+            target = project.targets.find { |t| t.name == target_name } or abort "no target #{target_name}"
+            target.build_configurations.each do |config|
+              s = config.build_settings
+              s["CODE_SIGN_STYLE"] = "Manual"
+              s["DEVELOPMENT_TEAM"] = team
+              s["CODE_SIGN_IDENTITY"] = "Apple Distribution"
+              s["CODE_SIGN_IDENTITY[sdk=iphoneos*]"] = "Apple Distribution"
+              s["PROVISIONING_PROFILE_SPECIFIER"] = profile
+            end
+            project.save
+          ' "$project" "$target" "$TEAM_ID" "$PROFILE_NAME"
+          entitlements="$target/$target.entitlements"
+          if plutil -extract aps-environment raw "$entitlements" > /dev/null 2>&1; then
+            plutil -replace aps-environment -string production "$entitlements"
+          fi
+
+      - name: Archive
+        working-directory: mobile/ios
+        run: |
+          set -euo pipefail
+          xcodebuild archive \
+            -workspace "$target.xcworkspace" \
+            -scheme "$target" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/decisao.xcarchive" \
+            | tee "$RUNNER_TEMP/archive.log" | grep -E '^(\*\*|error:|.*: error:|warning: .*signing)' || true
+          test -d "$RUNNER_TEMP/decisao.xcarchive" || { tail -100 "$RUNNER_TEMP/archive.log"; exit 1; }
+
+      - name: Send to App Store Connect
+        env:
+          TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          PROFILE_NAME: ${{ steps.signing.outputs.profile }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$KEY" > "$key"
+          options="$RUNNER_TEMP/ExportOptions.plist"
+          cat > "$options" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict><key>net.decisao.app</key><string>$PROFILE_NAME</string></dict>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint "$options"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/decisao.xcarchive" \
+            -exportOptionsPlist "$options" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -authenticationKeyPath "$key" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID"
+          {
+            echo "### decisao.net $VERSION ($BUILD) for iOS"
+            echo
+            echo "Sent to App Store Connect: it shows in TestFlight after Apple processes it."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the log of the archive
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-archive-log-${{ github.run_number }}
+          path: ${{ runner.temp }}/archive.log
+          if-no-files-found: ignore
+
+      - name: Remove the keychain
+        if: always() && steps.signing.outputs.keychain != ''
+        env:
+          KEYCHAIN: ${{ steps.signing.outputs.keychain }}
+        run: security delete-keychain "$KEYCHAIN" || true

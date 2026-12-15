@@ -671,14 +671,20 @@ func (q *Queries) UpdateMembership(ctx context.Context, arg UpdateMembershipPara
 }
 
 const usersByIDs = `-- name: UsersByIDs :many
-select id, name, email, (totp_enabled_at is not null)::boolean as mfa_enabled from custom_user where id = any($1::uuid[])
+select id, name, email, (totp_enabled_at is not null)::boolean as mfa_enabled,
+  (social_login_disabled_at is null)::boolean as social_login_enabled,
+  array(select i.provider::text from user_identity i where i.user_id = custom_user.id
+    order by array_position(array['google', 'apple']::text[], i.provider::text))::text[] as social_providers
+from custom_user where id = any($1::uuid[])
 `
 
 type UsersByIDsRow struct {
-	ID         uuid.UUID
-	Name       string
-	Email      string
-	MfaEnabled bool
+	ID                 uuid.UUID
+	Name               string
+	Email              string
+	MfaEnabled         bool
+	SocialLoginEnabled bool
+	SocialProviders    []string
 }
 
 func (q *Queries) UsersByIDs(ctx context.Context, ids []uuid.UUID) ([]UsersByIDsRow, error) {
@@ -695,6 +701,8 @@ func (q *Queries) UsersByIDs(ctx context.Context, ids []uuid.UUID) ([]UsersByIDs
 			&i.Name,
 			&i.Email,
 			&i.MfaEnabled,
+			&i.SocialLoginEnabled,
+			&i.SocialProviders,
 		); err != nil {
 			return nil, err
 		}

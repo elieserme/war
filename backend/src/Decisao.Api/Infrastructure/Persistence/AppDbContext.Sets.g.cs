@@ -11,6 +11,7 @@ public sealed partial class AppDbContext
     public DbSet<CustomUser> CustomUsers => Set<CustomUser>();
     public DbSet<Permission> Permissions => Set<Permission>();
     public DbSet<UserCompany> UserCompanies => Set<UserCompany>();
+    public DbSet<UserIdentity> UserIdentities => Set<UserIdentity>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<Invitation> Invitations => Set<Invitation>();

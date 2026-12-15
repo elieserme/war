@@ -13,6 +13,7 @@ import {biometricsAvailable, biometricsEnabled, setBiometricsEnabled} from '../a
 import {RELOCK_AFTER_MS, shouldRelock} from '../auth/relock';
 import {clearSession, getRefreshToken, isRemembered, loadStoredSession, onSession, refreshSession, saveSession} from '../auth/session';
 import {NetworkError} from '../api/errors';
+import type {SocialToken} from '../auth/social';
 
 /** locked: a kept session waits for the biometrics (07 §7) */
 export type AuthStatus = 'loading' | 'locked' | 'signedIn' | 'signedOut';
@@ -47,6 +48,11 @@ export interface AuthContextValue extends AuthState {
   can: (permission: string | undefined) => boolean;
   /** The challenge of the second factor when the account has it (then verifyMfa), else null. */
   signIn: (email: string, password: string, remember: boolean) => Promise<MfaChallenge | null>;
+  /**
+   * The signin with the ID token of Google or Apple (02 §5.7): an account with its e-mail must
+   * exist; the challenge of the second factor when the account has it (then verifyMfa), else null.
+   */
+  signInWithSocial: (token: SocialToken, remember: boolean) => Promise<MfaChallenge | null>;
   /** The second step of the signin: the challenge and a code of the app or a recovery code. */
   verifyMfa: (challenge: string, code: string, remember: boolean) => Promise<void>;
   signOut: (allDevices?: boolean) => Promise<void>;
@@ -252,6 +258,12 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       can,
       async signIn(email, password, remember) {
         const result = await api.post<SignInResult>('/auth/signin', {email: email.trim(), password}, {auth: false});
+        if ('mfaRequired' in result) return result;
+        await start(result, remember, result.companies.length > 1);
+        return null;
+      },
+      async signInWithSocial(token, remember) {
+        const result = await api.post<SignInResult>('/auth/social', token, {auth: false});
         if ('mfaRequired' in result) return result;
         await start(result, remember, result.companies.length > 1);
         return null;

@@ -21,6 +21,7 @@ import (
 var notTenantScoped = map[string]string{
 	"/v1/auth/invitations/{token}":        "the token of the invitation is the key, without a session",
 	"/v1/auth/invitations/{token}/accept": "the token of the invitation is the key, without a session",
+	"/v1/auth/social/{provider}":          "google or apple: an account of the user, who is global",
 	"/v1/reports/{id}":                    "the id of a report of the catalog, the same for every company",
 	"/v1/utils/cep/{cep}":                 "a public lookup",
 	"/v1/utils/cnpj/{cnpj}":               "a public lookup",

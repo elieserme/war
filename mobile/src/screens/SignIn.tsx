@@ -1,7 +1,8 @@
 /**
  * Entrar (07 §4 and §7, from the template's Login.tsx): e-mail, senha and "manter conectado";
- * with the second factor (02 §5.6), the code of the authenticator app or a recovery code. No
- * signup in the app: "Criar conta" opens the web.
+ * with the second factor (02 §5.6), the code of the authenticator app or a recovery code. Also
+ * Entrar com o Google / a Apple (02 §5.7), for an account that exists. No signup in the app:
+ * "Criar conta" opens the web.
  */
 import React, {useState} from 'react';
 import {Linking} from 'react-native';
@@ -19,6 +20,8 @@ import {useTheme, useTranslation} from '../hooks';
 import type {AuthStackParams} from '../navigation/types';
 import {signInSchema} from '../shared/schemas';
 import MfaStep from '../components/erp/MfaStep';
+import SocialButtons from '../components/erp/SocialButtons';
+import type {SocialToken} from '../auth/social';
 
 export default function SignIn() {
   const {t} = useTranslation();
@@ -56,7 +59,7 @@ function PasswordStep({
   onChallenge: (challenge: MfaChallenge) => void;
 }) {
   const {t} = useTranslation();
-  const {signIn} = useAuth();
+  const {signIn, signInWithSocial} = useAuth();
   const navigation = useNavigation<StackNavigationProp<AuthStackParams>>();
   const {gradients, sizes} = useTheme();
   const [email, setEmail] = useState('');
@@ -75,6 +78,18 @@ function PasswordStep({
     setError(null);
     try {
       const challenge = await signIn(parsed.data.email, password, remember);
+      if (challenge) onChallenge(challenge);
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  }
+
+  async function social(token: SocialToken) {
+    setBusy(true);
+    setError(null);
+    try {
+      const challenge = await signInWithSocial(token, remember);
       if (challenge) onChallenge(challenge);
     } catch (e) {
       setError(errorMessage(e));
@@ -126,6 +141,7 @@ function PasswordStep({
           {busy ? t('common.wait') : t('auth.signin.submit')}
         </Text>
       </Button>
+      <SocialButtons disabled={busy} onToken={social} onError={(e) => setError(errorMessage(e))} />
       <Button shadow={false} onPress={() => navigation.navigate('ForgotPassword', {email})}>
         <Text size={14} semibold primary>
           {t('auth.signin.forgot')}

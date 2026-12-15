@@ -32,6 +32,8 @@ type App struct {
 	Sealer *Sealer
 	// The changes of the synced tables, for the event streams (changes.go)
 	Changes *Changes
+	// Checks the ID tokens of Google and Apple (social.go)
+	Social *SocialVerifier
 }
 
 // Access is what a membership may do in its company: its roles, their permissions and its

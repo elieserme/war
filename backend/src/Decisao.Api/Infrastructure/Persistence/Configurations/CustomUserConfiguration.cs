@@ -25,6 +25,9 @@ public sealed class CustomUserConfiguration : IEntityTypeConfiguration<CustomUse
         builder.Property(e => e.TotpSecret).HasMaxLength(255);
         builder.Property(e => e.TotpLastStep).HasDefaultValue(0L);
         builder.Property(e => e.TotpRecoveryCodes).HasColumnType("text[]").HasDefaultValueSql("'{}'");
+        builder.Property(e => e.SocialLoginDisabledBy).HasMaxLength(20);
+        builder.ToTable(t => t.HasCheckConstraint("ck_custom_user_social_login_disabled_by",
+            "social_login_disabled_by in ('owner', 'platform')"));
         builder.HasIndex(e => e.Email).IsUnique().HasDatabaseName("uq_custom_user_email");
         builder.HasOne<Company>().WithMany().HasForeignKey(e => e.LastTenantId).OnDelete(DeleteBehavior.SetNull).HasConstraintName("fk_custom_user_last_tenant_id");
     }

@@ -16,6 +16,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "net.decisao.app",
+      "usesAppleSignIn": true,
       "associatedDomains": [
         "applinks:app.decisao.net"
       ],
@@ -104,6 +105,7 @@
         }
       ],
       "expo-system-ui",
+      "expo-apple-authentication",
       "./plugins/withRoomKeepRule",
       "./plugins/withWindowsNativeBuild"
     ],

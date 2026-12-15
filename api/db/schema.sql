@@ -219,7 +219,10 @@ CREATE TABLE public.custom_user (
     totp_secret character varying(255),
     totp_enabled_at timestamp with time zone,
     totp_last_step bigint DEFAULT 0 NOT NULL,
-    totp_recovery_codes text[] DEFAULT '{}'::text[] NOT NULL
+    totp_recovery_codes text[] DEFAULT '{}'::text[] NOT NULL,
+    social_login_disabled_at timestamp with time zone,
+    social_login_disabled_by character varying(20),
+    CONSTRAINT ck_custom_user_social_login_disabled_by CHECK (((social_login_disabled_by)::text = ANY ((ARRAY['owner'::character varying, 'platform'::character varying])::text[])))
 );
 
 CREATE TABLE public.document_sequence (
@@ -1802,6 +1805,19 @@ CREATE TABLE public.user_company (
     roles text[] DEFAULT '{}'::text[] NOT NULL
 );
 
+-- The accounts of Google and Apple of a user (02 §5.7): the subject (sub) of the ID token of the
+-- provider, one account of each provider per user
+CREATE TABLE public.user_identity (
+    id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    provider character varying(20) NOT NULL,
+    subject character varying(255) NOT NULL,
+    email character varying(255),
+    created_at timestamp with time zone NOT NULL,
+    last_used_at timestamp with time zone,
+    CONSTRAINT ck_user_identity_provider CHECK (((provider)::text = ANY ((ARRAY['google'::character varying, 'apple'::character varying])::text[])))
+);
+
 CREATE TABLE public.warehouse (
     tenant_id character varying(14) NOT NULL,
     id uuid NOT NULL,
@@ -2005,6 +2021,9 @@ ALTER TABLE ONLY public.unit
 
 ALTER TABLE ONLY public.user_company
     ADD CONSTRAINT pk_user_company PRIMARY KEY (membership_id);
+
+ALTER TABLE ONLY public.user_identity
+    ADD CONSTRAINT pk_user_identity PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.warehouse
     ADD CONSTRAINT pk_warehouse PRIMARY KEY (tenant_id, id);
@@ -2366,6 +2385,10 @@ CREATE UNIQUE INDEX uq_store_name ON public.store USING btree (tenant_id, name);
 CREATE UNIQUE INDEX uq_unit_code ON public.unit USING btree (tenant_id, code);
 
 CREATE UNIQUE INDEX uq_user_company_user_id_company_id ON public.user_company USING btree (user_id, company_id);
+
+CREATE UNIQUE INDEX uq_user_identity_provider_subject ON public.user_identity USING btree (provider, subject);
+
+CREATE UNIQUE INDEX uq_user_identity_user_id_provider ON public.user_identity USING btree (user_id, provider);
 
 CREATE UNIQUE INDEX uq_warehouse_code ON public.warehouse USING btree (tenant_id, code);
 
@@ -2811,6 +2834,9 @@ ALTER TABLE ONLY public.user_company
 
 ALTER TABLE ONLY public.user_company
     ADD CONSTRAINT fk_user_company_user_id FOREIGN KEY (user_id) REFERENCES public.custom_user(id);
+
+ALTER TABLE ONLY public.user_identity
+    ADD CONSTRAINT fk_user_identity_user_id FOREIGN KEY (user_id) REFERENCES public.custom_user(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.warehouse
     ADD CONSTRAINT fk_warehouse_store_id FOREIGN KEY (tenant_id, store_id) REFERENCES public.store(tenant_id, id);

@@ -83,7 +83,7 @@ admin/src/
 | Fiscal | O emitente da NFS-e das mensalidades, a decisao.net (11 §8): o que falta para emitir, dados e endereço, a NFS-e (ligada, ambiente com a confirmação ao passar a produção, código nacional, alíquota, descrição), o certificado A1 (enviar com a senha, validade, trocar, remover) e as NFS-e emitidas (filtro de situação; o detalhe com as mensagens da prefeitura, PDF, XML, **Consultar** e **Cancelar a NFS-e** com o motivo) |
 | Planos | Preço, limites de usuários e lojas, empresas em cada plano, ativo, privado, padrão (estrela); **Novo plano** e editar no mesmo diálogo |
 | Contas de usuário | Usuários de todas as empresas, busca por nome ou e-mail, "só as bloqueadas" |
-| Conta | Dados, sessões abertas, verificação em duas etapas, empresas; **Bloquear** (com motivo), **Desbloquear**, **Encerrar sessões**, **Desativar 2 etapas** (com motivo, numa emergência: a pessoa perdeu o celular e os códigos) |
+| Conta | Dados, sessões abertas, verificação em duas etapas, empresas; **Bloquear** (com motivo), **Desbloquear**, **Encerrar sessões**, **Desativar 2 etapas** (com motivo, numa emergência: a pessoa perdeu o celular e os códigos), **Desativar login social** e **Reativar login social** (com motivo, a pedido da pessoa; mostra as contas Google e Apple vinculadas e quem desativou, 02 §5.7) |
 | Operadores | Contas da plataforma com situação e segundo fator; **Novo operador** (nome, e-mail, senha inicial); bloquear (nunca a própria conta nem o último operador ativo), desbloquear, remover o segundo fator |
 | Auditoria | Cada ação: quando, quem, o quê, alvo (com link para empresa e conta), detalhes (o motivo do bloqueio) e IP |
 | Minha conta | Dados e troca de senha (as outras sessões acabam) |

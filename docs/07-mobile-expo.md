@@ -58,7 +58,7 @@ Feitas as regras da §2.2 (menos a 6, já na §2.3) e a §7 até a escolha da lo
 - **Identidade:** `decisao.net`, `net.decisao.app` (iOS e Android), esquema `decisao` e o domínio `app.decisao.net` para o link do convite. O ícone, o ícone adaptativo e a splash vêm da marca do web (os três círculos de `frontend/public/favicon.svg`, em branco, verde e ciano, sobre o azul `#223170` que vira o violeta da marca), desenhados por `docs/branding/app-icons.mjs`, que faz também os dos apps de desktop: no iOS, as versões clara, escura e tingida; no Android, as camadas do ícone adaptativo (frente, fundo e a monocromática dos ícones temáticos); o `primary` é o violeta do web (matiz 293: `#784CD6` no claro, `#A388F8` no escuro) e o fundo dos cabeçalhos foi redesenhado nessas cores.
 - **Só pt-BR**, como o web: `pt-BR.json` é o único arquivo de traduções (saíram `en` e `fr`, a troca de idioma e o `expo-localization`); o `Calendar` usa os nomes de dias e meses em português.
 - **Saíram** os mocks, o `regex.ts` (no lugar, os schemas zod de `src/shared/`), as telas de exemplo (Articles, Components, Rentals, Rental, Booking, Extras, Register, Shopping, Notifications, NotificationsSettings, Agreement, Privacy; elas seguem em `examples/mobile/` como referência da §4), as imagens de demonstração, os botões sociais, os links da Creative Tim e as dependências sem uso (`glob`, `rimraf`, `nanoid`, `lodash.isequal`, `react-native-pager-view`, `react-native-web`, `react-dom`).
-- **Entrada (§7):** `SignIn` com "manter conectado" e a verificação em duas etapas, `ForgotPassword`, `SelectCompany` e `SelectStore`; Início com os atalhos das jornadas (com permissão, "Em breve" até cada uma existir), Perfil, Configurações (modo escuro, trocar empresa e loja, sair deste aparelho ou de todos, termos e política do site, Sobre) e o menu com a loja, o modo escuro e Sair.
+- **Entrada (§7):** `SignIn` com "manter conectado", **Entrar com o Google** (Android e iOS, `@react-native-google-signin/google-signin`, com `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` e, no iOS, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, que o `app.config.js` transforma no URL scheme) e **Entrar com a Apple** (só iOS, o botão nativo do `expo-apple-authentication`; o bundle id vai no `APPLE_CLIENT_IDS` da API), 02 §5.7, e a verificação em duas etapas, `ForgotPassword`, `SelectCompany` e `SelectStore`; Início com os atalhos das jornadas (com permissão, "Em breve" até cada uma existir), Perfil, Configurações (modo escuro, trocar empresa e loja, sair deste aparelho ou de todos, termos e política do site, Sobre) e o menu com a loja, o modo escuro e Sair.
 - **Lint** do Expo (`expo lint`, `eslint-config-expo` com ESLint 9) no lugar do `@react-native-community/eslint-config`, que já não rodava (plugin do prettier antigo); as regras novas de hooks pediram ajustes no `Switch`, no `Calendar` e na animação do menu.
 - **Tipos:** `tsc` sem erros (os 29 do template foram corrigidos) e `src/api/openapi.ts` gerado do documento da API, igual ao do web (`npm run gen:api`).
 - **Testes** (Jest, `jest-expo`): sessão (refresh compartilhado, recusa, sem conexão, "manter conectado"), cliente (401 → refresh → de novo, erros) e os schemas. A CI do app (`.github/workflows/mobile.yml`) roda tipos, lint e testes; a da API confere que o `openapi.ts` do app é o do web.
@@ -131,7 +131,7 @@ A jornada 3 (§10) está feita, com as regras das OS do web (`frontend/src/pages
 | Biometria | `expo-local-authentication` (desbloqueio do app com o refresh token salvo) |
 | Rede | `@react-native-community/netinfo` |
 | Notificações (v1.1) | `expo-notifications` (OS atribuída, OS atrasada) |
-| Build | `expo-dev-client` (já no template) no desenvolvimento; o APK de release pelo GitHub Actions (§3.1); as lojas depois |
+| Build | `expo-dev-client` (já no template) no desenvolvimento; o APK de release (§3.1) e o build do iOS para o TestFlight (§3.2) pelo GitHub Actions; as lojas depois |
 
 ### 3.1 O APK de release (GitHub Actions, 2026-12-06)
 
@@ -159,11 +159,33 @@ gh secret set MOBILE_RELEASES_TOKEN
   O `MOBILE_RELEASES_TOKEN` é um token fine-grained com **Contents: write** só em `decisao/app` (como o `DESKTOP_RELEASES_TOKEN` em `decisao/atende-windows`).
 - **Os links do convite:** o resumo de cada release mostra a impressão SHA-256 do certificado, para o `/.well-known/assetlinks.json` do web (§2.8).
 
+### 3.2 O build do iOS (GitHub Actions, 2026-12-15)
+
+O app iOS sai da mesma tag `mobile-v<versão>` do APK e vai para o **TestFlight** (App Store Connect), pelo workflow `.github/workflows/mobile-ios.yml`, nos runners macOS do GitHub (`macos-26`, com o Xcode estável mais novo). Sem EAS: o build é nativo, como o do Android.
+
+- **Disparo:** sozinho depois de cada release do Android pelo botão (o `mobile-release` coloca a tag com o token do workflow, que não dispara outro workflow, por isso o `workflow_run`), no push de uma tag `mobile-v*` e pelo botão **Run workflow** (Actions, mobile-ios), com uma tag ou a última, para refazer uma versão. Os dois primeiros só quando a variável `APPLE_TEAM_ID` existe: sem a conta da Apple configurada, as releases do Android seguem sozinhas.
+- **O que faz:** os checks do `mobile.yml`; a versão no `app.json` (`expo.version` da tag e `ios.buildNumber` = o número da execução do workflow, que só cresce, como o App Store Connect exige de cada envio); `expo prebuild` gera o `ios/` (fora do git) e o CocoaPods instala os módulos; o certificado vai para um keychain temporário e o perfil para onde o Xcode o procura; a assinatura manual é posta só no target do app (os pods não são assinados à parte) e o `aps-environment` vira `production`, como no perfil da App Store; o `xcodebuild` arquiva e exporta direto para o App Store Connect com a chave da API. O build aparece no TestFlight depois que a Apple o processa.
+- **Na conta da Apple** (uma vez): o App ID `net.decisao.app` com **Sign in with Apple**, **Associated Domains** e **Push Notifications**; o app no App Store Connect com esse bundle id; um certificado **Apple Distribution** (exportado do Keychain como `.p12`, com a chave e uma senha); um perfil **App Store** do App ID com esse certificado; e uma chave da **App Store Connect API** com o papel App Manager (o `.p8` só é baixado uma vez).
+- **Os secrets e as variáveis** do repositório (no macOS; os de senha pedem o valor):
+
+```bash
+base64 -i distribution.p12 | gh secret set IOS_DISTRIBUTION_CERTIFICATE
+gh secret set IOS_DISTRIBUTION_CERTIFICATE_PASSWORD
+base64 -i decisao_App_Store.mobileprovision | gh secret set IOS_PROVISIONING_PROFILE
+gh secret set APP_STORE_CONNECT_KEY_ID --body <id da chave>
+gh secret set APP_STORE_CONNECT_ISSUER_ID --body <issuer id>
+gh secret set APP_STORE_CONNECT_KEY < AuthKey_<id>.p8
+gh variable set APPLE_TEAM_ID --body <Team ID>
+gh variable set GOOGLE_IOS_CLIENT_ID --body <client id iOS do Google>   # o login com o Google no iOS (02 §5.7)
+```
+
+  O certificado e o perfil vencem em um ano: renovados, só os secrets mudam. O `APPLE_TEAM_ID` também vai no `/.well-known/apple-app-site-association` do web (§2.8).
+
 ## 4. Mapeamento de telas (template → ERP)
 
 | Tela do ERP | Rota (stack) | Arquivo de referência em `examples/mobile/src/` | Adaptação |
 |-------------|--------------|----------------------------------------------------|-----------|
-| Entrar | `SignIn` | `screens/Login.tsx` | e-mail, senha, "manter conectado" (no lugar do checkbox de termos), link "Esqueci a senha", link "Criar conta" (abre o web). Remover botões sociais (Facebook, Apple, Google) |
+| Entrar | `SignIn` | `screens/Login.tsx` | e-mail, senha, "manter conectado" (no lugar do checkbox de termos), link "Esqueci a senha", link "Criar conta" (abre o web). Botões do Google e da Apple (02 §5.7) no lugar dos sociais do template (sem Facebook) |
 | Esqueci a senha | `ForgotPassword` | `screens/Login.tsx` (mesmo cabeçalho com gradiente e card) | só e-mail → `POST /auth/recover-password` |
 | Aceitar convite (deep link) | `AcceptInvite` | `screens/Register.tsx` | mostra a empresa; nome, senha e aceite dos termos (o checkbox de termos do template é reaproveitado). Sem signup de empresa no app |
 | Selecionar empresa / loja | `SelectCompany`, `SelectStore` | lista de `Block card` (padrão de `screens/Settings.tsx`) | |
@@ -255,7 +277,7 @@ Sair
 
 ## 7. Autenticação
 
-- `SignIn` (a partir do `Login.tsx`): e-mail, senha, "manter conectado". Sem signup no app (link "Criar conta" abre o web no navegador).
+- `SignIn` (a partir do `Login.tsx`): e-mail, senha, "manter conectado"; Google e Apple quando o build e o aparelho os oferecem (`auth/social.ts`, `components/erp/SocialButtons.tsx`). Sem signup no app (link "Criar conta" abre o web no navegador).
 - **Verificação em duas etapas** (02 §5.6): se o `signin` (ou o aceite de convite com a senha) responder `mfaRequired`, a tela pede o código do aplicativo autenticador, ou um código de recuperação, e troca o `challenge` pelos tokens em `POST /auth/mfa/verify` (5 minutos; vencido, volta para a senha). Ativar, desativar e gerar novos códigos ficam em Configurações > Conta, como na web.
 - Após login: se houver várias empresas → `SelectCompany`. Se o usuário vir várias lojas e nenhuma estiver escolhida → `SelectStore` (sem a opção "todas" do web: venda, caixa e OS são de uma loja; guardada por empresa no AsyncStorage pelo `useStore`; enviada como `storeId` nas operações). Uma loja só é escolhida sozinha.
 - Access token em memória; refresh token no **SecureStore** com "manter conectado" (sem ele, só em memória: fechar o app sai). Ao abrir o app: se houver refresh token, pedir biometria (se habilitada em Configurações, tela `Unlock`) e chamar `POST /auth/refresh`. Sem conexão na abertura, uma sessão mantida entra sem conexão com o último `/auth/me` (13 §4.4) e renova o token quando a conexão volta; sem ele, o app vai para `SignIn` e o token guardado fica para a próxima.

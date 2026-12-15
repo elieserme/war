@@ -96,6 +96,7 @@ builder.Services.AddSingleton<TokenIssuer>();
 builder.Services.AddScoped<Decisao.Api.Features.Auth.Me.Profiles>();
 builder.Services.AddScoped<Decisao.Api.Features.Billing.Payments>();
 builder.Services.AddSingleton<Sealer>();
+builder.Services.AddSingleton<SocialVerifier>();
 builder.Services.AddSingleton<Decisao.Api.Features.Health.StorageHealth>();
 builder.Services.AddScoped<Decisao.Api.Features.Platform.PlatformAuthenticator>();
 builder.Services.AddScoped<Decisao.Api.Features.Finance.Ledger>();

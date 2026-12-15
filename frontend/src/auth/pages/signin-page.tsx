@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { useT } from '@/i18n/i18n';
+import { errorMessage } from '@/api/client';
 import { applyApiErrors } from '@/lib/forms';
 import { emailSchema } from '@/shared/schemas';
 import type { MfaChallenge } from '@/api/types';
@@ -16,6 +17,7 @@ import { FormAlert } from '@/components/erp/form-alert';
 import { PasswordInput } from '@/components/erp/password-input';
 import { useAuth } from '../auth-context';
 import { safeNext } from '../next';
+import { SocialButtons, type SocialToken } from '../social';
 import { MfaStep } from './mfa-step';
 
 const schema = z.object({
@@ -29,12 +31,14 @@ type Values = z.infer<typeof schema>;
 /** Entrar. */
 export function SignInPage() {
   const t = useT();
-  const { login } = useAuth();
+  const { login, loginWithSocial } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [error, setError] = useState<string | null>(null);
   // The password was right; the account asks for the code of the second factor
   const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
+  // Entering with Google or Apple (the token is on its way to the API)
+  const [social, setSocial] = useState(false);
   const notice = params.get('expired')
     ? t('auth.signin.expired')
     : params.get('reset')
@@ -60,7 +64,24 @@ export function SignInPage() {
     }
   }
 
-  const busy = form.formState.isSubmitting;
+  async function onSocial(token: SocialToken) {
+    setError(null);
+    setSocial(true);
+    try {
+      const mfa = await loginWithSocial(token, form.getValues('remember'));
+      if (mfa) {
+        setChallenge(mfa);
+        return;
+      }
+      navigate(safeNext(params.get('next')), { replace: true });
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setSocial(false);
+    }
+  }
+
+  const busy = form.formState.isSubmitting || social;
 
   if (challenge) {
     return (
@@ -137,6 +158,8 @@ export function SignInPage() {
           {busy && <LoaderCircle className="size-4 animate-spin" />}
           {t('auth.signin.submit')}
         </Button>
+
+        <SocialButtons disabled={busy} onToken={(token) => void onSocial(token)} onError={setError} />
 
         <div className="text-center text-sm text-muted-foreground">
           {t('auth.signin.noAccount')}{' '}

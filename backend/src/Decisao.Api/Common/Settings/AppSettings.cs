@@ -129,6 +129,18 @@ public sealed class AppSettings
     public string AcbrBaseUrl { get; init; } = "";
     public string AcbrAuthUrl { get; init; } = "";
 
+    /// <summary>
+    /// The sign in with Google and with Apple (02 §5.7): the client ids accepted as the audience of
+    /// the ID tokens (GOOGLE_CLIENT_IDS: the web, Android and iOS; APPLE_CLIENT_IDS: the bundle id of
+    /// the app and the Services ID of the web), separated by commas; without them the provider is
+    /// off. The JWKS URLs change only in the tests.
+    /// </summary>
+    public IReadOnlyList<string> GoogleClientIds { get; init; } = [];
+
+    public IReadOnlyList<string> AppleClientIds { get; init; } = [];
+    public string GoogleJwksUrl { get; init; } = "";
+    public string AppleJwksUrl { get; init; } = "";
+
     /// <summary>The responsável técnico of the NF-e (infRespTec), sent when the four are set</summary>
     public string FiscalTechCnpj { get; init; } = "";
 
@@ -138,6 +150,10 @@ public sealed class AppSettings
 
     /// <summary>Refuses any statement on a company table without tenant_id (tests and dev)</summary>
     public bool TenantSqlCheck { get; init; }
+
+    /// <summary>The values of a variable separated by commas, without the blank ones</summary>
+    private static List<string> CommaList(string? value) =>
+        (value ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
 
     public static AppSettings FromEnvironment() => From(Environment.GetEnvironmentVariable);
 
@@ -243,6 +259,10 @@ public sealed class AppSettings
             AcbrClientSecret = (get("ACBR_CLIENT_SECRET") ?? "").Trim(),
             AcbrBaseUrl = Text("ACBR_BASE_URL", "https://prod.acbr.api.br").TrimEnd('/'),
             AcbrAuthUrl = Text("ACBR_AUTH_URL", "https://auth.acbr.api.br/realms/ACBrAPI/protocol/openid-connect/token"),
+            GoogleClientIds = CommaList(get("GOOGLE_CLIENT_IDS")),
+            AppleClientIds = CommaList(get("APPLE_CLIENT_IDS")),
+            GoogleJwksUrl = Text("GOOGLE_JWKS_URL", "https://www.googleapis.com/oauth2/v3/certs"),
+            AppleJwksUrl = Text("APPLE_JWKS_URL", "https://appleid.apple.com/auth/keys"),
             FiscalTechCnpj = (get("FISCAL_TECH_CNPJ") ?? "").Trim(),
             FiscalTechContact = (get("FISCAL_TECH_CONTACT") ?? "").Trim(),
             FiscalTechEmail = (get("FISCAL_TECH_EMAIL") ?? "").Trim(),

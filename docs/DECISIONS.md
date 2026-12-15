@@ -155,6 +155,33 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
 - **Os dois passos:** a senha dá um desafio de 5 minutos (outra audiência do JWT), trocado pelos
   tokens com o código. Códigos errados contam no mesmo bloqueio das senhas erradas.
 
+## Build do iOS (2026-12-15; 07 §3.2)
+
+- **Nativo no GitHub Actions, sem EAS**, como o APK: `xcodebuild` num runner macOS, sem conta da
+  Expo nem minutos de build de terceiros. Vai para o TestFlight; a publicação na App Store é feita
+  à mão no App Store Connect.
+- **Assinatura manual** com o certificado e o perfil nos secrets, não a automática: a automática
+  criaria um certificado a cada build. Só o target do app é assinado.
+- **`buildNumber` = número da execução do workflow**: cresce sempre, também quando a mesma versão
+  é refeita, que o App Store Connect recusaria com o mesmo número.
+
+## Entrar com o Google e com a Apple (2026-12-15; 02 §5.7)
+
+- **Por usuário, não por empresa:** a conta é global (pode estar em várias empresas), como a
+  verificação em duas etapas. O e-mail e a senha continuam valendo sempre.
+- **Vínculo automático pelo e-mail verificado** no primeiro login social, com e-mail de aviso; um
+  e-mail diferente se vincula em Minha conta, já com a sessão. **Sem cadastro pelo provedor:** a conta
+  nasce no cadastro da empresa ou no convite, que pedem dados que o provedor não dá.
+- **ID token conferido na API** (JWKS do provedor), sem o fluxo de código OAuth no servidor: a
+  mesma rota serve o web e o app, e a API não guarda segredo de cliente.
+- **A verificação em duas etapas continua** depois do login social: o provedor prova o e-mail, não
+  substitui o segundo fator que a pessoa ligou.
+- **Desativar a pedido:** o proprietário (pela tela de Usuários) e o suporte (pelo painel, com
+  motivo) desligam; isso desvincula as contas e encerra as sessões. Quem desligou fica gravado
+  (`owner` ou `platform`): o proprietário não reativa o que o suporte desligou, nem o de quem está em
+  outras empresas, porque a decisão vale para a conta toda.
+- **Apple só no web e no iOS:** no Android do app, só o Google (a Apple não tem folha nativa lá).
+
 ## Chamados de suporte (2026-11-19; 04 §15)
 
 - **Quem vê:** o usuário vê os seus; `support.manage` (dono e administrador, uma permissão nova

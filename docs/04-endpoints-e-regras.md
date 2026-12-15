@@ -86,6 +86,10 @@ Formato `modulo.recurso.acao` simplificado para `recurso.acao`. Ações: `read`,
 | `POST /auth/mfa/enable` | autenticado | `{ code }` do aplicativo → `{ recoveryCodes }` (10, mostrados só agora); encerra as outras sessões; sem setup → `409 mfa_setup_required`; código errado → `422 code` |
 | `POST /auth/mfa/disable` | autenticado | `{ code }` do aplicativo ou de recuperação → `204`; desativada → `409 mfa_disabled` |
 | `POST /auth/mfa/recovery-codes` | autenticado | `{ code }` do aplicativo → `{ recoveryCodes }`; os antigos deixam de valer |
+| `POST /auth/social` | público | `{ provider: google\|apple, idToken, nonce?, tenantId? }` (02 §5.7) → `AuthResponse` ou o desafio da verificação em duas etapas, como o `signin`; vincula pelo e-mail verificado a conta do provedor ainda sem vínculo. Token inválido → `401 invalid_social_token`; sem usuário com o e-mail → `401 social_account_not_found`; desativado para a pessoa → `403 social_login_disabled`; provedor sem client id → `503 social_login_unavailable` |
+| `GET /auth/social` | autenticado | `{ enabled, disabledAt, disabledBy (owner\|platform), providers, identities [{ provider, email, createdAt, lastUsedAt }] }`; `providers` são os provedores ligados na API |
+| `POST /auth/social/link` | autenticado | `{ provider, idToken, nonce? }` → o status acima; a conta é de outro usuário → `409 social_identity_taken`; já há uma do provedor → `409 social_identity_exists`; desativado → `403 social_login_disabled` |
+| `DELETE /auth/social/{provider}` | autenticado | desvincula → o status; sem vínculo → `404` |
 | `POST /auth/refresh` | público | `{ refreshToken }` → `AuthResponse` |
 | `POST /auth/signout` | autenticado | `{ refreshToken, allDevices?: boolean }` → `204` |
 | `POST /auth/recover-password` | público | `{ email }` → `202` |
@@ -154,12 +158,14 @@ Exemplo `POST /auth/signup`:
 | `PUT /companies/current/settings` | `settings.update` | só os campos enviados mudam: percentual de 0 a 100 com até 2 casas, validade de 1 a 365 dias, garantia de 0 a 3650 dias (`422`), os dois booleanos; respondido como o `GET` |
 | `GET/PUT /companies/current/sequences` | `settings.update` | **Prevista:** numeração de documentos |
 | `GET /companies/current/revisions` | `company.read` | **Prevista:** histórico |
-| `GET /users` | `users.read` | memberships do tenant (`id`, `user { id, name, email, mfaEnabled }`, `roles [{ id, code, name }]`, `storeIds`, `status`, `isOwner`, `jobTitle`, `commissionPercent`, `defaultStoreId`, `joinedAt`). Paginado (`page`, `size`, `X-Total-Count`, `Link`), sempre ordenado por `joinedAt`; **não** aceita filtros nem `sort` |
+| `GET /users` | `users.read` | memberships do tenant (`id`, `user { id, name, email, mfaEnabled, socialLoginEnabled, socialProviders }`, `roles [{ id, code, name }]`, `storeIds`, `status`, `isOwner`, `jobTitle`, `commissionPercent`, `defaultStoreId`, `joinedAt`). Paginado (`page`, `size`, `X-Total-Count`, `Link`), sempre ordenado por `joinedAt`; **não** aceita filtros nem `sort` |
 | `GET /users/{membershipId}` | `users.read` | |
 | `PUT /users/{membershipId}` | `users.update` | `{ roleIds, storeIds, status, jobTitle, commissionPercent, defaultStoreId }` → **`200`** com o membro atualizado (não `204` como no CRUD padrão). Só um `owner` dá ou tira o perfil `owner`; o último `owner` ativo não pode ser rebaixado nem suspenso (`409 last_owner`) |
 | ~~`DELETE /users/{membershipId}`~~ | — | **não existe:** um vínculo nunca é excluído, nem vai para lixeira; a pessoa sai da empresa sendo bloqueada (`PUT` com `status: suspended`), o que revoga as sessões desse tenant, e volta sendo aprovada (`status: active`). Não há `users.delete`, `GET /users/trash` nem `POST /users/{id}/restore` |
 | `GET /users/{id}/revisions` | `users.audit` | |
 | `POST /users/{membershipId}/reset-mfa` | `users.update` e ser `owner` | emergência: desliga a verificação em duas etapas do membro (02 §5.6); as sessões dele acabam, ele recebe e-mail e o histórico ganha `mfaResetAt` → `200` com o membro. Não `owner` → `403`; o próprio → `409 self`; vínculo não ativo → `409 membership_inactive`; desativada → `409 mfa_disabled` |
+| `POST /users/{membershipId}/disable-social-login` | `users.update` e ser `owner` | a pedido do membro: desliga o login com Google e Apple dele (02 §5.7), desvincula as contas, encerra as sessões (menos a de quem desliga o próprio), manda e-mail; o histórico ganha `socialLoginDisabledAt` → `200` com o membro. Não `owner` → `403`; vínculo não ativo → `409 membership_inactive`; já desligado → `409 social_login_disabled` |
+| `POST /users/{membershipId}/enable-social-login` | `users.update` e ser `owner` | religa → `200` com o membro; ligado → `409 social_login_enabled`; desligado pelo suporte → `403 social_login_disabled_by_platform`; membro de outras empresas → `403 multi_company_user` |
 | `GET /users/invitations` | `users.read` | todos os convites da empresa, mais recentes primeiro, **sem paginação** (array completo, sem `X-Total-Count`) e sem `sort` |
 | `POST /users/invitations` | `users.invite` | `{ email, name?, roleIds[], storeIds[] }` |
 | `POST /users/invitations/{id}/resend` | `users.invite` | gera novo token |
@@ -662,12 +668,14 @@ escrita grava `platform_audit` na mesma transação.
 | `PUT /platform/plans/{id}` | o plano inteiro; não se apaga plano (desativa); o padrão só deixa de ser marcando outro (`422 isDefault`); o preço novo vale a partir da próxima fatura |
 | `POST /platform/companies/{id}/block` | `{ reason }` (1 a 500): `status=suspended`, as sessões da empresa acabam; ninguém entra (`403 company_blocked` no signin; `403 membership_inactive` nas rotas); empresa cancelada → `409 company_cancelled` |
 | `POST /platform/companies/{id}/unblock` | volta a `active` |
-| `GET /platform/users?q=&blocked=` | contas de usuário de todas as empresas, paginada; `companies` é o número de vínculos; `mfaEnabled` |
+| `GET /platform/users?q=&blocked=` | contas de usuário de todas as empresas, paginada; `companies` é o número de vínculos; `mfaEnabled`; `socialLoginEnabled`, `socialLoginDisabledAt`, `socialLoginDisabledBy`, `socialProviders` |
 | `GET /platform/users/{id}` | mais `sessions` (abertas) e `memberships` (`companyId, tradeName, companyStatus, status, roles`) |
 | `POST /platform/users/{id}/block` | `{ reason }`: a conta não entra em nenhuma empresa (`403 account_blocked` no signin, só com a senha certa) e as sessões acabam |
 | `POST /platform/users/{id}/unblock` | desbloqueia |
 | `POST /platform/users/{id}/signout` | encerra todas as sessões, sem bloquear |
 | `POST /platform/users/{id}/reset-mfa` | `{ reason }`: emergência, desliga a verificação em duas etapas do usuário (02 §5.6); as sessões acabam e ele recebe e-mail; desativada → `409 mfa_disabled` |
+| `POST /platform/users/{id}/disable-social-login` | `{ reason }`: a pedido do usuário, desliga o login com Google e Apple (02 §5.7), desvincula as contas, encerra as sessões e manda e-mail; auditoria `user.social_login_disabled`; já desligado → `409 social_login_disabled` |
+| `POST /platform/users/{id}/enable-social-login` | `{ reason }`: religa (também o que um proprietário desligou); auditoria `user.social_login_enabled`; ligado → `409 social_login_enabled` |
 | `GET /platform/accounts` | as contas da plataforma (lista simples) |
 | `POST /platform/accounts` | `{ email, name, password }` → `201`, um operador; e-mail repetido → `409 email_already_registered` |
 | `PUT /platform/accounts/{id}` | `{ name }` |

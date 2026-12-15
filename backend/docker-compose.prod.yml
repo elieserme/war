@@ -119,6 +119,11 @@ services:
       FISCAL_TECH_CONTACT: ${FISCAL_TECH_CONTACT:-}
       FISCAL_TECH_EMAIL: ${FISCAL_TECH_EMAIL:-}
       FISCAL_TECH_PHONE: ${FISCAL_TECH_PHONE:-}
+      # The sign in with Google and Apple (docs/02 §5.7): the client ids accepted, separated by
+      # commas (Google: web, Android, iOS; Apple: the bundle id of the app, the Services ID of the
+      # web); empty turns the provider off
+      GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
+      APPLE_CLIENT_IDS: ${APPLE_CLIENT_IDS:-}
     volumes:
       - ${JWT_DIR:-./jwt}:/run/secrets/jwt:ro
       - ${TLS_DIR:-./tls}:/run/secrets/tls:ro

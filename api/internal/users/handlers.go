@@ -48,6 +48,8 @@ func Routes(app *core.App, e *core.Router) {
 	g.PUT("/:id", h.update)
 	g.GET("/:id/revisions", h.revisions)
 	g.POST("/:id/reset-mfa", h.resetMFA)
+	g.POST("/:id/disable-social-login", h.disableSocialLogin)
+	g.POST("/:id/enable-social-login", h.enableSocialLogin)
 	core.Routes(app, e.Group("/v1/roles"), &RoleSpec)
 	e.GET("/v1/permissions", h.permissions)
 }
@@ -71,7 +73,12 @@ func views(ctx context.Context, db core.Querier, list []Membership) ([]any, erro
 	for _, m := range list {
 		var user any
 		if u, ok := users[m.UserID]; ok {
-			user = core.Obj("id", m.UserID.String(), "name", u.Name, "email", u.Email, "mfaEnabled", u.MfaEnabled)
+			socialProviders := u.SocialProviders
+			if socialProviders == nil {
+				socialProviders = []string{}
+			}
+			user = core.Obj("id", m.UserID.String(), "name", u.Name, "email", u.Email, "mfaEnabled", u.MfaEnabled,
+				"socialLoginEnabled", u.SocialLoginEnabled, "socialProviders", socialProviders)
 		}
 		stores := []any{}
 		for _, s := range m.StoreIDs {
@@ -675,4 +682,117 @@ func (h *handlers) resetMFA(c fiber.Ctx) error {
 		return err
 	}
 	return h.answer(c, tenant, id)
+}
+
+// socialMember is the active membership of the path for an owner turning the sign in with Google
+// and Apple of its user off or on (02 §5.7); the transaction is open in the company
+func (h *handlers) socialMember(c fiber.Ctx) (*core.Caller, string, *core.Tx, *Membership, error) {
+	caller, tenant, id, err := h.app.StartWithID(c, "users.update", "id")
+	if err != nil {
+		return nil, "", nil, nil, err
+	}
+	if !caller.Access().Owner {
+		return nil, "", nil, nil, core.Forbidden("forbidden", "Só um proprietário pode mudar o login com Google e Apple de um usuário.")
+	}
+	tx, err := core.Begin(c.Context(), h.app, tenant, caller.UserID)
+	if err != nil {
+		return nil, "", nil, nil, err
+	}
+	m, err := Find(c.Context(), tx, id, true)
+	if err == nil && m == nil {
+		err = core.NotFound()
+	}
+	if err == nil && m.Status != "active" {
+		err = core.Conflict("membership_inactive", "Só para um usuário ativo na empresa.")
+	}
+	if err != nil {
+		tx.Close()
+		return nil, "", nil, nil, err
+	}
+	return caller, tenant, tx, m, nil
+}
+
+// socialMail e-mails the member that the owner turned the sign in with the providers off or on
+func socialMail(tx *core.Tx, tenant string, caller *core.Caller, m *Membership, template string) error {
+	var name, email, owner string
+	if err := tx.Row("select name, email from custom_user where id = $1", m.UserID).Scan(&name, &email); err != nil {
+		return core.DBErr(err)
+	}
+	if err := tx.Row("select name from custom_user where id = $1", caller.UserID).Scan(&owner); err != nil {
+		return core.DBErr(err)
+	}
+	company, err := dbq.New(tx).CompanyTradeName(tx.Ctx(), tenant)
+	if err != nil {
+		return core.DBErr(err)
+	}
+	return core.Enqueue(tx, tenant, email, template, map[string]string{"name": name,
+		"by": owner + ", proprietário de " + company, "link": tx.App.Settings.WebURL + "/account/security"})
+}
+
+// disableSocialLogin is POST /v1/users/{id}/disable-social-login: an owner turns off the sign in
+// with Google and Apple of a member, at their request or for the safety of the company (02
+// §5.7). The accounts linked are unlinked, the member's sessions end (but the owner's own, on
+// oneself), they hear of it by e-mail and it goes to the history of the membership. Only an
+// owner; 409 social_login_disabled when it is off already.
+func (h *handlers) disableSocialLogin(c fiber.Ctx) error {
+	caller, tenant, tx, m, err := h.socialMember(c)
+	if err != nil {
+		return err
+	}
+	defer tx.Close()
+	var kept *uuid.UUID
+	if m.UserID == caller.UserID {
+		kept = caller.SessionID
+	}
+	was, err := core.DisableSocialLogin(tx, m.UserID, "owner", kept)
+	if err != nil {
+		return err
+	}
+	if !was {
+		return core.Conflict("social_login_disabled", "O login com Google e Apple deste usuário já está desativado.")
+	}
+	if err := tx.Audit(Entity, m.ID, core.RevUpdate, m.Snapshot().Set("socialLoginDisabledAt", core.Instant(tx.Now))); err != nil {
+		return err
+	}
+	if err := socialMail(tx, tenant, caller, m, "social_login_disabled"); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return h.answer(c, tenant, m.ID)
+}
+
+// enableSocialLogin is POST /v1/users/{id}/enable-social-login: an owner turns it on again. Not
+// for a user of other companies too (403 multi_company_user: the user or the support), nor when
+// the support turned it off (403 social_login_disabled_by_platform); 409 social_login_enabled
+// when it is on.
+func (h *handlers) enableSocialLogin(c fiber.Ctx) error {
+	caller, tenant, tx, m, err := h.socialMember(c)
+	if err != nil {
+		return err
+	}
+	defer tx.Close()
+	var otherCompany bool
+	if err := tx.Row("select exists (select 1 from user_company where user_id = $1 and company_id <> $2 and status = 'active')",
+		m.UserID, tenant).Scan(&otherCompany); err != nil {
+		return core.DBErr(err)
+	}
+	if otherCompany {
+		return core.Forbidden("multi_company_user",
+			"Este usuário pertence a mais de uma empresa; o login com Google e Apple só pode ser reativado pelo suporte da plataforma.")
+	}
+	if err := core.EnableSocialLogin(tx, m.UserID, false); err != nil {
+		return err
+	}
+	if err := tx.Audit(Entity, m.ID, core.RevUpdate, m.Snapshot().Set("socialLoginEnabledAt", core.Instant(tx.Now))); err != nil {
+		return err
+	}
+	if err := socialMail(tx, tenant, caller, m, "social_login_enabled"); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return h.answer(c, tenant, m.ID)
 }
