@@ -8611,6 +8611,301 @@
         ]
       }
     },
+    "/v1/stock/lots": {
+      "get": {
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Página, a partir de 0",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Itens por página (padrão 20)",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Busca no lote ou série, e no nome, SKU e código de barras do produto",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "description": "O lote ou número de série exato",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "query",
+            "description": "Do produto",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "description": "Com saldo no depósito",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "storeId",
+            "in": "query",
+            "description": "Com saldo num depósito da loja",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Lote ou série",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "lot",
+                "serial"
+              ]
+            }
+          },
+          {
+            "name": "inStock",
+            "in": "query",
+            "description": "Com saldo positivo (no depósito ou na loja do filtro)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "expiresBefore",
+            "in": "query",
+            "description": "Com validade até o dia (os vencidos também)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Uma página, do que vence primeiro (FEFO); X-Total-Count tem o total e Link as outras páginas",
+            "headers": {
+              "X-Total-Count": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "Link": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StockLot"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Filtro inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Stock"
+        ],
+        "summary": "Localiza lotes e números de série no estoque (stock.read)",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/stock/lots/{id}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "O lote e onde está",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockLot"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Stock"
+        ],
+        "summary": "Um lote ou número de série e os depósitos onde está (stock.read)",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/stock/lots/{id}/trace": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "O lote e os movimentos dele, do mais antigo ao mais novo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockLotTrace"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Stock"
+        ],
+        "summary": "O caminho do lote ou número de série: da compra (fornecedor) ao cliente final, com cada documento (stock.read)",
+        "description": "Cada movimento do lote: entrada da compra, transferências, ajustes, saída na venda ou na OS, devoluções e estornos, com o depósito, o documento e o fornecedor ou o cliente dele.",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
     "/v1/stock/movements/{id}/reverse": {
       "post": {
         "responses": {
@@ -22250,6 +22545,13 @@
           "createdBy": {
             "type": "string",
             "format": "uuid"
+          },
+          "lots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockMovementLot"
+            },
+            "description": "Os lotes ou números de série movidos (de um produto rastreado)"
           }
         },
         "required": [
@@ -22271,7 +22573,344 @@
           "reversalOf",
           "notes",
           "occurredAt",
+          "createdBy",
+          "lots"
+        ]
+      },
+      "StockMovementLot": {
+        "type": "object",
+        "properties": {
+          "lotId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          }
+        },
+        "required": [
+          "lotId",
+          "code",
+          "quantity"
+        ]
+      },
+      "StockLotPlace": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storeName": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "storeId",
+          "storeName",
+          "quantity"
+        ]
+      },
+      "StockLot": {
+        "type": "object",
+        "description": "Um lote ou número de série de um produto, com onde está (o saldo em cada depósito)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "lot",
+              "serial"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "description": "O número do lote ou de série"
+          },
+          "expirationDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "manufacturingDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "A validade já passou"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "description": "A soma dos saldos (de um número de série: 1 no estoque, 0 fora)"
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A localização do produto (prateleira, corredor)"
+          },
+          "balances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockLotPlace"
+            },
+            "description": "Os depósitos onde está"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "productId",
+          "sku",
+          "name",
+          "kind",
+          "code",
+          "expirationDate",
+          "manufacturingDate",
+          "expired",
+          "quantity",
+          "location",
+          "balances",
+          "createdAt"
+        ]
+      },
+      "StockLotEvent": {
+        "type": "object",
+        "description": "Um movimento do lote, com o documento e o parceiro dele",
+        "properties": {
+          "movementId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "in",
+              "out"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storeName": {
+            "type": "string"
+          },
+          "sourceType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "purchase_receipt, sales_order, service_order, stock_transfer, inventory_count, manual"
+          },
+          "sourceId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "documentCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "O código do documento (REC-000001, PV-000001, OS-000001, TRF-000001)"
+          },
+          "partnerRole": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "supplier",
+              "customer",
+              null
+            ],
+            "description": "O fornecedor da compra ou o cliente da venda ou da OS"
+          },
+          "partnerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "partnerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "partnerDocument": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reversalOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "movementId",
+          "occurredAt",
+          "direction",
+          "reason",
+          "quantity",
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "storeId",
+          "storeName",
+          "sourceType",
+          "sourceId",
+          "documentCode",
+          "partnerRole",
+          "partnerId",
+          "partnerName",
+          "partnerDocument",
+          "reversalOf",
+          "notes",
           "createdBy"
+        ]
+      },
+      "StockLotTrace": {
+        "type": "object",
+        "properties": {
+          "lot": {
+            "$ref": "#/components/schemas/StockLot"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockLotEvent"
+            },
+            "description": "Do mais antigo ao mais novo: da compra ao cliente"
+          }
+        },
+        "required": [
+          "lot",
+          "events"
+        ]
+      },
+      "LotInput": {
+        "type": "object",
+        "description": "Um lote (ou número de série) de um item",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "O número do lote ou de série"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "description": "Vazio: 1 (um número de série)"
+          },
+          "expirationDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Só na entrada"
+          },
+          "manufacturingDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Só na entrada"
+          }
+        },
+        "required": [
+          "code"
         ]
       },
       "AdjustmentItem": {
@@ -22302,6 +22941,13 @@
           },
           "notes": {
             "type": "string"
+          },
+          "lots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LotInput"
+            },
+            "description": "De um produto rastreado: os lotes ou números de série, somando a quantidade"
           }
         }
       },

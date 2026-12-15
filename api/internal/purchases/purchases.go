@@ -133,6 +133,9 @@ var Receipt = core.Spec{
 			// On confirm, the product gets newSalePrice
 			core.F("updateSalePrice", "update_sale_price", core.Bool).With(core.NotNull).Or(false),
 			core.Dec("newSalePrice", "new_sale_price", 2).With(core.DecimalMin("0", true), core.DigitsRule(13, 2)),
+			// Of a product tracked by lot or serial: [{code, quantity, expirationDate,
+			// manufacturingDate}], adding to the quantity; required to confirm
+			core.F("lots", "lots", core.JSONKind).ListOf("LotInput").OrEmpty(),
 		},
 		Rules: []core.Rule{core.NotEmpty, core.Max(500)},
 	}},
@@ -534,6 +537,9 @@ func (receiptHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *core
 			return core.Invalid(fmt.Sprintf("items[%d].newSalePrice", i), "Informe o novo preço de venda.")
 		}
 	}
+	if err := stock.CheckItemLots(tx, record, 0, false, nil); err != nil {
+		return err
+	}
 	return receiptTotals(record)
 }
 
@@ -646,6 +652,7 @@ func (h handlers) confirm(c fiber.Ctx) error {
 		product := *uuidOf(row.Get(child, "productId"))
 		line := stock.NewLine(product, &quantity)
 		line.UnitCost = &cost
+		line.Lots = stock.ItemLots(child, &row)
 		lines = append(lines, line)
 		update, _ := row.Get(child, "updateSalePrice").(bool)
 		if _, seen := updates[product]; !seen {
@@ -779,10 +786,13 @@ func (h handlers) cancelReceipt(c fiber.Ctx) error {
 			quantity := dec(row.Get(child, "quantity"))
 			line := stock.NewLine(*uuidOf(row.Get(child, "productId")), &quantity)
 			line.Notes = &notes
+			line.Lots = stock.ItemLots(child, &row)
 			lines = append(lines, line)
 		}
 		warehouse := *uuidOf(receipt.Get("warehouseId"))
-		if _, err := stock.MoveLines(tx, warehouse, stock.Out, stock.SourceOf("reversal", "purchase_receipt", receipt.Id()), lines, false); err != nil {
+		source := stock.SourceOf("reversal", "purchase_receipt", receipt.Id())
+		source.LotsOptional = true
+		if _, err := stock.MoveLines(tx, warehouse, stock.Out, source, lines, false); err != nil {
 			return err
 		}
 		// The payable goes with it, unless something was paid (reverse it first)

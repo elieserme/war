@@ -38,6 +38,8 @@ type Line struct {
 	Quantity *decimal.Decimal
 	UnitCost *decimal.Decimal
 	Notes    *string
+	// Of a product tracked by lot or serial: which lots, adding to the quantity
+	Lots []LotQty
 }
 
 func NewLine(product uuid.UUID, quantity *decimal.Decimal) Line {
@@ -52,6 +54,9 @@ type Source struct {
 	SourceType string
 	SourceID   *uuid.UUID
 	ReversalOf *uuid.UUID
+	// The lines of tracked products may come without lots (a sale made offline, the return of
+	// what left before the product was tracked): they move the product only
+	LotsOptional bool
 }
 
 func SourceOf(reason, sourceType string, id uuid.UUID) Source {
@@ -71,6 +76,8 @@ type ProductInfo struct {
 	Kind          string
 	ControlsStock bool
 	CostPrice     decimal.Decimal
+	// none, serial or lot
+	Tracking string
 }
 
 func (p *ProductInfo) Stocked() bool { return p.ControlsStock && p.Kind != "service" }
@@ -108,7 +115,7 @@ func Products(tx *core.Tx, ids []uuid.UUID) (map[uuid.UUID]*ProductInfo, error) 
 	if len(ids) == 0 {
 		return found, nil
 	}
-	rows, err := tx.Query(tx.Ctx(), "select id, sku, kind, controls_stock, cost_price from product where tenant_id = $1 and id = any($2)",
+	rows, err := tx.Query(tx.Ctx(), "select id, sku, kind, controls_stock, cost_price, tracking from product where tenant_id = $1 and id = any($2)",
 		tx.Tenant, ids)
 	if err != nil {
 		return nil, core.DBErr(err)
@@ -116,7 +123,7 @@ func Products(tx *core.Tx, ids []uuid.UUID) (map[uuid.UUID]*ProductInfo, error) 
 	defer rows.Close()
 	for rows.Next() {
 		var p ProductInfo
-		if err := rows.Scan(&p.ID, &p.SKU, &p.Kind, &p.ControlsStock, &p.CostPrice); err != nil {
+		if err := rows.Scan(&p.ID, &p.SKU, &p.Kind, &p.ControlsStock, &p.CostPrice, &p.Tracking); err != nil {
 			return nil, core.DBErr(err)
 		}
 		found[p.ID] = &p
@@ -394,6 +401,11 @@ func MoveLines(tx *core.Tx, warehouse uuid.UUID, direction string, source Source
 		if line.Quantity == nil || !line.Quantity.IsPositive() {
 			return nil, core.Invalid(fmt.Sprintf("items[%d].quantity", i), "A quantidade deve ser maior que zero.")
 		}
+		if product.Tracked() {
+			if err := checkLots(product, *line.Quantity, line.Lots, !source.LotsOptional, fmt.Sprintf("items[%d].lots", i)); err != nil {
+				return nil, err
+			}
+		}
 		stocked = append(stocked, product.ID)
 	}
 	if direction == Out && !allowNegative && len(stocked) > 0 {
@@ -409,6 +421,7 @@ func MoveLines(tx *core.Tx, warehouse uuid.UUID, direction string, source Source
 	batch := &pgx.Batch{}
 	// The average cost the product falls back to: of its last entry
 	entries := map[uuid.UUID]decimal.Decimal{}
+	var work []lotWork
 	for _, i := range order {
 		line := lines[i]
 		product := products[line.Product]
@@ -422,6 +435,9 @@ func MoveLines(tx *core.Tx, warehouse uuid.UUID, direction string, source Source
 			continue
 		}
 		moved[i] = apply(tx, batch, product, balance, direction, source, line, quantity)
+		if product.Tracked() && len(line.Lots) > 0 {
+			work = append(work, lotWork{index: i, product: product, movement: moved[i].ID, lots: line.Lots})
+		}
 		if direction == In {
 			entries[product.ID] = balance.AverageCost
 		}
@@ -436,6 +452,9 @@ func MoveLines(tx *core.Tx, warehouse uuid.UUID, direction string, source Source
 			balance.Quantity, balance.AverageCost, tx.Now, balance.ID, tx.Tenant)
 	}
 	if err := tx.Send(batch); err != nil {
+		return nil, err
+	}
+	if err := moveLots(tx, warehouse, direction, work, allowNegative); err != nil {
 		return nil, err
 	}
 	if err := updateAverageCosts(tx, entries); err != nil {

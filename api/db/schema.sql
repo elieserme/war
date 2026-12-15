@@ -750,6 +750,7 @@ CREATE TABLE public.product (
     warranty_days integer,
     allow_fraction boolean DEFAULT false NOT NULL,
     tags text[] DEFAULT '{}'::text[] NOT NULL,
+    tracking character varying(10) DEFAULT 'none'::character varying NOT NULL,
     active boolean DEFAULT true NOT NULL,
     created_at timestamp with time zone,
     created_by uuid,
@@ -757,6 +758,7 @@ CREATE TABLE public.product (
     updated_by uuid,
     CONSTRAINT ck_product_kind CHECK (((kind)::text = ANY (ARRAY[('product'::character varying)::text, ('service'::character varying)::text]))),
     CONSTRAINT ck_product_origin CHECK (((origin >= 0) AND (origin <= 8))),
+    CONSTRAINT ck_product_tracking CHECK (((tracking)::text = ANY (ARRAY[('none'::character varying)::text, ('serial'::character varying)::text, ('lot'::character varying)::text]))),
     CONSTRAINT ck_product_warranty_days CHECK ((warranty_days >= 0))
 );
 
@@ -881,6 +883,7 @@ CREATE TABLE public.purchase_receipt_item (
     total numeric(15,2) DEFAULT 0 NOT NULL,
     update_sale_price boolean DEFAULT false NOT NULL,
     new_sale_price numeric(15,2),
+    lots jsonb DEFAULT '[]'::jsonb NOT NULL,
     created_at timestamp with time zone,
     created_by uuid,
     updated_at timestamp with time zone,
@@ -1491,6 +1494,7 @@ CREATE TABLE public.sales_order_item (
     unit_cost numeric(15,4) DEFAULT 0 NOT NULL,
     commission_percent numeric(7,4) DEFAULT 0 NOT NULL,
     notes character varying(5000),
+    lots jsonb DEFAULT '[]'::jsonb NOT NULL,
     created_at timestamp with time zone,
     created_by uuid,
     updated_at timestamp with time zone,
@@ -1622,6 +1626,7 @@ CREATE TABLE public.service_order_item (
     unit_cost numeric(15,4) DEFAULT 0 NOT NULL,
     technician_id uuid,
     stock_applied boolean DEFAULT false NOT NULL,
+    lots jsonb DEFAULT '[]'::jsonb NOT NULL,
     created_at timestamp with time zone,
     created_by uuid,
     updated_at timestamp with time zone,
@@ -1689,6 +1694,39 @@ CREATE TABLE public.stock_balance (
     updated_at timestamp with time zone NOT NULL
 );
 
+CREATE TABLE public.stock_lot (
+    tenant_id character varying(14) NOT NULL,
+    id uuid NOT NULL,
+    product_id uuid NOT NULL,
+    kind character varying(10) NOT NULL,
+    code character varying(60) NOT NULL,
+    expiration_date date,
+    manufacturing_date date,
+    created_at timestamp with time zone NOT NULL,
+    created_by uuid,
+    updated_at timestamp with time zone NOT NULL,
+    CONSTRAINT ck_stock_lot_kind CHECK (((kind)::text = ANY (ARRAY[('serial'::character varying)::text, ('lot'::character varying)::text])))
+);
+
+CREATE TABLE public.stock_lot_balance (
+    tenant_id character varying(14) NOT NULL,
+    id uuid NOT NULL,
+    lot_id uuid NOT NULL,
+    product_id uuid NOT NULL,
+    warehouse_id uuid NOT NULL,
+    quantity numeric(15,4) DEFAULT 0 NOT NULL,
+    updated_at timestamp with time zone NOT NULL
+);
+
+CREATE TABLE public.stock_movement_lot (
+    tenant_id character varying(14) NOT NULL,
+    id uuid NOT NULL,
+    movement_id uuid NOT NULL,
+    lot_id uuid NOT NULL,
+    quantity numeric(15,4) NOT NULL,
+    CONSTRAINT ck_stock_movement_lot_quantity CHECK ((quantity > (0)::numeric))
+);
+
 CREATE TABLE public.stock_movement (
     tenant_id character varying(14) NOT NULL,
     id uuid NOT NULL,
@@ -1735,6 +1773,7 @@ CREATE TABLE public.stock_transfer_item (
     transfer_id uuid NOT NULL,
     product_id uuid NOT NULL,
     quantity numeric(15,4) NOT NULL,
+    lots jsonb DEFAULT '[]'::jsonb NOT NULL,
     created_at timestamp with time zone,
     created_by uuid,
     updated_at timestamp with time zone,
@@ -2003,6 +2042,15 @@ ALTER TABLE ONLY public.stock_balance
 
 ALTER TABLE ONLY public.stock_movement
     ADD CONSTRAINT pk_stock_movement PRIMARY KEY (tenant_id, id);
+
+ALTER TABLE ONLY public.stock_lot
+    ADD CONSTRAINT pk_stock_lot PRIMARY KEY (tenant_id, id);
+
+ALTER TABLE ONLY public.stock_lot_balance
+    ADD CONSTRAINT pk_stock_lot_balance PRIMARY KEY (tenant_id, id);
+
+ALTER TABLE ONLY public.stock_movement_lot
+    ADD CONSTRAINT pk_stock_movement_lot PRIMARY KEY (tenant_id, id);
 
 ALTER TABLE ONLY public.stock_transfer
     ADD CONSTRAINT pk_stock_transfer PRIMARY KEY (tenant_id, id);
@@ -2298,6 +2346,22 @@ CREATE UNIQUE INDEX uq_stock_movement_reversal_of ON public.stock_movement USING
 CREATE INDEX ix_stock_movement_source ON public.stock_movement USING btree (tenant_id, source_type, source_id);
 
 CREATE INDEX ix_stock_movement_tenant_id_warehouse_id ON public.stock_movement USING btree (tenant_id, warehouse_id);
+
+CREATE UNIQUE INDEX uq_stock_lot_product_id_code ON public.stock_lot USING btree (tenant_id, product_id, code);
+
+CREATE INDEX ix_stock_lot_code ON public.stock_lot USING btree (tenant_id, code);
+
+CREATE INDEX ix_stock_lot_expiration_date ON public.stock_lot USING btree (tenant_id, expiration_date);
+
+CREATE UNIQUE INDEX uq_stock_lot_balance_lot_id_warehouse_id ON public.stock_lot_balance USING btree (tenant_id, lot_id, warehouse_id);
+
+CREATE INDEX ix_stock_lot_balance_product_id_warehouse_id ON public.stock_lot_balance USING btree (tenant_id, product_id, warehouse_id);
+
+CREATE INDEX ix_stock_lot_balance_warehouse_id ON public.stock_lot_balance USING btree (tenant_id, warehouse_id);
+
+CREATE INDEX ix_stock_movement_lot_lot_id ON public.stock_movement_lot USING btree (tenant_id, lot_id);
+
+CREATE INDEX ix_stock_movement_lot_movement_id ON public.stock_movement_lot USING btree (tenant_id, movement_id);
 
 CREATE INDEX ix_stock_transfer_item_tenant_id_product_id ON public.stock_transfer_item USING btree (tenant_id, product_id);
 
@@ -2798,6 +2862,33 @@ ALTER TABLE ONLY public.stock_movement
 
 ALTER TABLE ONLY public.stock_movement
     ADD CONSTRAINT fk_stock_movement_warehouse_id FOREIGN KEY (tenant_id, warehouse_id) REFERENCES public.warehouse(tenant_id, id);
+
+ALTER TABLE ONLY public.stock_lot
+    ADD CONSTRAINT fk_stock_lot_product_id FOREIGN KEY (tenant_id, product_id) REFERENCES public.product(tenant_id, id);
+
+ALTER TABLE ONLY public.stock_lot_balance
+    ADD CONSTRAINT fk_stock_lot_balance_lot_id FOREIGN KEY (tenant_id, lot_id) REFERENCES public.stock_lot(tenant_id, id);
+
+ALTER TABLE ONLY public.stock_lot_balance
+    ADD CONSTRAINT fk_stock_lot_balance_product_id FOREIGN KEY (tenant_id, product_id) REFERENCES public.product(tenant_id, id);
+
+ALTER TABLE ONLY public.stock_lot_balance
+    ADD CONSTRAINT fk_stock_lot_balance_warehouse_id FOREIGN KEY (tenant_id, warehouse_id) REFERENCES public.warehouse(tenant_id, id);
+
+ALTER TABLE ONLY public.stock_movement_lot
+    ADD CONSTRAINT fk_stock_movement_lot_movement_id FOREIGN KEY (tenant_id, movement_id) REFERENCES public.stock_movement(tenant_id, id);
+
+ALTER TABLE ONLY public.stock_movement_lot
+    ADD CONSTRAINT fk_stock_movement_lot_lot_id FOREIGN KEY (tenant_id, lot_id) REFERENCES public.stock_lot(tenant_id, id);
+
+ALTER TABLE ONLY public.stock_lot
+    ADD CONSTRAINT fk_stock_lot_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.stock_lot_balance
+    ADD CONSTRAINT fk_stock_lot_balance_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.stock_movement_lot
+    ADD CONSTRAINT fk_stock_movement_lot_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.stock_transfer
     ADD CONSTRAINT fk_stock_transfer_from_warehouse_id FOREIGN KEY (tenant_id, from_warehouse_id) REFERENCES public.warehouse(tenant_id, id);

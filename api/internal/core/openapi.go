@@ -478,6 +478,9 @@ func (f Field) schema() (JSONObject, bool) {
 		s = arrayOf(JSONObject{"type": "string", "format": "uuid"})
 	default:
 		s = JSONObject{}
+		if f.ItemsSchema != "" {
+			s = arrayOf(JSONObject{"$ref": "#/components/schemas/" + f.ItemsSchema})
+		}
 	}
 	if f.Mode != ReadWrite {
 		s["readOnly"] = true

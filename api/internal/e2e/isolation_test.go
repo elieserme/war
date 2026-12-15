@@ -104,6 +104,10 @@ func fixtures(t *testing.T, api *API, o *Session) map[string]string {
 	add("/v1/stock/transfers", api.create(o, "/v1/stock/transfers", M{"fromWarehouseId": warehouse, "toWarehouseId": to,
 		"items": A{M{"productId": p, "quantity": "1"}}}))
 	add("/v1/stock/movements", s(t, api.get("/v1/stock/movements?productId="+p, o).Expect(200), "[0].id"))
+	tracked := trackedProduct(api, o, "LOTE-A", "lot")
+	api.post("/v1/stock/adjustments", M{"warehouseId": warehouse, "reason": "initial", "items": A{M{"productId": tracked,
+		"quantity": "1", "unitCost": "1", "lots": A{M{"code": "LA1"}}}}}, o).Expect(201)
+	add("/v1/stock/lots", s(t, api.get("/v1/stock/lots?productId="+tracked, o).Expect(200), "[0].id"))
 	add("/v1/cash-sessions", openCash(api, o, "10"))
 	add("/v1/sync/devices", s(t, api.put("/v1/sync/devices/"+uuidV7(), M{"platform": "android", "pending": 1}, o).Expect(201), "id"))
 	// An invoice of A: its trial near the end

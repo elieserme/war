@@ -143,6 +143,9 @@ var Order = core.Spec{
 				core.Dec("unitCost", "unit_cost", 4).In(core.ReadOnly).Value("0.0000"),
 				core.Dec("commissionPercent", "commission_percent", 4).With(percentRules...).Or("0.0000"),
 				core.F("notes", "notes", core.Text).With(core.Max(5000)),
+				// Of a product tracked by lot or serial: [{code, quantity}] that leave, adding to
+				// the quantity; required to complete
+				core.F("lots", "lots", core.JSONKind).ListOf("LotInput").OrEmpty(),
 			},
 			Rules: []core.Rule{core.NotEmpty, core.Max(500)},
 		},
@@ -192,7 +195,9 @@ func Lines(order *core.Record) []stock.Line {
 	var lines []stock.Line
 	for _, row := range order.Children[0] {
 		quantity := dec(row.Get(child, "quantity"))
-		lines = append(lines, stock.NewLine(*uuidOf(row.Get(child, "productId")), &quantity))
+		line := stock.NewLine(*uuidOf(row.Get(child, "productId")), &quantity)
+		line.Lots = stock.ItemLots(child, &row)
+		lines = append(lines, line)
 	}
 	return lines
 }
@@ -281,7 +286,10 @@ func Complete(tx *core.Tx, order *core.Record, wasConfirmed bool) error {
 		}
 	}
 	offline := order.Get("offlineAt") != nil
-	moved, err := stock.MoveLines(tx, warehouse(order), stock.Out, stock.SourceOf("sale", "sales_order", order.Id()), Lines(order), offline)
+	// A sale made offline goes through without the lots it did not give (13 §3)
+	source := stock.SourceOf("sale", "sales_order", order.Id())
+	source.LotsOptional = offline
+	moved, err := stock.MoveLines(tx, warehouse(order), stock.Out, source, Lines(order), offline)
 	if err != nil {
 		return err
 	}
@@ -365,7 +373,9 @@ func cancelCompleted(tx *core.Tx, order *core.Record) error {
 		}
 	}
 	// Return stock first so lock acquisition follows Complete's stock_balance -> financial_* order.
-	if _, err := stock.MoveLines(tx, warehouse(order), stock.In, stock.SourceOf("sale_return", "sales_order", order.Id()), back, false); err != nil {
+	source := stock.SourceOf("sale_return", "sales_order", order.Id())
+	source.LotsOptional = true
+	if _, err := stock.MoveLines(tx, warehouse(order), stock.In, source, back, false); err != nil {
 		return err
 	}
 	return Undo(tx, "sales_order", order.Id(), "Cancelamento da venda "+code)
@@ -715,6 +725,9 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 		record.Children[0][i].Set(items(), "unitCost", decimal.New(0, -4))
 	}
 	if err := stock.ResolveStoreWarehouse(tx, record, true, "O depósito deve ser da loja da venda."); err != nil {
+		return err
+	}
+	if err := stock.CheckItemLots(tx, record, 0, false, nil); err != nil {
 		return err
 	}
 	if customer := uuidOf(record.Get("customerId")); customer != nil {
