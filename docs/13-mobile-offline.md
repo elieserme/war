@@ -84,6 +84,13 @@
 - **Trocar de empresa**: o banco é por usuário e empresa, então a fila da outra fica guardada e sobe quando ela for escolhida de novo.
 - Com `401 device_revoked`, o app apaga o banco, a fila e a chave, e volta ao `SignIn`.
 
+### 4.5 NFC-e (11 §14)
+- **Preferência do aparelho**: "Emitir a NFC-e de cada venda" em Configurações › Preferências (`lib/nfcePreference.ts`, desligada até ligar), só para quem tem `fiscal.issue`. O certificado está só na ACBr, então a nota é emitida online: não há contingência offline (11 §14.5).
+- **Venda que subiu direto**: com a preferência ligada, a tela Venda concluída pede a NFC-e na hora (`POST /sales-orders/{id}/nfce`).
+- **Venda gravada no aparelho**: com a preferência ligada, a venda grava na mesma transação o pedido da NFC-e na fila (`kind` `nfce`), que sobe **depois da venda**. O pedido de uma venda recusada espera por ela, e descartar a venda descarta o pedido. Um `409 fiscal_document_exists` (a resposta de um envio anterior se perdeu) conta como enviado.
+- **O documento** que a API responde fica no `meta` (`nfce:{venda}`, apagado com a janela de 30 dias). Venda concluída o consulta a cada 3 s enquanto a SEFAZ responde (`POST /fiscal-documents/{id}/refresh`); a API acompanha a nota sozinha mesmo com o app fechado.
+- **Venda concluída** (com `fiscal.issue`): o cartão NFC-e mostra a situação (emitindo, autorizada com o número e a série, rejeitada com a mensagem da SEFAZ, na fila, recusada na fila). Tem "Emitir NFC-e" quando a venda subiu sem ela e "Emitir de novo" depois de uma rejeição. Autorizada, o comprovante compartilhado vira o **DANFE NFC-e** (o `nfce` do `print`): a consulta pela chave, a chave em grupos de 4, o consumidor, o número, a série, a data, o aviso de homologação e o QR code em SVG (`qrcode`, o mesmo do web).
+
 ## 5. O app
 
 ### 5.1 Estrutura
@@ -141,6 +148,7 @@ O iOS e o Android não deixam um app fechado manter conexão. O que dá:
 | **F13.5 OS offline** | A abertura com o cliente novo antes na fila, as fotos depois da OS, o comprovante de entrada provisório. **Feita**: `sync/serviceOrder.ts` (a OS gravada com o item da fila e o código `M{aparelho}-OS{n}`, depois do cliente novo; o comprovante de entrada de uma OS não enviada, "CÓDIGO PROVISÓRIO"). Online, a OS sobe direto com o id do app; sem conexão, ou se ela cai no envio, quem tem `service_orders.offline` abre no aparelho. As fotos entram na fila depois dela. No detalhe, uma OS ainda não enviada mostra o aviso e fica sem ações e sem os anexos da API até chegar. O cabeçalho dos comprovantes offline vem do último impresso online, de venda ou de OS. 1 teste novo (78 no total) |
 | **F13.6 Segundo plano** | `expo-background-task` com a trava (§5.3, §7). **Feita**: `sync/background.ts` (uma execução: a sessão que o app abriu por último, a fila e o registro do aparelho sempre, a puxada só no Wi-Fi ou em rede não tarifada, desistindo aos 25 s e deixando o banco aberto para a sincronização que ainda corre) e `sync/task.ts` (a tarefa definida no `index.js`, ligada ao entrar e desligada ao sair, a cada ~15 min no melhor caso), com a trava do motor como "task". Pede um build novo (o plugin do `expo-background-task`). 3 testes novos (81 no total) |
 | **F13.7 Push** | O token no aparelho, o serviço de push na API (§3.4) e o tratamento no app. **Feita, desligada** até a configuração (§3.4 "Para ligar"): na API Go, `syncer.Pusher` (`internal/syncer/push.go`, a coluna `pushed_at`, 1 teste com uma Expo falsa); no app, `sync/push.ts` (o token do projeto do EAS, enviado no registro do aparelho) e a tarefa `decisao-push` que o push acorda (2 testes novos, 83 no total) |
+| **F13.8 NFC-e** | A preferência do aparelho, o pedido da NFC-e na venda e na fila, o cartão em Venda concluída e o DANFE NFC-e com o QR code no comprovante (§4.5). 7 testes novos (118 no total) |
 | Depois | O desktop no cadastro de aparelhos (no lugar do `pos.station`); as ações da OS offline; o caixa offline (junto com o desktop, 12 §9) |
 
 Cada fase atualiza 01, 03, 04, 07, 08, DECISIONS e este documento. A F13.1 vem antes de tudo porque a regra do caixa e o número do aparelho mudam o que o app grava.
@@ -149,7 +157,8 @@ Cada fase atualiza 01, 03, 04, 07, 08, DECISIONS e este documento. A F13.1 vem a
 
 - **API**: o registro do aparelho (repetido mantém o `number`; de outro usuário `409`; o mesmo id em outra empresa é outro aparelho; revogado `401 device_revoked`), o perfil `mobile` (só as do usuário, os 30 dias, o `410` ao trocar de perfil), a venda offline em sessão fechada (`late_entry`, o `late_cash`, a diferença refeita, o saldo da conta igual ao contado, a aberta agora quando nenhuma cobria o `offlineAt`, o `409` sem nenhuma), o aviso de fila ao fechar, as permissões novas; o push com um envio falso (agrupado por aparelho, o limite de 5 min, o token inválido).
 - **Mobile (Jest)**: o motor contra uma API falsa, como o desktop (carga inicial, incrementos, exclusões, `410`, ordem da fila, retentativas, conflitos, `401`); as migrações; os totais com os exemplos da API; a trava entre o app e a tarefa; a entrada sem conexão e a saída com fila.
-- **Manual**: modo avião no meio de uma venda e de uma OS com fotos; vender offline em dois celulares o último item do estoque e conferir as duas em "Para revisar"; fechar o caixa pelo web com a fila no celular e conferir o aviso e o `late_entry`; a tarefa de segundo plano no iOS e no Android (o app minimizado e o app fechado à força); a carga inicial num 4G numa empresa com o catálogo grande.
+- **NFC-e** (Jest): o pedido atrás da venda, a nota guardada, a espera pela venda recusada e o descarte junto, o `409` de uma nota já emitida, a preferência, as mensagens da SEFAZ e o DANFE NFC-e com o QR. O HTML do DANFE foi conferido no Chromium, e o QR foi lido pelo zbar.
+- **Manual**: modo avião no meio de uma venda e de uma OS com fotos; a NFC-e de uma venda online e de uma offline (ligar a rede e ver a nota sair), e o PDF do DANFE NFC-e numa impressora térmica Bluetooth, com o QR lido no celular; vender offline em dois celulares o último item do estoque e conferir as duas em "Para revisar"; fechar o caixa pelo web com a fila no celular e conferir o aviso e o `late_entry`; a tarefa de segundo plano no iOS e no Android (o app minimizado e o app fechado à força); a carga inicial num 4G numa empresa com o catálogo grande.
 
 ## 10. Em aberto
 

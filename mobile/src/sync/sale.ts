@@ -15,6 +15,7 @@ import {cartTotals, itemsBody, type Cart, type CartLine} from '../shared/sale';
 import {amountInWords} from '../shared/words';
 import type {SyncEngine} from './engine';
 import {read, upsert} from './mirror';
+import {enqueueNfce} from './nfce';
 
 type Json = Record<string, unknown>;
 
@@ -49,6 +50,8 @@ export interface OfflineSale {
   /** The number of the device (PUT /sync/devices) */
   deviceNumber: number;
   now: Date;
+  /** The NFC-e is asked too, behind the sale in the outbox (11 §14, nfce.ts) */
+  nfce?: boolean;
 }
 
 /** The default warehouse of the store (the first one when none is marked) */
@@ -206,6 +209,7 @@ export async function recordSale(db: Db, engine: SyncEngine, sale: OfflineSale):
       },
       tx,
     );
+    if (sale.nfce) await enqueueNfce(engine, sale.id, tx);
     return order as unknown as SalesOrder;
   });
 }

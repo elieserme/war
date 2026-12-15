@@ -3,23 +3,26 @@
  * total and the change; Compartilhar comprovante makes the PDF of the receipt (expo-print) and
  * opens the share sheet (expo-sharing); Nova venda opens an empty cart. A quote (07 §9.6) shows
  * the same with its own title. A sale kept on the device (13 §4.1) shows its provisional code and
- * a receipt made here until the sync sends it; then the API's, with the final code.
+ * a receipt made here until the sync sends it; then the API's, with the final code. The user
+ * with fiscal.issue sees the NFC-e of the sale (NfceCard, 13 §4.6); authorized, the receipt shared
+ * is the DANFE NFC-e with the QR code.
  */
 import React from 'react';
 import {ActivityIndicator} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
-import {useMutation, useQuery} from '@tanstack/react-query';
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Block, Button, Image, Text} from '../components';
 import Notice from '../components/erp/Notice';
+import NfceCard from '../components/erp/NfceCard';
 import {errorMessage} from '../api/client';
 import {salePrint} from '../api/sales';
 import {useTheme, useTranslation} from '../hooks';
 import {sharePdf} from '../lib/sharePdf';
 import type {AppStackParams} from '../navigation/types';
 import {formatMoney, toNumber} from '../shared/format';
-import {receiptHtml} from '../shared/receipt';
+import {saleReceiptHtml} from '../shared/receipt';
 import type {SalesPrint} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
 import {useSyncHandles} from '../sync/context';
@@ -29,9 +32,10 @@ export default function SaleDone() {
   const {t} = useTranslation();
   const {assets, colors, gradients, sizes} = useTheme();
   const navigation = useNavigation<StackNavigationProp<AppStackParams>>();
-  const {id, quote, change, local} = useRoute<RouteProp<AppStackParams, 'SaleDone'>>().params;
+  const {id, quote, change, local, nfce} = useRoute<RouteProp<AppStackParams, 'SaleDone'>>().params;
   const {db, engine} = useSyncHandles();
-  const {company} = useAuth();
+  const {company, can} = useAuth();
+  const queryClient = useQueryClient();
   const print = useQuery({
     queryKey: ['sales-orders', id, 'print', local ? 'local' : 'api'],
     queryFn: async (): Promise<{data: SalesPrint; provisional: boolean}> => {
@@ -55,7 +59,7 @@ export default function SaleDone() {
     mutationFn: async () => {
       if (!print.data) return;
       // 80 mm at 72 points per inch
-      await sharePdf(receiptHtml(print.data.data, print.data.provisional), t('saleDone.share'), {width: 227});
+      await sharePdf(await saleReceiptHtml(print.data.data, print.data.provisional), t('saleDone.share'), {width: 227});
     },
   });
 
@@ -100,6 +104,15 @@ export default function SaleDone() {
         ) : null}
       </Block>
 
+      {!quote && can('fiscal.issue') ? (
+        <NfceCard
+          saleId={id}
+          local={!!local}
+          provisional={print.isPending || provisional}
+          auto={!!nfce}
+          onAuthorized={() => queryClient.invalidateQueries({queryKey: ['sales-orders', id, 'print']})}
+        />
+      ) : null}
       <Notice message={share.isError ? errorMessage(share.error, String((share.error as Error)?.message ?? '')) : null} />
       <Button gradient={gradients.primary} marginTop={sizes.m} disabled={!print.data || share.isPending} onPress={() => share.mutate()}>
         {share.isPending ? (

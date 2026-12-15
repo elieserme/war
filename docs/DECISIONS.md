@@ -24,6 +24,10 @@ abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core
   outro mecanismo. O PDV espera a autorização por até 30 s e imprime o DANFE NFC-e com os dados do
   `print` da API; depois disso imprime o comprovante sem valor fiscal e a nota segue sozinha. Ligada
   por computador (`pos.nfce`), porque nem todo caixa da loja imprime.
+- **No mobile, a venda online pede a NFC-e na tela de sucesso, e a offline pede pela fila** (13 §4.5):
+  a venda do celular já sobe direto quando há conexão (13 §4.1), então a nota também. A fila só
+  entra para a venda gravada no aparelho, como no desktop. O documento fica no `meta`, sem tabela
+  nova: só a tela de sucesso o lê.
 - **QR code impresso**: o QRCoder gera os módulos; o Windows os desenha no `PrintDocument` e o CUPS
   recebe o comprovante em PostScript, porque o texto puro do `lp` não desenha imagem e 42 colunas
   não cabem um QR em caracteres.

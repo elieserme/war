@@ -11208,7 +11208,7 @@ export interface paths {
                 query?: {
                     page?: number;
                     size?: number;
-                    kind?: "nfe" | "nfse";
+                    kind?: "nfe" | "nfce" | "nfse";
                     status?: "pending" | "authorized" | "rejected" | "error" | "cancelling" | "cancelled" | "denied";
                     sourceType?: "service_order" | "sales_order";
                     sourceId?: string;
@@ -29089,6 +29089,119 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sales-orders/{id}/nfce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Emite a NFC-e da venda
+         * @description A NFC-e (modelo 65, 11 §14) da venda concluída com o consumidor presente (balcão, PDV, app, desktop ou fora da loja): dentro do estado, consumidor final, o cliente opcional (vai só com CPF ou CNPJ), o frete com as outras despesas e o DANFE NFC-e. Uma venda tem uma nota de mercadorias viva: NF-e ou NFC-e.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description O documento: pending, ou já final se a ACBr API respondeu na hora (error com as mensagens dela) */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FiscalDocument"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A venda não está concluída (invalid_status), ou já tem uma NF-e ou NFC-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Emissão incompleta (fiscal_not_ready), venda não presencial (fiscal_nfce_channel), sem produtos (fiscal_no_products), produtos sem NCM ou com CSOSN não emitido (fiscal_products) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A ACBr API não respondeu (fiscal_provider_error) */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted) */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sales-orders/{id}/nfe": {
         parameters: {
             query?: never;
@@ -29149,7 +29262,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description A venda não está concluída (invalid_status), ou já tem uma NF-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit) */
+                /** @description A venda não está concluída (invalid_status), ou já tem uma NF-e ou NFC-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -39443,7 +39556,7 @@ export interface components {
         };
         /** @description Uma nota fiscal emitida pela ACBr API (11 §4) */
         FiscalDocument: {
-            /** @description A chave de acesso (NF-e) */
+            /** @description A chave de acesso (NF-e e NFC-e) */
             accessKey: string | null;
             /** @description O valor do documento */
             amount: string;
@@ -39452,6 +39565,8 @@ export interface components {
             cancelReason: string | null;
             /** Format: date-time */
             cancelledAt: string | null;
+            /** @description O endereço da consulta pela chave da NFC-e (urlChave) */
+            consultUrl: string | null;
             /** @description As cartas de correção de uma NF-e, na leitura de uma (GET, correction) */
             corrections?: components["schemas"]["FiscalEvent"][];
             /** Format: date-time */
@@ -39467,11 +39582,13 @@ export interface components {
             /** Format: date-time */
             issuedAt: string | null;
             /** @enum {string} */
-            kind: "nfe" | "nfse";
+            kind: "nfe" | "nfce" | "nfse";
             /** @description A consulta pública da NFS-e */
             linkUrl: string | null;
             messages: components["schemas"]["FiscalMessage"][];
             number: string | null;
+            /** @description O QR code da NFC-e autorizada (infNFeSupl), para o cupom */
+            qrCode: string | null;
             series: string | null;
             /** @description O código da OS ou da venda */
             sourceCode: string;
@@ -39513,6 +39630,11 @@ export interface components {
             /** @enum {string} */
             kind: "correction" | "inutilization";
             messages: components["schemas"]["FiscalMessage"][];
+            /**
+             * @description Inutilização: a numeração (NF-e ou NFC-e)
+             * @enum {string}
+             */
+            model?: "nfe" | "nfce";
             /** @description O protocolo da SEFAZ, registrado */
             protocol: string | null;
             /** @description A sequência da carta, de 1 a 20 */
@@ -39536,6 +39658,11 @@ export interface components {
         FiscalInutilizationRequest: {
             /** @description Até 1000 números a partir de start */
             end: number;
+            /**
+             * @description A numeração: nfe (o padrão) ou nfce
+             * @enum {string|null}
+             */
+            model?: "nfe" | "nfce" | null;
             reason: string;
             /** @description Padrão: a série da configuração */
             series?: number | null;
@@ -39560,6 +39687,19 @@ export interface components {
             certificate: components["schemas"]["FiscalCertificate"] | null;
             /** @description O que falta para emitir */
             missing: ("email" | "address" | "stateRegistration" | "taxRegime" | "municipalRegistration" | "nationalCode" | "city" | "prefectureCredentials" | "certificate" | "certificateExpired")[];
+            /** @description A NFC-e (11 §14) */
+            nfce: {
+                /** @description O identificador do CSC da SEFAZ; null: QR code versão 3, sem CSC */
+                cscId: number | null;
+                /** @description O CSC está guardado (nunca volta) */
+                cscSet: boolean;
+                enabled: boolean;
+                /** @enum {string} */
+                environment: "homologacao" | "producao";
+                nextNumberHomologacao: number;
+                nextNumberProducao: number;
+                series: number;
+            };
             nfe: {
                 additionalInfo: string | null;
                 cfopInternal: string;
@@ -39605,6 +39745,17 @@ export interface components {
         FiscalSettingsInput: {
             /** @description Obrigatório ao passar um documento para produção */
             confirmProduction?: boolean;
+            nfce?: {
+                /** @description O CSC (com cscId); vazio apaga os dois (QR code versão 3) */
+                csc?: string | null;
+                cscId?: number | null;
+                enabled?: boolean;
+                /** @enum {string} */
+                environment?: "homologacao" | "producao";
+                nextNumberHomologacao?: number;
+                nextNumberProducao?: number;
+                series?: number;
+            };
             nfe?: {
                 additionalInfo?: string | null;
                 cfopInternal?: string;
@@ -40767,6 +40918,8 @@ export interface components {
             cancelledAt: string | null;
             /** @description O CNPJ da empresa tomadora */
             companyId: string;
+            /** @description Sempre null (NFS-e) */
+            consultUrl: string | null;
             /** Format: date-time */
             createdAt: string;
             customerName: string | null;
@@ -40785,6 +40938,8 @@ export interface components {
             linkUrl: string | null;
             messages: components["schemas"]["FiscalMessage"][];
             number: string | null;
+            /** @description Sempre null (NFS-e) */
+            qrCode: string | null;
             series: string | null;
             /** @description O código da OS ou da venda */
             sourceCode: string;
@@ -42636,6 +42791,17 @@ export interface components {
                 name: string;
                 phone: string | null;
             } | null;
+            nfce: null | {
+                accessKey: string | null;
+                /** Format: date-time */
+                authorizedAt: string | null;
+                consultUrl: string | null;
+                /** @enum {string} */
+                environment: "homologacao" | "producao";
+                number: string | null;
+                qrCode: string | null;
+                series: string | null;
+            };
             order: components["schemas"]["SalesOrder"];
             payments: {
                 amount: string;

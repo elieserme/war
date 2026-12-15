@@ -180,7 +180,9 @@
       "darkMode": "Modo escuro",
       "biometrics": "Desbloquear com biometria",
       "biometricsHint": "Disponível ao entrar com \"Manter conectado\".",
-      "biometricsConfirm": "Confirme para ativar a biometria"
+      "biometricsConfirm": "Confirme para ativar a biometria",
+      "nfce": "Emitir a NFC-e de cada venda",
+      "nfceHint": "A nota sai com a venda e o comprovante vira o DANFE NFC-e, com o QR code. Precisa de internet: a venda feita sem ela tem a nota emitida quando a conexão voltar."
     },
     "account": {
       "title": "Conta",
@@ -535,7 +537,8 @@
       "sales_order": "Venda",
       "service_order": "OS",
       "partner": "Cliente",
-      "photo": "Foto da OS"
+      "photo": "Foto da OS",
+      "nfce": "NFC-e da venda"
     },
     "status": {
       "pending": "Aguardando",
@@ -618,5 +621,26 @@
     "whereNow": "Onde está",
     "path": "Caminho: da compra ao cliente",
     "partner": "Parceiro"
+  },
+  "nfce": {
+    "title": "NFC-e",
+    "issue": "Emitir NFC-e",
+    "issueAgain": "Emitir de novo",
+    "waiting": "Emitindo a NFC-e na SEFAZ…",
+    "authorized": "NFC-e nº {{number}} (série {{series}}) autorizada",
+    "homologation": "Homologação: sem valor fiscal.",
+    "failed": "NFC-e {{status}}: {{message}}. Corrija o cadastro e emita de novo.",
+    "refused": "O sistema recusou a NFC-e: {{message}}. Corrija e reenvie na Fila de envio.",
+    "queued": "A NFC-e vai quando a venda chegar ao sistema.",
+    "afterSync": "A NFC-e pode ser emitida quando a venda chegar ao sistema.",
+    "status": {
+      "pending": "emitindo",
+      "authorized": "autorizada",
+      "rejected": "rejeitada",
+      "denied": "denegada",
+      "error": "com erro",
+      "cancelling": "cancelando",
+      "cancelled": "cancelada"
+    }
   }
 }

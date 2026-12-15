@@ -32,7 +32,8 @@ export type AppStackParams = {
   ChangePassword: undefined;
   Sessions: undefined;
   /** local: kept on the device with a provisional code, not sent yet (13 §4.1) */
-  SaleDone: {id: string; quote?: boolean; change?: string; local?: boolean};
+  /** nfce: the NFC-e goes with the sale (asked here when sent, or in the outbox when kept, 13 §4.6) */
+  SaleDone: {id: string; quote?: boolean; change?: string; local?: boolean; nfce?: boolean};
   ServiceOrders: undefined;
   ServiceOrderNew: {customer?: {id: string; name: string}; scanned?: Scanned} | undefined;
   /** done: the order was just opened or delivered (the receipt to share) */

@@ -38,6 +38,7 @@ export type SalesOrderInput = Schema<'SalesOrderInput'>;
 export type SalesItem = Schema<'SalesOrderItemInput'>;
 export type SalesPayment = Schema<'SalesOrderPaymentInput'>;
 export type SalesPrint = Schema<'SalesPrint'>;
+export type FiscalDocument = Schema<'FiscalDocument'>;
 export type PaymentMethod = Schema<'PaymentMethod'>;
 export type PaymentKind = PaymentMethod['kind'];
 export type CashSession = Schema<'CashSession'>;
