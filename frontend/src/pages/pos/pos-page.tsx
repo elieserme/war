@@ -26,6 +26,8 @@ import { useScrolling } from '@/hooks/use-scrolling';
 import { FormAlert } from '@/components/erp/form-alert';
 import { DiscountApprovalNotice, useDiscountApproval } from '@/components/erp/discount-approval';
 import { CustomerPicker, ProductSearch, type ProductSearchHandle } from '@/components/erp/pickers';
+import { LotsField } from '@/components/erp/lots-field';
+import { defaultWarehouseOf, useWarehouses } from '@/api/stock';
 import { SafeImage } from '@/components/erp/safe-image';
 import { currentPrice, type Product } from '@/pages/registry/products/product-model';
 import { OpenCashDialog, useCurrentCash } from '@/pages/sales/cash';
@@ -100,6 +102,7 @@ export function PosPage() {
   const tree = useCategoryTree();
   const roots = useMemo(() => flattenTree(tree.data ?? []).filter((item) => item.depth === 0), [tree.data]);
   const cash = useCurrentCash(storeId);
+  const warehouses = useWarehouses();
   const { local, server, error: calcError, calculating } = useSaleTotals(draft, storeId, 'pos');
   const total = server ? Math.round(Number(server.total) * 100) : local.total;
   const discountPercent = discountPercentOf(local);
@@ -305,6 +308,15 @@ export function PosPage() {
                         <div className="text-xs text-muted-foreground">
                           {formatMoney(parseDecimal(item.unitPrice))} {item.sku && `· ${item.sku}`}
                         </div>
+                        <LotsField
+                          productId={item.productId}
+                          productName={item.name}
+                          quantity={item.quantity}
+                          lots={item.lots}
+                          onChange={(lots) => setItems((items) => items.map((row) => (row.key === item.key ? { ...row, lots } : row)))}
+                          mode="out"
+                          warehouseId={defaultWarehouseOf(warehouses.data, storeId)}
+                        />
                         <div className="mt-2 flex items-center gap-1">
                           <Button type="button" variant="outline" size="icon-sm" onClick={() => changeQuantity(item.key, -1)} aria-label="Menos um">
                             <Minus />

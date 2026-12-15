@@ -132,6 +132,12 @@ const CountPage = lazyPage(() =>
 const CountsPage = lazyPage(() =>
   import('@/pages/inventory/counts-page').then((m) => m.CountsPage),
 );
+const LotsPage = lazyPage(() =>
+  import('@/pages/inventory/lots-page').then((m) => m.LotsPage),
+);
+const LotPage = lazyPage(() =>
+  import('@/pages/inventory/lots-page').then((m) => m.LotPage),
+);
 const MovementsPage = lazyPage(() =>
   import('@/pages/inventory/movements-page').then((m) => m.MovementsPage),
 );
@@ -313,6 +319,7 @@ const DONE = new Set([
   '/service-orders/new',
   '/inventory/balances',
   '/inventory/movements',
+  '/inventory/lots',
   '/inventory/adjustments',
   '/inventory/transfers',
   '/inventory/counts',
@@ -499,6 +506,8 @@ export function AppRoutingSetup() {
             )}
             {guarded('inventory/balances', 'stock.read', <BalancesPage />)}
             {guarded('inventory/movements', 'stock.read', <MovementsPage />)}
+            {guarded('inventory/lots', 'stock.read', <LotsPage />)}
+            {guarded('inventory/lots/:id', 'stock.read', <LotPage />)}
             {guarded(
               'inventory/adjustments',
               'stock.adjust',

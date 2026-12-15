@@ -28,6 +28,8 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useUserNames } from '@/components/erp/audit-timeline';
 import { FormAlert } from '@/components/erp/form-alert';
 import { DiscountApprovalNotice, useDiscountApproval } from '@/components/erp/discount-approval';
+import { LotsField } from '@/components/erp/lots-field';
+import { defaultWarehouseOf, useWarehouses } from '@/api/stock';
 import { CustomerPicker, ProductSearch } from '@/components/erp/pickers';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { PaymentDialog } from './payment-dialog';
@@ -97,6 +99,8 @@ export function SaleFormPage() {
     if (!id && !storeId && chosenStore) setStoreId(chosenStore);
   }, [id, storeId, chosenStore]);
 
+  const warehouses = useWarehouses();
+  const warehouseId = order?.warehouseId ?? defaultWarehouseOf(warehouses.data, storeId);
   const safeDraft = draft ?? emptyDraft();
   const channel = order?.channel ?? 'counter';
   const { local, server, error: calcError, calculating } = useSaleTotals(safeDraft, storeId, channel);
@@ -243,6 +247,15 @@ export function SaleFormPage() {
                         <TableCell>
                           <div className="font-medium text-foreground">{item.name}</div>
                           {item.sku && <div className="text-xs text-muted-foreground">{item.sku}</div>}
+                          <LotsField
+                            productId={item.productId}
+                            productName={item.name}
+                            quantity={item.quantity}
+                            lots={item.lots}
+                            onChange={(lots) => setItem(item.key, { lots })}
+                            mode="out"
+                            warehouseId={warehouseId}
+                          />
                           {errors.items[index] && <div className="text-xs text-destructive">{errors.items[index]}</div>}
                         </TableCell>
                         <TableCell>

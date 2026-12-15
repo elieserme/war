@@ -5,6 +5,28 @@ Cada item cita a seção afetada. Só entra aqui o que vale para o código em us
 abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core, frontend Metronic, PgBouncer, app desktop Lazarus) estão em
 [DEPRECATED.md](DEPRECATED.md).
 
+## Rastreamento por número de série ou lote/validade (2026-12-15; 03 §6; 04 §6.3)
+
+- **Opcional por produto** (`products.tracking`: `none`, `serial`, `lot`), e só muda com o estoque
+  zerado: assim o saldo do produto é sempre a soma dos seus lotes, sem lote "desconhecido".
+- **Número de série é um lote de 1 unidade** (`stock_lots.kind`): uma tabela de lotes, um saldo
+  por lote e depósito (`stock_lot_balances`) e o vínculo com o kardex (`stock_movement_lots`) servem
+  aos dois. O caminho do lote (`GET /stock/lots/{id}/trace`) é o kardex filtrado pelo lote, ligado
+  aos documentos e aos parceiros: o fornecedor do recebimento e o cliente da venda e da OS.
+- **Lotes como `jsonb` nos itens** dos documentos (recebimento, venda, OS, transferência) em vez de
+  tabelas filhas: viajam no mesmo corpo do item, e a verdade do estoque fica em
+  `stock_movement_lots`. Opcionais no rascunho, exigidos ao mover o estoque.
+- **`stock.MoveLines` continua o único caminho do estoque**: valida os lotes de cada linha e os move
+  depois dos saldos, travando os lotes em ordem (como os saldos), na mesma transação.
+- **Sem lotes, só onde não dá para exigir**: a venda offline, os estornos e os cancelamentos de
+  documento concluído (que devolvem os lotes do movimento original quando os há).
+- **Inventário sem rastreados**: contar por lote pediria uma contagem por código; o acerto deles é o
+  ajuste com lotes. Fica para depois a contagem por lote.
+- **Lista em ordem de validade (FEFO)**, para a tela e para quem escolhe o lote na saída.
+- **Pendente**: a API .NET (`backend/`) ainda não tem o rastreamento (o snapshot do contrato em
+  `backend/tests/.../Contract/openapi.json` não foi atualizado), nem o app mobile e o desktop; a
+  emissão da NF-e/NFC-e de saída ainda não envia o grupo `rastro`.
+
 ## API ASP.NET Core de volta (2026-12-14; 02)
 
 A API ASP.NET Core voltou para `backend/` (da tag `archive/aspnet-api-2026-11-19`) e foi levada ao

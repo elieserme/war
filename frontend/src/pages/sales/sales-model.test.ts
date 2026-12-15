@@ -102,7 +102,7 @@ describe('the draft of a sale', () => {
       channel: 'counter',
       storeId: 's1',
       customerId: 'c1',
-      items: [{ productId: 'a', quantity: '1', unitPrice: '10.00', discountPercent: '0', notes: null }],
+      items: [{ productId: 'a', quantity: '1', unitPrice: '10.00', discountPercent: '0', notes: null, lots: [] }],
       discountPercent: '5.5',
       generalDiscountAmount: '0',
       freightAmount: '12.50',

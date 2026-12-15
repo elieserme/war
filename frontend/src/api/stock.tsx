@@ -57,6 +57,8 @@ export interface StockMovement {
   notes: string | null;
   occurredAt: string;
   createdBy: string | null;
+  /** the lots or serial numbers this movement moved (04 §6.3) */
+  lots: { lotId: string; code: string; quantity: string }[];
 }
 
 export type TransferStatus = 'draft' | 'completed' | 'cancelled';
@@ -69,7 +71,7 @@ export interface StockTransfer {
   status: TransferStatus;
   completedAt: string | null;
   notes: string | null;
-  items: { id?: string; productId: string; quantity: string }[];
+  items: { id?: string; productId: string; quantity: string; lots?: import('./lots').LotInput[] }[];
   createdAt?: string;
 }
 
@@ -137,6 +139,11 @@ export function useWarehouses() {
     enabled: !!company && can('warehouses.read'),
     staleTime: STALE.register,
   });
+}
+
+/** The warehouse a document of the store uses when it names none: the default of the store. */
+export function defaultWarehouseOf(warehouses: Warehouse[] | undefined, storeId: string | null | undefined): string | null {
+  return warehouses?.find((warehouse) => warehouse.storeId === storeId && warehouse.isDefault)?.id ?? null;
 }
 
 /** "Depósito (código)" of an id. */

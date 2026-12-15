@@ -32787,6 +32787,252 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/stock/lots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Localiza lotes e números de série no estoque (stock.read) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Página, a partir de 0 */
+                    page?: number;
+                    /** @description Itens por página (padrão 20) */
+                    size?: number;
+                    /** @description Busca no lote ou série, e no nome, SKU e código de barras do produto */
+                    q?: string;
+                    /** @description O lote ou número de série exato */
+                    code?: string;
+                    /** @description Do produto */
+                    productId?: string;
+                    /** @description Com saldo no depósito */
+                    warehouseId?: string;
+                    /** @description Com saldo num depósito da loja */
+                    storeId?: string;
+                    /** @description Lote ou série */
+                    kind?: "lot" | "serial";
+                    /** @description Com saldo positivo (no depósito ou na loja do filtro) */
+                    inStock?: boolean;
+                    /** @description Com validade até o dia (os vencidos também) */
+                    expiresBefore?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Uma página, do que vence primeiro (FEFO); X-Total-Count tem o total e Link as outras páginas */
+                200: {
+                    headers: {
+                        Link?: string;
+                        "X-Total-Count"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StockLot"][];
+                    };
+                };
+                /** @description Filtro inválido */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stock/lots/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Um lote ou número de série e os depósitos onde está (stock.read) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description O lote e onde está */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StockLot"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stock/lots/{id}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * O caminho do lote ou número de série: da compra (fornecedor) ao cliente final, com cada documento (stock.read)
+         * @description Cada movimento do lote: entrada da compra, transferências, ajustes, saída na venda ou na OS, devoluções e estornos, com o depósito, o documento e o fornecedor ou o cliente dele.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description O lote e os movimentos dele, do mais antigo ao mais novo */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StockLotTrace"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stock/movements": {
         parameters: {
             query?: never;
@@ -38295,6 +38541,8 @@ export interface components {
         AdjustmentItem: {
             /** @enum {string} */
             direction?: "in" | "out";
+            /** @description De um produto rastreado: os lotes ou números de série, somando a quantidade */
+            lots?: components["schemas"]["LotInput"][];
             /** @description O saldo contado: move a diferença */
             newQuantity?: string;
             notes?: string;
@@ -39591,6 +39839,23 @@ export interface components {
             /** @enum {string} */
             status: "pending" | "authorized" | "rejected" | "error" | "cancelling" | "cancelled";
         } | null;
+        /** @description Um lote (ou número de série) de um item */
+        LotInput: {
+            /** @description O número do lote ou de série */
+            code: string;
+            /**
+             * Format: date
+             * @description Só na entrada
+             */
+            expirationDate?: string | null;
+            /**
+             * Format: date
+             * @description Só na entrada
+             */
+            manufacturingDate?: string | null;
+            /** @description Vazio: 1 (um número de série) */
+            quantity?: string;
+        };
         MarkPaidInput: {
             note: string;
         };
@@ -40927,6 +41192,11 @@ export interface components {
             serviceCode: string | null;
             sku: string;
             tags: string[];
+            /**
+             * @default none
+             * @enum {string}
+             */
+            tracking: "none" | "serial" | "lot";
             /** Format: uuid */
             unitId: string;
             /** Format: int32 */
@@ -41070,6 +41340,11 @@ export interface components {
             serviceCode?: string | null;
             sku: string;
             tags?: string[];
+            /**
+             * @default none
+             * @enum {string}
+             */
+            tracking?: "none" | "serial" | "lot";
             /** Format: uuid */
             unitId: string;
             /** Format: int32 */
@@ -41387,6 +41662,7 @@ export interface components {
             discountAmount: string;
             /** Format: uuid */
             id: string;
+            lots: components["schemas"]["LotInput"][];
             /**
              * Format: decimal
              * @description No mínimo 0
@@ -41427,6 +41703,7 @@ export interface components {
              * @description Opcional: o id v7 do registro novo
              */
             id?: string;
+            lots?: components["schemas"]["LotInput"][];
             /**
              * Format: decimal
              * @description No mínimo 0
@@ -42131,6 +42408,7 @@ export interface components {
              * @default 0
              */
             readonly line: number;
+            lots: components["schemas"]["LotInput"][];
             notes: string | null;
             /** Format: uuid */
             productId: string;
@@ -42188,6 +42466,7 @@ export interface components {
              * @default 0
              */
             readonly line: number;
+            lots: components["schemas"]["LotInput"][];
             notes: string | null;
             /** Format: uuid */
             productId: string;
@@ -42238,6 +42517,7 @@ export interface components {
              * @description Opcional: o id v7 do registro novo
              */
             id?: string;
+            lots?: components["schemas"]["LotInput"][];
             notes?: string | null;
             /** Format: uuid */
             productId: string;
@@ -42704,6 +42984,7 @@ export interface components {
              * @default 0
              */
             readonly line: number;
+            lots: components["schemas"]["LotInput"][];
             /** Format: uuid */
             productId: string;
             /**
@@ -42745,6 +43026,7 @@ export interface components {
              * @description Opcional: o id v7 do registro novo
              */
             id?: string;
+            lots?: components["schemas"]["LotInput"][];
             /** Format: uuid */
             productId: string;
             /**
@@ -43044,6 +43326,86 @@ export interface components {
             warehouseId: string;
             warehouseName: string;
         };
+        /** @description Um lote ou número de série de um produto, com onde está (o saldo em cada depósito) */
+        StockLot: {
+            /** @description Os depósitos onde está */
+            balances: components["schemas"]["StockLotPlace"][];
+            /** @description O número do lote ou de série */
+            code: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date */
+            expirationDate: string | null;
+            /** @description A validade já passou */
+            expired: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "lot" | "serial";
+            /** @description A localização do produto (prateleira, corredor) */
+            location: string | null;
+            /** Format: date */
+            manufacturingDate: string | null;
+            name: string;
+            /** Format: uuid */
+            productId: string;
+            /** @description A soma dos saldos (de um número de série: 1 no estoque, 0 fora) */
+            quantity: string;
+            sku: string;
+        };
+        /** @description Um movimento do lote, com o documento e o parceiro dele */
+        StockLotEvent: {
+            /** Format: uuid */
+            createdBy: string | null;
+            /** @enum {string} */
+            direction: "in" | "out";
+            /** @description O código do documento (REC-000001, PV-000001, OS-000001, TRF-000001) */
+            documentCode: string | null;
+            /** Format: uuid */
+            movementId: string;
+            notes: string | null;
+            /** Format: date-time */
+            occurredAt: string;
+            partnerDocument: string | null;
+            /** Format: uuid */
+            partnerId: string | null;
+            partnerName: string | null;
+            /**
+             * @description O fornecedor da compra ou o cliente da venda ou da OS
+             * @enum {string|null}
+             */
+            partnerRole: "supplier" | "customer" | null;
+            quantity: string;
+            reason: string;
+            /** Format: uuid */
+            reversalOf: string | null;
+            /** Format: uuid */
+            sourceId: string | null;
+            /** @description purchase_receipt, sales_order, service_order, stock_transfer, inventory_count, manual */
+            sourceType: string | null;
+            /** Format: uuid */
+            storeId: string;
+            storeName: string;
+            warehouseCode: string;
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseName: string;
+        };
+        StockLotPlace: {
+            quantity: string;
+            /** Format: uuid */
+            storeId: string;
+            storeName: string;
+            warehouseCode: string;
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseName: string;
+        };
+        StockLotTrace: {
+            /** @description Do mais antigo ao mais novo: da compra ao cliente */
+            events: components["schemas"]["StockLotEvent"][];
+            lot: components["schemas"]["StockLot"];
+        };
         StockMovement: {
             /** @description null sem products.view_cost */
             averageCostAfter: string | null;
@@ -43054,6 +43416,8 @@ export interface components {
             direction: "in" | "out";
             /** Format: uuid */
             id: string;
+            /** @description Os lotes ou números de série movidos (de um produto rastreado) */
+            lots: components["schemas"]["StockMovementLot"][];
             name: string;
             notes: string | null;
             /** Format: date-time */
@@ -43075,6 +43439,12 @@ export interface components {
             warehouseCode: string;
             /** Format: uuid */
             warehouseId: string;
+        };
+        StockMovementLot: {
+            code: string;
+            /** Format: uuid */
+            lotId: string;
+            quantity: string;
         };
         StockTransfer: {
             readonly code: string;
@@ -43112,6 +43482,7 @@ export interface components {
         StockTransferItem: {
             /** Format: uuid */
             id: string;
+            lots: components["schemas"]["LotInput"][];
             /** Format: uuid */
             productId: string;
             /**
@@ -43126,6 +43497,7 @@ export interface components {
              * @description Opcional: o id v7 do registro novo
              */
             id?: string;
+            lots?: components["schemas"]["LotInput"][];
             /** Format: uuid */
             productId: string;
             /**

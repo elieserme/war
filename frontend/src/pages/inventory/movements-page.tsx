@@ -75,6 +75,11 @@ export function MovementsPage() {
             <div className="text-xs text-muted-foreground">
               {row.original.sku} · {row.original.warehouseCode}
             </div>
+            {row.original.lots?.length > 0 && (
+              <div className="truncate text-xs text-muted-foreground" title={row.original.lots.map((lot) => `${lot.code} (${lot.quantity})`).join(', ')}>
+                {row.original.lots.map((lot) => lot.code).join(', ')}
+              </div>
+            )}
           </div>
         ),
         size: 220,

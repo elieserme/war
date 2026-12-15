@@ -53,7 +53,7 @@ describe('the form of a service order', () => {
     const body = draftToBody(draft, 'store');
     expect(body).toMatchObject({ customerId: 'c1', contactPhone: '11987654321', reportedIssue: 'Não liga', storeId: 'store', warrantyDays: 90, promisedAt: null });
     expect(body.equipments).toEqual([{ equipmentType: 'Celular', brand: 'Samsung', model: null, serialNumber: null, imei: null, accessories: null, condition: null, passwordHint: null, notes: null }]);
-    expect(body.items).toEqual([{ productId: 'p1', quantity: '1', unitPrice: '232.90', discountAmount: '0' }]);
+    expect(body.items).toEqual([{ productId: 'p1', quantity: '1', unitPrice: '232.90', discountAmount: '0', lots: [] }]);
   });
 
   it('comes back from an order', () => {

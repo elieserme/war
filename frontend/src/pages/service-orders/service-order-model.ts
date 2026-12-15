@@ -6,6 +6,7 @@
 import { cents, fromCents } from '@/api/sales';
 import { type AnswerDraft, answersToDraft, type Priority, type ServiceLocation, type ServiceOrder, type ServiceOrderEquipment } from '@/api/service-orders';
 import { decimalText, instantInput, parseDecimal } from '@/shared/format';
+import { type LotLine, lotLines, lotsBody } from '@/api/lots';
 import type { CustomerChoice } from '@/components/erp/pickers';
 import { currentPrice, type Product } from '@/pages/registry/products/product-model';
 
@@ -18,6 +19,8 @@ export interface OrderItemDraft {
   quantity: string;
   unitPrice: string;
   discount: string;
+  /** Of a part tracked by lot or serial: the lots that leave */
+  lots?: LotLine[];
 }
 
 export interface EquipmentDraft extends Required<Omit<ServiceOrderEquipment, 'id'>> {
@@ -128,6 +131,7 @@ export function draftToBody(draft: ServiceOrderDraft, storeId: string, answers?:
       quantity: parseDecimal(item.quantity) ?? '0',
       unitPrice: parseDecimal(item.unitPrice) ?? '0',
       discountAmount: parseDecimal(item.discount) ?? '0',
+      lots: lotsBody(item.lots),
     })),
     discountAmount: parseDecimal(draft.discount) ?? '0',
     otherAmount: parseDecimal(draft.other) ?? '0',
@@ -167,6 +171,7 @@ export function orderToDraft(order: ServiceOrder, customerName?: string): Servic
       quantity: decimalText(String(Number(item.quantity))),
       unitPrice: decimalText(item.unitPrice ?? '0'),
       discount: money(item.discountAmount),
+      lots: lotLines(item.lots),
     })),
     discount: money(order.discountAmount),
     other: money(order.otherAmount),

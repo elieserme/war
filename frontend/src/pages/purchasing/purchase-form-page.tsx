@@ -287,7 +287,7 @@ export function PurchaseFormPage({ kind }: { kind: PurchaseKind }) {
             </Card>
           )}
 
-          <PurchaseLines lines={draft.lines} onChange={(lines) => set('lines', lines)} errors={errors.items} receipt={kind === 'receipt'} />
+          <PurchaseLines lines={draft.lines} onChange={(lines) => set('lines', lines)} errors={errors.items} receipt={kind === 'receipt'} warehouseId={draft.warehouseId} />
 
           <Card>
             <CardHeader>

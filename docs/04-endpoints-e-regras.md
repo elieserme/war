@@ -208,6 +208,24 @@ Exemplo `POST /auth/signup`:
 
 Implementado na F5. Os custos (`averageCost`, `unitCost`, `totalCost`) voltam `null` sem `products.view_cost`. O ajuste responde `201 { id, movements }`; `loss`/`internal_use` só saem, `initial` só entra. O escopo do inventário é `full`, `category` (com subcategorias) ou `selected` (itens informados no create); `PUT /items` aceita um produto fora do snapshot. Transferência e inventário só mudam e são excluídos em `draft`/`open` (`409 invalid_status`).
 
+| Rota | Permissão | Observações |
+|------|-----------|-------------|
+| `GET /stock/lots` | `stock.read` | localiza lotes e números de série: filtros `q` (código, SKU, nome), `code`, `productId`, `warehouseId`, `storeId`, `kind=serial\|lot`, `inStock=true`, `expiresBefore=yyyy-mm-dd`; ordem por validade (FEFO, sem validade por último); cada item traz o saldo e `balances` (onde está: depósito, loja, quantidade) |
+| `GET /stock/lots/{id}` | `stock.read` | o lote e onde ele está |
+| `GET /stock/lots/{id}/trace` | `stock.read` | `{ lot, events }`: o caminho do lote, da compra ao cliente — cada movimentação com depósito, loja, documento (`sourceType`, `sourceId`, `documentCode`) e o parceiro (`partnerRole` `supplier` na compra, `customer` na venda e na OS) |
+
+### 6.3 Rastreamento por número de série ou lote/validade
+
+O rastreamento é opcional por produto (`products.tracking`: `none` padrão, `serial` ou `lot`). Só produto que controla estoque é rastreado (serviço fica `none`); `serial` não aceita fração. O rastreamento só muda com o estoque do produto zerado em todos os depósitos (saldo, reserva e lotes) — `422 tracking`.
+
+- **Itens com lotes.** Os itens do recebimento de compra, da venda, da OS (peças) e da transferência têm `lots: [{ code, quantity, expirationDate?, manufacturingDate? }]`; o ajuste de estoque aceita o mesmo `lots` por item. Nos rascunhos os lotes são opcionais; na confirmação do recebimento, na conclusão da venda/OS/transferência e no ajuste, um produto rastreado exige lotes que somam exatamente a quantidade do item (`422 items[i].lots`). Produto sem rastreamento não aceita lotes. Códigos repetidos no item se somam.
+- **Número de série** é um lote de 1 unidade: cada série tem quantidade 1 e está, no máximo, em um lugar — a entrada de uma série que já tem saldo é `422`.
+- **Lote** nasce na primeira entrada do código, com validade e fabricação (validade ≥ fabricação); uma entrada posterior com outra validade é `422`, sem validade herda a do lote. A saída de um código que não existe ou sem saldo naquele depósito é `422` / `409 insufficient_stock` com o caminho `items[i].lots[j]`.
+- **Saldo.** `stock_lot_balances` é mantido pelo mesmo service que mantém `stock_balances`, na mesma transação, travando os lotes em ordem; `stock_movement_lots` guarda quanto de cada lote cada movimento levou (o kardex `GET /stock/movements` devolve `lots: [{ lotId, code, quantity }]`).
+- **Exceções sem lotes:** a venda offline (PDV sem conexão), os estornos e as devoluções/cancelamentos de documento concluído movem o produto mesmo sem lotes (os estornos e cancelamentos devolvem os lotes do movimento original quando os há).
+- **Inventário.** A contagem de inventário não inclui produtos rastreados (escopo `full`/`category` os ignora, `selected` os recusa com `422`): o acerto deles é o ajuste com lotes.
+- **NF-e.** A importação da NF-e do fornecedor (§7.1) lê o grupo `rastro` (`nLote`, `qLote`, `dFab`, `dVal`) e preenche os lotes dos itens de produtos `lot` quando somam a quantidade.
+
 ## 7. Compras
 
 | Rota | Permissão | Observações |
