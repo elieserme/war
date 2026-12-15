@@ -96,9 +96,9 @@ jobs:
         shell: bash
         working-directory: desktop
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
@@ -125,7 +125,7 @@ jobs:
         shell: bash
         working-directory: desktop
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Version of the release
         id: version
@@ -175,13 +175,13 @@ jobs:
         shell: bash
         working-directory: desktop
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
 
@@ -223,7 +223,7 @@ jobs:
             "https://github.com/decisao/atende-windows/releases/download/v$VERSION/$file" "$NOTES"
           ls -la artifacts/release
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: desktop/artifacts/release/
@@ -237,9 +237,9 @@ jobs:
         shell: bash
         working-directory: desktop
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
@@ -258,7 +258,7 @@ jobs:
           done
           ls -la artifacts/macos
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos
           path: desktop/artifacts/macos/
@@ -306,7 +306,7 @@ jobs:
           security delete-keychain "$keychain"
           echo "pkg=desktop/artifacts/decisao-$VERSION-macos.pkg" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.appstore.outputs.pkg != ''
         with:
           name: mac-app-store
@@ -342,9 +342,9 @@ jobs:
         shell: pwsh
         working-directory: desktop
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
@@ -370,7 +370,7 @@ jobs:
           ./packaging/windows/pack.ps1 -Version $env:VERSION -Publish artifacts/publish -Identity $env:IDENTITY `
             -Publisher $env:PUBLISHER -PublisherName $env:PUBLISHER_NAME -Out artifacts/store
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: vars.DESKTOP_STORE_IDENTITY != ''
         with:
           name: store
@@ -402,7 +402,7 @@ jobs:
             Remove-Item $pfx -Force -ErrorAction SilentlyContinue
           }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: desktop/artifacts/github/
@@ -416,9 +416,9 @@ jobs:
       # The tag desktop-v<version> of a release by the button
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: '{linux,windows}'
           path: release
