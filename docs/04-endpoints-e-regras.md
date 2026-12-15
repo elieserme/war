@@ -213,9 +213,34 @@ Implementado na F5. Os custos (`averageCost`, `unitCost`, `totalCost`) voltam `n
 | `/purchase-receipts` | `purchase_receipts` + anexos | entrada avulsa (sem pedido) permitida |
 | `POST /purchase-receipts/{id}/confirm` | `purchase_receipts.confirm` | efeitos em §11.2 |
 | `POST /purchase-receipts/{id}/cancel` | `purchase_receipts.confirm` | estorna estoque e cancela título (se não houver parcela paga) |
-| `POST /purchase-receipts/parse-nfe-xml` | `purchase_receipts.create` | (v1.1) recebe XML, retorna rascunho com fornecedor e itens casados por código de barras/SKU do fornecedor |
+| `POST /purchase-receipts/parse-nfe-xml` | `purchase_receipts.create` | `{ xml }` (nfeProc ou NFe): a nota lida, com o fornecedor e o produto da empresa de cada item (§7.1) |
+| `POST /purchase-receipts/nfe-by-key` | `purchase_receipts.create` | `{ key }`: a mesma resposta, com o XML buscado na SEFAZ pela distribuição de DF-e (11 §13) |
+| `POST /purchase-receipts/import-nfe` | `purchase_receipts.create` | o recebimento em `draft` da nota, com os produtos e o fornecedor novos, numa transação → `201` (§7.1) |
 
-Implementado na F5, exceto `parse-nfe-xml` (v1.1), os anexos e o título a pagar (F6). Totais, `number`/`code` e `status` são calculados pelo servidor; o desconto do documento é a soma dos descontos dos itens; `/receive` responde `201` com o recebimento e o `Location`, e leva o frete e os outros custos do pedido só no primeiro recebimento. Receber mais que o saldo do item do pedido → `422`.
+Implementado na F5, exceto os anexos e o título a pagar (F6); a importação da NF-e em 2026-12-15. Totais, `number`/`code` e `status` são calculados pelo servidor; o desconto do documento é a soma dos descontos dos itens; `/receive` responde `201` com o recebimento e o `Location`, e leva o frete e os outros custos do pedido só no primeiro recebimento. Receber mais que o saldo do item do pedido → `422`.
+
+### 7.1 Importação da NF-e do fornecedor
+
+- **Leitura** (`parse-nfe-xml`, `nfe-by-key` → `NfeImportPreview`): a chave (com o dígito), número, série,
+  emissão, o emitente (`supplier`, com `partnerId` do parceiro de mesmo documento, ou `null`), o destinatário
+  (`forThisCompany`: o CNPJ da empresa ou da mesma raiz; outro só avisa), os totais e cada item com
+  `code` (cProd), `barcode` (GTIN válido), descrição, NCM, CEST, unidade (`unitId` da unidade de mesmo
+  código), quantidade, `unitCost` = vProd / quantidade, desconto, e `product` + `match`: pelo **código de
+  barras** (`barcode`), pela **descrição** num recebimento anterior do mesmo fornecedor (`history`) ou pelo
+  **código do fornecedor** (`supplierSku`) num pedido (`supplier_code`). `receipt` é o recebimento não
+  cancelado que já tem a chave. Recusa (`422`, campo `xml`) o que não é NF-e, a chave inválida, a nota não
+  autorizada (`cStat` ≠ 100/150), sem itens ou com mais de 500.
+- **Importação** (`import-nfe`, `NfeImportRequest`): o `xml` e cada item da nota uma vez, com `productId`
+  ou `newProduct` (`sku`, padrão o cProd com `-2`, `-3`… se ocupado; `name`, padrão a descrição;
+  `unitId`, padrão a da unidade da nota ou `UN`; `salePrice`; o GTIN, NCM e CEST da nota), e opcionais
+  `quantity` (na unidade do estoque: a caixa vira unidades; o custo é vProd / quantidade) e
+  `newSalePrice`. O fornecedor: `supplierId`, ou o parceiro com o documento do emitente (um cliente passa
+  a fornecedor, `partners.update`), ou um novo com o endereço da nota (`partners.create`). Produtos novos
+  pedem `products.create`. O recebimento leva número, série, chave e data da nota, a descrição de cada
+  item como na nota (é ela que acha o produto na próxima nota do fornecedor), o frete (`vFrete`) e os
+  outros custos (`vNF − vProd + vDesc − vFrete`: IPI, ST, seguro, outras despesas), de modo que o total
+  é o da nota. A chave já recebida → `409 nfe_already_received`. Os `422` dos cadastros vêm em
+  `items[i].newProduct.*` e `supplier.*`.
 
 ## 8. Vendas
 

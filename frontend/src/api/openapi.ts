@@ -25789,6 +25789,276 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/purchase-receipts/import-nfe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cria o recebimento da NF-e (purchase_receipts.create)
+         * @description Rascunho com os itens da nota, o fornecedor (cadastrado quando novo, partners.create) e os produtos marcados para cadastro (products.create), numa transação. O frete e os outros custos vêm da nota.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NfeImportRequest"];
+                };
+            };
+            responses: {
+                /** @description O recebimento */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PurchaseReceipt"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description nfe_already_received */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Itens sem produto, dados inválidos */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/purchase-receipts/nfe-by-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Busca a NF-e do fornecedor pela chave na SEFAZ (purchase_receipts.create)
+         * @description Pela distribuição de DF-e da ACBr API, com o certificado da empresa. Só com o resumo, registra a ciência da operação e responde 409 nfe_awaiting_manifest (o XML completo vem em alguns minutos).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Chave de acesso, 44 dígitos */
+                        key: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description A nota */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NfeImportPreview"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description nfe_awaiting_manifest ou nfe_distribution_pending */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Chave inválida, fiscal_not_ready ou nfe_not_found */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description fiscal_unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/purchase-receipts/parse-nfe-xml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lê o XML da NF-e do fornecedor (purchase_receipts.create)
+         * @description A nota com o fornecedor e os produtos da empresa que correspondem a cada item, para o import-nfe.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description O XML (nfeProc ou NFe) */
+                        xml: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description A nota */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NfeImportPreview"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description XML inválido, nota não autorizada ou sem itens */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/purchase-receipts/trash": {
         parameters: {
             query?: never;
@@ -38780,6 +39050,193 @@ export interface components {
                 code: string;
                 description: string;
             }[];
+        };
+        NfeImportItem: {
+            /** @description GTIN válido do item */
+            barcode: string | null;
+            /** @description CEST */
+            cest: string | null;
+            /** @description CFOP do fornecedor */
+            cfop: string;
+            /** @description Código do produto no fornecedor (cProd) */
+            code: string;
+            /** @description Descrição na nota (xProd) */
+            description: string;
+            /** @description Desconto do item */
+            discountAmount: string;
+            /**
+             * @description Como foi achado: código de barras, descrição de um recebimento anterior do fornecedor, código do fornecedor num pedido
+             * @enum {string|null}
+             */
+            match: "barcode" | "history" | "supplier_code" | null;
+            /** @description NCM */
+            ncm: string | null;
+            /** @description Número do item na nota (nItem) */
+            number: number;
+            /** @description O produto sugerido */
+            product: components["schemas"]["NfeImportProduct"] | null;
+            /** @description Quantidade (qCom) */
+            quantity: string;
+            /** @description Valor do item (vProd) */
+            total: string;
+            /** @description Unidade comercial (uCom) */
+            unit: string;
+            /** @description vProd / quantidade, 4 casas */
+            unitCost: string;
+            /**
+             * Format: uuid
+             * @description A unidade da empresa com o mesmo código
+             */
+            unitId: string | null;
+        };
+        /** @description A NF-e do fornecedor lida, com o que corresponde na empresa */
+        NfeImportPreview: {
+            /** @description vDesc */
+            discountAmount: string;
+            /** @description O destinatário é a empresa (ou a mesma raiz do CNPJ) */
+            forThisCompany: boolean;
+            /** @description vFrete */
+            freightAmount: string;
+            /** Format: date */
+            issueDate: string | null;
+            items: components["schemas"]["NfeImportItem"][];
+            /** @description Chave de acesso */
+            key: string;
+            /** @description Número */
+            number: string;
+            /** @description vNF − vProd + vDesc − vFrete (IPI, ST, seguro, outras despesas) */
+            otherCosts: string;
+            /** @description vProd */
+            productsTotal: string;
+            /** @description Recebimento não cancelado que já tem a nota */
+            receipt: components["schemas"]["NfeImportReceipt"] | null;
+            /** @description CNPJ ou CPF do destinatário */
+            recipientDocument: string;
+            /** @description Série */
+            series: string;
+            supplier: components["schemas"]["NfeImportSupplier"];
+            /** @description vNF */
+            total: string;
+            /** @description O XML da nota (para o import-nfe) */
+            xml: string;
+        };
+        /** @description Produto da empresa que corresponde ao item */
+        NfeImportProduct: {
+            /** @description Código de barras */
+            barcode: string | null;
+            /**
+             * Format: uuid
+             * @description O produto
+             */
+            id: string;
+            /** @description Nome */
+            name: string;
+            /** @description Preço de venda (decimal) */
+            salePrice: string;
+            /** @description SKU */
+            sku: string;
+            /** @description Código da unidade */
+            unit: string;
+        };
+        NfeImportReceipt: {
+            /** @description Código */
+            code: string;
+            /**
+             * Format: uuid
+             * @description O recebimento
+             */
+            id: string;
+            /** @description Situação */
+            status: string;
+        };
+        NfeImportRequest: {
+            /**
+             * Format: uuid
+             * @description Categoria da conta a pagar
+             */
+            financialCategoryId?: string | null;
+            generatePayable?: boolean | null;
+            /** @description Cada item da nota uma vez: productId ou newProduct */
+            items: {
+                /** @description Cadastrar o produto com os dados da nota */
+                newProduct?: {
+                    /**
+                     * Format: uuid
+                     * @description Marca
+                     */
+                    brandId?: string | null;
+                    /**
+                     * Format: uuid
+                     * @description Categoria
+                     */
+                    categoryId?: string | null;
+                    /** @description Nome (padrão: a descrição da nota) */
+                    name?: string | null;
+                    /** @description Preço de venda */
+                    salePrice?: string | null;
+                    /** @description SKU (padrão: o código do fornecedor) */
+                    sku?: string | null;
+                    /**
+                     * Format: uuid
+                     * @description Unidade (padrão: a do código da nota, ou UN)
+                     */
+                    unitId?: string | null;
+                } | null;
+                /** @description Novo preço de venda ao confirmar */
+                newSalePrice?: string | null;
+                /** @description nItem */
+                number: number;
+                /**
+                 * Format: uuid
+                 * @description Produto já cadastrado
+                 */
+                productId?: string | null;
+                /** @description Quantidade no estoque (padrão: a da nota); o custo é o valor do item / quantidade */
+                quantity?: string | null;
+            }[];
+            /** @description Observações */
+            notes?: string | null;
+            /**
+             * Format: uuid
+             * @description Condição de pagamento
+             */
+            paymentTermId?: string | null;
+            /**
+             * Format: uuid
+             * @description O fornecedor; null: o parceiro com o documento do emitente, ou um novo
+             */
+            supplierId?: string | null;
+            /**
+             * Format: uuid
+             * @description O depósito
+             */
+            warehouseId?: string | null;
+            /** @description O XML da NF-e */
+            xml: string;
+        };
+        NfeImportSupplier: {
+            /** @description Cidade */
+            city: string | null;
+            /** @description CNPJ ou CPF do emitente */
+            document: string;
+            isSupplier: boolean;
+            /** @description Razão social */
+            name: string;
+            /**
+             * Format: uuid
+             * @description O parceiro com o documento; null: será cadastrado
+             */
+            partnerId: string | null;
+            /** @description Nome do parceiro */
+            partnerName: string | null;
+            /** @description company ou individual */
+            personType: string;
+            /** @description UF */
+            state: string | null;
+            /** @description IE */
+            stateRegistration: string | null;
+            /** @description Nome fantasia */
+            tradeName: string | null;
         };
         OpenCash: {
             /** Format: uuid */

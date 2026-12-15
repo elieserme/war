@@ -1,2 +1,5 @@
 # Operations of the Go contract (openapi.json) this API does not serve yet. ContractTests fails
 # when one of them is served and still listed, so the list only shrinks.
+post /v1/purchase-receipts/import-nfe
+post /v1/purchase-receipts/nfe-by-key
+post /v1/purchase-receipts/parse-nfe-xml

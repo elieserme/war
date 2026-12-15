@@ -443,6 +443,14 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
   usadas) e devolve as quantidades e o status do pedido. Um pedido com recebimento confirmado não é
   mais cancelado.
 - **A chave da NF-e** (44 dígitos) é única entre os recebimentos não cancelados (índice parcial).
+- **Importação da NF-e do fornecedor (2026-12-15, 04 §7.1):** a API lê o XML (não o navegador), para que
+  a web, o app e a importação usem as mesmas regras e a chave e o fornecedor sejam conferidos no servidor.
+  O vínculo item → produto é lembrado sem tabela nova: o recebimento guarda a descrição do item como na
+  nota, e a próxima nota do mesmo fornecedor acha o produto pela descrição (além do GTIN e do código do
+  fornecedor nos pedidos). A importação cria o recebimento em **rascunho**: a entrada no estoque e a
+  conta a pagar continuam no confirmar. Os outros custos são `vNF − vProd + vDesc − vFrete`, para o total
+  do recebimento bater com o da nota. A busca pela chave usa produção sempre e registra só a ciência da
+  operação (11 §13).
 - **Loja e depósito:** uma loja nova ganha o seu depósito padrão (`D01`, `D02`, …). Excluir a loja
   exclui os seus depósitos (a FK recusa se houver saldo ou documento).
 
@@ -586,6 +594,6 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
 
 - Funcionalidades da especificação ainda sem implementação: o código e o ativo da loja (a foto só na API, sem tela, como a das categorias), anexos (02 §9.4) e o fuso por empresa
   (as configurações da empresa, o token de aprovação de desconto, a limpeza de órfãos do storage, CNAE e site e a
-  recorrência de títulos existem desde 2026-12-12), `parse-nfe-xml` (v1.1), conciliação e
+  recorrência de títulos existem desde 2026-12-12), conciliação e
   a NFC-e e o regime normal na emissão fiscal (11 §12).
 - O app mobile (07): no SDK 58, limpo, com a entrada, a consulta de estoque, a venda e as OS (07 §2.4 a §2.8), o convite pelo link e a biometria; faltam o EAS, os arquivos de verificação dos links e o teste em aparelho.

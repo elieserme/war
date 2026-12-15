@@ -5,8 +5,8 @@
  */
 import { ReactNode, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LoaderCircle, Save } from '@/components/icons';
-import { useNavigate, useParams } from 'react-router';
+import { FileCode, LoaderCircle, Save } from '@/components/icons';
+import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import { itemsToLines, linesToOrderItems, linesToReceiptItems, moneyText, type PurchaseLine, type PurchaseOrder, type PurchaseReceipt, purchaseTotals } from '@/api/purchases';
@@ -200,9 +200,18 @@ export function PurchaseFormPage({ kind }: { kind: PurchaseKind }) {
       <PageToolbar
         title={id ? `Editar ${document?.code ?? ''}` : kind === 'order' ? 'Novo pedido de compra' : 'Novo recebimento'}
         actions={
-          <Button type="button" disabled={!ready} onClick={() => save.mutate()}>
-            {save.isPending ? <LoaderCircle className="animate-spin" /> : <Save />} {id ? 'Salvar' : kind === 'order' ? 'Criar pedido' : 'Criar recebimento'}
-          </Button>
+          <>
+            {kind === 'receipt' && !id && (
+              <Button asChild variant="outline">
+                <Link to={`${PATH.receipt}/import`}>
+                  <FileCode /> Importar da NF-e
+                </Link>
+              </Button>
+            )}
+            <Button type="button" disabled={!ready} onClick={() => save.mutate()}>
+              {save.isPending ? <LoaderCircle className="animate-spin" /> : <Save />} {id ? 'Salvar' : kind === 'order' ? 'Criar pedido' : 'Criar recebimento'}
+            </Button>
+          </>
         }
       />
       {errors.general && (

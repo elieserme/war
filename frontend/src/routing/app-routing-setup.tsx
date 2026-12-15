@@ -149,6 +149,11 @@ const PurchaseFormPage = lazyPage(() =>
     (m) => m.PurchaseFormPage,
   ),
 );
+const PurchaseImportPage = lazyPage(() =>
+  import('@/pages/purchasing/purchase-import-page').then(
+    (m) => m.PurchaseImportPage,
+  ),
+);
 const PurchasePage = lazyPage(() =>
   import('@/pages/purchasing/purchase-page').then((m) => m.PurchasePage),
 );
@@ -555,6 +560,11 @@ export function AppRoutingSetup() {
               'purchasing/receipts/new',
               'purchase_receipts.create',
               <PurchaseFormPage kind="receipt" key="new-receipt" />,
+            )}
+            {guarded(
+              'purchasing/receipts/import',
+              'purchase_receipts.create',
+              <PurchaseImportPage />,
             )}
             {guarded(
               'purchasing/receipts/:id',

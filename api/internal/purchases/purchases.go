@@ -820,5 +820,9 @@ func Routes(app *core.App, e *core.Router) {
 	receipts := e.Group("/v1/purchase-receipts")
 	receipts.POST("/:id/confirm", h.confirm)
 	receipts.POST("/:id/cancel", h.cancelReceipt)
+	receipts.POST("/parse-nfe-xml", h.parseXML)
+	receipts.POST("/nfe-by-key", h.byKey)
+	receipts.POST("/import-nfe", h.importNote)
+	documentImport(receipts)
 	core.Routes(app, receipts, &Receipt)
 }
