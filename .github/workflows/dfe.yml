@@ -1,0 +1,88 @@
+name: dfe
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/dfe.yml'
+      - 'dfe/**'
+  pull_request:
+    paths:
+      - '.github/workflows/dfe.yml'
+      - 'dfe/**'
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+concurrency:
+  # A newer push to a pull request cancels the checks of the older one; a run on main is never cancelled
+  group: dfe-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    # ACBr builds and runs only on x86-64: a GitHub-hosted runner, not the self-hosted ARM64 one
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    name: dfe
+    defaults:
+      run:
+        working-directory: dfe
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The token of the job does not stay in .git/config for the steps after
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # The image of dfe/Dockerfile: FPC, the ACBr sources at the pinned revision (scripts/fetch-acbr.sh)
+      # and the build. The layers are cached, so ACBr is only downloaded again when its revision changes.
+      - name: Build image
+        uses: docker/build-push-action@v7
+        with:
+          context: dfe
+          platforms: linux/amd64
+          load: true
+          tags: dfe:ci
+          cache-from: type=gha,scope=dfe
+          cache-to: type=gha,scope=dfe,mode=max
+
+      # tests/smoke.sh against the binary, schemas and bank logos of the image. The runner is the same
+      # Ubuntu 24.04 as the image; ACBr loads libxml2/libssl/libcrypto by the unversioned name.
+      - name: Smoke test
+        run: |
+          cid=$(docker create dfe:ci)
+          mkdir -p ci
+          docker cp "$cid:/usr/local/bin/dfe" ci/dfe
+          docker cp "$cid:/opt/dfe/schemas" ci/schemas
+          docker cp "$cid:/opt/dfe/boleto-logos" ci/boleto-logos
+          docker rm "$cid"
+          cd /usr/lib/x86_64-linux-gnu
+          sudo ln -sf libxml2.so.2 libxml2.so
+          sudo ln -sf libssl.so.3 libssl.so
+          sudo ln -sf libcrypto.so.3 libcrypto.so
+          cd "$GITHUB_WORKSPACE/dfe"
+          DFE_BIN="$PWD/ci/dfe" SCHEMAS="$PWD/ci/schemas" DFE_BOLETO_LOGOS_DIR="$PWD/ci/boleto-logos" tests/smoke.sh
+
+      # The image itself starts as in production and its HEALTHCHECK passes
+      - name: Image health
+        run: |
+          docker run -d --name dfe-ci -e DFE_SECRET_KEY="$(openssl rand -hex 32)" dfe:ci
+          for _ in $(seq 60); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' dfe-ci)
+            [ "$status" = healthy ] && break
+            [ "$(docker inspect -f '{{.State.Running}}' dfe-ci)" = true ] || break
+            sleep 2
+          done
+          echo "health: $status"
+          [ "$status" = healthy ] || { docker logs dfe-ci; exit 1; }
+
+      - name: Container logs
+        if: failure()
+        run: docker logs dfe-ci 2>&1 | tail -100 || true
