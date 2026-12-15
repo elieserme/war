@@ -225,6 +225,7 @@ O rastreamento é opcional por produto (`products.tracking`: `none` padrão, `se
 - **Exceções sem lotes:** a venda offline (PDV sem conexão), os estornos e as devoluções/cancelamentos de documento concluído movem o produto mesmo sem lotes (os estornos e cancelamentos devolvem os lotes do movimento original quando os há).
 - **Inventário.** A contagem de inventário não inclui produtos rastreados (escopo `full`/`category` os ignora, `selected` os recusa com `422`): o acerto deles é o ajuste com lotes.
 - **NF-e.** A importação da NF-e do fornecedor (§7.1) lê o grupo `rastro` (`nLote`, `qLote`, `dFab`, `dVal`) e preenche os lotes dos itens de produtos `lot` quando somam a quantidade.
+- **NF-e de saída.** A NF-e da venda e das peças da OS envia os lotes no grupo `rastro` dos itens (os com data de fabricação e validade e número de até 20 caracteres); as séries e os demais lotes vão no `infAdProd` do item (11 §5).
 
 ## 7. Compras
 

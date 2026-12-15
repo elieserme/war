@@ -253,3 +253,51 @@ func TestARejectedNFeGivesItsNumberAgain(t *testing.T) {
 	eq(t, s(t, api.post("/v1/sales-orders/"+api.create(o, "/v1/sales-orders", body)+"/nfe", M{}, o).Expect(202), "number"), "2")
 	eq(t, len(api.get("/v1/fiscal-documents?kind=nfe&status=rejected", o).Expect(200).([]any)), 1)
 }
+
+// trackedFiscal is a tracked product with its NCM and the lots of its stock
+func trackedFiscal(api *API, o *Session, sku, tracking string, lots A) string {
+	api.t.Helper()
+	id := api.create(o, "/v1/products", M{"sku": sku, "name": "Produto " + sku, "unitId": api.unitID(o, "UN"),
+		"salePrice": "10", "ncm": "30049099", "cstCsosn": "102", "tracking": tracking})
+	quantity := 0
+	for _, l := range lots {
+		n, _ := strconv.Atoi(l.(M)["quantity"].(string))
+		quantity += n
+	}
+	warehouse := s(api.t, api.get("/v1/warehouses?isDefault=true", o).Expect(200), "[0].id")
+	api.post("/v1/stock/adjustments", M{"warehouseId": warehouse, "reason": "initial", "items": A{M{"productId": id,
+		"quantity": strconv.Itoa(quantity), "unitCost": "4", "lots": lots}}}, o).Expect(201)
+	return id
+}
+
+func TestTheNFeSaysTheLotsAndSerialsOfItsItems(t *testing.T) {
+	api, acbr := fiscalAPI(t)
+	o := api.signup("Loja A")
+	openCash(api, o, "0")
+	api.nfeCompany(o)
+	long := "LOTE-COM-NUMERO-MAIOR-QUE-20"
+	lot := trackedFiscal(api, o, "VAC", "lot", A{
+		M{"code": "L1", "quantity": "2", "expirationDate": "2027-06-30", "manufacturingDate": "2026-12-01"},
+		M{"code": long, "quantity": "1", "expirationDate": "2027-01-31", "manufacturingDate": "2026-11-01"},
+		M{"code": "L3", "quantity": "1", "expirationDate": "2027-03-31"}})
+	serial := trackedFiscal(api, o, "CEL", "serial", A{M{"code": "SN1", "quantity": "1"}, M{"code": "SN2", "quantity": "1"}})
+	plain := fiscalProduct(api, o, "CABO", "19.90", "85444200")
+	body := saleBody(api, o, A{
+		M{"productId": lot, "quantity": "4", "lots": A{M{"code": "L1", "quantity": "2"}, M{"code": long, "quantity": "1"},
+			M{"code": "L3", "quantity": "1"}}},
+		M{"productId": serial, "quantity": "2", "lots": A{M{"code": "SN1", "quantity": "1"}, M{"code": "SN2", "quantity": "1"}}},
+		M{"productId": plain, "quantity": "1"}})
+	body["customerId"], body["complete"] = buyer(api, o, "SP"), true
+	body["payments"] = A{M{"paymentMethodId": methodID(api, o, "pix"), "amount": "79.90"}}
+	sale := api.create(o, "/v1/sales-orders", body)
+	api.post("/v1/sales-orders/"+sale+"/nfe", M{}, o).Expect(202)
+	nfe := acbr.lastDPS()
+	// The lots with both dates and a short number go in the rastro group; the others, in the text of the item
+	eqJSON(t, at(nfe, "infNFe.det[0].prod.rastro"), `[{"nLote": "L1", "qLote": 2, "dFab": "2026-12-01", "dVal": "2027-06-30"}]`)
+	eq(t, s(t, nfe, "infNFe.det[0].infAdProd"), "Lote "+long+" (1) val. 31/01/2027; Lote L3 (1) val. 31/03/2027")
+	// A serial number is no lot: it goes in the text
+	eq(t, at(nfe, "infNFe.det[1].prod.rastro"), nil)
+	eq(t, s(t, nfe, "infNFe.det[1].infAdProd"), "Nº de série SN1, SN2")
+	eq(t, at(nfe, "infNFe.det[2].prod.rastro"), nil)
+	eq(t, at(nfe, "infNFe.det[2].infAdProd"), nil)
+}

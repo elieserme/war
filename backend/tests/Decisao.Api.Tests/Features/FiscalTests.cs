@@ -548,6 +548,71 @@ public sealed class FiscalTests(ApiFixture fixture)
         Assert.Equal("2", (await api.Post(issue, new { }, o)).Expect(202).S("number"));
     }
 
+    /// <summary>A tracked product with its NCM and the lots of its stock</summary>
+    private static async Task<string> TrackedFiscal(TestApi api, Session o, string sku, string tracking, JsonArray lots)
+    {
+        var id = await api.Create(o, "/v1/products", new
+        {
+            sku, name = "Produto " + sku, unitId = await Unit(api, o, "UN"), salePrice = "10", ncm = "30049099", cstCsosn = "102", tracking,
+        });
+        var quantity = lots.Sum(l => int.Parse((string)l!["quantity"]!, System.Globalization.CultureInfo.InvariantCulture));
+        var warehouse = (await api.Get("/v1/warehouses?isDefault=true", o)).Expect(200)[0].S("id");
+        (await api.Post("/v1/stock/adjustments", new JsonObject
+        {
+            ["warehouseId"] = warehouse, ["reason"] = "initial",
+            ["items"] = new JsonArray(new JsonObject
+            {
+                ["productId"] = id, ["quantity"] = quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), ["unitCost"] = "4",
+                ["lots"] = lots,
+            }),
+        }, o)).Expect(201);
+        return id;
+    }
+
+    private static JsonObject LotOf(string code, string quantity, string? expiration = null, string? manufacturing = null) => new()
+    {
+        ["code"] = code, ["quantity"] = quantity, ["expirationDate"] = expiration, ["manufacturingDate"] = manufacturing,
+    };
+
+    [Fact]
+    public async Task TheNfeSaysTheLotsAndSerialsOfItsItems()
+    {
+        await using var acbr = await FakeAcbr.Start();
+        await using var api = await acbr.Api(fixture);
+        var o = await api.SignUp("Loja A");
+        await OpenCash(api, o);
+        await NfeCompany(api, o);
+        const string longCode = "LOTE-COM-NUMERO-MAIOR-QUE-20";
+        var lot = await TrackedFiscal(api, o, "VAC", "lot", new JsonArray(LotOf("L1", "2", "2027-06-30", "2026-12-01"),
+            LotOf(longCode, "1", "2027-01-31", "2026-11-01"), LotOf("L3", "1", "2027-03-31")));
+        var serial = await TrackedFiscal(api, o, "CEL", "serial", new JsonArray(LotOf("SN1", "1"), LotOf("SN2", "1")));
+        var plain = await FiscalProduct(api, o, "CABO", "19.90", "85444200");
+        var sale = await api.Create(o, "/v1/sales-orders", new JsonObject
+        {
+            ["storeId"] = await Store(api, o), ["customerId"] = await Buyer(api, o, "SP"), ["complete"] = true,
+            ["items"] = new JsonArray(
+                new JsonObject
+                {
+                    ["productId"] = lot, ["quantity"] = "4",
+                    ["lots"] = new JsonArray(LotOf("L1", "2"), LotOf(longCode, "1"), LotOf("L3", "1")),
+                },
+                new JsonObject { ["productId"] = serial, ["quantity"] = "2", ["lots"] = new JsonArray(LotOf("SN1", "1"), LotOf("SN2", "1")) },
+                new JsonObject { ["productId"] = plain, ["quantity"] = "1" }),
+            ["payments"] = new JsonArray(new JsonObject { ["paymentMethodId"] = await Method(api, o, "pix"), ["amount"] = "79.90" }),
+        });
+        (await api.Post($"/v1/sales-orders/{sale}/nfe", new { }, o)).Expect(202);
+        var nfe = acbr.Last;
+        // The lots with both dates and a short number go in the rastro group; the others, in the text of the item
+        Same("""[{"nLote": "L1", "qLote": 2, "dFab": "2026-12-01", "dVal": "2027-06-30"}]""", Json.At(nfe, "infNFe.det.0.prod.rastro"));
+        Assert.Equal("2.000", Json.At(nfe, "infNFe.det.0.prod.rastro.0.qLote")!.ToJsonString());
+        Assert.Equal($"Lote {longCode} (1) val. 31/01/2027; Lote L3 (1) val. 31/03/2027", nfe.S("infNFe.det.0.infAdProd"));
+        // A serial number is no lot: it goes in the text
+        Assert.Null(Json.At(nfe, "infNFe.det.1.prod.rastro"));
+        Assert.Equal("Nº de série SN1, SN2", nfe.S("infNFe.det.1.infAdProd"));
+        Assert.Null(Json.At(nfe, "infNFe.det.2.prod.rastro"));
+        Assert.Null(Json.At(nfe, "infNFe.det.2.infAdProd"));
+    }
+
     [Fact]
     public async Task ARejectedNfeGivesItsNumberAgain()
     {

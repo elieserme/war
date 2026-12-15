@@ -4,6 +4,7 @@ using Decisao.Api.Common;
 using Decisao.Api.Common.Documents;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Domain.Entities;
+using Decisao.Api.Features.Stock;
 using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Fiscal;
@@ -24,7 +25,15 @@ public sealed partial class FiscalService
         public string? Unit, Barcode, Ncm, Cest, Cfop, Csosn;
         public short Origin;
         public decimal Quantity, UnitPrice, Gross, Discount, Freight, Other;
+
+        /// <summary>The tracking of the product (none, serial, lot) and the lots that left with the item (04 §6.3)</summary>
+        public string Tracking = Stock.Tracking.None;
+
+        public List<NfeLot> Lots = [];
     }
+
+    /// <summary>A lot or serial number of an item, with the dates of the lot (stock_lot)</summary>
+    private sealed record NfeLot(string Code, decimal Quantity, DateOnly? Expiration, DateOnly? Manufacturing);
 
     private sealed record SalePayment(string Kind, string Name, decimal Amount, decimal? Received, short Installments, string? Authorization,
         string? Brand);
@@ -48,16 +57,95 @@ public sealed partial class FiscalService
     }
 
     private sealed record ProductFacts(string Sku, string Kind, string? Barcode, string? Ncm, string? Cest, string? Cfop, string? Csosn,
-        short Origin, Guid UnitId);
+        short Origin, Guid UnitId, string Tracking);
 
     private Task<Dictionary<Guid, ProductFacts>> Products(List<Guid> ids, CancellationToken ct) => db.Products.Where(p => ids.Contains(p.Id))
-        .ToDictionaryAsync(p => p.Id, p => new ProductFacts(p.Sku, p.Kind, p.Barcode, p.Ncm, p.Cest, p.CfopDefault, p.CstCsosn, p.Origin, p.UnitId), ct);
+        .ToDictionaryAsync(p => p.Id, p => new ProductFacts(p.Sku, p.Kind, p.Barcode, p.Ncm, p.Cest, p.CfopDefault, p.CstCsosn, p.Origin, p.UnitId,
+            p.Tracking), ct);
 
     private static GoodsLine Line(ProductFacts p, string description, string? unit, decimal quantity, decimal price, decimal discount) => new()
     {
         Sku = p.Sku, Description = description, Kind = p.Kind, Unit = unit, Barcode = p.Barcode, Ncm = p.Ncm, Cest = p.Cest, Cfop = p.Cfop,
         Csosn = p.Csosn, Origin = p.Origin, Quantity = quantity, UnitPrice = price, Gross = Round2(quantity * price), Discount = discount,
+        Tracking = p.Tracking,
     };
+
+    /// <summary>
+    /// The lots kept in each item (its lots jsonb), with the dates of the lot as stock_lot has
+    /// them (those of the item when the lot is not there)
+    /// </summary>
+    private async Task WithLots(List<(GoodsLine Line, Guid Product, string Json)> items, CancellationToken ct)
+    {
+        var inputs = items.Select(x => Lots.Inputs(x.Json).OfType<LotInput>().Where(l => !string.IsNullOrWhiteSpace(l.Code)).ToList()).ToList();
+        var codes = inputs.SelectMany(x => x).Select(l => l.Code!.Trim()).Distinct().ToList();
+        if (codes.Count == 0)
+        {
+            return;
+        }
+        var products = items.Select(x => x.Product).Distinct().ToList();
+        var known = (await db.StockLots.AsNoTracking().Where(l => products.Contains(l.ProductId) && codes.Contains(l.Code)).ToListAsync(ct))
+            .ToDictionary(l => (l.ProductId, l.Code));
+        static DateOnly? Day(string? text) =>
+            DateOnly.TryParseExact(text?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+        for (var i = 0; i < items.Count; i++)
+        {
+            items[i].Line.Lots = inputs[i].Select(l =>
+            {
+                var code = l.Code!.Trim();
+                var lot = known.GetValueOrDefault((items[i].Product, code));
+                return new NfeLot(code, l.Quantity ?? 1, lot?.ExpirationDate ?? Day(l.ExpirationDate),
+                    lot?.ManufacturingDate ?? Day(l.ManufacturingDate));
+            }).ToList();
+        }
+    }
+
+    /// <summary>
+    /// The rastro group of an item (04 §6.3, 11 §5): one entry per lot with its number (up to 20
+    /// characters), its quantity (3 decimals) and the dates of manufacture and expiration, both
+    /// required by the layout. A serial number, or a lot without both dates or with a longer
+    /// number, goes in the infAdProd of the item instead ("Lote L1 (2) val. 31/12/2026", "Nº de
+    /// série SN1, SN2"), so the nota still says what left.
+    /// </summary>
+    private static (JsonArray? Rastro, string Extra) Traceability(GoodsLine l)
+    {
+        var rastro = new JsonArray();
+        List<string> serials = [], others = [];
+        foreach (var lot in l.Lots)
+        {
+            if (l.Tracking == Stock.Tracking.Serial)
+            {
+                serials.Add(lot.Code);
+            }
+            else if (lot is { Expiration: { } expiration, Manufacturing: { } manufacturing } && lot.Code.Length <= 20 && rastro.Count < 500)
+            {
+                rastro.Add(new JsonObject
+                {
+                    ["nLote"] = lot.Code, ["qLote"] = JsonValue.Create(Math.Round(lot.Quantity, 3, MidpointRounding.AwayFromZero) + 0.000m),
+                    ["dFab"] = manufacturing.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    ["dVal"] = expiration.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                });
+            }
+            else
+            {
+                var text = $"Lote {lot.Code} ({Number(Math.Round(lot.Quantity, 4, MidpointRounding.AwayFromZero)).ToJsonString()})";
+                if (lot.Expiration is { } day)
+                {
+                    text += " val. " + day.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+                }
+                others.Add(text);
+            }
+        }
+        List<string> extra = [];
+        if (serials.Count > 0)
+        {
+            extra.Add("Nº de série " + string.Join(", ", serials));
+        }
+        if (others.Count > 0)
+        {
+            extra.Add(string.Join("; ", others));
+        }
+        return (rastro.Count > 0 ? rastro : null, string.Join("; ", extra));
+    }
 
     private async Task<Sale?> LoadSale(Guid id, CancellationToken ct)
     {
@@ -73,8 +161,10 @@ public sealed partial class FiscalService
             Notes = o.Notes, HasTerm = o.PaymentTermId is not null,
         };
         var products = await Products(o.Items.Select(i => i.ProductId).ToList(), ct);
-        sale.Lines = o.Items.OrderBy(i => i.Line).Select(i => Line(products[i.ProductId], i.Description, i.UnitCode, i.Quantity, i.UnitPrice,
-            i.DiscountAmount + i.ApportionedDiscount)).ToList();
+        var items = o.Items.OrderBy(i => i.Line).Select(i => (Line(products[i.ProductId], i.Description, i.UnitCode, i.Quantity, i.UnitPrice,
+            i.DiscountAmount + i.ApportionedDiscount), i.ProductId, i.Lots)).ToList();
+        await WithLots(items, ct);
+        sale.Lines = items.Select(x => x.Item1).ToList();
         var ids = o.Payments.Select(p => p.PaymentMethodId).ToList();
         var methods = await db.PaymentMethods.Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id, ct);
         sale.Payments = o.Payments.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).Select(p => new SalePayment(methods[p.PaymentMethodId].Kind,
@@ -113,8 +203,10 @@ public sealed partial class FiscalService
         var products = await Products(parts.Select(i => i.ProductId).ToList(), ct);
         var unitIds = products.Values.Select(p => p.UnitId).Distinct().ToList();
         var units = await db.Units.Where(u => unitIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Code, ct);
-        sale.Lines = parts.Select(i => Line(products[i.ProductId], i.Description, units.GetValueOrDefault(products[i.ProductId].UnitId),
-            i.Quantity, i.UnitPrice, i.DiscountAmount)).ToList();
+        var items = parts.Select(i => (Line(products[i.ProductId], i.Description, units.GetValueOrDefault(products[i.ProductId].UnitId),
+            i.Quantity, i.UnitPrice, i.DiscountAmount), i.ProductId, i.Lots)).ToList();
+        await WithLots(items, ct);
+        sale.Lines = items.Select(x => x.Item1).ToList();
         if (sale.Lines.Count > 0)
         {
             Apportion(PartsShare(o.DiscountAmount), sale.Lines, (l, v) => l.Discount += v);
@@ -390,14 +482,24 @@ public sealed partial class FiscalService
             pis["CST"] = "49";
             var cofins = Zeros("vBC", "pCOFINS", "vCOFINS");
             cofins["CST"] = "49";
-            det.Add(new JsonObject
+            var (rastro, extra) = Traceability(l);
+            if (rastro is not null)
+            {
+                prod["rastro"] = rastro;
+            }
+            var item = new JsonObject
             {
                 ["nItem"] = i + 1, ["prod"] = prod,
                 ["imposto"] = new JsonObject
                 {
                     ["ICMS"] = Icms(l), ["PIS"] = new JsonObject { ["PISOutr"] = pis }, ["COFINS"] = new JsonObject { ["COFINSOutr"] = cofins },
                 },
-            });
+            };
+            if (extra.Length > 0)
+            {
+                item["infAdProd"] = Limit(extra, 500);
+            }
+            det.Add(item);
             gross += l.Gross;
             discount += l.Discount;
         }

@@ -36,7 +36,13 @@ abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core
   no comprovante; a consulta e o caminho ficam em "Lotes e séries". Como a venda do desktop sobe
   sempre com `offlineAt`, a API a aceita sem lote: o PDV pede a confirmação do operador para fechar
   uma linha sem lote e recusa os lotes que não somam a quantidade (a API os recusaria na fila).
-- **Pendente**: a emissão da NF-e/NFC-e de saída ainda não envia o grupo `rastro`.
+- **NF-e de saída** (11 §5): o grupo `rastro` (`nLote`, `qLote`, `dFab`, `dVal`) vai em cada item com
+  os lotes que têm as duas datas (as do lote no estoque) e número de até 20 caracteres, como o
+  layout 4.00 exige. Número de série não é lote para a SEFAZ (o `rastro` é para medicamentos,
+  alimentos e afins), e um lote sem as duas datas ou com número mais longo também não cabe: esses
+  vão no `infAdProd` do item ("Nº de série SN1, SN2", "Lote L3 (1) val. 31/03/2027"), para a nota
+  dizer o que saiu sem ser rejeitada. Vale para a venda e para as peças da OS (Go e .NET).
+- **Pendente**: a NFC-e ainda não existe (11 §12); quando vier, monta o `rastro` da mesma forma.
 
 ## API ASP.NET Core de volta (2026-12-14; 02)
 

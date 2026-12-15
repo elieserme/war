@@ -34,6 +34,33 @@ type goodsLine struct {
 	Quantity, UnitPrice      decimal.Decimal
 	Gross, Discount          decimal.Decimal
 	Freight, Other           decimal.Decimal
+	// Tracking is the product's (none, serial, lot); Lots, the ones that left with the item (04 §6.3)
+	Tracking string
+	Lots     []nfeLot
+}
+
+// nfeLot is a lot or serial number of an item, with the dates of the lot (stock_lot)
+type nfeLot struct {
+	Code          string          `json:"code"`
+	Quantity      decimal.Decimal `json:"quantity"`
+	Expiration    *string         `json:"expirationDate"`
+	Manufacturing *string         `json:"manufacturingDate"`
+}
+
+// lotsSQL is the lots of the item i (its lots jsonb) with the dates of the lot, as JSON
+const lotsSQL = `coalesce((select json_agg(json_build_object('code', e->>'code', 'quantity', e->>'quantity',
+		'expirationDate', coalesce(sl.expiration_date::text, e->>'expirationDate'),
+		'manufacturingDate', coalesce(sl.manufacturing_date::text, e->>'manufacturingDate')) order by n)
+		from jsonb_array_elements(i.lots) with ordinality as x(e, n)
+		left join stock_lot sl on sl.tenant_id = i.tenant_id and sl.product_id = i.product_id and sl.code = e->>'code'), '[]')`
+
+// scanLots reads the JSON of lotsSQL
+func scanLots(raw []byte) ([]nfeLot, error) {
+	var lots []nfeLot
+	if err := json.Unmarshal(raw, &lots); err != nil {
+		return nil, err
+	}
+	return lots, nil
 }
 
 type salePayment struct {
@@ -98,7 +125,7 @@ func loadSaleNFe(ctx context.Context, q core.Querier, tenant string, id uuid.UUI
 	}
 	rows, err := q.Query(ctx, `select p.sku, i.description, p.kind, i.unit_code, p.barcode, p.ncm, p.cest, p.cfop_default,
 		p.cst_csosn, p.origin, i.quantity, i.unit_price, round(i.quantity * i.unit_price, 2),
-		i.discount_amount + i.apportioned_discount
+		i.discount_amount + i.apportioned_discount, p.tracking, `+lotsSQL+`
 		from sales_order_item i join product p on p.tenant_id = i.tenant_id and p.id = i.product_id
 		where i.tenant_id = $1 and i.sales_order_id = $2 order by i.line`, tenant, id)
 	if err != nil {
@@ -106,8 +133,14 @@ func loadSaleNFe(ctx context.Context, q core.Querier, tenant string, id uuid.UUI
 	}
 	s.Lines, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (goodsLine, error) {
 		var l goodsLine
-		return l, row.Scan(&l.SKU, &l.Description, &l.Kind, &l.Unit, &l.Barcode, &l.NCM, &l.CEST, &l.CFOP, &l.CSOSN,
-			&l.Origin, &l.Quantity, &l.UnitPrice, &l.Gross, &l.Discount)
+		var lots []byte
+		if err := row.Scan(&l.SKU, &l.Description, &l.Kind, &l.Unit, &l.Barcode, &l.NCM, &l.CEST, &l.CFOP, &l.CSOSN,
+			&l.Origin, &l.Quantity, &l.UnitPrice, &l.Gross, &l.Discount, &l.Tracking, &lots); err != nil {
+			return l, err
+		}
+		var err error
+		l.Lots, err = scanLots(lots)
+		return l, err
 	})
 	if err != nil {
 		return nil, core.DBErr(err)
@@ -162,7 +195,8 @@ func loadOrderNFe(ctx context.Context, q core.Querier, tenant string, id uuid.UU
 	}
 	s.Other = partsShare(s.Other)
 	rows, err := q.Query(ctx, `select p.sku, i.description, p.kind, u.code, p.barcode, p.ncm, p.cest, p.cfop_default,
-		p.cst_csosn, p.origin, i.quantity, i.unit_price, round(i.quantity * i.unit_price, 2), i.discount_amount
+		p.cst_csosn, p.origin, i.quantity, i.unit_price, round(i.quantity * i.unit_price, 2), i.discount_amount, p.tracking,
+		`+lotsSQL+`
 		from service_order_item i join product p on p.tenant_id = i.tenant_id and p.id = i.product_id
 		left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
 		where i.tenant_id = $1 and i.service_order_id = $2 and i.kind = 'product' order by i.line`, tenant, id)
@@ -171,8 +205,14 @@ func loadOrderNFe(ctx context.Context, q core.Querier, tenant string, id uuid.UU
 	}
 	s.Lines, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (goodsLine, error) {
 		var l goodsLine
-		return l, row.Scan(&l.SKU, &l.Description, &l.Kind, &l.Unit, &l.Barcode, &l.NCM, &l.CEST, &l.CFOP, &l.CSOSN,
-			&l.Origin, &l.Quantity, &l.UnitPrice, &l.Gross, &l.Discount)
+		var lots []byte
+		if err := row.Scan(&l.SKU, &l.Description, &l.Kind, &l.Unit, &l.Barcode, &l.NCM, &l.CEST, &l.CFOP, &l.CSOSN,
+			&l.Origin, &l.Quantity, &l.UnitPrice, &l.Gross, &l.Discount, &l.Tracking, &lots); err != nil {
+			return l, err
+		}
+		var err error
+		l.Lots, err = scanLots(lots)
+		return l, err
 	})
 	if err != nil {
 		return nil, core.DBErr(err)
@@ -434,6 +474,55 @@ func dest(sale *saleNFe, environment string) (map[string]any, bool, error) {
 }
 
 // nfeBody is the body of POST /nfe for the products of the sale; the amount is its vNF
+// traceability is the rastro group of an item (04 §6.3, 11 §5): one entry per lot with its number
+// (up to 20 characters), its quantity (3 decimals) and the dates of manufacture and expiration,
+// both required by the layout. A serial number, or a lot without both dates or with a longer
+// number, goes in the infAdProd of the item instead ("Lote L1 (2) val. 31/12/2026", "Nº de série
+// SN1, SN2"), so the nota still says what left.
+func traceability(l *goodsLine) ([]any, string) {
+	if len(l.Lots) == 0 {
+		return nil, ""
+	}
+	var rastro []any
+	var serials, others []string
+	for _, lot := range l.Lots {
+		code := strings.TrimSpace(lot.Code)
+		if code == "" {
+			continue
+		}
+		if l.Tracking == "serial" {
+			serials = append(serials, code)
+			continue
+		}
+		if lot.Expiration != nil && lot.Manufacturing != nil && len([]rune(code)) <= 20 && len(rastro) < 500 {
+			rastro = append(rastro, map[string]any{"nLote": code, "qLote": json.Number(lot.Quantity.Round(3).StringFixed(3)),
+				"dFab": *lot.Manufacturing, "dVal": *lot.Expiration})
+			continue
+		}
+		text := "Lote " + code + " (" + lot.Quantity.Round(4).String() + ")"
+		if lot.Expiration != nil {
+			text += " val. " + brDate(*lot.Expiration)
+		}
+		others = append(others, text)
+	}
+	var extra []string
+	if len(serials) > 0 {
+		extra = append(extra, "Nº de série "+strings.Join(serials, ", "))
+	}
+	if len(others) > 0 {
+		extra = append(extra, strings.Join(others, "; "))
+	}
+	return rastro, strings.Join(extra, "; ")
+}
+
+// brDate is a day of the API (2026-12-31) as 31/12/2026
+func brDate(day string) string {
+	if len(day) < 10 {
+		return day
+	}
+	return day[8:10] + "/" + day[5:7] + "/" + day[:4]
+}
+
 func nfeBody(id uuid.UUID, co *company, s *settings, sale *saleNFe, series, number int, tech *core.Settings,
 	now time.Time) (map[string]any, decimal.Decimal, error) {
 	destination, contributor, err := dest(sale, s.NFeEnvironment)
@@ -497,12 +586,20 @@ func nfeBody(id uuid.UUID, co *company, s *settings, sale *saleNFe, series, numb
 		if l.Other.IsPositive() {
 			prod["vOutro"] = money(l.Other)
 		}
+		rastro, extra := traceability(&l)
+		if len(rastro) > 0 {
+			prod["rastro"] = rastro
+		}
 		zero := json.Number("0.00")
-		det = append(det, map[string]any{"nItem": i + 1, "prod": prod, "imposto": map[string]any{
+		item := map[string]any{"nItem": i + 1, "prod": prod, "imposto": map[string]any{
 			"ICMS":   tax,
 			"PIS":    map[string]any{"PISOutr": map[string]any{"CST": "49", "vBC": zero, "pPIS": zero, "vPIS": zero}},
 			"COFINS": map[string]any{"COFINSOutr": map[string]any{"CST": "49", "vBC": zero, "pCOFINS": zero, "vCOFINS": zero}},
-		}})
+		}}
+		if extra != "" {
+			item["infAdProd"] = limit(extra, 500)
+		}
+		det = append(det, item)
 		gross, discount = gross.Add(l.Gross), discount.Add(l.Discount)
 	}
 	total := gross.Sub(discount).Add(sale.Freight).Add(sale.Other)
