@@ -5,6 +5,8 @@ export {default as Cart} from './Cart';
 export {default as CustomerPicker} from './CustomerPicker';
 export {default as ForgotPassword} from './ForgotPassword';
 export {default as Home} from './Home';
+export {default as Lot} from './Lot';
+export {default as Lots} from './Lots';
 export {default as OpenCash} from './OpenCash';
 export {default as CashSession} from './CashSession';
 export {default as ChangePassword} from './ChangePassword';

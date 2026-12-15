@@ -3,15 +3,17 @@
  * (whole numbers unless the product allows fractions), the price (changed only with
  * sales.discount_override) and the discount of each line; the customer; the general discount and
  * the totals, computed here at once and confirmed by POST /sales-orders/calculate. Pagamento goes
- * on; Salvar como orçamento saves it as a quote (07 §9.6).
+ * on; Salvar como orçamento saves it as a quote (07 §9.6). A tracked product (04 §6.3) takes its
+ * lots or serial numbers on its line (LotsSheet): required to pay online, optional offline.
  */
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {ActivityIndicator, Alert, FlatList, StyleSheet} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
 import {useQueryClient} from '@tanstack/react-query';
 
 import {Block, Button, Image, Input, Text} from '../components';
+import LotsSheet from '../components/erp/LotsSheet';
 import Notice from '../components/erp/Notice';
 import {api, errorMessage, NetworkError} from '../api/client';
 import {useServerTotals} from '../api/sales';
@@ -28,12 +30,14 @@ import {
   cartToBody,
   cartTotals,
   discountPercentOf,
+  linesWithoutLots,
   MAX_DISCOUNT_WITHOUT_APPROVAL,
   stepQuantity,
   validQuantity,
   type CartLine,
 } from '../shared/sale';
 import {useOfflineWriter} from '../hooks/useSync';
+import {addLot, isTracked, lotsProblem, lotsSummary} from '../shared/lots';
 
 export default function Cart() {
   const {t} = useTranslation();
@@ -43,7 +47,8 @@ export default function Cart() {
   const {cart, update, clear} = useCart();
   const {assets, colors, gradients, sizes} = useTheme();
   const navigation = useNavigation<StackNavigationProp<AppStackParams>>();
-  const short = useRoute<RouteProp<AppStackParams, 'Cart'>>().params?.short ?? {};
+  const params = useRoute<RouteProp<AppStackParams, 'Cart'>>().params;
+  const short = params?.short ?? {};
   const queryClient = useQueryClient();
   const editPrice = can('sales.discount_override');
 
@@ -55,11 +60,39 @@ export default function Cart() {
   // Without connection, who may sells with the totals of the app (13 §4.1)
   const offlineSale = offline && !!writer;
   const invalid = cart.lines.find((line) => !validQuantity(line));
-  const ready = !!storeId && cart.lines.length > 0 && (!error || offlineSale) && !overLimit && !invalid && (!calculating || offlineSale);
+  // Online the lots of a tracked product go with the sale; offline the sale may go without (04 §6.3)
+  const withoutLots = linesWithoutLots(cart.lines).length > 0;
+  const ready =
+    !!storeId && cart.lines.length > 0 && (!error || offlineSale) && !overLimit && !invalid && (!calculating || offlineSale) && (!withoutLots || offlineSale);
   const quoteReady = ready && !error;
 
   const setLine = (key: string, patch: Partial<CartLine>) =>
     update((current) => ({...current, lines: current.lines.map((line) => (line.key === key ? {...line, ...patch} : line))}));
+
+  // The line whose lots are being given; the one waiting for a code read by the camera
+  const [lotsFor, setLotsFor] = useState<string | null>(null);
+  const [scanFor, setScanFor] = useState<string | null>(null);
+  // A code read for a line comes back as a param (the "state from props" pattern): the sheet opens
+  // again, and the code goes into the lots of the line
+  const scanned = params?.scanned;
+  const [seenScan, setSeenScan] = useState(scanned?.at);
+  const [read, setRead] = useState<{key: string; code: string} | null>(null);
+  if (scanned && scanned.at !== seenScan) {
+    setSeenScan(scanned.at);
+    if (scanFor) {
+      setRead({key: scanFor, code: scanned.code});
+      setLotsFor(scanFor);
+      setScanFor(null);
+    }
+  }
+  useEffect(() => {
+    if (!read) return;
+    update((current) => ({
+      ...current,
+      lines: current.lines.map((line) => (line.key === read.key ? {...line, lots: addLot(line.lots, read.code, line.tracking ?? 'lot')} : line)),
+    }));
+  }, [read, update]);
+  const lotsLine = cart.lines.find((line) => line.key === lotsFor && isTracked(line.tracking));
 
   const [quoteId] = useState(resendId);
   const quote = useSubmit({
@@ -209,7 +242,36 @@ export default function Cart() {
             {item.allowFraction ? t('cart.invalidQuantity') : t('cart.wholeQuantity')}
           </Text>
         ) : null}
+        {isTracked(item.tracking) ? lotsButton(item) : null}
       </Block>
+    );
+  };
+
+  const lotsButton = (item: CartLine) => {
+    const tracking = item.tracking ?? 'lot';
+    const problem = lotsProblem(tracking, item.quantity, item.lots);
+    const summary = lotsSummary(item.lots, tracking);
+    return (
+      <Button
+        row
+        flex={0}
+        shadow={false}
+        justify="space-between"
+        marginTop={sizes.s}
+        paddingHorizontal={sizes.s + 4}
+        height={40}
+        radius={10}
+        color={problem ? `${String(colors.warning)}18` : colors.surface}
+        style={{borderWidth: 1, borderColor: String(problem ? colors.warning : colors.border)}}
+        onPress={() => setLotsFor(item.key)}
+        accessibilityLabel={tracking === 'serial' ? t('lots.serials') : t('lots.lots')}>
+        <Text size={13} semibold color={problem ? colors.warning : colors.text} numberOfLines={1} style={{flex: 1}}>
+          {tracking === 'serial' ? t('lots.serials') : t('lots.lots')}: {summary || t('lots.none')}
+        </Text>
+        <Text size={13} primary semibold marginLeft={sizes.s}>
+          {t('cart.change')}
+        </Text>
+      </Button>
     );
   };
 
@@ -259,6 +321,8 @@ export default function Cart() {
             <Notice message={errorMessage(error)} />
           ) : overLimit ? (
             <Notice tone="warning" message={t('cart.overLimit', {max: MAX_DISCOUNT_WITHOUT_APPROVAL})} />
+          ) : withoutLots ? (
+            <Notice tone="warning" message={t('lots.missingInSale')} />
           ) : null}
           <Block row flex={0} align="center" justify="space-between" marginBottom={sizes.xs}>
             <Text>{t('cart.generalDiscount')}</Text>
@@ -303,6 +367,17 @@ export default function Cart() {
           </Block>
         </Block>
       ) : null}
+      <LotsSheet
+        line={lotsLine ? {...lotsLine, tracking: lotsLine.tracking ?? 'lot'} : null}
+        storeId={storeId}
+        onChange={(key, lots) => setLine(key, {lots})}
+        onClose={() => setLotsFor(null)}
+        onScan={() => {
+          setScanFor(lotsFor);
+          setLotsFor(null);
+          navigation.navigate('Scan', {returnTo: 'Cart'});
+        }}
+      />
     </Block>
   );
 }

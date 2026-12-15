@@ -112,6 +112,17 @@ A jornada 3 (§10) está feita, com as regras das OS do web (`frontend/src/pages
 - **Bloquear de novo:** com a biometria ligada, o app que volta do segundo plano depois de 5 minutos (`auth/relock.ts`) mostra o desbloqueio por cima, sem desmontar as telas (o carrinho e um formulário aberto continuam); uma ida rápida à câmera ou ao compartilhar não bloqueia. "Entrar com a senha" esquece a sessão, como na abertura.
 - **Ainda não feito:** os arquivos de verificação dos links e abrir no aparelho.
 
+### 2.9 O rastreamento por lote ou número de série (2026-12-15)
+
+As regras são as de 04 §6.3, como no web (`frontend/src/api/lots.ts`); os helpers ficam em `src/shared/lots.ts` e as consultas em `src/api/lots.ts`.
+
+- **Venda** (`Cart`): a linha de um produto rastreado (o `tracking` vem no produto, do banco local ou da API) mostra **Lotes**/**Séries** com o que já foi informado; um toque abre a folha `LotsSheet` (`components/erp`): digitar o código, **Ler** com a câmera (o código volta para a mesma linha) ou tocar num dos lotes com saldo na loja (`GET /stock/lots?productId&storeId&inStock=true`, o que vence primeiro no topo, com a validade). O lote leva a quantidade que sai dele; o número de série é uma unidade, sem repetir. Online, **Pagamento** só segue com os lotes somando a quantidade de cada linha; offline a venda vai sem eles, como a API aceita (13 §4.1), e os que foram informados vão no corpo da fila.
+- **Scanner**: o código que não é produto é procurado como lote ou série (`GET /stock/lots?code=`, só com conexão). Na venda, entra o produto dele já com o código; fora dela, abre o caminho do lote (vários lotes com o mesmo código abrem a busca).
+- **OS** (`ServiceOrderItems`): a peça rastreada tem a mesma folha, opcional enquanto a OS está aberta e exigida ao concluir (as peças saem do estoque ali). A peça já baixada só mostra os lotes dela. O detalhe da OS mostra os lotes das peças.
+- **Produto** (`Product`): o tipo de rastreamento e os lotes ou séries com saldo, cada um com a validade e onde está (a loja de agora primeiro).
+- **Lotes e séries** (`Lots`, no menu e no Estoque, com `stock.read`): a busca por código ou pelo produto, só os do estoque ou todos, com onde cada um está. **Lote** (`Lot`): o produto, a fabricação, a validade, a localização, onde está e o caminho da compra ao cliente (`GET /stock/lots/{id}/trace`), com o fornecedor e o cliente de cada documento; a OS abre no app.
+- **Offline:** os lotes não estão na sincronização (13): a lista da loja e a busca pedem conexão; sem ela, o código é digitado ou lido. Um lote já visto abre offline.
+
 ## 3. Stack (template + dependências adicionadas)
 
 | Item | Escolha |
@@ -202,6 +213,7 @@ gh variable set GOOGLE_IOS_CLIENT_ID --body <client id iOS do Google>   # o logi
 | Nova OS (wizard) | `ServiceOrderNew` | `screens/Booking.tsx` | etapas com `TouchableInput`; prazo prometido com o componente `Calendar` |
 | Detalhe da OS | `ServiceOrder` | `screens/Rental.tsx` | fotos em carrossel, resumo, equipamentos, itens, histórico de status, ações por status |
 | Itens da OS | `ServiceOrderItems` | `screens/Shopping.tsx` | mesmo padrão do carrinho |
+| Lotes e séries / Lote | `Lots`, `Lot` | — (telas novas) | a busca de lotes e séries com onde estão; o caminho de um lote da compra ao cliente (§2.9) |
 | Concluir / Entregar OS | `ServiceOrderComplete`, `ServiceOrderDeliver` | `screens/Booking.tsx` + `screens/Shopping.tsx` (resumo de valores) | laudo, solução, garantia; pagamento e assinatura |
 | Assinatura | `Signature` | — (tela nova) | canvas em tela cheia, horizontal |
 | Caixa | `CashSession`, `OpenCash` | `screens/Settings.tsx` (seções em cards) | o caixa aberto com os totais (`/summary`), sangria, suprimento e fechar com o contado (avisa das vendas na fila dos aparelhos); sem caixa, abrir. Só online |

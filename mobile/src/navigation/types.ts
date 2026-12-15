@@ -22,8 +22,8 @@ export type AppStackParams = {
   Scan: {pick?: boolean; returnTo?: ScanTarget} | undefined;
   /** name: the title while the product loads */
   Product: {id: string; name?: string};
-  /** short: the lines without stock of a 409, by the key of the line */
-  Cart: {short?: Record<string, string>} | undefined;
+  /** short: the lines without stock of a 409, by the key of the line; scanned: a lot read for a line */
+  Cart: {short?: Record<string, string>; scanned?: Scanned} | undefined;
   /** returnTo: the customer chosen goes to the new service order, not to the sale */
   CustomerPicker: {returnTo?: 'ServiceOrderNew'} | undefined;
   Payment: undefined;
@@ -40,8 +40,12 @@ export type AppStackParams = {
   ServiceOrderItems: {id: string; scanned?: Scanned};
   ServiceOrderComplete: {id: string};
   ServiceOrderDeliver: {id: string};
+  /** Lotes e séries (04 §6.3): q, a code to look for */
+  Lots: {q?: string} | undefined;
+  /** code: the title while the lot loads */
+  Lot: {id: string; code?: string};
 };
 
-export type ScanTarget = 'ServiceOrderNew' | 'ServiceOrderItems';
+export type ScanTarget = 'ServiceOrderNew' | 'ServiceOrderItems' | 'Cart';
 /** A code read by the scanner; at tells two reads of the same code apart */
 export type Scanned = {code: string; at: number};

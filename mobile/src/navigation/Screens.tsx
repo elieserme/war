@@ -11,6 +11,8 @@ import {
   Sessions,
   CustomerPicker,
   Home,
+  Lot,
+  Lots,
   OpenCash,
   Payment,
   Product,
@@ -51,6 +53,8 @@ export default function Screens() {
         component={Product}
         options={(props) => ({...options.back(props), title: props.route.params.name ?? t('navigation.product')})}
       />
+      <Stack.Screen name="Lots" component={Lots} options={(props) => ({...options.back(props), title: t('navigation.lots')})} />
+      <Stack.Screen name="Lot" component={Lot} options={(props) => ({...options.back(props), title: props.route.params.code ?? t('navigation.lot')})} />
       <Stack.Screen name="Cart" component={Cart} options={(props) => ({...options.back(props), title: t('navigation.cart')})} />
       <Stack.Screen name="CustomerPicker" component={CustomerPicker} options={(props) => ({...options.back(props), title: t('navigation.customer')})} />
       <Stack.Screen name="Payment" component={Payment} options={(props) => ({...options.back(props), title: t('navigation.payment')})} />

@@ -105,6 +105,14 @@ describe('a sale made on the phone', () => {
     expect(two.code).toBe('M014-000002');
   });
 
+  it('sends the lots of a tracked product when given (offline they may be missing)', async () => {
+    const payments = [{paymentMethodId: 'm1', amount: '19.90', installments: 1, receivedAmount: null, authorizationCode: null, firstDueDate: null}];
+    const line = {...cart().lines[0], quantity: '1', discountPercent: '', tracking: 'serial' as const, lots: [{code: 'SN-9', quantity: '1'}]};
+    await recordSale(db, engine, {id: 'v1', cart: {...emptyCart(), lines: [line]}, storeId: 's1', sellerId: 'u1', payments, deviceNumber: 14, now});
+    const [item] = await db.all<OutboxItem>('select * from outbox');
+    expect(JSON.parse(item.body!).items).toEqual([{productId: 'p1', quantity: '1', unitPrice: '19.90', discountPercent: '0', lots: [{code: 'SN-9', quantity: '1'}]}]);
+  });
+
   it('refuses payments that do not add up, and writes nothing', async () => {
     const payments = [{paymentMethodId: 'm1', amount: '1.00', installments: 1, receivedAmount: null, authorizationCode: null, firstDueDate: null}];
     await expect(recordSale(db, engine, {id: 'v1', cart: cart(), storeId: 's1', sellerId: 'u1', payments, deviceNumber: 14, now})).rejects.toThrow();

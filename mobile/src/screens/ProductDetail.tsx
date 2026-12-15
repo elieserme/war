@@ -1,7 +1,8 @@
 /**
  * Detalhe do produto (07 §8.3, from the template's Rental.tsx): the gallery, the prices (the cost
  * only with products.view_cost), the balance in each warehouse (the store of now first), the minimum
- * stock, the location and the last movements (with stock.read). Kept on the device: a product
+ * stock, the location, the lots or serial numbers in the stock and where each one is (a tracked
+ * product, 04 §6.3) and the last movements (with stock.read). Kept on the device: a product
  * already seen opens offline, with "dados de HH:MM".
  */
 import React from 'react';
@@ -14,6 +15,9 @@ import Notice from '../components/erp/Notice';
 import OfflineNotice from '../components/erp/OfflineNotice';
 import {api, errorMessage} from '../api/client';
 import {useProduct, useProductImages, useProductMovements, useProductStock} from '../api/stock';
+import {useProductLots} from '../api/lots';
+import ExpirationChip from '../components/erp/ExpirationChip';
+import {isTracked, placesOf, trackingOf} from '../shared/lots';
 import {useNavigation} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
 import {useAuth} from '../hooks/useAuth';
@@ -40,6 +44,8 @@ export default function ProductDetail() {
   const stock = useProductStock(id, seeStock);
   const movements = useProductMovements(id, seeStock);
   const p = product.data;
+  const tracking = trackingOf(p);
+  const lots = useProductLots(id, seeStock && isTracked(tracking));
   const category = useQuery({
     queryKey: ['category', p?.categoryId],
     enabled: !!p?.categoryId,
@@ -65,6 +71,7 @@ export default function ProductDetail() {
     [t('product.barcode'), p.barcode],
     [t('product.category'), category.data?.name],
     [t('product.location'), p.location],
+    [t('lots.tracking'), isTracked(tracking) ? t(`lots.tracking_${tracking}`) : null],
     [t('product.minStock'), stocked ? formatQuantity(p.minStock) : null],
     [t('product.cost'), cost !== null ? formatMoney(cost) : null],
   ];
@@ -168,6 +175,40 @@ export default function ProductDetail() {
                 </Block>
               );
             })}
+          </Block>
+        ) : null}
+
+        {seeStock && stocked && isTracked(tracking) ? (
+          <Block card flex={0} marginBottom={sizes.sm}>
+            <Text p semibold marginBottom={sizes.s}>
+              {tracking === 'serial' ? t('lots.serialsInStock') : t('lots.lotsInStock')}
+            </Text>
+            {lots.isError && !lots.data ? <Notice tone="warning" message={errorMessage(lots.error)} /> : null}
+            {lots.data?.length === 0 ? <Text gray>{t('lots.noneInStock')}</Text> : null}
+            {(lots.data ?? []).map((lot, index, list) => (
+              <Button
+                key={lot.id}
+                flex={0}
+                shadow={false}
+                align="stretch"
+                justify="flex-start"
+                height={undefined}
+                paddingVertical={sizes.s}
+                radius={0}
+                style={index < list.length - 1 ? {borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: String(colors.border)} : undefined}
+                onPress={() => navigation.navigate('Lot', {id: lot.id, code: lot.code})}>
+                <Block row flex={0} justify="space-between" align="center">
+                  <Text semibold>{lot.code}</Text>
+                  {tracking === 'serial' ? null : <Text semibold>{formatQuantity(lot.quantity)}</Text>}
+                </Block>
+                <ExpirationChip date={lot.expirationDate} />
+                <Text size={12} color={colors.muted} marginTop={2}>
+                  {placesOf(lot, storeId)
+                    .map((place) => `${place.storeName} · ${place.warehouseCode}${tracking === 'serial' ? '' : ` (${formatQuantity(place.quantity)})`}`)
+                    .join(' · ')}
+                </Text>
+              </Button>
+            ))}
           </Block>
         ) : null}
 

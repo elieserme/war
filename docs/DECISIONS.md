@@ -27,8 +27,12 @@ abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core
   regras em `StockService` (`Features/Stock/Lots.cs`, `StockLots.cs`) e as mesmas rotas
   (`LotViews.cs`), com o snapshot do contrato atualizado. As datas do lote entram como texto, para
   uma data inválida ser `422` no campo do lote, como na Go, e não o `400` da leitura do corpo.
-- **Pendente**: o app mobile e o desktop ainda não têm o rastreamento; a emissão da NF-e/NFC-e de
-  saída ainda não envia o grupo `rastro`.
+- **No app mobile também** (07 §2.9): os lotes nas linhas da venda e nas peças da OS (digitados,
+  lidos pela câmera ou escolhidos entre os da loja), o código lido que não é produto procurado como
+  lote, os lotes no detalhe do produto e as telas de busca e do caminho do lote. Os lotes não entram
+  na sincronização: são consultas online, e a venda offline segue sem eles, como a API já aceita.
+- **Pendente**: o desktop ainda não tem o rastreamento; a emissão da NF-e/NFC-e de saída ainda não
+  envia o grupo `rastro`.
 
 ## API ASP.NET Core de volta (2026-12-14; 02)
 
