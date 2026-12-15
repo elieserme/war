@@ -156,6 +156,9 @@ jobs:
       # emulators only). Signed with the debug key by the generated project: re-signed below.
       - name: Build the release APK
         working-directory: mobile/android
+        # The bundle reads it: the sign in with Google (docs/02 §5.7); empty, no button
+        env:
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64
 
       - name: Sign the APK

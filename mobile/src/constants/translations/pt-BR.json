@@ -120,6 +120,10 @@
       "useApp": "Usar o código do aplicativo",
       "back": "Voltar para a senha"
     },
+    "social": {
+      "or": "ou",
+      "google": "Entrar com o Google"
+    },
     "reset": {
       "title": "Esqueceu a senha?",
       "subtitle": "Informe o seu e-mail e enviaremos um link para criar uma nova senha.",
