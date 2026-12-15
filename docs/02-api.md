@@ -217,6 +217,8 @@ FISCAL_TECH_CNPJ=                           # o responsável técnico da NF-e (i
 FISCAL_TECH_CONTACT=                        # vazios, o grupo não vai (alguns estados o exigem)
 FISCAL_TECH_EMAIL=
 FISCAL_TECH_PHONE=
+GOOGLE_CLIENT_IDS=                          # os client ids OAuth do Google aceitos no login social (vírgula); vazio, sem Google (§5.7)
+APPLE_CLIENT_IDS=                           # o Services ID do web e o bundle id do iOS (vírgula); vazio, sem Apple (§5.7)
 PLATFORM_TOTP_KEY=                          # 32 bytes em base64 que cifram os segredos TOTP da plataforma; vazia, derivada da chave do JWT (10 §3.1)
 TENANT_INACTIVE_DAYS=90                     # dias sem uso até excluir a empresa (mínimo 15; avisos 14 e 7 dias antes, §18.2)
 TENANT_RETENTION_ENABLED=true               # o job de retenção (com JOBS_ENABLED)
@@ -332,6 +334,38 @@ sem letras e dígitos que se confundem; guardados só como SHA-256).
   pessoa acabam, ela recebe o e-mail `mfa_disabled` dizendo quem desligou, e fica registrado no
   histórico do vínculo (`mfaResetAt`) ou na auditoria da plataforma (`user.mfa_reset`). Quem
   pede deve ser conferido antes: é a porta de entrada de quem roubou a senha.
+
+### 5.7 Entrar com o Google e com a Apple
+
+Opcional, por usuário, ao lado do e-mail e senha, que continuam valendo sempre. O cliente faz o login
+no provedor (o botão do Google Identity Services e o Sign in with Apple JS no web; as folhas nativas
+no app) e manda à API o **ID token** (JWT) que recebeu. A API confere a assinatura RS256 pelas chaves
+públicas do provedor (JWKS, em cache por 1 hora), o emissor, a validade, a audiência (um dos
+`GOOGLE_CLIENT_IDS` ou `APPLE_CLIENT_IDS`), o `nonce` quando o cliente usou um (o próprio ou o seu
+SHA-256 em hexadecimal, que é o que a Apple guarda no app) e que o e-mail foi verificado pelo
+provedor. Um provedor sem client id fica desligado (`503 social_login_unavailable`).
+
+- **Contas vinculadas** em `public.user_identity` (`provider`, `subject` do provedor, o e-mail que ele
+  informou): uma por provedor e usuário, e cada conta do provedor em um só usuário.
+- **Entrar:** `POST /auth/social { provider, idToken, nonce?, tenantId? }`. A conta do provedor já
+  vinculada entra; a que ainda não está é vinculada ao usuário com o mesmo e-mail (o provedor o
+  verificou), com o e-mail `social_login_linked`. **Não cria conta:** sem usuário com o e-mail,
+  `401 social_account_not_found` (a conta nasce no cadastro ou no convite). Depois segue como o
+  `signin`: conta bloqueada ou travada, empresa escolhida, e o desafio da **verificação em duas
+  etapas** (§5.6) quando a conta a tem (o login social não a dispensa). Token inválido:
+  `401 invalid_social_token`; login social desativado para a pessoa: `403 social_login_disabled`.
+- **Minha conta > Segurança:** `GET /auth/social` (se está permitido, quem desativou, as contas
+  vinculadas), `POST /auth/social/link { provider, idToken, nonce? }` vincula uma conta com e-mail
+  diferente (`409 social_identity_taken` se ela é de outro usuário, `409 social_identity_exists` se
+  já há uma do provedor) e `DELETE /auth/social/{provider}` desvincula.
+- **Desativar a pedido da pessoa:** o **proprietário** de uma empresa em que ela é membro ativo
+  (`POST /users/{id}/disable-social-login`) ou o **suporte**, com o motivo
+  (`POST /platform/users/{id}/disable-social-login`). As contas vinculadas são apagadas, as sessões
+  acabam (menos a de quem desativou o próprio), a pessoa recebe o e-mail `social_login_disabled` e
+  fica no histórico do vínculo ou na auditoria da plataforma (`user.social_login_disabled`). Reativar:
+  `POST .../enable-social-login`; o proprietário não reativa o que o suporte desativou
+  (`403 social_login_disabled_by_platform`) nem o de quem está em mais de uma empresa
+  (`403 multi_company_user`).
 
 ## 6. Multi-tenant
 
