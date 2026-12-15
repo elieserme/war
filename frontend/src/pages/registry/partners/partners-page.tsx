@@ -1,6 +1,6 @@
 /** Cadastros > Clientes e fornecedores (06 §5): the list, with the new and trash buttons. */
 import { useMemo } from 'react';
-import { ColumnDef } from '@tanstack/react-table';
+import type { ColumnDef } from '@/components/erp/data-table/table';
 import { Plus, Trash } from '@/components/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/auth/auth-context';

@@ -4,7 +4,7 @@
  */
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ColumnDef } from '@tanstack/react-table';
+import type { ColumnDef } from '@/components/erp/data-table/table';
 import { ArrowRight, LoaderCircle, Plus, Trash2 } from '@/components/icons';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';

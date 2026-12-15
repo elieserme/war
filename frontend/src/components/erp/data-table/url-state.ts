@@ -2,7 +2,7 @@
  * The state of a list in the URL (06 §8: page, size, sort, q and filters), so a list can be
  * shared, reloaded and gone back to. page is 0-based like the API (02 §8.1).
  */
-import type { SortingState } from '@tanstack/react-table';
+import type { SortingState } from '@/components/erp/data-table/table';
 
 export const DEFAULT_SIZE = 20;
 export const SIZES = [10, 20, 50, 100];

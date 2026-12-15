@@ -1,11 +1,12 @@
-import type { Column, RowData } from '@tanstack/react-table';
+import type { RowData, TableFeatures } from '@tanstack/react-table';
+import type { Column } from './table';
 import { ArrowDown, ArrowUp, ChevronsUpDown } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 
 declare module '@tanstack/react-table' {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  interface ColumnMeta<TData extends RowData, TValue> {
+  interface ColumnMeta<TFeatures extends TableFeatures, TData extends RowData, TValue> {
     /** Classes of the head cell ("text-end" for the numbers). */
     headerClassName?: string;
     /** Classes of the body cells. */
@@ -14,7 +15,7 @@ declare module '@tanstack/react-table' {
 }
 
 /** The title of a column; a click sorts by it (ascending, descending, none). */
-export function DataTableColumnHeader<TData, TValue>({ column, title, className }: { column: Column<TData, TValue>; title: string; className?: string }) {
+export function DataTableColumnHeader<TData extends RowData, TValue>({ column, title, className }: { column: Column<TData, TValue>; title: string; className?: string }) {
   const end = column.columnDef.meta?.headerClassName?.includes('text-end');
   if (!column.getCanSort()) {
     return <span className={cn('block', end && 'text-end', className)}>{title}</span>;

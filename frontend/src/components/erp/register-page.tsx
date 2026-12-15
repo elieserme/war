@@ -10,7 +10,7 @@ import { useAuth } from '@/auth/auth-context';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ColumnDef } from '@tanstack/react-table';
+import type { ColumnDef } from '@/components/erp/data-table/table';
 import { LoaderCircle, Plus, Trash, Trash2 } from '@/components/icons';
 import {
   DefaultValues,

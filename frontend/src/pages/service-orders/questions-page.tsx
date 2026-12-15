@@ -5,7 +5,7 @@
  * free text, a yes or no, or a choice among its options; the required ones must be answered to
  * open the order. A question already answered is deactivated rather than deleted.
  */
-import { ColumnDef, HeaderContext } from '@tanstack/react-table';
+import type { ColumnDef, HeaderContext, RowData } from '@/components/erp/data-table/table';
 import { useFieldArray, UseFormReturn, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { Plus, X } from '@/components/icons';
@@ -90,7 +90,7 @@ function QuestionOptions({ form }: { form: UseFormReturn<QuestionValues> }) {
 
 const head =
   (title: string) =>
-  <T,>({ column }: HeaderContext<T, unknown>) => <DataTableColumnHeader column={column} title={title} />;
+  <T extends RowData>({ column }: HeaderContext<T, unknown>) => <DataTableColumnHeader column={column} title={title} />;
 
 const columns: ColumnDef<ServiceOrderQuestion>[] = [
   { id: 'position', accessorKey: 'position', header: head('Ordem'), size: 90, enableSorting: true },

@@ -1,6 +1,6 @@
 /** Ordens de serviço > Lista (06 §5): the orders by status, priority, technician and period. */
 import { useMemo } from 'react';
-import { ColumnDef } from '@tanstack/react-table';
+import type { ColumnDef } from '@/components/erp/data-table/table';
 import { Columns3, Plus } from '@/components/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { PRIORITIES, PRIORITY_LABEL, PRIORITY_TONE, type ServiceOrder, STATUS_LABEL } from '@/api/service-orders';

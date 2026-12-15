@@ -5,7 +5,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ColumnDef } from '@tanstack/react-table';
+import type { ColumnDef } from '@/components/erp/data-table/table';
 import { Landmark, LoaderCircle, Plus, Trash, Trash2 } from '@/components/icons';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';

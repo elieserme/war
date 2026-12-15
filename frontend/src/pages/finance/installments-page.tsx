@@ -3,7 +3,7 @@
  * and overdue, with the settlement of each one; a click opens the title.
  */
 import { useMemo, useState } from 'react';
-import { ColumnDef } from '@tanstack/react-table';
+import type { ColumnDef } from '@/components/erp/data-table/table';
 import { HandCoins, Plus } from '@/components/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { INSTALLMENT_STATUS, type InstallmentView, type TitleKind } from '@/api/finance';

@@ -9,7 +9,7 @@ import { api } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ColumnDef, HeaderContext } from '@tanstack/react-table';
+import type { ColumnDef, HeaderContext, RowData } from '@/components/erp/data-table/table';
 import { LoaderCircle, Lock } from '@/components/icons';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -320,7 +320,7 @@ function RoleDialog({
 
 const head =
   (title: string) =>
-  <T,>({ column }: HeaderContext<T, unknown>) => (
+  <T extends RowData>({ column }: HeaderContext<T, unknown>) => (
     <DataTableColumnHeader column={column} title={title} />
   );
 
