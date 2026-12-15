@@ -410,6 +410,9 @@ type FiscalDocument struct {
 	AccessKey         *string
 	VerificationCode  *string
 	LinkUrl           *string
+	QrCode            *string
+	ConsultUrl        *string
+	Contingency       []byte
 	CustomerName      *string
 	Amount            decimal.Decimal
 	Request           []byte
@@ -435,6 +438,7 @@ type FiscalEvent struct {
 	Environment string
 	DocumentID  *uuid.UUID
 	Sequence    *int16
+	Model       int16
 	Series      *int16
 	NumberStart *int32
 	NumberEnd   *int32
@@ -454,41 +458,48 @@ type FiscalEvent struct {
 }
 
 type FiscalSetting struct {
-	TenantID                 string
-	NfeEnabled               bool
-	NfeEnvironment           string
-	NfeSeries                int16
-	NfeNextNumberHomologacao int32
-	NfeNextNumberProducao    int32
-	NfeOperationNature       string
-	NfeCfopInternal          string
-	NfeCfopInterstate        string
-	NfeAdditionalInfo        *string
-	NfseEnabled              bool
-	NfseEnvironment          string
-	NfseProvider             *string
-	NfseCityEnvironments     []string
-	NfseCityCredentials      []string
-	NfseNationalCode         *string
-	NfseMunicipalCode        *string
-	NfseIssRate              decimal.NullDecimal
-	NfseSpecialRegime        int16
-	NfsePrefectureSealed     *string
-	CertificateSubject       *string
-	CertificateCnpj          *string
-	CertificateIssuer        *string
-	CertificateSerial        *string
-	CertificateThumbprint    *string
-	CertificateValidFrom     *time.Time
-	CertificateValidUntil    *time.Time
-	CertificateUploadedAt    *time.Time
-	CertificateUploadedBy    *uuid.UUID
-	CertificateWarnedDays    *int16
-	AcbrSyncedAt             *time.Time
-	CreatedAt                *time.Time
-	CreatedBy                *uuid.UUID
-	UpdatedAt                *time.Time
-	UpdatedBy                *uuid.UUID
+	TenantID                  string
+	NfeEnabled                bool
+	NfeEnvironment            string
+	NfeSeries                 int16
+	NfeNextNumberHomologacao  int32
+	NfeNextNumberProducao     int32
+	NfeOperationNature        string
+	NfeCfopInternal           string
+	NfeCfopInterstate         string
+	NfeAdditionalInfo         *string
+	NfceEnabled               bool
+	NfceEnvironment           string
+	NfceSeries                int16
+	NfceNextNumberHomologacao int32
+	NfceNextNumberProducao    int32
+	NfceCscID                 *int32
+	NfceCscSealed             *string
+	NfseEnabled               bool
+	NfseEnvironment           string
+	NfseProvider              *string
+	NfseCityEnvironments      []string
+	NfseCityCredentials       []string
+	NfseNationalCode          *string
+	NfseMunicipalCode         *string
+	NfseIssRate               decimal.NullDecimal
+	NfseSpecialRegime         int16
+	NfsePrefectureSealed      *string
+	CertificateSubject        *string
+	CertificateCnpj           *string
+	CertificateIssuer         *string
+	CertificateSerial         *string
+	CertificateThumbprint     *string
+	CertificateValidFrom      *time.Time
+	CertificateValidUntil     *time.Time
+	CertificateUploadedAt     *time.Time
+	CertificateUploadedBy     *uuid.UUID
+	CertificateWarnedDays     *int16
+	AcbrSyncedAt              *time.Time
+	CreatedAt                 *time.Time
+	CreatedBy                 *uuid.UUID
+	UpdatedAt                 *time.Time
+	UpdatedBy                 *uuid.UUID
 }
 
 type InventoryCount struct {
@@ -604,6 +615,16 @@ type MembershipStore struct {
 	TenantID     string
 	MembershipID uuid.UUID
 	StoreID      uuid.UUID
+}
+
+type NfceStation struct {
+	TenantID  string
+	ID        uuid.UUID
+	Name      string
+	Series    int16
+	SeenAt    time.Time
+	CreatedAt time.Time
+	CreatedBy *uuid.UUID
 }
 
 type Partner struct {
