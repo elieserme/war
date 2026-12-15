@@ -345,6 +345,10 @@ públicas do provedor (JWKS, em cache por 1 hora), o emissor, a validade, a audi
 SHA-256 em hexadecimal, que é o que a Apple guarda no app) e que o e-mail foi verificado pelo
 provedor. Um provedor sem client id fica desligado (`503 social_login_unavailable`).
 
+Nos builds, as variáveis do repositório no GitHub: `GOOGLE_WEB_CLIENT_ID` (web e app),
+`APPLE_SERVICES_ID` e `APPLE_REDIRECT_URI` (web, `frontend.yml`) e `GOOGLE_IOS_CLIENT_ID` (app iOS,
+`mobile-release.yml`, que hoje só gera o APK do Android). Vazias, o botão não aparece.
+
 - **Contas vinculadas** em `public.user_identity` (`provider`, `subject` do provedor, o e-mail que ele
   informou): uma por provedor e usuário, e cada conta do provedor em um só usuário.
 - **Entrar:** `POST /auth/social { provider, idToken, nonce?, tenantId? }`. A conta do provedor já

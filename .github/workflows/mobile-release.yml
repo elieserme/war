@@ -20,6 +20,12 @@ name: mobile-release
 #   MOBILE_KEY_ALIAS          the alias of the key in it
 #   MOBILE_KEY_PASSWORD       the password of the key (the keystore's, for a PKCS12 keystore)
 #   MOBILE_RELEASES_TOKEN     a fine-grained token with Contents: write on decisao/app only
+#
+# Variables of this repository (the sign in with Google, docs/02 §5.7; empty, no Google button):
+#   GOOGLE_WEB_CLIENT_ID      the web client id, whose ID tokens the API accepts (GOOGLE_CLIENT_IDS)
+#   GOOGLE_IOS_CLIENT_ID      the iOS client id: app.config.js turns it into the URL scheme of
+#                             Info.plist. Only an iOS build uses it; the Android APK ignores it
+# Apple needs none in the app: iOS only, with the bundle id in the API's APPLE_CLIENT_IDS.
 
 on:
   push:
@@ -61,6 +67,10 @@ jobs:
       run:
         shell: bash
         working-directory: mobile
+    # Read by app.config.js (prebuild) and by the bundle (Gradle)
+    env:
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v7
 
@@ -145,7 +155,7 @@ jobs:
             fs.writeFileSync('app.json', JSON.stringify(app, null, 2) + '\n');
           "
 
-      # android/ is generated (ignored by git); no EXPO_PUBLIC_* here, so the app talks to
+      # android/ is generated (ignored by git); no EXPO_PUBLIC_*_URL here, so the app talks to
       # production (src/config.ts)
       - name: Generate the Android project
         env:
@@ -156,9 +166,6 @@ jobs:
       # emulators only). Signed with the debug key by the generated project: re-signed below.
       - name: Build the release APK
         working-directory: mobile/android
-        # The bundle reads it: the sign in with Google (docs/02 §5.7); empty, no button
-        env:
-          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64
 
       - name: Sign the APK

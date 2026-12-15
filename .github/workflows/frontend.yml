@@ -62,14 +62,18 @@ jobs:
         # By the environment, not written into the script of the step
         env:
           VITE_API_URL: ${{ secrets.VITE_API_URL }}
-          # The sign in with Google and Apple (docs/02 §5.7); empty, no button
+          # The sign in with Google and Apple (docs/02 §5.7), variables of the repository; empty,
+          # no button. The Apple redirect is a return URL of the Services ID (empty: /auth/signin
+          # of the site itself)
           VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
-          VITE_APPLE_CLIENT_ID: ${{ vars.VITE_APPLE_CLIENT_ID }}
+          VITE_APPLE_CLIENT_ID: ${{ vars.APPLE_SERVICES_ID }}
+          VITE_APPLE_REDIRECT_URI: ${{ vars.APPLE_REDIRECT_URI }}
         run: |
           {
             echo "VITE_API_URL=$VITE_API_URL"
             echo "VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID"
             echo "VITE_APPLE_CLIENT_ID=$VITE_APPLE_CLIENT_ID"
+            echo "VITE_APPLE_REDIRECT_URI=$VITE_APPLE_REDIRECT_URI"
           } > frontend/.env.local
 
       - name: Lint
