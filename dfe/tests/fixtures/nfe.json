@@ -1,0 +1,8 @@
+{"ambiente":"homologacao","referencia":"venda-1","infNFe":{"versao":"4.00",
+"ide":{"cUF":35,"natOp":"VENDA","mod":55,"serie":1,"nNF":101,"dhEmi":"2026-12-15T10:00:00-03:00","tpNF":1,"idDest":1,"cMunFG":"3550308","tpImp":1,"tpEmis":1,"finNFe":1,"indFinal":1,"indPres":1,"procEmi":0,"verProc":"teste"},
+"emit":{"CNPJ":"11222333000181","CRT":1},
+"dest":{"CPF":"12345678909","xNome":"NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL","indIEDest":9,"email":"cliente@example.com","enderDest":{"xLgr":"Rua B","nro":"2","xBairro":"Centro","cMun":"3550308","xMun":"Sao Paulo","UF":"SP","CEP":"01001000","cPais":"1058","xPais":"Brasil"}},
+"det":[{"nItem":1,"prod":{"cProd":"P1","cEAN":"SEM GTIN","xProd":"PRODUTO TESTE","NCM":"84713012","CFOP":"5102","uCom":"UN","qCom":1.0000,"vUnCom":100.00,"vProd":100.00,"cEANTrib":"SEM GTIN","uTrib":"UN","qTrib":1.0000,"vUnTrib":100.00,"indTot":1},
+ "imposto":{"ICMS":{"ICMSSN102":{"orig":0,"CSOSN":"102"}},"PIS":{"PISOutr":{"CST":"49","vBC":0.00,"pPIS":0.00,"vPIS":0.00}},"COFINS":{"COFINSOutr":{"CST":"49","vBC":0.00,"pCOFINS":0.00,"vCOFINS":0.00}}}}],
+"total":{"ICMSTot":{"vBC":0.00,"vICMS":0.00,"vICMSDeson":0.00,"vFCP":0.00,"vBCST":0.00,"vST":0.00,"vFCPST":0.00,"vFCPSTRet":0.00,"vProd":100.00,"vFrete":0.00,"vSeg":0.00,"vDesc":0.00,"vII":0.00,"vIPI":0.00,"vIPIDevol":0.00,"vPIS":0.00,"vCOFINS":0.00,"vOutro":0.00,"vNF":100.00}},
+"transp":{"modFrete":9},"pag":{"detPag":[{"tPag":"01","vPag":100.00}]},"infAdic":{"infCpl":"teste"}}}

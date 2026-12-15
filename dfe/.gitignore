@@ -1,0 +1,8 @@
+build/
+data/
+.env
+*.db
+*.db-shm
+*.db-wal
+certs/*
+!certs/README.md
