@@ -84,7 +84,7 @@ export const UserList = () => {
             setPaging((p) => ({ ...p, page: 0 }));
           }}
           sx={{ minWidth: 280, flexGrow: { xs: 1, sm: 0 } }}
-          InputProps={{ startAdornment: <InputAdornment position="start"><SearchOutlined fontSize="small" /></InputAdornment> }}
+          slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchOutlined fontSize="small" /></InputAdornment> } }}
         />
         <FormControlLabel
           control={

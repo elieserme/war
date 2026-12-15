@@ -5,7 +5,7 @@ import {
   AddOutlined,
   ArrowBack,
   AttachFileOutlined,
-  CheckCircleOutline,
+  CheckCircleOutlined,
   CloseOutlined,
   DescriptionOutlined,
   SearchOutlined,
@@ -199,7 +199,7 @@ export const SupportList = () => {
             first();
           }}
           sx={{ minWidth: 300, flexGrow: { xs: 1, sm: 0 } }}
-          InputProps={{ startAdornment: <InputAdornment position="start"><SearchOutlined fontSize="small" /></InputAdornment> }}
+          slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchOutlined fontSize="small" /></InputAdornment> } }}
         />
         <TextField select label="Situação" value={status} onChange={(e) => (setStatus(e.target.value), first())} sx={{ minWidth: 210 }}>
           <MenuItem value="open">Abertos</MenuItem>
@@ -362,14 +362,14 @@ export const NewTicketDialog = ({
             ))}
           </TextField>
           <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "1fr 11rem" } }}>
-            <TextField label="Assunto" value={subject} inputProps={{ maxLength: 200 }} onChange={(e) => setSubject(e.target.value)} />
+            <TextField label="Assunto" value={subject} slotProps={{ htmlInput: { maxLength: 200 } }} onChange={(e) => setSubject(e.target.value)} />
             <TextField select label="Categoria" value={category} onChange={(e) => setCategory(e.target.value as Category)}>
               {CATEGORIES.map((c) => (
                 <MenuItem key={c.value} value={c.value}>{c.label}</MenuItem>
               ))}
             </TextField>
           </Box>
-          <TextField label="Mensagem" value={body} multiline minRows={5} inputProps={{ maxLength: 10000 }} onChange={(e) => setBody(e.target.value)} />
+          <TextField label="Mensagem" value={body} multiline minRows={5} slotProps={{ htmlInput: { maxLength: 10000 } }} onChange={(e) => setBody(e.target.value)} />
           <FilePicker files={files} onChange={setFiles} disabled={busy} />
         </Stack>
       </DialogContent>
@@ -485,7 +485,7 @@ export const SupportShow = () => {
             }
             actions={
               data.status !== "closed" && (
-                <Button variant="outlined" color="success" startIcon={<CheckCircleOutline />} onClick={() => setClosing(true)}>
+                <Button variant="outlined" color="success" startIcon={<CheckCircleOutlined />} onClick={() => setClosing(true)}>
                   Encerrar
                 </Button>
               )
@@ -514,7 +514,7 @@ export const SupportShow = () => {
                   value={body}
                   multiline
                   minRows={4}
-                  inputProps={{ maxLength: 10000 }}
+                  slotProps={{ htmlInput: { maxLength: 10000 } }}
                   onChange={(e) => setBody(e.target.value)}
                   disabled={!data.user}
                   helperText={data.user ? undefined : "A conta do usuário foi excluída: não há a quem responder."}

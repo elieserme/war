@@ -3,7 +3,7 @@ import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 
 import {
   ArrowBack,
-  CheckCircleOutline,
+  CheckCircleOutlined,
   CloseOutlined,
   MailOutlineOutlined,
   PhoneOutlined,
@@ -123,7 +123,7 @@ const columns: GridColDef<ContactMessage>[] = [
         <Typography variant="body2" noWrap>
           {row.name}
         </Typography>
-        <Typography variant="caption" color="text.secondary" noWrap display="block">
+        <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
           {row.email}
         </Typography>
       </Box>
@@ -186,13 +186,13 @@ export const ContactList = () => {
             first();
           }}
           sx={{ minWidth: 320, flexGrow: { xs: 1, sm: 0 } }}
-          InputProps={{
+          slotProps={{ input: {
             startAdornment: (
               <InputAdornment position="start">
                 <SearchOutlined fontSize="small" />
               </InputAdornment>
             ),
-          }}
+          } }}
         />
         <TextField
           select
@@ -311,7 +311,7 @@ export const ContactShow = () => {
                 <Button
                   variant="outlined"
                   color="success"
-                  startIcon={<CheckCircleOutline />}
+                  startIcon={<CheckCircleOutlined />}
                   onClick={() => setClosing(true)}
                 >
                   Encerrar
@@ -400,7 +400,7 @@ export const ContactShow = () => {
                   value={body}
                   multiline
                   minRows={4}
-                  inputProps={{ maxLength: 10000 }}
+                  slotProps={{ htmlInput: { maxLength: 10000 } }}
                   onChange={(e) => setBody(e.target.value)}
                   helperText={`A resposta será enviada por e-mail para ${data.email}.`}
                 />

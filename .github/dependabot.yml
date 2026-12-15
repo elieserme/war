@@ -15,6 +15,8 @@ updates:
     groups:
       # Vite and its React plugin move together: a major of one alone does not build
       vite: { patterns: ["vite", "@vitejs/*"] }
+      # React and its types move together: a major of one alone does not install
+      react: { patterns: ["react", "react-dom", "@types/react", "@types/react-dom"] }
       frontend: { patterns: ["*"], update-types: [minor, patch] }
 
   - package-ecosystem: npm
@@ -23,11 +25,11 @@ updates:
     groups:
       # Vite and its React plugin move together: a major of one alone does not build
       vite: { patterns: ["vite", "@vitejs/*"] }
+      # React and its types move together, and so do the packages of MUI: a major of one alone
+      # does not install
+      react: { patterns: ["react", "react-dom", "@types/react", "@types/react-dom"] }
+      mui: { patterns: ["@mui/*"] }
       admin: { patterns: ["*"], update-types: [minor, patch] }
-    ignore:
-      # The icons follow the major of @mui/material (6), which @mui/x-data-grid 7 needs
-      - dependency-name: "@mui/icons-material"
-        update-types: ["version-update:semver-major"]
 
   # Expo pins the versions of its SDK (npx expo install --fix): only the security updates here
   - package-ecosystem: npm

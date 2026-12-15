@@ -241,7 +241,7 @@ const TrialDialog = ({ company, current, onClose, onDone }: { company: string; c
         <DialogContent>
           <DialogContentText>O teste vai até o fim do dia escolhido. Uma empresa somente leitura que nunca pagou volta ao teste.</DialogContentText>
           {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
-          <TextField type="date" fullWidth label="Teste até" value={date} onChange={(e) => setDate(e.target.value)} sx={{ mt: 2 }} InputLabelProps={{ shrink: true }} inputProps={{ min: dateInput(new Date()) }} />
+          <TextField type="date" fullWidth label="Teste até" value={date} onChange={(e) => setDate(e.target.value)} sx={{ mt: 2 }} slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: dateInput(new Date()) } }} />
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose} disabled={busy}>

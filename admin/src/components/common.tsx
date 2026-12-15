@@ -125,7 +125,7 @@ export const ConfirmDialog = ({
             label="Motivo"
             value={value}
             onChange={(event) => setValue(event.target.value)}
-            inputProps={{ maxLength: 500 }}
+            slotProps={{ htmlInput: { maxLength: 500 } }}
             sx={{ mt: 2 }}
           />
         )}

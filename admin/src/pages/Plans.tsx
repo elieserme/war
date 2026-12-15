@@ -204,8 +204,10 @@ const PlanDialog = ({ plan, onClose, onSaved }: { plan: Plan | null; onClose: ()
               required
               value={form.price}
               onChange={text("price")}
-              inputProps={{ inputMode: "decimal" }}
-              InputProps={{ startAdornment: <InputAdornment position="start">R$</InputAdornment> }}
+              slotProps={{
+                htmlInput: { inputMode: "decimal" },
+                input: { startAdornment: <InputAdornment position="start">R$</InputAdornment> },
+              }}
             />
             <TextField label="Ordem" type="number" value={form.sortOrder} onChange={text("sortOrder")} />
             <TextField label="Máximo de usuários" type="number" value={form.maxUsers} onChange={text("maxUsers")} helperText="Vazio: sem limite" />
