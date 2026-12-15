@@ -94,6 +94,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
   const screens: {name: string; to: keyof AppStackParams; icon: ImageSourcePropType}[] = [
     {name: t('navigation.home'), to: 'Home', icon: assets.home},
     ...(can('products.read') ? [{name: t('navigation.stock'), to: 'Stock' as const, icon: assets.search}] : []),
+    ...(can('stock.read') ? [{name: t('navigation.lots'), to: 'Lots' as const, icon: assets.document}] : []),
     ...(can('sales.create') ? [{name: t('navigation.cart'), to: 'Cart' as const, icon: assets.basket}] : []),
     ...(can('service_orders.read') ? [{name: t('navigation.serviceOrders'), to: 'ServiceOrders' as const, icon: assets.document}] : []),
     ...(can('cash_sessions.open') ? [{name: t('navigation.cash'), to: 'CashSession' as const, icon: assets.payment}] : []),

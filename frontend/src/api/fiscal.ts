@@ -31,8 +31,8 @@ export const SPECIAL_REGIME: { value: string; label: string }[] = [
 export const MISSING: Record<FiscalMissing, { text: string; company?: boolean }> = {
   email: { text: 'O e-mail da empresa.', company: true },
   address: { text: 'O endereço completo da empresa, com a cidade.', company: true },
-  stateRegistration: { text: 'A inscrição estadual, para a NF-e.', company: true },
-  taxRegime: { text: 'A NF-e é emitida, por ora, só para o Simples Nacional e o MEI.', company: true },
+  stateRegistration: { text: 'A inscrição estadual, para a NF-e e a NFC-e.', company: true },
+  taxRegime: { text: 'A NF-e e a NFC-e são emitidas, por ora, só para o Simples Nacional e o MEI.', company: true },
   municipalRegistration: { text: 'A inscrição municipal, para a NFS-e.', company: true },
   nationalCode: { text: 'O código de tributação nacional do serviço, para a NFS-e.' },
   city: { text: 'A cidade da empresa não emite NFS-e pela ACBr API.' },
@@ -67,6 +67,19 @@ export interface FiscalValues {
     cfopInterstate: string;
     additionalInfo: string;
   };
+  nfce: {
+    enabled: boolean;
+    environment: FiscalEnvironment;
+    series: string;
+    nextNumberHomologacao: string;
+    nextNumberProducao: string;
+    /** The id of the CSC; '' with no CSC (the QR code of version 3). */
+    cscId: string;
+    /** A new CSC; '' keeps the saved one. */
+    csc: string;
+    /** Removes the saved CSC (the QR code of version 3). */
+    clearCsc: boolean;
+  };
   nfse: {
     enabled: boolean;
     environment: FiscalEnvironment;
@@ -91,6 +104,16 @@ export function fiscalValues(s: FiscalSettings): FiscalValues {
       cfopInterstate: s.nfe.cfopInterstate,
       additionalInfo: s.nfe.additionalInfo ?? '',
     },
+    nfce: {
+      enabled: s.nfce.enabled,
+      environment: s.nfce.environment,
+      series: String(s.nfce.series),
+      nextNumberHomologacao: String(s.nfce.nextNumberHomologacao),
+      nextNumberProducao: String(s.nfce.nextNumberProducao),
+      cscId: s.nfce.cscId === null ? '' : String(s.nfce.cscId),
+      csc: '',
+      clearCsc: false,
+    },
     nfse: {
       enabled: s.nfse.enabled,
       environment: s.nfse.environment,
@@ -106,6 +129,9 @@ export function fiscalValues(s: FiscalSettings): FiscalValues {
 export function fiscalBody(values: FiscalValues, confirmProduction = false): FiscalSettingsInput {
   const n = values.nfe;
   const s = values.nfse;
+  const c = values.nfce;
+  // The CSC goes only when changed: a new one (with its id), or removed
+  const csc = c.clearCsc ? { csc: '' } : c.csc.trim() ? { cscId: Number(c.cscId), csc: c.csc.trim() } : {};
   return {
     nfe: {
       enabled: n.enabled,
@@ -118,6 +144,14 @@ export function fiscalBody(values: FiscalValues, confirmProduction = false): Fis
       cfopInterstate: n.cfopInterstate.trim(),
       // '' clears it: null keeps the value in the API
       additionalInfo: n.additionalInfo.trim(),
+    },
+    nfce: {
+      enabled: c.enabled,
+      environment: c.environment,
+      series: Number(c.series),
+      nextNumberHomologacao: Number(c.nextNumberHomologacao),
+      nextNumberProducao: Number(c.nextNumberProducao),
+      ...csc,
     },
     nfse: {
       enabled: s.enabled,
@@ -135,6 +169,7 @@ export function fiscalBody(values: FiscalValues, confirmProduction = false): Fis
 export function goesToProduction(saved: FiscalSettings, values: FiscalValues): string[] {
   const out: string[] = [];
   if (values.nfe.environment === 'producao' && saved.nfe.environment !== 'producao') out.push('NF-e');
+  if (values.nfce.environment === 'producao' && saved.nfce.environment !== 'producao') out.push('NFC-e');
   if (values.nfse.environment === 'producao' && saved.nfse.environment !== 'producao') out.push('NFS-e');
   return out;
 }
@@ -151,6 +186,8 @@ export function certificateProblem(file: Pick<File, 'name' | 'size'> | null, pas
 // ---- the fiscal documents (11 §4)
 
 export type FiscalDocument = Schema<'FiscalDocument'>;
+/** A PDV of the desktop app that issues the NFC-e in contingência off-line (11 §14.6). */
+export type NfceStation = Schema<'NFCeStation'>;
 export type FiscalDocumentStatus = FiscalDocument['status'];
 export type FiscalFile = Schema<'FiscalFile'>;
 
@@ -174,10 +211,13 @@ export const DOCUMENT_STATUS_VARIANT: Record<FiscalDocumentStatus, 'warning' | '
   denied: 'danger',
 };
 
-export const KIND_LABEL: Record<FiscalDocument['kind'], string> = { nfe: 'NF-e', nfse: 'NFS-e' };
+export const KIND_LABEL: Record<FiscalDocument['kind'], string> = { nfe: 'NF-e', nfce: 'NFC-e', nfse: 'NFS-e' };
 
 /** Still waiting for the SEFAZ or the prefecture: the screen asks again. */
 export const isWaiting = (d: Pick<FiscalDocument, 'status'>) => d.status === 'pending' || d.status === 'cancelling';
+
+/** The channels of a sale that take an NFC-e: the buyer is present (11 §14). */
+export const NFCE_CHANNELS: readonly string[] = ['counter', 'pos', 'mobile', 'desktop', 'field'];
 
 /** Blocks a new issue of the same source (uq_fiscal_document_source). */
 export const isLive = (d: Pick<FiscalDocument, 'status'>) => isWaiting(d) || d.status === 'authorized';
@@ -226,6 +266,8 @@ export function correctionProblem(text: string): string | null {
 }
 
 export interface InutilizationValues {
+  /** The numbering: of the NF-e or of the NFC-e. */
+  model: 'nfe' | 'nfce';
   series: string;
   start: string;
   end: string;
@@ -233,7 +275,10 @@ export interface InutilizationValues {
 }
 
 /** The body of POST /fiscal/inutilizations, or the problem of the values. */
-export function inutilizationBody(values: InutilizationValues): { body?: { series: number | null; start: number; end: number; reason: string }; problem?: string } {
+export function inutilizationBody(values: InutilizationValues): {
+  body?: { model: 'nfe' | 'nfce'; series: number | null; start: number; end: number; reason: string };
+  problem?: string;
+} {
   const whole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN);
   const series = values.series.trim() === '' ? null : whole(values.series);
   const start = whole(values.start);
@@ -244,5 +289,5 @@ export function inutilizationBody(values: InutilizationValues): { body?: { serie
   if (end - start >= 1000) return { problem: 'No máximo 1000 números de uma vez.' };
   const problem = cancelReasonProblem(values.reason);
   if (problem) return { problem };
-  return { body: { series, start, end, reason: values.reason.trim() } };
+  return { body: { model: values.model, series, start, end, reason: values.reason.trim() } };
 }

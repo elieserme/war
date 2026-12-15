@@ -131,6 +131,8 @@ type Field struct {
 	ReadPermission string
 	// The values a field the API keeps can take, for the OpenAPI document (the enum)
 	OneOfValues []string
+	// Of a JSON list: the schema of its elements (components/schemas), for the OpenAPI document
+	ItemsSchema string
 }
 
 // F is a read-write field without rules
@@ -148,6 +150,9 @@ func (f Field) Guard(permission string) Field { f.ReadPermission = permission; r
 
 // OneOf documents the values of a field the API keeps (a status): the enum of the document,
 // which the e2e tests check against every answer
+// ListOf documents a JSON field as a list of the schema (of components/schemas)
+func (f Field) ListOf(schema string) Field { f.ItemsSchema = schema; return f }
+
 func (f Field) OneOf(values ...string) Field { f.OneOfValues = values; return f }
 
 // Value makes a value type with its default: absent takes it, null is refused

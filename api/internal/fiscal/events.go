@@ -33,6 +33,8 @@ type event struct {
 	Environment string
 	DocumentID  *uuid.UUID
 	Sequence    *int16
+	// Model is 55 (NF-e) or 65 (NFC-e): the numbering of an inutilização
+	Model       int16
 	Series      *int16
 	NumberStart *int32
 	NumberEnd   *int32
@@ -49,14 +51,14 @@ type event struct {
 }
 
 const eventColumns = `tenant_id, id, kind, environment, document_id, sequence, series, number_start, number_end, year,
-	text, status, acbr_id, protocol, messages, xml_path, pdf_path, created_at, created_by`
+	text, status, acbr_id, protocol, messages, xml_path, pdf_path, created_at, created_by, model`
 
 func scanEvent(row pgx.Row) (*event, error) {
 	var e event
 	var messages []byte
 	err := row.Scan(&e.Tenant, &e.ID, &e.Kind, &e.Environment, &e.DocumentID, &e.Sequence, &e.Series, &e.NumberStart,
 		&e.NumberEnd, &e.Year, &e.Text, &e.Status, &e.ACBrID, &e.Protocol, &messages, &e.XMLPath, &e.PDFPath,
-		&e.CreatedAt, &e.CreatedBy)
+		&e.CreatedAt, &e.CreatedBy, &e.Model)
 	if err != nil {
 		return nil, err
 	}
@@ -81,9 +83,18 @@ func (e *event) view() *core.Object {
 	if e.Kind == "correction" {
 		o.Set("documentId", e.DocumentID).Set("sequence", e.Sequence)
 	} else {
-		o.Set("series", e.Series).Set("start", e.NumberStart).Set("end", e.NumberEnd).Set("year", e.Year)
+		o.Set("model", e.kindOf()).Set("series", e.Series).Set("start", e.NumberStart).Set("end", e.NumberEnd).Set("year", e.Year)
 	}
 	return o
+}
+
+// kindOf is the kind of nota of the numbers of an inutilização: nfe or nfce (its path at the
+// ACBr API)
+func (e *event) kindOf() string {
+	if e.Model == modelNFCe {
+		return "nfce"
+	}
+	return "nfe"
 }
 
 // eventStatus is the status of an event of the ACBr API
@@ -152,12 +163,12 @@ func (h *handlers) checkEvent(ctx context.Context, tenant string, id uuid.UUID, 
 	case e.ACBrID == nil && e.Kind == "correction":
 		answer, err = h.acbr.CorrectNFe(ctx, str(nfe), e.Text)
 	case e.ACBrID == nil:
-		answer, err = h.acbr.Inutilize(ctx, map[string]any{"ambiente": e.Environment, "cnpj": tenant, "ano": *e.Year % 100,
+		answer, err = h.acbr.Inutilize(ctx, e.kindOf(), map[string]any{"ambiente": e.Environment, "cnpj": tenant, "ano": *e.Year % 100,
 			"serie": *e.Series, "numero_inicial": *e.NumberStart, "numero_final": *e.NumberEnd, "justificativa": e.Text})
 	case e.Kind == "correction":
 		answer, err = h.acbr.NFeEvent(ctx, *e.ACBrID)
 	default:
-		answer, err = h.acbr.Inutilization(ctx, *e.ACBrID)
+		answer, err = h.acbr.Inutilization(ctx, e.kindOf(), *e.ACBrID)
 	}
 	if err == nil {
 		e.apply(answer)
@@ -277,6 +288,10 @@ func (h *handlers) correctDocument(c fiber.Ctx) error {
 	if strings.ContainsAny(r.Text, "\r\n\t") {
 		return core.Invalid("text", "A correção é uma linha só, sem quebras.")
 	}
+	if d.Kind == "nfce" {
+		return core.NewProblem(http.StatusUnprocessableEntity, "fiscal_correction_nfce", "NFC-e sem carta de correção",
+			"A NFC-e não tem carta de correção: cancele e emita outra.")
+	}
 	if d.Kind != "nfe" {
 		return core.NewProblem(http.StatusUnprocessableEntity, "fiscal_correction_nfse", "NFS-e sem carta de correção",
 			"A NFS-e não tem carta de correção: cancele e emita outra, se a prefeitura permitir.")
@@ -338,10 +353,12 @@ type inutilizationRequest struct {
 	Start  *int32 `json:"start"`
 	End    *int32 `json:"end"`
 	Reason string `json:"reason"`
+	// Model is nfe (the default) or nfce
+	Model *string `json:"model"`
 }
 
-// inutilize is POST /v1/fiscal/inutilizations: numbers of NF-e never used, inutilized at the
-// SEFAZ in the environment of the NF-e
+// inutilize is POST /v1/fiscal/inutilizations: numbers of NF-e (or of NFC-e, model nfce) never
+// used, inutilized at the SEFAZ in the environment of the nota
 func (h *handlers) inutilize(c fiber.Ctx) error {
 	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
@@ -378,6 +395,13 @@ func (h *handlers) inutilize(c fiber.Ctx) error {
 	if n := core.Length(r.Reason); n < 15 || n > 255 {
 		e.Add("reason", "O motivo tem de 15 a 255 caracteres.")
 	}
+	kind := "nfe"
+	if r.Model != nil {
+		kind = *r.Model
+		if kind != "nfe" && kind != "nfce" {
+			e.Add("model", "Use nfe ou nfce.")
+		}
+	}
 	if err := e.Check(); err != nil {
 		return err
 	}
@@ -395,8 +419,12 @@ func (h *handlers) inutilize(c fiber.Ctx) error {
 	}); err != nil {
 		return err
 	}
-	if !s.NFeEnabled {
-		return notReady("A emissão de NF-e não está ligada em Configurações › Fiscal.")
+	noun := "NF-e"
+	if kind == "nfce" {
+		noun = "NFC-e"
+	}
+	if (kind == "nfe" && !s.NFeEnabled) || (kind == "nfce" && !s.NFCeEnabled) {
+		return notReady("A emissão de " + noun + " não está ligada em Configurações › Fiscal.")
 	}
 	var lacks []string
 	for _, m := range missing(co, s, time.Now()) {
@@ -420,15 +448,22 @@ func (h *handlers) inutilize(c fiber.Ctx) error {
 	if s, err = load(ctx, tx, tenant, true); err != nil {
 		return err
 	}
-	series := s.NFeSeries
+	model, environment, series := int16(modelNFe), s.NFeEnvironment, s.NFeSeries
+	configured, next := s.NFeSeries, s.NFeNextNumberHomologacao
+	if environment == Production {
+		next = s.NFeNextNumberProducao
+	}
+	if kind == "nfce" {
+		model, environment, series = modelNFCe, s.NFCeEnvironment, s.NFCeSeries
+		configured, next = s.NFCeSeries, s.NFCeNextNumberHomologacao
+		if environment == Production {
+			next = s.NFCeNextNumberProducao
+		}
+	}
 	if r.Series != nil {
 		series = *r.Series
 	}
-	if series == s.NFeSeries {
-		next := s.NFeNextNumberHomologacao
-		if s.NFeEnvironment == "producao" {
-			next = s.NFeNextNumberProducao
-		}
+	if series == configured {
 		if *r.End >= next {
 			last := "nenhum número foi usado ainda"
 			if next > 1 {
@@ -438,19 +473,19 @@ func (h *handlers) inutilize(c fiber.Ctx) error {
 		}
 	}
 	var used *string
-	if err := tx.QueryRow(ctx, `select min(number::int)::text from fiscal_document where tenant_id = $1 and kind = 'nfe'
+	if err := tx.QueryRow(ctx, `select min(number::int)::text from fiscal_document where tenant_id = $1 and kind = $6
 		and environment = $2 and series = $3 and number ~ '^[0-9]+$' and number::int between $4 and $5
-		and status in ('pending', 'authorized', 'cancelling', 'cancelled', 'denied')`, tenant, s.NFeEnvironment,
-		strconv.Itoa(int(series)), *r.Start, *r.End).Scan(&used); err != nil {
+		and status in ('pending', 'authorized', 'cancelling', 'cancelled', 'denied')`, tenant, environment,
+		strconv.Itoa(int(series)), *r.Start, *r.End, kind).Scan(&used); err != nil {
 		return core.DBErr(err)
 	}
 	if used != nil {
-		return core.Invalid("start", "O número "+*used+" já é de uma NF-e.")
+		return core.Invalid("start", "O número "+*used+" já é de uma "+noun+".")
 	}
 	var taken bool
 	if err := tx.QueryRow(ctx, `select exists (select 1 from fiscal_event where tenant_id = $1 and kind = 'inutilization'
-		and environment = $2 and series = $3 and status in ('pending', 'registered')
-		and number_start <= $5 and number_end >= $4)`, tenant, s.NFeEnvironment, series, *r.Start, *r.End).Scan(&taken); err != nil {
+		and model = $6 and environment = $2 and series = $3 and status in ('pending', 'registered')
+		and number_start <= $5 and number_end >= $4)`, tenant, environment, series, *r.Start, *r.End, model).Scan(&taken); err != nil {
 		return core.DBErr(err)
 	}
 	if taken {
@@ -461,9 +496,9 @@ func (h *handlers) inutilize(c fiber.Ctx) error {
 	}
 	year := int16(tx.Now.In(brt).Year())
 	if err := tx.X(`insert into fiscal_event (tenant_id, id, kind, environment, series, number_start, number_end, year, text,
-		status, next_check_at, created_at, created_by, updated_at, updated_by)
-		values ($1, $2, 'inutilization', $3, $4, $5, $6, $7, $8, 'pending', $9, $9, $10, $9, $10)`,
-		tenant, eventID, s.NFeEnvironment, series, *r.Start, *r.End, year, r.Reason, tx.Now, caller.UserID); err != nil {
+		status, next_check_at, created_at, created_by, updated_at, updated_by, model)
+		values ($1, $2, 'inutilization', $3, $4, $5, $6, $7, $8, 'pending', $9, $9, $10, $9, $10, $11)`,
+		tenant, eventID, environment, series, *r.Start, *r.End, year, r.Reason, tx.Now, caller.UserID, model); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -569,7 +604,7 @@ func (h *handlers) eventFile(c fiber.Ctx, kind string) error {
 		}
 		base := "/nfe/eventos/"
 		if e.Kind == "inutilization" {
-			base = "/nfe/inutilizacoes/"
+			base = "/" + e.kindOf() + "/inutilizacoes/"
 		}
 		data, err := h.acbr.EventFile(ctx, base, *e.ACBrID, kind)
 		if err != nil {

@@ -42,6 +42,9 @@ var Transfer = core.Spec{
 		Fields: []core.Field{
 			core.F("productId", "product_id", core.UUID).With(core.NotNull),
 			core.Dec("quantity", "quantity", 4).With(core.NotNull, core.DecimalMin("0", false), core.DigitsRule(11, 4)),
+			// Of a product tracked by lot or serial: [{code, quantity}], adding to the quantity;
+			// required to complete
+			core.F("lots", "lots", core.JSONKind).ListOf("LotInput").OrEmpty(),
 		},
 		Rules: []core.Rule{core.NotEmpty, core.Max(500)},
 	}},
@@ -65,7 +68,8 @@ func decimalPtr(v any) *decimal.Decimal {
 
 func uuidOf(v any) uuid.UUID { id, _ := v.(uuid.UUID); return id }
 
-// checkItems is 422 unless the product of each item is stocked and not repeated
+// checkItems is 422 unless the product of each item is stocked and not repeated; a count
+// takes no product tracked by lot or serial (its stock is counted by an adjustment with lots)
 func checkItems(tx *core.Tx, record *core.Record, document string) error {
 	child := &record.Spec.Children[0]
 	ids := make([]uuid.UUID, len(record.Children[0]))
@@ -88,6 +92,9 @@ func checkItems(tx *core.Tx, record *core.Record, document string) error {
 		}
 		if seen[id] {
 			return core.Invalid(field, "Produto repetido na "+document+".")
+		}
+		if document == "contagem" && product.Tracked() {
+			return core.Invalid(field, product.SKU+" é rastreado por lote ou série: ajuste o estoque dele informando os lotes.")
 		}
 		seen[id] = true
 	}
@@ -117,7 +124,10 @@ func (transferHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *cor
 	if *from == *to {
 		return core.Invalid("toWarehouseId", "O destino deve ser outro depósito.")
 	}
-	return checkItems(tx, record, "transferência")
+	if err := checkItems(tx, record, "transferência"); err != nil {
+		return err
+	}
+	return CheckItemLots(tx, record, 0, false, nil)
 }
 
 func (transferHooks) BeforeDelete(_ *core.Tx, record *core.Record) error {
@@ -129,7 +139,9 @@ func transferLines(record *core.Record) []Line {
 	child := &Transfer.Children[0]
 	var lines []Line
 	for _, row := range record.Children[0] {
-		lines = append(lines, NewLine(uuidOf(row.Get(child, "productId")), decimalPtr(row.Get(child, "quantity"))))
+		line := NewLine(uuidOf(row.Get(child, "productId")), decimalPtr(row.Get(child, "quantity")))
+		line.Lots = ItemLots(child, &row)
+		lines = append(lines, line)
 	}
 	return lines
 }
@@ -393,7 +405,7 @@ func (d documents) start(c fiber.Ctx) error {
 	} else {
 		q := core.NewQuery("select id from product where tenant_id = ")
 		q.Tenant = tx.Tenant
-		q.BindTenant().Push(" and controls_stock and active")
+		q.BindTenant().Push(" and controls_stock and active and tracking = 'none'")
 		if scope == "category" {
 			q.Push(" and category_id in ")
 			registers.PushSubcategories(q, uuidOf(count.Get("categoryId")))

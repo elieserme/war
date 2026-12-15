@@ -24,6 +24,7 @@ import {usePhotoQueue} from '../hooks/usePhotoQueue';
 import {useTheme, useTranslation} from '../hooks';
 import {useSubmit} from '../hooks/useSubmit';
 import {pickPhotos} from '../lib/pickPhotos';
+import {lotLines, lotsSummary} from '../shared/lots';
 import type {AppStackParams} from '../navigation/types';
 import {formatDateTime, formatMoney, formatPhone, formatQuantity, toNumber} from '../shared/format';
 import {APPROVAL_CHANNELS, EDITABLE, LOCATION_LABEL, nextSteps, PRIORITY_LABEL, STATUS_LABEL, type Step} from '../shared/serviceOrder';
@@ -262,6 +263,11 @@ export default function ServiceOrderDetail() {
                   {formatQuantity(item.quantity)} × {formatMoney(item.unitPrice)}
                   {toNumber(item.discountAmount) > 0 ? ` − ${formatMoney(item.discountAmount)}` : ''}
                 </Text>
+                {item.lots?.length ? (
+                  <Text size={12} gray>
+                    {t('lots.lots')}: {lotsSummary(lotLines(item.lots), 'lot')}
+                  </Text>
+                ) : null}
               </Block>
               <Text semibold marginLeft={sizes.s}>
                 {formatMoney(item.total)}

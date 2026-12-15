@@ -2,20 +2,29 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Decisao.Desktop.Core.Api;
 using Decisao.Desktop.Core.Data;
+using Decisao.Desktop.Core.Stock;
 using Decisao.Desktop.Core.Sync;
 using static Decisao.Desktop.Core.Sales.SaleMath;
 
 namespace Decisao.Desktop.Core.Sales;
 
 public sealed record SaleItem(string ProductId, string Name, string Sku, long Quantity, long UnitPrice, long DiscountPercent,
-    bool AllowFraction);
+    bool AllowFraction)
+{
+    /// <summary>none, serial or lot (docs/04 §6.3).</summary>
+    public string Tracking { get; init; } = "none";
+    /// <summary>The lots or serial numbers that leave (a tracked product).</summary>
+    public IReadOnlyList<LotEntry> Lots { get; init; } = [];
+    /// <summary>What is wrong with the lots, or null (a product without tracking: null).</summary>
+    public string? LotsProblem => Stock.Lots.Problem(Tracking, Quantity, Lots);
+}
 
 public sealed record SalePayment(string MethodId, string MethodName, long Amount, long Received, int Installments);
 
 public sealed record PaymentMethod(string Id, string Name, string Kind, bool AllowsChange, int MaxInstallments);
 
 public sealed record ProductInfo(string Id, string Name, string Sku, string Barcode, string CategoryId, long Price, bool Promo,
-    bool AllowFraction, bool ControlsStock, long Available);
+    bool AllowFraction, bool ControlsStock, long Available, string Tracking = "none");
 
 public sealed record CustomerInfo(string Id, string Name, string Document)
 {
@@ -24,7 +33,11 @@ public sealed record CustomerInfo(string Id, string Name, string Document)
 
 public sealed record CategoryInfo(string Id, string Name);
 
-public sealed record SavedSale(string Id, string Code, long Total, long Change);
+public sealed record SavedSale(string Id, string Code, long Total, long Change)
+{
+    /// <summary>The NFC-e issued off-line with the sale (contingência), or null.</summary>
+    public ContingencyNote? Offline { get; init; }
+}
 
 /// <summary>
 /// The sale at the counter (docs/12 §4.1): the items, the customer, the discount and the payments,
@@ -69,8 +82,32 @@ public sealed class SaleDraft
         if (i >= 0)
             items[i] = items[i] with { Quantity = items[i].Quantity + quantity };
         else
-            items.Add(new SaleItem(product.Id, product.Name, product.Sku, quantity, product.Price, 0, product.AllowFraction));
+            items.Add(new SaleItem(product.Id, product.Name, product.Sku, quantity, product.Price, 0, product.AllowFraction)
+            {
+                Tracking = product.ControlsStock ? product.Tracking : "none",
+            });
     }
+
+    /// <summary>
+    /// A lot or serial number read (docs/04 §6.3): one more of its product, with the code in the lots
+    /// of the line. A serial number already in the sale changes nothing. The index of the line.
+    /// </summary>
+    public int AddWithLot(ProductInfo product, string code)
+    {
+        var serialThere = items.FindIndex(x => x.ProductId == product.Id && product.Tracking == Stock.Lots.Serial &&
+            x.Lots.Any(l => string.Equals(l.Code, code.Trim(), StringComparison.OrdinalIgnoreCase)));
+        if (serialThere >= 0)
+            return serialThere;
+        Add(product);
+        var i = items.FindIndex(x => x.ProductId == product.Id && x.DiscountPercent == 0);
+        items[i] = items[i] with { Tracking = product.Tracking, Lots = Stock.Lots.Add(items[i].Lots, code, product.Tracking) };
+        return i;
+    }
+
+    public void SetLots(int index, IReadOnlyList<LotEntry> lots) => items[index] = items[index] with { Lots = lots };
+
+    /// <summary>The lines of tracked products whose lots are not right: "name: problem".</summary>
+    public List<string> LotProblems() => items.Where(x => x.LotsProblem is not null).Select(x => $"{x.Name}: {x.LotsProblem}").ToList();
 
     public void SetQuantity(int index, long quantity)
     {
@@ -120,14 +157,20 @@ public sealed class SaleDraft
     {
         var lines = new JsonArray();
         foreach (var item in items)
-            lines.Add(new JsonObject
+        {
+            var line = new JsonObject
             {
                 ["productId"] = item.ProductId,
                 ["quantity"] = QuantityText(item.Quantity),
                 ["unitPrice"] = MoneyText(item.UnitPrice),
                 ["discountPercent"] = PercentText(item.DiscountPercent),
                 ["notes"] = null,
-            });
+            };
+            // The lots given go with the item; a sale sent later (offlineAt) may go without them (docs/04 §6.3)
+            if (Stock.Lots.Tracked(item.Tracking) && item.Lots.Count > 0)
+                line["lots"] = Stock.Lots.Body(item.Lots, item.Tracking);
+            lines.Add(line);
+        }
         var pays = new JsonArray();
         foreach (var p in payments)
             pays.Add(new JsonObject
@@ -195,7 +238,7 @@ public static class SaleStore
         return new ProductInfo(r.GetString(0), r.IsDBNull(1) ? "" : r.GetString(1), r.IsDBNull(2) ? "" : r.GetString(2),
             r.IsDBNull(3) ? "" : r.GetString(3), r.IsDBNull(4) ? "" : r.GetString(4), price, promo, data.Bool("allowFraction"),
             data.Bool("controlsStock", true) && (data.Str("kind") is "" or "product"),
-            r.IsDBNull(6) ? 0 : ParseQuantity(r.GetString(6)));
+            r.IsDBNull(6) ? 0 : ParseQuantity(r.GetString(6)), Lots.TrackingOf(data));
     }
 
     /// <summary>The products to sell: active, by name, SKU or barcode (text empty: all of the category), with
@@ -214,6 +257,10 @@ public static class SaleStore
     }
 
     /// <summary>The one product of an exact barcode or SKU (what a reader types), or null.</summary>
+    /// <summary>The product of an id (the one of a lot read), or null.</summary>
+    public static ProductInfo? ProductById(LocalDb db, string id, string storeId) =>
+        db.Rows(ProductSelect + "AND p.id = $id", ReadProduct, "store", storeId, "id", id).FirstOrDefault();
+
     public static ProductInfo? ProductByCode(LocalDb db, string code, string storeId) =>
         db.Rows(ProductSelect + "AND (p.barcode = $code OR p.sku = $code) ORDER BY p.barcode = $code DESC LIMIT 1", ReadProduct,
             "store", storeId, "code", code.Trim()).FirstOrDefault();
@@ -324,7 +371,14 @@ public static class SaleStore
     }
 
     /// <summary>Saves the sale and queues it; station is the number of this computer (two digits).</summary>
-    public static SavedSale Save(LocalDb db, SaleDraft draft, string storeId, string station)
+    /// <param name="nfce">The NFC-e of the sale is asked too, after it in the queue (docs/12 §4.4).</param>
+    /// <summary>
+    /// Saves the sale and puts it in the queue; with <paramref name="nfce"/>, its NFC-e after it: online, or in
+    /// contingência off-line when <paramref name="offline"/> is given (the PDV and the signature of the
+    /// certificate, <see cref="NfceContingency.Issue"/>).
+    /// </summary>
+    public static SavedSale Save(LocalDb db, SaleDraft draft, string storeId, string station, bool nfce = false,
+        (NfceStation Station, Func<string, string> Sign)? offline = null)
     {
         if (draft.Count == 0)
             throw new InvalidOperationException("A venda não tem itens.");
@@ -358,7 +412,12 @@ public static class SaleStore
                 "day", day, "total", MoneyText(totals.Total), "json", local.ToJsonString());
             TakeStock(db, draft, storeId);
             SyncEngine.Enqueue(db, "sales_order", id, body);
-            return new SavedSale(id, code, totals.Total, change);
+            ContingencyNote? note = null;
+            if (nfce && offline is var (pdv, sign))
+                note = NfceContingency.Issue(db, pdv, sign, id, totals.Total, draft.Customer.Document, at);
+            else if (nfce)
+                Nfce.Enqueue(db, id);
+            return new SavedSale(id, code, totals.Total, change) { Offline = note };
         });
     }
 }

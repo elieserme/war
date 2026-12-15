@@ -14,12 +14,13 @@ var companyTables = map[string]bool{}
 func init() {
 	for _, t := range strings.Fields(`attachment audit_record audit_revision brand brand_model cash_session color
 		contract_template cost_center document_sequence financial_account financial_category financial_installment
-		financial_title financial_transaction financial_transfer fiscal_document fiscal_event fiscal_settings
+		financial_title financial_transaction financial_transfer fiscal_document fiscal_event fiscal_settings nfce_station
 		inventory_count inventory_count_item membership membership_role membership_store partner partner_address
 		partner_contact payment_method payment_term product product_category product_image purchase_order
 		purchase_order_item purchase_receipt purchase_receipt_item role sales_order sales_order_item
 		sales_order_payment service_order service_order_answer service_order_equipment service_order_item
-		service_order_payment service_order_question service_order_status_history stock_balance stock_movement
+		service_order_payment service_order_question service_order_status_history stock_balance stock_lot
+		stock_lot_balance stock_movement stock_movement_lot
 		stock_transfer stock_transfer_item store sync_device unit warehouse`) {
 		companyTables[t] = true
 	}

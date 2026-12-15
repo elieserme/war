@@ -5,6 +5,99 @@ Cada item cita a seção afetada. Só entra aqui o que vale para o código em us
 abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core, frontend Metronic, PgBouncer, app desktop Lazarus) estão em
 [DEPRECATED.md](DEPRECATED.md).
 
+## Contingência off-line da NFC-e no PDV do desktop e do mobile (2026-12-15; 11 §14.6, 12 §4.5, 13 §4.6)
+
+- **O certificado A1 também no caixa**, guardado selado pelo próprio app desktop (como a sessão),
+  e não pela API: a API continua sem guardar o `.pfx` (11 §1). A nota em contingência tem de sair
+  sem internet, com o QR code da versão 3 off-line assinado com a chave privada, e só o caixa pode
+  assinar sem rede.
+- **A ACBr monta e assina o XML na volta da conexão**: a API manda o mesmo corpo da NFC-e com o que
+  o caixa decidiu (`infNFe.Id` com a chave, `cNF`, `cDV`, `tpEmis` 9, `dhEmi`, `dhCont`, `xJust` e o
+  `infNFeSupl.qrCode` impresso), campos que a ACBr aceita em vez de gerar. O caixa não monta o XML.
+  Isso deixa uma premissa para o teste no sandbox: a ACBr tem de autorizar com a chave pedida. A
+  API confere a chave autorizada e avisa (`contingency_key`) se ela vier diferente.
+- **Uma série por caixa**, dada pela API (`nfce_station`, a menor livre que não é a da API, de outro
+  caixa ou de notas antigas): o caixa numera sem falar com ninguém e o número nunca colide.
+  O próximo número vem da API a cada sincronização e o caixa nunca volta atrás do que usou.
+- **Os endereços do QR code e da consulta vêm da última NFC-e autorizada** no ambiente (o XML da
+  ACBr os traz), em vez de uma tabela por estado: o caixa só entra em contingência depois da primeira
+  nota online.
+- **A nota rejeitada em contingência volta com o mesmo número e a mesma chave**: foi o que o consumidor
+  levou impresso. A API guarda a contingência no documento (`contingency` jsonb) e o "Emitir de novo"
+  a reaproveita.
+- **Também no mobile** (13 §4.6): o celular é um PDV como o caixa (o id do aparelho na sincronização
+  é o id do PDV). O `.pfx` é aberto com o `node-forge` (o Hermes não tem Web Crypto) e só a chave
+  privada fica, em PEM, no banco SQLCipher do aparelho, cuja chave está no SecureStore: o SecureStore
+  sozinho não comporta o certificado (o limite de ~2 KB por valor no Android). Sem o certificado, a
+  venda offline do celular emite a NFC-e online quando sincroniza, como antes.
+
+## NFC-e pela ACBr API (2026-12-15; 11 §14)
+
+- **O mesmo `fiscal_document`** (`kind` `nfce`) e o mesmo job da NF-e, com o corpo montado pelo mesmo
+  código (o modelo é um parâmetro): o que muda no modelo 65 (CFOP interno, `indPres`, frete em
+  `vOutro`, `dest` opcional, texto de homologação no primeiro item) fica num lugar só.
+- **Uma nota de mercadoria por venda**: NF-e ou NFC-e, não as duas (`409 fiscal_document_exists`).
+- **Numeração e série próprias** (`nfce_series`, `nfce_next_number_*`), e a inutilização escolhe o
+  modelo (`fiscal_event.model`), porque são faixas diferentes na SEFAZ.
+- **QR code versão 3 por padrão**: sem CSC, a ACBr gera o QR v3 (NT 2025.001); o CSC é opcional e
+  fica selado, para os estados que ainda pedem a versão 2.
+- **A contingência off-line** veio depois, só no desktop (a seção acima).
+- **Só nos canais presenciais** (`counter`, `pos`, `mobile`, `desktop`, `field`); o canal `field`
+  vai com `indPres` 5.
+- **No desktop, a NFC-e vai pela fila de envio** (12 §4.4), logo atrás da venda, e não por uma
+  chamada direta: a venda feita sem internet tem a nota pedida quando a conexão volta, na ordem, sem
+  outro mecanismo. O PDV espera a autorização por até 30 s e imprime o DANFE NFC-e com os dados do
+  `print` da API; depois disso imprime o comprovante sem valor fiscal e a nota segue sozinha. Ligada
+  por computador (`pos.nfce`), porque nem todo caixa da loja imprime.
+- **No mobile, a venda online pede a NFC-e na tela de sucesso, e a offline pede pela fila** (13 §4.5):
+  a venda do celular já sobe direto quando há conexão (13 §4.1), então a nota também. A fila só
+  entra para a venda gravada no aparelho, como no desktop. O documento fica no `meta`, sem tabela
+  nova: só a tela de sucesso o lê.
+- **QR code impresso**: o QRCoder gera os módulos; o Windows os desenha no `PrintDocument` e o CUPS
+  recebe o comprovante em PostScript, porque o texto puro do `lp` não desenha imagem e 42 colunas
+  não cabem um QR em caracteres.
+- **O cupom traz a NFC-e** (`print.nfce`): autorizada, o cupom da venda mostra a chave, a consulta e
+  o QR, além do PDF da ACBr.
+
+## Rastreamento por número de série ou lote/validade (2026-12-15; 03 §6; 04 §6.3)
+
+- **Opcional por produto** (`products.tracking`: `none`, `serial`, `lot`), e só muda com o estoque
+  zerado: assim o saldo do produto é sempre a soma dos seus lotes, sem lote "desconhecido".
+- **Número de série é um lote de 1 unidade** (`stock_lots.kind`): uma tabela de lotes, um saldo
+  por lote e depósito (`stock_lot_balances`) e o vínculo com o kardex (`stock_movement_lots`) servem
+  aos dois. O caminho do lote (`GET /stock/lots/{id}/trace`) é o kardex filtrado pelo lote, ligado
+  aos documentos e aos parceiros: o fornecedor do recebimento e o cliente da venda e da OS.
+- **Lotes como `jsonb` nos itens** dos documentos (recebimento, venda, OS, transferência) em vez de
+  tabelas filhas: viajam no mesmo corpo do item, e a verdade do estoque fica em
+  `stock_movement_lots`. Opcionais no rascunho, exigidos ao mover o estoque.
+- **`stock.MoveLines` continua o único caminho do estoque**: valida os lotes de cada linha e os move
+  depois dos saldos, travando os lotes em ordem (como os saldos), na mesma transação.
+- **Sem lotes, só onde não dá para exigir**: a venda offline, os estornos e os cancelamentos de
+  documento concluído (que devolvem os lotes do movimento original quando os há).
+- **Inventário sem rastreados**: contar por lote pediria uma contagem por código; o acerto deles é o
+  ajuste com lotes. Fica para depois a contagem por lote.
+- **Lista em ordem de validade (FEFO)**, para a tela e para quem escolhe o lote na saída.
+- **Na API .NET também** (`backend/`): as mesmas tabelas (migração EF `StockTracking`), as mesmas
+  regras em `StockService` (`Features/Stock/Lots.cs`, `StockLots.cs`) e as mesmas rotas
+  (`LotViews.cs`), com o snapshot do contrato atualizado. As datas do lote entram como texto, para
+  uma data inválida ser `422` no campo do lote, como na Go, e não o `400` da leitura do corpo.
+- **No app mobile também** (07 §2.9): os lotes nas linhas da venda e nas peças da OS (digitados,
+  lidos pela câmera ou escolhidos entre os da loja), o código lido que não é produto procurado como
+  lote, os lotes no detalhe do produto e as telas de busca e do caminho do lote. Os lotes não entram
+  na sincronização: são consultas online, e a venda offline segue sem eles, como a API já aceita.
+- **No desktop também** (12 §4.1, §5.1): o PDV pede o lote ou a série ao entrar o produto rastreado
+  (F7 depois), aceita o código da série lido no campo de busca, manda os lotes no item e os imprime
+  no comprovante; a consulta e o caminho ficam em "Lotes e séries". Como a venda do desktop sobe
+  sempre com `offlineAt`, a API a aceita sem lote: o PDV pede a confirmação do operador para fechar
+  uma linha sem lote e recusa os lotes que não somam a quantidade (a API os recusaria na fila).
+- **NF-e de saída** (11 §5): o grupo `rastro` (`nLote`, `qLote`, `dFab`, `dVal`) vai em cada item com
+  os lotes que têm as duas datas (as do lote no estoque) e número de até 20 caracteres, como o
+  layout 4.00 exige. Número de série não é lote para a SEFAZ (o `rastro` é para medicamentos,
+  alimentos e afins), e um lote sem as duas datas ou com número mais longo também não cabe: esses
+  vão no `infAdProd` do item ("Nº de série SN1, SN2", "Lote L3 (1) val. 31/03/2027"), para a nota
+  dizer o que saiu sem ser rejeitada. Vale para a venda e para as peças da OS (Go e .NET).
+- **NFC-e** (11 §14): monta o `rastro` e o `infAdProd` da mesma forma.
+
 ## API ASP.NET Core de volta (2026-12-14; 02)
 
 A API ASP.NET Core voltou para `backend/` (da tag `archive/aspnet-api-2026-11-19`) e foi levada ao

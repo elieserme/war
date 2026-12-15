@@ -4,6 +4,7 @@
  * and the totals computed like the API.
  */
 import { decimalText, parseDecimal } from '@/shared/format';
+import { type LotLine, lotLines, lotsBody } from './lots';
 import type { Schema } from './types';
 
 export type PurchaseOrderStatus = Schema<'PurchaseOrder'>['status'];
@@ -39,6 +40,8 @@ export interface PurchaseLine {
   /** Receipts: the new sale price of the product (empty = keep it). */
   newSalePrice: string;
   salePrice?: string | null;
+  /** Receipts of a product tracked by lot or serial: the lots that come in */
+  lots?: LotLine[];
 }
 
 let sequence = 0;
@@ -86,7 +89,13 @@ export function linesToOrderItems(lines: PurchaseLine[]) {
 export function linesToReceiptItems(lines: PurchaseLine[]) {
   return linesToOrderItems(lines).map((item, index) => {
     const price = parseDecimal(lines[index].newSalePrice);
-    return { ...item, purchaseOrderItemId: lines[index].purchaseOrderItemId ?? null, updateSalePrice: !!price, newSalePrice: price };
+    return {
+      ...item,
+      purchaseOrderItemId: lines[index].purchaseOrderItemId ?? null,
+      updateSalePrice: !!price,
+      newSalePrice: price,
+      lots: lotsBody(lines[index].lots),
+    };
   });
 }
 
@@ -103,6 +112,7 @@ export function itemsToLines(items: (PurchaseOrderItem | PurchaseReceiptItem)[])
     unitCost: decimalText(String(Number(item.unitCost))),
     discount: money(item.discountAmount),
     newSalePrice: 'newSalePrice' in item && item.updateSalePrice ? money(item.newSalePrice) : '',
+    lots: 'lots' in item ? lotLines(item.lots) : [],
   }));
 }
 

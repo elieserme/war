@@ -51,6 +51,18 @@ public sealed class FiscalSettings : TenantEntity, IAuditable, ICertificateHolde
     public string NfeCfopInternal { get; set; } = "5102";
     public string NfeCfopInterstate { get; set; } = "6102";
     public string? NfeAdditionalInfo { get; set; }
+    public bool NfceEnabled { get; set; }
+    public string NfceEnvironment { get; set; } = "homologacao";
+    public short NfceSeries { get; set; } = 1;
+    public int NfceNextNumberHomologacao { get; set; } = 1;
+    public int NfceNextNumberProducao { get; set; } = 1;
+
+    /// <summary>The id of the código de segurança of the SEFAZ (QR code version 2)</summary>
+    public int? NfceCscId { get; set; }
+
+    /// <summary>The código de segurança of the SEFAZ, sealed; never answered back</summary>
+    public string? NfceCscSealed { get; set; }
+
     public bool NfseEnabled { get; set; }
     public string NfseEnvironment { get; set; } = "homologacao";
     public string? NfseProvider { get; set; }
@@ -97,6 +109,19 @@ public abstract class FiscalNote
     public string? AccessKey { get; set; }
     public string? VerificationCode { get; set; }
     public string? LinkUrl { get; set; }
+
+    /// <summary>The QR code of an NFC-e (infNFeSupl), read from its XML: the coupon prints it (none on the platform's)</summary>
+    public string? QrCode { get; set; }
+
+    /// <summary>The address of the consultation of an NFC-e (infNFeSupl urlChave)</summary>
+    public string? ConsultUrl { get; set; }
+
+    /// <summary>
+    /// What a PDV decided of an NFC-e issued off-line (docs/11 §14.6, JSON), or null: kept to send
+    /// it again after a rejection with the same number and key (none on the platform's)
+    /// </summary>
+    public string? Contingency { get; set; }
+
     public string? CustomerName { get; set; }
     public decimal Amount { get; set; }
 
@@ -130,7 +155,7 @@ public abstract class FiscalNote
     public abstract string SourceLabel { get; }
 }
 
-/// <summary>An NFS-e of a service order or an NF-e of a sale or of the parts of an order (docs/11 §4)</summary>
+/// <summary>An NFS-e of a service order, an NF-e of a sale or of the parts of an order, or an NFC-e of a sale (docs/11 §4)</summary>
 public sealed class FiscalDocument : FiscalNote, ITenantEntity, IAuditable
 {
     public string TenantId { get; set; } = "";
@@ -155,6 +180,10 @@ public sealed class FiscalEvent : TenantEntity
     public string Environment { get; set; } = "homologacao";
     public Guid? DocumentId { get; set; }
     public short? Sequence { get; set; }
+
+    /// <summary>55 (NF-e) or 65 (NFC-e): the numbering of an inutilização</summary>
+    public short Model { get; set; } = 55;
+
     public short? Series { get; set; }
     public int? NumberStart { get; set; }
     public int? NumberEnd { get; set; }
@@ -171,6 +200,21 @@ public sealed class FiscalEvent : TenantEntity
     public Guid? CreatedBy { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public Guid? UpdatedBy { get; set; }
+}
+
+/// <summary>
+/// A PDV that issues the NFC-e in contingência off-line (docs/11 §14.6): the install of the
+/// desktop app (its id), with a series of its own, so the numbers it takes without the server
+/// never clash with the ones of the API nor of another PDV
+/// </summary>
+public sealed class NfceStation : TenantEntity
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = "";
+    public short Series { get; set; }
+    public DateTime SeenAt { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public Guid? CreatedBy { get; set; }
 }
 
 /// <summary>The issuer of the NFS-e of the subscriptions (docs/11 §8): decisao.net, one row</summary>

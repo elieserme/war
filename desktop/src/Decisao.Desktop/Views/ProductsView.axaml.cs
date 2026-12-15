@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Decisao.Desktop.ViewModels;
 
 namespace Decisao.Desktop.Views;
@@ -18,6 +19,8 @@ public partial class ProductsView : UserControl
             model.FocusSearch += FocusSearch;
         base.OnDataContextChanged(e);
     }
+
+    void LotDoubleTapped(object? sender, TappedEventArgs e) => model?.OpenLotCommand.Execute(null);
 
     void FocusSearch()
     {

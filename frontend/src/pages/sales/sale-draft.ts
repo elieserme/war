@@ -9,6 +9,7 @@ import { api, ApiError } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
 import { type Channel, computeTotals, type SalesItem, type SalesOrder, type Totals } from '@/api/sales';
 import { decimalText, parseDecimal } from '@/shared/format';
+import { type LotLine, lotLines, lotsBody } from '@/api/lots';
 import type { CustomerChoice } from '@/components/erp/pickers';
 import { currentPrice, type Product } from '@/pages/registry/products/product-model';
 
@@ -26,6 +27,8 @@ export interface DraftItem {
   unitPrice: string;
   discountPercent: string;
   notes?: string | null;
+  /** Of a product tracked by lot or serial: the lots that leave */
+  lots?: LotLine[];
 }
 
 export interface SaleDraft {
@@ -96,6 +99,7 @@ function itemsBody(items: DraftItem[]): SalesItem[] {
     unitPrice: parseDecimal(item.unitPrice) ?? '0',
     discountPercent: parseDecimal(item.discountPercent) ?? '0',
     notes: item.notes ?? null,
+    lots: lotsBody(item.lots),
   }));
 }
 
@@ -136,6 +140,7 @@ export function orderToDraft(order: SalesOrder): SaleDraft {
       unitPrice: decimalText(item.unitPrice ?? '0'),
       discountPercent: text(item.discountPercent),
       notes: item.notes,
+      lots: lotLines(item.lots),
     })),
     discountMode: percent ? 'percent' : 'amount',
     discount: percent ? decimalText(String(Number(order.discountPercent))) : text(order.generalDiscountAmount),

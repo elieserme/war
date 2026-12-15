@@ -8,9 +8,12 @@ import {
   Cart,
   CashSession,
   ChangePassword,
+  Certificate,
   Sessions,
   CustomerPicker,
   Home,
+  Lot,
+  Lots,
   OpenCash,
   Payment,
   Product,
@@ -51,6 +54,8 @@ export default function Screens() {
         component={Product}
         options={(props) => ({...options.back(props), title: props.route.params.name ?? t('navigation.product')})}
       />
+      <Stack.Screen name="Lots" component={Lots} options={(props) => ({...options.back(props), title: t('navigation.lots')})} />
+      <Stack.Screen name="Lot" component={Lot} options={(props) => ({...options.back(props), title: props.route.params.code ?? t('navigation.lot')})} />
       <Stack.Screen name="Cart" component={Cart} options={(props) => ({...options.back(props), title: t('navigation.cart')})} />
       <Stack.Screen name="CustomerPicker" component={CustomerPicker} options={(props) => ({...options.back(props), title: t('navigation.customer')})} />
       <Stack.Screen name="Payment" component={Payment} options={(props) => ({...options.back(props), title: t('navigation.payment')})} />
@@ -72,6 +77,7 @@ export default function Screens() {
       />
       <Stack.Screen name="ServiceOrderDeliver" component={ServiceOrderDeliver} options={(props) => ({...options.back(props), title: t('navigation.serviceOrderDeliver')})} />
       <Stack.Screen name="ChangePassword" component={ChangePassword} options={(props) => ({...options.back(props), title: t('navigation.password')})} />
+      <Stack.Screen name="Certificate" component={Certificate} options={(props) => ({...options.back(props), title: t('navigation.certificate')})} />
       <Stack.Screen name="Sessions" component={Sessions} options={(props) => ({...options.back(props), title: t('navigation.sessions')})} />
       <Stack.Screen name="About" component={About} options={(props) => ({...options.back(props), title: t('navigation.about')})} />
       <Stack.Screen name="SyncQueue" component={SyncQueue} options={(props) => ({...options.back(props), title: t('navigation.syncQueue')})} />

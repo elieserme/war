@@ -117,16 +117,76 @@ public sealed class IssueOrderNfse(FiscalService fiscal) : EndpointWithoutReques
     }
 }
 
-/// <summary>POST /v1/service-orders/{id}/nfe and /v1/sales-orders/{id}/nfe: 202 with the document</summary>
-public sealed class IssueNfe(FiscalService fiscal) : EndpointWithoutRequest<JsonNode>
+/// <summary>
+/// POST /v1/service-orders/{id}/nfe and /v1/sales-orders/{id}/nfe: 202 with the document; a
+/// contingency in the body is 422 (it is of the NFC-e)
+/// </summary>
+public sealed class IssueNfe(FiscalService fiscal) : Endpoint<NfceIssueInput, JsonNode>
 {
     public override void Configure() => Post("/v1/service-orders/{recordId}/nfe", "/v1/sales-orders/{recordId}/nfe");
 
-    public override async Task HandleAsync(CancellationToken ct)
+    public override async Task HandleAsync(NfceIssueInput r, CancellationToken ct)
     {
         var (caller, id) = await this.CallerAndId(FiscalRoutes.Issue, Route<string>("recordId", isRequired: false));
         var source = HttpContext.Request.Path.StartsWithSegments("/v1/service-orders") ? "service_order" : "sales_order";
-        await Send.ResponseAsync(await fiscal.IssueNfe(source, caller.CompanyId, caller.UserId, id, ct), 202, ct);
+        await Send.ResponseAsync(await fiscal.IssueNfe(source, caller.CompanyId, caller.UserId, id, r, ct), 202, ct);
+    }
+}
+
+/// <summary>POST /v1/sales-orders/{id}/nfce: 202 with the document; with contingency, the NFC-e a PDV issued off-line</summary>
+public sealed class IssueNfce(FiscalService fiscal) : Endpoint<NfceIssueInput, JsonNode>
+{
+    public override void Configure() => Post("/v1/sales-orders/{recordId}/nfce");
+
+    public override async Task HandleAsync(NfceIssueInput r, CancellationToken ct)
+    {
+        var (caller, id) = await this.CallerAndId(FiscalRoutes.Issue, Route<string>("recordId", isRequired: false));
+        await Send.ResponseAsync(await fiscal.IssueNfce(caller.CompanyId, caller.UserId, id, r, ct), 202, ct);
+    }
+}
+
+/// <summary>
+/// PUT /v1/fiscal/nfce-stations/{id}: registers the PDV of the contingência off-line of the NFC-e
+/// (201, with the first series free) or refreshes its name (200). fiscal.issue: who sells.
+/// </summary>
+public sealed class PutNfceStation(FiscalService fiscal) : Endpoint<NfceStationInput, JsonNode>
+{
+    public override void Configure() => Put("/v1/fiscal/nfce-stations/{recordId}");
+
+    public override async Task HandleAsync(NfceStationInput r, CancellationToken ct)
+    {
+        var (caller, id) = await this.CallerAndId(FiscalRoutes.Issue, Route<string>("recordId", isRequired: false));
+        var (view, created) = await fiscal.PutStation(caller.CompanyId, caller.UserId, id, r, ct);
+        if (created)
+        {
+            HttpContext.Response.Headers.Location = Origin.Base(HttpContext.Request) + $"/v1/fiscal/nfce-stations/{id}";
+            await Send.ResponseAsync(view, 201, ct);
+            return;
+        }
+        await Send.OkAsync(view, ct);
+    }
+}
+
+/// <summary>GET /v1/fiscal/nfce-stations: the PDVs of the contingência off-line, by series</summary>
+public sealed class ListNfceStations(FiscalService fiscal) : EndpointWithoutRequest<List<JsonObject>>
+{
+    public override void Configure() => Get("/v1/fiscal/nfce-stations");
+
+    public override async Task HandleAsync(CancellationToken ct)
+    {
+        var caller = await this.Caller(FiscalRoutes.Read);
+        await Send.OkAsync(await fiscal.Stations(caller.CompanyId, ct), ct);
+    }
+}
+
+public sealed class GetNfceStation(FiscalService fiscal) : EndpointWithoutRequest<JsonNode>
+{
+    public override void Configure() => Get("/v1/fiscal/nfce-stations/{recordId}");
+
+    public override async Task HandleAsync(CancellationToken ct)
+    {
+        var (caller, id) = await this.CallerAndId(FiscalRoutes.Read, Route<string>("recordId", isRequired: false));
+        await Send.OkAsync(await fiscal.Station(caller.CompanyId, id, ct), ct);
     }
 }
 

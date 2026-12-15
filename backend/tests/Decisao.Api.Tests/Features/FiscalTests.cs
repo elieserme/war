@@ -548,6 +548,71 @@ public sealed class FiscalTests(ApiFixture fixture)
         Assert.Equal("2", (await api.Post(issue, new { }, o)).Expect(202).S("number"));
     }
 
+    /// <summary>A tracked product with its NCM and the lots of its stock</summary>
+    private static async Task<string> TrackedFiscal(TestApi api, Session o, string sku, string tracking, JsonArray lots)
+    {
+        var id = await api.Create(o, "/v1/products", new
+        {
+            sku, name = "Produto " + sku, unitId = await Unit(api, o, "UN"), salePrice = "10", ncm = "30049099", cstCsosn = "102", tracking,
+        });
+        var quantity = lots.Sum(l => int.Parse((string)l!["quantity"]!, System.Globalization.CultureInfo.InvariantCulture));
+        var warehouse = (await api.Get("/v1/warehouses?isDefault=true", o)).Expect(200)[0].S("id");
+        (await api.Post("/v1/stock/adjustments", new JsonObject
+        {
+            ["warehouseId"] = warehouse, ["reason"] = "initial",
+            ["items"] = new JsonArray(new JsonObject
+            {
+                ["productId"] = id, ["quantity"] = quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), ["unitCost"] = "4",
+                ["lots"] = lots,
+            }),
+        }, o)).Expect(201);
+        return id;
+    }
+
+    private static JsonObject LotOf(string code, string quantity, string? expiration = null, string? manufacturing = null) => new()
+    {
+        ["code"] = code, ["quantity"] = quantity, ["expirationDate"] = expiration, ["manufacturingDate"] = manufacturing,
+    };
+
+    [Fact]
+    public async Task TheNfeSaysTheLotsAndSerialsOfItsItems()
+    {
+        await using var acbr = await FakeAcbr.Start();
+        await using var api = await acbr.Api(fixture);
+        var o = await api.SignUp("Loja A");
+        await OpenCash(api, o);
+        await NfeCompany(api, o);
+        const string longCode = "LOTE-COM-NUMERO-MAIOR-QUE-20";
+        var lot = await TrackedFiscal(api, o, "VAC", "lot", new JsonArray(LotOf("L1", "2", "2027-06-30", "2026-12-01"),
+            LotOf(longCode, "1", "2027-01-31", "2026-11-01"), LotOf("L3", "1", "2027-03-31")));
+        var serial = await TrackedFiscal(api, o, "CEL", "serial", new JsonArray(LotOf("SN1", "1"), LotOf("SN2", "1")));
+        var plain = await FiscalProduct(api, o, "CABO", "19.90", "85444200");
+        var sale = await api.Create(o, "/v1/sales-orders", new JsonObject
+        {
+            ["storeId"] = await Store(api, o), ["customerId"] = await Buyer(api, o, "SP"), ["complete"] = true,
+            ["items"] = new JsonArray(
+                new JsonObject
+                {
+                    ["productId"] = lot, ["quantity"] = "4",
+                    ["lots"] = new JsonArray(LotOf("L1", "2"), LotOf(longCode, "1"), LotOf("L3", "1")),
+                },
+                new JsonObject { ["productId"] = serial, ["quantity"] = "2", ["lots"] = new JsonArray(LotOf("SN1", "1"), LotOf("SN2", "1")) },
+                new JsonObject { ["productId"] = plain, ["quantity"] = "1" }),
+            ["payments"] = new JsonArray(new JsonObject { ["paymentMethodId"] = await Method(api, o, "pix"), ["amount"] = "79.90" }),
+        });
+        (await api.Post($"/v1/sales-orders/{sale}/nfe", new { }, o)).Expect(202);
+        var nfe = acbr.Last;
+        // The lots with both dates and a short number go in the rastro group; the others, in the text of the item
+        Same("""[{"nLote": "L1", "qLote": 2, "dFab": "2026-12-01", "dVal": "2027-06-30"}]""", Json.At(nfe, "infNFe.det.0.prod.rastro"));
+        Assert.Equal("2.000", Json.At(nfe, "infNFe.det.0.prod.rastro.0.qLote")!.ToJsonString());
+        Assert.Equal($"Lote {longCode} (1) val. 31/01/2027; Lote L3 (1) val. 31/03/2027", nfe.S("infNFe.det.0.infAdProd"));
+        // A serial number is no lot: it goes in the text
+        Assert.Null(Json.At(nfe, "infNFe.det.1.prod.rastro"));
+        Assert.Equal("Nº de série SN1, SN2", nfe.S("infNFe.det.1.infAdProd"));
+        Assert.Null(Json.At(nfe, "infNFe.det.2.prod.rastro"));
+        Assert.Null(Json.At(nfe, "infNFe.det.2.infAdProd"));
+    }
+
     [Fact]
     public async Task ARejectedNfeGivesItsNumberAgain()
     {
@@ -959,5 +1024,347 @@ public sealed class FiscalTests(ApiFixture fixture)
         await Complete(api, o, id, "Feito");
         (await api.Post($"/v1/service-orders/{id}/nfse", new { }, o)).Expect(202);
         Assert.Equal("140201", acbr.Last.S("infDPS.serv.cServ.cTribNac"));
+    }
+
+    // ---- the NFC-e of a sale at the counter (docs/11 §14): the settings with the CSC, the nota of
+    // the consumer, its numbering apart from the NF-e, the QR code for the coupon and the inutilização
+
+    [Fact]
+    public async Task TheNfceSettingsGoToTheAcbrApi()
+    {
+        await using var acbr = await FakeAcbr.Start();
+        await using var api = await acbr.Api(fixture);
+        var o = await api.SignUp("Loja A");
+        var settings = (await api.Get("/v1/fiscal/settings", o)).Expect(200);
+        Same("""
+            {"enabled": false, "environment": "homologacao", "series": 1, "nextNumberHomologacao": 1, "nextNumberProducao": 1,
+            "cscId": null, "cscSet": false}
+            """, settings["nfce"]);
+        await NfeCompany(api, o);
+        // The CSC: the id and the code together; the code is kept sealed and never answered
+        (await api.Put("/v1/fiscal/settings", new { nfce = new { enabled = true, cscId = 1 } }, o)).Invalid("nfce.csc");
+        (await api.Put("/v1/fiscal/settings", new { nfce = new { cscId = 0, csc = "X" } }, o)).Invalid("nfce.cscId");
+        var saved = (await api.Put("/v1/fiscal/settings", new
+        {
+            nfce = new { enabled = true, series = 2, cscId = 1, csc = "A1B2C3D4-E5F6-4747-8888-999900001111" },
+        }, o)).Expect(200);
+        Same("""
+            {"enabled": true, "environment": "homologacao", "series": 2, "nextNumberHomologacao": 1, "nextNumberProducao": 1,
+            "cscId": 1, "cscSet": true}
+            """, saved["nfce"]);
+        Assert.DoesNotContain("A1B2C3D4",
+            await api.Scalar<string>("select nfce_csc_sealed from fiscal_settings where tenant_id = $1", o.CompanyId) ?? "A1B2C3D4");
+        Same("""{"CRT": 1, "ambiente": "homologacao", "sefaz": {"id_csc": 1, "csc": "A1B2C3D4-E5F6-4747-8888-999900001111"}}""",
+            acbr.Nfce[o.CompanyId]);
+        // Without the CSC, the QR code of version 3
+        var cleared = (await api.Put("/v1/fiscal/settings", new { nfce = new { csc = "" } }, o)).Expect(200);
+        Assert.Equal("null", cleared.S("nfce.cscId"));
+        Same("""{"id_csc": 0, "csc": ""}""", acbr.Nfce[o.CompanyId]["sefaz"]);
+        // Production is confirmed
+        (await api.Put("/v1/fiscal/settings", new { nfce = new { environment = "producao" } }, o)).Invalid("confirmProduction");
+    }
+
+    /// <summary>
+    /// A completed sale of the product (2 × 19.90) at the channel, 5 of freight, paid in cash (44.80,
+    /// 50 given)
+    /// </summary>
+    private static async Task<string> CounterSale(TestApi api, Session o, string product, string channel, string? customer) =>
+        await api.Create(o, "/v1/sales-orders", new JsonObject
+        {
+            ["storeId"] = await Store(api, o), ["channel"] = channel, ["customerId"] = customer, ["freightAmount"] = "5", ["complete"] = true,
+            ["items"] = new JsonArray(new JsonObject { ["productId"] = product, ["quantity"] = "2" }),
+            ["payments"] = new JsonArray(new JsonObject
+            {
+                ["paymentMethodId"] = await Method(api, o, "cash"), ["amount"] = "44.80", ["receivedAmount"] = "50",
+            }),
+        });
+
+    [Fact]
+    public async Task AnNfceIsIssuedFromASaleAtTheCounter()
+    {
+        await using var acbr = await FakeAcbr.Start();
+        await using var api = await acbr.Api(fixture);
+        var o = await api.SignUp("Loja A");
+        await OpenCash(api, o);
+        var product = await FiscalProduct(api, o, "CABO", "19.90", "85444200");
+        var sale = await CounterSale(api, o, product, "pos", null);
+        var issue = $"/v1/sales-orders/{sale}/nfce";
+        var print = (await api.Get($"/v1/sales-orders/{sale}/print", o)).Expect(200);
+        Assert.True(print.AsObject().ContainsKey("nfce"));
+        Assert.Null(print["nfce"]);
+        await NfeCompany(api, o);
+        (await api.Post(issue, new { }, o)).Problem(422, "fiscal_not_ready");
+        (await api.Put("/v1/fiscal/settings", new { nfce = new { enabled = true } }, o)).Expect(200);
+        var doc = (await api.Post(issue, new { }, o)).Expect(202);
+        Assert.Equal("nfce", doc.S("kind"));
+        Assert.Equal("pending", doc.S("status"));
+        Assert.Equal("1", doc.S("series"));
+        Assert.Equal("1", doc.S("number"));
+        Assert.Equal("44.80", doc.S("amount"));
+        Assert.Equal("null", doc.S("customerName"));
+        var docId = doc.S("id");
+        var body = acbr.Last;
+        Same("65", Json.At(body, "infNFe.ide.mod"));
+        Same("4", Json.At(body, "infNFe.ide.tpImp"));
+        Same("1", Json.At(body, "infNFe.ide.indFinal"));
+        Same("1", Json.At(body, "infNFe.ide.indPres"));
+        Same("1", Json.At(body, "infNFe.ide.idDest"));
+        Assert.Null(Json.At(body, "infNFe.ide.indIntermed"));
+        // The consumer not identified: no dest
+        Assert.Null(Json.At(body, "infNFe.dest"));
+        // In homologação, the first item has the text the SEFAZ requires
+        Assert.Equal("NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL", body.S("infNFe.det.0.prod.xProd"));
+        Assert.Equal("5102", body.S("infNFe.det.0.prod.CFOP"));
+        // The freight goes with the other expenses
+        Assert.Null(Json.At(body, "infNFe.det.0.prod.vFrete"));
+        Same("5", Json.At(body, "infNFe.det.0.prod.vOutro"));
+        Same("0", Json.At(body, "infNFe.total.ICMSTot.vFrete"));
+        Same("44.8", Json.At(body, "infNFe.total.ICMSTot.vNF"));
+        Same("9", Json.At(body, "infNFe.transp.modFrete"));
+        Same("""{"detPag": [{"indPag": 0, "tPag": "01", "vPag": 50}], "vTroco": 5.2}""", Json.At(body, "infNFe.pag"));
+        // One nota of goods per sale
+        (await api.Post(issue, new { }, o)).Problem(409, "fiscal_document_exists");
+        (await api.Put("/v1/fiscal/settings", new { nfe = new { enabled = true } }, o)).Expect(200);
+        (await api.Post($"/v1/sales-orders/{sale}/nfe", new { }, o)).Problem(409, "fiscal_document_exists");
+        // Authorized: the QR code and the consultation from its XML, for the coupon
+        await Poll(api, TimeSpan.FromMinutes(1));
+        var authorized = (await api.Get("/v1/fiscal-documents/" + docId, o)).Expect(200);
+        Assert.Equal("authorized", authorized.S("status"));
+        Assert.Equal("35261112345678000195650010000000011000000017", authorized.S("accessKey"));
+        Assert.StartsWith("https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p=", authorized.S("qrCode"));
+        Assert.Equal("https://www.homologacao.nfce.fazenda.sp.gov.br/consulta", authorized.S("consultUrl"));
+        Assert.Equal("nfce-1.pdf", (await api.Get($"/v1/fiscal-documents/{docId}/pdf", o)).Expect(200).S("fileName"));
+        // The coupon of the sale prints it
+        var printed = (await api.Get($"/v1/sales-orders/{sale}/print", o)).Expect(200)["nfce"];
+        Assert.Equal("1", printed.S("number"));
+        Assert.Equal("35261112345678000195650010000000011000000017", printed.S("accessKey"));
+        Assert.Equal("https://www.homologacao.nfce.fazenda.sp.gov.br/consulta", printed.S("consultUrl"));
+        Assert.Equal("homologacao", printed.S("environment"));
+        (await api.Post($"/v1/fiscal-documents/{docId}/email", new { emails = new[] { "ana@cliente.com.br" } }, o)).Expect(204);
+        Assert.Equal(1, Count((await api.Get("/v1/fiscal-documents?kind=nfce", o)).Expect(200)));
+        // No carta de correção
+        (await api.Post($"/v1/fiscal-documents/{docId}/correction", new { text = "Correção da descrição do produto vendido" }, o))
+            .Problem(422, "fiscal_correction_nfce");
+        // The cancellation, then another NFC-e takes the next number of its own numbering
+        Assert.Equal("cancelling",
+            (await api.Post($"/v1/fiscal-documents/{docId}/cancel", new { reason = "Venda lançada em duplicidade" }, o)).Expect(200).S("status"));
+        Assert.Equal("cancelled", (await api.Post($"/v1/fiscal-documents/{docId}/refresh", new { }, o)).Expect(200).S("status"));
+        Assert.Equal("2", (await api.Post(issue, new { }, o)).Expect(202).S("number"));
+        // The NF-e has its own numbering
+        var other = await CounterSale(api, o, product, "counter", await Buyer(api, o, "SP"));
+        Assert.Equal("1", (await api.Post($"/v1/sales-orders/{other}/nfe", new { }, o)).Expect(202).S("number"));
+    }
+
+    [Fact]
+    public async Task TheNfceNamesTheConsumerAndRefusesASaleNotPresent()
+    {
+        await using var acbr = await FakeAcbr.Start();
+        await using var api = await acbr.Api(fixture);
+        var o = await api.SignUp("Loja A");
+        await OpenCash(api, o);
+        await NfeCompany(api, o);
+        (await api.Put("/v1/fiscal/settings", new { nfce = new { enabled = true } }, o)).Expect(200);
+        var product = await FiscalProduct(api, o, "CABO", "19.90", "85444200");
+        // The customer with its CPF: in homologação, the name the SEFAZ requires; never a contributor
+        var sale = await CounterSale(api, o, product, "field", await Buyer(api, o, "RJ"));
+        var doc = (await api.Post($"/v1/sales-orders/{sale}/nfce", new { }, o)).Expect(202);
+        Assert.Equal("Ana Lima", doc.S("customerName"));
+        var body = acbr.Last;
+        Assert.Equal("52998224725", body.S("infNFe.dest.CPF"));
+        Assert.Equal("NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL", body.S("infNFe.dest.xNome"));
+        Same("9", Json.At(body, "infNFe.dest.indIEDest"));
+        Assert.Equal("RJ", body.S("infNFe.dest.enderDest.UF"));
+        // Out of the store: presencial fora do estabelecimento, within the state all the same
+        Same("5", Json.At(body, "infNFe.ide.indPres"));
+        Same("1", Json.At(body, "infNFe.ide.idDest"));
+        Assert.Equal("5102", body.S("infNFe.det.0.prod.CFOP"));
+        // A sale online has no NFC-e
+        var online = await CounterSale(api, o, product, "online", null);
+        (await api.Post($"/v1/sales-orders/{online}/nfce", new { }, o)).Problem(422, "fiscal_nfce_channel");
+    }
+
+    [Fact]
+    public async Task TheNumbersOfTheNfceAreInutilizedApart()
+    {
+        await using var acbr = await FakeAcbr.Start();
+        await using var api = await acbr.Api(fixture);
+        var o = await api.SignUp("Loja A");
+        await NfeCompany(api, o);
+        (await api.Put("/v1/fiscal/settings", new { nfce = new { enabled = true, nextNumberHomologacao = 10 } }, o)).Expect(200);
+        const string reason = "Números pulados na troca do sistema";
+        // The NF-e has used none yet; the NFC-e is at 10
+        (await api.Post("/v1/fiscal/inutilizations", new { start = 5, end = 9, reason }, o)).Invalid("end");
+        (await api.Post("/v1/fiscal/inutilizations", new { model = "nfse", start = 5, end = 9, reason }, o)).Invalid("model");
+        var created = (await api.Post("/v1/fiscal/inutilizations", new { model = "nfce", start = 5, end = 9, reason }, o)).Expect(201);
+        Assert.Equal("nfce", created.S("model"));
+        Assert.Equal("pending", created.S("status"));
+        // Sent to the inutilizações of the NFC-e
+        Assert.StartsWith("inutc-", await api.Scalar<string>("select acbr_id from fiscal_event where tenant_id = $1", o.CompanyId));
+        (await api.Post("/v1/fiscal/inutilizations", new { model = "nfce", start = 9, end = 9, reason }, o)).Invalid("start");
+        Assert.Equal("nfce", (await api.Get("/v1/fiscal/inutilizations", o)).Expect(200).S("0.model"));
+    }
+
+    // ---- the NFC-e in contingência off-line (docs/11 §14.6): the PDV with a series of its own, the
+    // nota it numbered and printed without the internet, taken with its key, and sent again with the
+    // same key after a rejection
+
+    /// <summary>The access key of an NFC-e off-line in São Paulo (35), as the PDV makes it</summary>
+    private static string ContingencyKey(string cnpj, DateTime issued, int series, int number, string code)
+    {
+        var key = string.Create(CultureInfo.InvariantCulture,
+            $"35{issued.AddHours(-3):yyMM}{cnpj}65{series:000}{number:000000000}9{code}");
+        int sum = 0, weight = 2;
+        for (var i = key.Length - 1; i >= 0; i--)
+        {
+            sum += (key[i] - '0') * weight;
+            if (++weight > 9)
+            {
+                weight = 2;
+            }
+        }
+        var rest = sum % 11;
+        return key + (rest > 1 ? 11 - rest : 0).ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static string Rfc3339(DateTime utc) => utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+
+    private static string Brt(DateTime utc) => utc.AddHours(-3).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture) + "-03:00";
+
+    /// <summary>The second, as the PDV writes it</summary>
+    private static DateTime Second(DateTime utc) => new(utc.Ticks - utc.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+
+    [Fact]
+    public async Task APdvIssuesTheNfceInContingency()
+    {
+        await using var acbr = await FakeAcbr.Start();
+        await using var api = await acbr.Api(fixture);
+        var o = await api.SignUp("Loja A");
+        await OpenCash(api, o);
+        await NfeCompany(api, o);
+        (await api.Put("/v1/fiscal/settings", new { nfce = new { enabled = true } }, o)).Expect(200);
+        var product = await FiscalProduct(api, o, "CABO", "19.90", "85444200");
+        // The PDV gets the first series free (1 is the one of the API); not available before the
+        // state's addresses are known from an NFC-e online
+        var pdv = Guid.CreateVersion7().ToString();
+        (await api.Put($"/v1/fiscal/nfce-stations/{pdv}", new { name = " " }, o)).Invalid("name");
+        var first = (await api.Put($"/v1/fiscal/nfce-stations/{pdv}", new { name = "Caixa 1" }, o)).Expect(201);
+        Assert.Equal("2", first.S("series"));
+        Assert.Equal("1", first.S("nextNumber"));
+        Assert.Equal("false", first.S("available"));
+        Assert.Contains("online", first.S("reason"));
+        var again = (await api.Put($"/v1/fiscal/nfce-stations/{pdv}", new { name = "Caixa 1 (frente)" }, o)).Expect(200);
+        Assert.Equal("2", again.S("series"));
+        Assert.Equal("Caixa 1 (frente)", again.S("name"));
+        Assert.Equal("3", (await api.Put($"/v1/fiscal/nfce-stations/{Guid.CreateVersion7()}", new { name = "Caixa 2" }, o)).Expect(201).S("series"));
+        Assert.Equal(["2", "3"], (await api.Get("/v1/fiscal/nfce-stations", o)).Expect(200).All("series"));
+        Assert.Equal("Caixa 1 (frente)", (await api.Get($"/v1/fiscal/nfce-stations/{pdv}", o)).Expect(200).S("name"));
+        // The PDV of another company is not found
+        var other = await api.SignUp("Loja B");
+        (await api.Get($"/v1/fiscal/nfce-stations/{pdv}", other)).Problem(404, "not_found");
+        Assert.Equal(0, Count((await api.Get("/v1/fiscal/nfce-stations", other)).Expect(200)));
+        // The series of a PDV is not the one of the API
+        (await api.Put("/v1/fiscal/settings", new { nfce = new { series = 2 } }, o)).Invalid("nfce.series");
+        // An NFC-e online brings the addresses of the state
+        var online = await CounterSale(api, o, product, "pos", null);
+        (await api.Post($"/v1/sales-orders/{online}/nfce", new { }, o)).Expect(202);
+        await Poll(api, TimeSpan.FromMinutes(1));
+        var ready = (await api.Put($"/v1/fiscal/nfce-stations/{pdv}", new { name = "Caixa 1" }, o)).Expect(200);
+        Assert.Equal("true", ready.S("available"));
+        Assert.Equal("null", ready.S("reason"));
+        Assert.Equal("https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode", ready.S("qrCodeUrl"));
+        Assert.Equal("https://www.homologacao.nfce.fazenda.sp.gov.br/consulta", ready.S("consultUrl"));
+        Assert.Equal("35", ready.S("ufCode"));
+        Assert.Equal(o.CompanyId, ready.S("cnpj"));
+        Assert.Equal("homologacao", ready.S("environment"));
+
+        // The sale off-line: the PDV numbered it, made the key and printed the DANFE
+        var sale = await CounterSale(api, o, product, "desktop", null);
+        var issued = Second(DateTime.UtcNow.AddHours(-1));
+        var key = ContingencyKey(o.CompanyId, issued, 2, 1, "12345678");
+        var qr = $"https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p={key}|3|2|{issued:dd}|44.80|||c2lnbmF0dXJl";
+        JsonObject Contingency() => new()
+        {
+            ["station"] = pdv, ["number"] = 1, ["code"] = "12345678", ["issuedAt"] = Rfc3339(issued),
+            ["enteredAt"] = Rfc3339(issued.AddMinutes(-1)), ["reason"] = "Sem conexão com a internet no caixa", ["accessKey"] = key,
+            ["qrCode"] = qr,
+        };
+        var issue = $"/v1/sales-orders/{sale}/nfce";
+        JsonObject With(string name, JsonNode? value)
+        {
+            var c = Contingency();
+            c[name] = value;
+            return new JsonObject { ["contingency"] = c };
+        }
+        (await api.Post(issue, With("reason", "Sem rede"), o)).Invalid("contingency.reason");
+        (await api.Post(issue, With("code", "1234"), o)).Invalid("contingency.code");
+        (await api.Post(issue, With("station", Guid.CreateVersion7().ToString()), o)).Invalid("contingency.station");
+        (await api.Post(issue, With("issuedAt", Rfc3339(DateTime.UtcNow.AddHours(1))), o)).Invalid("contingency.issuedAt");
+        var wrong = ContingencyKey(o.CompanyId, issued, 2, 2, "12345678");
+        var mismatch = With("accessKey", wrong);
+        mismatch["contingency"]!["qrCode"] = qr.Replace(key, wrong, StringComparison.Ordinal);
+        (await api.Post(issue, mismatch, o)).Problem(422, "fiscal_contingency_key");
+        (await api.Post($"/v1/sales-orders/{sale}/nfe", new JsonObject { ["contingency"] = Contingency() }, o)).Invalid("contingency");
+        var doc = (await api.Post(issue, new JsonObject { ["contingency"] = Contingency() }, o)).Expect(202);
+        Assert.Equal("2", doc.S("series"));
+        Assert.Equal("1", doc.S("number"));
+        Assert.Equal(key, doc.S("accessKey"));
+        Assert.Equal("true", doc.S("contingency"));
+        var body = acbr.Last;
+        Assert.Equal("NFe" + key, body.S("infNFe.Id"));
+        Same("9", Json.At(body, "infNFe.ide.tpEmis"));
+        Assert.Equal("12345678", body.S("infNFe.ide.cNF"));
+        Same("2", Json.At(body, "infNFe.ide.serie"));
+        Same("1", Json.At(body, "infNFe.ide.nNF"));
+        Assert.Equal("Sem conexão com a internet no caixa", body.S("infNFe.ide.xJust"));
+        Assert.Equal(Brt(issued), body.S("infNFe.ide.dhEmi"));
+        Assert.Equal(Brt(issued.AddMinutes(-1)), body.S("infNFe.ide.dhCont"));
+        Assert.Equal(qr, body.S("infNFeSupl.qrCode"));
+        Assert.Equal("https://www.homologacao.nfce.fazenda.sp.gov.br/consulta", body.S("infNFeSupl.urlChave"));
+        await Poll(api, TimeSpan.FromMinutes(1));
+        var authorized = (await api.Get("/v1/fiscal-documents/" + doc.S("id"), o)).Expect(200);
+        Assert.Equal("authorized", authorized.S("status"));
+        Assert.Equal(key, authorized.S("accessKey"));
+        Same("""[{"code": "100", "description": "Autorizado o uso da NF-e", "correction": null}]""", authorized["messages"]);
+        Assert.Equal("true", (await api.Get($"/v1/sales-orders/{sale}/print", o)).Expect(200).S("nfce.contingency"));
+        Assert.Equal("false", (await api.Get($"/v1/sales-orders/{online}/print", o)).Expect(200).S("nfce.contingency"));
+        // The next number of the PDV, and its number is not taken twice
+        Assert.Equal("2", (await api.Put($"/v1/fiscal/nfce-stations/{pdv}", new { name = "Caixa 1" }, o)).Expect(200).S("nextNumber"));
+        var another = await CounterSale(api, o, product, "desktop", null);
+        (await api.Post($"/v1/sales-orders/{another}/nfce", new JsonObject { ["contingency"] = Contingency() }, o))
+            .Problem(409, "fiscal_number_used");
+    }
+
+    [Fact]
+    public async Task AnNfceInContingencyRejectedKeepsItsKey()
+    {
+        await using var acbr = await FakeAcbr.Start();
+        await using var api = await acbr.Api(fixture);
+        var o = await api.SignUp("Loja A");
+        await OpenCash(api, o);
+        await NfeCompany(api, o);
+        (await api.Put("/v1/fiscal/settings", new { nfce = new { enabled = true } }, o)).Expect(200);
+        var pdv = Guid.CreateVersion7().ToString();
+        (await api.Put($"/v1/fiscal/nfce-stations/{pdv}", new { name = "Caixa 1" }, o)).Expect(201);
+        // The SEFAZ rejects the NCM
+        var product = await FiscalProduct(api, o, "CABO", "19.90", "99999999");
+        var sale = await CounterSale(api, o, product, "desktop", null);
+        var issued = Second(DateTime.UtcNow.AddHours(-1));
+        var key = ContingencyKey(o.CompanyId, issued, 2, 7, "87654321");
+        var cont = new JsonObject
+        {
+            ["station"] = pdv, ["number"] = 7, ["code"] = "87654321", ["issuedAt"] = Rfc3339(issued), ["enteredAt"] = Rfc3339(issued),
+            ["reason"] = "Sem conexão com a internet no caixa", ["accessKey"] = key,
+            ["qrCode"] = $"https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p={key}|3|2|01|44.80|||assinatura",
+        };
+        var issue = $"/v1/sales-orders/{sale}/nfce";
+        Assert.Equal("rejected", (await api.Post(issue, new JsonObject { ["contingency"] = cont }, o)).Expect(202).S("status"));
+        // Issued again (the registration fixed), the same number and key, as printed
+        var doc = (await api.Post(issue, new { }, o)).Expect(202);
+        Assert.Equal("7", doc.S("number"));
+        Assert.Equal("2", doc.S("series"));
+        Assert.Equal(key, doc.S("accessKey"));
+        Assert.Equal("true", doc.S("contingency"));
+        Assert.Equal("NFe" + key, acbr.Last.S("infNFe.Id"));
+        Same("9", Json.At(acbr.Last, "infNFe.ide.tpEmis"));
     }
 }

@@ -23,6 +23,10 @@ public sealed class Product : AuditedEntity
     public DateTime? PromoEndsAt { get; set; }
     public decimal? MarkupPercent { get; set; }
     public bool ControlsStock { get; set; } = true;
+
+    /// <summary>none, serial or lot (04 §6.3)</summary>
+    public string Tracking { get; set; } = "none";
+
     public decimal MinStock { get; set; }
     public decimal? MaxStock { get; set; }
     public decimal? WeightKg { get; set; }

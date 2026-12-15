@@ -7,6 +7,8 @@
  * provision of services, 04 §8.1) for the customer to sign.
  */
 import { ReactNode, useEffect, useMemo, useState } from 'react';
+import { LotsField } from '@/components/erp/lots-field';
+import { defaultWarehouseOf, useWarehouses } from '@/api/stock';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, Plus, Save, Trash2 } from '@/components/icons';
 import { useNavigate, useParams } from 'react-router';
@@ -88,6 +90,7 @@ export function ServiceOrderFormPage() {
   const [draft, setDraft] = useState<ServiceOrderDraft | null>(() => (id || !settings ? null : emptyServiceOrder(settings.defaultWarrantyDays)));
   const { allowLeave } = useUnsavedChanges(useDraftChanged(draft));
   const [storeId, setStoreId] = useState<string | null>(chosenStore ?? (stores.length === 1 ? stores[0].id : null));
+  const warehouses = useWarehouses();
 
   useEffect(() => {
     if (existing.data && customer.data && !draft) {
@@ -320,6 +323,17 @@ export function ServiceOrderFormPage() {
                           <Badge variant={item.kind === 'service' ? 'info' : 'secondary'}>
                             {item.kind === 'service' ? 'Serviço' : 'Peça'}
                           </Badge>
+                          {item.kind !== 'service' && (
+                            <LotsField
+                              productId={item.productId}
+                              productName={item.name}
+                              quantity={item.quantity}
+                              lots={item.lots}
+                              onChange={(lots) => setItem(item.key, { lots })}
+                              mode="out"
+                              warehouseId={existing.data?.warehouseId ?? defaultWarehouseOf(warehouses.data, storeId)}
+                            />
+                          )}
                         </TableCell>
                         <TableCell>
                           <Input className="h-8 text-end" inputMode="decimal" aria-label="Quantidade" value={item.quantity} onChange={(event) => setItem(item.key, { quantity: event.target.value })} />

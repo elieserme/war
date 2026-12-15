@@ -18,11 +18,12 @@ import {
   type FiscalCertificate,
   type FiscalSettings,
   type FiscalValues,
+  type NfceStation,
 } from '@/api/fiscal';
 import { useAuth } from '@/auth/auth-context';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { formatCnpj } from '@/shared/documents';
-import { formatDate } from '@/shared/format';
+import { formatDate, formatDateTime } from '@/shared/format';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, FileKey2, LoaderCircle, ShieldCheck, Trash2, Upload } from '@/components/icons';
@@ -49,6 +50,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import {
+  CheckboxField,
   DecimalField,
   FormSection,
   SelectField,
@@ -89,6 +91,21 @@ const schema = z.object({
     cfopInterstate: z.string().trim().regex(/^6\d{3}$/, 'Quatro dígitos, começando com 6.'),
     additionalInfo: z.string().max(2000),
   }),
+  nfce: z
+    .object({
+      enabled: z.boolean(),
+      environment: z.enum(['homologacao', 'producao']),
+      series: integer(0, 889, 'A série vai de 0 a 889.'),
+      nextNumberHomologacao: integer(1, 999_999_999, 'Um número a partir de 1.'),
+      nextNumberProducao: integer(1, 999_999_999, 'Um número a partir de 1.'),
+      cscId: z.string().trim(),
+      csc: z.string().max(50, 'O CSC tem até 50 caracteres.'),
+      clearCsc: z.boolean(),
+    })
+    .refine(
+      (n) => n.clearCsc || n.csc.trim() === '' || (/^\d+$/.test(n.cscId) && Number(n.cscId) >= 1 && Number(n.cscId) <= 999_999),
+      { path: ['cscId'], message: 'Informe o identificador do CSC (1 a 999999).' },
+    ),
   nfse: z.object({
     enabled: z.boolean(),
     environment: z.enum(['homologacao', 'producao']),
@@ -381,6 +398,8 @@ function FiscalForm({ settings }: { settings: FiscalSettings }) {
   const control = form.control;
   const disabled = !editable;
   const nfeOn = form.watch('nfe.enabled');
+  const nfceOn = form.watch('nfce.enabled');
+  const clearCsc = form.watch('nfce.clearCsc');
   const nfseOn = form.watch('nfse.enabled');
   const nfseOptions = nfseEnvironments(settings.nfse.cityEnvironments);
   const noHomologation = nfseOptions.length === 1;
@@ -389,7 +408,7 @@ function FiscalForm({ settings }: { settings: FiscalSettings }) {
     <Form {...form}>
       <form onSubmit={form.handleSubmit(submit)} noValidate>
         <PageToolbar
-          description="A emissão de NF-e e NFS-e, o ambiente e o certificado digital da empresa."
+          description="A emissão de NF-e, NFC-e e NFS-e, o ambiente e o certificado digital da empresa."
           actions={
             editable && (
               <Button type="submit" disabled={save.isPending || !form.formState.isDirty}>
@@ -482,6 +501,66 @@ function FiscalForm({ settings }: { settings: FiscalSettings }) {
             <FormSection
               title={
                 <span className="flex items-center gap-2">
+                  NFC-e <EnvironmentBadge environment={settings.nfce.environment} />
+                </span>
+              }
+              description="A nota do consumidor das vendas presenciais (balcão, PDV e fora da loja), com o QR code no cupom. Usa a natureza da operação e as informações complementares da NF-e."
+            >
+              <SwitchField
+                className="sm:col-span-2"
+                control={control}
+                name="nfce.enabled"
+                label="Emitir NFC-e"
+                description="Mostra o botão Emitir NFC-e no fim da venda do PDV e nas vendas presenciais."
+                disabled={disabled}
+              />
+              {nfceOn && (
+                <>
+                  <SelectField control={control} name="nfce.environment" label="Ambiente" options={environments} disabled={disabled} />
+                  <TextField control={control} name="nfce.series" label="Série" inputMode="numeric" disabled={disabled} />
+                  <TextField
+                    control={control}
+                    name="nfce.nextNumberHomologacao"
+                    label="Próximo número (homologação)"
+                    inputMode="numeric"
+                    disabled={disabled}
+                  />
+                  <TextField
+                    control={control}
+                    name="nfce.nextNumberProducao"
+                    label="Próximo número (produção)"
+                    description="A numeração da NFC-e é separada da NF-e."
+                    inputMode="numeric"
+                    disabled={disabled}
+                  />
+                  <TextField
+                    control={control}
+                    name="nfce.cscId"
+                    label="Identificador do CSC"
+                    description="O código de segurança do contribuinte, gerado no site da SEFAZ do estado."
+                    inputMode="numeric"
+                    disabled={disabled || clearCsc}
+                  />
+                  <TextField
+                    control={control}
+                    name="nfce.csc"
+                    label="CSC"
+                    type="password"
+                    autoComplete="off"
+                    placeholder={settings.nfce.cscSet ? 'Guardado (digite para trocar)' : 'Sem CSC: QR code versão 3'}
+                    description="Sem CSC, a NFC-e usa o QR code da versão 3 (NT 2025.001), onde a SEFAZ do estado já o aceita."
+                    disabled={disabled || clearCsc}
+                  />
+                  {settings.nfce.cscSet && (
+                    <CheckboxField className="sm:col-span-2" control={control} name="nfce.clearCsc" label="Remover o CSC guardado" disabled={disabled} />
+                  )}
+                  <NfceStations />
+                </>
+              )}
+            </FormSection>
+            <FormSection
+              title={
+                <span className="flex items-center gap-2">
                   NFS-e <EnvironmentBadge environment={settings.nfse.environment} />
                 </span>
               }
@@ -560,4 +639,37 @@ export function FiscalPage() {
   if (query.isError) return <FormAlert message={errorMessage(query.error)} />;
   if (!query.data) return <Skeleton className="h-96 w-full" />;
   return <FiscalForm settings={query.data} />;
+}
+
+/**
+ * The PDVs of the desktop app that issue the NFC-e in contingência off-line (11 §14.6): each with a
+ * series of its own, registered by the app itself once the certificate is kept on the computer.
+ */
+function NfceStations() {
+  const query = useQuery({ queryKey: ['fiscal', 'nfce-stations'], queryFn: () => api.get<NfceStation[]>('/fiscal/nfce-stations') });
+  const stations = query.data ?? [];
+  return (
+    <div className="space-y-2 sm:col-span-2">
+      <Label>Contingência sem internet</Label>
+      <p className="text-sm text-muted-foreground">
+        O app desktop emite a NFC-e sem internet com o certificado A1 guardado no computador (Configurações do app), numa série
+        só do caixa, e a envia à SEFAZ quando a conexão volta. Uma nota descartada no caixa deixa o número para inutilizar.
+      </p>
+      {stations.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{query.isLoading ? 'Carregando...' : 'Nenhum caixa com contingência.'}</p>
+      ) : (
+        <ul className="divide-y rounded-md border text-sm">
+          {stations.map((s) => (
+            <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+              <span className="font-medium">{s.name}</span>
+              <span className="text-muted-foreground">
+                Série {s.series} · próximo nº {s.nextNumber} · visto em {formatDateTime(s.seenAt)}
+              </span>
+              {!s.available && s.reason && <span className="w-full text-xs text-amber-700 dark:text-amber-400">{s.reason}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }

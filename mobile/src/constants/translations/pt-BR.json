@@ -82,7 +82,10 @@
     "syncQueue": "Fila de envio",
     "cash": "Caixa",
     "password": "Trocar senha",
-    "sessions": "Sessões"
+    "certificate": "Certificado A1",
+    "sessions": "Sessões",
+    "lots": "Lotes e séries",
+    "lot": "Lote"
   },
   "menu": {
     "store": "Loja: {{name}}",
@@ -178,7 +181,10 @@
       "darkMode": "Modo escuro",
       "biometrics": "Desbloquear com biometria",
       "biometricsHint": "Disponível ao entrar com \"Manter conectado\".",
-      "biometricsConfirm": "Confirme para ativar a biometria"
+      "biometricsConfirm": "Confirme para ativar a biometria",
+      "nfce": "Emitir a NFC-e de cada venda",
+      "nfceHint": "A nota sai com a venda e o comprovante vira o DANFE NFC-e, com o QR code. Sem internet, a nota sai em contingência com o certificado A1 guardado no aparelho; sem ele, é emitida quando a conexão voltar.",
+      "certificate": "Certificado A1 (contingência)"
     },
     "account": {
       "title": "Conta",
@@ -303,6 +309,7 @@
     "offlineSaved": "Sem conexão: o cliente fica neste aparelho e sobe antes da venda."
   },
   "payment": {
+    "nfceLater": "A NFC-e vai quando a conexão voltar. {{reason}}",
     "total": "Total",
     "remaining": "Falta pagar",
     "change": "Troco",
@@ -533,7 +540,8 @@
       "sales_order": "Venda",
       "service_order": "OS",
       "partner": "Cliente",
-      "photo": "Foto da OS"
+      "photo": "Foto da OS",
+      "nfce": "NFC-e da venda"
     },
     "status": {
       "pending": "Aguardando",
@@ -572,5 +580,92 @@
     "end": "Encerrar",
     "endText": "Encerrar a sessão de {{device}}? Lá será preciso entrar de novo.",
     "lastUsed": "Último uso em {{when}}"
+  },
+  "lots": {
+    "title": "Lotes e séries",
+    "search": "Lote, série ou produto",
+    "onlyInStock": "Só os que estão no estoque",
+    "empty": "Nenhum lote ou número de série.",
+    "emptySearch": "Nenhum lote ou série com \"{{q}}\".",
+    "lot": "Lote",
+    "serial": "Número de série",
+    "lots": "Lotes",
+    "serials": "Séries",
+    "none": "não informados",
+    "tracking": "Rastreamento",
+    "tracking_serial": "Número de série",
+    "tracking_lot": "Lote e validade",
+    "expires": "Validade {{date}}",
+    "expired": "Vencido em {{date}}",
+    "lotsInStock": "Lotes no estoque",
+    "serialsInStock": "Números de série no estoque",
+    "noneInStock": "Nenhum lote com saldo.",
+    "outOfStock": "Fora do estoque",
+    "lotProgress": "Lotes: {{given}} de {{quantity}}",
+    "serialProgress": "Séries: {{given}} de {{quantity}}",
+    "lotPlaceholder": "Número do lote",
+    "serialPlaceholder": "Número de série",
+    "add": "Incluir",
+    "scan": "Ler",
+    "done": "Pronto",
+    "repeated": "O mesmo número aparece duas vezes.",
+    "inStore": "Com saldo nesta loja (vence primeiro no topo)",
+    "noneInStore": "Nenhum lote com saldo nesta loja.",
+    "offline": "Sem conexão: digite ou leia o código.",
+    "missingInSale": "Informe os lotes ou números de série dos produtos rastreados.",
+    "product": "Produto",
+    "kind": "Tipo",
+    "manufactured": "Fabricação",
+    "expiration": "Validade",
+    "inStock": "No estoque",
+    "status": "Situação",
+    "statusIn": "No estoque",
+    "statusOut": "Fora do estoque",
+    "whereNow": "Onde está",
+    "path": "Caminho: da compra ao cliente",
+    "partner": "Parceiro"
+  },
+  "certificate": {
+    "intro": "Com uma cópia do certificado A1 da empresa, o aparelho emite a NFC-e da venda feita sem internet, em contingência off-line: o DANFE sai na hora e a nota vai para a SEFAZ quando a conexão voltar. O certificado fica guardado criptografado neste aparelho.",
+    "kept": "Guardado neste aparelho",
+    "validUntil": "Válido até {{date}}",
+    "station": "PDV: série {{series}} em {{environment}}, próxima nota nº {{next}}",
+    "environment": {
+      "producao": "produção",
+      "homologacao": "homologação"
+    },
+    "ready": "Pronto para emitir em contingência.",
+    "keep": "Guardar o certificado",
+    "replace": "Trocar o certificado",
+    "choose": "Escolher o arquivo (.pfx)",
+    "password": "Senha do certificado",
+    "save": "Guardar",
+    "forget": "Remover o certificado",
+    "forgetText": "Sem o certificado, a NFC-e da venda feita sem internet é emitida só quando a conexão voltar.",
+    "forgetConfirm": "Remover"
+  },
+  "nfce": {
+    "title": "NFC-e",
+    "issue": "Emitir NFC-e",
+    "issueAgain": "Emitir de novo",
+    "waiting": "Emitindo a NFC-e na SEFAZ…",
+    "authorized": "NFC-e nº {{number}} (série {{series}}) autorizada",
+    "homologation": "Homologação: sem valor fiscal.",
+    "failed": "NFC-e {{status}}: {{message}}. Corrija o cadastro e emita de novo.",
+    "refused": "O sistema recusou a NFC-e: {{message}}. Corrija e reenvie na Fila de envio.",
+    "queued": "A NFC-e vai quando a venda chegar ao sistema.",
+    "afterSync": "A NFC-e pode ser emitida quando a venda chegar ao sistema.",
+    "offline": "NFC-e nº {{number}} (série {{series}}) emitida em contingência",
+    "offlineHint": "Sem internet: o DANFE já vale para o cliente. A nota vai para a SEFAZ quando a venda chegar ao sistema.",
+    "contingency": "Emitida em contingência off-line.",
+    "status": {
+      "pending": "emitindo",
+      "authorized": "autorizada",
+      "rejected": "rejeitada",
+      "denied": "denegada",
+      "error": "com erro",
+      "cancelling": "cancelando",
+      "cancelled": "cancelada"
+    }
   }
 }

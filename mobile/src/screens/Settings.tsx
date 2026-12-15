@@ -1,6 +1,7 @@
 /**
  * Configurações (07 §4, from the template's Settings.tsx). Preferências: dark mode and the unlock
- * by biometrics (07 §7: with "manter conectado" and biometrics on the device). Conta: change of
+ * by biometrics (07 §7: with "manter conectado" and biometrics on the device), and, with fiscal.issue,
+ * the NFC-e of each sale (13 §4.5) and the certificate A1 of its contingência off-line (13 §4.6). Conta: change of
  * company and store, signing out (here or on every device). Privacidade: the terms and the policy
  * of the site, and Sobre. The template's payment section is gone; notifications and the second
  * factor come with their phases (v1.1).
@@ -8,6 +9,7 @@
 import React, {useEffect, useState} from 'react';
 import {Alert, ImageSourcePropType, Linking, StyleSheet} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
+import {useQuery, useQueryClient} from '@tanstack/react-query';
 import type {StackNavigationProp} from '@react-navigation/stack';
 
 import {Block, Button, Image, Switch, Text} from '../components';
@@ -19,12 +21,19 @@ import {useStore} from '../hooks/useStore';
 import {useData, useTheme, useTranslation} from '../hooks';
 import type {AppStackParams} from '../navigation/types';
 import {useSignOut} from '../hooks/useSync';
+import {nfceAuto, setNfceAuto} from '../lib/nfcePreference';
 
 export default function Settings() {
   const navigation = useNavigation<StackNavigationProp<AppStackParams>>();
   const {isDark, handleIsDark} = useData();
   const {t} = useTranslation();
-  const {companies, company} = useAuth();
+  const {companies, company, can} = useAuth();
+  const queryClient = useQueryClient();
+  const nfce = useQuery({queryKey: ['nfce-auto'], queryFn: nfceAuto});
+  const toggleNfce = async (on: boolean) => {
+    await setNfceAuto(on);
+    queryClient.setQueryData(['nfce-auto'], on);
+  };
   const signOut = useSignOut();
   const {stores, store} = useStore();
   const {assets, colors, sizes} = useTheme();
@@ -73,6 +82,18 @@ export default function Settings() {
                 {t('settings.preferences.biometricsHint')}
               </Text>
             ) : null}
+          </Block>
+        ) : null}
+        {can('fiscal.issue') ? (
+          <Block flex={0} paddingTop={sizes.s} style={{borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: String(colors.border)}}>
+            <Block row flex={0} align="center" justify="space-between" paddingVertical={sizes.xs}>
+              <Text p>{t('settings.preferences.nfce')}</Text>
+              <Switch checked={nfce.data === true} onPress={(checked) => void toggleNfce(checked)} />
+            </Block>
+            <Text size={12} gray marginTop={4}>
+              {t('settings.preferences.nfceHint')}
+            </Text>
+            <Row label={t('settings.preferences.certificate')} last onPress={() => navigation.navigate('Certificate')} />
           </Block>
         ) : null}
       </Section>

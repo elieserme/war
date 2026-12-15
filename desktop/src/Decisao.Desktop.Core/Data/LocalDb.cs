@@ -34,6 +34,7 @@ public sealed class LocalDb(string file) : DbContext
     public DbSet<CashSessionRow> CashSessions => Set<CashSessionRow>();
     public DbSet<SalesOrderRow> SalesOrders => Set<SalesOrderRow>();
     public DbSet<ServiceOrderRow> ServiceOrders => Set<ServiceOrderRow>();
+    public DbSet<FiscalDocumentRow> FiscalDocuments => Set<FiscalDocumentRow>();
 
     /// <summary>Opens the file, creating or migrating the schema first.</summary>
     public static LocalDb Open(string file)
@@ -95,6 +96,13 @@ public sealed class LocalDb(string file) : DbContext
         Mirror<CashSessionRow>(model, "cash_session");
         Mirror<SalesOrderRow>(model, "sales_order");
         Mirror<ServiceOrderRow>(model, "service_order");
+        model.Entity<FiscalDocumentRow>(e =>
+        {
+            e.ToTable("fiscal_document");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.SaleId, x.CreatedAt }).HasDatabaseName("ix_fiscal_document_sale");
+            e.HasIndex(x => x.Status).HasDatabaseName("ix_fiscal_document_status");
+        });
         model.Entity<ProductRow>().HasIndex(x => x.Sku).HasDatabaseName("ix_product_sku");
         model.Entity<ProductRow>().HasIndex(x => x.Barcode).HasDatabaseName("ix_product_barcode");
         model.Entity<ProductRow>().HasIndex(x => x.Name).HasDatabaseName("ix_product_name");

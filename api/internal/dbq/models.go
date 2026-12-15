@@ -941,6 +941,7 @@ type Product struct {
 	WarrantyDays  *int32
 	AllowFraction bool
 	Tags          []string
+	Tracking      string
 	Active        bool
 	CreatedAt     *time.Time
 	CreatedBy     *uuid.UUID
@@ -1067,6 +1068,7 @@ type PurchaseReceiptItem struct {
 	Total               decimal.Decimal
 	UpdateSalePrice     bool
 	NewSalePrice        decimal.NullDecimal
+	Lots                []byte
 	CreatedAt           *time.Time
 	CreatedBy           *uuid.UUID
 	UpdatedAt           *time.Time
@@ -1164,6 +1166,7 @@ type SalesOrderItem struct {
 	UnitCost            decimal.Decimal
 	CommissionPercent   decimal.Decimal
 	Notes               *string
+	Lots                []byte
 	CreatedAt           *time.Time
 	CreatedBy           *uuid.UUID
 	UpdatedAt           *time.Time
@@ -1290,6 +1293,7 @@ type ServiceOrderItem struct {
 	UnitCost       decimal.Decimal
 	TechnicianID   *uuid.UUID
 	StockApplied   bool
+	Lots           []byte
 	CreatedAt      *time.Time
 	CreatedBy      *uuid.UUID
 	UpdatedAt      *time.Time
@@ -1355,6 +1359,29 @@ type StockBalance struct {
 	UpdatedAt        time.Time
 }
 
+type StockLot struct {
+	TenantID          string
+	ID                uuid.UUID
+	ProductID         uuid.UUID
+	Kind              string
+	Code              string
+	ExpirationDate    pgtype.Date
+	ManufacturingDate pgtype.Date
+	CreatedAt         time.Time
+	CreatedBy         *uuid.UUID
+	UpdatedAt         time.Time
+}
+
+type StockLotBalance struct {
+	TenantID    string
+	ID          uuid.UUID
+	LotID       uuid.UUID
+	ProductID   uuid.UUID
+	WarehouseID uuid.UUID
+	Quantity    decimal.Decimal
+	UpdatedAt   time.Time
+}
+
 type StockMovement struct {
 	TenantID         string
 	ID               uuid.UUID
@@ -1374,6 +1401,14 @@ type StockMovement struct {
 	ReversalOf       *uuid.UUID
 	Notes            *string
 	OccurredAt       time.Time
+}
+
+type StockMovementLot struct {
+	TenantID   string
+	ID         uuid.UUID
+	MovementID uuid.UUID
+	LotID      uuid.UUID
+	Quantity   decimal.Decimal
 }
 
 type StockTransfer struct {
@@ -1398,6 +1433,7 @@ type StockTransferItem struct {
 	TransferID uuid.UUID
 	ProductID  uuid.UUID
 	Quantity   decimal.Decimal
+	Lots       []byte
 	CreatedAt  *time.Time
 	CreatedBy  *uuid.UUID
 	UpdatedAt  *time.Time

@@ -24,11 +24,15 @@ import { FormAlert } from '@/components/erp/form-alert';
 import { ProductSearch } from '@/components/erp/pickers';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { errorsOf } from '@/pages/purchasing/purchase-lines';
+import { LotsField } from '@/components/erp/lots-field';
+import { type LotLine, lotsBody } from '@/api/lots';
 
 export interface AdjustmentLine {
   productId: string;
   name: string;
   value: string;
+  /** Of a product tracked by lot or serial: the lots that come in or go out */
+  lots?: LotLine[];
 }
 
 /** The body of POST /stock/adjustments: "Ajuste" sends the counted balance (newQuantity). */
@@ -41,19 +45,49 @@ export function adjustmentBody(warehouseId: string, reason: string, lines: Adjus
       productId: line.productId,
       ...(counted ? { newQuantity: parseDecimal(line.value) } : { quantity: parseDecimal(line.value) }),
       notes: notes.trim() || null,
+      ...(line.lots?.length ? { lots: lotsBody(line.lots) } : {}),
     })),
   };
 }
 
-function Balance({ productId, warehouseId }: { productId: string; warehouseId: string }) {
+function useBalance(productId: string, warehouseId: string) {
   const { company } = useAuth();
-  const query = useQuery({
+  return useQuery({
     queryKey: ['stock/balances', company?.id, 'one', productId, warehouseId],
     queryFn: ({ signal }) => api.get<StockBalanceRow[]>('/stock/balances', { productId, warehouseId, size: 1 }, { signal }),
     enabled: !!warehouseId,
   });
+}
+
+function Balance({ productId, warehouseId }: { productId: string; warehouseId: string }) {
+  const query = useBalance(productId, warehouseId);
   if (!warehouseId) return <>—</>;
   return <>{query.data ? formatQuantity(query.data[0]?.quantity ?? 0) : '…'}</>;
+}
+
+/** The lots of a line: what comes in or goes out (for "Ajuste", the difference to the balance). */
+function LineLots({ line, warehouseId, reason, onChange }: { line: AdjustmentLine; warehouseId: string; reason: string; onChange: (lots: LotLine[]) => void }) {
+  const balance = useBalance(line.productId, warehouseId);
+  const typed = Number(parseDecimal(line.value) ?? 0) || 0;
+  let mode: 'in' | 'out' = reason === 'initial' ? 'in' : 'out';
+  let quantity = typed;
+  if (reason === 'adjustment') {
+    const current = Number(balance.data?.[0]?.quantity ?? 0) || 0;
+    mode = typed >= current ? 'in' : 'out';
+    quantity = Math.abs(Number((typed - current).toPrecision(15)));
+  }
+  return (
+    <LotsField
+      productId={line.productId}
+      productName={line.name}
+      quantity={String(quantity).replace('.', ',')}
+      lots={line.lots}
+      onChange={onChange}
+      mode={mode}
+      warehouseId={warehouseId || null}
+      disabled={!warehouseId}
+    />
+  );
 }
 
 export function AdjustmentPage() {
@@ -122,6 +156,12 @@ export function AdjustmentPage() {
                     <TableRow key={line.productId} aria-label={line.name}>
                       <TableCell>
                         <div className="font-medium text-foreground">{line.name}</div>
+                        <LineLots
+                          line={line}
+                          warehouseId={warehouseId}
+                          reason={reason}
+                          onChange={(lots) => setLines(lines.map((each) => (each.productId === line.productId ? { ...each, lots } : each)))}
+                        />
                         {errors.items[index] && <div className="text-xs text-destructive">{errors.items[index]}</div>}
                       </TableCell>
                       <TableCell className="text-end text-muted-foreground">

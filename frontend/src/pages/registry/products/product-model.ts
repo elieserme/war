@@ -38,6 +38,8 @@ export interface Product {
   serviceCode: string | null;
   warrantyDays: number | null;
   allowFraction: boolean;
+  /** none, serial or lot (04 §6.3) */
+  tracking?: 'none' | 'serial' | 'lot';
   tags: string[];
   active: boolean;
   imageUrl?: string | null;
@@ -113,6 +115,7 @@ export const PRODUCT_FIELDS: Record<string, string> = {
   serviceCode: 'Código de serviço',
   warrantyDays: 'Garantia',
   allowFraction: 'Venda fracionada',
+  tracking: 'Rastreamento',
   tags: 'Etiquetas',
   active: 'Situação',
 };
@@ -153,6 +156,7 @@ export const productSchema = z
     serviceCode: z.string().max(10),
     warrantyDays: z.string().refine((value) => !value || /^\d+$/.test(value), 'Em dias, um número inteiro.'),
     allowFraction: z.boolean(),
+    tracking: z.enum(['none', 'serial', 'lot']),
     tags: z.string(),
     active: z.boolean(),
   })
@@ -164,6 +168,12 @@ export const productSchema = z
     const max = parseDecimal(value.maxStock);
     if (min !== null && max !== null && Number(max) < Number(min)) {
       ctx.addIssue({ code: 'custom', path: ['maxStock'], message: 'O máximo deve ser maior que o mínimo.' });
+    }
+    if (value.kind === 'product' && value.tracking !== 'none' && !value.controlsStock) {
+      ctx.addIssue({ code: 'custom', path: ['tracking'], message: 'Só um produto que controla estoque é rastreado.' });
+    }
+    if (value.kind === 'product' && value.tracking === 'serial' && value.allowFraction) {
+      ctx.addIssue({ code: 'custom', path: ['tracking'], message: 'Um produto rastreado por série não vende fração.' });
     }
   });
 
@@ -203,6 +213,7 @@ export function productToValues(product?: Product | null, defaults: Partial<Prod
     serviceCode: text(product?.serviceCode),
     warrantyDays: product?.warrantyDays != null ? String(product.warrantyDays) : '',
     allowFraction: product?.allowFraction ?? false,
+    tracking: product?.tracking ?? 'none',
     tags: (product?.tags ?? []).join(', '),
     active: product?.active ?? true,
     ...defaults,
@@ -250,6 +261,7 @@ export function valuesToBody(values: ProductValues, { viewCost }: { viewCost: bo
     serviceCode: service ? optional(values.serviceCode) : null,
     warrantyDays: values.warrantyDays ? Number(values.warrantyDays) : null,
     allowFraction: values.allowFraction,
+    tracking: service || !values.controlsStock ? 'none' : values.tracking,
     tags: [...new Set(values.tags.split(',').map((tag) => tag.trim()).filter(Boolean))],
     active: values.active,
   };

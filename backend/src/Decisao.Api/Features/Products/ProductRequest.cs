@@ -43,6 +43,9 @@ public sealed class ProductRequest : IHasId
     /// <summary>Services never control stock</summary>
     public bool ControlsStock { get; init; } = true;
 
+    /// <summary>none, serial (each unit has its serial number) or lot (lot with expiration date): a tracked product moves its stock by lot or serial (04 §6.3)</summary>
+    public string? Tracking { get; init; } = "none";
+
     public decimal MinStock { get; init; }
     public decimal? MaxStock { get; init; }
     public decimal? WeightKg { get; init; }

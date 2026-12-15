@@ -24,6 +24,7 @@ public sealed class ProductValidator : Validator<ProductRequest>
         RuleFor(r => r.HeightCm).DecimalMin("0", true).Digits(8, 2);
         RuleFor(r => r.DepthCm).DecimalMin("0", true).Digits(8, 2);
         RuleFor(r => r.Location).MaxLength(100);
+        RuleFor(r => r.Tracking).Required().Pattern("none|serial|lot");
         RuleFor(r => r.Ncm).Pattern("[0-9]{8}");
         RuleFor(r => r.Cest).Pattern("[0-9]{7}");
         RuleFor(r => r.CfopDefault).Pattern("[0-9]{4}");

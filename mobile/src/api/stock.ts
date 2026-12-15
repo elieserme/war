@@ -13,6 +13,7 @@ import {LOCAL, useLocalDb} from '../sync/context';
 import {read} from '../sync/mirror';
 import type {Product, ProductImage, StockBalance, StockMovement} from './types';
 import {toNumber} from '../shared/format';
+import {trackingOf, type Tracking} from '../shared/lots';
 
 const PAGE = 20;
 
@@ -118,5 +119,27 @@ export function useProductMovements(id: string, enabled: boolean) {
     meta: persist,
     enabled,
     queryFn: () => api.get<StockMovement[]>(`/products/${id}/movements`, {size: 10}),
+  });
+}
+
+/**
+ * The tracking of the products of some lines (the items of a service order carry only the id):
+ * from the local database, else from the API (04 §6.3).
+ */
+export function useTrackings(productIds: string[]) {
+  const db = useLocalDb();
+  const ids = [...new Set(productIds)].sort();
+  return useQuery({
+    queryKey: ['product-tracking', ids, db ? LOCAL : 'api'],
+    enabled: ids.length > 0,
+    meta: persist,
+    queryFn: async () => {
+      const found: Record<string, Tracking> = {};
+      for (const id of ids) {
+        const product = await localFirst(db, (d) => read<Product>(d, 'product', id), () => api.get<Product>(`/products/${id}`)).catch(() => null);
+        found[id] = trackingOf(product);
+      }
+      return found;
+    },
   });
 }

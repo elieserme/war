@@ -9,6 +9,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="System.Drawing.Common" />
+    <PackageReference Include="QRCoder" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Decisao.Desktop.Tests" />

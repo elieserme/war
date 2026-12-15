@@ -18,6 +18,10 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { PrintedContract } from '@/components/erp/contract-text';
+import { NfceQrCode } from '@/pages/fiscal/fiscal-document-card';
+
+/** The access key in groups of 4, as the DANFE NFC-e prints it. */
+export const keyGroups = (key: string) => key.replace(/(\d{4})(?=\d)/g, '$1 ');
 
 const doc = (document: string | null | undefined) => (!document ? null : document.length === 11 ? `CPF ${formatCpf(document)}` : `CNPJ ${formatCnpj(document)}`);
 
@@ -73,7 +77,7 @@ function Receipt({ data }: { data: SalesPrint }) {
       <div className="text-center font-semibold">
         {order.status === 'quote' ? 'ORÇAMENTO' : 'COMPROVANTE DE VENDA'} {order.code}
       </div>
-      <div className="text-center">Não é documento fiscal</div>
+      {!data.nfce && <div className="text-center">Não é documento fiscal</div>}
       <div className="text-center">{formatDateTime(order.completedAt ?? order.confirmedAt ?? order.issueDate)}</div>
       {line}
       {order.items.map((item) => (
@@ -112,6 +116,26 @@ function Receipt({ data }: { data: SalesPrint }) {
           {line}
           <div>Cliente: {data.customer.name}</div>
           {doc(data.customer.document) && <div>{doc(data.customer.document)}</div>}
+        </>
+      )}
+      {data.nfce && (
+        <>
+          {line}
+          <div className="text-center">
+            <div className="font-semibold">
+              NFC-e nº {data.nfce.number} Série {data.nfce.series}
+            </div>
+            {data.nfce.authorizedAt && <div>Autorizada em {formatDateTime(data.nfce.authorizedAt)}</div>}
+            {data.nfce.environment === 'homologacao' && <div className="font-semibold">EMITIDA EM HOMOLOGAÇÃO - SEM VALOR FISCAL</div>}
+            {data.nfce.contingency && <div className="font-semibold">EMITIDA EM CONTINGÊNCIA</div>}
+            {data.nfce.consultUrl && <div className="break-all">Consulte pela chave de acesso em {data.nfce.consultUrl}</div>}
+            {data.nfce.accessKey && <div className="break-all">{keyGroups(data.nfce.accessKey)}</div>}
+            {data.nfce.qrCode && (
+              <div className="mt-1 flex justify-center">
+                <NfceQrCode value={data.nfce.qrCode} size={140} />
+              </div>
+            )}
+          </div>
         </>
       )}
       {line}

@@ -35,6 +35,9 @@ public static partial class TenantTables
         "stock_transfer_item",
         "inventory_count",
         "inventory_count_item",
+        "stock_lot",
+        "stock_lot_balance",
+        "stock_movement_lot",
         "cost_center",
         "financial_title",
         "financial_installment",
@@ -55,6 +58,7 @@ public static partial class TenantTables
         "fiscal_settings",
         "fiscal_document",
         "fiscal_event",
+        "nfce_station",
         "service_order_status_history",
     ];
 }

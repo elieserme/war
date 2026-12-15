@@ -58,10 +58,14 @@
     <DataTemplate DataType="vm:PosViewModel"><views:PosView /></DataTemplate>
     <DataTemplate DataType="vm:ServiceOrdersViewModel"><views:ServiceOrdersView /></DataTemplate>
     <DataTemplate DataType="vm:ProductsViewModel"><views:ProductsView /></DataTemplate>
+    <DataTemplate DataType="vm:LotsViewModel"><views:LotsView /></DataTemplate>
+    <DataTemplate DataType="vm:LotPickerViewModel"><views:LotPickerView /></DataTemplate>
     <DataTemplate DataType="vm:QueueViewModel"><views:QueueView /></DataTemplate>
+    <DataTemplate DataType="vm:NfceViewModel"><views:NfceView /></DataTemplate>
     <DataTemplate DataType="vm:SettingsViewModel"><views:SettingsView /></DataTemplate>
     <DataTemplate DataType="vm:MessageViewModel"><views:MessageView /></DataTemplate>
     <DataTemplate DataType="vm:InputViewModel"><views:InputView /></DataTemplate>
+    <DataTemplate DataType="vm:CertificateViewModel"><views:CertificateView /></DataTemplate>
     <DataTemplate DataType="vm:ApprovalViewModel"><views:ApprovalView /></DataTemplate>
     <DataTemplate DataType="vm:PaymentViewModel"><views:PaymentView /></DataTemplate>
     <DataTemplate DataType="vm:CustomerPickerViewModel"><views:CustomerPickerView /></DataTemplate>

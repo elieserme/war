@@ -26,7 +26,11 @@ public sealed record MovementResponse(
     [property: Scale(2)] decimal? TotalCost,
     [property: Scale(4)] decimal BalanceAfter,
     [property: Scale(4)] decimal? AverageCostAfter,
-    string? SourceType, Guid? SourceId, Guid? ReversalOf, string? Notes, DateTime OccurredAt, Guid? CreatedBy);
+    string? SourceType, Guid? SourceId, Guid? ReversalOf, string? Notes, DateTime OccurredAt, Guid? CreatedBy,
+    IReadOnlyList<MovementLotResponse> Lots);
+
+/// <summary>A lot (or serial number) a movement moved</summary>
+public sealed record MovementLotResponse(Guid LotId, string Code, [property: Scale(4)] decimal Quantity);
 
 public sealed class BalanceFilter
 {
@@ -177,10 +181,27 @@ public static class StockViews
         return query.OrderByDescending(r => r.M.OccurredAt).ThenByDescending(r => r.M.Id);
     }
 
-    public static MovementResponse View(MovementRow r, bool withCost) => new(r.M.Id, r.M.ProductId, r.Sku, r.Name, r.M.WarehouseId,
+    public static MovementResponse View(MovementRow r, bool withCost, IReadOnlyList<MovementLotResponse>? lots = null) => new(r.M.Id, r.M.ProductId, r.Sku, r.Name, r.M.WarehouseId,
         r.WarehouseCode, r.M.Direction, r.M.Reason, r.M.Quantity, withCost ? r.M.UnitCost : null, withCost ? r.M.TotalCost : null,
         r.M.BalanceAfter, withCost ? r.M.AverageCostAfter : null, r.M.SourceType, r.M.SourceId, r.M.ReversalOf, r.M.Notes,
-        r.M.OccurredAt, r.M.CreatedBy);
+        r.M.OccurredAt, r.M.CreatedBy, lots ?? []);
+
+    /// <summary>The movements with the lots each one moved</summary>
+    public static async Task<List<MovementResponse>> Views(AppDbContext db, IReadOnlyList<MovementRow> rows, bool withCost,
+        CancellationToken ct)
+    {
+        var ids = rows.Select(r => r.M.Id).ToList();
+        var lots = ids.Count == 0
+            ? []
+            : (await (from ml in db.StockMovementLots.AsNoTracking()
+                      join l in db.StockLots.AsNoTracking() on ml.LotId equals l.Id
+                      where ids.Contains(ml.MovementId)
+                      orderby ml.MovementId, l.Code
+                      select new { ml.MovementId, ml.LotId, l.Code, ml.Quantity }).ToListAsync(ct))
+                .GroupBy(x => x.MovementId)
+                .ToDictionary(g => g.Key, g => (IReadOnlyList<MovementLotResponse>)g.Select(x => new MovementLotResponse(x.LotId, x.Code, x.Quantity)).ToList());
+        return rows.Select(r => View(r, withCost, lots.GetValueOrDefault(r.M.Id))).ToList();
+    }
 
     /// <summary>The given movements, in the given order</summary>
     public static async Task<List<MovementResponse>> Of(AppDbContext db, IReadOnlyList<Guid> ids, bool withCost, CancellationToken ct)
@@ -190,6 +211,6 @@ public static class StockViews
             return [];
         }
         var rows = await Movements(db, new MovementFilter { Ids = ids }).ToListAsync(ct);
-        return ids.SelectMany(id => rows.Where(r => r.M.Id == id)).Select(r => View(r, withCost)).ToList();
+        return await Views(db, ids.SelectMany(id => rows.Where(r => r.M.Id == id)).ToList(), withCost, ct);
     }
 }

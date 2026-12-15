@@ -25,6 +25,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import { FormAlert } from '@/components/erp/form-alert';
 import { ProductSearch } from '@/components/erp/pickers';
+import { LotsField } from '@/components/erp/lots-field';
+import { type LotLine, lotLines, lotsBody, lotsSummary } from '@/api/lots';
 import { StatusBadge } from '@/components/erp/status-badge';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { errorsOf } from '@/pages/purchasing/purchase-lines';
@@ -77,6 +79,7 @@ interface Line {
   productId: string;
   name: string;
   quantity: string;
+  lots?: LotLine[];
 }
 
 function WarehouseSelect({ label, value, onChange, exclude }: { label: string; value: string; onChange: (value: string) => void; exclude?: string }) {
@@ -124,12 +127,15 @@ export function TransferFormPage() {
     setFrom(transfer.fromWarehouseId);
     setTo(transfer.toWarehouseId);
     setNotes(transfer.notes ?? '');
-    setLines(transfer.items.map((item) => ({ productId: item.productId, name: names.get(item.productId)?.name ?? '', quantity: decimalText(String(Number(item.quantity))) })));
+    setLines(
+      transfer.items.map((item) => ({ productId: item.productId, name: names.get(item.productId)?.name ?? '', quantity: decimalText(String(Number(item.quantity))), lots: lotLines(item.lots) })),
+    );
   }, [existing.data, lines, names]);
 
   const save = useMutation({
     mutationFn: () => {
-      const body = { fromWarehouseId: from, toWarehouseId: to, notes: notes.trim() || null, items: (lines ?? []).map((line) => ({ productId: line.productId, quantity: parseDecimal(line.quantity) ?? '0' })) };
+      const body = { fromWarehouseId: from, toWarehouseId: to, notes: notes.trim() || null, items: (lines ?? []).map((line) => ({ productId: line.productId, quantity: parseDecimal(line.quantity) ?? '0', lots: lotsBody(line.lots) })),
+      };
       return id ? api.put<StockTransfer>(`/stock/transfers/${id}`, body) : api.post<StockTransfer>('/stock/transfers', body);
     },
     onSuccess: (saved) => {
@@ -186,6 +192,15 @@ export function TransferFormPage() {
                     <TableRow key={line.productId} aria-label={line.name}>
                       <TableCell>
                         <div className="font-medium text-foreground">{line.name}</div>
+                        <LotsField
+                          productId={line.productId}
+                          productName={line.name}
+                          quantity={line.quantity}
+                          lots={line.lots}
+                          onChange={(lots) => setLines(lines.map((each) => (each.productId === line.productId ? { ...each, lots } : each)))}
+                          mode="out"
+                          warehouseId={from || null}
+                        />
                         {errors.items[index] && <div className="text-xs text-destructive">{errors.items[index]}</div>}
                       </TableCell>
                       <TableCell>
@@ -318,6 +333,7 @@ export function TransferPage() {
                   <TableCell>
                     <div className="font-medium text-foreground">{names.get(item.productId)?.name ?? '…'}</div>
                     <div className="text-xs text-muted-foreground">{names.get(item.productId)?.sku}</div>
+                    {!!item.lots?.length && <div className="text-xs text-muted-foreground">Lotes/séries: {lotsSummary(item.lots)}</div>}
                   </TableCell>
                   <TableCell className="text-end">{formatQuantity(item.quantity)}</TableCell>
                 </TableRow>

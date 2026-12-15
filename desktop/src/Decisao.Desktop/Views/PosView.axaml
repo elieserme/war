@@ -5,12 +5,13 @@
              x:Class="Decisao.Desktop.Views.PosView"
              x:DataType="vm:PosViewModel">
   <!-- The PDV (docs/12 §5.1): the products on the left, the cart and the totals on the right.
-       F2 search, F3 quantity, F4 customer, F6 discount, F9 pay, Esc cancel, Del removes the line. -->
+       F2 search, F3 quantity, F4 customer, F6 discount, F7 lots, F9 pay, Esc cancel, Del removes the line. -->
   <UserControl.KeyBindings>
     <KeyBinding Gesture="F2" Command="{Binding GoSearchCommand}" />
     <KeyBinding Gesture="F3" Command="{Binding QuantityCommand}" />
     <KeyBinding Gesture="F4" Command="{Binding CustomerCommand}" />
     <KeyBinding Gesture="F6" Command="{Binding DiscountCommand}" />
+    <KeyBinding Gesture="F7" Command="{Binding LotsOfLineCommand}" />
     <KeyBinding Gesture="F9" Command="{Binding PayCommand}" />
     <KeyBinding Gesture="Escape" Command="{Binding CancelSaleCommand}" />
   </UserControl.KeyBindings>
@@ -83,12 +84,14 @@
         </Button>
 
         <StackPanel DockPanel.Dock="Bottom" Spacing="8">
-          <Grid ColumnDefinitions="*,*,*,*" Margin="0,8,0,0">
-            <Button Classes="key" Content="Qtd. F3" Command="{Binding QuantityCommand}" HorizontalAlignment="Stretch" Margin="0,0,4,0" />
-            <Button Grid.Column="1" Classes="key" Content="Desc. F6" Command="{Binding DiscountCommand}" HorizontalAlignment="Stretch" Margin="2,0" />
-            <Button Grid.Column="2" Classes="key" Content="Remover" Command="{Binding RemoveCommand}" HorizontalAlignment="Stretch" Margin="2,0" />
-            <Button Grid.Column="3" Classes="key" Content="Cancelar" Command="{Binding CancelSaleCommand}" HorizontalAlignment="Stretch" Margin="4,0,0,0"
-                    ToolTip.Tip="Cancelar a venda (Esc)" />
+          <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" Margin="0,8,0,0">
+            <Button Classes="key" Content="Qtd. F3" Command="{Binding QuantityCommand}" HorizontalAlignment="Stretch" Margin="0,0,4,4" />
+            <Button Grid.Column="1" Classes="key" Content="Desc. F6" Command="{Binding DiscountCommand}" HorizontalAlignment="Stretch" Margin="2,0,2,4" />
+            <Button Grid.Column="2" Classes="key" Content="Lote F7" Command="{Binding LotsOfLineCommand}" HorizontalAlignment="Stretch" Margin="4,0,0,4"
+                    ToolTip.Tip="Lotes ou números de série da linha (F7)" />
+            <Button Grid.Row="1" Classes="key" Content="Remover" Command="{Binding RemoveCommand}" HorizontalAlignment="Stretch" Margin="0,0,4,0" />
+            <Button Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="key" Content="Cancelar" Command="{Binding CancelSaleCommand}"
+                    HorizontalAlignment="Stretch" Margin="2,0,0,0" ToolTip.Tip="Cancelar a venda (Esc)" />
           </Grid>
           <Separator />
           <DockPanel>
@@ -103,6 +106,8 @@
             <TextBlock DockPanel.Dock="Right" Classes="total" Text="{Binding TotalText}" />
             <TextBlock Text="Total" Classes="h2" VerticalAlignment="Center" />
           </DockPanel>
+          <TextBlock Text="{Binding NfceText}" IsVisible="{Binding HasNfceText}" Classes="small" Classes.error="{Binding NfceWarning}"
+                     TextWrapping="Wrap" />
           <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12"
                   FontSize="18" Command="{Binding PayCommand}">
             <StackPanel Orientation="Horizontal" Spacing="10">
@@ -124,6 +129,8 @@
                 <StackPanel Spacing="2">
                   <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                   <TextBlock Text="{Binding Quantity}" Classes="small muted" />
+                  <TextBlock Text="{Binding Lots}" Classes="small" Classes.error="{Binding LotsWrong}" TextWrapping="Wrap"
+                             IsVisible="{Binding HasLots}" />
                 </StackPanel>
               </DockPanel>
             </DataTemplate>

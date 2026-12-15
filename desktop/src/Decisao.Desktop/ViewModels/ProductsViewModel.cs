@@ -4,8 +4,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Decisao.Desktop.Core;
 using Decisao.Desktop.Core.Platform;
+using Decisao.Desktop.Core.Api;
 using Decisao.Desktop.Core.Sales;
 using Decisao.Desktop.Core.ServiceOrders;
+using Decisao.Desktop.Core.Stock;
 using Decisao.Desktop.Core.Sync;
 using Decisao.Desktop.Services;
 
@@ -14,10 +16,13 @@ namespace Decisao.Desktop.ViewModels;
 /// <summary>
 /// The products and their stock (docs/12 §5.1), from what the sync kept, so it answers offline: the
 /// search by name, SKU or barcode and by category, the price now (with the promotion), and the balance
-/// of the one selected in each warehouse (quantity, reserved and available).
+/// of the one selected in each warehouse (quantity, reserved and available). A tracked product (docs/04
+/// §6.3) shows its lots or serial numbers in the stock and where each one is (online: the lots are not
+/// in the sync); a double click opens its path in Lotes e séries.
 /// </summary>
-public sealed partial class ProductsViewModel(AppServices services) : ObservableObject, IPage
+public sealed partial class ProductsViewModel(AppServices services, Action<string> showLot) : ObservableObject, IPage
 {
+    CancellationTokenSource? lotsLoading;
     List<CategoryInfo> categories = [];
     Session Session => services.Session;
     public string Title => "Produtos e estoque";
@@ -29,6 +34,10 @@ public sealed partial class ProductsViewModel(AppServices services) : Observable
     [ObservableProperty] public partial ProductRowView? Selected { get; set; }
     public ObservableCollection<StockRow> Stock { get; } = [];
     [ObservableProperty] public partial string StockTitle { get; set; } = "Saldo por depósito";
+    public ObservableCollection<LotRowView> ProductLots { get; } = [];
+    [ObservableProperty] public partial LotRowView? SelectedLot { get; set; }
+    [ObservableProperty] public partial bool ShowsLots { get; set; }
+    [ObservableProperty] public partial string LotsTitle { get; set; } = "";
     public event Action? FocusSearch;
 
     partial void OnSearchChanged(string value) => Load();
@@ -69,6 +78,11 @@ public sealed partial class ProductsViewModel(AppServices services) : Observable
     void ShowStock()
     {
         Stock.Clear();
+        ProductLots.Clear();
+        lotsLoading?.Cancel();
+        ShowsLots = Selected is { Product: { ControlsStock: true } tracked } && Lots.Tracked(tracked.Tracking) && Session.Can("stock.read");
+        if (ShowsLots && Selected is { Product: var product })
+            _ = LoadLotsAsync(product);
         if (Selected is not { Product: var p })
         {
             StockTitle = "Saldo por depósito";
@@ -79,10 +93,44 @@ public sealed partial class ProductsViewModel(AppServices services) : Observable
             StockTitle = p.Name + ": não controla estoque";
             return;
         }
-        StockTitle = "Saldo por depósito: " + p.Name;
+        StockTitle = "Saldo por depósito: " + p.Name + (Lots.Tracked(p.Tracking) ? $" ({Lots.Label(p.Tracking).ToLowerInvariant()})" : "");
         using var db = Session.OpenDb();
         foreach (var row in ServiceOrderStore.StockOf(db, p.Id))
             Stock.Add(row);
+    }
+
+    async Task LoadLotsAsync(ProductInfo product)
+    {
+        var cts = lotsLoading = new CancellationTokenSource();
+        var serial = product.Tracking == Lots.Serial;
+        LotsTitle = (serial ? "Números de série" : "Lotes") + " no estoque: buscando…";
+        try
+        {
+            var rows = await Lots.SearchAsyncByProduct(Session.Api, product.Id, cts.Token);
+            if (cts.IsCancellationRequested)
+                return;
+            foreach (var lot in rows)
+                ProductLots.Add(new LotRowView(lot, Session.StoreId));
+            LotsTitle = (serial ? "Números de série" : "Lotes") + (rows.Count == 0 ? ": nenhum no estoque" : " no estoque (duplo clique: o caminho)");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (NetworkException)
+        {
+            LotsTitle = (serial ? "Números de série" : "Lotes") + ": a consulta pede conexão";
+        }
+        catch (ApiException e)
+        {
+            LotsTitle = e.Message;
+        }
+    }
+
+    [RelayCommand]
+    void OpenLot()
+    {
+        if (SelectedLot is { } lot)
+            showLot(lot.Code);
     }
 
     [RelayCommand]
@@ -99,6 +147,7 @@ public sealed record QueueRowView(OutboxItem Item)
         "sales_order" => "Venda",
         "service_order" => "Ordem de serviço",
         "partner" => "Cliente",
+        "nfce" => "NFC-e da venda",
         _ => Item.Kind,
     };
     public string CreatedAt => Json.Local(Item.CreatedAt, "dd/MM HH:mm");
@@ -165,8 +214,8 @@ public sealed partial class QueueViewModel(AppServices services, Action wake) : 
 }
 
 /// <summary>
-/// The settings of this computer (docs/12 §4.1, §7): the number of the station in the provisional codes,
-/// the printer of the receipts and the theme. Kept in settings.json of the data folder.
+/// The settings of this computer (docs/12 §4.1, §4.4, §7): the number of the station in the provisional codes,
+/// the printer of the receipts, the NFC-e of the sales and the theme. Kept in settings.json of the data folder.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject, IPage
 {
@@ -178,6 +227,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IPage
         Station = services.Session.Settings.Station;
         Printer = services.Session.Settings.ReceiptPrinter;
         ThemeIndex = services.Session.Settings.Theme switch { "light" => 1, "dark" => 2, _ => 0 };
+        IssueNfce = services.Session.Settings.IssueNfce;
+        ShowContingency();
     }
 
     public string Title => "Configurações";
@@ -189,9 +240,86 @@ public sealed partial class SettingsViewModel : ObservableObject, IPage
     [ObservableProperty] public partial string Station { get; set; }
     [ObservableProperty] public partial string Printer { get; set; }
     [ObservableProperty] public partial int ThemeIndex { get; set; }
+    [ObservableProperty] public partial bool IssueNfce { get; set; }
+    public string NfceInfo => services.Session.Can("fiscal.issue")
+        ? "A NFC-e é pedida com cada venda e o DANFE NFC-e sai com o QR code. Sem internet, sai em contingência com o certificado " +
+          "guardado aqui (abaixo); sem ele, a nota é emitida quando a conexão voltar."
+        : "Você não tem a permissão de emitir notas (fiscal.issue): com ela ligada aqui, as suas vendas saem sem NFC-e.";
     [ObservableProperty] public partial string Message { get; set; } = "";
 
-    public void Refresh() => Message = "";
+    public void Refresh()
+    {
+        Message = "";
+        ShowContingency();
+    }
+
+    [ObservableProperty] public partial string ContingencyText { get; set; } = "";
+    [ObservableProperty] public partial bool HasCertificate { get; set; }
+
+    /// <summary>The certificate kept here and the PDV at the API (docs/12 §4.5).</summary>
+    void ShowContingency()
+    {
+        if (services.Session.DbFile is null)
+            return;
+        using var db = services.Session.OpenDb();
+        var certificate = NfceContingency.Certificate(db);
+        HasCertificate = certificate is not null;
+        var station = NfceContingency.Station(db);
+        var text = certificate is null
+            ? "Sem o certificado, a NFC-e de uma venda sem internet espera a conexão."
+            : $"Certificado de {certificate.Subject}, válido até {certificate.ValidUntil.LocalDateTime:dd/MM/yyyy}.";
+        if (certificate is not null && station is not null)
+            text += $" Este PDV emite na série {station.Series}.";
+        if (certificate is not null && NfceContingency.Unready(db, DateTimeOffset.Now) is { } reason)
+            text += " " + reason;
+        else if (certificate is not null)
+            text += " Pronto para emitir sem internet.";
+        ContingencyText = text;
+    }
+
+    [RelayCommand]
+    async Task KeepCertificate()
+    {
+        var session = services.Session;
+        var dialog = new CertificateViewModel((pfx, password) =>
+        {
+            try
+            {
+                using var db = session.OpenDb();
+                NfceContingency.Keep(db, session.Sealer, pfx, password, session.CompanyCnpj, DateTimeOffset.Now);
+                return null;
+            }
+            catch (InvalidOperationException e)
+            {
+                return e.Message;
+            }
+        });
+        if (!await services.Dialogs.ShowAsync(dialog))
+            return;
+        // The PDV at the API now, when online (else at the next sync)
+        try
+        {
+            using var db = session.OpenDb();
+            await NfceContingency.RefreshAsync(db, session.Api, Environment.MachineName);
+            Message = "Certificado guardado.";
+        }
+        catch (Exception e) when (e is NetworkException or ApiException)
+        {
+            Message = "Certificado guardado; o PDV é registrado na próxima conexão.";
+        }
+        ShowContingency();
+    }
+
+    [RelayCommand]
+    async Task ForgetCertificate()
+    {
+        if (!await services.Dialogs.ConfirmAsync("Certificado", "Remover o certificado deste computador? Sem ele, a NFC-e de uma venda " +
+                "sem internet espera a conexão."))
+            return;
+        using (var db = services.Session.OpenDb())
+            NfceContingency.Forget(db);
+        ShowContingency();
+    }
 
     [RelayCommand]
     void Save()
@@ -205,6 +333,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPage
         settings.Station = n.ToString(CultureInfo.InvariantCulture);
         settings.ReceiptPrinter = Printer.Trim();
         settings.Theme = ThemeIndex switch { 1 => "light", 2 => "dark", _ => "" };
+        settings.IssueNfce = IssueNfce;
         Station = settings.Station;
         App.ApplyTheme(settings.Theme);
         Message = "Guardado.";
@@ -215,7 +344,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IPage
     {
         Save();
         string[] lines = ["decisao.net", "Teste de impressão", new string('-', Receipt.Width),
-            DateTime.Now.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)];
+            DateTime.Now.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture), "QR code (o da NFC-e sai assim):",
+            Receipt.QrMarker + "https://decisao.net"];
         try
         {
             await Task.Run(() => services.Printer.Print(lines, services.Session.Settings.ReceiptPrinter));

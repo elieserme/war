@@ -74,6 +74,9 @@ var Product = core.Spec{
 		core.F("serviceCode", "service_code", core.Text).With(core.Max(10)),
 		core.F("warrantyDays", "warranty_days", core.Int).With(core.Min(0)),
 		core.F("allowFraction", "allow_fraction", core.Bool).Value(false),
+		// none, serial (each unit has its serial number) or lot (lot with expiration date):
+		// a tracked product moves its stock by lot or serial (04 §6.3)
+		core.F("tracking", "tracking", core.Text).With(core.NotNull, core.Pattern("none|serial|lot")).Or("none"),
 		core.F("tags", "tags", core.TextList).With(core.Elements(true, 50)).OrEmpty(),
 		core.F("active", "active", core.Bool).Value(true),
 	},
@@ -81,6 +84,44 @@ var Product = core.Spec{
 	// categoryId includes the subcategories
 	Extra: []string{"categoryId", "lowStock", "storeId"},
 	Hooks: productHooks{},
+}
+
+// checkTracking: only a product that controls stock is tracked, a serial is a whole unit,
+// and the tracking changes only while the product has no stock and no lot with a balance:
+// the units already there would have no lot or serial
+func checkTracking(tx *core.Tx, record, existing *core.Record) error {
+	tracking, _ := record.Text("tracking")
+	if kind, _ := record.Text("kind"); tracking == "" || kind == "service" {
+		// A service is never tracked
+		tracking = "none"
+		record.Set("tracking", tracking)
+	}
+	if tracking != "none" && !record.Bool("controlsStock") {
+		return core.Invalid("tracking", "Só um produto que controla estoque é rastreado por lote ou série.")
+	}
+	if tracking == "serial" && record.Bool("allowFraction") {
+		return core.Invalid("tracking", "Um produto rastreado por série não vende fração.")
+	}
+	if existing == nil {
+		return nil
+	}
+	before, _ := existing.Text("tracking")
+	if before == "" {
+		before = "none"
+	}
+	if before == tracking {
+		return nil
+	}
+	var stocked bool
+	if err := tx.Row(`select exists (select 1 from stock_balance where tenant_id = $1 and product_id = $2 and (quantity <> 0 or reserved_quantity <> 0))
+		or exists (select 1 from stock_lot_balance where tenant_id = $1 and product_id = $2 and quantity <> 0)`,
+		tx.Tenant, existing.Id()).Scan(&stocked); err != nil {
+		return core.DBErr(err)
+	}
+	if stocked {
+		return core.Invalid("tracking", "O rastreamento só muda com o estoque do produto zerado em todos os depósitos.")
+	}
+	return nil
 }
 
 // inCategory pushes " and category_id in (the category and every one below it)"
@@ -131,6 +172,9 @@ func (productHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing 
 	}
 	if kind, _ := record.Text("kind"); kind == "service" {
 		record.Set("controlsStock", false)
+	}
+	if err := checkTracking(tx, record, existing); err != nil {
+		return err
 	}
 	if code, ok := record.Text("serviceCode"); ok {
 		found, known := util.FindServiceCode(code)

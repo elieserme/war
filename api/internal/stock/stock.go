@@ -191,6 +191,7 @@ func Movements(ctx context.Context, q core.Querier, f *MovementFilter, page *Pag
 	}
 	defer rows.Close()
 	items := []any{}
+	var ids []uuid.UUID
 	for rows.Next() {
 		var id, product, warehouse uuid.UUID
 		var sku, name, code, direction, reason string
@@ -209,9 +210,22 @@ func Movements(ctx context.Context, q core.Querier, f *MovementFilter, page *Pag
 			"totalCost", cost(totalCost, 2, withCost), "balanceAfter", core.Scaled(balanceAfter, 4),
 			"averageCostAfter", cost(averageAfter, 4, withCost), "sourceType", sourceType, "sourceId", source,
 			"reversalOf", reversal, "notes", notes, "occurredAt", core.Instant(occurred), "createdBy", createdBy))
+		ids = append(ids, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, 0, core.DBErr(err)
+	}
+	rows.Close()
+	lots, err := movementLotViews(ctx, q, tenant, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i, item := range items {
+		list := lots[ids[i]]
+		if list == nil {
+			list = []any{}
+		}
+		item.(*core.Object).Set("lots", list)
 	}
 	return items, total, nil
 }
@@ -436,6 +450,8 @@ type adjustmentItem struct {
 	NewQuantity *decimal.Decimal `json:"newQuantity"`
 	UnitCost    *decimal.Decimal `json:"unitCost"`
 	Notes       *string          `json:"notes"`
+	// Of a tracked product: [{code, quantity, expirationDate, manufacturingDate}]
+	Lots any `json:"lots"`
 }
 
 type adjustment struct {
@@ -618,7 +634,14 @@ func adjustOne(tx *core.Tx, reason string, warehouse uuid.UUID, item *adjustment
 		}
 		unitCost = &chosen
 	}
-	line := Line{Product: product.ID, Quantity: quantity, UnitCost: unitCost, Notes: item.Notes}
+	lots, err := LotsOf(item.Lots, field+".lots")
+	if err != nil {
+		return nil, err
+	}
+	if !product.Tracked() && len(lots) > 0 {
+		return nil, core.Invalid(field+".lots", product.SKU+" não é rastreado por lote ou série.")
+	}
+	line := Line{Product: product.ID, Quantity: quantity, UnitCost: unitCost, Notes: item.Notes, Lots: lots}
 	moved, err := MoveLines(tx, warehouse, direction, SourceOf(reason, "manual", id), []Line{line}, false)
 	if err != nil {
 		return nil, err
@@ -671,9 +694,13 @@ func (h handlers) reverse(c fiber.Ctx) error {
 		opposite = Out
 	}
 	notes := "Estorno"
-	line := Line{Product: product, Quantity: &quantity, UnitCost: &unitCost, Notes: &notes}
+	lots, err := MovementLots(tx, []uuid.UUID{id})
+	if err != nil {
+		return err
+	}
+	line := Line{Product: product, Quantity: &quantity, UnitCost: &unitCost, Notes: &notes, Lots: lots[id]}
 	moved, err := MoveLines(tx, warehouse, opposite, Source{Reason: "reversal", SourceType: "manual", SourceID: source,
-		ReversalOf: &id}, []Line{line}, false)
+		ReversalOf: &id, LotsOptional: true}, []Line{line}, false)
 	if err != nil {
 		return err
 	}
@@ -702,8 +729,36 @@ func Routes(app *core.App, e *core.Router) {
 	g.GET("/movements", h.listMovements)
 	g.POST("/adjustments", h.adjust)
 	g.POST("/movements/:id/reverse", h.reverse)
+	g.GET("/lots", h.listLots)
+	g.GET("/lots/:id", h.getLot)
+	g.GET("/lots/:id/trace", h.traceLot)
 	transferRoutes(app, e.Group("/v1/stock/transfers"))
 	inventoryRoutes(app, e.Group("/v1/inventory-counts"))
 	e.GET("/v1/products/:id/stock", h.productStock)
 	e.GET("/v1/products/:id/movements", h.productMovements)
+}
+
+// movementLotViews are the lots each movement moved ([{lotId, code, quantity}]), by movement
+func movementLotViews(ctx context.Context, q core.Querier, tenant string, movements []uuid.UUID) (map[uuid.UUID][]any, error) {
+	out := map[uuid.UUID][]any{}
+	if len(movements) == 0 {
+		return out, nil
+	}
+	rows, err := q.Query(ctx, `select ml.movement_id, ml.lot_id, l.code, ml.quantity from stock_movement_lot ml
+		join stock_lot l on l.tenant_id = ml.tenant_id and l.id = ml.lot_id
+		where ml.tenant_id = $1 and ml.movement_id = any($2) order by ml.movement_id, l.code`, tenant, movements)
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var movement, lot uuid.UUID
+		var code string
+		var quantity decimal.Decimal
+		if err := rows.Scan(&movement, &lot, &code, &quantity); err != nil {
+			return nil, core.DBErr(err)
+		}
+		out[movement] = append(out[movement], core.Obj("lotId", lot, "code", code, "quantity", core.Scaled(quantity, 4)))
+	}
+	return out, core.DBErr(rows.Err())
 }

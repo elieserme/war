@@ -28,6 +28,9 @@ public sealed class AdjustmentItem
     public decimal? NewQuantity { get; init; }
     public decimal? UnitCost { get; init; }
     public string? Notes { get; init; }
+
+    /// <summary>Of a product tracked by lot or serial (04 §6.3): the lots, adding to the quantity</summary>
+    public List<LotInput?>? Lots { get; init; }
 }
 
 /// <summary>The id of the adjustment (the sourceId of its movements) and the movements made</summary>

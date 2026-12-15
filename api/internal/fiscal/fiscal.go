@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,6 +41,7 @@ func Routes(app *core.App, e *core.Router) {
 	g.DELETE("/certificate", h.deleteCertificate)
 	g.PUT("/prefecture-credentials", h.putPrefecture)
 	g.GET("/cities/:ibge", h.city)
+	stationRoutes(h, g)
 	documentRoutes(h, e)
 	eventRoutes(h, e)
 	platformRoutes(h, e)
@@ -53,38 +55,46 @@ const (
 
 // settings is the row of fiscal_settings (the defaults when the company has none)
 type settings struct {
-	NFeEnabled               bool
-	NFeEnvironment           string
-	NFeSeries                int16
-	NFeNextNumberHomologacao int32
-	NFeNextNumberProducao    int32
-	NFeOperationNature       string
-	NFeCFOPInternal          string
-	NFeCFOPInterstate        string
-	NFeAdditionalInfo        *string
-	NFSeEnabled              bool
-	NFSeEnvironment          string
-	NFSeProvider             *string
-	NFSeCityEnvironments     []string
-	NFSeCityCredentials      []string
-	NFSeNationalCode         *string
-	NFSeMunicipalCode        *string
-	NFSeISSRate              *decimal.Decimal
-	NFSeSpecialRegime        int16
-	NFSePrefectureSealed     *string
-	CertificateSubject       *string
-	CertificateCNPJ          *string
-	CertificateIssuer        *string
-	CertificateSerial        *string
-	CertificateThumbprint    *string
-	CertificateValidFrom     *time.Time
-	CertificateValidUntil    *time.Time
-	CertificateUploadedAt    *time.Time
-	ACBrSyncedAt             *time.Time
+	NFeEnabled                bool
+	NFeEnvironment            string
+	NFeSeries                 int16
+	NFeNextNumberHomologacao  int32
+	NFeNextNumberProducao     int32
+	NFeOperationNature        string
+	NFeCFOPInternal           string
+	NFeCFOPInterstate         string
+	NFeAdditionalInfo         *string
+	NFCeEnabled               bool
+	NFCeEnvironment           string
+	NFCeSeries                int16
+	NFCeNextNumberHomologacao int32
+	NFCeNextNumberProducao    int32
+	NFCeCSCID                 *int32
+	NFCeCSCSealed             *string
+	NFSeEnabled               bool
+	NFSeEnvironment           string
+	NFSeProvider              *string
+	NFSeCityEnvironments      []string
+	NFSeCityCredentials       []string
+	NFSeNationalCode          *string
+	NFSeMunicipalCode         *string
+	NFSeISSRate               *decimal.Decimal
+	NFSeSpecialRegime         int16
+	NFSePrefectureSealed      *string
+	CertificateSubject        *string
+	CertificateCNPJ           *string
+	CertificateIssuer         *string
+	CertificateSerial         *string
+	CertificateThumbprint     *string
+	CertificateValidFrom      *time.Time
+	CertificateValidUntil     *time.Time
+	CertificateUploadedAt     *time.Time
+	ACBrSyncedAt              *time.Time
 }
 
 const settingsColumns = `nfe_enabled, nfe_environment, nfe_series, nfe_next_number_homologacao, nfe_next_number_producao,
-	nfe_operation_nature, nfe_cfop_internal, nfe_cfop_interstate, nfe_additional_info, nfse_enabled, nfse_environment,
+	nfe_operation_nature, nfe_cfop_internal, nfe_cfop_interstate, nfe_additional_info, nfce_enabled, nfce_environment,
+	nfce_series, nfce_next_number_homologacao, nfce_next_number_producao, nfce_csc_id, nfce_csc_sealed, nfse_enabled, nfse_environment,
 	nfse_provider, nfse_city_environments, nfse_city_credentials, nfse_national_code, nfse_municipal_code, nfse_iss_rate,
 	nfse_special_regime, nfse_prefecture_sealed, certificate_subject, certificate_cnpj, certificate_issuer,
 	certificate_serial, certificate_thumbprint, certificate_valid_from, certificate_valid_until, certificate_uploaded_at,
@@ -93,6 +103,7 @@ const settingsColumns = `nfe_enabled, nfe_environment, nfe_series, nfe_next_numb
 func defaults() *settings {
 	return &settings{NFeEnvironment: Homologation, NFeSeries: 1, NFeNextNumberHomologacao: 1, NFeNextNumberProducao: 1,
 		NFeOperationNature: "Venda de mercadoria", NFeCFOPInternal: "5102", NFeCFOPInterstate: "6102",
+		NFCeEnvironment: Homologation, NFCeSeries: 1, NFCeNextNumberHomologacao: 1, NFCeNextNumberProducao: 1,
 		NFSeEnvironment: Homologation, NFSeCityEnvironments: []string{}, NFSeCityCredentials: []string{}}
 }
 
@@ -105,7 +116,8 @@ func load(ctx context.Context, q core.Querier, tenant string, lock bool) (*setti
 	}
 	err := q.QueryRow(ctx, sql, tenant).Scan(&s.NFeEnabled, &s.NFeEnvironment, &s.NFeSeries,
 		&s.NFeNextNumberHomologacao, &s.NFeNextNumberProducao, &s.NFeOperationNature, &s.NFeCFOPInternal,
-		&s.NFeCFOPInterstate, &s.NFeAdditionalInfo, &s.NFSeEnabled, &s.NFSeEnvironment, &s.NFSeProvider,
+		&s.NFeCFOPInterstate, &s.NFeAdditionalInfo, &s.NFCeEnabled, &s.NFCeEnvironment, &s.NFCeSeries,
+		&s.NFCeNextNumberHomologacao, &s.NFCeNextNumberProducao, &s.NFCeCSCID, &s.NFCeCSCSealed, &s.NFSeEnabled, &s.NFSeEnvironment, &s.NFSeProvider,
 		&s.NFSeCityEnvironments, &s.NFSeCityCredentials, &s.NFSeNationalCode, &s.NFSeMunicipalCode, &s.NFSeISSRate,
 		&s.NFSeSpecialRegime, &s.NFSePrefectureSealed, &s.CertificateSubject, &s.CertificateCNPJ, &s.CertificateIssuer,
 		&s.CertificateSerial, &s.CertificateThumbprint, &s.CertificateValidFrom, &s.CertificateValidUntil,
@@ -124,8 +136,10 @@ func save(tx *core.Tx, s *settings) error {
 	return tx.X(`insert into fiscal_settings (tenant_id, nfe_enabled, nfe_environment, nfe_series, nfe_next_number_homologacao,
 			nfe_next_number_producao, nfe_operation_nature, nfe_cfop_internal, nfe_cfop_interstate, nfe_additional_info,
 			nfse_enabled, nfse_environment, nfse_national_code, nfse_municipal_code, nfse_iss_rate, nfse_special_regime,
-			created_at, created_by, updated_at, updated_by)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $17, $18)
+			created_at, created_by, updated_at, updated_by, nfce_enabled, nfce_environment, nfce_series,
+			nfce_next_number_homologacao, nfce_next_number_producao, nfce_csc_id, nfce_csc_sealed)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $17, $18, $19, $20, $21, $22,
+			$23, $24, $25)
 		on conflict (tenant_id) do update set nfe_enabled = excluded.nfe_enabled, nfe_environment = excluded.nfe_environment,
 			nfe_series = excluded.nfe_series, nfe_next_number_homologacao = excluded.nfe_next_number_homologacao,
 			nfe_next_number_producao = excluded.nfe_next_number_producao, nfe_operation_nature = excluded.nfe_operation_nature,
@@ -133,10 +147,15 @@ func save(tx *core.Tx, s *settings) error {
 			nfe_additional_info = excluded.nfe_additional_info, nfse_enabled = excluded.nfse_enabled,
 			nfse_environment = excluded.nfse_environment, nfse_national_code = excluded.nfse_national_code,
 			nfse_municipal_code = excluded.nfse_municipal_code, nfse_iss_rate = excluded.nfse_iss_rate,
-			nfse_special_regime = excluded.nfse_special_regime, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+			nfse_special_regime = excluded.nfse_special_regime, nfce_enabled = excluded.nfce_enabled,
+			nfce_environment = excluded.nfce_environment, nfce_series = excluded.nfce_series,
+			nfce_next_number_homologacao = excluded.nfce_next_number_homologacao,
+			nfce_next_number_producao = excluded.nfce_next_number_producao, nfce_csc_id = excluded.nfce_csc_id,
+			nfce_csc_sealed = excluded.nfce_csc_sealed, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
 		tx.Tenant, s.NFeEnabled, s.NFeEnvironment, s.NFeSeries, s.NFeNextNumberHomologacao, s.NFeNextNumberProducao,
 		s.NFeOperationNature, s.NFeCFOPInternal, s.NFeCFOPInterstate, s.NFeAdditionalInfo, s.NFSeEnabled, s.NFSeEnvironment,
-		s.NFSeNationalCode, s.NFSeMunicipalCode, s.NFSeISSRate, s.NFSeSpecialRegime, tx.Now, tx.Actor)
+		s.NFSeNationalCode, s.NFSeMunicipalCode, s.NFSeISSRate, s.NFSeSpecialRegime, tx.Now, tx.Actor, s.NFCeEnabled,
+		s.NFCeEnvironment, s.NFCeSeries, s.NFCeNextNumberHomologacao, s.NFCeNextNumberProducao, s.NFCeCSCID, s.NFCeCSCSealed)
 }
 
 // ensureRow makes the row of the company with the defaults, for the writes that set one part
@@ -220,7 +239,7 @@ func (c *company) incomplete() []string {
 // shows it
 func missing(c *company, s *settings, now time.Time) []string {
 	list := c.incomplete()
-	if s.NFeEnabled {
+	if s.NFeEnabled || s.NFCeEnabled {
 		if str(c.StateRegistration) == "" {
 			list = append(list, "stateRegistration")
 		}
@@ -292,6 +311,9 @@ func (h *handlers) view(c *company, s *settings) *core.Object {
 			"nextNumberHomologacao", s.NFeNextNumberHomologacao, "nextNumberProducao", s.NFeNextNumberProducao,
 			"operationNature", s.NFeOperationNature, "cfopInternal", s.NFeCFOPInternal, "cfopInterstate", s.NFeCFOPInterstate,
 			"additionalInfo", s.NFeAdditionalInfo, "crt", CRT(c.TaxRegime)),
+		"nfce", core.Obj("enabled", s.NFCeEnabled, "environment", s.NFCeEnvironment, "series", s.NFCeSeries,
+			"nextNumberHomologacao", s.NFCeNextNumberHomologacao, "nextNumberProducao", s.NFCeNextNumberProducao,
+			"cscId", s.NFCeCSCID, "cscSet", s.NFCeCSCSealed != nil),
 		"nfse", core.Obj("enabled", s.NFSeEnabled, "environment", s.NFSeEnvironment, "nationalCode", s.NFSeNationalCode,
 			"municipalCode", s.NFSeMunicipalCode, "issRate", iss, "specialRegime", s.NFSeSpecialRegime,
 			"provider", s.NFSeProvider, "cityEnvironments", s.NFSeCityEnvironments, "cityCredentials", s.NFSeCityCredentials,
@@ -338,6 +360,18 @@ type nfeRequest struct {
 	AdditionalInfo        *string `json:"additionalInfo"`
 }
 
+type nfceRequest struct {
+	Enabled               *bool   `json:"enabled"`
+	Environment           *string `json:"environment"`
+	Series                *int64  `json:"series"`
+	NextNumberHomologacao *int64  `json:"nextNumberHomologacao"`
+	NextNumberProducao    *int64  `json:"nextNumberProducao"`
+	// CSCID and CSC are the código de segurança of the SEFAZ (QR code version 2); a CSC "" clears
+	// both, and the QR code goes in version 3, which needs none
+	CSCID *int64  `json:"cscId"`
+	CSC   *string `json:"csc"`
+}
+
 type nfseRequest struct {
 	Enabled       *bool            `json:"enabled"`
 	Environment   *string          `json:"environment"`
@@ -349,6 +383,7 @@ type nfseRequest struct {
 
 type settingsRequest struct {
 	NFe               *nfeRequest  `json:"nfe"`
+	NFCe              *nfceRequest `json:"nfce"`
 	NFSe              *nfseRequest `json:"nfse"`
 	ConfirmProduction bool         `json:"confirmProduction"`
 }
@@ -429,6 +464,15 @@ func apply(s *settings, r *settingsRequest, e *core.Errors) {
 			}
 		}
 	}
+	if n := r.NFCe; n != nil {
+		if n.Enabled != nil {
+			s.NFCeEnabled = *n.Enabled
+		}
+		environment("nfce.environment", n.Environment, &s.NFCeEnvironment)
+		number("nfce.series", n.Series, 0, 889, func(v int64) { s.NFCeSeries = int16(v) })
+		number("nfce.nextNumberHomologacao", n.NextNumberHomologacao, 1, 999_999_999, func(v int64) { s.NFCeNextNumberHomologacao = int32(v) })
+		number("nfce.nextNumberProducao", n.NextNumberProducao, 1, 999_999_999, func(v int64) { s.NFCeNextNumberProducao = int32(v) })
+	}
 	if n := r.NFSe; n != nil {
 		if n.Enabled != nil {
 			s.NFSeEnabled = *n.Enabled
@@ -501,12 +545,26 @@ func (h *handlers) putSettings(c fiber.Ctx) error {
 	if s.NFSeEnabled && s.NFSeEnvironment == Homologation && !offers(s.NFSeCityEnvironments, Homologation) {
 		e.Add("nfse.environment", "A prefeitura da cidade não tem ambiente de homologação: emita a NFS-e em produção.")
 	}
+	if n := r.NFCe; n != nil {
+		h.csc(s, n, &e)
+		// The series of a PDV in contingência off-line is its own (11 §14.6)
+		if s.NFCeSeries != before.NFCeSeries {
+			var name string
+			err := tx.QueryRow(ctx, "select name from nfce_station where tenant_id = $1 and series = $2", tenant, s.NFCeSeries).Scan(&name)
+			if err == nil {
+				e.Add("nfce.series", "A série "+strconv.Itoa(int(s.NFCeSeries))+" é da contingência do PDV "+name+".")
+			} else if !core.IsNoRows(err) {
+				return core.DBErr(err)
+			}
+		}
+	}
 	if err := e.Check(); err != nil {
 		return err
 	}
 	// Production: the documents have fiscal value, so the change is confirmed
 	toProduction := (s.NFeEnvironment == Production && before.NFeEnvironment != Production) ||
-		(s.NFSeEnvironment == Production && before.NFSeEnvironment != Production)
+		(s.NFSeEnvironment == Production && before.NFSeEnvironment != Production) ||
+		(s.NFCeEnvironment == Production && before.NFCeEnvironment != Production)
 	if toProduction && !r.ConfirmProduction {
 		return core.Invalid("confirmProduction", "Confirme a emissão em produção: as notas terão valor fiscal.")
 	}
@@ -520,6 +578,39 @@ func (h *handlers) putSettings(c fiber.Ctx) error {
 		return err
 	}
 	return h.answer(c, tenant)
+}
+
+// csc applies the código de segurança of the NFC-e: sealed, as it signs the QR code; "" clears
+// it (the QR code version 3, without CSC)
+func (h *handlers) csc(s *settings, n *nfceRequest, e *core.Errors) {
+	if n.CSC != nil {
+		value := strings.TrimSpace(*n.CSC)
+		switch {
+		case value == "":
+			s.NFCeCSCID, s.NFCeCSCSealed = nil, nil
+			return
+		case core.Length(value) > 50:
+			e.Add("nfce.csc", "O CSC tem até 50 caracteres.")
+			return
+		}
+		sealed, err := h.app.Sealer.Seal(value)
+		if err != nil {
+			e.Add("nfce.csc", "O CSC não foi guardado.")
+			return
+		}
+		s.NFCeCSCSealed = &sealed
+	}
+	if n.CSCID != nil {
+		if *n.CSCID < 1 || *n.CSCID > 999_999 {
+			e.Add("nfce.cscId", "O identificador do CSC vai de 1 a 999999.")
+			return
+		}
+		id := int32(*n.CSCID)
+		s.NFCeCSCID = &id
+	}
+	if (s.NFCeCSCID == nil) != (s.NFCeCSCSealed == nil) {
+		e.Add("nfce.csc", "Informe o identificador e o CSC juntos.")
+	}
 }
 
 // offers says whether the city has the environment; unknown (not synced yet) offers both
@@ -564,6 +655,17 @@ func (h *handlers) sync(ctx context.Context, tenant string, actor uuid.UUID) err
 		return Problem(err)
 	}
 	if err := h.acbr.ConfigureNFe(ctx, tenant, &ConfigNFe{CRT: CRT(co.TaxRegime), Environment: s.NFeEnvironment}); err != nil {
+		return Problem(err)
+	}
+	nfce := &ConfigNFCe{CRT: CRT(co.TaxRegime), Environment: s.NFCeEnvironment}
+	if s.NFCeCSCID != nil && s.NFCeCSCSealed != nil {
+		opened, err := h.app.Sealer.Open(*s.NFCeCSCSealed)
+		if err != nil {
+			return core.Internalf("csc: %w", err)
+		}
+		nfce.SEFAZ = CSC{ID: int(*s.NFCeCSCID), Code: opened}
+	}
+	if err := h.acbr.ConfigureNFCe(ctx, tenant, nfce); err != nil {
 		return Problem(err)
 	}
 	var provider *string

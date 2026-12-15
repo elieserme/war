@@ -11208,7 +11208,7 @@ export interface paths {
                 query?: {
                     page?: number;
                     size?: number;
-                    kind?: "nfe" | "nfse";
+                    kind?: "nfe" | "nfce" | "nfse";
                     status?: "pending" | "authorized" | "rejected" | "error" | "cancelling" | "cancelled" | "denied";
                     sourceType?: "service_order" | "sales_order";
                     sourceId?: string;
@@ -12699,6 +12699,219 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/fiscal/nfce-stations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Os PDVs da contingência off-line da NFC-e (fiscal.read) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NFCeStation"][];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/fiscal/nfce-stations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Um PDV da contingência off-line da NFC-e (fiscal.read) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description O id da instalação do app */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NFCeStation"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        /**
+         * Registra o PDV da contingência off-line da NFC-e ou atualiza o nome (fiscal.issue)
+         * @description O app desktop chama a cada sincronização: a resposta traz a série, o próximo número, o CNPJ, o estado e os endereços do QR code, que ele guarda para emitir sem internet (11 §14.6).
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description O id da instalação do app */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NFCeStationInput"];
+                };
+            };
+            responses: {
+                /** @description O PDV e o que ele precisa */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NFCeStation"];
+                    };
+                };
+                /** @description Registrado, com a primeira série livre */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NFCeStation"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Dados inválidos, ou sem série livre (fiscal_station_series) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -29089,6 +29302,123 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sales-orders/{id}/nfce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Emite a NFC-e da venda
+         * @description A NFC-e (modelo 65, 11 §14) da venda concluída com o consumidor presente (balcão, PDV, app, desktop ou fora da loja): dentro do estado, consumidor final, o cliente opcional (vai só com CPF ou CNPJ), o frete com as outras despesas e o DANFE NFC-e. Uma venda tem uma nota de mercadorias viva: NF-e ou NFC-e.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["NFCeIssueRequest"];
+                };
+            };
+            responses: {
+                /** @description O documento: pending, ou já final se a ACBr API respondeu na hora (error com as mensagens dela) */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FiscalDocument"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A venda já tem uma nota viva (fiscal_document_exists), ou o número do PDV já tem outra NFC-e (fiscal_number_used) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Emissão incompleta (fiscal_not_ready), venda não presencial (fiscal_nfce_channel), sem produtos (fiscal_no_products), produtos sem NCM ou com CSOSN não emitido (fiscal_products); a contingência com a chave errada (fiscal_contingency_key) ou num número inutilizado (fiscal_number_inutilized) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A ACBr API não respondeu (fiscal_provider_error) */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted) */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sales-orders/{id}/nfe": {
         parameters: {
             query?: never;
@@ -29149,7 +29479,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description A venda não está concluída (invalid_status), ou já tem uma NF-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit) */
+                /** @description A venda não está concluída (invalid_status), ou já tem uma NF-e ou NFC-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -32761,6 +33091,252 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stock/lots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Localiza lotes e números de série no estoque (stock.read) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Página, a partir de 0 */
+                    page?: number;
+                    /** @description Itens por página (padrão 20) */
+                    size?: number;
+                    /** @description Busca no lote ou série, e no nome, SKU e código de barras do produto */
+                    q?: string;
+                    /** @description O lote ou número de série exato */
+                    code?: string;
+                    /** @description Do produto */
+                    productId?: string;
+                    /** @description Com saldo no depósito */
+                    warehouseId?: string;
+                    /** @description Com saldo num depósito da loja */
+                    storeId?: string;
+                    /** @description Lote ou série */
+                    kind?: "lot" | "serial";
+                    /** @description Com saldo positivo (no depósito ou na loja do filtro) */
+                    inStock?: boolean;
+                    /** @description Com validade até o dia (os vencidos também) */
+                    expiresBefore?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Uma página, do que vence primeiro (FEFO); X-Total-Count tem o total e Link as outras páginas */
+                200: {
+                    headers: {
+                        Link?: string;
+                        "X-Total-Count"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StockLot"][];
+                    };
+                };
+                /** @description Filtro inválido */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stock/lots/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Um lote ou número de série e os depósitos onde está (stock.read) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description O lote e onde está */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StockLot"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stock/lots/{id}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * O caminho do lote ou número de série: da compra (fornecedor) ao cliente final, com cada documento (stock.read)
+         * @description Cada movimento do lote: entrada da compra, transferências, ajustes, saída na venda ou na OS, devoluções e estornos, com o depósito, o documento e o fornecedor ou o cliente dele.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description O lote e os movimentos dele, do mais antigo ao mais novo */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StockLotTrace"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -38295,6 +38871,8 @@ export interface components {
         AdjustmentItem: {
             /** @enum {string} */
             direction?: "in" | "out";
+            /** @description De um produto rastreado: os lotes ou números de série, somando a quantidade */
+            lots?: components["schemas"]["LotInput"][];
             /** @description O saldo contado: move a diferença */
             newQuantity?: string;
             notes?: string;
@@ -39195,7 +39773,7 @@ export interface components {
         };
         /** @description Uma nota fiscal emitida pela ACBr API (11 §4) */
         FiscalDocument: {
-            /** @description A chave de acesso (NF-e) */
+            /** @description A chave de acesso (NF-e e NFC-e) */
             accessKey: string | null;
             /** @description O valor do documento */
             amount: string;
@@ -39204,6 +39782,10 @@ export interface components {
             cancelReason: string | null;
             /** Format: date-time */
             cancelledAt: string | null;
+            /** @description O endereço da consulta pela chave da NFC-e (urlChave) */
+            consultUrl: string | null;
+            /** @description A NFC-e emitida em contingência off-line por um PDV (11 §14.6): o DANFE diz "emitida em contingência" */
+            contingency: boolean;
             /** @description As cartas de correção de uma NF-e, na leitura de uma (GET, correction) */
             corrections?: components["schemas"]["FiscalEvent"][];
             /** Format: date-time */
@@ -39219,11 +39801,13 @@ export interface components {
             /** Format: date-time */
             issuedAt: string | null;
             /** @enum {string} */
-            kind: "nfe" | "nfse";
+            kind: "nfe" | "nfce" | "nfse";
             /** @description A consulta pública da NFS-e */
             linkUrl: string | null;
             messages: components["schemas"]["FiscalMessage"][];
             number: string | null;
+            /** @description O QR code da NFC-e autorizada (infNFeSupl), para o cupom */
+            qrCode: string | null;
             series: string | null;
             /** @description O código da OS ou da venda */
             sourceCode: string;
@@ -39265,6 +39849,11 @@ export interface components {
             /** @enum {string} */
             kind: "correction" | "inutilization";
             messages: components["schemas"]["FiscalMessage"][];
+            /**
+             * @description Inutilização: a numeração (NF-e ou NFC-e)
+             * @enum {string}
+             */
+            model?: "nfe" | "nfce";
             /** @description O protocolo da SEFAZ, registrado */
             protocol: string | null;
             /** @description A sequência da carta, de 1 a 20 */
@@ -39288,6 +39877,11 @@ export interface components {
         FiscalInutilizationRequest: {
             /** @description Até 1000 números a partir de start */
             end: number;
+            /**
+             * @description A numeração: nfe (o padrão) ou nfce
+             * @enum {string|null}
+             */
+            model?: "nfe" | "nfce" | null;
             reason: string;
             /** @description Padrão: a série da configuração */
             series?: number | null;
@@ -39312,6 +39906,19 @@ export interface components {
             certificate: components["schemas"]["FiscalCertificate"] | null;
             /** @description O que falta para emitir */
             missing: ("email" | "address" | "stateRegistration" | "taxRegime" | "municipalRegistration" | "nationalCode" | "city" | "prefectureCredentials" | "certificate" | "certificateExpired")[];
+            /** @description A NFC-e (11 §14) */
+            nfce: {
+                /** @description O identificador do CSC da SEFAZ; null: QR code versão 3, sem CSC */
+                cscId: number | null;
+                /** @description O CSC está guardado (nunca volta) */
+                cscSet: boolean;
+                enabled: boolean;
+                /** @enum {string} */
+                environment: "homologacao" | "producao";
+                nextNumberHomologacao: number;
+                nextNumberProducao: number;
+                series: number;
+            };
             nfe: {
                 additionalInfo: string | null;
                 cfopInternal: string;
@@ -39357,6 +39964,17 @@ export interface components {
         FiscalSettingsInput: {
             /** @description Obrigatório ao passar um documento para produção */
             confirmProduction?: boolean;
+            nfce?: {
+                /** @description O CSC (com cscId); vazio apaga os dois (QR code versão 3) */
+                csc?: string | null;
+                cscId?: number | null;
+                enabled?: boolean;
+                /** @enum {string} */
+                environment?: "homologacao" | "producao";
+                nextNumberHomologacao?: number;
+                nextNumberProducao?: number;
+                series?: number;
+            };
             nfe?: {
                 additionalInfo?: string | null;
                 cfopInternal?: string;
@@ -39591,6 +40209,23 @@ export interface components {
             /** @enum {string} */
             status: "pending" | "authorized" | "rejected" | "error" | "cancelling" | "cancelled";
         } | null;
+        /** @description Um lote (ou número de série) de um item */
+        LotInput: {
+            /** @description O número do lote ou de série */
+            code: string;
+            /**
+             * Format: date
+             * @description Só na entrada
+             */
+            expirationDate?: string | null;
+            /**
+             * Format: date
+             * @description Só na entrada
+             */
+            manufacturingDate?: string | null;
+            /** @description Vazio: 1 (um número de série) */
+            quantity?: string;
+        };
         MarkPaidInput: {
             note: string;
         };
@@ -39694,6 +40329,67 @@ export interface components {
                 code: string;
                 description: string;
             }[];
+        };
+        /** @description A NFC-e que o PDV emitiu sem internet (11 §14.6): a numeração da série dele, a chave e o QR code impressos no DANFE */
+        NFCeContingency: {
+            /** @description A chave impressa: a da API para os mesmos dados (tpEmis 9), senão 422 fiscal_contingency_key */
+            accessKey: string;
+            /** @description O código numérico da chave (cNF), diferente do número */
+            code: string;
+            /**
+             * Format: date-time
+             * @description A entrada em contingência (dhCont), antes da emissão
+             */
+            enteredAt: string;
+            /**
+             * Format: date-time
+             * @description A emissão (dhEmi)
+             */
+            issuedAt: string;
+            number: number;
+            /** @description O QR code impresso (versão 3 off-line, assinado com o certificado), com a chave */
+            qrCode: string;
+            /** @description A justificativa (xJust) */
+            reason: string;
+            /**
+             * Format: uuid
+             * @description O PDV (PUT /v1/fiscal/nfce-stations/{id}), que dá a série
+             */
+            station: string;
+        };
+        /** @description Sem contingency, a nota online com a numeração da API; a NFC-e em contingência rejeitada é emitida de novo com o mesmo número e chave */
+        NFCeIssueRequest: {
+            contingency?: components["schemas"]["NFCeContingency"];
+        };
+        /** @description Um PDV que emite a NFC-e em contingência off-line (11 §14.6), e o que ele precisa sem internet */
+        NFCeStation: {
+            available: boolean;
+            cnpj: string;
+            /** @description O endereço da consulta pela chave */
+            consultUrl: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @enum {string} */
+            environment: "homologacao" | "producao";
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description O número depois do último que a API conhece da série (nota ou inutilização) */
+            nextNumber: number;
+            /** @description O endereço do QR code do estado no ambiente, da última NFC-e autorizada */
+            qrCodeUrl: string | null;
+            /** @description Por que ainda não emite em contingência */
+            reason: string | null;
+            /** Format: date-time */
+            seenAt: string;
+            /** @description A série só dele (nem a da API nem a de outro PDV) */
+            series: number;
+            /** @description O código IBGE do estado (cUF); 0 sem o endereço */
+            ufCode: number;
+        };
+        NFCeStationInput: {
+            /** @description O nome do PDV (o computador) */
+            name: string;
         };
         NfeImportItem: {
             /** @description GTIN válido do item */
@@ -40502,6 +41198,10 @@ export interface components {
             cancelledAt: string | null;
             /** @description O CNPJ da empresa tomadora */
             companyId: string;
+            /** @description Sempre null (NFS-e) */
+            consultUrl: string | null;
+            /** @description Sempre false (NFS-e) */
+            contingency: boolean;
             /** Format: date-time */
             createdAt: string;
             customerName: string | null;
@@ -40520,6 +41220,8 @@ export interface components {
             linkUrl: string | null;
             messages: components["schemas"]["FiscalMessage"][];
             number: string | null;
+            /** @description Sempre null (NFS-e) */
+            qrCode: string | null;
             series: string | null;
             /** @description O código da OS ou da venda */
             sourceCode: string;
@@ -40927,6 +41629,11 @@ export interface components {
             serviceCode: string | null;
             sku: string;
             tags: string[];
+            /**
+             * @default none
+             * @enum {string}
+             */
+            tracking: "none" | "serial" | "lot";
             /** Format: uuid */
             unitId: string;
             /** Format: int32 */
@@ -41070,6 +41777,11 @@ export interface components {
             serviceCode?: string | null;
             sku: string;
             tags?: string[];
+            /**
+             * @default none
+             * @enum {string}
+             */
+            tracking?: "none" | "serial" | "lot";
             /** Format: uuid */
             unitId: string;
             /** Format: int32 */
@@ -41387,6 +42099,7 @@ export interface components {
             discountAmount: string;
             /** Format: uuid */
             id: string;
+            lots: components["schemas"]["LotInput"][];
             /**
              * Format: decimal
              * @description No mínimo 0
@@ -41427,6 +42140,7 @@ export interface components {
              * @description Opcional: o id v7 do registro novo
              */
             id?: string;
+            lots?: components["schemas"]["LotInput"][];
             /**
              * Format: decimal
              * @description No mínimo 0
@@ -42131,6 +42845,7 @@ export interface components {
              * @default 0
              */
             readonly line: number;
+            lots: components["schemas"]["LotInput"][];
             notes: string | null;
             /** Format: uuid */
             productId: string;
@@ -42188,6 +42903,7 @@ export interface components {
              * @default 0
              */
             readonly line: number;
+            lots: components["schemas"]["LotInput"][];
             notes: string | null;
             /** Format: uuid */
             productId: string;
@@ -42238,6 +42954,7 @@ export interface components {
              * @description Opcional: o id v7 do registro novo
              */
             id?: string;
+            lots?: components["schemas"]["LotInput"][];
             notes?: string | null;
             /** Format: uuid */
             productId: string;
@@ -42356,6 +43073,19 @@ export interface components {
                 name: string;
                 phone: string | null;
             } | null;
+            nfce: null | {
+                accessKey: string | null;
+                /** Format: date-time */
+                authorizedAt: string | null;
+                consultUrl: string | null;
+                /** @description Emitida em contingência off-line (11 §14.6): o DANFE diz "EMITIDA EM CONTINGÊNCIA" */
+                contingency: boolean;
+                /** @enum {string} */
+                environment: "homologacao" | "producao";
+                number: string | null;
+                qrCode: string | null;
+                series: string | null;
+            };
             order: components["schemas"]["SalesOrder"];
             payments: {
                 amount: string;
@@ -42704,6 +43434,7 @@ export interface components {
              * @default 0
              */
             readonly line: number;
+            lots: components["schemas"]["LotInput"][];
             /** Format: uuid */
             productId: string;
             /**
@@ -42745,6 +43476,7 @@ export interface components {
              * @description Opcional: o id v7 do registro novo
              */
             id?: string;
+            lots?: components["schemas"]["LotInput"][];
             /** Format: uuid */
             productId: string;
             /**
@@ -43044,6 +43776,86 @@ export interface components {
             warehouseId: string;
             warehouseName: string;
         };
+        /** @description Um lote ou número de série de um produto, com onde está (o saldo em cada depósito) */
+        StockLot: {
+            /** @description Os depósitos onde está */
+            balances: components["schemas"]["StockLotPlace"][];
+            /** @description O número do lote ou de série */
+            code: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date */
+            expirationDate: string | null;
+            /** @description A validade já passou */
+            expired: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "lot" | "serial";
+            /** @description A localização do produto (prateleira, corredor) */
+            location: string | null;
+            /** Format: date */
+            manufacturingDate: string | null;
+            name: string;
+            /** Format: uuid */
+            productId: string;
+            /** @description A soma dos saldos (de um número de série: 1 no estoque, 0 fora) */
+            quantity: string;
+            sku: string;
+        };
+        /** @description Um movimento do lote, com o documento e o parceiro dele */
+        StockLotEvent: {
+            /** Format: uuid */
+            createdBy: string | null;
+            /** @enum {string} */
+            direction: "in" | "out";
+            /** @description O código do documento (REC-000001, PV-000001, OS-000001, TRF-000001) */
+            documentCode: string | null;
+            /** Format: uuid */
+            movementId: string;
+            notes: string | null;
+            /** Format: date-time */
+            occurredAt: string;
+            partnerDocument: string | null;
+            /** Format: uuid */
+            partnerId: string | null;
+            partnerName: string | null;
+            /**
+             * @description O fornecedor da compra ou o cliente da venda ou da OS
+             * @enum {string|null}
+             */
+            partnerRole: "supplier" | "customer" | null;
+            quantity: string;
+            reason: string;
+            /** Format: uuid */
+            reversalOf: string | null;
+            /** Format: uuid */
+            sourceId: string | null;
+            /** @description purchase_receipt, sales_order, service_order, stock_transfer, inventory_count, manual */
+            sourceType: string | null;
+            /** Format: uuid */
+            storeId: string;
+            storeName: string;
+            warehouseCode: string;
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseName: string;
+        };
+        StockLotPlace: {
+            quantity: string;
+            /** Format: uuid */
+            storeId: string;
+            storeName: string;
+            warehouseCode: string;
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseName: string;
+        };
+        StockLotTrace: {
+            /** @description Do mais antigo ao mais novo: da compra ao cliente */
+            events: components["schemas"]["StockLotEvent"][];
+            lot: components["schemas"]["StockLot"];
+        };
         StockMovement: {
             /** @description null sem products.view_cost */
             averageCostAfter: string | null;
@@ -43054,6 +43866,8 @@ export interface components {
             direction: "in" | "out";
             /** Format: uuid */
             id: string;
+            /** @description Os lotes ou números de série movidos (de um produto rastreado) */
+            lots: components["schemas"]["StockMovementLot"][];
             name: string;
             notes: string | null;
             /** Format: date-time */
@@ -43075,6 +43889,12 @@ export interface components {
             warehouseCode: string;
             /** Format: uuid */
             warehouseId: string;
+        };
+        StockMovementLot: {
+            code: string;
+            /** Format: uuid */
+            lotId: string;
+            quantity: string;
         };
         StockTransfer: {
             readonly code: string;
@@ -43112,6 +43932,7 @@ export interface components {
         StockTransferItem: {
             /** Format: uuid */
             id: string;
+            lots: components["schemas"]["LotInput"][];
             /** Format: uuid */
             productId: string;
             /**
@@ -43126,6 +43947,7 @@ export interface components {
              * @description Opcional: o id v7 do registro novo
              */
             id?: string;
+            lots?: components["schemas"]["LotInput"][];
             /** Format: uuid */
             productId: string;
             /**

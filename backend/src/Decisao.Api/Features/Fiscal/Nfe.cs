@@ -1,9 +1,11 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Decisao.Api.Common;
 using Decisao.Api.Common.Documents;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Domain.Entities;
+using Decisao.Api.Features.Stock;
 using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Fiscal;
@@ -24,7 +26,15 @@ public sealed partial class FiscalService
         public string? Unit, Barcode, Ncm, Cest, Cfop, Csosn;
         public short Origin;
         public decimal Quantity, UnitPrice, Gross, Discount, Freight, Other;
+
+        /// <summary>The tracking of the product (none, serial, lot) and the lots that left with the item (04 §6.3)</summary>
+        public string Tracking = Stock.Tracking.None;
+
+        public List<NfeLot> Lots = [];
     }
+
+    /// <summary>A lot or serial number of an item, with the dates of the lot (stock_lot)</summary>
+    private sealed record NfeLot(string Code, decimal Quantity, DateOnly? Expiration, DateOnly? Manufacturing);
 
     private sealed record SalePayment(string Kind, string Name, decimal Amount, decimal? Received, short Installments, string? Authorization,
         string? Brand);
@@ -48,16 +58,95 @@ public sealed partial class FiscalService
     }
 
     private sealed record ProductFacts(string Sku, string Kind, string? Barcode, string? Ncm, string? Cest, string? Cfop, string? Csosn,
-        short Origin, Guid UnitId);
+        short Origin, Guid UnitId, string Tracking);
 
     private Task<Dictionary<Guid, ProductFacts>> Products(List<Guid> ids, CancellationToken ct) => db.Products.Where(p => ids.Contains(p.Id))
-        .ToDictionaryAsync(p => p.Id, p => new ProductFacts(p.Sku, p.Kind, p.Barcode, p.Ncm, p.Cest, p.CfopDefault, p.CstCsosn, p.Origin, p.UnitId), ct);
+        .ToDictionaryAsync(p => p.Id, p => new ProductFacts(p.Sku, p.Kind, p.Barcode, p.Ncm, p.Cest, p.CfopDefault, p.CstCsosn, p.Origin, p.UnitId,
+            p.Tracking), ct);
 
     private static GoodsLine Line(ProductFacts p, string description, string? unit, decimal quantity, decimal price, decimal discount) => new()
     {
         Sku = p.Sku, Description = description, Kind = p.Kind, Unit = unit, Barcode = p.Barcode, Ncm = p.Ncm, Cest = p.Cest, Cfop = p.Cfop,
         Csosn = p.Csosn, Origin = p.Origin, Quantity = quantity, UnitPrice = price, Gross = Round2(quantity * price), Discount = discount,
+        Tracking = p.Tracking,
     };
+
+    /// <summary>
+    /// The lots kept in each item (its lots jsonb), with the dates of the lot as stock_lot has
+    /// them (those of the item when the lot is not there)
+    /// </summary>
+    private async Task WithLots(List<(GoodsLine Line, Guid Product, string Json)> items, CancellationToken ct)
+    {
+        var inputs = items.Select(x => Lots.Inputs(x.Json).OfType<LotInput>().Where(l => !string.IsNullOrWhiteSpace(l.Code)).ToList()).ToList();
+        var codes = inputs.SelectMany(x => x).Select(l => l.Code!.Trim()).Distinct().ToList();
+        if (codes.Count == 0)
+        {
+            return;
+        }
+        var products = items.Select(x => x.Product).Distinct().ToList();
+        var known = (await db.StockLots.AsNoTracking().Where(l => products.Contains(l.ProductId) && codes.Contains(l.Code)).ToListAsync(ct))
+            .ToDictionary(l => (l.ProductId, l.Code));
+        static DateOnly? Day(string? text) =>
+            DateOnly.TryParseExact(text?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+        for (var i = 0; i < items.Count; i++)
+        {
+            items[i].Line.Lots = inputs[i].Select(l =>
+            {
+                var code = l.Code!.Trim();
+                var lot = known.GetValueOrDefault((items[i].Product, code));
+                return new NfeLot(code, l.Quantity ?? 1, lot?.ExpirationDate ?? Day(l.ExpirationDate),
+                    lot?.ManufacturingDate ?? Day(l.ManufacturingDate));
+            }).ToList();
+        }
+    }
+
+    /// <summary>
+    /// The rastro group of an item (04 §6.3, 11 §5): one entry per lot with its number (up to 20
+    /// characters), its quantity (3 decimals) and the dates of manufacture and expiration, both
+    /// required by the layout. A serial number, or a lot without both dates or with a longer
+    /// number, goes in the infAdProd of the item instead ("Lote L1 (2) val. 31/12/2026", "Nº de
+    /// série SN1, SN2"), so the nota still says what left.
+    /// </summary>
+    private static (JsonArray? Rastro, string Extra) Traceability(GoodsLine l)
+    {
+        var rastro = new JsonArray();
+        List<string> serials = [], others = [];
+        foreach (var lot in l.Lots)
+        {
+            if (l.Tracking == Stock.Tracking.Serial)
+            {
+                serials.Add(lot.Code);
+            }
+            else if (lot is { Expiration: { } expiration, Manufacturing: { } manufacturing } && lot.Code.Length <= 20 && rastro.Count < 500)
+            {
+                rastro.Add(new JsonObject
+                {
+                    ["nLote"] = lot.Code, ["qLote"] = JsonValue.Create(Math.Round(lot.Quantity, 3, MidpointRounding.AwayFromZero) + 0.000m),
+                    ["dFab"] = manufacturing.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    ["dVal"] = expiration.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                });
+            }
+            else
+            {
+                var text = $"Lote {lot.Code} ({Number(Math.Round(lot.Quantity, 4, MidpointRounding.AwayFromZero)).ToJsonString()})";
+                if (lot.Expiration is { } day)
+                {
+                    text += " val. " + day.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+                }
+                others.Add(text);
+            }
+        }
+        List<string> extra = [];
+        if (serials.Count > 0)
+        {
+            extra.Add("Nº de série " + string.Join(", ", serials));
+        }
+        if (others.Count > 0)
+        {
+            extra.Add(string.Join("; ", others));
+        }
+        return (rastro.Count > 0 ? rastro : null, string.Join("; ", extra));
+    }
 
     private async Task<Sale?> LoadSale(Guid id, CancellationToken ct)
     {
@@ -73,8 +162,10 @@ public sealed partial class FiscalService
             Notes = o.Notes, HasTerm = o.PaymentTermId is not null,
         };
         var products = await Products(o.Items.Select(i => i.ProductId).ToList(), ct);
-        sale.Lines = o.Items.OrderBy(i => i.Line).Select(i => Line(products[i.ProductId], i.Description, i.UnitCode, i.Quantity, i.UnitPrice,
-            i.DiscountAmount + i.ApportionedDiscount)).ToList();
+        var items = o.Items.OrderBy(i => i.Line).Select(i => (Line(products[i.ProductId], i.Description, i.UnitCode, i.Quantity, i.UnitPrice,
+            i.DiscountAmount + i.ApportionedDiscount), i.ProductId, i.Lots)).ToList();
+        await WithLots(items, ct);
+        sale.Lines = items.Select(x => x.Item1).ToList();
         var ids = o.Payments.Select(p => p.PaymentMethodId).ToList();
         var methods = await db.PaymentMethods.Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id, ct);
         sale.Payments = o.Payments.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).Select(p => new SalePayment(methods[p.PaymentMethodId].Kind,
@@ -113,8 +204,10 @@ public sealed partial class FiscalService
         var products = await Products(parts.Select(i => i.ProductId).ToList(), ct);
         var unitIds = products.Values.Select(p => p.UnitId).Distinct().ToList();
         var units = await db.Units.Where(u => unitIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Code, ct);
-        sale.Lines = parts.Select(i => Line(products[i.ProductId], i.Description, units.GetValueOrDefault(products[i.ProductId].UnitId),
-            i.Quantity, i.UnitPrice, i.DiscountAmount)).ToList();
+        var items = parts.Select(i => (Line(products[i.ProductId], i.Description, units.GetValueOrDefault(products[i.ProductId].UnitId),
+            i.Quantity, i.UnitPrice, i.DiscountAmount), i.ProductId, i.Lots)).ToList();
+        await WithLots(items, ct);
+        sale.Lines = items.Select(x => x.Item1).ToList();
         if (sale.Lines.Count > 0)
         {
             Apportion(PartsShare(o.DiscountAmount), sale.Lines, (l, v) => l.Discount += v);
@@ -326,16 +419,90 @@ public sealed partial class FiscalService
         return o;
     }
 
-    /// <summary>The body of POST /nfe for the products of the sale; the amount is its vNF</summary>
-    private (JsonObject Body, decimal Amount) NfeBody(Guid id, Company co, FiscalSettings s, Sale sale, int series, int number, DateTime now)
+    /// <summary>The models of the nota of goods</summary>
+    private const int ModelNfe = 55, ModelNfce = 65;
+
+    /// <summary>The description of the first item of an NFC-e that the SEFAZ requires in homologação</summary>
+    private const string HomologationItem = "NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+
+    /// <summary>
+    /// The presence of the buyer in an NFC-e: at the counter (1), or out of the store (5); a sale
+    /// online or by phone has no NFC-e (<see cref="NfceChannels"/>)
+    /// </summary>
+    private static int NfcePresence(string channel) => channel == "field" ? 5 : 1;
+
+    /// <summary>The channels of a sale that take an NFC-e: the buyer is present</summary>
+    private static readonly HashSet<string> NfceChannels = ["counter", "pos", "mobile", "desktop", "field"];
+
+    /// <summary>
+    /// The consumer of an NFC-e, optional: only with its CPF or CNPJ (the name with it, the address
+    /// when complete); never a contributor of the ICMS (indIEDest 9)
+    /// </summary>
+    private static JsonObject? NfceDest(Sale sale, string environment)
     {
-        var (destination, contributor) = Dest(sale, s.NfeEnvironment);
+        if (sale.Customer is not { } c)
+        {
+            return null;
+        }
+        var document = CnpjOf(c.Document);
+        if (document.Length is not (11 or 14))
+        {
+            return null;
+        }
+        var d = new JsonObject
+        {
+            ["xNome"] = environment == Homologation ? HomologationName : Limit(c.Name, 60), ["indIEDest"] = 9,
+            [document.Length == 11 ? "CPF" : "CNPJ"] = document,
+        };
+        if (sale.Address is { } a && !new[] { a.Street, a.District, a.City, a.CityIbgeCode, a.State }.Any(string.IsNullOrEmpty))
+        {
+            var address = new JsonObject
+            {
+                ["xLgr"] = Limit(a.Street, 60), ["nro"] = Limit(Blank(a.Number) ?? "S/N", 60), ["xBairro"] = Limit(a.District, 60),
+                ["cMun"] = a.CityIbgeCode, ["xMun"] = Limit(a.City, 60), ["UF"] = a.State, ["cPais"] = "1058", ["xPais"] = "Brasil",
+            };
+            if (Digits(a.ZipCode) is { Length: > 0 } zip)
+            {
+                address["CEP"] = zip;
+            }
+            d["enderDest"] = address;
+        }
+        if (Blank(c.Email) is { } email && Length(email) <= 60)
+        {
+            d["email"] = email;
+        }
+        return d;
+    }
+
+    /// <summary>
+    /// The body of POST /nfe (model 55) or POST /nfce (model 65, docs/11 §14) for the products of
+    /// the sale; the amount is its vNF. The NFC-e is the nota of the consumer at the counter: within
+    /// the state, consumidor final, the customer optional (only its CPF or CNPJ), the freight with
+    /// the other expenses (modFrete 9) and the DANFE NFC-e.
+    /// </summary>
+    private (JsonObject Body, decimal Amount) GoodsBody(int model, Guid id, Company co, FiscalSettings s, Sale sale, int series, int number,
+        DateTime now)
+    {
+        var nfce = model == ModelNfce;
+        var environment = nfce ? s.NfceEnvironment : s.NfeEnvironment;
+        JsonObject? destination;
+        var contributor = false;
+        if (nfce)
+        {
+            destination = NfceDest(sale, environment);
+        }
+        else
+        {
+            (destination, contributor) = Dest(sale, environment);
+        }
+        var (freight, other) = nfce ? (0m, sale.Freight + sale.Other) : (sale.Freight, sale.Other);
+        var noun = nfce ? "NFC-e" : "NF-e";
         var lines = sale.Lines.Where(l => l.Kind == "product").ToList();
         if (lines.Count == 0)
         {
             throw Unprocessable("fiscal_no_products", "Sem produtos",
                 (sale.Source == "service_order" ? "A OS não tem peças" : "A venda não tem produtos")
-                + ": a NF-e é das mercadorias (os serviços vão na NFS-e).");
+                + $": a {noun} é das mercadorias (os serviços vão na NFS-e).");
         }
         var problems = new List<string>();
         foreach (var l in lines)
@@ -352,11 +519,11 @@ public sealed partial class FiscalService
         if (problems.Count > 0)
         {
             throw Unprocessable("fiscal_products", "Produtos sem os dados fiscais",
-                "Complete o cadastro dos produtos para emitir a NF-e: " + string.Join("; ", problems) + ".");
+                $"Complete o cadastro dos produtos para emitir a {noun}: " + string.Join("; ", problems) + ".");
         }
-        Apportion(sale.Freight, lines, (l, v) => l.Freight = v);
-        Apportion(sale.Other, lines, (l, v) => l.Other = v);
-        var interstate = !string.Equals(sale.Address?.State ?? "", co.State ?? "", StringComparison.OrdinalIgnoreCase);
+        Apportion(freight, lines, (l, v) => l.Freight = v);
+        Apportion(other, lines, (l, v) => l.Other = v);
+        var interstate = !nfce && !string.Equals(sale.Address?.State ?? "", co.State ?? "", StringComparison.OrdinalIgnoreCase);
         decimal gross = 0, discount = 0;
         var det = new JsonArray();
         for (var i = 0; i < lines.Count; i++)
@@ -365,7 +532,8 @@ public sealed partial class FiscalService
             var unit = Limit(Blank(l.Unit) ?? "UN", 6);
             var prod = new JsonObject
             {
-                ["cProd"] = Limit(l.Sku, 60), ["cEAN"] = Gtin(l.Barcode), ["xProd"] = Limit(l.Description, 120), ["NCM"] = Digits(l.Ncm),
+                ["cProd"] = Limit(l.Sku, 60), ["cEAN"] = Gtin(l.Barcode),
+                ["xProd"] = nfce && i == 0 && environment == Homologation ? HomologationItem : Limit(l.Description, 120), ["NCM"] = Digits(l.Ncm),
                 ["CFOP"] = Cfop(l, s, interstate), ["uCom"] = unit, ["qCom"] = Number(Math.Round(l.Quantity, 4, MidpointRounding.AwayFromZero)),
                 ["vUnCom"] = Number(l.UnitPrice), ["vProd"] = Money(l.Gross), ["cEANTrib"] = Gtin(l.Barcode), ["uTrib"] = unit,
                 ["qTrib"] = Number(Math.Round(l.Quantity, 4, MidpointRounding.AwayFromZero)), ["vUnTrib"] = Number(l.UnitPrice), ["indTot"] = 1,
@@ -390,18 +558,28 @@ public sealed partial class FiscalService
             pis["CST"] = "49";
             var cofins = Zeros("vBC", "pCOFINS", "vCOFINS");
             cofins["CST"] = "49";
-            det.Add(new JsonObject
+            var (rastro, extra) = Traceability(l);
+            if (rastro is not null)
+            {
+                prod["rastro"] = rastro;
+            }
+            var item = new JsonObject
             {
                 ["nItem"] = i + 1, ["prod"] = prod,
                 ["imposto"] = new JsonObject
                 {
                     ["ICMS"] = Icms(l), ["PIS"] = new JsonObject { ["PISOutr"] = pis }, ["COFINS"] = new JsonObject { ["COFINSOutr"] = cofins },
                 },
-            });
+            };
+            if (extra.Length > 0)
+            {
+                item["infAdProd"] = Limit(extra, 500);
+            }
+            det.Add(item);
             gross += l.Gross;
             discount += l.Discount;
         }
-        var total = gross - discount + sale.Freight + sale.Other;
+        var total = gross - discount + freight + other;
         if (total <= 0)
         {
             throw Unprocessable("fiscal_no_products", "Sem produtos", "Os produtos não têm valor.");
@@ -409,20 +587,20 @@ public sealed partial class FiscalService
         var totals = Zeros("vBC", "vICMS", "vICMSDeson", "vFCP", "vBCST", "vST", "vFCPST", "vFCPSTRet", "vSeg", "vII", "vIPI", "vIPIDevol",
             "vPIS", "vCOFINS");
         totals["vProd"] = Money(gross);
-        totals["vFrete"] = Money(sale.Freight);
+        totals["vFrete"] = Money(freight);
         totals["vDesc"] = Money(discount);
-        totals["vOutro"] = Money(sale.Other);
+        totals["vOutro"] = Money(other);
         totals["vNF"] = Money(total);
-        var presence = IndPres(sale.Channel);
+        var (presence, printing) = nfce ? (NfcePresence(sale.Channel), 4) : (IndPres(sale.Channel), 1);
         var ibge = co.CityIbgeCode ?? "";
         var ide = new JsonObject
         {
-            ["cUF"] = int.Parse(ibge[..2], CultureInfo.InvariantCulture), ["natOp"] = Limit(s.NfeOperationNature, 60), ["mod"] = 55,
+            ["cUF"] = int.Parse(ibge[..2], CultureInfo.InvariantCulture), ["natOp"] = Limit(s.NfeOperationNature, 60), ["mod"] = model,
             ["serie"] = series, ["nNF"] = number, ["dhEmi"] = Brt(now), ["tpNF"] = 1, ["idDest"] = interstate ? 2 : 1, ["cMunFG"] = ibge,
-            ["tpImp"] = 1, ["tpEmis"] = 1, ["finNFe"] = 1, ["indFinal"] = contributor ? 0 : 1, ["indPres"] = presence, ["procEmi"] = 0,
+            ["tpImp"] = printing, ["tpEmis"] = 1, ["finNFe"] = 1, ["indFinal"] = contributor ? 0 : 1, ["indPres"] = presence, ["procEmi"] = 0,
             ["verProc"] = "decisao.net",
         };
-        if (presence != 1)
+        if (presence is not (1 or 5))
         {
             ide["indIntermed"] = 0;
         }
@@ -444,11 +622,15 @@ public sealed partial class FiscalService
         notes.Add(sale.Label);
         var inf = new JsonObject
         {
-            ["versao"] = "4.00", ["ide"] = ide, ["emit"] = new JsonObject { ["CNPJ"] = co.Id, ["CRT"] = Crt(co.TaxRegime) }, ["dest"] = destination,
+            ["versao"] = "4.00", ["ide"] = ide, ["emit"] = new JsonObject { ["CNPJ"] = co.Id, ["CRT"] = Crt(co.TaxRegime) },
             ["det"] = det, ["total"] = new JsonObject { ["ICMSTot"] = totals },
-            ["transp"] = new JsonObject { ["modFrete"] = sale.Freight > 0 ? 0 : 9 }, ["pag"] = pag,
+            ["transp"] = new JsonObject { ["modFrete"] = freight > 0 ? 0 : 9 }, ["pag"] = pag,
             ["infAdic"] = new JsonObject { ["infCpl"] = Limit(string.Join(" | ", notes), 5000) },
         };
+        if (destination is not null)
+        {
+            inf["dest"] = destination;
+        }
         if (settings.FiscalTechCnpj.Length > 0 && settings.FiscalTechContact.Length > 0 && settings.FiscalTechEmail.Length > 0
             && settings.FiscalTechPhone.Length > 0)
         {
@@ -458,39 +640,43 @@ public sealed partial class FiscalService
                 ["email"] = Limit(settings.FiscalTechEmail, 60), ["fone"] = Digits(settings.FiscalTechPhone),
             };
         }
-        return (new JsonObject { ["ambiente"] = s.NfeEnvironment, ["referencia"] = id.ToString(), ["infNFe"] = inf }, total);
+        return (new JsonObject { ["ambiente"] = environment, ["referencia"] = id.ToString(), ["infNFe"] = inf }, total);
     }
 
     /// <summary>
-    /// The number of the next NF-e, with the settings locked: the lowest one of a rejected NF-e (or
-    /// of one the ACBr API refused, never sent) not used since nor inutilized (docs/11 §11.4), else
-    /// the next one
+    /// The number of the next NF-e (or NFC-e, kind nfce), with the settings locked: the lowest one
+    /// of a rejected nota (or of one the ACBr API refused, never sent) not used since nor inutilized
+    /// (docs/11 §11.4), else the next one
     /// </summary>
-    private async Task<int> ReserveNumber(string tenant, FiscalSettings s, CancellationToken ct)
+    private async Task<int> ReserveNumber(string tenant, FiscalSettings s, string kind, CancellationToken ct)
     {
-        var series = s.NfeSeries.ToString(CultureInfo.InvariantCulture);
+        var nfce = kind == "nfce";
+        var (model, environment) = nfce ? ((short)ModelNfce, s.NfceEnvironment) : ((short)ModelNfe, s.NfeEnvironment);
+        var series = (nfce ? s.NfceSeries : s.NfeSeries).ToString(CultureInfo.InvariantCulture);
         var timeout = "[{\"codigo\": \"timeout\"}]";
         var free = await db.Database.SqlQuery<int>($"""
             select d.number::int as "Value" from fiscal_document d
-            where d.tenant_id = {tenant} and d.kind = 'nfe' and d.environment = {s.NfeEnvironment} and d.series = {series}
+            where d.tenant_id = {tenant} and d.kind = {kind} and d.environment = {environment} and d.series = {series}
             and (d.status = 'rejected' or (d.status = 'error' and d.acbr_id is null and not d.messages @> {timeout}::jsonb))
-            and not exists (select 1 from fiscal_document o where o.tenant_id = d.tenant_id and o.kind = 'nfe'
+            and not exists (select 1 from fiscal_document o where o.tenant_id = d.tenant_id and o.kind = d.kind
                 and o.environment = d.environment and o.series = d.series and o.number = d.number
                 and o.status not in ('rejected', 'error'))
             and not exists (select 1 from fiscal_event e where e.tenant_id = d.tenant_id and e.kind = 'inutilization'
-                and e.environment = d.environment and e.series::text = d.series and e.status in ('pending', 'registered')
-                and d.number::int between e.number_start and e.number_end)
+                and e.model = {model} and e.environment = d.environment and e.series::text = d.series
+                and e.status in ('pending', 'registered') and d.number::int between e.number_start and e.number_end)
             order by d.number::int limit 1
             """).ToListAsync(ct);
         if (free.Count > 0)
         {
             return free[0];
         }
-        if (s.NfeEnvironment == Production)
+        return (nfce, environment == Production) switch
         {
-            return s.NfeNextNumberProducao++;
-        }
-        return s.NfeNextNumberHomologacao++;
+            (true, true) => s.NfceNextNumberProducao++,
+            (true, false) => s.NfceNextNumberHomologacao++,
+            (false, true) => s.NfeNextNumberProducao++,
+            _ => s.NfeNextNumberHomologacao++,
+        };
     }
 
     /// <summary>The codes of missing (GET /fiscal/settings) that stop an NF-e</summary>
@@ -506,9 +692,31 @@ public sealed partial class FiscalService
     /// POST /v1/service-orders/{id}/nfe (the parts of a delivered order). The document: pending, or
     /// final if the ACBr API answered so.
     /// </summary>
-    public async Task<JsonObject> IssueNfe(string source, string tenant, Guid actor, Guid id, CancellationToken ct)
+    public Task<JsonObject> IssueNfe(string source, string tenant, Guid actor, Guid id, NfceIssueInput r, CancellationToken ct) =>
+        r.Contingency is not null
+            ? throw Problem.Invalid("contingency", "A contingência off-line é da NFC-e.").ToException()
+            : IssueGoods(source, "nfe", tenant, actor, id, null, ct);
+
+    /// <summary>The codes of missing that stop an NFC-e</summary>
+    private static readonly Dictionary<string, string> NfceMissing = NfeMissing;
+
+    /// <summary>
+    /// POST /v1/sales-orders/{id}/nfce (docs/11 §14): the NFC-e of a completed sale at the counter,
+    /// the PDV or out of the store; with contingency, the one a PDV issued off-line (§14.6)
+    /// </summary>
+    public Task<JsonObject> IssueNfce(string tenant, Guid actor, Guid id, NfceIssueInput r, CancellationToken ct) =>
+        IssueGoods("sales_order", "nfce", tenant, actor, id, r.Contingency, ct);
+
+    /// <summary>
+    /// Issues the nota of goods (kind nfe or nfce) of a source. A sale has one of them alive: an
+    /// NF-e or an NFC-e.
+    /// </summary>
+    private async Task<JsonObject> IssueGoods(string source, string kind, string tenant, Guid actor, Guid id, NfceContingencyInput? offline,
+        CancellationToken ct)
     {
         var order = source == "service_order";
+        var nfce = kind == "nfce";
+        var (noun, model, stops) = nfce ? ("NFC-e", ModelNfce, NfceMissing) : ("NF-e", ModelNfe, NfeMissing);
         // The sale or the order of another company is not found, before anything else is said
         if (!(order ? await db.ServiceOrders.AnyAsync(o => o.Id == id, ct) : await db.SalesOrders.AnyAsync(o => o.Id == id, ct)))
         {
@@ -517,7 +725,7 @@ public sealed partial class FiscalService
         acbr.Require();
         var co = await CompanyOf(tenant, ct);
         var settled = await Load(tenant, ct);
-        RequireReady(settled.NfeEnabled, "NF-e", "emitir a NF-e", co, settled, NfeMissing);
+        RequireReady(nfce ? settled.NfceEnabled : settled.NfeEnabled, noun, "emitir a " + noun, co, settled, stops);
         await Synced(tenant, actor, ct);
         var exists = order ? "A OS já tem uma NF-e emitida ou em processamento." : "A venda já tem uma NF-e emitida ou em processamento.";
         var doc = Ids.New();
@@ -529,24 +737,81 @@ public sealed partial class FiscalService
             var sale = (order ? await LoadOrder(id, ct) : await LoadSale(id, ct)) ?? throw Problem.NotFound().ToException();
             if (sale.Status != (order ? "delivered" : "completed"))
             {
-                throw DocumentNumbers.InvalidStatus(sale.Status, "emitir a NF-e de");
+                throw DocumentNumbers.InvalidStatus(sale.Status, $"emitir a {noun} de");
             }
-            if (await db.FiscalDocuments.AnyAsync(d => d.SourceType == source && d.SourceId == id && d.Kind == "nfe"
-                && (d.Status == Pending || d.Status == Authorized || d.Status == Cancelling), ct))
+            if (nfce && !NfceChannels.Contains(sale.Channel))
+            {
+                throw Unprocessable("fiscal_nfce_channel", "Venda não presencial",
+                    "A NFC-e é da venda com o consumidor presente (balcão, PDV ou fora da loja): emita a NF-e desta venda.");
+            }
+            // One nota of goods per sale: an NF-e or an NFC-e
+            var live = await db.FiscalDocuments.Where(d => d.SourceType == source && d.SourceId == id && (d.Kind == "nfe" || d.Kind == "nfce")
+                && (d.Status == Pending || d.Status == Authorized || d.Status == Cancelling)).Select(d => d.Kind).FirstOrDefaultAsync(ct);
+            if (live == "nfe" || (live is not null && !nfce))
             {
                 throw Problem.Conflict("fiscal_document_exists", exists).ToException();
             }
+            if (live == "nfce")
+            {
+                throw Problem.Conflict("fiscal_document_exists", "A venda já tem uma NFC-e emitida ou em processamento.").ToException();
+            }
             await FiscalLimits.CheckPlan(db, tenant, now, ct);
-            var number = await ReserveNumber(tenant, s, ct);
-            var (body, amount) = NfeBody(doc, co, s, sale, s.NfeSeries, number, now);
+            var (series, environment) = nfce ? (s.NfceSeries, s.NfceEnvironment) : (s.NfeSeries, s.NfeEnvironment);
+            // The NFC-e off-line of a PDV (docs/11 §14.6): its series, number and key; issued again
+            // after a rejection, the same ones, as printed
+            ContingencyNote? cont = null;
+            if (nfce && offline is not null)
+            {
+                cont = await ReadContingency(tenant, co, offline, now, ct);
+            }
+            else if (nfce)
+            {
+                cont = await LastContingency(tenant, id, ct);
+            }
+            int number;
+            var issued = now;
+            if (cont is not null)
+            {
+                var (contSeries, contNumber) = (cont.Series, cont.Number);
+                var inutilized = await db.FiscalEvents.IgnoreQueryFilters().AnyAsync(e => e.TenantId == tenant && e.Kind == "inutilization"
+                    && e.Model == ModelNfce && e.Environment == environment && e.Series == contSeries
+                    && (e.Status == "pending" || e.Status == "registered") && e.NumberStart <= contNumber && contNumber <= e.NumberEnd, ct);
+                if (inutilized)
+                {
+                    throw Unprocessable("fiscal_number_inutilized", "Número inutilizado", $"O número {cont.Number} da série {cont.Series} foi inutilizado.");
+                }
+                (_, cont.ConsultUrl) = await StationUrls(tenant, environment, ct);
+                if (cont.ConsultUrl.Length == 0)
+                {
+                    cont.ConsultUrl = null;
+                }
+                (series, number, issued) = ((short)cont.Series, cont.Number, cont.IssuedAt);
+            }
+            else
+            {
+                number = await ReserveNumber(tenant, s, kind, ct);
+            }
+            var (body, amount) = GoodsBody(model, doc, co, s, sale, series, number, issued);
+            if (cont is not null)
+            {
+                InContingency(body, cont);
+            }
             db.FiscalDocuments.Add(new FiscalDocument
             {
-                Id = doc, Kind = "nfe", Environment = s.NfeEnvironment, SourceType = source, SourceId = id, SourceCode = sale.Code,
-                Status = Pending, Series = s.NfeSeries.ToString(CultureInfo.InvariantCulture),
-                Number = number.ToString(CultureInfo.InvariantCulture), CustomerName = sale.Customer!.Name, Amount = amount,
-                Request = body.ToJsonString(Plain), NextCheckAt = now,
+                Id = doc, Kind = kind, Environment = environment, SourceType = source, SourceId = id, SourceCode = sale.Code,
+                Status = Pending, Series = series.ToString(CultureInfo.InvariantCulture),
+                Number = number.ToString(CultureInfo.InvariantCulture), CustomerName = sale.Customer?.Name, Amount = amount,
+                Request = body.ToJsonString(Plain), NextCheckAt = now, AccessKey = cont?.AccessKey,
+                Contingency = cont is null ? null : JsonSerializer.Serialize(cont, Plain),
             });
-            await Insert(write, exists, ct);
+            if (cont is not null)
+            {
+                await Insert(write, Problem.Conflict("fiscal_number_used", $"O número {cont.Number} da série {cont.Series} já tem outra NFC-e."), ct);
+            }
+            else
+            {
+                await Insert(write, exists, ct);
+            }
         }
         Detach(doc);
         return View(await Check(false, tenant, doc, actor, DateTime.UtcNow, ct));
@@ -590,6 +855,11 @@ public sealed partial class FiscalService
             d.Messages = Say(messages);
         }
         Stamp(d, before, now);
+        // Authorized with another key than the one printed off-line: the DANFE is printed again
+        if (d.Status == Authorized && before != Authorized && n.Key.Length > 0 && ContingencyOf(d.Contingency) is { } cont && n.Key != cont.AccessKey)
+        {
+            d.Messages = Say([.. Said(d.Messages), ContingencyKeyMessage()]);
+        }
     }
 
     private static void Apply(FiscalNote d, AcbrEvent e, DateTime now)
@@ -601,20 +871,20 @@ public sealed partial class FiscalService
         Cancellation(d, e.Status is "registrado", e.Status is "rejeitado" or "erro", now);
     }
 
-    /// <summary>The check of an NF-e: the first sending, the nota, its cancellation</summary>
+    /// <summary>The check of an NF-e (or NFC-e): the first sending, the nota, its cancellation</summary>
     private async Task CheckNfe(FiscalNote d, DateTime now, CancellationToken ct)
     {
         if (d.Status == Pending && d.AcbrId is null)
         {
-            Apply(d, await acbr.IssueNfe(JsonNode.Parse(d.Request)!, ct), now);
+            Apply(d, await acbr.IssueNfe(d.Kind, JsonNode.Parse(d.Request)!, ct), now);
         }
         else if (d.Status == Pending)
         {
-            Apply(d, await acbr.Nfe(d.AcbrId!, ct), now);
+            Apply(d, await acbr.Nfe(d.Kind, d.AcbrId!, ct), now);
         }
         else
         {
-            Apply(d, await acbr.NfeCancellation(d.AcbrId!, ct), now);
+            Apply(d, await acbr.NfeCancellation(d.Kind, d.AcbrId!, ct), now);
         }
     }
 }

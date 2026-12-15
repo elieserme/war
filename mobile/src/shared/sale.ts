@@ -5,6 +5,7 @@
  */
 import type {Partner, PaymentMethod, Product, SalesItem, SalesPayment} from '../api/types';
 import {cents, currentPrice, decimalText, fromCents, parseDecimal} from './format';
+import {addLot, isTracked, lotsBody, lotsProblem, type LotLine, type Tracking} from './lots';
 
 export interface CartLine {
   /** Local key of the line */
@@ -18,6 +19,10 @@ export interface CartLine {
   quantity: string;
   unitPrice: string;
   discountPercent: string;
+  /** The tracking of the product (04 §6.3); none on a line kept before it existed */
+  tracking?: Tracking;
+  /** The lots or serial numbers that leave (a tracked product) */
+  lots?: LotLine[];
 }
 
 export interface CartCustomer {
@@ -44,7 +49,9 @@ const numberOf = (text: string) => Number(parseDecimal(text) ?? 0) || 0;
 /** Adds a product: one more in its line (without a discount), or a new line at the price of now. */
 export function addProduct(
   lines: CartLine[],
-  product: Pick<Product, 'id' | 'name' | 'sku' | 'imageThumbUrl' | 'allowFraction' | 'salePrice' | 'promoPrice' | 'promoStartsAt' | 'promoEndsAt'>,
+  product: Pick<Product, 'id' | 'name' | 'sku' | 'imageThumbUrl' | 'allowFraction' | 'salePrice' | 'promoPrice' | 'promoStartsAt' | 'promoEndsAt'> & {
+    tracking?: Tracking | null;
+  },
   quantity = 1,
 ): CartLine[] {
   const index = lines.findIndex((line) => line.productId === product.id && !numberOf(line.discountPercent));
@@ -63,8 +70,25 @@ export function addProduct(
       quantity: decimalText(String(quantity)),
       unitPrice: decimalText(currentPrice(product).price),
       discountPercent: '',
+      ...(isTracked(product.tracking) ? {tracking: product.tracking, lots: []} : {}),
     },
   ];
+}
+
+/**
+ * A lot or serial number read (04 §6.3): one more of its product, with the code in the lots of the
+ * line. A serial number already in the sale changes nothing.
+ */
+export function addProductLot(lines: CartLine[], product: Parameters<typeof addProduct>[1], code: string): CartLine[] {
+  const tracking = product.tracking ?? 'none';
+  const same = (line: CartLine) => line.productId === product.id;
+  if (tracking === 'serial' && lines.some((line) => same(line) && line.lots?.some((lot) => lot.code.trim().toUpperCase() === code.trim().toUpperCase()))) {
+    return lines;
+  }
+  const next = addProduct(lines, product);
+  // The line that took the unit: the one without a discount (addProduct's rule)
+  const index = next.findIndex((line) => same(line) && !numberOf(line.discountPercent));
+  return next.map((line, i) => (i === index ? {...line, tracking, lots: addLot(line.lots, code, tracking)} : line));
 }
 
 /** One more or one less; at zero the line leaves. */
@@ -83,15 +107,25 @@ export function validQuantity(line: Pick<CartLine, 'quantity' | 'allowFraction'>
   return line.allowFraction || Number.isInteger(Number(value));
 }
 
-/** The items of the cart as the API takes them. */
+/** The items of the cart as the API takes them (the lots of a tracked product, when given). */
 export function itemsBody(lines: CartLine[]): SalesItem[] {
-  return lines.map((line) => ({
-    productId: line.productId,
-    quantity: parseDecimal(line.quantity) ?? '0',
-    unitPrice: parseDecimal(line.unitPrice) ?? '0',
-    discountPercent: parseDecimal(line.discountPercent) ?? '0',
-  }));
+  return lines.map((line) => {
+    const lots = isTracked(line.tracking) ? lotsBody(line.lots, line.tracking) : [];
+    return {
+      productId: line.productId,
+      quantity: parseDecimal(line.quantity) ?? '0',
+      unitPrice: parseDecimal(line.unitPrice) ?? '0',
+      discountPercent: parseDecimal(line.discountPercent) ?? '0',
+      ...(lots.length ? {lots} : {}),
+    };
+  });
 }
+
+/**
+ * The lines whose lots are not ready (none, a serial twice, or a sum other than the quantity):
+ * a sale completed online needs them; the offline one may go without (13 §4.1, 04 §6.3).
+ */
+export const linesWithoutLots = (lines: CartLine[]) => lines.filter((line) => lotsProblem(line.tracking ?? 'none', line.quantity, line.lots) !== null);
 
 /** The body of POST /sales-orders and of /calculate (channel mobile, 07 §9.4). */
 export function cartToBody(cart: Cart, storeId: string) {

@@ -63,12 +63,12 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
 
     public static ProductSnapshot Snap(Product e) => new(e.Id, e.Kind, e.Sku, e.Barcode, e.Name, e.Description, e.CategoryId,
         e.BrandId, e.UnitId, e.ImagePath, e.CostPrice, e.AverageCost, e.SalePrice, e.PromoPrice, e.PromoStartsAt, e.PromoEndsAt,
-        e.MarkupPercent, e.ControlsStock, e.MinStock, e.MaxStock, e.WeightKg, e.WidthCm, e.HeightCm, e.DepthCm, e.Location, e.Ncm,
+        e.MarkupPercent, e.ControlsStock, e.Tracking, e.MinStock, e.MaxStock, e.WeightKg, e.WidthCm, e.HeightCm, e.DepthCm, e.Location, e.Ncm,
         e.Cest, e.CfopDefault, e.Origin, e.CstCsosn, e.ServiceCode, e.WarrantyDays, e.AllowFraction, e.Tags, e.Active);
 
     private static ProductResponse View(ProductSnapshot s, bool cost) => new(s.Id, s.Kind, s.Sku, s.Barcode, s.Name,
         s.Description, s.CategoryId, s.BrandId, s.UnitId, cost ? s.CostPrice : null, cost ? s.AverageCost : null, s.SalePrice,
-        s.PromoPrice, s.PromoStartsAt, s.PromoEndsAt, s.MarkupPercent, s.ControlsStock, s.MinStock, s.MaxStock, s.WeightKg,
+        s.PromoPrice, s.PromoStartsAt, s.PromoEndsAt, s.MarkupPercent, s.ControlsStock, s.Tracking, s.MinStock, s.MaxStock, s.WeightKg,
         s.WidthCm, s.HeightCm, s.DepthCm, s.Location, s.Ncm, s.Cest, s.CfopDefault, s.Origin, s.CstCsosn, s.ServiceCode,
         s.WarrantyDays, s.AllowFraction, s.Tags, s.Active, ImageUrls.Current?.Url(s.ImagePath), ImageUrls.Current?.ThumbnailUrl(s.ImagePath));
 
@@ -115,6 +115,8 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
         e.PromoEndsAt = r.PromoEndsAt;
         e.MarkupPercent = r.MarkupPercent;
         e.ControlsStock = r.Kind != "service" && r.ControlsStock;
+        // A service is never tracked
+        e.Tracking = r.Kind == "service" ? Stock.Tracking.None : r.Tracking ?? Stock.Tracking.None;
         e.MinStock = r.MinStock;
         e.MaxStock = r.MaxStock;
         e.WeightKg = r.WeightKg;
@@ -165,6 +167,34 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
         if (record.MaxStock is { } max && max < record.MinStock)
         {
             throw Problem.Invalid("maxStock", "O estoque máximo deve ser maior que o mínimo.").ToException();
+        }
+        await CheckTracking(db, record, existing);
+    }
+
+    /// <summary>
+    /// Only a product that controls stock is tracked, a serial is a whole unit, and the tracking
+    /// changes only while the product has no stock and no lot with a balance: the units already
+    /// there would have no lot or serial (04 §6.3)
+    /// </summary>
+    private static async Task CheckTracking(AppDbContext db, Product record, Product? existing)
+    {
+        if (record.Tracking != Stock.Tracking.None && !record.ControlsStock)
+        {
+            throw Problem.Invalid("tracking", "Só um produto que controla estoque é rastreado por lote ou série.").ToException();
+        }
+        if (record is { Tracking: Stock.Tracking.Serial, AllowFraction: true })
+        {
+            throw Problem.Invalid("tracking", "Um produto rastreado por série não vende fração.").ToException();
+        }
+        if (existing is null || existing.Tracking == record.Tracking)
+        {
+            return;
+        }
+        var id = existing.Id;
+        if (await db.StockBalances.AnyAsync(b => b.ProductId == id && (b.Quantity != 0 || b.ReservedQuantity != 0))
+            || await db.StockLotBalances.AnyAsync(b => b.ProductId == id && b.Quantity != 0))
+        {
+            throw Problem.Invalid("tracking", "O rastreamento só muda com o estoque do produto zerado em todos os depósitos.").ToException();
         }
     }
 

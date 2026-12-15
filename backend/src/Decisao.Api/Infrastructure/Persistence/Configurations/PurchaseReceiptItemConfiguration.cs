@@ -15,6 +15,7 @@ public sealed class PurchaseReceiptItemConfiguration : IEntityTypeConfiguration<
         builder.HasKey(e => new { e.TenantId, e.Id });
         builder.Property(e => e.TenantId).HasMaxLength(14);
         builder.Property(e => e.Id).ValueGeneratedNever();
+        builder.Property(e => e.Lots).HasColumnType("jsonb").HasDefaultValueSql("'[]'");
         builder.Property(e => e.Description).HasMaxLength(255);
         builder.Property(e => e.Quantity).HasPrecision(15, 4);
         builder.Property(e => e.UnitCost).HasPrecision(15, 4);

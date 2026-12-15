@@ -56,7 +56,8 @@ public sealed class PurchaseReceiptResource : CrudResource<PurchaseReceipt, Purc
         e.WarehouseId, e.Status, e.InvoiceNumber, e.InvoiceSeries, e.InvoiceKey, e.InvoiceDate, e.ReceivedAt, e.Subtotal, e.DiscountAmount,
         e.FreightAmount, e.OtherCosts, e.Total, e.GeneratePayable, e.PaymentTermId, e.FinancialCategoryId, e.Notes,
         e.Items.OrderBy(i => i.Id).Select(i => new PurchaseReceiptItemResponse(i.Id, i.PurchaseOrderItemId, i.ProductId, i.Description,
-            i.Quantity, i.UnitCost, i.DiscountAmount, i.ApportionedCosts, i.Total, i.UpdateSalePrice, i.NewSalePrice)).ToList());
+            i.Quantity, i.UnitCost, i.DiscountAmount, i.ApportionedCosts, i.Total, i.UpdateSalePrice, i.NewSalePrice,
+            Lots.Views(i.Lots))).ToList());
 
     public override PurchaseReceiptResponse ToResponse(PurchaseReceipt e) => Snap(e);
 
@@ -93,6 +94,7 @@ public sealed class PurchaseReceiptResource : CrudResource<PurchaseReceipt, Purc
             i.DiscountAmount = PurchaseRules.Round(row.DiscountAmount!.Value);
             i.UpdateSalePrice = row.UpdateSalePrice!.Value;
             i.NewSalePrice = row.NewSalePrice is { } price ? PurchaseRules.Round(price) : null;
+            i.Lots = Lots.Raw(row.Lots);
         });
     }
 
@@ -162,6 +164,9 @@ public sealed class PurchaseReceiptResource : CrudResource<PurchaseReceipt, Purc
                 throw Problem.Invalid($"items[{i}].newSalePrice", "Informe o novo preço de venda.").ToException();
             }
         }
+        // The lots may still be missing in a draft: confirming requires them
+        await context.Services.GetRequiredService<StockService>().CheckItemLots(record.Items, i => i.ProductId, i => i.Quantity,
+            i => i.Lots, (i, lots) => i.Lots = lots, false);
         Totals(record);
     }
 

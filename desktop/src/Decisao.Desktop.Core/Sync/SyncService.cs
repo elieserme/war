@@ -93,6 +93,7 @@ public sealed class SyncService : IAsyncDisposable
         try
         {
             await engine.PushAsync(ct).ConfigureAwait(false);
+            await engine.FollowAsync(ct).ConfigureAwait(false);
             await engine.PullAsync(ct).ConfigureAwait(false);
         }
         catch (NetworkException)

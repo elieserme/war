@@ -8,7 +8,8 @@
  *   A 4xx (but 401, 408, 429) is a conflict: it stops being tried and the next ones go on. A 5xx,
  *   408 or 429 is tried again later (5 s, 10 s, 20 s... up to 5 min) and holds the next ones, so
  *   the order is kept. Without connection nothing counts as a try. A 401 stops everything (the
- *   session is over) and keeps the queue.
+ *   session is over) and keeps the queue. The NFC-e of a sale (kind nfce, nfce.ts) waits for its
+ *   sale; its document is kept in meta, and a 409 fiscal_document_exists (issued already) is sent.
  * - Pull: GET /v1/sync/changes?profile=mobile from the cursor, each page and its cursor in one
  *   transaction. 410 sync_reset empties the mirrors (not what waits in the queue) and loads again.
  * - Drop: the sales and closed orders older than the 30 days of the profile, and the items sent
@@ -21,6 +22,8 @@ import {ApiError, NetworkError} from '../api/errors';
 import type {Db} from '../db/types';
 import {getMeta, setMeta} from '../db/schema';
 import {clearMirrors, knows, remove, upsert} from './mirror';
+import {dropContingency, refreshStation} from './contingency';
+import {keepNfce, NFCE_KIND} from './nfce';
 import {uuid7} from './uuid7';
 
 export type Query = Record<string, string | number | undefined>;
@@ -234,6 +237,7 @@ export class SyncEngine {
     try {
       const before = await this.counts();
       await this.register(before.pending + before.conflicts);
+      await this.station();
       const held = await this.push();
       const after = await this.counts();
       if (after.pending + after.conflicts !== before.pending + before.conflicts) {
@@ -282,12 +286,33 @@ export class SyncEngine {
     return device.number;
   }
 
+  /**
+   * Online: the device as a PDV of the NFC-e in contingência, when it keeps the certificate
+   * (contingency.ts); the contingency it was in ends
+   */
+  private async station(): Promise<void> {
+    try {
+      await refreshStation(this.db, this.http, await this.deviceId(), this.options.deviceName || `Celular ${this.options.platform}`);
+    } catch (error) {
+      if (error instanceof NetworkError) throw error;
+      this.fail(error);
+    }
+  }
+
   /** Sends the queue in order; true when an item waits for a retry and holds the rest */
   async push(): Promise<boolean> {
     const items = await this.db.all<OutboxItem>("select * from outbox where status = 'pending' order by seq");
     for (const item of items) {
       const now = this.now();
       if (item.next_try_at && new Date(item.next_try_at) > now) return true;
+      // The NFC-e of a sale the API refused waits for it (corrected and sent again, or discarded with it)
+      if (item.kind === NFCE_KIND) {
+        const sale = await this.db.first<{n: number}>(
+          "select count(*) as n from outbox where kind = 'sales_order' and entity_id = ? and status <> 'sent'",
+          [item.entity_id],
+        );
+        if (Number(sale?.n)) continue;
+      }
       // A long queue keeps the lock: without it the background task would send the same items
       await this.lock();
       let answer: unknown;
@@ -295,6 +320,14 @@ export class SyncEngine {
         answer = await this.send(item);
       } catch (error) {
         if (error instanceof NetworkError) throw error;
+        // Issued already: the answer of an earlier try was lost; the API has it
+        if (item.kind === NFCE_KIND && error instanceof ApiError && error.code === 'fiscal_document_exists') {
+          await this.db.run("update outbox set status = 'sent', sent_at = ?, error = null, next_try_at = null where id = ?", [
+            now.toISOString(),
+            item.id,
+          ]);
+          continue;
+        }
         if (error instanceof ApiError && error.status === 401) this.fail(error);
         const status = error instanceof ApiError ? error.status : 0;
         const attempts = item.attempts + 1;
@@ -329,6 +362,9 @@ export class SyncEngine {
         // The API's record (the final code) takes the place of the one made here
         if (knows(item.kind) && answer && typeof answer === 'object' && 'id' in answer) {
           await upsert(tx, item.kind, answer as Record<string, unknown>);
+        }
+        if (item.kind === NFCE_KIND && answer && typeof answer === 'object' && 'sourceId' in answer) {
+          await keepNfce(tx, answer as Parameters<typeof keepNfce>[1]);
         }
       });
       await this.done(item);
@@ -370,6 +406,12 @@ export class SyncEngine {
     if (!item) return false;
     await this.db.transaction(async (tx) => {
       await tx.run('delete from outbox where id = ?', [id]);
+      // A sale that never arrived takes the NFC-e asked for it
+      if (item.kind === 'sales_order') {
+        await tx.run("delete from outbox where kind = ? and entity_id = ? and status <> 'sent'", [NFCE_KIND, item.entity_id]);
+      }
+      // The NFC-e printed off-line goes with it: its number is inutilized at the API (11 §14.6)
+      if (item.kind === 'sales_order' || item.kind === NFCE_KIND) await dropContingency(tx, item.entity_id);
       const others = await tx.first<{n: number}>("select count(*) as n from outbox where entity_id = ? and status <> 'sent'", [
         item.entity_id,
       ]);
@@ -443,6 +485,9 @@ export class SyncEngine {
       [since],
     );
     await this.db.run("delete from outbox where status = 'sent' and sent_at < ?", [since]);
+    // The NFC-e kept for Venda concluída (nfce.ts)
+    await this.db.run("delete from meta where key like 'nfce:%' and json_extract(value, '$.createdAt') < ?", [since]);
+    await this.db.run("delete from meta where key like 'nfce_note:%' and json_extract(value, '$.createdAt') < ?", [since]);
   }
 
   private async lock(): Promise<boolean> {

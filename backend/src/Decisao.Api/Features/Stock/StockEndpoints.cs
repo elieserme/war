@@ -48,7 +48,7 @@ public sealed class ListMovements(AppDbContext db) : EndpointWithoutRequest<List
         var rows = await query.Skip(page * size).Take(size).ToListAsync(ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         var withCost = caller.Can(ProductResource.ViewCost);
-        await Send.OkAsync(rows.Select(r => StockViews.View(r, withCost)).ToList(), ct);
+        await Send.OkAsync(await StockViews.Views(db, rows, withCost, ct), ct);
     }
 }
 
@@ -102,7 +102,7 @@ public sealed class ProductMovements(AppDbContext db) : Endpoint<RecordPath, Lis
         var rows = await query.Skip(page * size).Take(size).ToListAsync(ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         var withCost = caller.Can(ProductResource.ViewCost);
-        await Send.OkAsync(rows.Select(r => StockViews.View(r, withCost)).ToList(), ct);
+        await Send.OkAsync(await StockViews.Views(db, rows, withCost, ct), ct);
     }
 }
 
@@ -194,8 +194,13 @@ public sealed class Adjust(AppDbContext db, Writes writes, StockService stock) :
             var balance = await stock.LockBalance(product.Id, warehouse);
             unitCost = balance.AverageCost > 0 ? balance.AverageCost : product.CostPrice;
         }
+        var lots = Lots.Of(item.Lots, field + ".lots");
+        if (!product.Tracked && lots.Count > 0)
+        {
+            throw Problem.Invalid(field + ".lots", product.Sku + " não é rastreado por lote ou série.").ToException();
+        }
         var moved = await stock.MoveLines(warehouse, direction, StockSource.Of(reason, "manual", id),
-            [new StockLine(product.Id, quantity, unitCost, item.Notes)], false, index);
+            [new StockLine(product.Id, quantity, unitCost, item.Notes, lots)], false, index);
         return moved[0]?.Id;
     }
 }
@@ -229,8 +234,9 @@ public sealed class ReverseMovement(AppDbContext db, Writes writes, StockService
                 throw Problem.Conflict("already_reversed", "Este movimento já foi estornado.").ToException();
             }
             var opposite = m.Direction == StockService.In ? StockService.Out : StockService.In;
-            moved = (await stock.MoveLines(m.WarehouseId, opposite, new StockSource("reversal", "manual", m.SourceId, id),
-                [new StockLine(m.ProductId, m.Quantity, m.UnitCost, "Estorno")], false))[0];
+            var lots = await stock.MovementLots([id]);
+            moved = (await stock.MoveLines(m.WarehouseId, opposite, new StockSource("reversal", "manual", m.SourceId, id) { LotsOptional = true },
+                [new StockLine(m.ProductId, m.Quantity, m.UnitCost, "Estorno", lots.GetValueOrDefault(id))], false))[0];
             await write.Commit(ct);
         }
         var views = await StockViews.Of(db, moved is null ? [] : [moved.Id], caller.Can(ProductResource.ViewCost), ct);

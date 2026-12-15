@@ -400,6 +400,7 @@ CREATE TABLE products (
   promo_ends_at   TIMESTAMPTZ,
   markup_percent  NUMERIC(7,4),
   controls_stock  BOOLEAN NOT NULL DEFAULT true,        -- serviços: false
+  tracking        TEXT NOT NULL DEFAULT 'none' CHECK (tracking IN ('none','serial','lot')),  -- rastreamento opcional (04 §6.3)
   min_stock       NUMERIC(15,4) NOT NULL DEFAULT 0,
   max_stock       NUMERIC(15,4),
   weight_kg       NUMERIC(15,4),
@@ -501,8 +502,47 @@ CREATE TABLE stock_transfer_items (
   -- @std
   transfer_id UUID NOT NULL REFERENCES stock_transfers(id),
   product_id  UUID NOT NULL REFERENCES products(id),
+  quantity    NUMERIC(15,4) NOT NULL CHECK (quantity > 0),
+  lots        JSONB NOT NULL DEFAULT '[]'              -- [{ code, quantity }] dos produtos rastreados (04 §6.3)
+);
+
+-- Rastreamento (04 §6.3): um lote (com validade) ou um número de série (lote de 1 unidade) de um produto.
+-- Criado pela primeira entrada do código; o código é único por produto.
+CREATE TABLE stock_lots (
+  id                 UUID PRIMARY KEY,
+  product_id         UUID NOT NULL REFERENCES products(id),
+  kind               TEXT NOT NULL CHECK (kind IN ('serial','lot')),
+  code               VARCHAR(60) NOT NULL,
+  expiration_date    DATE,
+  manufacturing_date DATE,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_by         UUID,
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (product_id, code)
+);
+CREATE INDEX ix_stock_lot_code ON stock_lots (code);
+CREATE INDEX ix_stock_lot_expiration ON stock_lots (expiration_date);
+
+-- Saldo do lote por depósito (mantido pelo service junto do stock_balances). A soma dos lotes
+-- de um produto rastreado é o saldo do produto.
+CREATE TABLE stock_lot_balances (
+  id           UUID PRIMARY KEY,
+  lot_id       UUID NOT NULL REFERENCES stock_lots(id),
+  product_id   UUID NOT NULL REFERENCES products(id),
+  warehouse_id UUID NOT NULL REFERENCES warehouses(id),
+  quantity     NUMERIC(15,4) NOT NULL DEFAULT 0,
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (lot_id, warehouse_id)
+);
+
+-- Quanto de cada lote uma movimentação levou: o caminho do lote (da compra ao cliente).
+CREATE TABLE stock_movement_lots (
+  id          UUID PRIMARY KEY,
+  movement_id UUID NOT NULL REFERENCES stock_movements(id),
+  lot_id      UUID NOT NULL REFERENCES stock_lots(id),
   quantity    NUMERIC(15,4) NOT NULL CHECK (quantity > 0)
 );
+CREATE INDEX ix_stock_movement_lot_lot ON stock_movement_lots (lot_id);
 
 CREATE TABLE inventory_counts (
   -- @std
@@ -611,7 +651,8 @@ CREATE TABLE purchase_receipt_items (
   apportioned_costs      NUMERIC(15,2) NOT NULL DEFAULT 0,  -- rateio de frete/outros (proporcional ao valor)
   total                  NUMERIC(15,2) NOT NULL,
   update_sale_price      BOOLEAN NOT NULL DEFAULT false,
-  new_sale_price         NUMERIC(15,2)
+  new_sale_price         NUMERIC(15,2),
+  lots                   JSONB NOT NULL DEFAULT '[]'      -- [{ code, quantity, expirationDate, manufacturingDate }] (04 §6.3)
 );
 ```
 
@@ -743,7 +784,8 @@ CREATE TABLE sales_order_items (
   total            NUMERIC(15,2) NOT NULL,
   unit_cost        NUMERIC(15,4) NOT NULL DEFAULT 0,     -- snapshot do custo médio na conclusão
   commission_percent NUMERIC(7,4) NOT NULL DEFAULT 0,
-  notes            TEXT
+  notes            TEXT,
+  lots             JSONB NOT NULL DEFAULT '[]'           -- [{ code, quantity }] dos produtos rastreados (04 §6.3)
 );
 
 CREATE TABLE sales_order_payments (
@@ -855,7 +897,8 @@ CREATE TABLE service_order_items (
   unit_cost        NUMERIC(15,4) NOT NULL DEFAULT 0,
   technician_id    UUID,  -- custom_user (sem FK)
   stock_applied    BOOLEAN NOT NULL DEFAULT false,       -- baixa de estoque já realizada
-  service_code     TEXT   -- F11.6: o código do serviço quando o item foi salvo (só leitura; vai na NFS-e)
+  service_code     TEXT,  -- F11.6: o código do serviço quando o item foi salvo (só leitura; vai na NFS-e)
+  lots             JSONB NOT NULL DEFAULT '[]'           -- [{ code, quantity }] das peças rastreadas (04 §6.3)
 );
 
 CREATE TABLE service_order_status_history (

@@ -3,6 +3,7 @@
  * and, for a saved product, the tabs Imagens, Estoque (balances by warehouse) and Histórico.
  */
 import { useMemo, useState } from 'react';
+import { TRACKING, TRACKING_HINT, type Tracking } from '@/api/lots';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calculator, LoaderCircle, Trash2 } from '@/components/icons';
@@ -33,6 +34,8 @@ import { ProductImages } from './product-images';
 import { KINDS, ORIGINS, Product, PRODUCT_FIELDS, productSchema, productToValues, ProductValues, StockBalance, valuesToBody } from './product-model';
 import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 
+const TRACKING_OPTIONS = (Object.keys(TRACKING) as Tracking[]).map((value) => ({ value, label: TRACKING[value] }));
+
 const SAVE_KEY = ['products', 'save'];
 
 function ProductForm({ product, readOnly }: { product: Product | null; readOnly: boolean }) {
@@ -56,6 +59,8 @@ function ProductForm({ product, readOnly }: { product: Product | null; readOnly:
   });
   const { allowLeave } = useUnsavedChanges(!readOnly && form.formState.isDirty);
   const kind = form.watch('kind');
+  const tracking = form.watch('tracking');
+  const controlsStock = form.watch('controlsStock');
   const cost = parseDecimal(form.watch('costPrice'));
   const price = parseDecimal(form.watch('salePrice'));
   const markup = parseDecimal(form.watch('markupPercent'));
@@ -170,6 +175,15 @@ function ProductForm({ product, readOnly }: { product: Product | null; readOnly:
                   <DecimalField control={control} name="maxStock" label="Estoque máximo" />
                   <TextField control={control} name="location" label="Localização" placeholder="Corredor 3, prateleira B" />
                   <SwitchField control={control} name="allowFraction" label="Venda fracionada" description="Aceita quantidades como 0,5." disabled={disabled} />
+                  <SelectField
+                    control={control}
+                    name="tracking"
+                    label="Rastreamento"
+                    options={TRACKING_OPTIONS}
+                    description={`${TRACKING_HINT[tracking]} Só muda com o estoque zerado.`}
+                    className="sm:col-span-2"
+                    disabled={disabled || !controlsStock}
+                  />
                   <DecimalField control={control} name="weightKg" label="Peso (kg)" />
                   <DecimalField control={control} name="widthCm" label="Largura (cm)" />
                   <DecimalField control={control} name="heightCm" label="Altura (cm)" />

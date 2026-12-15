@@ -2,7 +2,8 @@
  * Estoque (07 §8.1, from the template's Home.tsx): the search by name, SKU or barcode, the
  * Produtos/Serviços tabs of the template and the cards with the quantity available in the store
  * (the balances of a page of cards in one call). The scanner button opens Scan. Opened by the cart
- * (pick), a tap puts the product in the sale and goes back to it (07 §9.1).
+ * (pick), a tap puts the product in the sale and goes back to it (07 §9.1). Lotes e séries opens
+ * the search of the lots and serial numbers (04 §6.3).
  */
 import React, {useCallback, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, RefreshControl} from 'react-native';
@@ -147,6 +148,19 @@ export default function Stock() {
           style={{borderWidth: 1, borderColor: colors.border}}>
           {tab('product', t('stock.products'))}
           {tab('service', t('stock.services'))}
+          {can('stock.read') && !pick ? (
+            <Button
+              flex={1}
+              shadow={false}
+              height={38}
+              radius={10}
+              onPress={() => navigation.navigate('Lots', text.trim() ? {q: text.trim()} : undefined)}
+              accessibilityRole="link">
+              <Text size={14} color={colors.text}>
+                {t('lots.title')}
+              </Text>
+            </Button>
+          ) : null}
         </Block>
       </Block>
 

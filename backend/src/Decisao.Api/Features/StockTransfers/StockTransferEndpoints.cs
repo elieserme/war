@@ -35,7 +35,7 @@ public sealed class CompleteStockTransfer : FastEndpoints.EndpointWithoutRequest
             var stock = context.Services.GetRequiredService<Stock.StockService>();
             await stock.RequireWarehouse(transfer.FromWarehouseId, "fromWarehouseId");
             await stock.RequireWarehouse(transfer.ToWarehouseId, "toWarehouseId");
-            var lines = transfer.Items.Select(i => new Stock.StockLine(i.ProductId, i.Quantity)).ToList();
+            var lines = transfer.Items.Select(i => new Stock.StockLine(i.ProductId, i.Quantity, null, null, Stock.Lots.Stored(i.Lots))).ToList();
             await stock.LockTransfer(transfer.FromWarehouseId, transfer.ToWarehouseId, lines.Select(l => l.Product));
             var outs = await stock.MoveLines(transfer.FromWarehouseId, Stock.StockService.Out,
                 Stock.StockSource.Of("transfer_out", "stock_transfer", transfer.Id), lines, false);

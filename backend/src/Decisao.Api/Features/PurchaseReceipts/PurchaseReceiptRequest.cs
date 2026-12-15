@@ -69,4 +69,7 @@ public sealed class PurchaseReceiptItemRequest : IChildRequest
     public bool? UpdateSalePrice { get; init; } = false;
 
     public decimal? NewSalePrice { get; init; }
+
+    /// <summary>Of a product tracked by lot or serial (04 §6.3): the lots, adding to the quantity; required to confirm</summary>
+    public List<Stock.LotInput?>? Lots { get; init; }
 }

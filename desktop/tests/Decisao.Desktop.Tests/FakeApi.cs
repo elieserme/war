@@ -23,7 +23,8 @@ public sealed class FakeApi : HttpMessageHandler
     public int EventsStatus { get; set; } = 200;
     public bool Offline { get; set; }
 
-    /// <summary>"GET /auth/me" → the answer; the path without the query string.</summary>
+    /// <summary>"GET /auth/me" → the answer; the path without the query string. A segment "*" takes any one
+    /// ("POST /sales-orders/*/nfce"), when no route is exact.</summary>
     public void On(string route, Route answer) => routes[route] = answer;
 
     public void On(string route, int status, string body) => routes[route] = (_, _) => (status, body);
@@ -57,13 +58,22 @@ public sealed class FakeApi : HttpMessageHandler
             var stream = new EventStream(events.Reader, ct);
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) };
         }
-        if (!routes.TryGetValue($"{request.Method.Method} {path}", out var route))
+        if (!routes.TryGetValue($"{request.Method.Method} {path}", out var route) &&
+            (route = routes.FirstOrDefault(r => Matches(r.Key, $"{request.Method.Method} {path}")).Value) is null)
             return Problem(404, "not_found", $"Sem rota: {request.Method.Method} {path}");
         var (status, text) = route(request, body);
         return new HttpResponseMessage((HttpStatusCode)status)
         {
             Content = new StringContent(text, Encoding.UTF8, status >= 400 ? "application/problem+json" : "application/json"),
         };
+    }
+
+    static bool Matches(string pattern, string route)
+    {
+        if (!pattern.Contains('*'))
+            return false;
+        var (p, r) = (pattern.Split('/'), route.Split('/'));
+        return p.Length == r.Length && p.Zip(r).All(x => x.First == "*" || x.First == x.Second);
     }
 
     public static HttpResponseMessage Problem(int status, string code, string detail) => new((HttpStatusCode)status)

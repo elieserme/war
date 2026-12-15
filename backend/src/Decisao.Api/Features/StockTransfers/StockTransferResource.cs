@@ -34,7 +34,7 @@ public sealed class StockTransferResource : CrudResource<StockTransfer, StockTra
     public override IQueryable<StockTransfer> Query(AppDbContext db) => db.StockTransfers.Include(t => t.Items.OrderBy(i => i.Id));
 
     public override StockTransferResponse ToResponse(StockTransfer e) => new(e.Id, e.Number, e.Code, e.FromWarehouseId, e.ToWarehouseId,
-        e.Status, e.CompletedAt, e.Notes, e.Items.OrderBy(i => i.Id).Select(i => new StockTransferItemResponse(i.Id, i.ProductId, i.Quantity)).ToList());
+        e.Status, e.CompletedAt, e.Notes, e.Items.OrderBy(i => i.Id).Select(i => new StockTransferItemResponse(i.Id, i.ProductId, i.Quantity, Lots.Views(i.Lots))).ToList());
 
     public override StockTransferRequest FromSnapshot(JsonNode data)
     {
@@ -53,6 +53,7 @@ public sealed class StockTransferResource : CrudResource<StockTransfer, StockTra
         {
             i.ProductId = row.ProductId!.Value;
             i.Quantity = StockService.Scale(row.Quantity!.Value, 4);
+            i.Lots = Lots.Raw(row.Lots);
         });
     }
 
@@ -78,9 +79,13 @@ public sealed class StockTransferResource : CrudResource<StockTransfer, StockTra
             throw Problem.Invalid("toWarehouseId", "O destino deve ser outro depósito.").ToException();
         }
         await CheckItems(stock, record.Items.Select(i => i.ProductId).ToList(), "transferência");
+        await stock.CheckItemLots(record.Items, i => i.ProductId, i => i.Quantity, i => i.Lots, (i, lots) => i.Lots = lots, false);
     }
 
-    /// <summary>422 unless the product of each item controls stock and is not repeated</summary>
+    /// <summary>
+    /// 422 unless the product of each item controls stock and is not repeated; a count takes no
+    /// product tracked by lot or serial (its stock is counted by an adjustment with lots)
+    /// </summary>
     public static async Task CheckItems(StockService stock, IReadOnlyList<Guid> products, string document)
     {
         var seen = new HashSet<Guid>();
@@ -91,6 +96,10 @@ public sealed class StockTransferResource : CrudResource<StockTransfer, StockTra
             if (!product.ControlsStock)
             {
                 throw Problem.Invalid(field, product.Sku + " não controla estoque.").ToException();
+            }
+            if (document == "contagem" && product.Tracked)
+            {
+                throw Problem.Invalid(field, product.Sku + " é rastreado por lote ou série: ajuste o estoque dele informando os lotes.").ToException();
             }
             if (!seen.Add(products[i]))
             {

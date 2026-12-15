@@ -23,6 +23,9 @@ public sealed class InutilizationInput
     public long? Start { get; set; }
     public long? End { get; set; }
     public string? Reason { get; set; }
+
+    /// <summary>nfe (the default) or nfce</summary>
+    public string? Model { get; set; }
 }
 
 // The events of the NF-e (docs/11 §11.4): the carta de correção (CC-e) of an authorized NF-e and
@@ -46,6 +49,7 @@ public sealed partial class FiscalService
         }
         else
         {
+            o["model"] = KindOf(e);
             o["series"] = e.Series;
             o["start"] = e.NumberStart;
             o["end"] = e.NumberEnd;
@@ -53,6 +57,9 @@ public sealed partial class FiscalService
         }
         return o;
     }
+
+    /// <summary>The kind of nota of the numbers of an inutilização: nfe or nfce (its path at the ACBr API)</summary>
+    private static string KindOf(FiscalEvent e) => e.Model == ModelNfce ? "nfce" : "nfe";
 
     private Task<FiscalEvent?> FindEvent(string tenant, Guid id, CancellationToken ct) =>
         db.FiscalEvents.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(e => e.TenantId == tenant && e.Id == id, ct);
@@ -93,7 +100,7 @@ public sealed partial class FiscalService
             }
             else if (e.AcbrId is null)
             {
-                answer = await acbr.Inutilize(new Dictionary<string, object?>
+                answer = await acbr.Inutilize(KindOf(e), new Dictionary<string, object?>
                 {
                     ["ambiente"] = e.Environment, ["cnpj"] = tenant, ["ano"] = e.Year % 100, ["serie"] = e.Series,
                     ["numero_inicial"] = e.NumberStart, ["numero_final"] = e.NumberEnd, ["justificativa"] = e.Text,
@@ -101,7 +108,7 @@ public sealed partial class FiscalService
             }
             else
             {
-                answer = e.Kind == "correction" ? await acbr.NfeEvent(e.AcbrId, ct) : await acbr.Inutilization(e.AcbrId, ct);
+                answer = e.Kind == "correction" ? await acbr.NfeEvent(e.AcbrId, ct) : await acbr.Inutilization(KindOf(e), e.AcbrId, ct);
             }
             if (answer.Id.Length > 0)
             {
@@ -178,6 +185,11 @@ public sealed partial class FiscalService
         {
             throw Problem.Invalid("text", "A correção é uma linha só, sem quebras.").ToException();
         }
+        if (d.Kind == "nfce")
+        {
+            throw new Problem(422, "fiscal_correction_nfce", "NFC-e sem carta de correção",
+                "A NFC-e não tem carta de correção: cancele e emita outra.").ToException();
+        }
         if (d.Kind != "nfe")
         {
             throw new Problem(422, "fiscal_correction_nfse", "NFS-e sem carta de correção",
@@ -217,8 +229,8 @@ public sealed partial class FiscalService
     }
 
     /// <summary>
-    /// POST /v1/fiscal/inutilizations: numbers of NF-e never used, inutilized at the SEFAZ in the
-    /// environment of the NF-e
+    /// POST /v1/fiscal/inutilizations: numbers of NF-e (or of NFC-e, model nfce) never used,
+    /// inutilized at the SEFAZ in the environment of the nota
     /// </summary>
     public async Task<JsonObject> Inutilize(string tenant, Guid actor, InutilizationInput r, CancellationToken ct)
     {
@@ -252,12 +264,19 @@ public sealed partial class FiscalService
         {
             errors.Add("end", "Número grande demais.");
         }
+        var kind = r.Model ?? "nfe";
+        if (kind is not ("nfe" or "nfce"))
+        {
+            errors.Add("model", "Use nfe ou nfce.");
+        }
         errors.ThrowIfAny();
+        var nfce = kind == "nfce";
+        var noun = nfce ? "NFC-e" : "NF-e";
         var (start, end) = ((int)r.Start!.Value, (int)r.End!.Value);
         acbr.Require();
         var co = await CompanyOf(tenant, ct);
         var settled = await Load(tenant, ct);
-        RequireReady(settled.NfeEnabled, "NF-e", "inutilizar números", co, settled, NfeMissing);
+        RequireReady(nfce ? settled.NfceEnabled : settled.NfeEnabled, noun, "inutilizar números", co, settled, NfeMissing);
         await Synced(tenant, actor, ct);
         var eventId = Ids.New();
         await using (var write = await writes.Begin(tenant, actor, ct))
@@ -265,10 +284,15 @@ public sealed partial class FiscalService
             var now = Clock.Now();
             // The settings locked: no NF-e takes one of these numbers meanwhile
             var s = await Locked(tenant, ct);
-            var series = (short)(r.Series ?? s.NfeSeries);
-            if (series == s.NfeSeries)
+            var (model, environment, configured) = nfce
+                ? ((short)ModelNfce, s.NfceEnvironment, s.NfceSeries)
+                : ((short)ModelNfe, s.NfeEnvironment, s.NfeSeries);
+            var series = (short)(r.Series ?? configured);
+            if (series == configured)
             {
-                var next = s.NfeEnvironment == Production ? s.NfeNextNumberProducao : s.NfeNextNumberHomologacao;
+                var next = nfce
+                    ? environment == Production ? s.NfceNextNumberProducao : s.NfceNextNumberHomologacao
+                    : environment == Production ? s.NfeNextNumberProducao : s.NfeNextNumberHomologacao;
                 if (end >= next)
                 {
                     throw Problem.Invalid("end", "Só números que a numeração já passou: "
@@ -277,15 +301,15 @@ public sealed partial class FiscalService
             }
             var text = series.ToString(CultureInfo.InvariantCulture);
             var used = await db.Database.SqlQuery<int?>($"""
-                select min(number::int) as "Value" from fiscal_document where tenant_id = {tenant} and kind = 'nfe'
-                and environment = {s.NfeEnvironment} and series = {text} and number ~ '^[0-9]+$' and number::int between {start} and {end}
+                select min(number::int) as "Value" from fiscal_document where tenant_id = {tenant} and kind = {kind}
+                and environment = {environment} and series = {text} and number ~ '^[0-9]+$' and number::int between {start} and {end}
                 and status in ('pending', 'authorized', 'cancelling', 'cancelled', 'denied')
                 """).ToListAsync(ct);
             if (used.FirstOrDefault() is { } taken)
             {
-                throw Problem.Invalid("start", $"O número {taken} já é de uma NF-e.").ToException();
+                throw Problem.Invalid("start", $"O número {taken} já é de uma {noun}.").ToException();
             }
-            if (await db.FiscalEvents.AnyAsync(e => e.Kind == "inutilization" && e.Environment == s.NfeEnvironment && e.Series == series
+            if (await db.FiscalEvents.AnyAsync(e => e.Kind == "inutilization" && e.Model == model && e.Environment == environment && e.Series == series
                 && (e.Status == Pending || e.Status == Registered) && e.NumberStart <= end && e.NumberEnd >= start, ct))
             {
                 throw Problem.Invalid("start", "Parte desses números já foi inutilizada.").ToException();
@@ -293,7 +317,7 @@ public sealed partial class FiscalService
             await FiscalLimits.CheckPlan(db, tenant, now, ct);
             db.FiscalEvents.Add(new FiscalEvent
             {
-                Id = eventId, Kind = "inutilization", Environment = s.NfeEnvironment, Series = series, NumberStart = start, NumberEnd = end,
+                Id = eventId, Kind = "inutilization", Environment = environment, Model = model, Series = series, NumberStart = start, NumberEnd = end,
                 Year = (short)Clock.Local(now).Year, Text = reason, Status = Pending, NextCheckAt = now, CreatedAt = now, CreatedBy = actor,
                 UpdatedAt = now, UpdatedBy = actor,
             });
@@ -334,7 +358,7 @@ public sealed partial class FiscalService
             byte[] data;
             try
             {
-                data = await acbr.EventFile(e.Kind == "inutilization" ? "/nfe/inutilizacoes/" : "/nfe/eventos/", e.AcbrId, kind, ct);
+                data = await acbr.EventFile(e.Kind == "inutilization" ? $"/{KindOf(e)}/inutilizacoes/" : "/nfe/eventos/", e.AcbrId, kind, ct);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {

@@ -31,15 +31,15 @@ describe('purchases', () => {
     const lines = addLine(addLine([], cable), { ...cable, id: 'p2' });
     lines[0].newSalePrice = '29,90';
     expect(linesToReceiptItems(lines)).toEqual([
-      { productId: 'p1', quantity: '1', unitCost: '12.5', discountAmount: '0', purchaseOrderItemId: null, updateSalePrice: true, newSalePrice: '29.90' },
-      { productId: 'p2', quantity: '1', unitCost: '12.5', discountAmount: '0', purchaseOrderItemId: null, updateSalePrice: false, newSalePrice: null },
+      { productId: 'p1', quantity: '1', unitCost: '12.5', discountAmount: '0', purchaseOrderItemId: null, updateSalePrice: true, newSalePrice: '29.90', lots: [] },
+      { productId: 'p2', quantity: '1', unitCost: '12.5', discountAmount: '0', purchaseOrderItemId: null, updateSalePrice: false, newSalePrice: null, lots: [] },
     ]);
   });
 
   it('the items of a receipt of an order keep the item of the order', () => {
-    const [line] = itemsToLines([{ id: 'r1', purchaseOrderItemId: 'o1', productId: 'p1', description: 'Cabo', quantity: '4.0000', unitCost: '12.5000', discountAmount: '0.00', apportionedCosts: '0.00', total: '50.00', updateSalePrice: false, newSalePrice: null }]);
+    const [line] = itemsToLines([{ id: 'r1', purchaseOrderItemId: 'o1', productId: 'p1', description: 'Cabo', quantity: '4.0000', unitCost: '12.5000', discountAmount: '0.00', apportionedCosts: '0.00', total: '50.00', updateSalePrice: false, newSalePrice: null, lots: [{ code: 'L1', quantity: '4.0000', expirationDate: '2027-01-31', manufacturingDate: null }] }]);
     expect(line).toMatchObject({ id: 'r1', purchaseOrderItemId: 'o1', quantity: '4', unitCost: '12,5', discount: '', newSalePrice: '' });
-    expect(linesToReceiptItems([line])[0]).toMatchObject({ id: 'r1', purchaseOrderItemId: 'o1' });
+    expect(linesToReceiptItems([line])[0]).toMatchObject({ id: 'r1', purchaseOrderItemId: 'o1', lots: [{ code: 'L1', quantity: '4', expirationDate: '2027-01-31', manufacturingDate: null }] });
   });
 
   it('the body of an order and of a receipt', () => {

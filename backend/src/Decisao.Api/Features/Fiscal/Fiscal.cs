@@ -70,6 +70,23 @@ public sealed class NfeInput
     public string? AdditionalInfo { get; set; }
 }
 
+public sealed class NfceInput
+{
+    public bool? Enabled { get; set; }
+    public string? Environment { get; set; }
+    public long? Series { get; set; }
+    public long? NextNumberHomologacao { get; set; }
+    public long? NextNumberProducao { get; set; }
+
+    /// <summary>
+    /// CscId and Csc are the código de segurança of the SEFAZ (QR code version 2); a Csc "" clears
+    /// both, and the QR code goes in version 3, which needs none
+    /// </summary>
+    public long? CscId { get; set; }
+
+    public string? Csc { get; set; }
+}
+
 public class NfseInput
 {
     public bool? Enabled { get; set; }
@@ -85,6 +102,7 @@ public class NfseInput
 public sealed class FiscalSettingsInput
 {
     public NfeInput? Nfe { get; set; }
+    public NfceInput? Nfce { get; set; }
     public NfseInput? Nfse { get; set; }
     public bool ConfirmProduction { get; set; }
 }
@@ -199,7 +217,7 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
     private static List<string> Missing(Company c, FiscalSettings s, DateTime now)
     {
         var list = Incomplete(c);
-        if (s.NfeEnabled)
+        if (s.NfeEnabled || s.NfceEnabled)
         {
             if (string.IsNullOrEmpty(c.StateRegistration))
             {
@@ -295,6 +313,12 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
                 nextNumberProducao = s.NfeNextNumberProducao, operationNature = s.NfeOperationNature, cfopInternal = s.NfeCfopInternal,
                 cfopInterstate = s.NfeCfopInterstate, additionalInfo = s.NfeAdditionalInfo, crt = Crt(c.TaxRegime),
             },
+            nfce = new
+            {
+                enabled = s.NfceEnabled, environment = s.NfceEnvironment, series = s.NfceSeries,
+                nextNumberHomologacao = s.NfceNextNumberHomologacao, nextNumberProducao = s.NfceNextNumberProducao,
+                cscId = s.NfceCscId, cscSet = s.NfceCscSealed is not null,
+            },
             nfse = new
             {
                 enabled = s.NfseEnabled, environment = s.NfseEnvironment, nationalCode = s.NfseNationalCode, municipalCode = s.NfseMunicipalCode,
@@ -377,21 +401,89 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
         }
     }
 
+    private static void Number(FieldErrors e, string path, long? value, long low, long high, Action<long> set)
+    {
+        if (value is not { } v)
+        {
+            return;
+        }
+        if (v < low || v > high)
+        {
+            e.Add(path, $"deve estar entre {low} e {high}");
+            return;
+        }
+        set(v);
+    }
+
+    private static void Apply(FiscalSettings s, NfceInput n, FieldErrors e)
+    {
+        if (n.Enabled is { } enabled)
+        {
+            s.NfceEnabled = enabled;
+        }
+        if (n.Environment is { } environment)
+        {
+            if (environment is not (Homologation or Production))
+            {
+                e.Add("nfce.environment", "Use homologacao ou producao.");
+            }
+            else
+            {
+                s.NfceEnvironment = environment;
+            }
+        }
+        Number(e, "nfce.series", n.Series, 0, 889, v => s.NfceSeries = (short)v);
+        Number(e, "nfce.nextNumberHomologacao", n.NextNumberHomologacao, 1, 999_999_999, v => s.NfceNextNumberHomologacao = (int)v);
+        Number(e, "nfce.nextNumberProducao", n.NextNumberProducao, 1, 999_999_999, v => s.NfceNextNumberProducao = (int)v);
+    }
+
+    /// <summary>
+    /// Applies the código de segurança of the NFC-e: sealed, as it signs the QR code; "" clears it
+    /// (the QR code version 3, without CSC)
+    /// </summary>
+    private void Csc(FiscalSettings s, NfceInput n, FieldErrors e)
+    {
+        if (n.Csc is not null)
+        {
+            var value = n.Csc.Trim();
+            if (value.Length == 0)
+            {
+                (s.NfceCscId, s.NfceCscSealed) = (null, null);
+                return;
+            }
+            if (Length(value) > 50)
+            {
+                e.Add("nfce.csc", "O CSC tem até 50 caracteres.");
+                return;
+            }
+            try
+            {
+                s.NfceCscSealed = sealer.Seal(value);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                log.LogError(error, "csc");
+                e.Add("nfce.csc", "O CSC não foi guardado.");
+                return;
+            }
+        }
+        if (n.CscId is { } id)
+        {
+            if (id is < 1 or > 999_999)
+            {
+                e.Add("nfce.cscId", "O identificador do CSC vai de 1 a 999999.");
+                return;
+            }
+            s.NfceCscId = (int)id;
+        }
+        if ((s.NfceCscId is null) != (s.NfceCscSealed is null))
+        {
+            e.Add("nfce.csc", "Informe o identificador e o CSC juntos.");
+        }
+    }
+
     private static void Apply(FiscalSettings s, NfeInput n, FieldErrors e)
     {
-        void Number(string path, long? value, long low, long high, Action<long> set)
-        {
-            if (value is not { } v)
-            {
-                return;
-            }
-            if (v < low || v > high)
-            {
-                e.Add(path, $"deve estar entre {low} e {high}");
-                return;
-            }
-            set(v);
-        }
         if (n.Enabled is { } enabled)
         {
             s.NfeEnabled = enabled;
@@ -407,9 +499,9 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
                 s.NfeEnvironment = environment;
             }
         }
-        Number("nfe.series", n.Series, 0, 889, v => s.NfeSeries = (short)v);
-        Number("nfe.nextNumberHomologacao", n.NextNumberHomologacao, 1, 999_999_999, v => s.NfeNextNumberHomologacao = (int)v);
-        Number("nfe.nextNumberProducao", n.NextNumberProducao, 1, 999_999_999, v => s.NfeNextNumberProducao = (int)v);
+        Number(e, "nfe.series", n.Series, 0, 889, v => s.NfeSeries = (short)v);
+        Number(e, "nfe.nextNumberHomologacao", n.NextNumberHomologacao, 1, 999_999_999, v => s.NfeNextNumberHomologacao = (int)v);
+        Number(e, "nfe.nextNumberProducao", n.NextNumberProducao, 1, 999_999_999, v => s.NfeNextNumberProducao = (int)v);
         if (n.OperationNature is not null)
         {
             var text = n.OperationNature.Trim();
@@ -464,11 +556,15 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
         await using (var write = await writes.Begin(tenant, actor, ct))
         {
             var s = await Locked(tenant, ct);
-            var before = (Nfe: s.NfeEnvironment, Nfse: s.NfseEnvironment);
+            var before = (Nfe: s.NfeEnvironment, Nfse: s.NfseEnvironment, Nfce: s.NfceEnvironment, NfceSeries: s.NfceSeries);
             var e = new FieldErrors();
             if (r.Nfe is not null)
             {
                 Apply(s, r.Nfe, e);
+            }
+            if (r.Nfce is not null)
+            {
+                Apply(s, r.Nfce, e);
             }
             if (r.Nfse is not null)
             {
@@ -480,10 +576,26 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
             {
                 e.Add("nfse.environment", "A prefeitura da cidade não tem ambiente de homologação: emita a NFS-e em produção.");
             }
+            if (r.Nfce is not null)
+            {
+                Csc(s, r.Nfce, e);
+                // The series of a PDV in contingência off-line is its own (docs/11 §14.6)
+                if (s.NfceSeries != before.NfceSeries)
+                {
+                    var series = s.NfceSeries;
+                    var station = await db.NfceStations.IgnoreQueryFilters().AsNoTracking()
+                        .Where(t => t.TenantId == tenant && t.Series == series).Select(t => t.Name).FirstOrDefaultAsync(ct);
+                    if (station is not null)
+                    {
+                        e.Add("nfce.series", $"A série {series} é da contingência do PDV {station}.");
+                    }
+                }
+            }
             e.ThrowIfAny();
             // Production: the documents have fiscal value, so the change is confirmed
             var toProduction = (s.NfeEnvironment == Production && before.Nfe != Production)
-                || (s.NfseEnvironment == Production && before.Nfse != Production);
+                || (s.NfseEnvironment == Production && before.Nfse != Production)
+                || (s.NfceEnvironment == Production && before.Nfce != Production);
             if (toProduction && !r.ConfirmProduction)
             {
                 throw Problem.Invalid("confirmProduction", "Confirme a emissão em produção: as notas terão valor fiscal.").ToException();
@@ -545,7 +657,7 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
 
     /// <summary>
     /// Sends the company and its configuration to the ACBr API: the empresa, the NF-e (CRT,
-    /// environment), the city of the NFS-e and its configuration. <see cref="IncompleteException"/>
+    /// environment), the NFC-e (and its CSC), the city of the NFS-e and its configuration. <see cref="IncompleteException"/>
     /// when the company lacks what the ACBr API requires.
     /// </summary>
     private async Task Sync(string tenant, Guid? actor, CancellationToken ct)
@@ -558,6 +670,8 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
         var s = await Load(tenant, ct);
         await Ask(() => acbr.SaveEmpresa(EmpresaOf(co), ct));
         await Ask(() => acbr.ConfigureNfe(tenant, new ConfigNfe(Crt(co.TaxRegime), s.NfeEnvironment), ct));
+        var csc = s.NfceCscId is { } cscId && s.NfceCscSealed is { } cscSealed ? new Csc(cscId, sealer.Open(cscSealed)) : new Csc(0, "");
+        await Ask(() => acbr.ConfigureNfce(tenant, new ConfigNfce(Crt(co.TaxRegime), s.NfceEnvironment, csc), ct));
         var city = await CityOf(co.CityIbgeCode ?? "", ct);
         if (city is not null)
         {

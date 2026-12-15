@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ProductSearch } from '@/components/erp/pickers';
+import { LotsField } from '@/components/erp/lots-field';
 
 /** The 422 of the server on a line ("items[2].quantity") or on the document. */
 export function errorsOf(error: unknown): { items: Record<number, string>; general: string | null } {
@@ -29,6 +30,7 @@ export function PurchaseLines({
   errors,
   receipt = false,
   title = 'Itens',
+  warehouseId,
 }: {
   lines: PurchaseLine[];
   onChange: (lines: PurchaseLine[]) => void;
@@ -36,6 +38,8 @@ export function PurchaseLines({
   /** Receipts also take the new sale price. */
   receipt?: boolean;
   title?: string;
+  /** Receipts: where the goods (and their lots) come in */
+  warehouseId?: string | null;
 }) {
   const totals = purchaseTotals(lines, '0', '0');
   const setLine = (key: string, patch: Partial<PurchaseLine>) => onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
@@ -68,6 +72,17 @@ export function PurchaseLines({
                     <TableCell>
                       <div className="font-medium text-foreground">{line.name}</div>
                       {line.salePrice && receipt && <div className="text-xs text-muted-foreground">Venda atual {formatMoney(line.salePrice)}</div>}
+                      {receipt && (
+                        <LotsField
+                          productId={line.productId}
+                          productName={line.name}
+                          quantity={line.quantity}
+                          lots={line.lots}
+                          onChange={(lots) => setLine(line.key, { lots })}
+                          mode="in"
+                          warehouseId={warehouseId}
+                        />
+                      )}
                       {errors[index] && <div className="text-xs text-destructive">{errors[index]}</div>}
                     </TableCell>
                     <TableCell>

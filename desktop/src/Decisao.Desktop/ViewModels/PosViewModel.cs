@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Decisao.Desktop.Core;
 using Decisao.Desktop.Core.Api;
 using Decisao.Desktop.Core.Sales;
+using Decisao.Desktop.Core.Stock;
 using Decisao.Desktop.Services;
 using static Decisao.Desktop.Core.Sales.SaleMath;
 
@@ -18,15 +19,26 @@ public sealed record ProductRowView(ProductInfo Product)
     public string Available => Product.ControlsStock ? FormatQuantity(Product.Available) : "—";
 }
 
-public sealed record CartRowView(int Index, string Name, string Quantity, string Total);
+public sealed record CartRowView(int Index, string Name, string Quantity, string Total)
+{
+    /// <summary>"Lotes: L1 (2)" or "Séries: faltam..." of a tracked product (docs/04 §6.3); "" otherwise.</summary>
+    public string Lots { get; init; } = "";
+    public bool LotsWrong { get; init; }
+    public bool HasLots => Lots.Length > 0;
+}
 
 /// <summary>
 /// The PDV (docs/12 §4.1, §5.1): the search by name, SKU and barcode (the reader types and gives Enter),
 /// the list by category, the cart, the discount, the customer and the payment in several methods; F2
-/// search, F3 quantity, F4 customer, F6 discount, F9 pay, Esc cancel, as in the PDV of the frontend.
+/// search, F3 quantity, F4 customer, F6 discount, F7 lots, F9 pay, Esc cancel, as in the PDV of the
+/// frontend. A tracked product (docs/04 §6.3) takes its lots or serial numbers in the line (F7, asked when
+/// it is added); a code the reader types that is no product is looked up as a lot or serial number (online).
 /// The sale is saved here first and goes up through the queue. The rules of the company (the discount
 /// without approval, the cash session, the negative stock) are those the sync last read
 /// (<see cref="CompanySettings"/>); a discount above the limit asks a manager's approval, online.
+/// With the NFC-e on in this computer (Configurações) and the permission fiscal.issue, the NFC-e of the
+/// sale is asked with it (docs/12 §4.4): online, the PDV waits for the authorization and prints the
+/// DANFE NFC-e with the QR code; offline or late, it prints the receipt and the nota goes later (Notas NFC-e).
 /// </summary>
 public sealed partial class PosViewModel(AppServices services, Action saved) : ObservableObject, IPage
 {
@@ -63,6 +75,19 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
     [ObservableProperty] public partial bool CashOpen { get; set; }
     /// <summary>The company asks an open cash session to sell (requireCashSession).</summary>
     [ObservableProperty] public partial bool CashRequired { get; set; } = true;
+    /// <summary>The NFC-e of the last sale: "Emitindo...", or what happened to it; "" without one.</summary>
+    [ObservableProperty] public partial string NfceText { get; set; } = "";
+    [ObservableProperty] public partial bool NfceWarning { get; set; }
+    public bool HasNfceText => NfceText.Length > 0;
+
+    partial void OnNfceTextChanged(string value) => OnPropertyChanged(nameof(HasNfceText));
+
+    /// <summary>How long the PDV waits for the authorization before printing the receipt without it.</summary>
+    public TimeSpan NfceTimeout { get; init; } = TimeSpan.FromSeconds(30);
+    public TimeSpan NfceEvery { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>The NFC-e is asked with each sale here: on in this computer and the operator may issue.</summary>
+    bool IssuesNfce => Session.Settings.IssueNfce && Session.Can("fiscal.issue");
     /// <summary>Asks the view to put the keyboard in the search (F2, after a sale).</summary>
     public event Action? FocusSearch;
 
@@ -120,7 +145,16 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         {
             var item = draft[i];
             var total = FormatMoney(totals.Lines[i].Total, false) + (item.DiscountPercent > 0 ? $" (-{FormatPercent(item.DiscountPercent)})" : "");
-            Cart.Add(new CartRowView(i, item.Name, $"{FormatQuantity(item.Quantity)} x {FormatMoney(item.UnitPrice, false)}", total));
+            var lots = Lots.Tracked(item.Tracking)
+                ? (item.Tracking == Lots.Serial ? "Séries: " : "Lotes: ") + (item.LotsProblem is { } problem
+                    ? (item.Lots.Count > 0 ? Lots.Summary(item.Lots, item.Tracking) + " · " : "") + problem + " (F7)"
+                    : Lots.Summary(item.Lots, item.Tracking))
+                : "";
+            Cart.Add(new CartRowView(i, item.Name, $"{FormatQuantity(item.Quantity)} x {FormatMoney(item.UnitPrice, false)}", total)
+            {
+                Lots = lots,
+                LotsWrong = item.LotsProblem is not null,
+            });
         }
         SelectedLine = Cart.Count == 0 ? null : Cart[Math.Clamp(keep, 0, Cart.Count - 1)];
         CustomerText = draft.Customer.Name.Length > 0 ? "Cliente: " + draft.Customer.Name : "Cliente: consumidor";
@@ -135,6 +169,7 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         QuantityCommand.NotifyCanExecuteChanged();
         RemoveCommand.NotifyCanExecuteChanged();
         DiscountCommand.NotifyCanExecuteChanged();
+        LotsOfLineCommand.NotifyCanExecuteChanged();
     }
 
     int CartIndex => SelectedLine?.Index ?? draft.Count - 1;
@@ -152,6 +187,33 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         // A product sold by the kilo asks the weight
         if (product.AllowFraction)
             await Quantity();
+        // A tracked product asks its lot or serial number (the reader reads it at once)
+        if (index < draft.Count && draft[index].ProductId == product.Id && Lots.Tracked(draft[index].Tracking))
+            await EditLots(index);
+    }
+
+    /// <summary>F7: the lots or serial numbers of the line selected.</summary>
+    [RelayCommand(CanExecute = nameof(HasSale))]
+    async Task LotsOfLine()
+    {
+        var i = CartIndex;
+        if (i < 0)
+            return;
+        if (!Lots.Tracked(draft[i].Tracking))
+        {
+            await services.Dialogs.AlertAsync("PDV", draft[i].Name + " não tem rastreamento por lote ou número de série.");
+            return;
+        }
+        await EditLots(i);
+    }
+
+    async Task EditLots(int index)
+    {
+        var item = draft[index];
+        var picker = new LotPickerViewModel(Session.Api, item.ProductId, item.Name, item.Tracking, item.Quantity, item.Lots, Session.StoreId);
+        if (await services.Dialogs.ShowAsync(picker))
+            draft.SetLots(index, picker.Chosen);
+        ShowCart(index);
     }
 
     /// <summary>Enter in the search: the barcode (or SKU) exactly, as a reader types it; else the only one of the list.</summary>
@@ -165,6 +227,11 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         using (var db = Session.OpenDb())
             product = SaleStore.ProductByCode(db, code, Session.StoreId);
         product ??= Products.Count == 1 ? Products[0].Product : null;
+        if (product is null && Products.Count == 0 && await AddByLotCode(code))
+        {
+            Search = "";
+            return;
+        }
         if (product is null)
         {
             if (Products.Count == 0)
@@ -173,6 +240,29 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         }
         await AddAsync(product);
         Search = "";
+    }
+
+    /// <summary>A lot or serial number read (online: the lots are not in the sync): its product with the code in the line.</summary>
+    async Task<bool> AddByLotCode(string code)
+    {
+        List<LotInfo> lots;
+        try
+        {
+            lots = await Lots.ByCodeAsync(Session.Api, code);
+        }
+        catch (Exception e) when (e is NetworkException or ApiException)
+        {
+            return false;
+        }
+        if (lots.Count != 1)
+            return false;
+        ProductInfo? product;
+        using (var db = Session.OpenDb())
+            product = SaleStore.ProductById(db, lots[0].ProductId, Session.StoreId);
+        if (product is null || product.Price <= 0)
+            return false;
+        ShowCart(draft.AddWithLot(product, lots[0].Code));
+        return true;
     }
 
     [RelayCommand]
@@ -334,6 +424,19 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
             await services.Dialogs.AlertAsync("PDV", "Sem estoque suficiente na loja: " + string.Join(", ", shortages) + ".");
             return;
         }
+        // The lots given must add up to the quantity (the API refuses them otherwise); a line without any
+        // goes only when the operator says so: the sale reaches the API without them (docs/04 §6.3)
+        var wrong = draft.Items.Where(x => x.LotsProblem is not null && x.Lots.Count > 0).Select(x => $"{x.Name}: {x.LotsProblem}").ToList();
+        if (wrong.Count > 0)
+        {
+            await services.Dialogs.AlertAsync("PDV", "Confira os lotes (F7): " + string.Join("; ", wrong) + ".");
+            return;
+        }
+        var missing = draft.Items.Where(x => x.LotsProblem is not null).Select(x => x.Name).ToList();
+        if (missing.Count > 0 && !await services.Dialogs.ConfirmAsync("PDV",
+                "Sem lote ou número de série: " + string.Join(", ", missing) + ". Vender assim mesmo? O rastreamento dessas unidades se perde.",
+                "Vender sem", "Informar"))
+            return;
         // The approval lasts 5 minutes: an old one is asked again before the sale is saved
         if (!await DiscountAllowed())
         {
@@ -353,26 +456,124 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
             return;
         }
         SavedSale sale;
+        var nfce = IssuesNfce;
+        // Offline, a computer that keeps the certificate issues the NFC-e in contingência (docs/12 §4.5)
+        var certificate = nfce && !Session.Online ? OpenCertificate() : null;
         try
         {
             using var db = Session.OpenDb();
-            sale = SaleStore.Save(db, draft, Session.StoreId, Session.Settings.Station);
+            var offline = certificate is not null && NfceContingency.Station(db) is { } station
+                ? (station, (Func<string, string>)(text => NfceContingency.Sign(certificate, text)))
+                : ((NfceStation, Func<string, string>)?)null;
+            sale = SaleStore.Save(db, draft, Session.StoreId, Session.Settings.Station, nfce, offline);
         }
         catch (Exception e)
         {
             await services.Dialogs.AlertAsync("PDV", "A venda não foi gravada: " + e.Message);
             return;
         }
-        var lines = Receipt.Lines(new ReceiptInfo(Session.CompanyName, Session.CompanyDocument, Session.StoreName, Session.UserName,
-            sale.Code, true, DateTimeOffset.Now), draft);
+        finally
+        {
+            certificate?.Dispose();
+        }
+        var info = new ReceiptInfo(Session.CompanyName, Session.CompanyDocument, Session.StoreName, Session.UserName,
+            sale.Code, true, DateTimeOffset.Now);
+        var lines = sale.Offline is { } note ? Receipt.Contingency(info, draft, note) : Receipt.Lines(info, draft);
+        if (sale.Offline is { } kept)
+        {
+            using var db = Session.OpenDb();
+            NfceContingency.KeepPrinted(db, kept, lines);
+        }
         draft.Clear();
         ShowCart();
         LoadProducts();
-        saved();
+        if (sale.Offline is { } issued)
+        {
+            saved();
+            NfceWarning = false;
+            NfceText = $"NFC-e nº {issued.Number} da venda {sale.Code} emitida em contingência: vai para a SEFAZ quando a conexão voltar.";
+        }
+        else if (nfce)
+            lines = await WithNfce(sale, lines);
+        else
+            saved();
         await services.PrintAsync(lines, "A venda " + sale.Code);
         if (sale.Change > 0)
             await services.Dialogs.AlertAsync("Venda " + sale.Code, "Troco: " + FormatMoney(sale.Change));
         FocusSearch?.Invoke();
+    }
+
+    /// <summary>The certificate of the contingency when this computer can issue off-line now, or null (the reason
+    /// goes on the screen: the nota waits for the connection).</summary>
+    System.Security.Cryptography.X509Certificates.X509Certificate2? OpenCertificate()
+    {
+        using var db = Session.OpenDb();
+        if (NfceContingency.Unready(db, DateTimeOffset.Now) is { } reason)
+        {
+            contingencyProblem = reason;
+            return null;
+        }
+        var certificate = NfceContingency.Open(db, Session.Sealer);
+        contingencyProblem = certificate is null ? "O certificado guardado neste computador não abriu: guarde-o de novo em Configurações." : "";
+        return certificate;
+    }
+
+    string contingencyProblem = "";
+
+    /// <summary>
+    /// Waits for the NFC-e of the sale just saved: authorized, the DANFE NFC-e of the API (with the QR
+    /// code); refused, the reason and the receipt; not in time (offline, the SEFAZ slow), the receipt
+    /// saying the nota goes later.
+    /// </summary>
+    async Task<List<string>> WithNfce(SavedSale sale, List<string> receipt)
+    {
+        NfceWarning = false;
+        NfceText = $"Emitindo a NFC-e da venda {sale.Code}...";
+        NfceDoc? doc;
+        try
+        {
+            doc = await Nfce.WaitAsync(Session.OpenDb, Session.Api, sale.Id, saved, NfceTimeout, NfceEvery);
+        }
+        catch (InvalidOperationException e)
+        {
+            NfceWarning = true;
+            NfceText = $"NFC-e da venda {sale.Code} recusada: {e.Message}";
+            await services.Dialogs.AlertAsync("NFC-e", $"A API recusou a NFC-e da venda {sale.Code}: {e.Message}\n\n" +
+                "A venda foi gravada. Corrija e reenvie na Fila de envio; sai o comprovante sem valor fiscal.");
+            return receipt;
+        }
+        catch (Exception e) when (e is NetworkException or ApiException)
+        {
+            doc = null;
+        }
+        if (doc is { Authorized: true })
+        {
+            try
+            {
+                var print = await Nfce.PrintDataAsync(Session.Api, sale.Id);
+                NfceText = $"NFC-e nº {doc.Number} da venda {sale.Code} autorizada.";
+                return Receipt.OfPrint(print, Session.UserName);
+            }
+            catch (Exception e) when (e is NetworkException or ApiException or FormatException)
+            {
+                NfceText = $"NFC-e nº {doc.Number} autorizada; imprima o DANFE em Notas NFC-e ({e.Message}).";
+                NfceWarning = true;
+                return receipt;
+            }
+        }
+        NfceWarning = true;
+        if (doc is { Failed: true })
+        {
+            NfceText = $"NFC-e da venda {sale.Code} {doc.StatusText.ToLowerInvariant()}: {doc.Message}";
+            await services.Dialogs.AlertAsync("NFC-e", $"A NFC-e da venda {sale.Code} foi {doc.StatusText.ToLowerInvariant()}: " +
+                $"{doc.Message}\n\nA venda foi gravada. Corrija o cadastro e emita de novo em Notas NFC-e; sai o comprovante sem valor fiscal.");
+            return receipt;
+        }
+        NfceText = $"NFC-e da venda {sale.Code}: ainda não autorizada. Ela segue sozinha; imprima o DANFE em Notas NFC-e." +
+            (!Session.Online && contingencyProblem.Length > 0 ? " Sem contingência: " + contingencyProblem : "");
+        var pending = new List<string>(receipt);
+        Receipt.Wrap(pending, "NFC-e: emitida quando a venda chegar ao sistema. Peça o DANFE NFC-e no caixa.");
+        return pending;
     }
 
     [RelayCommand]

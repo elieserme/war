@@ -143,6 +143,9 @@ var Order = core.Spec{
 				core.Dec("unitCost", "unit_cost", 4).In(core.ReadOnly).Value("0.0000"),
 				core.Dec("commissionPercent", "commission_percent", 4).With(percentRules...).Or("0.0000"),
 				core.F("notes", "notes", core.Text).With(core.Max(5000)),
+				// Of a product tracked by lot or serial: [{code, quantity}] that leave, adding to
+				// the quantity; required to complete
+				core.F("lots", "lots", core.JSONKind).ListOf("LotInput").OrEmpty(),
 			},
 			Rules: []core.Rule{core.NotEmpty, core.Max(500)},
 		},
@@ -192,7 +195,9 @@ func Lines(order *core.Record) []stock.Line {
 	var lines []stock.Line
 	for _, row := range order.Children[0] {
 		quantity := dec(row.Get(child, "quantity"))
-		lines = append(lines, stock.NewLine(*uuidOf(row.Get(child, "productId")), &quantity))
+		line := stock.NewLine(*uuidOf(row.Get(child, "productId")), &quantity)
+		line.Lots = stock.ItemLots(child, &row)
+		lines = append(lines, line)
 	}
 	return lines
 }
@@ -281,7 +286,10 @@ func Complete(tx *core.Tx, order *core.Record, wasConfirmed bool) error {
 		}
 	}
 	offline := order.Get("offlineAt") != nil
-	moved, err := stock.MoveLines(tx, warehouse(order), stock.Out, stock.SourceOf("sale", "sales_order", order.Id()), Lines(order), offline)
+	// A sale made offline goes through without the lots it did not give (13 §3)
+	source := stock.SourceOf("sale", "sales_order", order.Id())
+	source.LotsOptional = offline
+	moved, err := stock.MoveLines(tx, warehouse(order), stock.Out, source, Lines(order), offline)
 	if err != nil {
 		return err
 	}
@@ -365,7 +373,9 @@ func cancelCompleted(tx *core.Tx, order *core.Record) error {
 		}
 	}
 	// Return stock first so lock acquisition follows Complete's stock_balance -> financial_* order.
-	if _, err := stock.MoveLines(tx, warehouse(order), stock.In, stock.SourceOf("sale_return", "sales_order", order.Id()), back, false); err != nil {
+	source := stock.SourceOf("sale_return", "sales_order", order.Id())
+	source.LotsOptional = true
+	if _, err := stock.MoveLines(tx, warehouse(order), stock.In, source, back, false); err != nil {
 		return err
 	}
 	return Undo(tx, "sales_order", order.Id(), "Cancelamento da venda "+code)
@@ -715,6 +725,9 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 		record.Children[0][i].Set(items(), "unitCost", decimal.New(0, -4))
 	}
 	if err := stock.ResolveStoreWarehouse(tx, record, true, "O depósito deve ser da loja da venda."); err != nil {
+		return err
+	}
+	if err := stock.CheckItemLots(tx, record, 0, false, nil); err != nil {
 		return err
 	}
 	if customer := uuidOf(record.Get("customerId")); customer != nil {
@@ -1102,7 +1115,7 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 		return err
 	}
 	var order *core.Record
-	var company, store, customer, contract any
+	var company, store, customer, contract, nfce any
 	payments := []any{}
 	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		var err error
@@ -1146,6 +1159,9 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 				"installments", row.Get(child, "installments"), "receivedAmount", money("receivedAmount")))
 			paid = append(paid, payment{method: orNil(method), installments: row.Get(child, "installments"), amount: dec(row.Get(child, "amount"))})
 		}
+		if nfce, err = authorizedNFCe(ctx, q, id); err != nil {
+			return err
+		}
 		values, err := contractValues(ctx, q, order, paid)
 		if err != nil {
 			return err
@@ -1161,7 +1177,29 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 		return err
 	}
 	return core.OK(c, core.Obj("company", company, "store", store, "customer", customer, "order", view,
-		"payments", payments, "totalInWords", InWords(dec(order.Get("total"))), "contract", contract))
+		"payments", payments, "totalInWords", InWords(dec(order.Get("total"))), "contract", contract, "nfce", nfce))
+}
+
+// authorizedNFCe is the authorized NFC-e of the sale (11 §14), for the coupon: its number, the
+// access key, the QR code, the address of the consultation and whether it was issued in
+// contingência off-line (11 §14.6: the DANFE says so); nil without one
+func authorizedNFCe(ctx context.Context, q core.Querier, id uuid.UUID) (any, error) {
+	var series, number, key, qr, consult *string
+	var environment string
+	var authorized *time.Time
+	var contingency bool
+	err := q.QueryRow(ctx, `select series, number, access_key, qr_code, consult_url, environment, authorized_at,
+		contingency is not null from fiscal_document where tenant_id = $1 and source_type = 'sales_order' and source_id = $2 and kind = 'nfce'
+		and status = 'authorized' order by created_at desc limit 1`, q.TenantID(), id).
+		Scan(&series, &number, &key, &qr, &consult, &environment, &authorized, &contingency)
+	if core.IsNoRows(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	return core.Obj("series", series, "number", number, "accessKey", key, "qrCode", qr, "consultUrl", consult,
+		"environment", environment, "authorizedAt", authorized, "contingency", contingency), nil
 }
 
 type payment struct {

@@ -168,6 +168,9 @@ var Order = core.Spec{
 				core.F("technicianId", "technician_id", core.UUID),
 				// The part already left the stock (on completion)
 				core.F("stockApplied", "stock_applied", core.Bool).In(core.ReadOnly).Value(false),
+				// Of a part tracked by lot or serial: [{code, quantity}] that leave, adding to the
+				// quantity; required to complete
+				core.F("lots", "lots", core.JSONKind).ListOf("LotInput").OrEmpty(),
 			},
 			Rules: []core.Rule{core.Max(500)},
 		},
@@ -225,7 +228,9 @@ func parts(order *core.Record) []stock.Line {
 	for _, row := range order.Children[1] {
 		if unapplied(row) {
 			quantity := dec(row.Get(child, "quantity"))
-			lines = append(lines, stock.NewLine(*uuidOf(row.Get(child, "productId")), &quantity))
+			line := stock.NewLine(*uuidOf(row.Get(child, "productId")), &quantity)
+			line.Lots = stock.ItemLots(child, &row)
+			lines = append(lines, line)
 		}
 	}
 	return lines
@@ -246,6 +251,9 @@ func requireMember(tx *core.Tx, user uuid.UUID, field string) error {
 // totals: item total = round2(quantity × price) − discount; subtotals by kind; total less
 // the general discount
 func totals(tx *core.Tx, order *core.Record) error {
+	if err := stock.CheckItemLots(tx, order, 1, false, nil); err != nil {
+		return err
+	}
 	child := items()
 	type itemProduct struct {
 		kind, name string
@@ -813,6 +821,7 @@ func returnParts(tx *core.Tx, order *core.Record) error {
 		if done, _ := row.Get(child, "stockApplied").(bool); done {
 			quantity := dec(row.Get(child, "quantity"))
 			line := stock.NewLine(*uuidOf(row.Get(child, "productId")), &quantity)
+			line.Lots = stock.ItemLots(child, &row)
 			if cost, ok := row.Get(child, "unitCost").(decimal.Decimal); ok {
 				line.UnitCost = &cost
 			}
@@ -820,6 +829,7 @@ func returnParts(tx *core.Tx, order *core.Record) error {
 		}
 	}
 	source := stock.SourceOf("service_order_return", "service_order", order.Id())
+	source.LotsOptional = true
 	if _, err := stock.MoveLines(tx, warehouse(order), stock.In, source, applied, false); err != nil {
 		return err
 	}

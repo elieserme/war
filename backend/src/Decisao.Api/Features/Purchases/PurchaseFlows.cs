@@ -102,7 +102,7 @@ public sealed class PurchaseFlows(AppDbContext db, AuditTrail trail, StockServic
         foreach (var row in receipt.Items.OrderBy(i => i.Id))
         {
             var cost = PurchaseRules.EntryCost(row.Total, row.ApportionedCosts, row.Quantity);
-            lines.Add(new StockLine(row.ProductId, row.Quantity, cost));
+            lines.Add(new StockLine(row.ProductId, row.Quantity, cost, null, Lots.Stored(row.Lots)));
             await ChangeProduct(row.ProductId, p =>
             {
                 p.CostPrice = cost;
@@ -156,9 +156,10 @@ public sealed class PurchaseFlows(AppDbContext db, AuditTrail trail, StockServic
                 }
                 var notes = "Cancelamento de " + receipt.Code;
                 // Exits take the current average cost (04 §11.2)
-                var lines = receipt.Items.OrderBy(i => i.Id).Select(i => new StockLine(i.ProductId, i.Quantity, null, notes)).ToList();
-                await stock.MoveLines(receipt.WarehouseId, StockService.Out, StockSource.Of("reversal", "purchase_receipt", receipt.Id), lines,
-                    false);
+                var lines = receipt.Items.OrderBy(i => i.Id)
+                    .Select(i => new StockLine(i.ProductId, i.Quantity, null, notes, Lots.Stored(i.Lots))).ToList();
+                await stock.MoveLines(receipt.WarehouseId, StockService.Out,
+                    StockSource.Of("reversal", "purchase_receipt", receipt.Id) with { LotsOptional = true }, lines, false);
                 // The payable goes with it, unless something was paid (reverse it first)
                 var titles = await db.FinancialTitles.Where(t => t.SourceType == "purchase_receipt" && t.SourceId == receipt.Id)
                     .OrderBy(t => t.Id).Select(t => t.Id).ToListAsync();

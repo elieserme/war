@@ -52,6 +52,7 @@ export const MENU_SIDEBAR: MenuConfig = [
     children: [
       { title: 'Saldos', path: '/inventory/balances', permission: 'stock.read' },
       { title: 'Movimentações', path: '/inventory/movements', permission: 'stock.read' },
+      { title: 'Lotes e séries', path: '/inventory/lots', permission: 'stock.read' },
       { title: 'Ajustes', path: '/inventory/adjustments', permission: 'stock.adjust' },
       { title: 'Transferências', path: '/inventory/transfers', permission: 'stock.transfer' },
       { title: 'Inventários', path: '/inventory/counts', permission: 'stock.inventory' },

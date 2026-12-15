@@ -3,18 +3,21 @@
  * discount; a part or a service found by name or read by the camera goes in at the price of now
  * (one more if already there). Salvar replaces the items (PUT /service-orders/{id}/items: a line
  * kept keeps its id, so the parts already taken from the stock stay so); the totals are the API's.
+ * A part with tracking (04 §6.3) takes its lots or serial numbers here: optional while the order
+ * is open, required when it is completed (the parts leave the stock then).
  */
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, FlatList} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
 import {useQueryClient} from '@tanstack/react-query';
 
 import {Block, Button, Input, Modal, Text} from '../components';
+import LotsSheet from '../components/erp/LotsSheet';
 import Notice from '../components/erp/Notice';
 import {api, errorMessage} from '../api/client';
 import {useCacheServiceOrder, useServiceOrder} from '../api/serviceOrders';
-import {lookupProduct, useProducts, type ProductKind} from '../api/stock';
+import {lookupProduct, useProducts, useTrackings, type ProductKind} from '../api/stock';
 import type {ServiceOrder} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
 import {useDebounced} from '../hooks/useDebounced';
@@ -24,6 +27,7 @@ import type {AppStackParams} from '../navigation/types';
 import {formatMoney, fromCents} from '../shared/format';
 import {addItem, itemLines, itemsBody, itemTotals, type ItemLine} from '../shared/serviceOrder';
 import {useLocalDb} from '../sync/context';
+import {addLot, isTracked, lotsProblem, lotsSummary, type Tracking} from '../shared/lots';
 
 export default function ServiceOrderItems() {
   const {t} = useTranslation();
@@ -46,12 +50,27 @@ export default function ServiceOrderItems() {
   const search = useProducts(q, kind ?? 'product', kind ? company?.id : undefined);
   const products = useMemo(() => search.data?.pages.flatMap((page) => page.rows) ?? [], [search.data]);
 
-  // A code read by the camera comes back as a param: looked up and added (once per read)
+  // The tracking of the parts (the lines of the order carry only the product)
+  const trackings = useTrackings(current.filter((line) => line.kind === 'product').map((line) => line.productId));
+  const trackingOf = (line: ItemLine): Tracking => (line.kind === 'product' ? (line.tracking ?? trackings.data?.[line.productId] ?? 'none') : 'none');
+  // The part whose lots are being given; the one waiting for a code read by the camera
+  const [lotsFor, setLotsFor] = useState<string | null>(null);
+  const scanFor = useRef<string | null>(null);
+
+  // A code read by the camera comes back as a param: a lot of the part waiting for one, else a
+  // product looked up and added (once per read)
   const [notice, setNotice] = useState<string | null>(null);
   const code = scanned?.code;
   const at = scanned?.at;
   useEffect(() => {
     if (!code || !at) return;
+    const lineKey = scanFor.current;
+    if (lineKey) {
+      scanFor.current = null;
+      setLines((list) => (list ?? []).map((line) => (line.key === lineKey ? {...line, lots: addLot(line.lots, code, line.tracking ?? 'lot')} : line)));
+      setLotsFor(lineKey);
+      return;
+    }
     let alive = true;
     lookupProduct(code, db)
       .then((product) => {
@@ -76,6 +95,44 @@ export default function ServiceOrderItems() {
       navigation.goBack();
     },
   });
+
+  const lotsRow = (line: ItemLine) => {
+    const tracking = trackingOf(line);
+    const problem = lotsProblem(tracking, line.quantity, line.lots);
+    const label = `${tracking === 'serial' ? t('lots.serials') : t('lots.lots')}: ${lotsSummary(line.lots, tracking) || t('lots.none')}`;
+    if (line.stockApplied) {
+      return (
+        <Text size={12} gray marginTop={sizes.xs}>
+          {label}
+        </Text>
+      );
+    }
+    return (
+      <Button
+        row
+        flex={0}
+        shadow={false}
+        justify="space-between"
+        marginTop={sizes.s}
+        paddingHorizontal={sizes.s + 4}
+        height={40}
+        radius={10}
+        color={problem ? `${String(colors.warning)}18` : colors.surface}
+        style={{borderWidth: 1, borderColor: String(problem ? colors.warning : colors.border)}}
+        onPress={() => {
+          patch(line.key, {tracking});
+          setLotsFor(line.key);
+        }}>
+        <Text size={13} semibold color={problem ? colors.warning : colors.text} numberOfLines={1} style={{flex: 1}}>
+          {label}
+        </Text>
+        <Text size={13} primary semibold marginLeft={sizes.s}>
+          {t('cart.change')}
+        </Text>
+      </Button>
+    );
+  };
+  const lotsLine = current.find((line) => line.key === lotsFor);
 
   if (!lines) {
     return (
@@ -111,6 +168,7 @@ export default function ServiceOrderItems() {
                 </Text>
               </Button>
             </Block>
+            {isTracked(trackingOf(line)) ? lotsRow(line) : null}
             <Block row flex={0} marginTop={sizes.s}>
               <Block marginRight={sizes.s}>
                 <Input label={t('cart.quantity')} value={line.quantity} keyboardType="decimal-pad" onChangeText={(quantity) => patch(line.key, {quantity})} />
@@ -162,6 +220,18 @@ export default function ServiceOrderItems() {
           )}
         </Button>
       </Block>
+
+      <LotsSheet
+        line={lotsLine ? {...lotsLine, tracking: trackingOf(lotsLine)} : null}
+        storeId={query.data?.storeId ?? null}
+        onChange={(key, lots) => patch(key, {lots})}
+        onClose={() => setLotsFor(null)}
+        onScan={() => {
+          scanFor.current = lotsFor;
+          setLotsFor(null);
+          navigation.navigate('Scan', {returnTo: 'ServiceOrderItems'});
+        }}
+      />
 
       <Modal visible={kind !== null} onRequestClose={() => setKind(null)}>
         <Input search value={text} placeholder={t('stock.search')} onChangeText={setText} autoCorrect={false} autoCapitalize="none" />

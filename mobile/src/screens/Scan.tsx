@@ -4,6 +4,9 @@
  * of the scanner; not found, the message offers the search by text or another read. Opened by the
  * cart (pick), a product found goes into the sale and the scanner reads the next one. Opened by a
  * service order (returnTo), the code read goes back to it: a serial number, or a part.
+ *
+ * A code that is no product may be a lot or a serial number (04 §6.3, with connection): in the
+ * sale it adds its product with that lot; otherwise its path (Lot) opens.
  */
 import React, {useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Linking, StyleSheet, Vibration} from 'react-native';
@@ -13,11 +16,13 @@ import type {StackNavigationProp} from '@react-navigation/stack';
 
 import {Block, Button, Image, Text} from '../components';
 import Notice from '../components/erp/Notice';
-import {errorMessage} from '../api/client';
+import {api, errorMessage} from '../api/client';
+import {lotsByCode} from '../api/lots';
 import {lookupProduct} from '../api/stock';
+import type {Product} from '../api/types';
 import {useTheme, useTranslation} from '../hooks';
 import {useCart} from '../hooks/useCart';
-import {addProduct} from '../shared/sale';
+import {addProduct, addProductLot} from '../shared/sale';
 import type {AppStackParams} from '../navigation/types';
 import {useLocalDb} from '../sync/context';
 
@@ -48,6 +53,17 @@ export default function Scan() {
     [],
   );
 
+  // Added to the sale: the next code after a moment, so the same one is not read twice
+  const added = (name: string) => {
+    setReading({status: 'added', name});
+    if (resetTimer.current) clearTimeout(resetTimer.current);
+    resetTimer.current = setTimeout(() => {
+      resetTimer.current = null;
+      busy.current = false;
+      setReading({status: 'idle'});
+    }, 1200);
+  };
+
   const onScanned = async ({data}: BarcodeScanningResult) => {
     const code = data.trim();
     if (busy.current || !code) return;
@@ -64,18 +80,28 @@ export default function Scan() {
       const product = await lookupProduct(code, db);
       if (product && pick) {
         update((cart) => ({...cart, lines: addProduct(cart.lines, product)}));
-        setReading({status: 'added', name: product.name});
-        // The next code after a moment, so the same one is not read twice
-        if (resetTimer.current) clearTimeout(resetTimer.current);
-        resetTimer.current = setTimeout(() => {
-          resetTimer.current = null;
-          busy.current = false;
-          setReading({status: 'idle'});
-        }, 1200);
+        added(product.name);
         return;
       }
       if (product) {
         navigation.replace('Product', {id: product.id, name: product.name});
+        return;
+      }
+      // A lot or serial number: the API only (the lots are not in the sync); offline, not found
+      const lots = await lotsByCode(code).catch(() => []);
+      if (lots.length === 1 && pick) {
+        const lot = lots[0];
+        const owner = await api.get<Product>(`/products/${lot.productId}`);
+        update((cart) => ({...cart, lines: addProductLot(cart.lines, owner, lot.code)}));
+        added(`${owner.name} · ${lot.code}`);
+        return;
+      }
+      if (lots.length === 1) {
+        navigation.replace('Lot', {id: lots[0].id, code: lots[0].code});
+        return;
+      }
+      if (lots.length > 1 && !pick) {
+        navigation.replace('Lots', {q: code});
         return;
       }
       setReading({status: 'notFound', code});

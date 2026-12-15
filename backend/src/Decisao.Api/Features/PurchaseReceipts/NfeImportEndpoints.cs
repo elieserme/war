@@ -368,6 +368,39 @@ internal static class NfeImport
         return await CreateRecord(Products, new ProductValidator(), context, request, prefix);
     }
 
+
+    /// <summary>
+    /// The lots of the item of the note (rastro) for a product tracked by lot, when they add to
+    /// the quantity received; null otherwise (the user gives them before confirming; 04 §6.3)
+    /// </summary>
+    private static async Task<List<Stock.LotInput?>?> NoteLots(AppDbContext db, NfeDet d, Guid product, decimal quantity, CancellationToken ct)
+    {
+        if (d.Lots.Count == 0
+            || await db.Products.Where(p => p.Id == product).Select(p => p.Tracking).FirstOrDefaultAsync(ct) != Stock.Tracking.Lot)
+        {
+            return null;
+        }
+        var lots = new List<Stock.LotInput?>();
+        foreach (var l in d.Lots)
+        {
+            var q = NfeNote.Amount(l.Quantity);
+            if (l.Number.Trim().Length == 0 || q <= 0)
+            {
+                return null;
+            }
+            lots.Add(new Stock.LotInput
+            {
+                Code = NfeNote.Limit(l.Number.Trim(), 60), Quantity = NfeNote.Round(q, 4), ExpirationDate = Day(l.Expiration),
+                ManufacturingDate = Day(l.Manufacturing),
+            });
+        }
+        return NfeNote.Round(lots.Sum(l => l!.Quantity ?? 0), 4) == NfeNote.Round(quantity, 4) ? lots : null;
+    }
+
+    private static string? Day(string text) =>
+        text.Trim() is { Length: >= 10 } t && DateOnly.TryParseExact(t[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+            ? t[..10]
+            : null;
     /// <summary>The draft receipt of the note, with the products to create and the supplier when new; its id</summary>
     public static async Task<Guid> Import(CrudContext context, NfeImportInput input, NfeNote n, CancellationToken ct)
     {
@@ -433,6 +466,7 @@ internal static class NfeImport
             {
                 ProductId = product, Description = NfeNote.Limit(d.Description, 255), Quantity = quantity, UnitCost = cost,
                 DiscountAmount = NfeNote.Round(NfeNote.Amount(d.Discount), 2), UpdateSalePrice = price is not null, NewSalePrice = price,
+                Lots = await NoteLots(context.Db, d, product, quantity, ct),
             });
         }
         var (freight, other) = n.Costs();

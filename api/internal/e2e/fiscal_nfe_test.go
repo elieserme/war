@@ -21,16 +21,25 @@ type fakeNFe struct {
 	id, referencia string
 	status         string
 	series, number int
+	model          int
+	// key is the one the nota asked (infNFe.Id, the contingência off-line), else the fixed one
+	key string
 }
 
 func (f *fakeACBr) nfeRoutes(mux *http.ServeMux, authorized func(http.HandlerFunc) http.HandlerFunc,
 	read func(*http.Request) map[string]any) {
 	answer := func(n *fakeNFe) string {
 		body := map[string]any{"id": n.id, "status": n.status, "referencia": n.referencia, "ambiente": "homologacao",
-			"modelo": 55, "serie": n.series, "numero": n.number}
+			"modelo": n.model, "serie": n.series, "numero": n.number}
 		switch n.status {
 		case "autorizado", "cancelado":
 			body["chave"] = "35261112345678000195550010000000011000000017"
+			if n.model == 65 {
+				body["chave"] = "35261112345678000195650010000000011000000017"
+			}
+			if n.key != "" {
+				body["chave"] = n.key
+			}
 			body["data_emissao"] = "2026-11-22T10:00:00-03:00"
 			body["autorizacao"] = map[string]any{"status": "registrado", "codigo_status": 100, "motivo_status": "Autorizado o uso da NF-e"}
 		case "rejeitado":
@@ -40,68 +49,87 @@ func (f *fakeACBr) nfeRoutes(mux *http.ServeMux, authorized func(http.HandlerFun
 		data, _ := json.Marshal(body)
 		return string(data)
 	}
-	mux.HandleFunc("POST /nfe", authorized(func(w http.ResponseWriter, r *http.Request) {
-		body := read(r)
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		f.sent = append(f.sent, body)
-		ref, _ := body["referencia"].(string)
-		for _, n := range f.nfes {
-			if n.referencia == ref {
-				writeJSON(w, 200, answer(n))
-				return
-			}
+	for _, kind := range []string{"nfe", "nfce"} {
+		model := 55
+		if kind == "nfce" {
+			model = 65
 		}
-		series, _ := at(body, "infNFe.ide.serie").(float64)
-		number, _ := at(body, "infNFe.ide.nNF").(float64)
-		n := &fakeNFe{id: "nfe-" + strconv.Itoa(len(f.nfes)+1), referencia: ref, status: "pendente", series: int(series),
-			number: int(number)}
-		for _, item := range at(body, "infNFe.det").([]any) {
-			if at(item, "prod.NCM") == "99999999" {
-				n.status = "rejeitado"
-			}
-		}
-		f.nfes[n.id] = n
-		writeJSON(w, 200, answer(n))
-	}))
-	mux.HandleFunc("GET /nfe/{id}", authorized(func(w http.ResponseWriter, r *http.Request) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		n := f.nfes[r.PathValue("id")]
-		if n == nil {
-			writeJSON(w, 404, `{"error": {"code": "NotFound", "message": "NF-e não encontrada"}}`)
-			return
-		}
-		if n.status == "pendente" {
-			n.status = "autorizado"
-		}
-		writeJSON(w, 200, answer(n))
-	}))
-	mux.HandleFunc("POST /nfe/{id}/cancelamento", authorized(func(w http.ResponseWriter, r *http.Request) {
-		body := read(r)
-		if strings.Contains(body["justificativa"].(string), "recusar") {
-			writeJSON(w, 200, `{"id": "e1", "status": "rejeitado", "codigo_status": 501, "motivo_status": "Rejeição: prazo de cancelamento superior ao previsto"}`)
-			return
-		}
-		writeJSON(w, 200, `{"id": "e1", "status": "pendente"}`)
-	}))
-	mux.HandleFunc("GET /nfe/{id}/{what}", authorized(func(w http.ResponseWriter, r *http.Request) {
-		switch r.PathValue("what") {
-		case "cancelamento":
+		mux.HandleFunc("POST /"+kind, authorized(func(w http.ResponseWriter, r *http.Request) {
+			body := read(r)
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			f.nfes[r.PathValue("id")].status = "cancelado"
-			writeJSON(w, 200, `{"id": "e1", "status": "registrado", "codigo_status": 135, "motivo_status": "Evento registrado e vinculado a NF-e"}`)
-		case "pdf":
-			w.Header().Set("Content-Type", "application/pdf")
-			w.Write([]byte("%PDF-1.4 danfe"))
-		case "xml":
-			w.Header().Set("Content-Type", "application/xml")
-			w.Write([]byte("<nfeProc/>"))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
+			f.sent = append(f.sent, body)
+			ref, _ := body["referencia"].(string)
+			for _, n := range f.nfes {
+				if n.referencia == ref {
+					writeJSON(w, 200, answer(n))
+					return
+				}
+			}
+			series, _ := at(body, "infNFe.ide.serie").(float64)
+			number, _ := at(body, "infNFe.ide.nNF").(float64)
+			n := &fakeNFe{id: kind + "-" + strconv.Itoa(len(f.nfes)+1), model: model, referencia: ref, status: "pendente", series: int(series),
+				number: int(number)}
+			if id, _ := at(body, "infNFe.Id").(string); strings.HasPrefix(id, "NFe") {
+				n.key = id[3:]
+			}
+			for _, item := range at(body, "infNFe.det").([]any) {
+				if at(item, "prod.NCM") == "99999999" {
+					n.status = "rejeitado"
+				}
+			}
+			f.nfes[n.id] = n
+			writeJSON(w, 200, answer(n))
+		}))
+		mux.HandleFunc("GET /"+kind+"/{id}", authorized(func(w http.ResponseWriter, r *http.Request) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			n := f.nfes[r.PathValue("id")]
+			if n == nil {
+				writeJSON(w, 404, `{"error": {"code": "NotFound", "message": "NF-e não encontrada"}}`)
+				return
+			}
+			if n.status == "pendente" {
+				n.status = "autorizado"
+			}
+			writeJSON(w, 200, answer(n))
+		}))
+		mux.HandleFunc("POST /"+kind+"/{id}/cancelamento", authorized(func(w http.ResponseWriter, r *http.Request) {
+			body := read(r)
+			if strings.Contains(body["justificativa"].(string), "recusar") {
+				writeJSON(w, 200, `{"id": "e1", "status": "rejeitado", "codigo_status": 501, "motivo_status": "Rejeição: prazo de cancelamento superior ao previsto"}`)
+				return
+			}
+			writeJSON(w, 200, `{"id": "e1", "status": "pendente"}`)
+		}))
+		mux.HandleFunc("POST /"+kind+"/{id}/email", authorized(func(w http.ResponseWriter, r *http.Request) {
+			f.mu.Lock()
+			f.emails++
+			f.mu.Unlock()
+			w.WriteHeader(204)
+		}))
+		mux.HandleFunc("GET /"+kind+"/{id}/{what}", authorized(func(w http.ResponseWriter, r *http.Request) {
+			switch r.PathValue("what") {
+			case "cancelamento":
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				f.nfes[r.PathValue("id")].status = "cancelado"
+				writeJSON(w, 200, `{"id": "e1", "status": "registrado", "codigo_status": 135, "motivo_status": "Evento registrado e vinculado a NF-e"}`)
+			case "pdf":
+				w.Header().Set("Content-Type", "application/pdf")
+				w.Write([]byte("%PDF-1.4 danfe"))
+			case "xml":
+				w.Header().Set("Content-Type", "application/xml")
+				if kind == "nfce" {
+					w.Write([]byte(`<nfeProc versao="4.00"><NFe><infNFe/><infNFeSupl><qrCode><![CDATA[https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p=35261112345678000195650010000000011000000017|3|2]]></qrCode><urlChave>https://www.homologacao.nfce.fazenda.sp.gov.br/consulta</urlChave></infNFeSupl></NFe></nfeProc>`))
+					return
+				}
+				w.Write([]byte("<nfeProc/>"))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+	}
 }
 
 // nfeCompany is a company ready for the NF-e: the registration, the certificate, the NF-e on
@@ -252,4 +280,52 @@ func TestARejectedNFeGivesItsNumberAgain(t *testing.T) {
 	body["complete"] = true
 	eq(t, s(t, api.post("/v1/sales-orders/"+api.create(o, "/v1/sales-orders", body)+"/nfe", M{}, o).Expect(202), "number"), "2")
 	eq(t, len(api.get("/v1/fiscal-documents?kind=nfe&status=rejected", o).Expect(200).([]any)), 1)
+}
+
+// trackedFiscal is a tracked product with its NCM and the lots of its stock
+func trackedFiscal(api *API, o *Session, sku, tracking string, lots A) string {
+	api.t.Helper()
+	id := api.create(o, "/v1/products", M{"sku": sku, "name": "Produto " + sku, "unitId": api.unitID(o, "UN"),
+		"salePrice": "10", "ncm": "30049099", "cstCsosn": "102", "tracking": tracking})
+	quantity := 0
+	for _, l := range lots {
+		n, _ := strconv.Atoi(l.(M)["quantity"].(string))
+		quantity += n
+	}
+	warehouse := s(api.t, api.get("/v1/warehouses?isDefault=true", o).Expect(200), "[0].id")
+	api.post("/v1/stock/adjustments", M{"warehouseId": warehouse, "reason": "initial", "items": A{M{"productId": id,
+		"quantity": strconv.Itoa(quantity), "unitCost": "4", "lots": lots}}}, o).Expect(201)
+	return id
+}
+
+func TestTheNFeSaysTheLotsAndSerialsOfItsItems(t *testing.T) {
+	api, acbr := fiscalAPI(t)
+	o := api.signup("Loja A")
+	openCash(api, o, "0")
+	api.nfeCompany(o)
+	long := "LOTE-COM-NUMERO-MAIOR-QUE-20"
+	lot := trackedFiscal(api, o, "VAC", "lot", A{
+		M{"code": "L1", "quantity": "2", "expirationDate": "2027-06-30", "manufacturingDate": "2026-12-01"},
+		M{"code": long, "quantity": "1", "expirationDate": "2027-01-31", "manufacturingDate": "2026-11-01"},
+		M{"code": "L3", "quantity": "1", "expirationDate": "2027-03-31"}})
+	serial := trackedFiscal(api, o, "CEL", "serial", A{M{"code": "SN1", "quantity": "1"}, M{"code": "SN2", "quantity": "1"}})
+	plain := fiscalProduct(api, o, "CABO", "19.90", "85444200")
+	body := saleBody(api, o, A{
+		M{"productId": lot, "quantity": "4", "lots": A{M{"code": "L1", "quantity": "2"}, M{"code": long, "quantity": "1"},
+			M{"code": "L3", "quantity": "1"}}},
+		M{"productId": serial, "quantity": "2", "lots": A{M{"code": "SN1", "quantity": "1"}, M{"code": "SN2", "quantity": "1"}}},
+		M{"productId": plain, "quantity": "1"}})
+	body["customerId"], body["complete"] = buyer(api, o, "SP"), true
+	body["payments"] = A{M{"paymentMethodId": methodID(api, o, "pix"), "amount": "79.90"}}
+	sale := api.create(o, "/v1/sales-orders", body)
+	api.post("/v1/sales-orders/"+sale+"/nfe", M{}, o).Expect(202)
+	nfe := acbr.lastDPS()
+	// The lots with both dates and a short number go in the rastro group; the others, in the text of the item
+	eqJSON(t, at(nfe, "infNFe.det[0].prod.rastro"), `[{"nLote": "L1", "qLote": 2, "dFab": "2026-12-01", "dVal": "2027-06-30"}]`)
+	eq(t, s(t, nfe, "infNFe.det[0].infAdProd"), "Lote "+long+" (1) val. 31/01/2027; Lote L3 (1) val. 31/03/2027")
+	// A serial number is no lot: it goes in the text
+	eq(t, at(nfe, "infNFe.det[1].prod.rastro"), nil)
+	eq(t, s(t, nfe, "infNFe.det[1].infAdProd"), "Nº de série SN1, SN2")
+	eq(t, at(nfe, "infNFe.det[2].prod.rastro"), nil)
+	eq(t, at(nfe, "infNFe.det[2].infAdProd"), nil)
 }

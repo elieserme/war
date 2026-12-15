@@ -40,7 +40,7 @@ public sealed class ServiceOrderFlows(AppDbContext db, StockService stock, Charg
 
     /// <summary>The parts (products) not yet out of the stock</summary>
     public static List<StockLine> Parts(IEnumerable<ServiceOrderItem> items) =>
-        items.OrderBy(i => i.Line).Where(Unapplied).Select(i => new StockLine(i.ProductId, i.Quantity)).ToList();
+        items.OrderBy(i => i.Line).Where(Unapplied).Select(i => new StockLine(i.ProductId, i.Quantity, null, null, Lots.Stored(i.Lots))).ToList();
 
     public Task Reserve(ServiceOrder order) => stock.Reserve(order.WarehouseId, Parts(order.Items));
 
@@ -60,6 +60,8 @@ public sealed class ServiceOrderFlows(AppDbContext db, StockService stock, Charg
     /// </summary>
     public async Task Totals(ServiceOrder order, IReadOnlyList<decimal?> prices)
     {
+        // The lots of the parts may still be missing until the order is completed
+        await stock.CheckItemLots(order.Items, i => i.ProductId, i => i.Quantity, i => i.Lots, (i, lots) => i.Lots = lots, false);
         decimal products = 0, services = 0;
         for (var i = 0; i < order.Items.Count; i++)
         {
@@ -130,8 +132,9 @@ public sealed class ServiceOrderFlows(AppDbContext db, StockService stock, Charg
         var applied = order.Items.Where(i => i.StockApplied).OrderBy(i => i.Line).ToList();
         if (applied.Count > 0)
         {
-            await stock.MoveLines(order.WarehouseId, StockService.In, StockSource.Of("service_order_return", "service_order", order.Id),
-                applied.Select(i => new StockLine(i.ProductId, i.Quantity, i.UnitCost)).ToList(), false);
+            await stock.MoveLines(order.WarehouseId, StockService.In,
+                StockSource.Of("service_order_return", "service_order", order.Id) with { LotsOptional = true },
+                applied.Select(i => new StockLine(i.ProductId, i.Quantity, i.UnitCost, null, Lots.Stored(i.Lots))).ToList(), false);
         }
         foreach (var item in order.Items)
         {

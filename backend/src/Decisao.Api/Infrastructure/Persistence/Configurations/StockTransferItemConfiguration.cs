@@ -15,6 +15,7 @@ public sealed class StockTransferItemConfiguration : IEntityTypeConfiguration<St
         builder.HasKey(e => new { e.TenantId, e.Id });
         builder.Property(e => e.TenantId).HasMaxLength(14);
         builder.Property(e => e.Id).ValueGeneratedNever();
+        builder.Property(e => e.Lots).HasColumnType("jsonb").HasDefaultValueSql("'[]'");
         builder.Property(e => e.Quantity).HasPrecision(15, 4);
         builder.HasIndex(e => new { e.TenantId, e.TransferId }).HasDatabaseName("ix_stock_transfer_item_transfer_id");
         builder.HasOne<Company>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_stock_transfer_item_tenant_id");

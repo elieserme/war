@@ -74,7 +74,7 @@ frontend/
 Dashboard
 Vendas                PDV · Nova venda · Pedidos · Orçamentos
 Ordens de serviço     Quadro · Lista · Nova OS
-Estoque               Saldos · Movimentações · Ajustes · Transferências · Inventários
+Estoque               Saldos · Movimentações · Lotes e séries · Ajustes · Transferências · Inventários
 Compras               Pedidos de compra · Recebimentos
 Financeiro            Contas a receber · Contas a pagar · Contas e extratos · Caixa · Transferências
 Notas fiscais
@@ -152,7 +152,13 @@ Os ícones são do Phosphor (`@phosphor-icons/react`), sempre importados de `src
   imagens em miniatura e os PDFs para baixar. Encerrado há até 7 dias, a resposta reabre
   (**Reabrir e enviar**); depois, um aviso leva a um chamado novo.
 
-### 5.4 Padrão de CRUD
+### 5.4 Lotes e séries (`/inventory/lots`)
+
+A lista localiza um lote ou número de série no estoque (busca por código, produto ou SKU; filtros de depósito, tipo, vencimento e saldo), em ordem de validade, com onde ele está (depósito e quantidade). A página do lote (`/inventory/lots/:id`) mostra o saldo, a validade, o fornecedor, o cliente e o caminho: cada movimentação, da compra ao cliente, com o documento e o parceiro (04 §6.3).
+
+Nos itens dos documentos, `LotsField` (`components/erp/lots-field.tsx`) aparece só para produto rastreado: na entrada (recebimento, ajuste de entrada) digita os lotes com validade ou cola os números de série; na saída (venda, PDV, OS, transferência, ajuste de saída) lê o código no leitor ou escolhe entre os lotes com saldo no depósito, em ordem de validade. O resumo do item fica âmbar enquanto os lotes não somam a quantidade. O cadastro do produto tem o campo Rastreamento na seção Estoque.
+
+### 5.5 Padrão de CRUD
 
 - Lista com paginação no servidor (`page` a partir de 0, `size`, total em `X-Total-Count`; 02 §8.1),
   ordenação por coluna, busca com debounce, filtros e estado na URL para links compartilháveis.

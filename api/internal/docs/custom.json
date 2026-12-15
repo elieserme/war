@@ -1888,7 +1888,7 @@
             }
           },
           "409": {
-            "description": "A venda não está concluída (invalid_status), ou já tem uma NF-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit)",
+            "description": "A venda não está concluída (invalid_status), ou já tem uma NF-e ou NFC-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1966,6 +1966,7 @@
               "type": "string",
               "enum": [
                 "nfe",
+                "nfce",
                 "nfse"
               ]
             }
@@ -8607,6 +8608,301 @@
         "security": [
           {
             "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/stock/lots": {
+      "get": {
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Página, a partir de 0",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Itens por página (padrão 20)",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Busca no lote ou série, e no nome, SKU e código de barras do produto",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "description": "O lote ou número de série exato",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "query",
+            "description": "Do produto",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "description": "Com saldo no depósito",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "storeId",
+            "in": "query",
+            "description": "Com saldo num depósito da loja",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Lote ou série",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "lot",
+                "serial"
+              ]
+            }
+          },
+          {
+            "name": "inStock",
+            "in": "query",
+            "description": "Com saldo positivo (no depósito ou na loja do filtro)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "expiresBefore",
+            "in": "query",
+            "description": "Com validade até o dia (os vencidos também)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Uma página, do que vence primeiro (FEFO); X-Total-Count tem o total e Link as outras páginas",
+            "headers": {
+              "X-Total-Count": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "Link": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StockLot"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Filtro inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Stock"
+        ],
+        "summary": "Localiza lotes e números de série no estoque (stock.read)",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/stock/lots/{id}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "O lote e onde está",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockLot"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Stock"
+        ],
+        "summary": "Um lote ou número de série e os depósitos onde está (stock.read)",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/stock/lots/{id}/trace": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "O lote e os movimentos dele, do mais antigo ao mais novo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockLotTrace"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Stock"
+        ],
+        "summary": "O caminho do lote ou número de série: da compra (fornecedor) ao cliente final, com cada documento (stock.read)",
+        "description": "Cada movimento do lote: entrada da compra, transferências, ajustes, saída na venda ou na OS, devoluções e estornos, com o depósito, o documento e o fornecedor ou o cliente dele.",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ]
       }
@@ -18959,6 +19255,324 @@
           }
         ]
       }
+    },
+    "/v1/sales-orders/{id}/nfce": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NFCeIssueRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "O documento: pending, ou já final se a ACBr API respondeu na hora (error com as mensagens dela)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A venda já tem uma nota viva (fiscal_document_exists), ou o número do PDV já tem outra NFC-e (fiscal_number_used)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Emissão incompleta (fiscal_not_ready), venda não presencial (fiscal_nfce_channel), sem produtos (fiscal_no_products), produtos sem NCM ou com CSOSN não emitido (fiscal_products); a contingência com a chave errada (fiscal_contingency_key) ou num número inutilizado (fiscal_number_inutilized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Emite a NFC-e da venda",
+        "description": "A NFC-e (modelo 65, 11 §14) da venda concluída com o consumidor presente (balcão, PDV, app, desktop ou fora da loja): dentro do estado, consumidor final, o cliente opcional (vai só com CPF ou CNPJ), o frete com as outras despesas e o DANFE NFC-e. Uma venda tem uma nota de mercadorias viva: NF-e ou NFC-e.",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/fiscal/nfce-stations": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NFCeStation"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Os PDVs da contingência off-line da NFC-e (fiscal.read)",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/fiscal/nfce-stations/{id}": {
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "O id da instalação do app"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NFCeStationInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "O PDV e o que ele precisa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NFCeStation"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Registrado, com a primeira série livre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NFCeStation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos, ou sem série livre (fiscal_station_series)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Registra o PDV da contingência off-line da NFC-e ou atualiza o nome (fiscal.issue)",
+        "description": "O app desktop chama a cada sincronização: a resposta traz a série, o próximo número, o CNPJ, o estado e os endereços do QR code, que ele guarda para emitir sem internet (11 §14.6).",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "O id da instalação do app"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NFCeStation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Um PDV da contingência off-line da NFC-e (fiscal.read)",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -19078,6 +19692,14 @@
           "year": {
             "type": "integer",
             "description": "Inutilização: o ano"
+          },
+          "model": {
+            "type": "string",
+            "enum": [
+              "nfe",
+              "nfce"
+            ],
+            "description": "Inutilização: a numeração (NF-e ou NFC-e)"
           }
         }
       },
@@ -19125,6 +19747,18 @@
             "type": "string",
             "minLength": 15,
             "maxLength": 255
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "nfe",
+              "nfce",
+              null
+            ],
+            "description": "A numeração: nfe (o padrão) ou nfce"
           }
         }
       },
@@ -19141,6 +19775,7 @@
             "type": "string",
             "enum": [
               "nfe",
+              "nfce",
               "nfse"
             ]
           },
@@ -19196,7 +19831,7 @@
               "string",
               "null"
             ],
-            "description": "A chave de acesso (NF-e)"
+            "description": "A chave de acesso (NF-e e NFC-e)"
           },
           "verificationCode": {
             "type": [
@@ -19265,6 +19900,24 @@
               "$ref": "#/components/schemas/FiscalEvent"
             },
             "description": "As cartas de correção de uma NF-e, na leitura de uma (GET, correction)"
+          },
+          "qrCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "O QR code da NFC-e autorizada (infNFeSupl), para o cupom"
+          },
+          "consultUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "O endereço da consulta pela chave da NFC-e (urlChave)"
+          },
+          "contingency": {
+            "type": "boolean",
+            "description": "A NFC-e emitida em contingência off-line por um PDV (11 §14.6): o DANFE diz \"emitida em contingência\""
           }
         },
         "required": [
@@ -19280,6 +19933,9 @@
           "accessKey",
           "verificationCode",
           "linkUrl",
+          "qrCode",
+          "consultUrl",
+          "contingency",
           "customerName",
           "amount",
           "messages",
@@ -19593,11 +20249,57 @@
                 "certificateExpired"
               ]
             }
+          },
+          "nfce": {
+            "type": "object",
+            "description": "A NFC-e (11 §14)",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "homologacao",
+                  "producao"
+                ]
+              },
+              "series": {
+                "type": "integer"
+              },
+              "nextNumberHomologacao": {
+                "type": "integer"
+              },
+              "nextNumberProducao": {
+                "type": "integer"
+              },
+              "cscId": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "O identificador do CSC da SEFAZ; null: QR code versão 3, sem CSC"
+              },
+              "cscSet": {
+                "type": "boolean",
+                "description": "O CSC está guardado (nunca volta)"
+              }
+            },
+            "required": [
+              "enabled",
+              "environment",
+              "series",
+              "nextNumberHomologacao",
+              "nextNumberProducao",
+              "cscId",
+              "cscSet"
+            ]
           }
         },
         "required": [
           "available",
           "nfe",
+          "nfce",
           "nfse",
           "certificate",
           "syncedAt",
@@ -19704,6 +20406,52 @@
           "confirmProduction": {
             "type": "boolean",
             "description": "Obrigatório ao passar um documento para produção"
+          },
+          "nfce": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "homologacao",
+                  "producao"
+                ]
+              },
+              "series": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 889
+              },
+              "nextNumberHomologacao": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999999999
+              },
+              "nextNumberProducao": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999999999
+              },
+              "cscId": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 999999
+              },
+              "csc": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 50,
+                "description": "O CSC (com cscId); vazio apaga os dois (QR code versão 3)"
+              }
+            }
           }
         }
       },
@@ -20916,11 +21664,17 @@
             ]
           },
           "cnae": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "CNAE principal, 7 dígitos (4751201)"
           },
           "website": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "O site, com http(s)://"
           },
           "email": {
@@ -21048,11 +21802,17 @@
             "maxLength": 50
           },
           "cnae": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "7 dígitos; a máscara (4751-2/01) é aceita"
           },
           "website": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 255,
             "description": "Sem esquema, ganha https://"
           },
@@ -22250,6 +23010,13 @@
           "createdBy": {
             "type": "string",
             "format": "uuid"
+          },
+          "lots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockMovementLot"
+            },
+            "description": "Os lotes ou números de série movidos (de um produto rastreado)"
           }
         },
         "required": [
@@ -22271,7 +23038,344 @@
           "reversalOf",
           "notes",
           "occurredAt",
+          "createdBy",
+          "lots"
+        ]
+      },
+      "StockMovementLot": {
+        "type": "object",
+        "properties": {
+          "lotId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          }
+        },
+        "required": [
+          "lotId",
+          "code",
+          "quantity"
+        ]
+      },
+      "StockLotPlace": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storeName": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "storeId",
+          "storeName",
+          "quantity"
+        ]
+      },
+      "StockLot": {
+        "type": "object",
+        "description": "Um lote ou número de série de um produto, com onde está (o saldo em cada depósito)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "lot",
+              "serial"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "description": "O número do lote ou de série"
+          },
+          "expirationDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "manufacturingDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "A validade já passou"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "description": "A soma dos saldos (de um número de série: 1 no estoque, 0 fora)"
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A localização do produto (prateleira, corredor)"
+          },
+          "balances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockLotPlace"
+            },
+            "description": "Os depósitos onde está"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "productId",
+          "sku",
+          "name",
+          "kind",
+          "code",
+          "expirationDate",
+          "manufacturingDate",
+          "expired",
+          "quantity",
+          "location",
+          "balances",
+          "createdAt"
+        ]
+      },
+      "StockLotEvent": {
+        "type": "object",
+        "description": "Um movimento do lote, com o documento e o parceiro dele",
+        "properties": {
+          "movementId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "in",
+              "out"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storeName": {
+            "type": "string"
+          },
+          "sourceType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "purchase_receipt, sales_order, service_order, stock_transfer, inventory_count, manual"
+          },
+          "sourceId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "documentCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "O código do documento (REC-000001, PV-000001, OS-000001, TRF-000001)"
+          },
+          "partnerRole": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "supplier",
+              "customer",
+              null
+            ],
+            "description": "O fornecedor da compra ou o cliente da venda ou da OS"
+          },
+          "partnerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "partnerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "partnerDocument": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reversalOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "movementId",
+          "occurredAt",
+          "direction",
+          "reason",
+          "quantity",
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "storeId",
+          "storeName",
+          "sourceType",
+          "sourceId",
+          "documentCode",
+          "partnerRole",
+          "partnerId",
+          "partnerName",
+          "partnerDocument",
+          "reversalOf",
+          "notes",
           "createdBy"
+        ]
+      },
+      "StockLotTrace": {
+        "type": "object",
+        "properties": {
+          "lot": {
+            "$ref": "#/components/schemas/StockLot"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockLotEvent"
+            },
+            "description": "Do mais antigo ao mais novo: da compra ao cliente"
+          }
+        },
+        "required": [
+          "lot",
+          "events"
+        ]
+      },
+      "LotInput": {
+        "type": "object",
+        "description": "Um lote (ou número de série) de um item",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "O número do lote ou de série"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "description": "Vazio: 1 (um número de série)"
+          },
+          "expirationDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Só na entrada"
+          },
+          "manufacturingDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Só na entrada"
+          }
+        },
+        "required": [
+          "code"
         ]
       },
       "AdjustmentItem": {
@@ -22302,6 +23406,13 @@
           },
           "notes": {
             "type": "string"
+          },
+          "lots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LotInput"
+            },
+            "description": "De um produto rastreado: os lotes ou números de série, somando a quantidade"
           }
         }
       },
@@ -23011,6 +24122,77 @@
           },
           "contract": {
             "$ref": "#/components/schemas/PrintContract"
+          },
+          "nfce": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "description": "A NFC-e autorizada da venda (11 §14), para o cupom",
+                "properties": {
+                  "series": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "number": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "accessKey": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "qrCode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "consultUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "environment": {
+                    "type": "string",
+                    "enum": [
+                      "homologacao",
+                      "producao"
+                    ]
+                  },
+                  "authorizedAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "contingency": {
+                    "type": "boolean",
+                    "description": "Emitida em contingência off-line (11 §14.6): o DANFE diz \"EMITIDA EM CONTINGÊNCIA\""
+                  }
+                },
+                "required": [
+                  "series",
+                  "number",
+                  "accessKey",
+                  "qrCode",
+                  "consultUrl",
+                  "environment",
+                  "authorizedAt",
+                  "contingency"
+                ]
+              }
+            ]
           }
         },
         "required": [
@@ -23020,7 +24202,8 @@
           "order",
           "payments",
           "totalInWords",
-          "contract"
+          "contract",
+          "nfce"
         ]
       },
       "CashSession": {
@@ -25952,6 +27135,24 @@
           "companyId": {
             "type": "string",
             "description": "O CNPJ da empresa tomadora"
+          },
+          "qrCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Sempre null (NFS-e)"
+          },
+          "consultUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Sempre null (NFS-e)"
+          },
+          "contingency": {
+            "type": "boolean",
+            "description": "Sempre false (NFS-e)"
           }
         },
         "required": [
@@ -25967,6 +27168,9 @@
           "accessKey",
           "verificationCode",
           "linkUrl",
+          "qrCode",
+          "consultUrl",
+          "contingency",
           "customerName",
           "amount",
           "messages",
@@ -28011,6 +29215,168 @@
           "columns",
           "rows",
           "totals"
+        ]
+      },
+      "NFCeContingency": {
+        "type": "object",
+        "description": "A NFC-e que o PDV emitiu sem internet (11 §14.6): a numeração da série dele, a chave e o QR code impressos no DANFE",
+        "properties": {
+          "station": {
+            "type": "string",
+            "format": "uuid",
+            "description": "O PDV (PUT /v1/fiscal/nfce-stations/{id}), que dá a série"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999999999
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^\\d{8}$",
+            "description": "O código numérico da chave (cNF), diferente do número"
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "A emissão (dhEmi)"
+          },
+          "enteredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "A entrada em contingência (dhCont), antes da emissão"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 15,
+            "maxLength": 256,
+            "description": "A justificativa (xJust)"
+          },
+          "accessKey": {
+            "type": "string",
+            "pattern": "^[0-9A-Z]{44}$",
+            "description": "A chave impressa: a da API para os mesmos dados (tpEmis 9), senão 422 fiscal_contingency_key"
+          },
+          "qrCode": {
+            "type": "string",
+            "minLength": 60,
+            "maxLength": 1000,
+            "description": "O QR code impresso (versão 3 off-line, assinado com o certificado), com a chave"
+          }
+        },
+        "required": [
+          "station",
+          "number",
+          "code",
+          "issuedAt",
+          "enteredAt",
+          "reason",
+          "accessKey",
+          "qrCode"
+        ]
+      },
+      "NFCeIssueRequest": {
+        "type": "object",
+        "properties": {
+          "contingency": {
+            "$ref": "#/components/schemas/NFCeContingency"
+          }
+        },
+        "description": "Sem contingency, a nota online com a numeração da API; a NFC-e em contingência rejeitada é emitida de novo com o mesmo número e chave"
+      },
+      "NFCeStationInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "O nome do PDV (o computador)"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "NFCeStation": {
+        "type": "object",
+        "description": "Um PDV que emite a NFC-e em contingência off-line (11 §14.6), e o que ele precisa sem internet",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "series": {
+            "type": "integer",
+            "description": "A série só dele (nem a da API nem a de outro PDV)"
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ]
+          },
+          "nextNumber": {
+            "type": "integer",
+            "description": "O número depois do último que a API conhece da série (nota ou inutilização)"
+          },
+          "cnpj": {
+            "type": "string"
+          },
+          "ufCode": {
+            "type": "integer",
+            "description": "O código IBGE do estado (cUF); 0 sem o endereço"
+          },
+          "qrCodeUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "O endereço do QR code do estado no ambiente, da última NFC-e autorizada"
+          },
+          "consultUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "O endereço da consulta pela chave"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por que ainda não emite em contingência"
+          },
+          "seenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "series",
+          "environment",
+          "nextNumber",
+          "cnpj",
+          "ufCode",
+          "qrCodeUrl",
+          "consultUrl",
+          "available",
+          "reason",
+          "seenAt",
+          "createdAt"
         ]
       }
     }

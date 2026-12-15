@@ -28,6 +28,7 @@ import { FormAlert } from '@/components/erp/form-alert';
 import { StatusBadge } from '@/components/erp/status-badge';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { FiscalSection } from '@/pages/fiscal/fiscal-document-card';
+import { NFCE_CHANNELS } from '@/api/fiscal';
 import { PaymentDialog } from './payment-dialog';
 import { openPrint, WhatsAppButton } from './sale-done';
 
@@ -359,6 +360,9 @@ export function SalePage() {
                 </Card>
               )}
               {can('fiscal.read') && <FiscalSection source="sales_order" sourceId={order.id} sourceStatus={order.status} />}
+              {can('fiscal.read') && NFCE_CHANNELS.includes(order.channel) && (
+                <FiscalSection source="sales_order_nfce" sourceId={order.id} sourceStatus={order.status} />
+              )}
             </div>
           </div>
         </TabsContent>

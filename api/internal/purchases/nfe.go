@@ -27,6 +27,7 @@ import (
 	"decisao/internal/core"
 	"decisao/internal/fiscal"
 	"decisao/internal/registers"
+	"decisao/internal/stock"
 )
 
 // ---- the XML
@@ -74,6 +75,13 @@ type nfeDet struct {
 		Value       string `xml:"vProd"`
 		EANTrib     string `xml:"cEANTrib"`
 		Discount    string `xml:"vDesc"`
+		// The lots of the item (grupo rastro): number, quantity, manufacturing and expiration
+		Lots []struct {
+			Number        string `xml:"nLote"`
+			Quantity      string `xml:"qLote"`
+			Manufacturing string `xml:"dFab"`
+			Expiration    string `xml:"dVal"`
+		} `xml:"rastro"`
 	} `xml:"prod"`
 }
 
@@ -910,6 +918,11 @@ func (h handlers) importNote(c fiber.Ctx) error {
 		}
 		row := map[string]any{"productId": product.String(), "description": limit(d.Prod.Description, 255),
 			"quantity": quantity.String(), "unitCost": cost.String(), "discountAmount": amount(d.Prod.Discount).Round(2).String()}
+		if lots, err := noteLots(tx, d, *product, quantity); err != nil {
+			return err
+		} else if lots != nil {
+			row["lots"] = lots
+		}
 		if item.NewSalePrice != nil && strings.TrimSpace(*item.NewSalePrice) != "" {
 			row["updateSalePrice"], row["newSalePrice"] = true, strings.TrimSpace(*item.NewSalePrice)
 		}
@@ -969,4 +982,41 @@ func slicesIndex(items []importItem, item *importItem) int {
 		}
 	}
 	return -1
+}
+
+// noteLots are the lots of the item of the note (rastro) for a product tracked by lot, when
+// they add to the quantity received; nil otherwise (the user gives them before confirming)
+func noteLots(tx *core.Tx, d nfeDet, product uuid.UUID, quantity decimal.Decimal) ([]any, error) {
+	if len(d.Prod.Lots) == 0 {
+		return nil, nil
+	}
+	var tracking string
+	err := tx.Row("select tracking from product where tenant_id = $1 and id = $2", tx.Tenant, product).Scan(&tracking)
+	if err != nil && !core.IsNoRows(err) {
+		return nil, core.DBErr(err)
+	}
+	if tracking != stock.TrackingLot {
+		return nil, nil
+	}
+	lots := []any{}
+	total := decimal.Zero
+	for _, l := range d.Prod.Lots {
+		q := amount(l.Quantity)
+		if strings.TrimSpace(l.Number) == "" || !q.IsPositive() {
+			return nil, nil
+		}
+		total = total.Add(q)
+		lot := map[string]any{"code": limit(strings.TrimSpace(l.Number), 60), "quantity": q.Round(4).String()}
+		if date := strings.TrimSpace(l.Expiration); len(date) >= 10 {
+			lot["expirationDate"] = date[:10]
+		}
+		if date := strings.TrimSpace(l.Manufacturing); len(date) >= 10 {
+			lot["manufacturingDate"] = date[:10]
+		}
+		lots = append(lots, lot)
+	}
+	if !total.Round(4).Equal(quantity.Round(4)) {
+		return nil, nil
+	}
+	return lots, nil
 }

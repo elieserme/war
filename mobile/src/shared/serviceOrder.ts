@@ -6,6 +6,7 @@
  */
 import type {Priority, Product, ServiceLocation, ServiceOrder, ServiceOrderItem, ServiceOrderQuestion, ServiceOrderStatus} from '../api/types';
 import {cents, currentPrice, decimalText, parseDecimal} from './format';
+import {isTracked, lotLines, lotsBody, type LotLine, type Tracking} from './lots';
 
 export const STATUS_LABEL: Record<ServiceOrderStatus, string> = {
   open: 'Aberta',
@@ -92,6 +93,12 @@ export interface ItemLine {
   quantity: string;
   unitPrice: string;
   discount: string;
+  /** The tracking of the part; unknown on a line read from the order until its product is (04 §6.3) */
+  tracking?: Tracking;
+  /** The lots or serial numbers of the part */
+  lots?: LotLine[];
+  /** The part already left the stock: its lots do not change */
+  stockApplied?: boolean;
 }
 
 let sequence = 0;
@@ -107,29 +114,50 @@ export const itemLines = (items: ServiceOrderItem[]): ItemLine[] =>
     quantity: decimalText(String(Number(item.quantity))),
     unitPrice: decimalText(item.unitPrice),
     discount: Number(item.discountAmount) ? decimalText(item.discountAmount) : '',
+    lots: lotLines(item.lots),
+    stockApplied: item.stockApplied,
   }));
 
 /** A part or a service: one more in its line, or a new line at the price of now. */
-export function addItem(lines: ItemLine[], product: Pick<Product, 'id' | 'name' | 'kind' | 'salePrice' | 'promoPrice' | 'promoStartsAt' | 'promoEndsAt'>): ItemLine[] {
+export function addItem(
+  lines: ItemLine[],
+  product: Pick<Product, 'id' | 'name' | 'kind' | 'salePrice' | 'promoPrice' | 'promoStartsAt' | 'promoEndsAt'> & {tracking?: Tracking | null},
+): ItemLine[] {
   const index = lines.findIndex((line) => line.productId === product.id);
   if (index >= 0) {
     return lines.map((line, i) => (i === index ? {...line, quantity: decimalText(String((Number(parseDecimal(line.quantity)) || 0) + 1))} : line));
   }
   return [
     ...lines,
-    {key: newKey(), productId: product.id, kind: product.kind, name: product.name, quantity: '1', unitPrice: decimalText(currentPrice(product).price), discount: ''},
+    {
+      key: newKey(),
+      productId: product.id,
+      kind: product.kind,
+      name: product.name,
+      quantity: '1',
+      unitPrice: decimalText(currentPrice(product).price),
+      discount: '',
+      ...(product.kind === 'product' && isTracked(product.tracking) ? {tracking: product.tracking, lots: []} : {}),
+    },
   ];
 }
 
-/** The items as PUT /service-orders/{id}/items takes them (an item kept keeps its id). */
+/**
+ * The items as PUT /service-orders/{id}/items takes them (an item kept keeps its id), with the lots
+ * of a part (optional until the order is completed, 04 §6.3).
+ */
 export const itemsBody = (lines: ItemLine[]) =>
-  lines.map((line) => ({
-    ...(line.id ? {id: line.id} : {}),
-    productId: line.productId,
-    quantity: parseDecimal(line.quantity) ?? '0',
-    unitPrice: parseDecimal(line.unitPrice) ?? '0',
-    discountAmount: parseDecimal(line.discount) ?? '0',
-  }));
+  lines.map((line) => {
+    const lots = line.kind === 'product' ? lotsBody(line.lots, line.tracking === 'serial' ? 'serial' : 'lot') : [];
+    return {
+      ...(line.id ? {id: line.id} : {}),
+      productId: line.productId,
+      quantity: parseDecimal(line.quantity) ?? '0',
+      unitPrice: parseDecimal(line.unitPrice) ?? '0',
+      discountAmount: parseDecimal(line.discount) ?? '0',
+      ...(lots.length ? {lots} : {}),
+    };
+  });
 
 /** The totals of the items in cents: products, services and both (the API's rule). */
 export function itemTotals(lines: ItemLine[]) {
