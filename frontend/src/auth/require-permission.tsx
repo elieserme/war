@@ -1,6 +1,6 @@
 import { ReactNode } from 'react';
 import { ShieldAlert } from '@/components/icons';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { useT } from '@/i18n/i18n';
 import { Button } from '@/components/ui/button';
 import { useAuth } from './auth-context';

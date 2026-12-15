@@ -1,5 +1,5 @@
 import { Building2, EllipsisVertical, KeyRound, LogOut, ShieldCheck, UserCircle } from '@/components/icons';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import { useAuth } from '@/auth/auth-context';
 import { useT } from '@/i18n/i18n';
 import { formatCnpj } from '@/shared/documents';

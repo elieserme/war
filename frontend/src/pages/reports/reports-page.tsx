@@ -2,7 +2,7 @@
  * Relatórios (06 §5): the catalog of GET /reports (only what the user can emit), by section.
  */
 import { BarChart3, ChevronRight, FileText } from '@/components/icons';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { REPORT_SECTIONS, sectionOf, useReportCatalog } from '@/api/reports';
 import { errorMessage } from '@/api/client';
 import { Card, CardContent } from '@/components/ui/card';

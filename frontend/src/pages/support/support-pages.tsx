@@ -8,7 +8,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@/components/erp/data-table/table';
 import { ArrowLeft, FileText, Headset, LifeBuoy, LoaderCircle, Paperclip, Plus, Send, X } from '@/components/icons';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import {

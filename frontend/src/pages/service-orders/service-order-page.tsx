@@ -6,7 +6,7 @@
 import { ReactNode, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Ban, CheckCheck, MessageCircle, PackageCheck, Pencil, Printer, ThumbsUp, UserCog } from '@/components/icons';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import { invalidateAfter } from '@/api/invalidate';

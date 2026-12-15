@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router';
 import { ScreenLoader } from '@/components/screen-loader';
 import { useAuth } from './auth-context';
 

@@ -18,7 +18,7 @@ import { RequirePermission } from '@/auth/require-permission';
 import { AppLayout } from '@/layouts/app';
 import { useErpMenu } from '@/layouts/app/use-erp-menu';
 import { ComingSoonPage, NotFoundPage } from '@/pages/errors/error-pages';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router';
 import { MENU_SIDEBAR, menuPages } from '@/config/menu.config';
 import { lazyPage } from '@/lib/lazy-page';
 import { StoreProvider } from '@/providers/store-provider';

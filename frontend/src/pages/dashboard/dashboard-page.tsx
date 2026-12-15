@@ -6,7 +6,7 @@
 import { ReactNode, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowDownCircle, ArrowUpCircle, PackageMinus, Receipt, ShoppingCart, TrendingDown, TrendingUp, Wallet } from '@/components/icons';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { api } from '@/api/client';
 import type { DashboardPeriod, DashboardSummary, SalesChartPoint } from '@/api/types';
 import { useAuth } from '@/auth/auth-context';

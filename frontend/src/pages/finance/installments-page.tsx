@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import type { ColumnDef } from '@/components/erp/data-table/table';
 import { HandCoins, Plus } from '@/components/icons';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { INSTALLMENT_STATUS, type InstallmentView, type TitleKind } from '@/api/finance';
 import { useAuth } from '@/auth/auth-context';
 import { cn } from '@/lib/utils';

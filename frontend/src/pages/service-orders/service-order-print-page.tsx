@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Printer } from '@/components/icons';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router';
 import { api, errorMessage } from '@/api/client';
 import { LOCATIONS, PRIORITY_LABEL, type ServiceOrderPrint, STATUS_LABEL } from '@/api/service-orders';
 import type { PrintParty } from '@/api/sales';

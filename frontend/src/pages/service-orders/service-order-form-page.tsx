@@ -9,7 +9,7 @@
 import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, Plus, Save, Trash2 } from '@/components/icons';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { answersBody, EDITABLE, LOCATIONS, missingAnswers, PRIORITIES, type ServiceOrder, useServiceOrderQuestions } from '@/api/service-orders';

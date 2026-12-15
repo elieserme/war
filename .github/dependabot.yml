@@ -18,6 +18,10 @@ updates:
       # React and its types move together: a major of one alone does not install
       react: { patterns: ["react", "react-dom", "@types/react", "@types/react-dom"] }
       frontend: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      # typescript-eslint 8 supports TypeScript below 6.1: on 7 the lint does not start
+      - dependency-name: "typescript"
+        versions: [">=6.1"]
 
   - package-ecosystem: npm
     directory: /admin

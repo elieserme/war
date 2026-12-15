@@ -18,7 +18,7 @@ import {
   Printer,
   Receipt,
 } from '@/components/icons';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Building2, Check, LoaderCircle, MapPin, UserRound } from '@/components/icons';
 import { useForm, type FieldPath } from 'react-hook-form';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { api } from '@/api/client';
 import type { CnpjLookup, SignUpRequest, TaxRegime } from '@/api/types';

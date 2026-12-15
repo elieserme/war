@@ -6,7 +6,7 @@ import { useMemo } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@/components/erp/data-table/table';
 import { ArchiveRestore, ArrowLeft } from '@/components/icons';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';

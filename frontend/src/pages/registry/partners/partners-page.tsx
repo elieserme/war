@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import type { ColumnDef } from '@/components/erp/data-table/table';
 import { Plus, Trash } from '@/components/icons';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/button';
 import { useT } from '@/i18n/i18n';

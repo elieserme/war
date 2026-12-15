@@ -6,7 +6,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { useQuery } from '@tanstack/react-query';
 import { Command as CommandPrimitive } from 'cmdk';
 import { FileText, LoaderCircle, Package, UserRound } from '@/components/icons';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { api } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
 import { menuPages } from '@/config/menu.config';
