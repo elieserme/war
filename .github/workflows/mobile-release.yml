@@ -21,11 +21,10 @@ name: mobile-release
 #   MOBILE_KEY_PASSWORD       the password of the key (the keystore's, for a PKCS12 keystore)
 #   MOBILE_RELEASES_TOKEN     a fine-grained token with Contents: write on decisao/app only
 #
-# Variables of this repository (the sign in with Google, docs/02 §5.7; empty, no Google button):
-#   GOOGLE_WEB_CLIENT_ID      the web client id, whose ID tokens the API accepts (GOOGLE_CLIENT_IDS)
-#   GOOGLE_IOS_CLIENT_ID      the iOS client id: app.config.js turns it into the URL scheme of
-#                             Info.plist. Only an iOS build uses it; the Android APK ignores it
-# Apple needs none in the app: iOS only, with the bundle id in the API's APPLE_CLIENT_IDS.
+# Variable of this repository: GOOGLE_WEB_CLIENT_ID, the sign in with Google (docs/02 §5.7), the
+# web client id whose ID tokens the API accepts; empty, no Google button.
+#
+# The iOS app is mobile-ios.yml, which builds the same tag after a release by the button.
 
 on:
   push:
@@ -67,10 +66,9 @@ jobs:
       run:
         shell: bash
         working-directory: mobile
-    # Read by app.config.js (prebuild) and by the bundle (Gradle)
+    # Read by the bundle (Gradle)
     env:
       EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
-      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v7
 

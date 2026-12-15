@@ -347,7 +347,7 @@ provedor. Um provedor sem client id fica desligado (`503 social_login_unavailabl
 
 Nos builds, as variáveis do repositório no GitHub: `GOOGLE_WEB_CLIENT_ID` (web e app),
 `APPLE_SERVICES_ID` e `APPLE_REDIRECT_URI` (web, `frontend.yml`) e `GOOGLE_IOS_CLIENT_ID` (app iOS,
-`mobile-release.yml`, que hoje só gera o APK do Android). Vazias, o botão não aparece.
+`mobile-ios.yml`, 07 §3.2). Vazias, o botão não aparece.
 
 - **Contas vinculadas** em `public.user_identity` (`provider`, `subject` do provedor, o e-mail que ele
   informou): uma por provedor e usuário, e cada conta do provedor em um só usuário.

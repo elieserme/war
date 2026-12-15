@@ -131,7 +131,7 @@ A jornada 3 (§10) está feita, com as regras das OS do web (`frontend/src/pages
 | Biometria | `expo-local-authentication` (desbloqueio do app com o refresh token salvo) |
 | Rede | `@react-native-community/netinfo` |
 | Notificações (v1.1) | `expo-notifications` (OS atribuída, OS atrasada) |
-| Build | `expo-dev-client` (já no template) no desenvolvimento; o APK de release pelo GitHub Actions (§3.1); as lojas depois |
+| Build | `expo-dev-client` (já no template) no desenvolvimento; o APK de release (§3.1) e o build do iOS para o TestFlight (§3.2) pelo GitHub Actions; as lojas depois |
 
 ### 3.1 O APK de release (GitHub Actions, 2026-12-06)
 
@@ -158,6 +158,28 @@ gh secret set MOBILE_RELEASES_TOKEN
 
   O `MOBILE_RELEASES_TOKEN` é um token fine-grained com **Contents: write** só em `decisao/app` (como o `DESKTOP_RELEASES_TOKEN` em `decisao/atende-windows`).
 - **Os links do convite:** o resumo de cada release mostra a impressão SHA-256 do certificado, para o `/.well-known/assetlinks.json` do web (§2.8).
+
+### 3.2 O build do iOS (GitHub Actions, 2026-12-15)
+
+O app iOS sai da mesma tag `mobile-v<versão>` do APK e vai para o **TestFlight** (App Store Connect), pelo workflow `.github/workflows/mobile-ios.yml`, nos runners macOS do GitHub (`macos-26`, com o Xcode estável mais novo). Sem EAS: o build é nativo, como o do Android.
+
+- **Disparo:** sozinho depois de cada release do Android pelo botão (o `mobile-release` coloca a tag com o token do workflow, que não dispara outro workflow, por isso o `workflow_run`), no push de uma tag `mobile-v*` e pelo botão **Run workflow** (Actions, mobile-ios), com uma tag ou a última, para refazer uma versão. Os dois primeiros só quando a variável `APPLE_TEAM_ID` existe: sem a conta da Apple configurada, as releases do Android seguem sozinhas.
+- **O que faz:** os checks do `mobile.yml`; a versão no `app.json` (`expo.version` da tag e `ios.buildNumber` = o número da execução do workflow, que só cresce, como o App Store Connect exige de cada envio); `expo prebuild` gera o `ios/` (fora do git) e o CocoaPods instala os módulos; o certificado vai para um keychain temporário e o perfil para onde o Xcode o procura; a assinatura manual é posta só no target do app (os pods não são assinados à parte) e o `aps-environment` vira `production`, como no perfil da App Store; o `xcodebuild` arquiva e exporta direto para o App Store Connect com a chave da API. O build aparece no TestFlight depois que a Apple o processa.
+- **Na conta da Apple** (uma vez): o App ID `net.decisao.app` com **Sign in with Apple**, **Associated Domains** e **Push Notifications**; o app no App Store Connect com esse bundle id; um certificado **Apple Distribution** (exportado do Keychain como `.p12`, com a chave e uma senha); um perfil **App Store** do App ID com esse certificado; e uma chave da **App Store Connect API** com o papel App Manager (o `.p8` só é baixado uma vez).
+- **Os secrets e as variáveis** do repositório (no macOS; os de senha pedem o valor):
+
+```bash
+base64 -i distribution.p12 | gh secret set IOS_DISTRIBUTION_CERTIFICATE
+gh secret set IOS_DISTRIBUTION_CERTIFICATE_PASSWORD
+base64 -i decisao_App_Store.mobileprovision | gh secret set IOS_PROVISIONING_PROFILE
+gh secret set APP_STORE_CONNECT_KEY_ID --body <id da chave>
+gh secret set APP_STORE_CONNECT_ISSUER_ID --body <issuer id>
+gh secret set APP_STORE_CONNECT_KEY < AuthKey_<id>.p8
+gh variable set APPLE_TEAM_ID --body <Team ID>
+gh variable set GOOGLE_IOS_CLIENT_ID --body <client id iOS do Google>   # o login com o Google no iOS (02 §5.7)
+```
+
+  O certificado e o perfil vencem em um ano: renovados, só os secrets mudam. O `APPLE_TEAM_ID` também vai no `/.well-known/apple-app-site-association` do web (§2.8).
 
 ## 4. Mapeamento de telas (template → ERP)
 

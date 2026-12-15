@@ -155,6 +155,16 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
 - **Os dois passos:** a senha dá um desafio de 5 minutos (outra audiência do JWT), trocado pelos
   tokens com o código. Códigos errados contam no mesmo bloqueio das senhas erradas.
 
+## Build do iOS (2026-12-15; 07 §3.2)
+
+- **Nativo no GitHub Actions, sem EAS**, como o APK: `xcodebuild` num runner macOS, sem conta da
+  Expo nem minutos de build de terceiros. Vai para o TestFlight; a publicação na App Store é feita
+  à mão no App Store Connect.
+- **Assinatura manual** com o certificado e o perfil nos secrets, não a automática: a automática
+  criaria um certificado a cada build. Só o target do app é assinado.
+- **`buildNumber` = número da execução do workflow**: cresce sempre, também quando a mesma versão
+  é refeita, que o App Store Connect recusaria com o mesmo número.
+
 ## Entrar com o Google e com a Apple (2026-12-15; 02 §5.7)
 
 - **Por usuário, não por empresa:** a conta é global (pode estar em várias empresas), como a
