@@ -134,5 +134,51 @@ TOK2=$(curl -s "$B/oauth/token" -d grant_type=client_credentials -d client_id=sm
   -d scope="nfe" | python3 -c 'import json,sys;print(json.load(sys.stdin)["access_token"])')
 check "boleto sem escopo" 403 '' -H "Authorization: Bearer $TOK2" "$B/boletos/bancos"
 
+# documentação: OpenAPI de todas as rotas servidas e a página do Scalar, sem token
+check "openapi" 200 '"/boletos"' "$B/openapi/v1.json"
+curl -s "$B/openapi/v1.json" > openapi.json
+OUT=$(python3 - openapi.json <<'PY'
+import json, re, sys
+d = json.load(open(sys.argv[1], encoding='utf-8'))
+ops = [(m, p, o) for p, it in d['paths'].items() for m, o in it.items() if m in ('get', 'post', 'put', 'delete', 'patch')]
+sem = ['%s %s' % (m.upper(), p) for m, p, o in ops if o.get('x-dfe-sem-documentacao')]
+txt = json.dumps(d)
+refs = sorted({'%s/%s' % r for r in re.findall(r'"#/components/(\w+)/([^"]+)"', txt) if r[1] not in d['components'].get(r[0], {})})
+ids = [o['operationId'] for _, _, o in ops if 'operationId' in o]
+dup = sorted({i for i in ids if ids.count(i) > 1})
+print('ok' if not (sem or refs or dup) else 'sem documentação: %s; refs quebradas: %s; operationId repetido: %s' % (sem, refs, dup))
+PY
+)
+[ "$OUT" = ok ] && ok "openapi completo (rotas, refs, operationId)" || bad "openapi completo" "$OUT"
+check "docs (scalar)" 200 '/openapi/v1.json' "$B/docs"
+# o Scalar vem do próprio dfe (embutido), em gzip para quem aceita e puro para quem não
+JS=$(curl -s "$B/docs" | grep -o '/docs/scalar-[0-9.]*\.js' | head -1)
+if [ -z "$JS" ] || curl -s "$B/docs" | grep -q 'https\?://'; then
+  bad "docs sem CDN" "script: '${JS:-nenhum}'"
+else
+  curl -s -D gz.h -o scalar.gz -H 'Accept-Encoding: gzip' "$B$JS"
+  curl -s -D plain.h -o scalar.js "$B$JS"
+  if grep -qi '^content-encoding: gzip' gz.h && ! grep -qi '^content-encoding' plain.h \
+     && grep -qi '^content-type: text/javascript' plain.h \
+     && gunzip -c scalar.gz | cmp -s - scalar.js && [ "$(stat -c %s scalar.js)" -gt 1000000 ]; then
+    ok "docs: scalar embutido ($JS)"
+  else
+    bad "docs: scalar embutido" "$JS: $(head -c 300 gz.h plain.h)"
+  fi
+fi
+# as fontes que o Scalar pede também vêm do dfe
+FONTS=$(grep -o '/docs/fonts/[a-z0-9.-]*' scalar.js | sort -u)
+if grep -q 'fonts\.scalar\.com' scalar.js || [ -z "$FONTS" ]; then
+  bad "docs: fontes embutidas" "o Scalar ainda aponta para fonts.scalar.com"
+else
+  MISS=""
+  for f in $FONTS; do
+    [ "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$B$f")" = "200 font/woff2" ] || MISS="$MISS $f"
+  done
+  [ -z "$MISS" ] && ok "docs: fontes embutidas ($(echo "$FONTS" | wc -l))" || bad "docs: fontes embutidas" "faltam:$MISS"
+fi
+check "docs: licença das fontes" 200 'Open Font License' "$B/docs/fonts/inter-LICENSE.txt"
+check "docs: fonte inexistente" 404 '' "$B/docs/fonts/nada.woff2"
+
 echo
 [ $FAIL -eq 0 ] && echo "smoke: tudo certo" || { echo "smoke: houve falhas (log: $W/serve.log)"; exit 1; }

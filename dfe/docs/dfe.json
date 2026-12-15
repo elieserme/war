@@ -1,0 +1,2188 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "dfe — documentos fiscais e boletos",
+  "version": "1.0.0",
+  "description": "API de documentos fiscais e boletos sobre os componentes open source do [ACBr](https://projetoacbr.com.br), com dados em SQLite.\n\n**Compatível com a ACBr API.** As rotas de empresas, NF-e e NFS-e seguem os caminhos e os formatos da [ACBr API](https://dev.acbr.api.br/docs) (os schemas desta página vêm dela): um cliente da ACBr API usa o dfe trocando só a URL base e a URL do token. Boletos e contas de cobrança são do dfe, no mesmo estilo.\n\n**Autenticação.** OAuth 2.0 `client_credentials`: `POST /oauth/token` (form `grant_type=client_credentials`, `client_id`, `client_secret`, `scope`) devolve o `access_token`, usado em `Authorization: Bearer {token}`. Cada rota pede um escopo (`empresa`, `nfe`, `nfse`, `boleto`); os clientes são criados no servidor (`dfe client add`).\n\n**Emissão assíncrona.** Emissões, cancelamentos e comandos de boleto entram numa fila e o POST espera alguns segundos pela SEFAZ, prefeitura ou banco. Se a resposta não vier a tempo, o documento volta `pendente`/`processando` e é consultado depois pelo `GET`. A mesma `referencia` devolve o mesmo documento: repetir o POST não emite em dobro.\n\n**Erros.** `{\"error\": {\"code\", \"message\", \"errors\": [{\"code\", \"message\"}]}}`, com o status HTTP adequado (400 validação, 401 token, 403 escopo, 404, 409, 501 não implementado)."
+ },
+ "servers": [
+  {
+   "url": "/"
+  }
+ ],
+ "security": [
+  {
+   "oauth2": []
+  }
+ ],
+ "tags": [
+  {
+   "name": "Autenticação"
+  },
+  {
+   "name": "Empresa"
+  },
+  {
+   "name": "Nfe",
+   "description": "Nota Fiscal Eletrônica.",
+   "x-displayName": "NF-e"
+  },
+  {
+   "name": "Nfse",
+   "description": "Nota Fiscal de Serviço Eletrônica: padrão nacional e provedores municipais.",
+   "x-displayName": "NFS-e"
+  },
+  {
+   "name": "Contas de cobrança"
+  },
+  {
+   "name": "Boletos",
+   "description": "Cobrança registrada pelas APIs dos bancos (ACBrBoleto)."
+  },
+  {
+   "name": "Status"
+  }
+ ],
+ "paths": {
+  "/": {
+   "get": {
+    "tags": [
+     "Status"
+    ],
+    "summary": "Identificação da API",
+    "operationId": "Raiz",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "description": {
+           "type": "string"
+          },
+          "token_url": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/health": {
+   "get": {
+    "tags": [
+     "Status"
+    ],
+    "summary": "Saúde",
+    "description": "Responde 200 quando o servidor e o banco de dados estão de pé. Usado pelo health check do container.",
+    "operationId": "Saude",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "string",
+           "example": "ok"
+          },
+          "time": {
+           "type": "string",
+           "format": "date-time"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/oauth/token": {
+   "post": {
+    "tags": [
+     "Autenticação"
+    ],
+    "summary": "Obter token",
+    "description": "Emite um token de acesso no fluxo `client_credentials`. Aceita as credenciais no corpo ou em `Authorization: Basic`.",
+    "operationId": "ObterToken",
+    "security": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "grant_type",
+         "client_id",
+         "client_secret"
+        ],
+        "properties": {
+         "grant_type": {
+          "type": "string",
+          "enum": [
+           "client_credentials"
+          ]
+         },
+         "client_id": {
+          "type": "string"
+         },
+         "client_secret": {
+          "type": "string"
+         },
+         "scope": {
+          "type": "string",
+          "description": "Escopos separados por espaço. Sem ele, todos os do cliente.",
+          "example": "empresa nfe nfse boleto"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Token"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Cliente ou segredo inválido",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Erro"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/realms/ACBrAPI/protocol/openid-connect/token": {
+   "post": {
+    "tags": [
+     "Autenticação"
+    ],
+    "summary": "Obter token (caminho da ACBr API)",
+    "description": "O mesmo que `POST /oauth/token`, no caminho do servidor de autenticação da ACBr API, para clientes que só trocam a URL base.",
+    "operationId": "ObterTokenAcbr",
+    "security": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "grant_type",
+         "client_id",
+         "client_secret"
+        ],
+        "properties": {
+         "grant_type": {
+          "type": "string",
+          "enum": [
+           "client_credentials"
+          ]
+         },
+         "client_id": {
+          "type": "string"
+         },
+         "client_secret": {
+          "type": "string"
+         },
+         "scope": {
+          "type": "string",
+          "description": "Escopos separados por espaço. Sem ele, todos os do cliente.",
+          "example": "empresa nfe nfse boleto"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Token"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Cliente ou segredo inválido",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Erro"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/openapi/v1.json": {
+   "get": {
+    "tags": [
+     "Status"
+    ],
+    "summary": "Documento OpenAPI",
+    "description": "Este documento, em OpenAPI 3.0.",
+    "operationId": "OpenAPI",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/docs": {
+   "get": {
+    "tags": [
+     "Status"
+    ],
+    "summary": "Documentação (Scalar)",
+    "description": "Esta página.",
+    "operationId": "Docs",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "HTML",
+      "content": {
+       "text/html": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/nfe/{id}/eventos": {
+   "get": {
+    "tags": [
+     "Nfe"
+    ],
+    "summary": "Listar eventos da NF-e",
+    "description": "Eventos registrados para a nota (cancelamento, carta de correção...).",
+    "operationId": "ListarEventosDaNfe",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "description": "ID único da NF-e gerado pela API.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DfeEventoListagem"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "description": "Eventos além de cancelamento e carta de correção ainda **não estão implementados** no dfe: a rota responde 501. Use `POST /nfe/{id}/cancelamento` e `POST /nfe/{id}/carta-correcao`."
+   }
+  },
+  "/nfse/{id}/cancelamento/analise-fiscal": {
+   "post": {
+    "description": "Ainda **não implementado** no dfe: a rota responde 501."
+   }
+  },
+  "/boletos/bancos": {
+   "get": {
+    "tags": [
+     "Boletos"
+    ],
+    "summary": "Listar bancos",
+    "description": "Bancos com API de cobrança suportados (pelo ACBrBoleto). `codigo` é o valor de `banco` na conta de cobrança.",
+    "operationId": "ListarBancos",
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "@count": {
+           "type": "integer"
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Banco"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/empresas/{cpf_cnpj}/contas-cobranca": {
+   "get": {
+    "tags": [
+     "Contas de cobrança"
+    ],
+    "summary": "Listar contas de cobrança",
+    "operationId": "ListarContasCobranca",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cpf_cnpj",
+      "required": true,
+      "description": "CPF ou CNPJ da empresa, sem máscara.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "@count": {
+           "type": "integer"
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/ContaCobranca"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "Contas de cobrança"
+    ],
+    "summary": "Cadastrar conta de cobrança",
+    "description": "Cadastra um convênio de cobrança da empresa num banco. Os dados são conferidos com o ACBrBoleto; os segredos ficam cifrados e nunca voltam nas respostas.",
+    "operationId": "CriarContaCobranca",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cpf_cnpj",
+      "required": true,
+      "description": "CPF ou CNPJ da empresa, sem máscara.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ContaCobrancaPedido"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Criada",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ContaCobranca"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/empresas/{cpf_cnpj}/contas-cobranca/{id}": {
+   "get": {
+    "tags": [
+     "Contas de cobrança"
+    ],
+    "summary": "Consultar conta de cobrança",
+    "operationId": "ConsultarContaCobranca",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cpf_cnpj",
+      "required": true,
+      "description": "CPF ou CNPJ da empresa, sem máscara.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "description": "ID da conta de cobrança (`cc_...`).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ContaCobranca"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "Contas de cobrança"
+    ],
+    "summary": "Alterar conta de cobrança",
+    "description": "Substitui os dados da conta. Segredos omitidos em `credenciais` são mantidos. `nosso_numero.proximo` só muda se vier, e não pode voltar para um número já usado.",
+    "operationId": "AlterarContaCobranca",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cpf_cnpj",
+      "required": true,
+      "description": "CPF ou CNPJ da empresa, sem máscara.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "description": "ID da conta de cobrança (`cc_...`).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ContaCobrancaPedido"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ContaCobranca"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "Contas de cobrança"
+    ],
+    "summary": "Excluir conta de cobrança",
+    "description": "Remove a conta; se ela já tem boletos, só a desativa (`ativa: false`).",
+    "operationId": "ExcluirContaCobranca",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cpf_cnpj",
+      "required": true,
+      "description": "CPF ou CNPJ da empresa, sem máscara.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "description": "ID da conta de cobrança (`cc_...`).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Excluída ou desativada"
+     }
+    }
+   }
+  },
+  "/empresas/{cpf_cnpj}/contas-cobranca/{id}/sincronizacao": {
+   "post": {
+    "tags": [
+     "Contas de cobrança"
+    ],
+    "summary": "Sincronizar boletos com o banco",
+    "description": "Consulta em lote os boletos da conta no banco e atualiza os boletos locais encontrados (liquidação, baixa). Os bancos não avisam o pagamento por estas APIs: rode periodicamente, por exemplo uma vez por dia com `situacao: baixados` e `data: movimento`.",
+    "operationId": "SincronizarContaCobranca",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cpf_cnpj",
+      "required": true,
+      "description": "CPF ou CNPJ da empresa, sem máscara.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "description": "ID da conta de cobrança (`cc_...`).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Sincronizacao"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BoletoComando"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/boletos": {
+   "get": {
+    "tags": [
+     "Boletos"
+    ],
+    "summary": "Listar boletos",
+    "operationId": "ListarBoletos",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "$top",
+      "description": "Limite de itens, entre 1 e 100.",
+      "schema": {
+       "type": "integer",
+       "default": 10
+      }
+     },
+     {
+      "in": "query",
+      "name": "$skip",
+      "description": "Itens a pular.",
+      "schema": {
+       "type": "integer",
+       "default": 0
+      }
+     },
+     {
+      "in": "query",
+      "name": "$inlinecount",
+      "description": "Inclui o total em `@count`.",
+      "schema": {
+       "type": "boolean",
+       "default": false
+      }
+     },
+     {
+      "in": "query",
+      "name": "cpf_cnpj",
+      "description": "CPF ou CNPJ da empresa.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "conta_id",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "$ref": "#/components/schemas/BoletoStatus"
+      }
+     },
+     {
+      "in": "query",
+      "name": "referencia",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nosso_numero",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "vencimento_de",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "in": "query",
+      "name": "vencimento_ate",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "@count": {
+           "type": "integer"
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Boleto"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "Boletos"
+    ],
+    "summary": "Emitir boleto",
+    "description": "Cria o boleto com nosso número, linha digitável e código de barras já calculados e o registra no banco pela fila. O POST espera alguns segundos pelo banco: volta `registrado` ou `rejeitado` se ele responder a tempo, senão `pendente`. A mesma `referencia` devolve o mesmo boleto.",
+    "operationId": "EmitirBoleto",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BoletoPedido"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Boleto"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Nosso número já usado na conta",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Erro"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/boletos/previa/pdf": {
+   "post": {
+    "tags": [
+     "Boletos"
+    ],
+    "summary": "Prévia do PDF",
+    "description": "Gera o PDF de um boleto sem registrar no banco nem gastar nosso número.",
+    "operationId": "PreviaPdfBoleto",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "layout",
+      "description": "Leiaute do ACBrBoleto. Sem ele vale o `layout_pdf` da conta; com PIX, `padrao_pix`.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "padrao",
+        "padrao_pix",
+        "carne",
+        "carne_a5",
+        "fatura",
+        "fatura_detalhada",
+        "padrao_entrega",
+        "padrao_entrega2",
+        "recibo_topo",
+        "termica_80mm",
+        "presta_servicos"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "logotipo",
+      "description": "Imprime o logotipo da empresa, se cadastrado.",
+      "schema": {
+       "type": "boolean",
+       "default": true
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BoletoPedido"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "PDF",
+      "content": {
+       "application/pdf": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/boletos/{id}": {
+   "get": {
+    "tags": [
+     "Boletos"
+    ],
+    "summary": "Consultar boleto",
+    "operationId": "ConsultarBoleto",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "description": "ID do boleto (`bol_...`).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Boleto"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/boletos/{id}/pdf": {
+   "get": {
+    "tags": [
+     "Boletos"
+    ],
+    "summary": "PDF do boleto",
+    "operationId": "PdfBoleto",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "description": "ID do boleto (`bol_...`).",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "layout",
+      "description": "Leiaute do ACBrBoleto. Sem ele vale o `layout_pdf` da conta; com PIX, `padrao_pix`.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "padrao",
+        "padrao_pix",
+        "carne",
+        "carne_a5",
+        "fatura",
+        "fatura_detalhada",
+        "padrao_entrega",
+        "padrao_entrega2",
+        "recibo_topo",
+        "termica_80mm",
+        "presta_servicos"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "logotipo",
+      "description": "Imprime o logotipo da empresa, se cadastrado.",
+      "schema": {
+       "type": "boolean",
+       "default": true
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "PDF",
+      "content": {
+       "application/pdf": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/boletos/{id}/registro": {
+   "post": {
+    "tags": [
+     "Boletos"
+    ],
+    "summary": "Reenviar ao banco",
+    "description": "Reenvia um boleto com status `erro` ou `rejeitado`, depois de corrigir a conta ou, em `titulo`, os dados. Consulta o banco antes, para não registrar em dobro. O nosso número não muda.",
+    "operationId": "ReenviarBoleto",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "description": "ID do boleto (`bol_...`).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "titulo": {
+          "$ref": "#/components/schemas/Titulo"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BoletoComando"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/boletos/{id}/consulta": {
+   "post": {
+    "tags": [
+     "Boletos"
+    ],
+    "summary": "Consultar no banco",
+    "description": "Atualiza situação, pagamento e baixa pelo banco.",
+    "operationId": "ConsultarBoletoBanco",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "description": "ID do boleto (`bol_...`).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BoletoComando"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/boletos/{id}/alteracao": {
+   "post": {
+    "tags": [
+     "Boletos"
+    ],
+    "summary": "Alterar boleto no banco",
+    "description": "Envia uma alteração de um boleto `registrado`. Cada banco aceita um subconjunto dos comandos; o que ele recusar volta em `mensagens`. Vencimento e valor recalculam a linha digitável.",
+    "operationId": "AlterarBoleto",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "description": "ID do boleto (`bol_...`).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BoletoAlteracao"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BoletoComando"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/boletos/{id}/baixa": {
+   "post": {
+    "tags": [
+     "Boletos"
+    ],
+    "summary": "Baixar boleto",
+    "description": "Pede ao banco a baixa de um boleto `registrado`.",
+    "operationId": "BaixarBoleto",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "description": "ID do boleto (`bol_...`).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BoletoComando"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/boletos/{id}/email": {
+   "post": {
+    "tags": [
+     "Boletos"
+    ],
+    "summary": "Enviar por e-mail",
+    "description": "Envia o PDF de um boleto `registrado`. Sem corpo, vai para o e-mail do pagador.",
+    "operationId": "EnviarEmailBoleto",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "description": "ID do boleto (`bol_...`).",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "logotipo",
+      "schema": {
+       "type": "boolean",
+       "default": true
+      }
+     },
+     {
+      "in": "query",
+      "name": "mensagem_rodape",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/requestBodies/DfePedidoEnvioEmail"
+    },
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EmailStatusResponse"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/boletos/{id}/comandos": {
+   "get": {
+    "tags": [
+     "Boletos"
+    ],
+    "summary": "Histórico de comandos",
+    "description": "Registro, consultas, alterações e baixa do boleto, com a resposta do banco.",
+    "operationId": "ListarComandosBoleto",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "description": "ID do boleto (`bol_...`).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "@count": {
+           "type": "integer"
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/BoletoComando"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/boletos/comandos/{id}": {
+   "get": {
+    "tags": [
+     "Boletos"
+    ],
+    "summary": "Consultar comando",
+    "description": "Resultado de um comando (`cmd_...`), por exemplo de uma sincronização.",
+    "operationId": "ConsultarComandoBoleto",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "description": "ID do comando (`cmd_...`).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Sucesso",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BoletoComando"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "oauth2": {
+    "type": "oauth2",
+    "description": "OAuth 2.0 `client_credentials`. O token vai em `Authorization: Bearer {token}`.",
+    "flows": {
+     "clientCredentials": {
+      "tokenUrl": "/oauth/token",
+      "scopes": {
+       "empresa": "Empresas, certificados e configurações",
+       "nfe": "NF-e",
+       "nfse": "NFS-e",
+       "boleto": "Boletos e contas de cobrança"
+      }
+     }
+    }
+   }
+  },
+  "schemas": {
+   "Erro": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "string",
+        "example": "validacao"
+       },
+       "message": {
+        "type": "string"
+       },
+       "errors": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "code": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "Token": {
+    "type": "object",
+    "properties": {
+     "access_token": {
+      "type": "string"
+     },
+     "token_type": {
+      "type": "string",
+      "example": "Bearer"
+     },
+     "expires_in": {
+      "type": "integer",
+      "description": "Validade em segundos."
+     },
+     "scope": {
+      "type": "string",
+      "example": "empresa nfe nfse boleto"
+     }
+    }
+   },
+   "Banco": {
+    "type": "object",
+    "properties": {
+     "codigo": {
+      "type": "string",
+      "description": "Valor de `banco` na conta.",
+      "example": "banco_do_brasil"
+     },
+     "nome": {
+      "type": "string"
+     },
+     "numero": {
+      "type": "string",
+      "description": "Número do banco na compensação.",
+      "example": "001"
+     },
+     "nosso_numero_pelo_banco": {
+      "type": "boolean",
+      "description": "O banco gera o nosso número (a numeração da conta não vale)."
+     }
+    }
+   },
+   "Endereco": {
+    "type": "object",
+    "properties": {
+     "logradouro": {
+      "type": "string"
+     },
+     "numero": {
+      "type": "string"
+     },
+     "complemento": {
+      "type": "string"
+     },
+     "bairro": {
+      "type": "string"
+     },
+     "cidade": {
+      "type": "string"
+     },
+     "uf": {
+      "type": "string",
+      "example": "SP"
+     },
+     "cep": {
+      "type": "string",
+      "example": "01001000"
+     }
+    }
+   },
+   "Credenciais": {
+    "type": "object",
+    "properties": {
+     "client_id": {
+      "type": "string"
+     },
+     "scope": {
+      "type": "string",
+      "description": "Escopos OAuth pedidos ao banco."
+     },
+     "client_secret": {
+      "type": "string",
+      "description": "Segredo; só na escrita."
+     },
+     "key_user": {
+      "type": "string",
+      "description": "Chave do desenvolvedor / app key; só na escrita."
+     },
+     "certificado": {
+      "type": "string",
+      "description": "Certificado PEM para o mTLS; só na escrita."
+     },
+     "chave_privada": {
+      "type": "string",
+      "description": "Chave privada PEM; só na escrita."
+     },
+     "pfx": {
+      "type": "string",
+      "description": "Certificado PFX em base64; só na escrita.",
+      "format": "byte"
+     },
+     "senha_pfx": {
+      "type": "string",
+      "description": "Só na escrita."
+     },
+     "usar_certificado_empresa": {
+      "type": "boolean",
+      "description": "Usa o certificado A1 da empresa no mTLS."
+     }
+    },
+    "description": "Na resposta, os segredos (`client_secret`, `key_user`, `certificado`, `chave_privada`, `pfx`) aparecem como `true`/`false`: dizem só se estão gravados."
+   },
+   "ContaCobrancaPedido": {
+    "type": "object",
+    "properties": {
+     "nome": {
+      "type": "string"
+     },
+     "banco": {
+      "type": "string",
+      "description": "Código de `GET /boletos/bancos`.",
+      "example": "banco_do_brasil"
+     },
+     "ambiente": {
+      "type": "string",
+      "enum": [
+       "producao",
+       "homologacao",
+       "sandbox"
+      ]
+     },
+     "ativa": {
+      "type": "boolean",
+      "default": true
+     },
+     "agencia": {
+      "type": "string"
+     },
+     "agencia_digito": {
+      "type": "string"
+     },
+     "conta": {
+      "type": "string"
+     },
+     "conta_digito": {
+      "type": "string"
+     },
+     "digito_agencia_conta": {
+      "type": "string"
+     },
+     "convenio": {
+      "type": "string"
+     },
+     "carteira": {
+      "type": "string"
+     },
+     "modalidade": {
+      "type": "string"
+     },
+     "codigo_beneficiario": {
+      "type": "string"
+     },
+     "codigo_transmissao": {
+      "type": "string"
+     },
+     "operacao": {
+      "type": "string"
+     },
+     "tipo_carteira": {
+      "type": "string",
+      "enum": [
+       "registrada",
+       "simples",
+       "eletronica"
+      ],
+      "default": "registrada"
+     },
+     "responsavel_emissao": {
+      "type": "string"
+     },
+     "local_pagamento": {
+      "type": "string"
+     },
+     "versao_api": {
+      "type": "string"
+     },
+     "indicador_pix": {
+      "type": "boolean",
+      "description": "Registra o boleto com QR Code PIX (bancos que oferecem)."
+     },
+     "pix": {
+      "type": "object",
+      "properties": {
+       "chave": {
+        "type": "string"
+       },
+       "tipo": {
+        "type": "string",
+        "enum": [
+         "cpf",
+         "cnpj",
+         "email",
+         "celular",
+         "aleatoria"
+        ]
+       }
+      }
+     },
+     "credenciais": {
+      "$ref": "#/components/schemas/Credenciais"
+     },
+     "titulo_padrao": {
+      "$ref": "#/components/schemas/Titulo",
+      "description": "Campos somados a todo boleto da conta (o boleto prevalece)."
+     },
+     "nosso_numero": {
+      "type": "object",
+      "properties": {
+       "automatico": {
+        "type": "boolean",
+        "description": "A API numera os boletos da conta.",
+        "default": true
+       },
+       "proximo": {
+        "type": "integer",
+        "description": "Próximo número.",
+        "default": 1
+       }
+      }
+     },
+     "layout_pdf": {
+      "type": "string",
+      "description": "Leiaute padrão do PDF.",
+      "enum": [
+       "padrao",
+       "padrao_pix",
+       "carne",
+       "carne_a5",
+       "fatura",
+       "fatura_detalhada",
+       "padrao_entrega",
+       "padrao_entrega2",
+       "recibo_topo",
+       "termica_80mm",
+       "presta_servicos"
+      ]
+     }
+    },
+    "required": [
+     "banco",
+     "ambiente"
+    ]
+   },
+   "ContaCobranca": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "example": "cc_06h7m77643txxyda1rccw0deqm"
+     },
+     "cpf_cnpj": {
+      "type": "string"
+     },
+     "banco_nome": {
+      "type": "string"
+     },
+     "nome": {
+      "type": "string"
+     },
+     "banco": {
+      "type": "string",
+      "description": "Código de `GET /boletos/bancos`.",
+      "example": "banco_do_brasil"
+     },
+     "ambiente": {
+      "type": "string",
+      "enum": [
+       "producao",
+       "homologacao",
+       "sandbox"
+      ]
+     },
+     "ativa": {
+      "type": "boolean",
+      "default": true
+     },
+     "agencia": {
+      "type": "string"
+     },
+     "agencia_digito": {
+      "type": "string"
+     },
+     "conta": {
+      "type": "string"
+     },
+     "conta_digito": {
+      "type": "string"
+     },
+     "digito_agencia_conta": {
+      "type": "string"
+     },
+     "convenio": {
+      "type": "string"
+     },
+     "carteira": {
+      "type": "string"
+     },
+     "modalidade": {
+      "type": "string"
+     },
+     "codigo_beneficiario": {
+      "type": "string"
+     },
+     "codigo_transmissao": {
+      "type": "string"
+     },
+     "operacao": {
+      "type": "string"
+     },
+     "tipo_carteira": {
+      "type": "string",
+      "enum": [
+       "registrada",
+       "simples",
+       "eletronica"
+      ],
+      "default": "registrada"
+     },
+     "responsavel_emissao": {
+      "type": "string"
+     },
+     "local_pagamento": {
+      "type": "string"
+     },
+     "versao_api": {
+      "type": "string"
+     },
+     "indicador_pix": {
+      "type": "boolean",
+      "description": "Registra o boleto com QR Code PIX (bancos que oferecem)."
+     },
+     "pix": {
+      "type": "object",
+      "properties": {
+       "chave": {
+        "type": "string"
+       },
+       "tipo": {
+        "type": "string",
+        "enum": [
+         "cpf",
+         "cnpj",
+         "email",
+         "celular",
+         "aleatoria"
+        ]
+       }
+      }
+     },
+     "credenciais": {
+      "$ref": "#/components/schemas/Credenciais"
+     },
+     "titulo_padrao": {
+      "$ref": "#/components/schemas/Titulo",
+      "description": "Campos somados a todo boleto da conta (o boleto prevalece)."
+     },
+     "nosso_numero": {
+      "type": "object",
+      "properties": {
+       "automatico": {
+        "type": "boolean",
+        "description": "A API numera os boletos da conta.",
+        "default": true
+       },
+       "proximo": {
+        "type": "integer",
+        "description": "Próximo número.",
+        "default": 1
+       }
+      }
+     },
+     "layout_pdf": {
+      "type": "string",
+      "description": "Leiaute padrão do PDF.",
+      "enum": [
+       "padrao",
+       "padrao_pix",
+       "carne",
+       "carne_a5",
+       "fatura",
+       "fatura_detalhada",
+       "padrao_entrega",
+       "padrao_entrega2",
+       "recibo_topo",
+       "termica_80mm",
+       "presta_servicos"
+      ]
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "Titulo": {
+    "type": "object",
+    "properties": {
+     "vencimento": {
+      "type": "string",
+      "format": "date"
+     },
+     "valor": {
+      "type": "number"
+     },
+     "data_documento": {
+      "type": "string",
+      "description": "Padrão: hoje.",
+      "format": "date"
+     },
+     "numero_documento": {
+      "type": "string"
+     },
+     "seu_numero": {
+      "type": "string"
+     },
+     "nosso_numero": {
+      "type": "string",
+      "description": "Só quando a conta não numera sozinha (`nosso_numero.automatico: false`)."
+     },
+     "especie_doc": {
+      "type": "string",
+      "default": "DM"
+     },
+     "especie_moeda": {
+      "type": "string",
+      "default": "R$"
+     },
+     "aceite": {
+      "type": "boolean",
+      "default": false
+     },
+     "carteira": {
+      "type": "string",
+      "description": "Padrão: a da conta."
+     },
+     "local_pagamento": {
+      "type": "string"
+     },
+     "parcela": {
+      "type": "integer",
+      "default": 1
+     },
+     "total_parcelas": {
+      "type": "integer",
+      "default": 1
+     },
+     "pagador": {
+      "$ref": "#/components/schemas/Pagador"
+     },
+     "avalista": {
+      "$ref": "#/components/schemas/Pagador"
+     },
+     "juros": {
+      "type": "object",
+      "properties": {
+       "tipo": {
+        "type": "string",
+        "enum": [
+         "valor_dia",
+         "taxa_mensal",
+         "valor_mensal",
+         "taxa_diaria",
+         "isento"
+        ]
+       },
+       "valor": {
+        "type": "number"
+       },
+       "data": {
+        "type": "string",
+        "description": "Padrão: dia seguinte ao vencimento.",
+        "format": "date"
+       }
+      }
+     },
+     "multa": {
+      "type": "object",
+      "properties": {
+       "tipo": {
+        "type": "string",
+        "enum": [
+         "percentual",
+         "valor_fixo",
+         "isento"
+        ]
+       },
+       "valor": {
+        "type": "number"
+       },
+       "data": {
+        "type": "string",
+        "format": "date"
+       }
+      }
+     },
+     "descontos": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+       "type": "object",
+       "properties": {
+        "tipo": {
+         "type": "string",
+         "enum": [
+          "valor_fixo",
+          "percentual"
+         ]
+        },
+        "valor": {
+         "type": "number"
+        },
+        "data": {
+         "type": "string",
+         "description": "Até quando vale.",
+         "format": "date"
+        }
+       }
+      }
+     },
+     "abatimento": {
+      "type": "number"
+     },
+     "outras_despesas": {
+      "type": "number"
+     },
+     "data_limite_pagamento": {
+      "type": "string",
+      "format": "date"
+     },
+     "protesto": {
+      "type": "object",
+      "properties": {
+       "dias": {
+        "type": "integer"
+       },
+       "tipo_dias": {
+        "type": "string",
+        "enum": [
+         "corridos",
+         "uteis"
+        ]
+       }
+      }
+     },
+     "negativacao": {
+      "type": "object",
+      "properties": {
+       "dias": {
+        "type": "integer"
+       }
+      }
+     },
+     "mensagem": {
+      "type": "string",
+      "description": "Texto impresso no boleto."
+     },
+     "informativo": {
+      "type": "string"
+     },
+     "instrucoes": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+       "type": "string"
+      }
+     },
+     "pix_emv": {
+      "type": "string",
+      "description": "PIX copia e cola já gerado fora (raro)."
+     }
+    },
+    "description": "Dados do título. No `POST /boletos`, `vencimento`, `valor` e `pagador` são obrigatórios."
+   },
+   "Pagador": {
+    "type": "object",
+    "properties": {
+     "nome": {
+      "type": "string"
+     },
+     "cpf_cnpj": {
+      "type": "string"
+     },
+     "email": {
+      "type": "string"
+     },
+     "telefone": {
+      "type": "string"
+     },
+     "endereco": {
+      "$ref": "#/components/schemas/Endereco",
+      "description": "Também aceito nos campos do próprio pagador."
+     }
+    },
+    "required": [
+     "nome",
+     "cpf_cnpj"
+    ]
+   },
+   "BoletoPedido": {
+    "type": "object",
+    "properties": {
+     "conta_id": {
+      "type": "string",
+      "example": "cc_06h7m77643txxyda1rccw0deqm"
+     },
+     "referencia": {
+      "type": "string",
+      "description": "Seu identificador; único por empresa."
+     },
+     "titulo": {
+      "$ref": "#/components/schemas/Titulo"
+     }
+    },
+    "required": [
+     "conta_id",
+     "titulo"
+    ]
+   },
+   "BoletoStatus": {
+    "type": "string",
+    "description": "`pendente` (na fila), `registrado`, `rejeitado` (o banco recusou: ver `mensagens`), `erro` (credenciais recusadas ou sem resposta), `liquidado`, `baixado`.",
+    "enum": [
+     "pendente",
+     "registrado",
+     "rejeitado",
+     "erro",
+     "liquidado",
+     "baixado"
+    ]
+   },
+   "Mensagem": {
+    "type": "object",
+    "properties": {
+     "codigo": {
+      "type": "string"
+     },
+     "descricao": {
+      "type": "string"
+     },
+     "campo": {
+      "type": "string",
+      "nullable": true
+     }
+    }
+   },
+   "Boleto": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "example": "bol_06h7m871n3pa6dygecd17v452g"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "status": {
+      "$ref": "#/components/schemas/BoletoStatus"
+     },
+     "ambiente": {
+      "type": "string"
+     },
+     "cpf_cnpj": {
+      "type": "string"
+     },
+     "conta_id": {
+      "type": "string"
+     },
+     "referencia": {
+      "type": "string",
+      "nullable": true
+     },
+     "nosso_numero": {
+      "type": "string"
+     },
+     "seu_numero": {
+      "type": "string",
+      "nullable": true
+     },
+     "numero_documento": {
+      "type": "string",
+      "nullable": true
+     },
+     "vencimento": {
+      "type": "string",
+      "format": "date"
+     },
+     "valor": {
+      "type": "number"
+     },
+     "linha_digitavel": {
+      "type": "string",
+      "example": "00190.00009 03128.557000 00000.100172 7 16970000015050"
+     },
+     "codigo_barras": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string",
+      "description": "Boleto no site do banco, quando ele devolve.",
+      "nullable": true
+     },
+     "pix": {
+      "type": "object",
+      "properties": {
+       "emv": {
+        "type": "string",
+        "description": "PIX copia e cola."
+       },
+       "txid": {
+        "type": "string"
+       },
+       "url": {
+        "type": "string"
+       }
+      },
+      "nullable": true
+     },
+     "situacao_banco": {
+      "type": "string",
+      "description": "Situação como o banco descreve.",
+      "nullable": true
+     },
+     "valor_pago": {
+      "type": "number",
+      "nullable": true
+     },
+     "data_pagamento": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+     },
+     "data_baixa": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+     },
+     "pagador": {
+      "type": "object",
+      "properties": {
+       "nome": {
+        "type": "string"
+       },
+       "cpf_cnpj": {
+        "type": "string"
+       },
+       "email": {
+        "type": "string",
+        "nullable": true
+       }
+      }
+     },
+     "mensagens": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Mensagem"
+      }
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "BoletoComando": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "example": "cmd_06h7m8mk83106enghf6md0fcew"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "tipo": {
+      "type": "string",
+      "enum": [
+       "registro",
+       "consulta",
+       "alteracao",
+       "baixa",
+       "sincronizacao"
+      ]
+     },
+     "comando": {
+      "type": "string",
+      "description": "Na alteração, o comando pedido.",
+      "nullable": true
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "pendente",
+       "concluido",
+       "rejeitado",
+       "erro"
+      ]
+     },
+     "boleto_id": {
+      "type": "string",
+      "nullable": true
+     },
+     "conta_id": {
+      "type": "string"
+     },
+     "mensagens": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Mensagem"
+      }
+     },
+     "resposta": {
+      "description": "Resposta do banco (na sincronização: `consultados`, `atualizados` e `itens`).",
+      "nullable": true
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "boleto": {
+      "$ref": "#/components/schemas/Boleto",
+      "description": "O boleto atualizado, quando o comando é de um boleto."
+     }
+    }
+   },
+   "BoletoAlteracao": {
+    "type": "object",
+    "properties": {
+     "comando": {
+      "type": "string",
+      "description": "Comando, ou o nome de uma ocorrência do ACBr (`toRemessa...`).",
+      "enum": [
+       "vencimento",
+       "valor",
+       "conceder_desconto",
+       "alterar_desconto",
+       "cancelar_desconto",
+       "conceder_abatimento",
+       "alterar_abatimento",
+       "cancelar_abatimento",
+       "alterar_juros",
+       "dispensar_juros",
+       "alterar_multa",
+       "dispensar_multa",
+       "protestar",
+       "sustar_protesto",
+       "cancelar_protesto",
+       "seu_numero",
+       "pagador",
+       "prazo_limite"
+      ]
+     },
+     "titulo": {
+      "$ref": "#/components/schemas/Titulo",
+      "description": "Só os campos novos (ex.: `{\"vencimento\": \"2027-02-10\"}`)."
+     }
+    },
+    "required": [
+     "comando"
+    ]
+   },
+   "Sincronizacao": {
+    "type": "object",
+    "properties": {
+     "situacao": {
+      "type": "string",
+      "enum": [
+       "abertos",
+       "baixados",
+       "cancelados"
+      ],
+      "default": "baixados"
+     },
+     "data": {
+      "type": "string",
+      "description": "Qual data filtra.",
+      "enum": [
+       "vencimento",
+       "movimento",
+       "registro"
+      ],
+      "default": "movimento"
+     },
+     "de": {
+      "type": "string",
+      "description": "Padrão: 30 dias atrás.",
+      "format": "date"
+     },
+     "ate": {
+      "type": "string",
+      "description": "Padrão: hoje.",
+      "format": "date"
+     }
+    }
+   }
+  }
+ }
+}

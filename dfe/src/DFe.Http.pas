@@ -86,6 +86,7 @@ type
 
   TRoute = record
     Method: string;
+    Pattern: string;
     Segments: TStringArray;
     Handler: THandler;
     Public_: Boolean;
@@ -100,6 +101,9 @@ type
       const Scope: string = ''; IsPublic: Boolean = False);
     { 0 = achou; 404; 405 }
     function Match(Req: THttpRequest; out Route: TRoute): Integer;
+    { as rotas registradas, na ordem (a documentação OpenAPI confere com elas) }
+    function Count: Integer;
+    function Item(I: Integer): TRoute;
   end;
 
   TDispatchProc = procedure(Req: THttpRequest; Res: THttpResponse);
@@ -577,6 +581,7 @@ var
   P: string;
 begin
   R.Method := UpperCase(Method);
+  R.Pattern := Pattern;
   P := Pattern;
   while (P <> '') and (P[1] = '/') do Delete(P, 1, 1);
   R.Segments := P.Split(['/']);
@@ -585,6 +590,16 @@ begin
   R.Public_ := IsPublic;
   SetLength(FRoutes, Length(FRoutes) + 1);
   FRoutes[High(FRoutes)] := R;
+end;
+
+function TRouter.Count: Integer;
+begin
+  Result := Length(FRoutes);
+end;
+
+function TRouter.Item(I: Integer): TRoute;
+begin
+  Result := FRoutes[I];
 end;
 
 function TRouter.Match(Req: THttpRequest; out Route: TRoute): Integer;

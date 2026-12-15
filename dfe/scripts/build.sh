@@ -15,7 +15,42 @@ MODE="${MODE:-release}"
 [ -d "$ACBR_DIR/Fontes/ACBrComum" ] || { echo "ACBr não encontrado em $ACBR_DIR (rode scripts/fetch-acbr.sh)" >&2; exit 1; }
 [ -f "$LAZ_DIR/components/lazutils/lazutf8.pas" ] || { echo "LazUtils não encontrado em $LAZ_DIR (apt install lazarus-src)" >&2; exit 1; }
 
-mkdir -p "$BUILD_DIR/lib"
+mkdir -p "$BUILD_DIR/lib" "$BUILD_DIR/inc"
+# docs/*.json embutidos no binário (DFe.Docs) como array de bytes
+bytes_const() { # <arquivo> <nome>: imprime a constante
+  local n
+  n=$(stat -c %s "$1")
+  echo "const $2: array[0..$((n - 1))] of Byte = ("
+  od -An -v -tu1 -w32 "$1" | sed -E 's/^ +//; s/ +/,/g; s/$/,/' | sed '$ s/,$//'
+  echo ");"
+}
+update() { # <arquivo>: troca pelo .tmp só se mudou (não recompila à toa)
+  cmp -s "$1.tmp" "$1" 2>/dev/null && rm "$1.tmp" || mv "$1.tmp" "$1"
+}
+embed() {
+  bytes_const "$1" "$2" > "$3.tmp"
+  update "$3"
+}
+embed docs/acbr.json OpenAPIAcbr "$BUILD_DIR/inc/openapi_acbr.inc"
+embed docs/dfe.json OpenAPIDfe "$BUILD_DIR/inc/openapi_dfe.inc"
+# o Scalar da página /docs (baixado uma vez do npm, comprimido)
+SCALAR_DIR="$BUILD_DIR/scalar" ./scripts/fetch-scalar.sh
+embed "$BUILD_DIR/scalar/scalar.js.gz" ScalarJsGz "$BUILD_DIR/inc/scalar_js.inc"
+echo "const ScalarVersion = '$(cat "$BUILD_DIR/scalar/VERSION")';" > "$BUILD_DIR/inc/scalar_version.inc.tmp"
+update "$BUILD_DIR/inc/scalar_version.inc"
+# as fontes que o Scalar usa: ScalarFonts[i] = (Name, Data, Size)
+FONTS=("$BUILD_DIR"/scalar/fonts/*)
+{
+  for i in "${!FONTS[@]}"; do bytes_const "${FONTS[$i]}" "ScalarFont$i"; done
+  echo "type TScalarFont = record Name: string; Data: PByte; Size: Integer; end;"
+  echo "const ScalarFonts: array[0..$((${#FONTS[@]} - 1))] of TScalarFont = ("
+  for i in "${!FONTS[@]}"; do
+    sep=","; [ "$i" -eq $((${#FONTS[@]} - 1)) ] && sep=""
+    echo "  (Name: '$(basename "${FONTS[$i]}")'; Data: @ScalarFont$i; Size: $(stat -c %s "${FONTS[$i]}"))$sep"
+  done
+  echo ");"
+} > "$BUILD_DIR/inc/scalar_fonts.inc.tmp"
+update "$BUILD_DIR/inc/scalar_fonts.inc"
 CFG="$BUILD_DIR/fpc.cfg"
 {
   echo "-Mobjfpc"
@@ -26,6 +61,7 @@ CFG="$BUILD_DIR/fpc.cfg"
   if [ "$MODE" = "debug" ]; then echo "-g"; echo "-gl"; echo "-O0"; else echo "-O2"; echo "-Xs"; fi
   echo "-vew"
   echo "-Fusrc"
+  echo "-Fi$BUILD_DIR/inc"
   for d in components/lazutils lcl lcl/widgetset lcl/interfaces/nogui components/freetype; do
     echo "-Fu$LAZ_DIR/$d"
   done

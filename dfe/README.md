@@ -91,6 +91,7 @@ Tudo por variáveis de ambiente (ou `.env`, ver `.env.example`). As principais:
 | `DFE_SCHEMAS_DIR` | `./schemas` | XSDs do ACBr (a imagem já traz) |
 | `DFE_BOLETO_LOGOS_DIR` | logos do ACBr | logotipos dos bancos (`NNN.png`) no PDF do boleto (a imagem já traz) |
 | `DFE_CLIENT_SCOPES` | `empresa nfe nfse boleto conta` | escopos do cliente criado na partida |
+| `DFE_DOCS` | true | `/docs` (Scalar) e `/openapi/v1.json` |
 
 ## Como funciona
 
@@ -116,11 +117,41 @@ Tudo por variáveis de ambiente (ou `.env`, ver `.env.example`). As principais:
 - **Segredos.** PFX, senha do certificado e senha/token de prefeitura ficam cifrados no
   banco e nunca saem nas respostas. Tokens OAuth são opacos e guardados como SHA-256.
 
+## Documentação (`/docs`)
+
+`GET /docs` é a referência da API no [Scalar](https://scalar.com), lendo o OpenAPI 3.0 de
+`GET /openapi/v1.json`. As duas rotas são públicas (sem token), para consulta externa;
+`DFE_DOCS=false` as desliga.
+
+O Scalar (o mesmo 1.25.130 da API em Go) e as fontes dele vêm embutidos no binário: a
+página não busca nada fora do dfe. O script sai em `/docs/scalar-1.25.130.js` (gzip para
+quem aceita, cache de um ano) e as fontes, Inter e JetBrains Mono (licença OFL-1.1, em
+`/docs/fonts/inter-LICENSE.txt` e `mono-LICENSE.txt`), em `/docs/fonts/`. O
+`scripts/build.sh` chama `scripts/fetch-scalar.sh`, que baixa do registro npm, uma vez
+(fica em `build/scalar`), os pacotes `@scalar/api-reference`, `@fontsource-variable/inter`
+e `@fontsource-variable/jetbrains-mono`, confere o sha512 publicado pelo npm de cada um e
+troca no Scalar o endereço das fontes (`fonts.scalar.com`) por `/docs/fonts/`. Para
+trocar de versão, mude as versões e os sha512 nesse script.
+
+O documento é montado ao subir, de dois arquivos embutidos no binário:
+
+- `docs/acbr.json`: as operações da ACBr API que o dfe replica, com os schemas delas,
+  extraídas do documento público da ACBr API por `scripts/openapi-acbr.py`
+  (`scripts/build.sh && python3 scripts/openapi-acbr.py acbr-openapi.json`);
+- `docs/dfe.json`: escrito à mão, vale sobre o outro: info, autenticação, boletos, token,
+  health e o que o dfe faz diferente (ex.: as rotas que respondem 501).
+
+Ao montar, o dfe confere o documento com as rotas registradas: a segurança de cada operação
+sai do escopo da rota, o que não é servido sai do documento, e rota sem documentação entra
+marcada (`x-dfe-sem-documentacao`), com aviso no log. O smoke test falha nesse caso, com
+referência quebrada ou `operationId` repetido. Rota nova: documente em `docs/dfe.json`.
+`dfe openapi` imprime o documento e `dfe routes` lista as rotas, sem subir o servidor.
+
 ## Endpoints
 
 Mesmos caminhos e formatos da API do ACBr:
 
-- `POST /oauth/token`, `GET /health`
+- `POST /oauth/token`, `GET /health`, `GET /docs`, `GET /openapi/v1.json`
 - Empresas: `GET|POST /empresas`, `GET|PUT|DELETE /empresas/{cpf_cnpj}`,
   `GET|PUT|DELETE /empresas/{cpf_cnpj}/certificado`, `PUT .../certificado/upload`,
   `GET /empresas/certificados`, `GET|PUT|DELETE .../logotipo`,
@@ -151,7 +182,7 @@ Erros no formato do ACBr: `{"error":{"code","message","errors":[{"message"}]}}`.
 Ubuntu 24.04 x86-64:
 
 ```sh
-sudo apt install fpc lazarus-src subversion libssl-dev libsqlite3-dev libxml2
+sudo apt install fpc lazarus-src subversion curl libssl-dev libsqlite3-dev libxml2
 sudo ln -sf libxml2.so.2 /usr/lib/x86_64-linux-gnu/libxml2.so   # o ACBr carrega pelo nome sem versão
 sudo scripts/fetch-acbr.sh             # /opt/acbr (ACBR_DIR, ACBR_REV)
 scripts/build.sh                       # build/dfe (MODE=debug para símbolos)
@@ -162,7 +193,7 @@ DFE_SECRET_KEY=$(openssl rand -hex 32) DFE_SCHEMAS_DIR=/opt/acbr/Schemas build/d
 Código em `src/`: `dfe.lpr` (CLI), `DFe.Http` (servidor HTTP/TLS/mTLS sobre OpenSSL),
 `DFe.Api` (rotas, autenticação, restrições), `DFe.Auth` (OAuth), `DFe.Db` (SQLite e
 migrações), `DFe.Jobs` (fila), `DFe.ACBr` (instâncias do ACBr por empresa),
-`DFe.Empresas`, `DFe.NFe`, `DFe.NFSe`, `DFe.Boletos`, `DFe.Email`.
+`DFe.Empresas`, `DFe.NFe`, `DFe.NFSe`, `DFe.Boletos`, `DFe.Email`, `DFe.Docs` (OpenAPI e Scalar).
 
 ## Boletos (cobrança registrada pelas APIs dos bancos)
 

@@ -8,7 +8,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # FPC 3.2.2, as fontes do Lazarus 3.0 (LazUtils e LCL nogui, que o ACBr usa) e as
 # bibliotecas de desenvolvimento a que o binário se liga
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      fpc lazarus-src subversion ca-certificates libssl-dev libsqlite3-dev \
+      fpc lazarus-src subversion curl ca-certificates libssl-dev libsqlite3-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # O ACBr em camada própria: só é baixado de novo quando a revisão muda
@@ -17,7 +17,11 @@ COPY scripts/fetch-acbr.sh /usr/local/bin/fetch-acbr.sh
 RUN ACBR_DIR=/opt/acbr ACBR_REV=$ACBR_REV fetch-acbr.sh
 
 WORKDIR /src
+# O Scalar da página /docs e as fontes dele (npm, sha512 conferido), em camada própria
+COPY scripts/fetch-scalar.sh scripts/fetch-scalar.sh
+RUN SCALAR_DIR=/src/build/scalar ./scripts/fetch-scalar.sh
 COPY scripts/build.sh scripts/build.sh
+COPY docs docs
 COPY src src
 RUN ACBR_DIR=/opt/acbr BUILD_DIR=/src/build ./scripts/build.sh \
     || (tail -50 /src/build/build.log; exit 1)

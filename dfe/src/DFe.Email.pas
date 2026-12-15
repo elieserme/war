@@ -16,7 +16,7 @@ type
 
 procedure RegisterEmailBuilder(const Kind: string; Builder: TEmailBuilder);
 
-{ Enfileira o envio; Body é o DfePedidoEnvioEmail (destinatarios: strings ou {"email"}).
+{ Enfileira o envio; Body é o DfePedidoEnvioEmail (destinatarios: strings ou objetos com "email").
   Sem destinatários, usa DefaultTo. Devolve o EmailStatusResponse. }
 function QueueEmail(const Kind, DocId, CpfCnpj: string; Body: TJSONObject; const DefaultTo: string;
   Logo: Boolean; const Rodape: string): TJSONObject;
