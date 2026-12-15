@@ -15,7 +15,7 @@ namespace Decisao.Api.Tests.Infrastructure;
 /// The password of the certificate picks the answer: "senha" a valid one of the company, "outro"
 /// of another CNPJ, "vencido" expired, anything else refused. An NFS-e is processando until asked
 /// (then autorizada) unless stuck; a cTribNac 990101 is refused. An NF-e is pendente until asked;
-/// an item with NCM 99999999 is rejected. A text with "recusar" has its cancellation or event refused.
+/// an item with NCM 99999999 is rejected; the NFC-e is the same at /nfce, its XML with the QR code. A text with "recusar" has its cancellation or event refused.
 /// </summary>
 public sealed class FakeAcbr : IAsyncDisposable
 {
@@ -26,7 +26,7 @@ public sealed class FakeAcbr : IAsyncDisposable
     {
         public string Id = "", Reference = "", Status = "";
         public bool Stuck;
-        public int Series, Number;
+        public int Series, Number, Model = 55;
     }
 
     private readonly WebApplication app;
@@ -37,6 +37,7 @@ public sealed class FakeAcbr : IAsyncDisposable
     public Dictionary<string, JsonObject> Empresas { get; } = [];
     public Dictionary<string, JsonObject> Nfe { get; } = [];
     public Dictionary<string, JsonObject> Nfse { get; } = [];
+    public Dictionary<string, JsonObject> Nfce { get; } = [];
 
     /// <summary>The distribution of the DF-e: the XML of each key, and the keys manifested (the XML comes only after the ciência)</summary>
     private Dictionary<string, string> DistXml { get; } = [];
@@ -126,12 +127,12 @@ public sealed class FakeAcbr : IAsyncDisposable
     {
         var body = new JsonObject
         {
-            ["id"] = n.Id, ["status"] = n.Status, ["referencia"] = n.Reference, ["ambiente"] = "homologacao", ["modelo"] = 55,
+            ["id"] = n.Id, ["status"] = n.Status, ["referencia"] = n.Reference, ["ambiente"] = "homologacao", ["modelo"] = n.Model,
             ["serie"] = n.Series, ["numero"] = n.Number,
         };
         if (n.Status is "autorizado" or "cancelado")
         {
-            body["chave"] = "35261112345678000195550010000000011000000017";
+            body["chave"] = n.Model == 65 ? "35261112345678000195650010000000011000000017" : "35261112345678000195550010000000011000000017";
             body["data_emissao"] = "2026-11-22T10:00:00-03:00";
             body["autorizacao"] = new JsonObject { ["status"] = "registrado", ["codigo_status"] = 100, ["motivo_status"] = "Autorizado o uso da NF-e" };
         }
@@ -221,6 +222,15 @@ public sealed class FakeAcbr : IAsyncDisposable
             lock (gate)
             {
                 Nfe[cnpj] = body;
+            }
+            await Json(context, 200, "{}");
+        });
+        app.MapPut("/empresas/{cnpj}/nfce", async (HttpContext context, string cnpj) =>
+        {
+            var body = await Body(context);
+            lock (gate)
+            {
+                Nfce[cnpj] = body;
             }
             await Json(context, 200, "{}");
         });
@@ -381,69 +391,11 @@ public sealed class FakeAcbr : IAsyncDisposable
             await Json(context, 200, """{"id": "e1", "status": "pending"}""");
         });
 
-        // ---- the NF-e
-        app.MapPost("/nfe", async context =>
+        // ---- the NF-e and the NFC-e
+        foreach (var kind in new[] { "nfe", "nfce" })
         {
-            var body = await Body(context);
-            string answer;
-            lock (gate)
-            {
-                Sent.Add(body);
-                var reference = body["referencia"]?.ToString() ?? "";
-                if (nfes.Values.FirstOrDefault(n => n.Reference == reference) is not { } n)
-                {
-                    var ide = body["infNFe"]?["ide"];
-                    n = new Nota
-                    {
-                        Id = "nfe-" + (nfes.Count + 1), Reference = reference, Status = "pendente",
-                        Series = (int)(ide?["serie"]?.GetValue<decimal>() ?? 0), Number = (int)(ide?["nNF"]?.GetValue<decimal>() ?? 0),
-                    };
-                    if (body["infNFe"]!["det"]!.AsArray().Any(item => item?["prod"]?["NCM"]?.ToString() == "99999999"))
-                    {
-                        n.Status = "rejeitado";
-                    }
-                    nfes[n.Id] = n;
-                }
-                answer = NfeView(n);
-            }
-            await Json(context, 200, answer);
-        });
-        app.MapGet("/nfe/{id}", async (HttpContext context, string id) =>
-        {
-            string? answer = null;
-            lock (gate)
-            {
-                if (nfes.TryGetValue(id, out var n))
-                {
-                    if (n.Status == "pendente")
-                    {
-                        n.Status = "autorizado";
-                    }
-                    answer = NfeView(n);
-                }
-            }
-            await (answer is null ? Error(context, 404, "NotFound", "NF-e não encontrada") : Json(context, 200, answer));
-        });
-        app.MapPost("/nfe/{id}/cancelamento", async (HttpContext context, string id) =>
-        {
-            var body = await Body(context);
-            await Json(context, 200, (body["justificativa"]?.ToString() ?? "").Contains("recusar", StringComparison.Ordinal)
-                ? """{"id": "e1", "status": "rejeitado", "codigo_status": 501, "motivo_status": "Rejeição: prazo de cancelamento superior ao previsto"}"""
-                : """{"id": "e1", "status": "pendente"}""");
-        });
-        app.MapGet("/nfe/{id}/{what}", async (HttpContext context, string id, string what) =>
-        {
-            if (what != "cancelamento")
-            {
-                await File(context, what, "%PDF-1.4 danfe", "<nfeProc/>");
-                return;
-            }
-            lock (gate)
-            {
-                nfes[id].Status = "cancelado";
-            }
-            await Json(context, 200, """{"id": "e1", "status": "registrado", "codigo_status": 135, "motivo_status": "Evento registrado e vinculado a NF-e"}""");
-        });
+            NfeRoutes(kind, kind == "nfce" ? 65 : 55);
+        }
 
         // ---- the events: pendente when sent, registrado when asked
         async Task Event(HttpContext context, string prefix, string field)
@@ -466,11 +418,94 @@ public sealed class FakeAcbr : IAsyncDisposable
         app.MapPost("/nfe/{id}/carta-correcao", (HttpContext context, string id) => Event(context, "cce-", "correcao"));
         app.MapPost("/nfe/inutilizacoes", context => Event(context, "inut-", "justificativa"));
         app.MapGet("/nfe/eventos/{id}", Asked);
+        app.MapPost("/nfce/inutilizacoes", context => Event(context, "inutc-", "justificativa"));
         app.MapGet("/nfe/inutilizacoes/{id}", Asked);
+        app.MapGet("/nfce/inutilizacoes/{id}", Asked);
         app.MapGet("/nfe/eventos/{id}/{what}", (HttpContext context, string id, string what) => File(context, what, "%PDF-1.4 evento", "<procEventoNFe/>"));
         app.MapGet("/nfe/inutilizacoes/{id}/{what}", (HttpContext context, string id, string what) =>
             File(context, what, "%PDF-1.4 evento", "<procEventoNFe/>"));
+        app.MapGet("/nfce/inutilizacoes/{id}/{what}", (HttpContext context, string id, string what) =>
+            File(context, what, "%PDF-1.4 evento", "<procEventoNFe/>"));
         DistributionRoutes();
+    }
+
+    /// <summary>The routes of the NF-e (/nfe, model 55) or of the NFC-e (/nfce, model 65)</summary>
+    private void NfeRoutes(string kind, int model)
+    {
+        app.MapPost("/" + kind, async context =>
+        {
+            var body = await Body(context);
+            string answer;
+            lock (gate)
+            {
+                Sent.Add(body);
+                var reference = body["referencia"]?.ToString() ?? "";
+                if (nfes.Values.FirstOrDefault(n => n.Reference == reference) is not { } n)
+                {
+                    var ide = body["infNFe"]?["ide"];
+                    n = new Nota
+                    {
+                        Id = kind + "-" + (nfes.Count + 1), Reference = reference, Status = "pendente", Model = model,
+                        Series = (int)(ide?["serie"]?.GetValue<decimal>() ?? 0), Number = (int)(ide?["nNF"]?.GetValue<decimal>() ?? 0),
+                    };
+                    if (body["infNFe"]!["det"]!.AsArray().Any(item => item?["prod"]?["NCM"]?.ToString() == "99999999"))
+                    {
+                        n.Status = "rejeitado";
+                    }
+                    nfes[n.Id] = n;
+                }
+                answer = NfeView(n);
+            }
+            await Json(context, 200, answer);
+        });
+        app.MapGet("/" + kind + "/{id}", async (HttpContext context, string id) =>
+        {
+            string? answer = null;
+            lock (gate)
+            {
+                if (nfes.TryGetValue(id, out var n))
+                {
+                    if (n.Status == "pendente")
+                    {
+                        n.Status = "autorizado";
+                    }
+                    answer = NfeView(n);
+                }
+            }
+            await (answer is null ? Error(context, 404, "NotFound", "NF-e não encontrada") : Json(context, 200, answer));
+        });
+        app.MapPost("/" + kind + "/{id}/cancelamento", async (HttpContext context, string id) =>
+        {
+            var body = await Body(context);
+            await Json(context, 200, (body["justificativa"]?.ToString() ?? "").Contains("recusar", StringComparison.Ordinal)
+                ? """{"id": "e1", "status": "rejeitado", "codigo_status": 501, "motivo_status": "Rejeição: prazo de cancelamento superior ao previsto"}"""
+                : """{"id": "e1", "status": "pendente"}""");
+        });
+        app.MapPost("/" + kind + "/{id}/email", (HttpContext context, string id) =>
+        {
+            lock (gate)
+            {
+                Emails++;
+            }
+            context.Response.StatusCode = 204;
+            return Task.CompletedTask;
+        });
+        var xml = model == 65
+            ? """<nfeProc versao="4.00"><NFe><infNFe/><infNFeSupl><qrCode><![CDATA[https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p=35261112345678000195650010000000011000000017|3|2]]></qrCode><urlChave>https://www.homologacao.nfce.fazenda.sp.gov.br/consulta</urlChave></infNFeSupl></NFe></nfeProc>"""
+            : "<nfeProc/>";
+        app.MapGet("/" + kind + "/{id}/{what}", async (HttpContext context, string id, string what) =>
+        {
+            if (what != "cancelamento")
+            {
+                await File(context, what, "%PDF-1.4 danfe", xml);
+                return;
+            }
+            lock (gate)
+            {
+                nfes[id].Status = "cancelado";
+            }
+            await Json(context, 200, """{"id": "e1", "status": "registrado", "codigo_status": 135, "motivo_status": "Evento registrado e vinculado a NF-e"}""");
+        });
     }
 
     /// <summary>

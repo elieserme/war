@@ -78,6 +78,7 @@ public sealed class FiscalSettingsConfiguration : IEntityTypeConfiguration<Fisca
         {
             t.HasCheckConstraint("ck_fiscal_settings_nfe_environment", "(nfe_environment)::text = ANY (ARRAY['homologacao'::text, 'producao'::text])");
             t.HasCheckConstraint("ck_fiscal_settings_nfse_environment", "(nfse_environment)::text = ANY (ARRAY['homologacao'::text, 'producao'::text])");
+            t.HasCheckConstraint("ck_fiscal_settings_nfce_environment", "(nfce_environment)::text = ANY (ARRAY['homologacao'::text, 'producao'::text])");
         });
         builder.HasKey(e => e.TenantId);
         builder.Property(e => e.TenantId).HasMaxLength(14);
@@ -90,6 +91,11 @@ public sealed class FiscalSettingsConfiguration : IEntityTypeConfiguration<Fisca
         builder.Property(e => e.NfeCfopInternal).HasMaxLength(4).HasDefaultValue("5102");
         builder.Property(e => e.NfeCfopInterstate).HasMaxLength(4).HasDefaultValue("6102");
         builder.Property(e => e.NfeAdditionalInfo).HasMaxLength(2000);
+        builder.Property(e => e.NfceEnabled).HasDefaultValue(false);
+        builder.Property(e => e.NfceEnvironment).HasMaxLength(20).HasDefaultValue("homologacao");
+        builder.Property(e => e.NfceSeries).HasDefaultValue((short)1);
+        builder.Property(e => e.NfceNextNumberHomologacao).HasDefaultValue(1);
+        builder.Property(e => e.NfceNextNumberProducao).HasDefaultValue(1);
         FiscalColumns.Nfse(builder);
         FiscalColumns.Certificate(builder);
         builder.HasOne<Company>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade)
@@ -104,7 +110,7 @@ public sealed class FiscalDocumentConfiguration : IEntityTypeConfiguration<Fisca
         builder.ToTable("fiscal_document", t =>
         {
             t.HasCheckConstraint("ck_fiscal_document_environment", FiscalColumns.Environments);
-            t.HasCheckConstraint("ck_fiscal_document_kind", "(kind)::text = ANY (ARRAY['nfe'::text, 'nfse'::text])");
+            t.HasCheckConstraint("ck_fiscal_document_kind", "(kind)::text = ANY (ARRAY['nfe'::text, 'nfce'::text, 'nfse'::text])");
             t.HasCheckConstraint("ck_fiscal_document_source_type", "(source_type)::text = ANY (ARRAY['service_order'::text, 'sales_order'::text])");
             t.HasCheckConstraint("ck_fiscal_document_status",
                 "(status)::text = ANY (ARRAY['pending'::text, 'authorized'::text, 'rejected'::text, 'error'::text, 'cancelling'::text, 'cancelled'::text, 'denied'::text])");
@@ -114,12 +120,15 @@ public sealed class FiscalDocumentConfiguration : IEntityTypeConfiguration<Fisca
         FiscalColumns.Note(builder);
         builder.Property(e => e.SourceType).HasMaxLength(20);
         builder.Property(e => e.SourceCode).HasMaxLength(30);
+        builder.Property(e => e.QrCode).HasMaxLength(1000);
+        builder.Property(e => e.ConsultUrl).HasMaxLength(255);
         builder.HasIndex(e => new { e.TenantId, e.CreatedAt }).HasDatabaseName("ix_fiscal_document_created_at");
         builder.HasIndex(e => e.NextCheckAt).HasDatabaseName("ix_fiscal_document_next_check_at").HasFilter(FiscalColumns.Followed);
         builder.HasIndex(e => new { e.TenantId, e.SourceType, e.SourceId, e.Kind }).IsUnique().HasDatabaseName("uq_fiscal_document_source")
             .HasFilter(FiscalColumns.Live);
-        builder.HasIndex(e => new { e.TenantId, e.Environment, e.Series, e.Number }).IsUnique().HasDatabaseName("uq_fiscal_document_number")
-            .HasFilter("((kind)::text = 'nfe'::text) AND ((status)::text <> ALL (ARRAY['rejected'::text, 'error'::text]))");
+        // A number of an NF-e (or NFC-e) is used once; a rejected one (or one the ACBr API refused) is issued again
+        builder.HasIndex(e => new { e.TenantId, e.Kind, e.Environment, e.Series, e.Number }).IsUnique().HasDatabaseName("uq_fiscal_document_number")
+            .HasFilter("((kind)::text = ANY (ARRAY['nfe'::text, 'nfce'::text])) AND ((status)::text <> ALL (ARRAY['rejected'::text, 'error'::text]))");
         builder.HasOne<Company>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade)
             .HasConstraintName("fk_fiscal_document_tenant_id");
     }
@@ -136,6 +145,7 @@ public sealed class FiscalEventConfiguration : IEntityTypeConfiguration<FiscalEv
             t.HasCheckConstraint("ck_fiscal_event_environment", FiscalColumns.Environments);
             t.HasCheckConstraint("ck_fiscal_event_inutilization",
                 "((kind)::text <> 'inutilization'::text) OR ((series IS NOT NULL) AND (year IS NOT NULL) AND (number_start >= 1) AND (number_end >= number_start))");
+            t.HasCheckConstraint("ck_fiscal_event_model", "model = ANY (ARRAY[55, 65])");
             t.HasCheckConstraint("ck_fiscal_event_kind", "(kind)::text = ANY (ARRAY['correction'::text, 'inutilization'::text])");
             t.HasCheckConstraint("ck_fiscal_event_status", "(status)::text = ANY (ARRAY['pending'::text, 'registered'::text, 'rejected'::text, 'error'::text])");
         });
@@ -143,6 +153,7 @@ public sealed class FiscalEventConfiguration : IEntityTypeConfiguration<FiscalEv
         builder.Property(e => e.TenantId).HasMaxLength(14);
         builder.Property(e => e.Id).ValueGeneratedNever();
         builder.Property(e => e.Kind).HasMaxLength(15);
+        builder.Property(e => e.Model).HasDefaultValue((short)55);
         builder.Property(e => e.Environment).HasMaxLength(20);
         builder.Property(e => e.Text).HasMaxLength(1000);
         builder.Property(e => e.Status).HasMaxLength(12).HasDefaultValue("pending");
@@ -211,6 +222,8 @@ public sealed class PlatformFiscalDocumentConfiguration : IEntityTypeConfigurati
         builder.HasKey(e => e.Id);
         FiscalColumns.Note(builder);
         builder.Property(e => e.Kind).HasDefaultValue("nfse");
+        builder.Ignore(e => e.QrCode);
+        builder.Ignore(e => e.ConsultUrl);
         builder.Property(e => e.CompanyId).HasMaxLength(14);
         builder.HasIndex(e => new { e.CompanyId, e.CreatedAt }).HasDatabaseName("ix_platform_fiscal_document_company_id");
         builder.HasIndex(e => e.CreatedAt).HasDatabaseName("ix_platform_fiscal_document_created_at");

@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261215201936_StockTracking";
+    public override string LastMigrationId => "20261215213121_Nfce";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1946,6 +1946,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("cancelled_at");
 
+                b.Property<string>("ConsultUrl")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("consult_url");
+
                 b.Property<DateTime?>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
@@ -2000,6 +2005,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(255)
                     .HasColumnType("character varying(255)")
                     .HasColumnName("pdf_path");
+
+                b.Property<string>("QrCode")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("qr_code");
 
                 b.Property<string>("Request")
                     .IsRequired()
@@ -2063,21 +2073,21 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "CreatedAt")
                     .HasDatabaseName("ix_fiscal_document_created_at");
 
-                b.HasIndex("TenantId", "Environment", "Series", "Number")
-                    .IsUnique()
-                    .HasDatabaseName("uq_fiscal_document_number")
-                    .HasFilter("((kind)::text = 'nfe'::text) AND ((status)::text <> ALL (ARRAY['rejected'::text, 'error'::text]))");
-
                 b.HasIndex("TenantId", "SourceType", "SourceId", "Kind")
                     .IsUnique()
                     .HasDatabaseName("uq_fiscal_document_source")
                     .HasFilter("(status)::text = ANY (ARRAY['pending'::text, 'authorized'::text, 'cancelling'::text])");
 
+                b.HasIndex("TenantId", "Kind", "Environment", "Series", "Number")
+                    .IsUnique()
+                    .HasDatabaseName("uq_fiscal_document_number")
+                    .HasFilter("((kind)::text = ANY (ARRAY['nfe'::text, 'nfce'::text])) AND ((status)::text <> ALL (ARRAY['rejected'::text, 'error'::text]))");
+
                 b.ToTable("fiscal_document", t =>
                     {
                         t.HasCheckConstraint("ck_fiscal_document_environment", "(environment)::text = ANY (ARRAY['homologacao'::text, 'producao'::text])");
 
-                        t.HasCheckConstraint("ck_fiscal_document_kind", "(kind)::text = ANY (ARRAY['nfe'::text, 'nfse'::text])");
+                        t.HasCheckConstraint("ck_fiscal_document_kind", "(kind)::text = ANY (ARRAY['nfe'::text, 'nfce'::text, 'nfse'::text])");
 
                         t.HasCheckConstraint("ck_fiscal_document_source_type", "(source_type)::text = ANY (ARRAY['service_order'::text, 'sales_order'::text])");
 
@@ -2131,6 +2141,12 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("jsonb")
                     .HasColumnName("messages")
                     .HasDefaultValueSql("'[]'");
+
+                b.Property<short>("Model")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("smallint")
+                    .HasDefaultValue((short)55)
+                    .HasColumnName("model");
 
                 b.Property<DateTime?>("NextCheckAt")
                     .HasColumnType("timestamp with time zone")
@@ -2219,6 +2235,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                         t.HasCheckConstraint("ck_fiscal_event_kind", "(kind)::text = ANY (ARRAY['correction'::text, 'inutilization'::text])");
 
+                        t.HasCheckConstraint("ck_fiscal_event_model", "model = ANY (ARRAY[55, 65])");
+
                         t.HasCheckConstraint("ck_fiscal_event_status", "(status)::text = ANY (ARRAY['pending'::text, 'registered'::text, 'rejected'::text, 'error'::text])");
                     });
             });
@@ -2286,6 +2304,46 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("CreatedBy")
                     .HasColumnType("uuid")
                     .HasColumnName("created_by");
+
+                b.Property<int?>("NfceCscId")
+                    .HasColumnType("integer")
+                    .HasColumnName("nfce_csc_id");
+
+                b.Property<string>("NfceCscSealed")
+                    .HasColumnType("text")
+                    .HasColumnName("nfce_csc_sealed");
+
+                b.Property<bool>("NfceEnabled")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false)
+                    .HasColumnName("nfce_enabled");
+
+                b.Property<string>("NfceEnvironment")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasDefaultValue("homologacao")
+                    .HasColumnName("nfce_environment");
+
+                b.Property<int>("NfceNextNumberHomologacao")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1)
+                    .HasColumnName("nfce_next_number_homologacao");
+
+                b.Property<int>("NfceNextNumberProducao")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1)
+                    .HasColumnName("nfce_next_number_producao");
+
+                b.Property<short>("NfceSeries")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("smallint")
+                    .HasDefaultValue((short)1)
+                    .HasColumnName("nfce_series");
 
                 b.Property<string>("NfeAdditionalInfo")
                     .HasMaxLength(2000)
@@ -2419,6 +2477,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("fiscal_settings", t =>
                     {
+                        t.HasCheckConstraint("ck_fiscal_settings_nfce_environment", "(nfce_environment)::text = ANY (ARRAY['homologacao'::text, 'producao'::text])");
+
                         t.HasCheckConstraint("ck_fiscal_settings_nfe_environment", "(nfe_environment)::text = ANY (ARRAY['homologacao'::text, 'producao'::text])");
 
                         t.HasCheckConstraint("ck_fiscal_settings_nfse_environment", "(nfse_environment)::text = ANY (ARRAY['homologacao'::text, 'producao'::text])");

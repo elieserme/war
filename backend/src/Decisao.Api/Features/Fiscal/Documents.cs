@@ -27,7 +27,7 @@ public sealed class EmailInput
     public List<string>? Emails { get; set; }
 }
 
-// The documents (docs/11 §4): an NFS-e of a service order or an NF-e of a sale (Nfe.cs) is kept as
+// The documents (docs/11 §4): an NFS-e of a service order or an NF-e (or NFC-e) of a sale (Nfe.cs) is kept as
 // pending, sent to the ACBr API with its id as the referencia, and followed (by the request
 // itself, then by the job) until it is authorized, rejected, denied or an error. Authorized, its
 // XML goes to the storage.
@@ -79,7 +79,7 @@ public sealed partial class FiscalService
         {
             id = d.Id, kind = d.Kind, environment = d.Environment, sourceType = d.Source, sourceId = d.SourceRef, sourceCode = d.SourceLabel,
             status = d.Status, series = d.Series, number = d.Number, accessKey = d.AccessKey, verificationCode = d.VerificationCode,
-            linkUrl = d.LinkUrl, customerName = d.CustomerName, amount = Money2(d.Amount), messages = MessagesView(d.Messages),
+            linkUrl = d.LinkUrl, qrCode = d.QrCode, consultUrl = d.ConsultUrl, customerName = d.CustomerName, amount = Money2(d.Amount), messages = MessagesView(d.Messages),
             issuedAt = d.IssuedAt, authorizedAt = d.AuthorizedAt, cancelReason = d.CancelReason, cancelledAt = d.CancelledAt,
             createdAt = d.Created,
         }).AsObject();
@@ -535,7 +535,7 @@ public sealed partial class FiscalService
             var before = d.Status;
             try
             {
-                if (d.Kind == "nfe")
+                if (d.Kind is "nfe" or "nfce")
                 {
                     await CheckNfe(d, now, ct);
                 }
@@ -600,6 +600,10 @@ public sealed partial class FiscalService
             if (kind == "xml")
             {
                 d.XmlPath = key;
+                if (d.Kind == "nfce")
+                {
+                    (d.QrCode, d.ConsultUrl) = Supplement(data);
+                }
             }
             else
             {
@@ -610,6 +614,36 @@ public sealed partial class FiscalService
         {
             log.LogWarning(e, "The {Kind} of a fiscal document was not kept: {Document}", kind, d.Id);
         }
+    }
+
+    /// <summary>
+    /// The QR code and the address of the consultation of an NFC-e (infNFeSupl), read from its XML
+    /// (the procNFe of the ACBr API, or the nota alone)
+    /// </summary>
+    internal static (string? QrCode, string? ConsultUrl) Supplement(byte[] data)
+    {
+        System.Xml.Linq.XElement root;
+        try
+        {
+            using var stream = new MemoryStream(data);
+            root = System.Xml.Linq.XElement.Load(stream);
+        }
+        catch (Exception e) when (e is System.Xml.XmlException or InvalidOperationException)
+        {
+            return (null, null);
+        }
+        static IEnumerable<System.Xml.Linq.XElement> Children(IEnumerable<System.Xml.Linq.XElement> parents, string name) =>
+            parents.SelectMany(p => p.Elements()).Where(x => x.Name.LocalName == name);
+        string Text(IEnumerable<System.Xml.Linq.XElement> supl, string name) => Children(supl, name).FirstOrDefault()?.Value ?? "";
+        // procNFe > NFe > infNFeSupl, else NFe > infNFeSupl
+        var supl = Children(Children([root], "NFe"), "infNFeSupl").ToList();
+        var (qr, url) = (Text(supl, "qrCode"), Text(supl, "urlChave"));
+        if (qr.Trim().Length == 0)
+        {
+            supl = Children([root], "infNFeSupl").ToList();
+            (qr, url) = (Text(supl, "qrCode"), Text(supl, "urlChave"));
+        }
+        return (Blank(Limit(qr.Trim(), 1000)), Blank(Limit(url.Trim(), 255)));
     }
 
     // ---- the routes of a document
@@ -647,12 +681,20 @@ public sealed partial class FiscalService
                 "A NF-e só pode ser cancelada até 24 horas depois da autorização. Depois disso, emita uma NF-e de devolução ou procure a SEFAZ do estado.")
                 .ToException();
         }
+        // The NFC-e: up to 24 h in the layout; many states take it only in the first 30 minutes, and
+        // their refusal comes as fiscal_rejected
+        if (d.Kind == "nfce" && d.AuthorizedAt is { } authorized && now - authorized > TimeSpan.FromHours(24))
+        {
+            throw new Problem(422, "fiscal_cancel_expired", "Prazo de cancelamento encerrado",
+                "A NFC-e só pode ser cancelada até 24 horas depois da autorização (em muitos estados, só nos primeiros 30 minutos). Depois disso, procure a SEFAZ do estado.")
+                .ToException();
+        }
         acbr.Require();
         (d.CancelReason, d.CancelRequestedAt, d.Status) = (reason, now, Cancelling);
         List<AcbrMessage> said;
-        if (d.Kind == "nfe")
+        if (d.Kind is "nfe" or "nfce")
         {
-            var answer = await Ask(() => acbr.CancelNfe(d.AcbrId, reason, ct));
+            var answer = await Ask(() => acbr.CancelNfe(d.Kind, d.AcbrId, reason, ct));
             Apply(d, answer, now);
             said = answer.Messages();
         }
@@ -665,7 +707,7 @@ public sealed partial class FiscalService
         if (d.Status == Authorized)
         {
             // Refused by the SEFAZ or the prefecture: its messages, and the nota stays authorized
-            var detail = d.Kind == "nfe" ? "A SEFAZ recusou o cancelamento." : "A prefeitura recusou o cancelamento.";
+            var detail = d.Kind != "nfse" ? "A SEFAZ recusou o cancelamento." : "A prefeitura recusou o cancelamento.";
             if (said.Count > 0)
             {
                 detail += " " + string.Join("; ", said.Select(m => $"{m.Code} {m.Description}".Trim()));
@@ -754,7 +796,7 @@ public sealed partial class FiscalService
             }
             return v;
         }
-        if (Choice("kind", ["nfe", "nfse"]) is { } kind)
+        if (Choice("kind", ["nfe", "nfce", "nfse"]) is { } kind)
         {
             query = query.Where(d => d.Kind == kind);
         }

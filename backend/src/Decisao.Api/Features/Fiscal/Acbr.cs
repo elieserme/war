@@ -52,6 +52,18 @@ public sealed record Empresa(
 /// <summary>The configuration of the NF-e of an empresa</summary>
 public sealed record ConfigNfe([property: JsonPropertyName("CRT")] int Crt, [property: JsonPropertyName("ambiente")] string Environment);
 
+/// <summary>The código de segurança do contribuinte of the NFC-e</summary>
+public sealed record Csc([property: JsonPropertyName("id_csc")] int Id, [property: JsonPropertyName("csc")] string Code);
+
+/// <summary>
+/// The configuration of the NFC-e of an empresa: the CSC of the SEFAZ (QR code version 2), or id 0
+/// and "" (version 3, NT 2025.001, without CSC)
+/// </summary>
+public sealed record ConfigNfce(
+    [property: JsonPropertyName("CRT")] int Crt,
+    [property: JsonPropertyName("ambiente")] string Environment,
+    [property: JsonPropertyName("sefaz")] Csc Sefaz);
+
 /// <summary>The tax regime of the NFS-e</summary>
 public sealed record RegTrib(
     [property: JsonPropertyName("opSimpNac")] int OpSimpNac,
@@ -474,6 +486,9 @@ public sealed partial class Acbr(AppSettings settings, IServiceScopeFactory scop
     public Task ConfigureNfe(string cnpj, ConfigNfe c, CancellationToken ct = default) =>
         Send(HttpMethod.Put, $"/empresas/{cnpj}/nfe", c, false, ct);
 
+    public Task ConfigureNfce(string cnpj, ConfigNfce c, CancellationToken ct = default) =>
+        Send(HttpMethod.Put, $"/empresas/{cnpj}/nfce", c, false, ct);
+
     public Task ConfigureNfse(string cnpj, ConfigNfse c, CancellationToken ct = default) =>
         Send(HttpMethod.Put, $"/empresas/{cnpj}/nfse", c, false, ct);
 
@@ -554,20 +569,21 @@ public sealed partial class Acbr(AppSettings settings, IServiceScopeFactory scop
 
     // ---- the NF-e
 
-    /// <summary>Sends an NF-e (POST /nfe)</summary>
-    public Task<AcbrNfe> IssueNfe(JsonNode body, CancellationToken ct = default) =>
-        Call<AcbrNfe>(HttpMethod.Post, "/nfe", Encoding.UTF8.GetBytes(body.ToJsonString(Json)), ct);
+    /// <summary>Sends an NF-e (POST /nfe) or an NFC-e (POST /nfce); kind is "nfe" or "nfce"</summary>
+    public Task<AcbrNfe> IssueNfe(string kind, JsonNode body, CancellationToken ct = default) =>
+        Call<AcbrNfe>(HttpMethod.Post, "/" + kind, Encoding.UTF8.GetBytes(body.ToJsonString(Json)), ct);
 
-    /// <summary>The NF-e as the ACBr API has it now</summary>
-    public Task<AcbrNfe> Nfe(string id, CancellationToken ct = default) => Call<AcbrNfe>(HttpMethod.Get, "/nfe/" + Escape(id), null, ct);
+    /// <summary>The NF-e (or NFC-e) as the ACBr API has it now</summary>
+    public Task<AcbrNfe> Nfe(string kind, string id, CancellationToken ct = default) =>
+        Call<AcbrNfe>(HttpMethod.Get, $"/{kind}/{Escape(id)}", null, ct);
 
     /// <summary>Asks the SEFAZ the cancellation, with the justificativa (15 to 255 characters)</summary>
-    public Task<AcbrEvent> CancelNfe(string id, string reason, CancellationToken ct = default) =>
-        Call<AcbrEvent>(HttpMethod.Post, $"/nfe/{Escape(id)}/cancelamento", new Dictionary<string, string> { ["justificativa"] = reason }, ct);
+    public Task<AcbrEvent> CancelNfe(string kind, string id, string reason, CancellationToken ct = default) =>
+        Call<AcbrEvent>(HttpMethod.Post, $"/{kind}/{Escape(id)}/cancelamento", new Dictionary<string, string> { ["justificativa"] = reason }, ct);
 
     /// <summary>The state of the cancellation asked</summary>
-    public Task<AcbrEvent> NfeCancellation(string id, CancellationToken ct = default) =>
-        Call<AcbrEvent>(HttpMethod.Get, $"/nfe/{Escape(id)}/cancelamento", null, ct);
+    public Task<AcbrEvent> NfeCancellation(string kind, string id, CancellationToken ct = default) =>
+        Call<AcbrEvent>(HttpMethod.Get, $"/{kind}/{Escape(id)}/cancelamento", null, ct);
 
     /// <summary>Asks a carta de correção of an authorized NF-e</summary>
     public Task<AcbrEvent> CorrectNfe(string id, string text, CancellationToken ct = default) =>
@@ -577,15 +593,15 @@ public sealed partial class Acbr(AppSettings settings, IServiceScopeFactory scop
     public Task<AcbrEvent> NfeEvent(string id, CancellationToken ct = default) =>
         Call<AcbrEvent>(HttpMethod.Get, "/nfe/eventos/" + Escape(id), null, ct);
 
-    /// <summary>Asks the inutilização of numbers of NF-e</summary>
-    public Task<AcbrEvent> Inutilize(object body, CancellationToken ct = default) =>
-        Call<AcbrEvent>(HttpMethod.Post, "/nfe/inutilizacoes", body, ct);
+    /// <summary>Asks the inutilização of numbers of NF-e (POST /nfe/inutilizacoes) or NFC-e (POST /nfce/inutilizacoes)</summary>
+    public Task<AcbrEvent> Inutilize(string kind, object body, CancellationToken ct = default) =>
+        Call<AcbrEvent>(HttpMethod.Post, $"/{kind}/inutilizacoes", body, ct);
 
     /// <summary>An inutilização as the ACBr API has it now</summary>
-    public Task<AcbrEvent> Inutilization(string id, CancellationToken ct = default) =>
-        Call<AcbrEvent>(HttpMethod.Get, "/nfe/inutilizacoes/" + Escape(id), null, ct);
+    public Task<AcbrEvent> Inutilization(string kind, string id, CancellationToken ct = default) =>
+        Call<AcbrEvent>(HttpMethod.Get, $"/{kind}/inutilizacoes/" + Escape(id), null, ct);
 
-    /// <summary>The PDF or the XML of an event; path is "/nfe/eventos/" or "/nfe/inutilizacoes/"</summary>
+    /// <summary>The PDF or the XML of an event; path is "/nfe/eventos/", "/nfe/inutilizacoes/" or "/nfce/inutilizacoes/"</summary>
     public Task<byte[]> EventFile(string path, string id, string what, CancellationToken ct = default) =>
         Send(HttpMethod.Get, path + Escape(id) + "/" + what, null, true, ct);
 }

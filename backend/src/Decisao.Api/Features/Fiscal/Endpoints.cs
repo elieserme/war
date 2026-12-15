@@ -130,6 +130,18 @@ public sealed class IssueNfe(FiscalService fiscal) : EndpointWithoutRequest<Json
     }
 }
 
+/// <summary>POST /v1/sales-orders/{id}/nfce: 202 with the document</summary>
+public sealed class IssueNfce(FiscalService fiscal) : EndpointWithoutRequest<JsonNode>
+{
+    public override void Configure() => Post("/v1/sales-orders/{recordId}/nfce");
+
+    public override async Task HandleAsync(CancellationToken ct)
+    {
+        var (caller, id) = await this.CallerAndId(FiscalRoutes.Issue, Route<string>("recordId", isRequired: false));
+        await Send.ResponseAsync(await fiscal.IssueNfce(caller.CompanyId, caller.UserId, id, ct), 202, ct);
+    }
+}
+
 public sealed class ListFiscalDocuments(FiscalService fiscal) : EndpointWithoutRequest<List<JsonObject>>
 {
     public override void Configure() => Get("/v1/fiscal-documents");

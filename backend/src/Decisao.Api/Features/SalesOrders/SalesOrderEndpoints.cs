@@ -262,7 +262,11 @@ public sealed record PrintPayment(string? Method, [property: Scale(2)] decimal A
     [property: Scale(2)] decimal? ReceivedAmount);
 
 public sealed record SalePrint(Party? Company, StoreParty? Store, Party Customer, SalesOrderResponse Order, List<PrintPayment> Payments,
-    string TotalInWords, ContractTemplates.PrintContract Contract);
+    string TotalInWords, ContractTemplates.PrintContract Contract, SalePrintNfce? Nfce);
+
+/// <summary>The authorized NFC-e of the sale (docs/11 §14), for the coupon</summary>
+public sealed record SalePrintNfce(string? Series, string? Number, string? AccessKey, string? QrCode, string? ConsultUrl, string Environment,
+    DateTime? AuthorizedAt);
 
 /// <summary>GET /v1/sales-orders/{id}/print: the data of the printed sale</summary>
 public sealed class PrintSalesOrder(AppDbContext db) : Endpoint<RecordPath, SalePrint>
@@ -310,9 +314,16 @@ public sealed class PrintSalesOrder(AppDbContext db) : Endpoint<RecordPath, Sale
             + ContractTemplates.ContractTemplates.Money(p.Amount)));
         values["venda.total"] = ContractTemplates.ContractTemplates.Money(order.Total);
         values["venda.total_extenso"] = InWords.Of(order.Total);
+        // The authorized NFC-e of the sale: its number, the access key, the QR code and the address
+        // of the consultation; null without one
+        var nfce = await db.FiscalDocuments.AsNoTracking()
+            .Where(d => d.SourceType == "sales_order" && d.SourceId == id && d.Kind == "nfce" && d.Status == "authorized")
+            .OrderByDescending(d => d.CreatedAt)
+            .Select(d => new SalePrintNfce(d.Series, d.Number, d.AccessKey, d.QrCode, d.ConsultUrl, d.Environment, d.AuthorizedAt))
+            .FirstOrDefaultAsync(ct);
         await Send.OkAsync(new SalePrint(await Printing.Company(db, caller.CompanyId), await Printing.Store(db, order.StoreId),
             await Printing.Customer(db, order.CustomerId, order.CustomerName, order.CustomerDocument), Resource.Present(order, caller),
             payments, InWords.Of(order.Total),
-            await ContractTemplates.ContractTemplates.Filled(db, ContractTemplates.ContractTemplates.Sale, values, ct)), ct);
+            await ContractTemplates.ContractTemplates.Filled(db, ContractTemplates.ContractTemplates.Sale, values, ct), nfce), ct);
     }
 }
