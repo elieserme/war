@@ -14,9 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
-	"unsafe"
 )
 
 var (
@@ -74,10 +72,14 @@ func bump(m *sync.Map, k string) {
 }
 
 // cpuSecondsOf returns the process CPU time (user plus system) in seconds: on Linux
-// from /proc/<pid>/stat in jiffies (USER_HZ=100), on Windows from GetProcessTimes.
+// from /proc/<pid>/stat in jiffies (USER_HZ=100), on Windows from GetProcessTimes, on macOS
+// from ps (hundredths of a second).
 func cpuSecondsOf(pid int) float64 {
 	if runtime.GOOS == "windows" {
 		return cpuWindows(pid)
+	}
+	if runtime.GOOS == "darwin" {
+		return cpuPs(pid)
 	}
 	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 	if err != nil {
@@ -96,6 +98,9 @@ func rssKB(pid int) int64 {
 	if runtime.GOOS == "windows" {
 		return rssWindows(pid)
 	}
+	if runtime.GOOS == "darwin" {
+		return rssPs(pid)
+	}
 	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/statm", pid))
 	if err != nil {
 		return 0
@@ -106,73 +111,6 @@ func rssKB(pid int) int64 {
 	}
 	pages, _ := strconv.ParseInt(parts[1], 10, 64)
 	return pages * int64(os.Getpagesize()) / 1024
-}
-
-var (
-	modkernel32             = syscall.NewLazyDLL("kernel32.dll")
-	modpsapi                = syscall.NewLazyDLL("psapi.dll")
-	procOpenProcess         = modkernel32.NewProc("OpenProcess")
-	procCloseHandle         = modkernel32.NewProc("CloseHandle")
-	procGetProcessTimes     = modkernel32.NewProc("GetProcessTimes")
-	procGetProcessMemoryInfo = modpsapi.NewProc("GetProcessMemoryInfo")
-)
-
-const processQueryLimitedInformation = 0x1000
-
-type winFiletime struct{ LowDateTime, HighDateTime uint32 }
-
-func (f winFiletime) seconds() float64 {
-	nsec := int64(f.HighDateTime)<<32 | int64(f.LowDateTime)
-	return float64(nsec) / 1e7
-}
-
-func openForQuery(pid int) uintptr {
-	h, _, _ := procOpenProcess.Call(processQueryLimitedInformation, 0, uintptr(pid))
-	return h
-}
-
-func cpuWindows(pid int) float64 {
-	h := openForQuery(pid)
-	if h == 0 {
-		return -1
-	}
-	defer procCloseHandle.Call(h)
-	var creation, exit, kernel, user winFiletime
-	r, _, _ := procGetProcessTimes.Call(h,
-		uintptr(unsafe.Pointer(&creation)), uintptr(unsafe.Pointer(&exit)),
-		uintptr(unsafe.Pointer(&kernel)), uintptr(unsafe.Pointer(&user)))
-	if r == 0 {
-		return -1
-	}
-	return kernel.seconds() + user.seconds()
-}
-
-type memCounters struct {
-	cb                          uint32
-	PageFaultCount              uint32
-	PeakWorkingSetSize          uintptr
-	WorkingSetSize              uintptr
-	QuotaPeakPagedPoolUsage     uintptr
-	QuotaPagedPoolUsage         uintptr
-	QuotaPeakNonPagedPoolUsage  uintptr
-	QuotaNonPagedPoolUsage      uintptr
-	PagefileUsage               uintptr
-	PeakPagefileUsage           uintptr
-}
-
-func rssWindows(pid int) int64 {
-	h := openForQuery(pid)
-	if h == 0 {
-		return 0
-	}
-	defer procCloseHandle.Call(h)
-	var mc memCounters
-	mc.cb = uint32(unsafe.Sizeof(mc))
-	r, _, _ := procGetProcessMemoryInfo.Call(h, uintptr(unsafe.Pointer(&mc)), uintptr(mc.cb))
-	if r == 0 {
-		return 0
-	}
-	return int64(mc.WorkingSetSize) / 1024
 }
 
 func main() {

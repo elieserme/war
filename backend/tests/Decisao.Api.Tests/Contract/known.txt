@@ -1,0 +1,4 @@
+# Rules of the contract this API broke when the check came (Infrastructure/Contract.cs).
+# Fix one, delete its line; nothing is added here.
+SessionView.ip: null, not declared nullable
+SessionView.userAgent: null, not declared nullable

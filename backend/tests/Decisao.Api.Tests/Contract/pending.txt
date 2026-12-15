@@ -1,0 +1,2 @@
+# Operations of the Go contract (openapi.json) this API does not serve yet. ContractTests fails
+# when one of them is served and still listed, so the list only shrinks.

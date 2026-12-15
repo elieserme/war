@@ -1,0 +1,620 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Decisao.Api.Common;
+using Decisao.Api.Common.Documents;
+using Decisao.Api.Common.Problems;
+using Decisao.Api.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace Decisao.Api.Features.Fiscal;
+
+// The NF-e of a sale (docs/11 §5), for the Simples Nacional and the MEI (CSOSN): the products of
+// the sale with their discounts, the freight and the other expenses apportioned, the customer as
+// the destinatário (required), the payments of the sale. The NF-e of the parts of a delivered
+// service order (docs/11 §11.1) is the same nota, with the share of the parts in the discount and
+// the other expenses of the order, and the payments of its delivery. The series and the number are
+// reserved in fiscal_settings in the transaction of the document; the number of a rejected NF-e
+// (or of one the ACBr API refused) is used again, as the SEFAZ did not use it.
+public sealed partial class FiscalService
+{
+    /// <summary>A product of the sale as the NF-e needs it</summary>
+    private sealed class GoodsLine
+    {
+        public string Sku = "", Description = "", Kind = "";
+        public string? Unit, Barcode, Ncm, Cest, Cfop, Csosn;
+        public short Origin;
+        public decimal Quantity, UnitPrice, Gross, Discount, Freight, Other;
+    }
+
+    private sealed record SalePayment(string Kind, string Name, decimal Amount, decimal? Received, short Installments, string? Authorization,
+        string? Brand);
+
+    private sealed class Sale
+    {
+        /// <summary>"sales_order" or "service_order"</summary>
+        public string Source = "";
+
+        public string Code = "", Status = "", Channel = "";
+        public decimal Freight, Other;
+        public string? Notes;
+        public bool HasTerm;
+        public List<GoodsLine> Lines = [];
+        public List<SalePayment> Payments = [];
+        public Partner? Customer;
+        public PartnerAddress? Address;
+
+        /// <summary>The source of the nota in its notes: "Venda PV-000001", "OS OS-000001"</summary>
+        public string Label => (Source == "service_order" ? "OS " : "Venda ") + Code;
+    }
+
+    private sealed record ProductFacts(string Sku, string Kind, string? Barcode, string? Ncm, string? Cest, string? Cfop, string? Csosn,
+        short Origin, Guid UnitId);
+
+    private Task<Dictionary<Guid, ProductFacts>> Products(List<Guid> ids, CancellationToken ct) => db.Products.Where(p => ids.Contains(p.Id))
+        .ToDictionaryAsync(p => p.Id, p => new ProductFacts(p.Sku, p.Kind, p.Barcode, p.Ncm, p.Cest, p.CfopDefault, p.CstCsosn, p.Origin, p.UnitId), ct);
+
+    private static GoodsLine Line(ProductFacts p, string description, string? unit, decimal quantity, decimal price, decimal discount) => new()
+    {
+        Sku = p.Sku, Description = description, Kind = p.Kind, Unit = unit, Barcode = p.Barcode, Ncm = p.Ncm, Cest = p.Cest, Cfop = p.Cfop,
+        Csosn = p.Csosn, Origin = p.Origin, Quantity = quantity, UnitPrice = price, Gross = Round2(quantity * price), Discount = discount,
+    };
+
+    private async Task<Sale?> LoadSale(Guid id, CancellationToken ct)
+    {
+        var o = await db.SalesOrders.AsNoTracking().Include(x => x.Items).Include(x => x.Payments).AsSplitQuery()
+            .FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (o is null)
+        {
+            return null;
+        }
+        var sale = new Sale
+        {
+            Source = "sales_order", Code = o.Code, Status = o.Status, Channel = o.Channel, Freight = o.FreightAmount, Other = o.OtherAmount,
+            Notes = o.Notes, HasTerm = o.PaymentTermId is not null,
+        };
+        var products = await Products(o.Items.Select(i => i.ProductId).ToList(), ct);
+        sale.Lines = o.Items.OrderBy(i => i.Line).Select(i => Line(products[i.ProductId], i.Description, i.UnitCode, i.Quantity, i.UnitPrice,
+            i.DiscountAmount + i.ApportionedDiscount)).ToList();
+        var ids = o.Payments.Select(p => p.PaymentMethodId).ToList();
+        var methods = await db.PaymentMethods.Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id, ct);
+        sale.Payments = o.Payments.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).Select(p => new SalePayment(methods[p.PaymentMethodId].Kind,
+            methods[p.PaymentMethodId].Name, p.Amount, p.ReceivedAmount, p.Installments, p.AuthorizationCode, p.CardBrand)).ToList();
+        if (o.CustomerId is { } customer)
+        {
+            (sale.Customer, sale.Address) = await CustomerOf(customer, ct);
+        }
+        return sale;
+    }
+
+    /// <summary>
+    /// A service order as its NF-e needs it: the parts (the items of kind product) with their
+    /// discounts, the share of the parts in the discount and the other expenses of the order (the
+    /// rest goes with the services, as the NFS-e takes it), the payments of the delivery
+    /// </summary>
+    private async Task<Sale?> LoadOrder(Guid id, CancellationToken ct)
+    {
+        var o = await db.ServiceOrders.AsNoTracking().Include(x => x.Items).Include(x => x.Payments).ThenInclude(p => p.Method).AsSplitQuery()
+            .FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (o is null)
+        {
+            return null;
+        }
+        decimal PartsShare(decimal amount)
+        {
+            var all = o.SubtotalProducts + o.SubtotalServices;
+            return amount <= 0 || all <= 0 ? 0 : amount - Round2(amount * o.SubtotalServices / all);
+        }
+        var sale = new Sale
+        {
+            Source = "service_order", Code = o.Code, Status = o.Status, Channel = o.ServiceLocation == "in_store" ? "" : "field",
+            Other = PartsShare(o.OtherAmount), Notes = o.CustomerNotes, HasTerm = o.PaymentTermId is not null,
+        };
+        var parts = o.Items.Where(i => i.Kind == "product").OrderBy(i => i.Line).ToList();
+        var products = await Products(parts.Select(i => i.ProductId).ToList(), ct);
+        var unitIds = products.Values.Select(p => p.UnitId).Distinct().ToList();
+        var units = await db.Units.Where(u => unitIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Code, ct);
+        sale.Lines = parts.Select(i => Line(products[i.ProductId], i.Description, units.GetValueOrDefault(products[i.ProductId].UnitId),
+            i.Quantity, i.UnitPrice, i.DiscountAmount)).ToList();
+        if (sale.Lines.Count > 0)
+        {
+            Apportion(PartsShare(o.DiscountAmount), sale.Lines, (l, v) => l.Discount += v);
+        }
+        sale.Payments = o.Payments.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).Select(p => new SalePayment(p.Method?.Kind ?? "other",
+            p.Method?.Name ?? "", p.Amount, p.ReceivedAmount, p.Installments, p.AuthorizationCode, p.CardBrand)).ToList();
+        (sale.Customer, sale.Address) = await CustomerOf(o.CustomerId, ct);
+        return sale;
+    }
+
+    private static ProblemException Unprocessable(string code, string title, string detail) => new Problem(422, code, title, detail).ToException();
+
+    /// <summary>The barcode when it is a GTIN (8, 12, 13 or 14 digits), else SEM GTIN</summary>
+    private static string Gtin(string? barcode) => Digits(barcode) is { Length: 8 or 12 or 13 or 14 } b ? b : "SEM GTIN";
+
+    /// <summary>
+    /// The CFOP of the product, or the default of the settings; the first digit follows the
+    /// destination (5 within the state, 6 to another)
+    /// </summary>
+    private static string Cfop(GoodsLine l, FiscalSettings s, bool interstate)
+    {
+        var c = Digits(l.Cfop);
+        if (c.Length != 4)
+        {
+            return interstate ? s.NfeCfopInterstate : s.NfeCfopInternal;
+        }
+        return interstate && c[0] == '5' ? "6" + c[1..] : !interstate && c[0] == '6' ? "5" + c[1..] : c;
+    }
+
+    /// <summary>
+    /// The group of the CSOSN of the product (102 when empty); 101 and 201 need the credit rate of
+    /// the Simples, which the settings do not have yet
+    /// </summary>
+    private static JsonObject? Icms(GoodsLine l)
+    {
+        var csosn = (l.Csosn ?? "").Trim();
+        var group = csosn switch
+        {
+            "" or "102" or "103" or "300" or "400" => "ICMSSN102",
+            "500" => "ICMSSN500",
+            "900" => "ICMSSN900",
+            _ => null,
+        };
+        return group is null ? null : new JsonObject { [group] = new JsonObject { ["orig"] = l.Origin, ["CSOSN"] = csosn.Length == 0 ? "102" : csosn } };
+    }
+
+    /// <summary>Splits amount between the lines by their totals; the last takes the cents</summary>
+    private static void Apportion(decimal amount, List<GoodsLine> lines, Action<GoodsLine, decimal> set)
+    {
+        var total = lines.Sum(l => l.Gross - l.Discount);
+        var given = 0m;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var share = i == lines.Count - 1 ? amount - given : total > 0 ? Round2(amount * (lines[i].Gross - lines[i].Discount) / total) : 0;
+            given += share;
+            set(lines[i], share);
+        }
+    }
+
+    /// <summary>The code of the SEFAZ for a kind of payment method</summary>
+    private static readonly Dictionary<string, string> TPag = new()
+    {
+        ["cash"] = "01", ["credit_card"] = "03", ["debit_card"] = "04", ["store_credit"] = "05", ["bank_slip"] = "15", ["pix"] = "17",
+        ["bank_transfer"] = "18", ["voucher"] = "99", ["other"] = "99",
+    };
+
+    /// <summary>The code of a card brand, when the sale named it</summary>
+    private static readonly Dictionary<string, string> TBand = new()
+    {
+        ["visa"] = "01", ["mastercard"] = "02", ["master"] = "02", ["amex"] = "03", ["american express"] = "03", ["sorocred"] = "04",
+        ["diners"] = "05", ["elo"] = "06", ["hipercard"] = "07", ["aura"] = "08", ["cabal"] = "09",
+    };
+
+    /// <summary>
+    /// The detPag of the sale: its payments as they are when they add up to the nota (the cash
+    /// given and the change), else in proportion to it (a sale with services)
+    /// </summary>
+    private static (JsonArray List, decimal Change) PaymentsOf(Sale sale, decimal total)
+    {
+        if (sale.Payments.Count == 0)
+        {
+            return (new JsonArray(sale.HasTerm
+                ? new JsonObject { ["indPag"] = 1, ["tPag"] = "05", ["vPag"] = Money(total) }
+                : new JsonObject { ["indPag"] = 0, ["tPag"] = "99", ["xPag"] = "Outros", ["vPag"] = Money(total) }), 0);
+        }
+        var sum = sale.Payments.Sum(p => p.Amount);
+        var exact = sum == total;
+        var list = new JsonArray();
+        decimal change = 0, given = 0;
+        for (var i = 0; i < sale.Payments.Count; i++)
+        {
+            var p = sale.Payments[i];
+            var value = p.Amount;
+            if (!exact)
+            {
+                value = i == sale.Payments.Count - 1 ? total - given : sum > 0 ? Round2(p.Amount * total / sum) : value;
+            }
+            given += value;
+            if (exact && p.Received is { } received && received > p.Amount)
+            {
+                change += received - p.Amount;
+                value = received;
+            }
+            var code = TPag.GetValueOrDefault(p.Kind, "99");
+            var pay = new JsonObject
+            {
+                ["indPag"] = p.Installments > 1 || p.Kind is "bank_slip" or "store_credit" ? 1 : 0, ["tPag"] = code, ["vPag"] = Money(value),
+            };
+            if (code == "99")
+            {
+                // The SEFAZ asks the name of an other method
+                var name = p.Name.Trim();
+                pay["xPag"] = Limit(Length(name) < 2 ? "Outros" : name, 60);
+            }
+            if (code is "03" or "04" or "17")
+            {
+                var card = new JsonObject { ["tpIntegra"] = 2 };
+                if (TBand.GetValueOrDefault((p.Brand ?? "").Trim().ToLowerInvariant()) is { } brand)
+                {
+                    card["tBand"] = brand;
+                }
+                if (Blank(p.Authorization) is { } authorization)
+                {
+                    card["cAut"] = Limit(authorization, 128);
+                }
+                pay["card"] = card;
+            }
+            list.Add(pay);
+        }
+        return (list, change);
+    }
+
+    /// <summary>The presence of the buyer by the channel of the sale</summary>
+    private static int IndPres(string channel) => channel switch { "online" => 2, "phone" => 3, "field" => 9, _ => 1 };
+
+    /// <summary>The legal text of the Simples Nacional (LC 123, art. 23) in the notes</summary>
+    private const string SimplesText = "DOCUMENTO EMITIDO POR ME OU EPP OPTANTE PELO SIMPLES NACIONAL. NÃO GERA DIREITO A CRÉDITO FISCAL DE IPI.";
+
+    /// <summary>The name of the destinatário that the SEFAZ requires in homologação</summary>
+    private const string HomologationName = "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+
+    /// <summary>The customer of the sale: required, with its CPF or CNPJ and its full address</summary>
+    private static (JsonObject Dest, bool Contributor) Dest(Sale sale, string environment)
+    {
+        if (sale.Customer is not { } c)
+        {
+            throw Unprocessable("fiscal_customer_required", "Venda sem cliente",
+                "A NF-e precisa de um cliente cadastrado, com CPF ou CNPJ e endereço. Informe o cliente na venda.");
+        }
+        var document = CnpjOf(c.Document);
+        if (document.Length == 0)
+        {
+            throw Unprocessable("fiscal_customer_document", "Cliente sem CPF ou CNPJ",
+                "Informe o CPF ou o CNPJ do cliente no cadastro para emitir a NF-e.");
+        }
+        var a = sale.Address;
+        if (a is null || new[] { a.Street, a.District, a.City, a.CityIbgeCode, a.State }.Any(string.IsNullOrEmpty))
+        {
+            throw Unprocessable("fiscal_customer_address", "Cliente sem endereço completo",
+                "Complete o endereço do cliente no cadastro (logradouro, bairro, cidade com o código IBGE e UF) para emitir a NF-e.");
+        }
+        var ie = Digits(c.StateRegistration);
+        var indicator = c.IeIndicator switch { "contributor" => 1, "exempt" => 2, _ => 9 };
+        if (indicator == 1 && ie.Length == 0)
+        {
+            throw Unprocessable("fiscal_customer_ie", "Cliente sem inscrição estadual",
+                "O cliente é contribuinte do ICMS: informe a inscrição estadual no cadastro, ou mude o indicador da IE.");
+        }
+        var address = new JsonObject
+        {
+            ["xLgr"] = Limit(a.Street, 60), ["nro"] = Limit(Blank(a.Number) ?? "S/N", 60), ["xBairro"] = Limit(a.District, 60),
+            ["cMun"] = a.CityIbgeCode, ["xMun"] = Limit(a.City, 60), ["UF"] = a.State, ["cPais"] = "1058", ["xPais"] = "Brasil",
+        };
+        if (Digits(a.ZipCode) is { Length: > 0 } zip)
+        {
+            address["CEP"] = zip;
+        }
+        if (Blank(a.Complement) is { } complement)
+        {
+            address["xCpl"] = Limit(complement, 60);
+        }
+        if (Digits(c.Phone ?? c.Mobile) is { Length: >= 10 } phone)
+        {
+            address["fone"] = phone;
+        }
+        var d = new JsonObject
+        {
+            ["xNome"] = environment == Homologation ? HomologationName : Limit(c.Name, 60), ["enderDest"] = address, ["indIEDest"] = indicator,
+            [document.Length == 11 ? "CPF" : "CNPJ"] = document,
+        };
+        if (indicator == 1)
+        {
+            d["IE"] = ie;
+        }
+        if (Blank(c.Email) is { } email && Length(email) <= 60)
+        {
+            d["email"] = email;
+        }
+        return (d, indicator == 1);
+    }
+
+    private static JsonObject Zeros(params string[] names)
+    {
+        var o = new JsonObject();
+        foreach (var name in names)
+        {
+            o[name] = Money(0);
+        }
+        return o;
+    }
+
+    /// <summary>The body of POST /nfe for the products of the sale; the amount is its vNF</summary>
+    private (JsonObject Body, decimal Amount) NfeBody(Guid id, Company co, FiscalSettings s, Sale sale, int series, int number, DateTime now)
+    {
+        var (destination, contributor) = Dest(sale, s.NfeEnvironment);
+        var lines = sale.Lines.Where(l => l.Kind == "product").ToList();
+        if (lines.Count == 0)
+        {
+            throw Unprocessable("fiscal_no_products", "Sem produtos",
+                (sale.Source == "service_order" ? "A OS não tem peças" : "A venda não tem produtos")
+                + ": a NF-e é das mercadorias (os serviços vão na NFS-e).");
+        }
+        var problems = new List<string>();
+        foreach (var l in lines)
+        {
+            if (Digits(l.Ncm).Length != 8)
+            {
+                problems.Add(l.Sku + ": sem NCM");
+            }
+            if (Icms(l) is null)
+            {
+                problems.Add($"{l.Sku}: CSOSN {l.Csosn} não emitido (use 102, 103, 300, 400, 500 ou 900)");
+            }
+        }
+        if (problems.Count > 0)
+        {
+            throw Unprocessable("fiscal_products", "Produtos sem os dados fiscais",
+                "Complete o cadastro dos produtos para emitir a NF-e: " + string.Join("; ", problems) + ".");
+        }
+        Apportion(sale.Freight, lines, (l, v) => l.Freight = v);
+        Apportion(sale.Other, lines, (l, v) => l.Other = v);
+        var interstate = !string.Equals(sale.Address?.State ?? "", co.State ?? "", StringComparison.OrdinalIgnoreCase);
+        decimal gross = 0, discount = 0;
+        var det = new JsonArray();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var l = lines[i];
+            var unit = Limit(Blank(l.Unit) ?? "UN", 6);
+            var prod = new JsonObject
+            {
+                ["cProd"] = Limit(l.Sku, 60), ["cEAN"] = Gtin(l.Barcode), ["xProd"] = Limit(l.Description, 120), ["NCM"] = Digits(l.Ncm),
+                ["CFOP"] = Cfop(l, s, interstate), ["uCom"] = unit, ["qCom"] = Number(Math.Round(l.Quantity, 4, MidpointRounding.AwayFromZero)),
+                ["vUnCom"] = Number(l.UnitPrice), ["vProd"] = Money(l.Gross), ["cEANTrib"] = Gtin(l.Barcode), ["uTrib"] = unit,
+                ["qTrib"] = Number(Math.Round(l.Quantity, 4, MidpointRounding.AwayFromZero)), ["vUnTrib"] = Number(l.UnitPrice), ["indTot"] = 1,
+            };
+            if (Digits(l.Cest) is { Length: 7 } cest)
+            {
+                prod["CEST"] = cest;
+            }
+            if (l.Discount > 0)
+            {
+                prod["vDesc"] = Money(l.Discount);
+            }
+            if (l.Freight > 0)
+            {
+                prod["vFrete"] = Money(l.Freight);
+            }
+            if (l.Other > 0)
+            {
+                prod["vOutro"] = Money(l.Other);
+            }
+            var pis = Zeros("vBC", "pPIS", "vPIS");
+            pis["CST"] = "49";
+            var cofins = Zeros("vBC", "pCOFINS", "vCOFINS");
+            cofins["CST"] = "49";
+            det.Add(new JsonObject
+            {
+                ["nItem"] = i + 1, ["prod"] = prod,
+                ["imposto"] = new JsonObject
+                {
+                    ["ICMS"] = Icms(l), ["PIS"] = new JsonObject { ["PISOutr"] = pis }, ["COFINS"] = new JsonObject { ["COFINSOutr"] = cofins },
+                },
+            });
+            gross += l.Gross;
+            discount += l.Discount;
+        }
+        var total = gross - discount + sale.Freight + sale.Other;
+        if (total <= 0)
+        {
+            throw Unprocessable("fiscal_no_products", "Sem produtos", "Os produtos não têm valor.");
+        }
+        var totals = Zeros("vBC", "vICMS", "vICMSDeson", "vFCP", "vBCST", "vST", "vFCPST", "vFCPSTRet", "vSeg", "vII", "vIPI", "vIPIDevol",
+            "vPIS", "vCOFINS");
+        totals["vProd"] = Money(gross);
+        totals["vFrete"] = Money(sale.Freight);
+        totals["vDesc"] = Money(discount);
+        totals["vOutro"] = Money(sale.Other);
+        totals["vNF"] = Money(total);
+        var presence = IndPres(sale.Channel);
+        var ibge = co.CityIbgeCode ?? "";
+        var ide = new JsonObject
+        {
+            ["cUF"] = int.Parse(ibge[..2], CultureInfo.InvariantCulture), ["natOp"] = Limit(s.NfeOperationNature, 60), ["mod"] = 55,
+            ["serie"] = series, ["nNF"] = number, ["dhEmi"] = Brt(now), ["tpNF"] = 1, ["idDest"] = interstate ? 2 : 1, ["cMunFG"] = ibge,
+            ["tpImp"] = 1, ["tpEmis"] = 1, ["finNFe"] = 1, ["indFinal"] = contributor ? 0 : 1, ["indPres"] = presence, ["procEmi"] = 0,
+            ["verProc"] = "decisao.net",
+        };
+        if (presence != 1)
+        {
+            ide["indIntermed"] = 0;
+        }
+        var (detPag, change) = PaymentsOf(sale, total);
+        var pag = new JsonObject { ["detPag"] = detPag };
+        if (change > 0)
+        {
+            pag["vTroco"] = Money(change);
+        }
+        var notes = new List<string> { SimplesText };
+        if (Blank(s.NfeAdditionalInfo) is { } info)
+        {
+            notes.Add(info);
+        }
+        if (Blank(sale.Notes) is { } text)
+        {
+            notes.Add(text);
+        }
+        notes.Add(sale.Label);
+        var inf = new JsonObject
+        {
+            ["versao"] = "4.00", ["ide"] = ide, ["emit"] = new JsonObject { ["CNPJ"] = co.Id, ["CRT"] = Crt(co.TaxRegime) }, ["dest"] = destination,
+            ["det"] = det, ["total"] = new JsonObject { ["ICMSTot"] = totals },
+            ["transp"] = new JsonObject { ["modFrete"] = sale.Freight > 0 ? 0 : 9 }, ["pag"] = pag,
+            ["infAdic"] = new JsonObject { ["infCpl"] = Limit(string.Join(" | ", notes), 5000) },
+        };
+        if (settings.FiscalTechCnpj.Length > 0 && settings.FiscalTechContact.Length > 0 && settings.FiscalTechEmail.Length > 0
+            && settings.FiscalTechPhone.Length > 0)
+        {
+            inf["infRespTec"] = new JsonObject
+            {
+                ["CNPJ"] = settings.FiscalTechCnpj, ["xContato"] = Limit(settings.FiscalTechContact, 60),
+                ["email"] = Limit(settings.FiscalTechEmail, 60), ["fone"] = Digits(settings.FiscalTechPhone),
+            };
+        }
+        return (new JsonObject { ["ambiente"] = s.NfeEnvironment, ["referencia"] = id.ToString(), ["infNFe"] = inf }, total);
+    }
+
+    /// <summary>
+    /// The number of the next NF-e, with the settings locked: the lowest one of a rejected NF-e (or
+    /// of one the ACBr API refused, never sent) not used since nor inutilized (docs/11 §11.4), else
+    /// the next one
+    /// </summary>
+    private async Task<int> ReserveNumber(string tenant, FiscalSettings s, CancellationToken ct)
+    {
+        var series = s.NfeSeries.ToString(CultureInfo.InvariantCulture);
+        var timeout = "[{\"codigo\": \"timeout\"}]";
+        var free = await db.Database.SqlQuery<int>($"""
+            select d.number::int as "Value" from fiscal_document d
+            where d.tenant_id = {tenant} and d.kind = 'nfe' and d.environment = {s.NfeEnvironment} and d.series = {series}
+            and (d.status = 'rejected' or (d.status = 'error' and d.acbr_id is null and not d.messages @> {timeout}::jsonb))
+            and not exists (select 1 from fiscal_document o where o.tenant_id = d.tenant_id and o.kind = 'nfe'
+                and o.environment = d.environment and o.series = d.series and o.number = d.number
+                and o.status not in ('rejected', 'error'))
+            and not exists (select 1 from fiscal_event e where e.tenant_id = d.tenant_id and e.kind = 'inutilization'
+                and e.environment = d.environment and e.series::text = d.series and e.status in ('pending', 'registered')
+                and d.number::int between e.number_start and e.number_end)
+            order by d.number::int limit 1
+            """).ToListAsync(ct);
+        if (free.Count > 0)
+        {
+            return free[0];
+        }
+        if (s.NfeEnvironment == Production)
+        {
+            return s.NfeNextNumberProducao++;
+        }
+        return s.NfeNextNumberHomologacao++;
+    }
+
+    /// <summary>The codes of missing (GET /fiscal/settings) that stop an NF-e</summary>
+    private static readonly Dictionary<string, string> NfeMissing = new()
+    {
+        ["email"] = "o e-mail da empresa", ["address"] = "o endereço completo da empresa", ["stateRegistration"] = "a inscrição estadual",
+        ["taxRegime"] = "o regime Simples Nacional ou MEI", ["certificate"] = "o certificado digital",
+        ["certificateExpired"] = "um certificado digital dentro da validade",
+    };
+
+    /// <summary>
+    /// POST /v1/sales-orders/{id}/nfe (the products of a completed sale) and
+    /// POST /v1/service-orders/{id}/nfe (the parts of a delivered order). The document: pending, or
+    /// final if the ACBr API answered so.
+    /// </summary>
+    public async Task<JsonObject> IssueNfe(string source, string tenant, Guid actor, Guid id, CancellationToken ct)
+    {
+        var order = source == "service_order";
+        // The sale or the order of another company is not found, before anything else is said
+        if (!(order ? await db.ServiceOrders.AnyAsync(o => o.Id == id, ct) : await db.SalesOrders.AnyAsync(o => o.Id == id, ct)))
+        {
+            throw Problem.NotFound().ToException();
+        }
+        acbr.Require();
+        var co = await CompanyOf(tenant, ct);
+        var settled = await Load(tenant, ct);
+        RequireReady(settled.NfeEnabled, "NF-e", "emitir a NF-e", co, settled, NfeMissing);
+        await Synced(tenant, actor, ct);
+        var exists = order ? "A OS já tem uma NF-e emitida ou em processamento." : "A venda já tem uma NF-e emitida ou em processamento.";
+        var doc = Ids.New();
+        await using (var write = await writes.Begin(tenant, actor, ct))
+        {
+            var now = Clock.Now();
+            // The settings locked: the numbers of two NF-e at the same time do not clash
+            var s = await Locked(tenant, ct);
+            var sale = (order ? await LoadOrder(id, ct) : await LoadSale(id, ct)) ?? throw Problem.NotFound().ToException();
+            if (sale.Status != (order ? "delivered" : "completed"))
+            {
+                throw DocumentNumbers.InvalidStatus(sale.Status, "emitir a NF-e de");
+            }
+            if (await db.FiscalDocuments.AnyAsync(d => d.SourceType == source && d.SourceId == id && d.Kind == "nfe"
+                && (d.Status == Pending || d.Status == Authorized || d.Status == Cancelling), ct))
+            {
+                throw Problem.Conflict("fiscal_document_exists", exists).ToException();
+            }
+            await FiscalLimits.CheckPlan(db, tenant, now, ct);
+            var number = await ReserveNumber(tenant, s, ct);
+            var (body, amount) = NfeBody(doc, co, s, sale, s.NfeSeries, number, now);
+            db.FiscalDocuments.Add(new FiscalDocument
+            {
+                Id = doc, Kind = "nfe", Environment = s.NfeEnvironment, SourceType = source, SourceId = id, SourceCode = sale.Code,
+                Status = Pending, Series = s.NfeSeries.ToString(CultureInfo.InvariantCulture),
+                Number = number.ToString(CultureInfo.InvariantCulture), CustomerName = sale.Customer!.Name, Amount = amount,
+                Request = body.ToJsonString(Plain), NextCheckAt = now,
+            });
+            await Insert(write, exists, ct);
+        }
+        Detach(doc);
+        return View(await Check(false, tenant, doc, actor, DateTime.UtcNow, ct));
+    }
+
+    // ---- following an NF-e
+
+    private static string NfeStatus(string status) => status switch
+    {
+        "autorizado" or "encerrado" => Authorized,
+        "rejeitado" => Rejected,
+        "denegado" => Denied,
+        "cancelado" => Cancelled,
+        "erro" => Failed,
+        _ => Pending,
+    };
+
+    private static void Apply(FiscalNote d, AcbrNfe n, DateTime now)
+    {
+        if (n.Id.Length > 0)
+        {
+            d.AcbrId = n.Id;
+        }
+        var before = d.Status;
+        d.Status = NfeStatus(n.Status);
+        if (n.Key.Length > 0)
+        {
+            d.AccessKey = n.Key;
+        }
+        if (n.Series > 0)
+        {
+            d.Series = n.Series.ToString(CultureInfo.InvariantCulture);
+        }
+        if (n.Number > 0)
+        {
+            d.Number = n.Number.ToString(CultureInfo.InvariantCulture);
+        }
+        d.IssuedAt = Instant(n.IssuedAt) ?? d.IssuedAt;
+        if (n.Authorization?.Messages() is { Count: > 0 } messages)
+        {
+            d.Messages = Say(messages);
+        }
+        Stamp(d, before, now);
+    }
+
+    private static void Apply(FiscalNote d, AcbrEvent e, DateTime now)
+    {
+        if (e.Messages() is { Count: > 0 } messages)
+        {
+            d.Messages = Say(messages);
+        }
+        Cancellation(d, e.Status is "registrado", e.Status is "rejeitado" or "erro", now);
+    }
+
+    /// <summary>The check of an NF-e: the first sending, the nota, its cancellation</summary>
+    private async Task CheckNfe(FiscalNote d, DateTime now, CancellationToken ct)
+    {
+        if (d.Status == Pending && d.AcbrId is null)
+        {
+            Apply(d, await acbr.IssueNfe(JsonNode.Parse(d.Request)!, ct), now);
+        }
+        else if (d.Status == Pending)
+        {
+            Apply(d, await acbr.Nfe(d.AcbrId!, ct), now);
+        }
+        else
+        {
+            Apply(d, await acbr.NfeCancellation(d.AcbrId!, ct), now);
+        }
+    }
+}

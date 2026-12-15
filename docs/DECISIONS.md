@@ -2,8 +2,47 @@
 
 Decisões tomadas durante a implementação que não estavam na especificação ou que se afastam dela.
 Cada item cita a seção afetada. Só entra aqui o que vale para o código em uso; as stacks e decisões
-abandonadas (APIs Quarkus, ASP.NET Core, Rust e Django, frontend Metronic, PgBouncer, app desktop Lazarus) estão em
+abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core, frontend Metronic, PgBouncer, app desktop Lazarus) estão em
 [DEPRECATED.md](DEPRECATED.md).
+
+## API ASP.NET Core de volta (2026-12-14; 02)
+
+A API ASP.NET Core voltou para `backend/` (da tag `archive/aspnet-api-2026-11-19`) e foi levada ao
+**.NET 11** e à **paridade com a API Go**: serve as mesmas 483 rotas do contrato `/v1`, com as
+mesmas respostas. A produção continua na Go (`api/`); a `backend/` é uma segunda implementação do
+mesmo contrato, com banco, imagem e deploy próprios.
+
+- **Stack**: FastEndpoints 9, EF Core 11 com Npgsql (snake_case), QuestPDF e SkiaSharp, xUnit com
+  Testcontainers (PostgreSQL 18). O SDK é o do `backend/mise.toml`.
+- **O contrato é o da Go.** `backend/tests/Decisao.Api.Tests/Contract/openapi.json` é o documento
+  OpenAPI da API Go (`/openapi/v1.json`); os testes conferem cada resposta JSON contra ele
+  (propriedades obrigatórias, tipos, enums, nada fora do schema) e que toda rota dele é servida.
+  `Contract/pending.txt` (rotas ainda não servidas) está vazio; `Contract/known.txt` guarda as duas
+  diferenças aceitas (`SessionView.ip` e `SessionView.userAgent` nulos). Uma rota nova na Go: copiar
+  o documento para lá e portar a rota e os seus testes (`api/internal/e2e` → `Features/*Tests.cs`).
+- **Banco próprio, sem row level security.** As migrations são do EF Core
+  (`Infrastructure/Persistence/Migrations`), com o mesmo schema da Go (tabelas, colunas, checks e
+  índices), aplicadas pela API ao subir. O isolamento é o filtro global do EF por `tenant_id`; nos
+  testes, `TenantSqlGuard` reprova um comando numa tabela de empresa sem `tenant_id`. Os dois bancos
+  não são trocáveis: cada API migra o seu.
+- **O que entrou nesta volta** (o que a Go ganhou de 2026-11-19 a 2026-12-14): verificação em duas
+  etapas, questionário e contratos da OS e da venda, chamados de suporte e contato do site, a
+  sincronização do app (`/v1/sync`), parceiros, comissões, repasses, dashboard e relatórios da
+  plataforma, anexos da OS, os pagamentos da entrega da OS, a lista nacional de serviços, a
+  **emissão fiscal** pela ACBr API (NFS-e, NF-e, carta de correção, inutilização, a NFS-e das
+  faturas da plataforma e o limite de notas do plano), a limpeza diária dos arquivos órfãos do
+  storage e as correções da revisão de segurança (entre elas, na cobrança: um pagamento menor que a
+  fatura não a quita, a assinatura do webhook vale por 5 minutos e sem o segredo o webhook fica
+  desligado, e o id do pagamento só aceita dígitos).
+- **Deploy** como o da Go, em `backend/`: a imagem `<DOCKER_USER>/api-dotnet` (`backend.yml`, com
+  o smoke test da imagem antes do push), `docker-compose.prod.yml` (projeto `decisao-net`, container
+  somente leitura e sem capabilities), `docker/update.sh` pelo cron (backup antes de cada imagem
+  nova e volta sozinha para a imagem anterior) e `docker/backup.sh`.
+- **Desempenho**: no benchmark de 2026-12-14 (`bench/README-go-vs-aspnet-2026-12-14.md`, as duas com
+  os mesmos dados, 15 endpoints) a Go serviu 1,50× as requisições da .NET 11 (média geométrica; era
+  1,45× com a .NET 10) e ganhou em 14 de 15, com 0,14 a 0,63× a CPU por requisição. `dashboard`
+  (2,03×, era 1,19×) e `signin` (1,17×, era 0,90×) pioraram em relação à Go e não foram
+  investigados.
 
 ## Desktop em C# e Avalonia (2026-12-10; 12)
 

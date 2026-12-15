@@ -1,0 +1,157 @@
+name: backend
+
+# The ASP.NET Core API (backend/): its tests, and its image, pushed from main as
+# <docker-user>/api-dotnet (backend/docker-compose.prod.yml, API_IMAGE). A separate image from
+# the one of the Go API (api.yml): the server runs the one its .env names.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/backend.yml'
+      - 'backend/**'
+  pull_request:
+    paths:
+      - '.github/workflows/backend.yml'
+      - 'backend/**'
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+concurrency:
+  # A newer push to a pull request cancels the checks of the older one; a run on main (the image
+  # of api-dotnet) is never cancelled, and two never build at once on the runner
+  group: backend-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: self-hosted
+    permissions:
+      contents: read
+    name: backend
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The token of the job does not stay in .git/config for the steps after
+          persist-credentials: false
+      # The .NET of backend/mise.toml (11). The self-hosted runner cannot write to
+      # /usr/share/dotnet (setup-dotnet's default on Linux): the SDK goes to the runner's tool
+      # cache, which it owns and keeps between jobs (runner.* only exists at the step level)
+      - uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
+        with:
+          dotnet-version: '11.0.x'
+      - name: Restore
+        run: dotnet restore Decisao.slnx
+      - name: Build
+        run: dotnet build Decisao.slnx --no-restore -c Release
+      # A migration for every change of the model: a model changed without its migration fails here
+      - name: The migrations are up to date
+        env:
+          # Only read to build the model: nothing connects
+          DATABASE_URL: postgres://decisao:decisao@localhost:5432/decisao
+        run: |
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Decisao.Api --no-build --configuration Release
+      # Known vulnerabilities in the packages, the transitive ones too
+      - name: Vulnerabilities
+        run: |
+          dotnet list Decisao.slnx package --vulnerable --include-transitive | tee "$RUNNER_TEMP/vulnerable.txt"
+          ! grep -q 'has the following vulnerable packages' "$RUNNER_TEMP/vulnerable.txt"
+      # The API on a PostgreSQL 18 of Testcontainers (the Docker of the runner), with the contract
+      # of the Go API checked route by route (tests/Decisao.Api.Tests/Contract); the smoke test is
+      # skipped here (no SMOKE_API_URL)
+      - name: Test
+        run: dotnet test Decisao.slnx --no-build -c Release --logger "console;verbosity=normal"
+
+  # The image: built for the runner (ARM64, as the server), up with PostgreSQL, RustFS and
+  # Mailpit (docker-compose.smoke.yml) and checked by the smoke test (tests/Decisao.Api.Smoke)
+  # before it is pushed. A pull request, or a manual run on another branch, only builds and
+  # tests it; main also pushes it.
+  image:
+    runs-on: self-hosted
+    needs: test
+    permissions:
+      contents: read
+    name: backend-image
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      SMOKE_IMAGE: decisao-api-dotnet:smoke-${{ github.sha }}
+      SMOKE_API_PORT: '18081'
+      SMOKE_S3_PORT: '19001'
+      SMOKE_MAIL_PORT: '18026'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The token of the job does not stay in .git/config for the steps after
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
+        with:
+          dotnet-version: '11.0.x'
+      - name: Login to Docker Hub
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USER }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      # Into the local Docker, for the smoke test; the push below reuses its layers
+      - name: Build the image
+        uses: docker/build-push-action@v7
+        with:
+          context: backend/.
+          file: backend/Dockerfile
+          platforms: linux/arm64
+          load: true
+          tags: ${{ env.SMOKE_IMAGE }}
+          cache-from: type=registry,ref=${{ secrets.DOCKER_USER }}/api-dotnet:buildcache
+      - name: JWT keys of the smoke test
+        run: |
+          mkdir -p .smoke/jwt
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out .smoke/jwt/private.pem
+          openssl pkey -in .smoke/jwt/private.pem -pubout -out .smoke/jwt/public.pem
+          chmod a+r .smoke/jwt/*.pem
+      # Its own project name and ports: it can run while the smoke test of the Go API runs
+      - name: Start the image with PostgreSQL, RustFS and Mailpit
+        run: docker compose -f docker-compose.smoke.yml up -d
+      - name: Smoke test
+        run: dotnet test tests/Decisao.Api.Smoke --logger "console;verbosity=normal"
+        env:
+          SMOKE_API_URL: http://localhost:${{ env.SMOKE_API_PORT }}
+          SMOKE_MAIL_URL: http://localhost:${{ env.SMOKE_MAIL_PORT }}
+      - name: Logs of the smoke test
+        if: failure()
+        run: docker compose -f docker-compose.smoke.yml logs --no-color
+      - name: Stop the smoke test
+        if: always()
+        run: |
+          docker compose -f docker-compose.smoke.yml down -v --remove-orphans
+          docker image rm "$SMOKE_IMAGE" || true
+          rm -rf .smoke
+      # The image of the server (backend/docker-compose.prod.yml, API_IMAGE), only from main
+      - name: Push the image
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v7
+        with:
+          context: backend/.
+          file: backend/Dockerfile
+          # The server is ARM64, like the runner
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ${{ secrets.DOCKER_USER }}/api-dotnet:latest
+            ${{ secrets.DOCKER_USER }}/api-dotnet:${{ github.sha }}
+          cache-from: type=registry,ref=${{ secrets.DOCKER_USER }}/api-dotnet:buildcache
+          cache-to: type=registry,ref=${{ secrets.DOCKER_USER }}/api-dotnet:buildcache,mode=max

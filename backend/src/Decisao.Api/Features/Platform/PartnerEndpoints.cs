@@ -1,0 +1,653 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Decisao.Api.Common;
+using Decisao.Api.Common.Crud;
+using Decisao.Api.Common.Json;
+using Decisao.Api.Common.Problems;
+using Decisao.Api.Common.Security;
+using Decisao.Api.Common.Validation;
+using Decisao.Api.Domain.Entities;
+using Decisao.Api.Features.Billing;
+using Decisao.Api.Infrastructure.Persistence;
+using FastEndpoints;
+using Microsoft.EntityFrameworkCore;
+
+namespace Decisao.Api.Features.Platform;
+
+// The partners of the platform (docs/10 §3.5): consultants, accountants and others who bring
+// companies, by their referral code at the signup or linked by an operator, and earn a share of
+// the invoices those companies pay (Billing.Commissions). An operator keeps them, links
+// companies and records the payouts; a partner's account (role partner) sees, in the portal,
+// only its own companies, commissions and payouts.
+
+public class PartnerView
+{
+    public Guid Id { get; init; }
+    public string Kind { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string? Document { get; init; }
+    public string? Email { get; init; }
+    public string? Phone { get; init; }
+    public string ReferralCode { get; init; } = "";
+    [Scale(2)] public decimal CommissionPercent { get; init; }
+    public int? CommissionMonths { get; init; }
+    public string? PixKey { get; init; }
+    public string Status { get; init; } = "";
+    public string? Notes { get; set; }
+    public DateTime CreatedAt { get; init; }
+    public long Companies { get; init; }
+    [Scale(2)] public decimal Balance { get; init; }
+    [Scale(2)] public decimal Earned { get; init; }
+}
+
+public sealed class PartnerDetail : PartnerView
+{
+    [JsonPropertyOrder(1)] public IReadOnlyList<AccountView> Accounts { get; set; } = [];
+}
+
+public sealed record PartnerCompanyView(string Id, string Cnpj, string TradeName, string Status, string Plan, string SubscriptionStatus,
+    DateTime? PartnerSince, DateTime? CreatedAt, [property: Scale(2)] decimal Earned);
+
+public sealed record CommissionView(Guid Id, string CompanyId, string CompanyName, Guid InvoiceId, long InvoiceNumber, DateTime PeriodStart,
+    [property: Scale(2)] decimal Base, [property: Scale(2)] decimal Percent, [property: Scale(2)] decimal Amount, Guid? PayoutId,
+    DateTime CreatedAt);
+
+public sealed record PayoutView(Guid Id, [property: Scale(2)] decimal Amount, DateOnly PaidAt, string Method, string? Reference,
+    DateTime CreatedAt, long Commissions, string? AccountName);
+
+public sealed class PartnerRequest
+{
+    public string? Kind { get; set; }
+    public string? Name { get; set; }
+    public string? Document { get; set; }
+    public string? Email { get; set; }
+    public string? Phone { get; set; }
+    public string? ReferralCode { get; set; }
+    public decimal? CommissionPercent { get; set; }
+    public int? CommissionMonths { get; set; }
+    public string? PixKey { get; set; }
+    public string? Status { get; set; }
+    public string? Notes { get; set; }
+}
+
+public static partial class Partners
+{
+    [GeneratedRegex("^[A-Z0-9-]{3,30}$")]
+    private static partial Regex ReferralShape();
+
+    private static string? BlankNull(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    private static string Digits(string text) => new(text.Where(char.IsAsciiDigit).ToArray());
+
+    /// <summary>The partners of the query as the operators see them</summary>
+    public static IQueryable<T> Views<T>(AppDbContext db, IQueryable<PlatformPartner> query) where T : PartnerView, new() =>
+        query.Select(p => new T
+        {
+            Id = p.Id, Kind = p.Kind, Name = p.Name, Document = p.Document, Email = p.Email, Phone = p.Phone, ReferralCode = p.ReferralCode,
+            CommissionPercent = p.CommissionPercent, CommissionMonths = p.CommissionMonths, PixKey = p.PixKey, Status = p.Status,
+            Notes = p.Notes, CreatedAt = p.CreatedAt,
+            Companies = db.Subscriptions.LongCount(s => s.PartnerId == p.Id),
+            Balance = db.PartnerCommissions.Where(c => c.PartnerId == p.Id && c.PayoutId == null).Sum(c => (decimal?)c.Amount) ?? 0m,
+            Earned = db.PartnerCommissions.Where(c => c.PartnerId == p.Id).Sum(c => (decimal?)c.Amount) ?? 0m,
+        });
+
+    public static async Task<T> View<T>(AppDbContext db, Guid id, CancellationToken ct) where T : PartnerView, new() =>
+        await Views<T>(db, db.PlatformPartners.AsNoTracking().Where(p => p.Id == id)).FirstOrDefaultAsync(ct)
+        ?? throw Problem.NotFound().ToException();
+
+    /// <summary>The partner of the caller when it is a partner's account (the portal)</summary>
+    public static async Task<Guid> OfCaller(PlatformAuthenticator authenticator)
+    {
+        var caller = await authenticator.Caller();
+        return caller is { Role: PlatformClaims.Partner, PartnerId: { } partner }
+            ? partner
+            : throw Problem.Forbidden("forbidden", "Só para parceiros da plataforma.").ToException();
+    }
+
+    /// <summary>The partner of the path, for an operator: 404 when it does not exist</summary>
+    public static async Task<Guid> OfPath(AppDbContext db, PlatformAuthenticator authenticator, string? path, CancellationToken ct)
+    {
+        await authenticator.Operator();
+        var id = Ids.FromPath(path);
+        return await db.PlatformPartners.AnyAsync(p => p.Id == id, ct) ? id : throw Problem.NotFound().ToException();
+    }
+
+    /// <summary>Checks the request and leaves it as it is kept</summary>
+    public static void Check(PartnerRequest r)
+    {
+        var errors = new FieldErrors();
+        r.Kind ??= "other";
+        r.Status ??= "active";
+        if (r.Kind is not ("consultant" or "accountant" or "other"))
+        {
+            errors.Add("kind", "deve corresponder a \"consultant|accountant|other\"");
+        }
+        if (r.Status is not ("active" or "inactive"))
+        {
+            errors.Add("status", "deve corresponder a \"active|inactive\"");
+        }
+        if (string.IsNullOrWhiteSpace(r.Name))
+        {
+            errors.Add("name", RuleExtensions.BlankMessage);
+        }
+        else if (r.Name.Length > 255)
+        {
+            errors.Add("name", "tamanho deve ser entre 0 e 255");
+        }
+        r.Email = BlankNull(r.Email);
+        if (r.Email is not null && !RuleExtensions.IsEmail(r.Email))
+        {
+            errors.Add("email", RuleExtensions.EmailMessage);
+        }
+        else if (r.Email is { Length: > 255 })
+        {
+            errors.Add("email", "tamanho deve ser entre 0 e 255");
+        }
+        if (r.PixKey is { Length: > 255 })
+        {
+            errors.Add("pixKey", "tamanho deve ser entre 0 e 255");
+        }
+        if (r.Notes is { Length: > 2000 })
+        {
+            errors.Add("notes", "tamanho deve ser entre 0 e 2000");
+        }
+        if ((r.Document = BlankNull(r.Document)) is not null)
+        {
+            var d = r.Document.Replace(".", "").Replace("-", "").Replace("/", "").Replace(" ", "").ToUpperInvariant();
+            if (!(d.Length == 11 && Cnpj.IsValidCpf(d)) && !(d.Length == 14 && Cnpj.IsValid(d)))
+            {
+                errors.Add("document", "CPF ou CNPJ inválido.");
+            }
+            r.Document = d;
+        }
+        if ((r.Phone = BlankNull(r.Phone)) is not null)
+        {
+            var d = Digits(r.Phone);
+            if (d.Length is < 10 or > 13)
+            {
+                errors.Add("phone", "Telefone com DDD.");
+            }
+            r.Phone = d;
+        }
+        if ((r.ReferralCode = BlankNull(r.ReferralCode)) is not null)
+        {
+            r.ReferralCode = Commissions.Normalize(r.ReferralCode);
+            if (!ReferralShape().IsMatch(r.ReferralCode))
+            {
+                errors.Add("referralCode", "De 3 a 30 letras, números ou hífens.");
+            }
+        }
+        switch (r.CommissionPercent)
+        {
+            case null:
+                r.CommissionPercent = 0m;
+                break;
+            case < 0 or > 100:
+                errors.Add("commissionPercent", "De 0 a 100.");
+                break;
+            case { } p when p != Math.Round(p, 2):
+                errors.Add("commissionPercent", "no máximo 2 casas decimais");
+                break;
+        }
+        if (r.CommissionMonths is < 1 or > 120)
+        {
+            errors.Add("commissionMonths", "De 1 a 120 meses, ou vazio (sempre).");
+        }
+        errors.ThrowIfAny();
+        if (r.Email is not null)
+        {
+            r.Email = RuleExtensions.NormalizeEmail(r.Email);
+        }
+        (r.PixKey, r.Notes, r.Name) = (BlankNull(r.PixKey), BlankNull(r.Notes), r.Name!.Trim());
+    }
+
+    /// <summary>A free code from the name: its first word without accents, up to 12 letters, and 4 digits</summary>
+    public static async Task<string> NewReferral(AppDbContext db, string name, CancellationToken ct)
+    {
+        var first = (name + " PARCEIRO").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)[0];
+        var word = new StringBuilder();
+        foreach (var c in first.Normalize(NormalizationForm.FormD).ToUpperInvariant())
+        {
+            if (c is (>= 'A' and <= 'Z') or (>= '0' and <= '9'))
+            {
+                word.Append(c);
+            }
+        }
+        if (word.Length > 12)
+        {
+            word.Length = 12;
+        }
+        if (word.Length == 0)
+        {
+            word.Append("PARCEIRO");
+        }
+        for (var i = 0; i < 20; i++)
+        {
+            var code = $"{word}-{RandomNumberGenerator.GetInt32(10_000):0000}";
+            if (!await db.PlatformPartners.AnyAsync(p => p.ReferralCode == code, ct))
+            {
+                return code;
+            }
+        }
+        throw Problem.Conflict("referral_code_taken", "Não foi possível gerar um código livre: informe um.").ToException();
+    }
+
+    public static async Task ReferralFree(AppDbContext db, string code, Guid id, CancellationToken ct)
+    {
+        if (await db.PlatformPartners.AnyAsync(p => p.ReferralCode == code && p.Id != id, ct))
+        {
+            throw Problem.Conflict("referral_code_taken", "Código de indicação já usado por outro parceiro.").ToException();
+        }
+    }
+
+    public static void Apply(PartnerRequest r, PlatformPartner p)
+    {
+        (p.Kind, p.Name, p.Document, p.Email, p.Phone, p.ReferralCode) = (r.Kind!, r.Name!, r.Document, r.Email, r.Phone, r.ReferralCode!);
+        (p.CommissionPercent, p.CommissionMonths, p.PixKey, p.Status, p.Notes) =
+            (r.CommissionPercent!.Value, r.CommissionMonths, r.PixKey, r.Status!, r.Notes);
+    }
+
+    public static Dictionary<string, object?> Audit(PartnerRequest r) => new()
+    {
+        ["name"] = r.Name, ["kind"] = r.Kind, ["status"] = r.Status, ["referralCode"] = r.ReferralCode,
+        ["commissionPercent"] = JsonConventions.Scaled(r.CommissionPercent!.Value, 2), ["commissionMonths"] = r.CommissionMonths,
+    };
+
+    public static Task<PlatformPartner?> Locked(AppDbContext db, Guid id, CancellationToken ct) =>
+        db.PlatformPartners.FromSql($"select * from platform_partner where id = {id} for update").FirstOrDefaultAsync(ct);
+
+    // The lists of a partner, for the operator (/partners/{id}/...) and the portal (/partner/...)
+
+    public static async Task<List<PartnerCompanyView>> Companies(AppDbContext db, HttpContext http, Guid partner, CancellationToken ct)
+    {
+        var parameters = QueryParams.Of(http.Request);
+        var (page, size) = parameters.Paging();
+        var total = await db.Subscriptions.LongCountAsync(s => s.PartnerId == partner, ct);
+        var rows = await (from s in db.Subscriptions
+            join c in db.Companies on s.CompanyId equals c.Id
+            join p in db.Plans on s.PlanId equals p.Id
+            where s.PartnerId == partner
+            orderby s.PartnerSince == null, s.PartnerSince descending, c.Id
+            select new
+            {
+                c.Id, c.TradeName, c.Status, Plan = p.Name, Subscription = s.Status, s.PartnerSince, c.CreatedAt,
+                Earned = db.PartnerCommissions.Where(pc => pc.PartnerId == partner && pc.CompanyId == c.Id).Sum(pc => (decimal?)pc.Amount) ?? 0m,
+            }).AsNoTracking().Skip(page * size).Take(size).ToListAsync(ct);
+        Origin.Page(http, parameters, page, size, total);
+        return rows.Select(r => new PartnerCompanyView(r.Id, r.Id, r.TradeName, r.Status, r.Plan, r.Subscription, r.PartnerSince, r.CreatedAt,
+            r.Earned)).ToList();
+    }
+
+    public static async Task<List<CommissionView>> CommissionsOf(AppDbContext db, HttpContext http, Guid partner, CancellationToken ct)
+    {
+        var parameters = QueryParams.Of(http.Request);
+        var (page, size) = parameters.Paging();
+        var unpaid = parameters.Get("unpaid") == "true";
+        var query = db.PartnerCommissions.AsNoTracking().Where(c => c.PartnerId == partner && (!unpaid || c.PayoutId == null));
+        var total = await query.LongCountAsync(ct);
+        var rows = await (from c in query
+            join i in db.Invoices on c.InvoiceId equals i.Id
+            orderby c.CreatedAt descending, c.Id
+            select new CommissionView(c.Id, c.CompanyId, c.CompanyName, c.InvoiceId, i.Number, i.PeriodStart, c.Base, c.Percent, c.Amount,
+                c.PayoutId, c.CreatedAt)).Skip(page * size).Take(size).ToListAsync(ct);
+        Origin.Page(http, parameters, page, size, total);
+        return rows;
+    }
+
+    public static IQueryable<PayoutView> Payouts(AppDbContext db, IQueryable<PartnerPayout> query) =>
+        query.Select(o => new PayoutView(o.Id, o.Amount, o.PaidAt, o.Method, o.Reference, o.CreatedAt,
+            db.PartnerCommissions.LongCount(c => c.PayoutId == o.Id),
+            db.PlatformAccounts.Where(a => a.Id == o.AccountId).Select(a => a.Name).FirstOrDefault()));
+
+    public static async Task<List<PayoutView>> PayoutsOf(AppDbContext db, HttpContext http, Guid partner, CancellationToken ct)
+    {
+        var parameters = QueryParams.Of(http.Request);
+        var (page, size) = parameters.Paging();
+        var query = db.PartnerPayouts.AsNoTracking().Where(o => o.PartnerId == partner);
+        var total = await query.LongCountAsync(ct);
+        var rows = await Payouts(db, query.OrderByDescending(o => o.PaidAt).ThenByDescending(o => o.CreatedAt).Skip(page * size).Take(size))
+            .ToListAsync(ct);
+        Origin.Page(http, parameters, page, size, total);
+        return rows;
+    }
+}
+
+/// <summary>GET /v1/platform/partners?q=&amp;status=: by name</summary>
+public sealed class ListPartners(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PartnerView>>
+{
+    public override void Configure()
+    {
+        Get("/v1/platform/partners");
+    }
+
+    public override async Task HandleAsync(CancellationToken ct)
+    {
+        await authenticator.Operator();
+        var parameters = QueryParams.Of(HttpContext.Request);
+        var (page, size) = parameters.Paging();
+        var q = parameters.Get("q") ?? "";
+        var pattern = PlatformCompanies.Like(q);
+        var status = parameters.Get("status") ?? "";
+        var query = db.PlatformPartners.AsNoTracking().Where(p =>
+            (q == "" || EF.Functions.ILike(p.Name, pattern) || EF.Functions.ILike(p.ReferralCode, pattern)
+                || EF.Functions.ILike(p.Email!, pattern) || EF.Functions.ILike(p.Document!, pattern))
+            && (status == "" || p.Status == status));
+        var total = await query.LongCountAsync(ct);
+        var list = await Partners.Views<PartnerView>(db, query.OrderBy(p => p.Name).ThenBy(p => p.Id).Skip(page * size).Take(size))
+            .ToListAsync(ct);
+        Origin.Page(HttpContext, parameters, page, size, total);
+        await Send.OkAsync(list, ct);
+    }
+}
+
+/// <summary>GET /v1/platform/partners/{id}: with its accounts</summary>
+public sealed class GetPartner(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<PartnerDetail>
+{
+    public override void Configure()
+    {
+        Get("/v1/platform/partners/{id}");
+    }
+
+    public override async Task HandleAsync(CancellationToken ct)
+    {
+        await authenticator.Operator();
+        var id = Ids.FromPath(Route<string>("id", isRequired: false));
+        var view = await Partners.View<PartnerDetail>(db, id, ct);
+        view.Accounts = (await db.PlatformAccounts.AsNoTracking().Where(a => a.PartnerId == id).OrderBy(a => a.Name).ToListAsync(ct))
+            .Select(AccountView.Of).ToList();
+        await Send.OkAsync(view, ct);
+    }
+}
+
+/// <summary>POST /v1/platform/partners; without referralCode, one is made from the name</summary>
+public sealed class CreatePartner(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PartnerRequest, PartnerView>
+{
+    public override void Configure()
+    {
+        Post("/v1/platform/partners");
+    }
+
+    public override async Task HandleAsync(PartnerRequest r, CancellationToken ct)
+    {
+        var caller = await authenticator.Operator();
+        Partners.Check(r);
+        var id = Ids.New();
+        PartnerView view;
+        await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
+        {
+            if (r.ReferralCode is null)
+            {
+                r.ReferralCode = await Partners.NewReferral(db, r.Name!, ct);
+            }
+            else
+            {
+                await Partners.ReferralFree(db, r.ReferralCode, id, ct);
+            }
+            var partner = new PlatformPartner { Id = id, CreatedAt = Clock.Now(), CreatedBy = caller.AccountId };
+            Partners.Apply(r, partner);
+            db.PlatformPartners.Add(partner);
+            PlatformAuditLog.Add(db, caller, "partner.created", "partner", id.ToString(), Partners.Audit(r));
+            await write.Save(ct);
+            view = await Partners.View<PartnerView>(db, id, ct);
+            await write.Commit(ct);
+        }
+        HttpContext.Response.Headers.Location = Origin.Base(HttpContext.Request) + "/v1/platform/partners/" + id;
+        await Send.ResponseAsync(view, 201, ct);
+    }
+}
+
+/// <summary>
+/// PUT /v1/platform/partners/{id}: a new percent or term counts from the next paid invoice;
+/// what was earned stays
+/// </summary>
+public sealed class UpdatePartner(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PartnerRequest, PartnerView>
+{
+    public override void Configure()
+    {
+        Put("/v1/platform/partners/{id}");
+    }
+
+    public override async Task HandleAsync(PartnerRequest r, CancellationToken ct)
+    {
+        var caller = await authenticator.Operator();
+        var id = Ids.FromPath(Route<string>("id", isRequired: false));
+        Partners.Check(r);
+        PartnerView view;
+        await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
+        {
+            var partner = await Partners.Locked(db, id, ct) ?? throw Problem.NotFound().ToException();
+            if (r.ReferralCode is null)
+            {
+                r.ReferralCode = partner.ReferralCode;
+            }
+            else
+            {
+                await Partners.ReferralFree(db, r.ReferralCode, id, ct);
+            }
+            Partners.Apply(r, partner);
+            partner.UpdatedAt = Clock.Now();
+            PlatformAuditLog.Add(db, caller, "partner.updated", "partner", id.ToString(), Partners.Audit(r));
+            await write.Save(ct);
+            view = await Partners.View<PartnerView>(db, id, ct);
+            await write.Commit(ct);
+        }
+        await Send.OkAsync(view, ct);
+    }
+}
+
+public sealed class PartnerCompanies(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PartnerCompanyView>>
+{
+    public override void Configure()
+    {
+        Get("/v1/platform/partners/{id}/companies");
+    }
+
+    public override async Task HandleAsync(CancellationToken ct) => await Send.OkAsync(await Partners.Companies(db, HttpContext,
+        await Partners.OfPath(db, authenticator, Route<string>("id", isRequired: false), ct), ct), ct);
+}
+
+public sealed class PartnerCommissions(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<CommissionView>>
+{
+    public override void Configure()
+    {
+        Get("/v1/platform/partners/{id}/commissions");
+    }
+
+    public override async Task HandleAsync(CancellationToken ct) => await Send.OkAsync(await Partners.CommissionsOf(db, HttpContext,
+        await Partners.OfPath(db, authenticator, Route<string>("id", isRequired: false), ct), ct), ct);
+}
+
+public sealed class PartnerPayouts(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PayoutView>>
+{
+    public override void Configure()
+    {
+        Get("/v1/platform/partners/{id}/payouts");
+    }
+
+    public override async Task HandleAsync(CancellationToken ct) => await Send.OkAsync(await Partners.PayoutsOf(db, HttpContext,
+        await Partners.OfPath(db, authenticator, Route<string>("id", isRequired: false), ct), ct), ct);
+}
+
+/// <summary>GET /v1/platform/partner: the caller's partner, without the operator's notes</summary>
+public sealed class MyPartner(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<PartnerView>
+{
+    public override void Configure()
+    {
+        Get("/v1/platform/partner");
+    }
+
+    public override async Task HandleAsync(CancellationToken ct)
+    {
+        var view = await Partners.View<PartnerView>(db, await Partners.OfCaller(authenticator), ct);
+        // The operator's notes are not the partner's
+        view.Notes = null;
+        await Send.OkAsync(view, ct);
+    }
+}
+
+public sealed class MyPartnerCompanies(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PartnerCompanyView>>
+{
+    public override void Configure()
+    {
+        Get("/v1/platform/partner/companies");
+    }
+
+    public override async Task HandleAsync(CancellationToken ct) =>
+        await Send.OkAsync(await Partners.Companies(db, HttpContext, await Partners.OfCaller(authenticator), ct), ct);
+}
+
+public sealed class MyPartnerCommissions(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<CommissionView>>
+{
+    public override void Configure()
+    {
+        Get("/v1/platform/partner/commissions");
+    }
+
+    public override async Task HandleAsync(CancellationToken ct) =>
+        await Send.OkAsync(await Partners.CommissionsOf(db, HttpContext, await Partners.OfCaller(authenticator), ct), ct);
+}
+
+public sealed class MyPartnerPayouts(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PayoutView>>
+{
+    public override void Configure()
+    {
+        Get("/v1/platform/partner/payouts");
+    }
+
+    public override async Task HandleAsync(CancellationToken ct) =>
+        await Send.OkAsync(await Partners.PayoutsOf(db, HttpContext, await Partners.OfCaller(authenticator), ct), ct);
+}
+
+public sealed class PayoutRequest
+{
+    public string? PaidAt { get; set; }
+    public string? Method { get; set; }
+    public string? Reference { get; set; }
+}
+
+/// <summary>
+/// POST /v1/platform/partners/{id}/payouts: the payment made outside (Pix, transfer) of the whole
+/// balance; the commissions without a payout are settled by it
+/// </summary>
+public sealed class CreatePayout(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PayoutRequest, PayoutView>
+{
+    public override void Configure()
+    {
+        Post("/v1/platform/partners/{id}/payouts");
+    }
+
+    public override async Task HandleAsync(PayoutRequest r, CancellationToken ct)
+    {
+        var caller = await authenticator.Operator();
+        var id = Ids.FromPath(Route<string>("id", isRequired: false));
+        var errors = new FieldErrors();
+        if (string.IsNullOrWhiteSpace(r.Method))
+        {
+            errors.Add("method", RuleExtensions.BlankMessage);
+        }
+        else if (r.Method.Length > 30)
+        {
+            errors.Add("method", "tamanho deve ser entre 0 e 30");
+        }
+        if (r.Reference is { Length: > 255 })
+        {
+            errors.Add("reference", "tamanho deve ser entre 0 e 255");
+        }
+        var paid = Clock.Today();
+        if (!string.IsNullOrEmpty(r.PaidAt))
+        {
+            if (!DateOnly.TryParseExact(r.PaidAt, "yyyy-MM-dd", out var day))
+            {
+                errors.Add("paidAt", "Data inválida.");
+            }
+            else if (day > paid)
+            {
+                errors.Add("paidAt", "Não pode ser no futuro.");
+            }
+            else
+            {
+                paid = day;
+            }
+        }
+        errors.ThrowIfAny();
+        PayoutView view;
+        await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
+        {
+            _ = await Partners.Locked(db, id, ct) ?? throw Problem.NotFound().ToException();
+            var balance = await db.PartnerCommissions.Where(c => c.PartnerId == id && c.PayoutId == null).SumAsync(c => (decimal?)c.Amount, ct)
+                ?? 0m;
+            if (balance <= 0)
+            {
+                throw Problem.Conflict("nothing_to_pay", "O parceiro não tem saldo de comissões a pagar.").ToException();
+            }
+            var payout = new PartnerPayout
+            {
+                Id = Ids.New(), PartnerId = id, Amount = balance, PaidAt = paid, Method = r.Method!.Trim(),
+                Reference = string.IsNullOrWhiteSpace(r.Reference) ? null : r.Reference.Trim(), AccountId = caller.AccountId,
+                CreatedAt = Clock.Now(),
+            };
+            db.PartnerPayouts.Add(payout);
+            await write.Save(ct);
+            await db.PartnerCommissions.Where(c => c.PartnerId == id && c.PayoutId == null)
+                .ExecuteUpdateAsync(u => u.SetProperty(c => c.PayoutId, payout.Id), ct);
+            PlatformAuditLog.Add(db, caller, "partner.payout", "partner", id.ToString(), new Dictionary<string, object?>
+            {
+                ["payoutId"] = payout.Id, ["amount"] = JsonConventions.Scaled(balance, 2), ["method"] = payout.Method,
+            });
+            await write.Save(ct);
+            view = await Partners.Payouts(db, db.PartnerPayouts.AsNoTracking().Where(o => o.Id == payout.Id)).FirstAsync(ct);
+            await write.Commit(ct);
+        }
+        HttpContext.Response.Headers.Location = Origin.Base(HttpContext.Request) + $"/v1/platform/partners/{id}/payouts";
+        await Send.ResponseAsync(view, 201, ct);
+    }
+}
+
+public sealed class CompanyPartnerRequest
+{
+    public string? PartnerId { get; set; }
+}
+
+/// <summary>
+/// PUT /v1/platform/companies/{id}/partner: { partnerId } links the company to an active
+/// partner (from now: commission_months counts from here), null takes it off
+/// </summary>
+public sealed class SetCompanyPartner(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<CompanyPartnerRequest>
+{
+    public override void Configure()
+    {
+        Put("/v1/platform/companies/{id}/partner");
+    }
+
+    public override async Task HandleAsync(CompanyPartnerRequest r, CancellationToken ct)
+    {
+        var caller = await authenticator.Operator();
+        var company = Route<string>("id", isRequired: false) ?? "";
+        Guid? partner = null;
+        if (!string.IsNullOrEmpty(r.PartnerId))
+        {
+            partner = Guid.TryParse(r.PartnerId, out var id) ? id : throw Problem.Invalid("partnerId", "Parceiro inválido.").ToException();
+        }
+        await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
+        {
+            var subscription = await db.Subscriptions.FromSql($"select * from subscription where company_id = {company} for update")
+                .FirstOrDefaultAsync(ct) ?? throw Problem.NotFound().ToException();
+            if (partner is { } wanted && !await db.PlatformPartners.AnyAsync(p => p.Id == wanted && p.Status == "active", ct))
+            {
+                throw Problem.Invalid("partnerId", "Parceiro não encontrado ou inativo.").ToException();
+            }
+            if (subscription.PartnerId != partner)
+            {
+                var now = Clock.Now();
+                var from = subscription.PartnerId;
+                (subscription.PartnerId, subscription.PartnerSince, subscription.UpdatedAt) = (partner, partner is null ? null : now, now);
+                PlatformAuditLog.Add(db, caller, "company.partner", "company", company,
+                    new Dictionary<string, object?> { ["from"] = from, ["to"] = partner });
+            }
+            await write.Commit(ct);
+        }
+        await Send.NoContentAsync(ct);
+    }
+}
