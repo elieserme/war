@@ -1,7 +1,7 @@
 /** Compras > Pedidos de compra and Recebimentos (06 §5): the documents by status and supplier. */
 import { useMemo } from 'react';
 import type { ColumnDef } from '@/components/erp/data-table/table';
-import { Plus } from '@/components/icons';
+import { FileCode, Plus } from '@/components/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ORDER_STATUS, type PurchaseOrder, type PurchaseReceipt, RECEIPT_STATUS } from '@/api/purchases';
 import { useAuth } from '@/auth/auth-context';
@@ -99,11 +99,20 @@ export function PurchasesPage({ kind }: { kind: PurchaseKind }) {
       <PageToolbar
         actions={
           create && (
-            <Button asChild>
-              <Link to={`${PATH[kind]}/new`}>
-                <Plus /> {kind === 'order' ? 'Novo pedido' : 'Recebimento sem pedido'}
-              </Link>
-            </Button>
+            <>
+              {kind === 'receipt' && (
+                <Button asChild variant="outline">
+                  <Link to={`${PATH[kind]}/import`}>
+                    <FileCode /> Importar NF-e
+                  </Link>
+                </Button>
+              )}
+              <Button asChild>
+                <Link to={`${PATH[kind]}/new`}>
+                  <Plus /> {kind === 'order' ? 'Novo pedido' : 'Recebimento sem pedido'}
+                </Link>
+              </Button>
+            </>
           )
         }
       />

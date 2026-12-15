@@ -35,6 +35,10 @@ type fakeACBr struct {
 	nfes   map[string]*fakeNFe
 	sent   []map[string]any
 	emails int
+	// the distribution of the DF-e (nfe_import_test.go): the XML of each key, and the keys
+	// manifested (the XML is given only after the ciência)
+	distXML    map[string]string
+	manifested map[string]bool
 }
 
 const acbrClient, acbrSecret = "decisao-e2e", "segredo-e2e"
@@ -42,7 +46,7 @@ const acbrClient, acbrSecret = "decisao-e2e", "segredo-e2e"
 func newFakeACBr(t *testing.T) *fakeACBr {
 	f := &fakeACBr{empresas: map[string]map[string]any{}, nfe: map[string]map[string]any{},
 		nfse: map[string]map[string]any{}, certs: map[string]bool{}, notas: map[string]*fakeNota{},
-		nfes: map[string]*fakeNFe{}}
+		nfes: map[string]*fakeNFe{}, distXML: map[string]string{}, manifested: map[string]bool{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
@@ -165,6 +169,7 @@ func newFakeACBr(t *testing.T) *fakeACBr {
 	f.nfseRoutes(mux, authorized, read)
 	f.nfeRoutes(mux, authorized, read)
 	f.eventRoutes(mux, authorized, read)
+	f.distributionRoutes(mux, authorized, read)
 	f.server = httptest.NewServer(mux)
 	t.Cleanup(f.server.Close)
 	return f

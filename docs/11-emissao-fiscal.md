@@ -204,3 +204,22 @@ O que ficou de fora das fases F11.1 a F11.8 (atualizado em 22/11/2026, com a F11
 9. **Uma NFS-e por código de serviço**: hoje uma OS com serviços de códigos diferentes é recusada (`fiscal_mixed_services`) e o usuário separa em OS diferentes; a OS poderia emitir uma NFS-e por código.
 10. **Credenciais da prefeitura da plataforma**: a NFS-e da mensalidade não guarda login e senha da prefeitura da decisao.net (só funciona em cidades que não pedem); guardar como as da empresa (`prefectureCredentials`, seladas).
 11. **E-mail das cartas de correção** ao cliente, como o da nota (`POST /fiscal-documents/{id}/email`), e o envio automático da nota autorizada, se a empresa quiser.
+
+## 13. Distribuição de DF-e: a NF-e do fornecedor pela chave
+
+A importação da NF-e de compra (04 §7.1) busca o XML pela chave na ACBr API (`fiscal.PurchaseXML`,
+`internal/fiscal/distribution.go`), com o certificado A1 da empresa (sem ele, ou vencido,
+`422 fiscal_not_ready`), sempre no ambiente de **produção** (as notas dos fornecedores são reais):
+
+1. `GET /distribuicao/nfe/documentos?chave_acesso=` — a nota completa já distribuída (`procNFe`, sem custo).
+2. Senão `POST /distribuicao/nfe` (`cons-chave`) e `GET /distribuicao/nfe/{id}` enquanto `processando`
+   (até 8 vezes, a cada segundo; depois `409 nfe_distribution_pending`).
+3. Com o `procNFe`: `GET /distribuicao/nfe/documentos/{id}/xml`.
+4. Só com o resumo (`resNFe`): `POST /distribuicao/nfe/manifestacoes` com a **ciência da operação**
+   (210210), que libera o XML, e `409 nfe_awaiting_manifest` ("tente de novo em alguns minutos"). A
+   confirmação, o desconhecimento e a operação não realizada não são enviados.
+5. Nada para a empresa (ou `erro`) → `422 nfe_not_found` com o motivo da SEFAZ.
+
+Custo na ACBr: 1 crédito por NF-e completa, 0,1 por resumo ou consulta vazia, 0,1 pela manifestação; o
+download do XML distribuído é isento na primeira vez. A distribuição automática por NSU (todas as notas
+contra o CNPJ, `/empresas/{cnpj}/distnfe`) e a manifestação conclusiva ficam para depois.

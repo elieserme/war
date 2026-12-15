@@ -37,6 +37,11 @@ public sealed class FakeAcbr : IAsyncDisposable
     public Dictionary<string, JsonObject> Empresas { get; } = [];
     public Dictionary<string, JsonObject> Nfe { get; } = [];
     public Dictionary<string, JsonObject> Nfse { get; } = [];
+
+    /// <summary>The distribution of the DF-e: the XML of each key, and the keys manifested (the XML comes only after the ciência)</summary>
+    private Dictionary<string, string> DistXml { get; } = [];
+    private readonly HashSet<string> manifested = [];
+    private readonly Dictionary<string, string> distributions = [];
     public List<JsonObject> Sent { get; } = [];
     public int Tokens { get; private set; }
     public int Emails { get; private set; }
@@ -60,6 +65,15 @@ public sealed class FakeAcbr : IAsyncDisposable
         lock (gate)
         {
             return certificates.Contains(cnpj);
+        }
+    }
+
+    /// <summary>The SEFAZ has this NF-e, issued to the company, under its key</summary>
+    public void Issued(string key, string xml)
+    {
+        lock (gate)
+        {
+            DistXml[key] = xml;
         }
     }
 
@@ -456,6 +470,73 @@ public sealed class FakeAcbr : IAsyncDisposable
         app.MapGet("/nfe/eventos/{id}/{what}", (HttpContext context, string id, string what) => File(context, what, "%PDF-1.4 evento", "<procEventoNFe/>"));
         app.MapGet("/nfe/inutilizacoes/{id}/{what}", (HttpContext context, string id, string what) =>
             File(context, what, "%PDF-1.4 evento", "<procEventoNFe/>"));
+        DistributionRoutes();
+    }
+
+    /// <summary>
+    /// The distribution of the DF-e (11 §13): a request is processando at first; the SEFAZ gives
+    /// the summary of a note until it is manifested, then the whole note
+    /// </summary>
+    private void DistributionRoutes()
+    {
+        app.MapGet("/distribuicao/nfe/documentos", context => Json(context, 200, """{"data": []}"""));
+        app.MapPost("/distribuicao/nfe", async context =>
+        {
+            var body = await Body(context);
+            var key = body["cons_chave"]?.ToString() ?? "";
+            if (body["tipo_consulta"]?.ToString() != "cons-chave" || body["ambiente"]?.ToString() != "producao")
+            {
+                await Error(context, 400, "ValidationFailed", "consulta inválida");
+                return;
+            }
+            string id;
+            lock (gate)
+            {
+                id = "dist-" + (distributions.Count + 1);
+                JsonArray documents = !DistXml.ContainsKey(key)
+                    ? []
+                    : manifested.Contains(key)
+                        ? [new JsonObject { ["id"] = "doc-" + key, ["schema"] = "procNFe_v4.00.xsd", ["tipo_documento"] = "nota", ["chave_acesso"] = key, ["resumo"] = false }]
+                        : [new JsonObject { ["id"] = "res-" + key, ["schema"] = "resNFe_v1.01.xsd", ["tipo_documento"] = "nota", ["chave_acesso"] = key, ["resumo"] = true }];
+                distributions[id] = new JsonObject
+                {
+                    ["id"] = id, ["status"] = "concluido", ["codigo_status"] = documents.Count == 0 ? 137 : 138,
+                    ["motivo_status"] = documents.Count == 0 ? "Nenhum documento localizado" : "Documento localizado", ["documentos"] = documents,
+                }.ToJsonString();
+            }
+            await Json(context, 200, $$"""{"id": "{{id}}", "status": "processando", "codigo_status": null, "documentos": []}""");
+        });
+        app.MapGet("/distribuicao/nfe/{id}", (HttpContext context, string id) =>
+        {
+            lock (gate)
+            {
+                return Json(context, 200, distributions[id]);
+            }
+        });
+        app.MapGet("/distribuicao/nfe/documentos/{id}/xml", (HttpContext context, string id) =>
+        {
+            string xml;
+            lock (gate)
+            {
+                xml = DistXml[id.StartsWith("doc-", StringComparison.Ordinal) ? id[4..] : id];
+            }
+            context.Response.ContentType = "application/xml";
+            return context.Response.WriteAsync(xml);
+        });
+        app.MapPost("/distribuicao/nfe/manifestacoes", async context =>
+        {
+            var body = await Body(context);
+            if (body["tipo_evento"]?.ToString() != "210210")
+            {
+                await Error(context, 400, "ValidationFailed", "evento inválido");
+                return;
+            }
+            lock (gate)
+            {
+                manifested.Add(body["chave_acesso"]!.ToString());
+            }
+            await Json(context, 200, """{"id": "man-1", "status": "pendente"}""");
+        });
     }
 
     public static async Task<FakeAcbr> Start()
