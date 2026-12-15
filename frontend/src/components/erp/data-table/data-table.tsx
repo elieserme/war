@@ -4,7 +4,8 @@
  */
 import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ColumnDef, flexRender, getCoreRowModel, PaginationState, SortingState, useReactTable } from '@tanstack/react-table';
+import { flexRender, useTable } from '@tanstack/react-table';
+import { type ColumnDef, features, type PaginationState, type SortingState } from './table';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Download, LoaderCircle, Search, X } from '@/components/icons';
 import { toast } from 'sonner';
 import { useSearchParams } from 'react-router-dom';
@@ -66,7 +67,8 @@ export function DataTable<T extends object>({ resource, columns, defaultSort = '
   const total = query.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / state.size));
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     columns,
     data: query.data?.rows ?? [],
     pageCount: pages,
@@ -83,7 +85,6 @@ export function DataTable<T extends object>({ resource, columns, defaultSort = '
       const next = typeof updater === 'function' ? updater(sorting) : updater;
       setParams(writeListState({ ...state, sort: sortingToSort(next), page: 0 }, defaultSort));
     },
-    getCoreRowModel: getCoreRowModel(),
   });
 
   const [exporting, setExporting] = useState(false);

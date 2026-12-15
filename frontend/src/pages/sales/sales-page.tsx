@@ -3,7 +3,7 @@
  * page is the same list with the quotes (and the expired ones) only.
  */
 import { useMemo } from 'react';
-import { ColumnDef } from '@tanstack/react-table';
+import type { ColumnDef } from '@/components/erp/data-table/table';
 import { AlertTriangle, Monitor, Plus } from '@/components/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CHANNELS, SALES_STATUS, type SalesOrder, type SalesStatus } from '@/api/sales';

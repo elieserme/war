@@ -17,7 +17,7 @@ import { PageToolbar } from '@/layouts/app/components/page-header';
 import { formatDate, formatDateTime } from '@/shared/format';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ColumnDef } from '@tanstack/react-table';
+import type { ColumnDef } from '@/components/erp/data-table/table';
 import {
   Ban,
   CircleCheck,

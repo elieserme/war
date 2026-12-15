@@ -13,7 +13,7 @@ import { AddressFields, addressBody, addressShape, addressValues } from '@/compo
 import { DRE_GROUP, optionsOf, PAYMENT_METHOD_KIND } from '@/shared/labels';
 import { maskCnpj, maskPhone } from '@/shared/masks';
 import { useQuery } from '@tanstack/react-query';
-import { ColumnDef, HeaderContext } from '@tanstack/react-table';
+import type { ColumnDef, HeaderContext, RowData } from '@/components/erp/data-table/table';
 import { Plus, X } from '@/components/icons';
 import { useFieldArray, UseFormReturn } from 'react-hook-form';
 import { z } from 'zod';
@@ -45,7 +45,7 @@ const integer = (label: string, min: number, max: number) =>
 /** The header of a column, sortable when the column is. */
 const head =
   (title: string) =>
-  <T,>({ column }: HeaderContext<T, unknown>) => (
+  <T extends RowData>({ column }: HeaderContext<T, unknown>) => (
     <DataTableColumnHeader column={column} title={title} />
   );
 

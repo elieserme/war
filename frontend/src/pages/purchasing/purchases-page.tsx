@@ -1,6 +1,6 @@
 /** Compras > Pedidos de compra and Recebimentos (06 §5): the documents by status and supplier. */
 import { useMemo } from 'react';
-import { ColumnDef } from '@tanstack/react-table';
+import type { ColumnDef } from '@/components/erp/data-table/table';
 import { Plus } from '@/components/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ORDER_STATUS, type PurchaseOrder, type PurchaseReceipt, RECEIPT_STATUS } from '@/api/purchases';

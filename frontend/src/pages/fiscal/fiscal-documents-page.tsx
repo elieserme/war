@@ -4,7 +4,7 @@
  */
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ColumnDef } from '@tanstack/react-table';
+import type { ColumnDef } from '@/components/erp/data-table/table';
 import { Link, useSearchParams } from 'react-router-dom';
 import { DOCUMENT_STATUS_LABEL, documentTitle, type FiscalDocument, KIND_LABEL } from '@/api/fiscal';
 import { formatDateTime, formatMoney } from '@/shared/format';
