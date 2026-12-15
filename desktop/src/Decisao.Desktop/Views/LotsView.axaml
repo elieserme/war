@@ -1,0 +1,84 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Decisao.Desktop.ViewModels"
+             xmlns:c="using:Decisao.Desktop.Controls"
+             x:Class="Decisao.Desktop.Views.LotsView"
+             x:DataType="vm:LotsViewModel">
+  <!-- Lotes e séries (docs/04 §6.3): F2 search, Enter finds; the path of the one selected on the right. -->
+  <UserControl.KeyBindings>
+    <KeyBinding Gesture="F2" Command="{Binding GoSearchCommand}" />
+  </UserControl.KeyBindings>
+  <Grid ColumnDefinitions="*,16,440">
+    <DockPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,10,Auto,10,Auto" Margin="0,0,0,10">
+        <TextBox Name="SearchBox" Text="{Binding Search}" PlaceholderText="Lote, série, nome, SKU ou código de barras (F2) e Enter">
+          <TextBox.InnerLeftContent>
+            <c:Icon Kind="Search" Width="18" Height="18" Margin="8,0,0,0" />
+          </TextBox.InnerLeftContent>
+          <TextBox.KeyBindings>
+            <KeyBinding Gesture="Enter" Command="{Binding FindCommand}" />
+          </TextBox.KeyBindings>
+        </TextBox>
+        <CheckBox Grid.Column="2" Content="Só no estoque" IsChecked="{Binding OnlyInStock}" />
+        <Button Grid.Column="4" Classes="accent" Content="Buscar" Command="{Binding FindCommand}" />
+      </Grid>
+      <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" Classes="muted" Margin="0,0,0,8"
+                 IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
+      <Border Classes="card" Padding="4">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Classes="header">
+            <Grid ColumnDefinitions="150,*,190,*">
+              <TextBlock Text="Código" />
+              <TextBlock Grid.Column="1" Text="Produto" />
+              <TextBlock Grid.Column="2" Text="Validade" />
+              <TextBlock Grid.Column="3" Text="Onde está" />
+            </Grid>
+          </Border>
+          <ListBox Classes="rows" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:LotRowView">
+                <Grid ColumnDefinitions="150,*,190,*">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Code}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Kind}" Classes="small muted" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="1" Text="{Binding Product}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding Expiration}" Classes.error="{Binding Warn}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="3" Text="{Binding Where}" Classes="small muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+    </DockPanel>
+    <Border Grid.Column="2" Classes="card">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Classes="h2" Text="{Binding Header}" TextWrapping="Wrap" Margin="0,0,0,6" />
+        <SelectableTextBlock DockPanel.Dock="Top" Text="{Binding Facts}" TextWrapping="Wrap" Margin="0,0,0,10" />
+        <TextBlock DockPanel.Dock="Top" Text="Caminho: da compra ao cliente" Classes="small muted" Margin="0,0,0,6" />
+        <ScrollViewer>
+          <ItemsControl ItemsSource="{Binding Events}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:LotEventView">
+                <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brand.Panel}" Padding="0,6">
+                  <StackPanel Spacing="2">
+                    <DockPanel>
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding Quantity}" FontWeight="SemiBold" Classes.error="{Binding !In}" />
+                      <TextBlock Text="{Binding What}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                    <TextBlock Classes="small muted">
+                      <Run Text="{Binding When}" /><Run Text=" · " /><Run Text="{Binding Place}" />
+                    </TextBlock>
+                    <TextBlock Text="{Binding Partner}" Classes="small" TextWrapping="Wrap"
+                               IsVisible="{Binding Partner, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>

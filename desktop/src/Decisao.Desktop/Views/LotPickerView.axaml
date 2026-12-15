@@ -1,0 +1,62 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Decisao.Desktop.ViewModels"
+             x:Class="Decisao.Desktop.Views.LotPickerView"
+             x:DataType="vm:LotPickerViewModel">
+  <!-- The lots or serial numbers of a line of the sale (docs/04 §6.3): the reader types and gives
+       Enter; a double click picks a lot of the store; Del removes the one selected. -->
+  <StackPanel Spacing="10">
+    <TextBlock Text="{Binding Name}" Classes="h2" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding Progress}" Classes.error="{Binding ProgressWrong}" />
+    <Grid ColumnDefinitions="*,10,90,10,Auto">
+      <TextBox Text="{Binding Code}" PlaceholderText="Leia ou digite o código e Enter">
+        <TextBox.KeyBindings>
+          <KeyBinding Gesture="Enter" Command="{Binding AddCodeCommand}" />
+        </TextBox.KeyBindings>
+      </TextBox>
+      <TextBox Grid.Column="2" Text="{Binding LotQuantity}" PlaceholderText="Qtd." IsVisible="{Binding IsLot}">
+        <TextBox.KeyBindings>
+          <KeyBinding Gesture="Enter" Command="{Binding AddCodeCommand}" />
+        </TextBox.KeyBindings>
+      </TextBox>
+      <Button Grid.Column="4" Content="Incluir" Command="{Binding AddCodeCommand}" />
+    </Grid>
+    <Border Classes="card" Padding="4" Height="130">
+      <ListBox Classes="rows" ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry}">
+        <ListBox.KeyBindings>
+          <KeyBinding Gesture="Delete" Command="{Binding RemoveEntryCommand}" />
+        </ListBox.KeyBindings>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:LotEntryView">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Text="{Binding Quantity}" />
+              <TextBlock Text="{Binding Code}" FontWeight="SemiBold" />
+            </DockPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+    <Button Content="Remover o selecionado" Command="{Binding RemoveEntryCommand}" />
+    <TextBlock Text="{Binding AvailableText}" Classes="small muted" />
+    <Border Classes="card" Padding="4" Height="180">
+      <ListBox Classes="rows" ItemsSource="{Binding Available}" SelectedItem="{Binding SelectedAvailable}" DoubleTapped="Picked">
+        <ListBox.KeyBindings>
+          <KeyBinding Gesture="Enter" Command="{Binding AddAvailableCommand}" />
+        </ListBox.KeyBindings>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:LotRowView">
+            <Grid ColumnDefinitions="*,190,70">
+              <TextBlock Text="{Binding Code}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="1" Text="{Binding Expiration}" Classes="small" Classes.error="{Binding Warn}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2" Text="{Binding Here}" HorizontalAlignment="Right" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button Content="Cancelar" Command="{Binding CancelCommand}" />
+      <Button Classes="accent" Content="Pronto" Command="{Binding OkCommand}" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

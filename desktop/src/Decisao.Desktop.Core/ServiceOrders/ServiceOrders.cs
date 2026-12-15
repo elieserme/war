@@ -278,8 +278,13 @@ public static class ServiceOrderStore
             lines.Add("");
             lines.Add("Peças e serviços");
             foreach (var item in items)
+            {
                 lines.Add($"  {item.Str("description")}  {FormatQuantity(ParseQuantity(item.Str("quantity")))} x " +
                     $"{FormatMoney(ParseMoney(item.Str("unitPrice")))} = {FormatMoney(ParseMoney(item.Str("total")))}");
+                // The lots or serial numbers of a tracked part (docs/04 §6.3)
+                if (Stock.Lots.Of(item) is { Count: > 0 } lots)
+                    lines.Add("    Lotes: " + Stock.Lots.Summary(lots, Stock.Lots.Lot));
+            }
             Field(lines, "Total", FormatMoney(ParseMoney(order.Str("total"))));
         }
         return lines;

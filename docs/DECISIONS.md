@@ -31,8 +31,12 @@ abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core
   lidos pela câmera ou escolhidos entre os da loja), o código lido que não é produto procurado como
   lote, os lotes no detalhe do produto e as telas de busca e do caminho do lote. Os lotes não entram
   na sincronização: são consultas online, e a venda offline segue sem eles, como a API já aceita.
-- **Pendente**: o desktop ainda não tem o rastreamento; a emissão da NF-e/NFC-e de saída ainda não
-  envia o grupo `rastro`.
+- **No desktop também** (12 §4.1, §5.1): o PDV pede o lote ou a série ao entrar o produto rastreado
+  (F7 depois), aceita o código da série lido no campo de busca, manda os lotes no item e os imprime
+  no comprovante; a consulta e o caminho ficam em "Lotes e séries". Como a venda do desktop sobe
+  sempre com `offlineAt`, a API a aceita sem lote: o PDV pede a confirmação do operador para fechar
+  uma linha sem lote e recusa os lotes que não somam a quantidade (a API os recusaria na fila).
+- **Pendente**: a emissão da NF-e/NFC-e de saída ainda não envia o grupo `rastro`.
 
 ## API ASP.NET Core de volta (2026-12-14; 02)
 

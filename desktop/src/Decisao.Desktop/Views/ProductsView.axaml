@@ -47,6 +47,27 @@
     <Border Grid.Column="2" Classes="card">
       <DockPanel>
         <TextBlock DockPanel.Dock="Top" Classes="h2" Text="{Binding StockTitle}" TextWrapping="Wrap" Margin="0,0,0,10" />
+        <!-- The lots or serial numbers of a tracked product (docs/04 §6.3): a double click opens the path -->
+        <StackPanel DockPanel.Dock="Bottom" IsVisible="{Binding ShowsLots}" Spacing="6" Margin="0,12,0,0">
+          <TextBlock Text="{Binding LotsTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <ListBox Classes="rows" ItemsSource="{Binding ProductLots}" SelectedItem="{Binding SelectedLot}" MaxHeight="260"
+                   DoubleTapped="LotDoubleTapped">
+            <ListBox.KeyBindings>
+              <KeyBinding Gesture="Enter" Command="{Binding OpenLotCommand}" />
+            </ListBox.KeyBindings>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:LotRowView">
+                <StackPanel Spacing="2">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Expiration}" Classes="small" Classes.error="{Binding Warn}" />
+                    <TextBlock Text="{Binding Code}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  </DockPanel>
+                  <TextBlock Text="{Binding Where}" Classes="small muted" TextWrapping="Wrap" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </StackPanel>
         <Border DockPanel.Dock="Top" Classes="header">
           <Grid ColumnDefinitions="*,80,80,80">
             <TextBlock Text="Depósito" />

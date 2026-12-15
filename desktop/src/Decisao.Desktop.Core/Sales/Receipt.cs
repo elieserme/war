@@ -71,6 +71,8 @@ public static class Receipt
                 FormatMoney(totals.Lines[i].Total, false)));
             if (totals.Lines[i].Discount > 0)
                 lines.Add("  desconto " + FormatPercent(item.DiscountPercent) + ": -" + FormatMoney(totals.Lines[i].Discount, false));
+            if (item.Lots.Count > 0)
+                Wrap(lines, (item.Tracking == Stock.Lots.Serial ? "  Série: " : "  Lote: ") + Stock.Lots.Summary(item.Lots, item.Tracking));
         }
         lines.Add(Rule);
         lines.Add(Spread("Subtotal", FormatMoney(totals.Subtotal)));

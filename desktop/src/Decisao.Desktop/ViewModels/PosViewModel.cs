@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Decisao.Desktop.Core;
 using Decisao.Desktop.Core.Api;
 using Decisao.Desktop.Core.Sales;
+using Decisao.Desktop.Core.Stock;
 using Decisao.Desktop.Services;
 using static Decisao.Desktop.Core.Sales.SaleMath;
 
@@ -18,12 +19,20 @@ public sealed record ProductRowView(ProductInfo Product)
     public string Available => Product.ControlsStock ? FormatQuantity(Product.Available) : "—";
 }
 
-public sealed record CartRowView(int Index, string Name, string Quantity, string Total);
+public sealed record CartRowView(int Index, string Name, string Quantity, string Total)
+{
+    /// <summary>"Lotes: L1 (2)" or "Séries: faltam..." of a tracked product (docs/04 §6.3); "" otherwise.</summary>
+    public string Lots { get; init; } = "";
+    public bool LotsWrong { get; init; }
+    public bool HasLots => Lots.Length > 0;
+}
 
 /// <summary>
 /// The PDV (docs/12 §4.1, §5.1): the search by name, SKU and barcode (the reader types and gives Enter),
 /// the list by category, the cart, the discount, the customer and the payment in several methods; F2
-/// search, F3 quantity, F4 customer, F6 discount, F9 pay, Esc cancel, as in the PDV of the frontend.
+/// search, F3 quantity, F4 customer, F6 discount, F7 lots, F9 pay, Esc cancel, as in the PDV of the
+/// frontend. A tracked product (docs/04 §6.3) takes its lots or serial numbers in the line (F7, asked when
+/// it is added); a code the reader types that is no product is looked up as a lot or serial number (online).
 /// The sale is saved here first and goes up through the queue. The rules of the company (the discount
 /// without approval, the cash session, the negative stock) are those the sync last read
 /// (<see cref="CompanySettings"/>); a discount above the limit asks a manager's approval, online.
@@ -120,7 +129,16 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         {
             var item = draft[i];
             var total = FormatMoney(totals.Lines[i].Total, false) + (item.DiscountPercent > 0 ? $" (-{FormatPercent(item.DiscountPercent)})" : "");
-            Cart.Add(new CartRowView(i, item.Name, $"{FormatQuantity(item.Quantity)} x {FormatMoney(item.UnitPrice, false)}", total));
+            var lots = Lots.Tracked(item.Tracking)
+                ? (item.Tracking == Lots.Serial ? "Séries: " : "Lotes: ") + (item.LotsProblem is { } problem
+                    ? (item.Lots.Count > 0 ? Lots.Summary(item.Lots, item.Tracking) + " · " : "") + problem + " (F7)"
+                    : Lots.Summary(item.Lots, item.Tracking))
+                : "";
+            Cart.Add(new CartRowView(i, item.Name, $"{FormatQuantity(item.Quantity)} x {FormatMoney(item.UnitPrice, false)}", total)
+            {
+                Lots = lots,
+                LotsWrong = item.LotsProblem is not null,
+            });
         }
         SelectedLine = Cart.Count == 0 ? null : Cart[Math.Clamp(keep, 0, Cart.Count - 1)];
         CustomerText = draft.Customer.Name.Length > 0 ? "Cliente: " + draft.Customer.Name : "Cliente: consumidor";
@@ -135,6 +153,7 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         QuantityCommand.NotifyCanExecuteChanged();
         RemoveCommand.NotifyCanExecuteChanged();
         DiscountCommand.NotifyCanExecuteChanged();
+        LotsOfLineCommand.NotifyCanExecuteChanged();
     }
 
     int CartIndex => SelectedLine?.Index ?? draft.Count - 1;
@@ -152,6 +171,33 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         // A product sold by the kilo asks the weight
         if (product.AllowFraction)
             await Quantity();
+        // A tracked product asks its lot or serial number (the reader reads it at once)
+        if (index < draft.Count && draft[index].ProductId == product.Id && Lots.Tracked(draft[index].Tracking))
+            await EditLots(index);
+    }
+
+    /// <summary>F7: the lots or serial numbers of the line selected.</summary>
+    [RelayCommand(CanExecute = nameof(HasSale))]
+    async Task LotsOfLine()
+    {
+        var i = CartIndex;
+        if (i < 0)
+            return;
+        if (!Lots.Tracked(draft[i].Tracking))
+        {
+            await services.Dialogs.AlertAsync("PDV", draft[i].Name + " não tem rastreamento por lote ou número de série.");
+            return;
+        }
+        await EditLots(i);
+    }
+
+    async Task EditLots(int index)
+    {
+        var item = draft[index];
+        var picker = new LotPickerViewModel(Session.Api, item.ProductId, item.Name, item.Tracking, item.Quantity, item.Lots, Session.StoreId);
+        if (await services.Dialogs.ShowAsync(picker))
+            draft.SetLots(index, picker.Chosen);
+        ShowCart(index);
     }
 
     /// <summary>Enter in the search: the barcode (or SKU) exactly, as a reader types it; else the only one of the list.</summary>
@@ -165,6 +211,11 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         using (var db = Session.OpenDb())
             product = SaleStore.ProductByCode(db, code, Session.StoreId);
         product ??= Products.Count == 1 ? Products[0].Product : null;
+        if (product is null && Products.Count == 0 && await AddByLotCode(code))
+        {
+            Search = "";
+            return;
+        }
         if (product is null)
         {
             if (Products.Count == 0)
@@ -173,6 +224,29 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         }
         await AddAsync(product);
         Search = "";
+    }
+
+    /// <summary>A lot or serial number read (online: the lots are not in the sync): its product with the code in the line.</summary>
+    async Task<bool> AddByLotCode(string code)
+    {
+        List<LotInfo> lots;
+        try
+        {
+            lots = await Lots.ByCodeAsync(Session.Api, code);
+        }
+        catch (Exception e) when (e is NetworkException or ApiException)
+        {
+            return false;
+        }
+        if (lots.Count != 1)
+            return false;
+        ProductInfo? product;
+        using (var db = Session.OpenDb())
+            product = SaleStore.ProductById(db, lots[0].ProductId, Session.StoreId);
+        if (product is null || product.Price <= 0)
+            return false;
+        ShowCart(draft.AddWithLot(product, lots[0].Code));
+        return true;
     }
 
     [RelayCommand]
@@ -334,6 +408,19 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
             await services.Dialogs.AlertAsync("PDV", "Sem estoque suficiente na loja: " + string.Join(", ", shortages) + ".");
             return;
         }
+        // The lots given must add up to the quantity (the API refuses them otherwise); a line without any
+        // goes only when the operator says so: the sale reaches the API without them (docs/04 §6.3)
+        var wrong = draft.Items.Where(x => x.LotsProblem is not null && x.Lots.Count > 0).Select(x => $"{x.Name}: {x.LotsProblem}").ToList();
+        if (wrong.Count > 0)
+        {
+            await services.Dialogs.AlertAsync("PDV", "Confira os lotes (F7): " + string.Join("; ", wrong) + ".");
+            return;
+        }
+        var missing = draft.Items.Where(x => x.LotsProblem is not null).Select(x => x.Name).ToList();
+        if (missing.Count > 0 && !await services.Dialogs.ConfirmAsync("PDV",
+                "Sem lote ou número de série: " + string.Join(", ", missing) + ". Vender assim mesmo? O rastreamento dessas unidades se perde.",
+                "Vender sem", "Informar"))
+            return;
         // The approval lasts 5 minutes: an old one is asked again before the sale is saved
         if (!await DiscountAllowed())
         {

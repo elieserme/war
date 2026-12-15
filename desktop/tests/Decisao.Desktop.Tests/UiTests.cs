@@ -441,9 +441,45 @@ public class ViewTests
             return;
         Directory.CreateDirectory(folder);
         using var s = await SignedIn.StartAsync();
+        using (var db = s.Session.OpenDb())
+            TrackingTests.Tracked(db);
+        const string lot = """
+            {"id":"l1","productId":"p6","name":"Leite 1 L","sku":"LEITE","kind":"lot","code":"L240115","expirationDate":"2026-12-20","quantity":"8.0000",
+             "location":"Corredor 2","balances":[{"warehouseId":"w1","warehouseCode":"01","warehouseName":"Loja","storeId":"s1","storeName":"Centro","quantity":"8.0000"}]}
+            """;
+        s.Fake.On("GET /stock/lots", 200, $"[{lot}]");
+        s.Fake.On("GET /stock/lots/l1/trace", 200, $$"""
+            {"lot":{{lot}},"events":[
+              {"movementId":"m1","occurredAt":"2026-12-01T10:00:00Z","direction":"in","reason":"purchase","quantity":"10.0000","documentCode":"REC-000001",
+               "partnerName":"Laticínios Sul","partnerDocument":"11222333000181","partnerRole":"supplier","storeName":"Centro","warehouseCode":"01"},
+              {"movementId":"m2","occurredAt":"2026-12-02T10:00:00Z","direction":"out","reason":"sale","quantity":"2.0000","documentCode":"PV-000009",
+               "partnerName":"Maria Souza","partnerRole":"customer","storeName":"Centro","warehouseCode":"01"}]}
+            """);
         await using var shell = new ShellViewModel(s.Services, () => { });
         shell.Pos.Search = "CAFE-1";
         await shell.Pos.AddByCodeCommand.ExecuteAsync(null);
+        // A tracked product with its serial number, and one still without its lot (docs/04 §6.3)
+        s.Dialogs.Answer = d =>
+        {
+            if (d is LotPickerViewModel { Serial: true } picker)
+            {
+                picker.Code = "SN-0001";
+                picker.AddCodeCommand.Execute(null);
+                return true;
+            }
+            return false;
+        };
+        shell.Pos.Search = "CEL";
+        await shell.Pos.AddByCodeCommand.ExecuteAsync(null);
+        shell.Pos.Search = "LEITE";
+        await shell.Pos.AddByCodeCommand.ExecuteAsync(null);
+        var lots = new LotsViewModel(s.Services);
+        lots.Show("L240115");
+        for (var i = 0; i < 200 && lots.Events.Count == 0; i++)
+            await Task.Delay(10);
+        var picked = new LotPickerViewModel(s.Session.Api, "p6", "Leite 1 L", "lot", 30000, [new("L240115", 20000)], "s1");
+        for (var i = 0; i < 200 && picked.Available.Count == 0; i++)
+            await Task.Delay(10);
         foreach (var theme in new[] { "light", "dark" })
         {
             App.ApplyTheme(theme);
@@ -475,6 +511,16 @@ public class ViewTests
             Dispatcher.UIThread.RunJobs();
             order.CaptureRenderedFrame()?.Save(Path.Combine(folder, $"{theme}-order.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
             order.Close();
+            var lotsWindow = new Window { Content = lots, Width = 1280, Height = 800 };
+            lotsWindow.Show();
+            Dispatcher.UIThread.RunJobs();
+            lotsWindow.CaptureRenderedFrame()?.Save(Path.Combine(folder, $"{theme}-lots.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            lotsWindow.Close();
+            var picker = new Window { Content = new ContentControl { Content = picked, Margin = new Thickness(20) }, Width = 660, Height = 640 };
+            picker.Show();
+            Dispatcher.UIThread.RunJobs();
+            picker.CaptureRenderedFrame()?.Save(Path.Combine(folder, $"{theme}-lot-picker.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            picker.Close();
         }
         App.ApplyTheme("");
     }

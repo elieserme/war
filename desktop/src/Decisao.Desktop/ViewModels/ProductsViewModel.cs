@@ -4,8 +4,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Decisao.Desktop.Core;
 using Decisao.Desktop.Core.Platform;
+using Decisao.Desktop.Core.Api;
 using Decisao.Desktop.Core.Sales;
 using Decisao.Desktop.Core.ServiceOrders;
+using Decisao.Desktop.Core.Stock;
 using Decisao.Desktop.Core.Sync;
 using Decisao.Desktop.Services;
 
@@ -14,10 +16,13 @@ namespace Decisao.Desktop.ViewModels;
 /// <summary>
 /// The products and their stock (docs/12 §5.1), from what the sync kept, so it answers offline: the
 /// search by name, SKU or barcode and by category, the price now (with the promotion), and the balance
-/// of the one selected in each warehouse (quantity, reserved and available).
+/// of the one selected in each warehouse (quantity, reserved and available). A tracked product (docs/04
+/// §6.3) shows its lots or serial numbers in the stock and where each one is (online: the lots are not
+/// in the sync); a double click opens its path in Lotes e séries.
 /// </summary>
-public sealed partial class ProductsViewModel(AppServices services) : ObservableObject, IPage
+public sealed partial class ProductsViewModel(AppServices services, Action<string> showLot) : ObservableObject, IPage
 {
+    CancellationTokenSource? lotsLoading;
     List<CategoryInfo> categories = [];
     Session Session => services.Session;
     public string Title => "Produtos e estoque";
@@ -29,6 +34,10 @@ public sealed partial class ProductsViewModel(AppServices services) : Observable
     [ObservableProperty] public partial ProductRowView? Selected { get; set; }
     public ObservableCollection<StockRow> Stock { get; } = [];
     [ObservableProperty] public partial string StockTitle { get; set; } = "Saldo por depósito";
+    public ObservableCollection<LotRowView> ProductLots { get; } = [];
+    [ObservableProperty] public partial LotRowView? SelectedLot { get; set; }
+    [ObservableProperty] public partial bool ShowsLots { get; set; }
+    [ObservableProperty] public partial string LotsTitle { get; set; } = "";
     public event Action? FocusSearch;
 
     partial void OnSearchChanged(string value) => Load();
@@ -69,6 +78,11 @@ public sealed partial class ProductsViewModel(AppServices services) : Observable
     void ShowStock()
     {
         Stock.Clear();
+        ProductLots.Clear();
+        lotsLoading?.Cancel();
+        ShowsLots = Selected is { Product: { ControlsStock: true } tracked } && Lots.Tracked(tracked.Tracking) && Session.Can("stock.read");
+        if (ShowsLots && Selected is { Product: var product })
+            _ = LoadLotsAsync(product);
         if (Selected is not { Product: var p })
         {
             StockTitle = "Saldo por depósito";
@@ -79,10 +93,44 @@ public sealed partial class ProductsViewModel(AppServices services) : Observable
             StockTitle = p.Name + ": não controla estoque";
             return;
         }
-        StockTitle = "Saldo por depósito: " + p.Name;
+        StockTitle = "Saldo por depósito: " + p.Name + (Lots.Tracked(p.Tracking) ? $" ({Lots.Label(p.Tracking).ToLowerInvariant()})" : "");
         using var db = Session.OpenDb();
         foreach (var row in ServiceOrderStore.StockOf(db, p.Id))
             Stock.Add(row);
+    }
+
+    async Task LoadLotsAsync(ProductInfo product)
+    {
+        var cts = lotsLoading = new CancellationTokenSource();
+        var serial = product.Tracking == Lots.Serial;
+        LotsTitle = (serial ? "Números de série" : "Lotes") + " no estoque: buscando…";
+        try
+        {
+            var rows = await Lots.SearchAsyncByProduct(Session.Api, product.Id, cts.Token);
+            if (cts.IsCancellationRequested)
+                return;
+            foreach (var lot in rows)
+                ProductLots.Add(new LotRowView(lot, Session.StoreId));
+            LotsTitle = (serial ? "Números de série" : "Lotes") + (rows.Count == 0 ? ": nenhum no estoque" : " no estoque (duplo clique: o caminho)");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (NetworkException)
+        {
+            LotsTitle = (serial ? "Números de série" : "Lotes") + ": a consulta pede conexão";
+        }
+        catch (ApiException e)
+        {
+            LotsTitle = e.Message;
+        }
+    }
+
+    [RelayCommand]
+    void OpenLot()
+    {
+        if (SelectedLot is { } lot)
+            showLot(lot.Code);
     }
 
     [RelayCommand]

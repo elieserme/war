@@ -113,6 +113,7 @@ Cada linha desce no mesmo formato do `GET /{recurso}/{id}` (o JSON da API), para
 - O desconto acima do limite da empresa pede `sales.discount_override` ou a aprovação de um gerente: o diálogo manda o e-mail e a senha dele a `POST /auth/verify-approval` (online) e o `approvalToken` vai com a venda (não fica no registro local). O token vale 5 minutos: uma aprovação com menos de 1 minuto pela frente é pedida de novo ao pagar; a venda que chegar à API depois disso vira conflito na fila, com a mensagem dela.
 - Sem `allowNegativeStock`, a venda que leva mais do que a loja tem (o depósito padrão, como o sync trouxe, menos as vendas ainda na fila) não fecha, com os produtos na mensagem.
 - O comprovante não é documento fiscal e diz isso; sai pela impressora do sistema (§1, Impressão), em 42 colunas.
+- **Rastreamento** (04 §6.3): ao entrar um produto rastreado, o PDV pede o número de série ou o lote (F7 na linha depois): o leitor lê o código e dá Enter (a série é uma unidade, sem repetir; o lote leva a quantidade digitada), ou um duplo clique escolhe um dos lotes com saldo na loja (online, `GET /stock/lots`, o que vence primeiro no topo). O leitor que lê no campo de busca um código que não é produto procura o lote ou a série (online) e põe o produto já com ele. Os lotes vão no item do `POST /sales-orders` e no comprovante. Lotes que não somam a quantidade não deixam fechar (a API os recusaria); uma linha sem lote fecha só com a confirmação do operador, porque a venda do desktop sobe com `offlineAt` e a API aceita sem lote, perdendo o rastreamento daquelas unidades. Os lotes não descem na sincronização: sem conexão, o código é lido ou digitado.
 
 ### 4.2 Ao chegar no servidor
 - **Estoque**: uma venda com `offlineAt` não é recusada por falta de estoque (o saldo fica negativo mesmo sem `allowNegativeStock`) e grava `stock_review = true`, com o aviso no sino e um filtro "Para revisar" nas vendas do frontend.
@@ -123,16 +124,17 @@ Cada linha desce no mesmo formato do `GET /{recurso}/{id}` (o JSON da API), para
 ### 4.3 OS
 - Abre offline (com `service_orders.offline`) com o cliente (um já sincronizado ou um novo, que sobe antes), os equipamentos, o defeito, a prioridade e o prazo; o comprovante de entrada sai com o código provisório `D{estação}-OS{n}` (ex.: `D03-OS000012`, numeração própria em `meta`) e a linha da assinatura do cliente.
 - O cliente novo (nome, CPF ou CNPJ, celular) entra na fila antes da OS, na mesma transação, e já aparece na busca de clientes deste computador; a OS e o cliente guardam o id daqui, então o reenvio não duplica.
-- O resto (diagnóstico, aprovação, peças, conclusão, entrega, fotos) pede conexão nesta fase.
+- O resto (diagnóstico, aprovação, peças, conclusão, entrega, fotos) pede conexão nesta fase. O detalhe mostra os lotes das peças rastreadas.
 
 ## 5. O app
 
 ### 5.1 Telas
 - **Entrada**: e-mail, senha, o código das duas etapas quando pedido, a empresa (se tem mais de uma) e a loja. Sem rede e com sessão guardada, entra offline com o último usuário (o PIN do Windows não é pedido: vale o login do Windows).
-- **Principal**: a barra com a loja, o operador e o estado da sincronização (verde sincronizado, amarelo com fila, cinza offline, vermelho com conflito), e o menu: PDV, Ordens de serviço, Produtos e estoque, Fila de envio.
-- **PDV**: busca por nome, SKU e código de barras (o leitor digita e dá Enter), a grade por categoria, o carrinho, desconto, cliente e o pagamento em várias formas (troco do dinheiro); F2 busca, F4 cliente, F6 desconto, F9 paga, Esc cancela, como no PDV do frontend.
+- **Principal**: a barra com a loja, o operador e o estado da sincronização (verde sincronizado, amarelo com fila, cinza offline, vermelho com conflito), e o menu: PDV, Ordens de serviço, Produtos e estoque, Lotes e séries (com `stock.read`), Fila de envio.
+- **PDV**: busca por nome, SKU e código de barras (o leitor digita e dá Enter), a grade por categoria, o carrinho, desconto, cliente e o pagamento em várias formas (troco do dinheiro); F2 busca, F4 cliente, F6 desconto, F7 lotes, F9 paga, Esc cancela, como no PDV do frontend.
 - **Ordens de serviço**: a lista sincronizada (filtros de status e busca), o detalhe só leitura offline e a abertura de OS.
-- **Produtos e estoque**: a consulta com o saldo por depósito.
+- **Produtos e estoque**: a consulta com o saldo por depósito; o produto rastreado (04 §6.3) mostra o tipo e, online, os lotes ou séries no estoque com a validade e onde cada um está (duplo clique abre o caminho).
+- **Lotes e séries** (com `stock.read`, online): a busca por código ou pelo produto (`GET /stock/lots`), só os do estoque ou todos, com a validade e onde está cada um; à direita, o lote escolhido e o caminho dele da compra ao cliente (`GET /stock/lots/{id}/trace`), com o fornecedor e o cliente de cada documento.
 - **Fila de envio**: o que espera subir, o que subiu e os conflitos, com "tentar de novo" e "descartar" (só a venda nunca enviada, com confirmação).
 
 ### 5.2 Segundo plano
