@@ -29,12 +29,13 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
 
     public int PageSize { get; set; } = 500;
 
-    /// <summary>The path of the POST of a kind of the outbox.</summary>
-    public static string OutboxPath(string kind) => kind switch
+    /// <summary>The path of the POST of a kind of the outbox (the NFC-e is of the sale <paramref name="entityId"/>).</summary>
+    public static string OutboxPath(string kind, string entityId = "") => kind switch
     {
         "sales_order" => "/sales-orders",
         "service_order" => "/service-orders",
         "partner" => "/partners",
+        Nfce.Kind => Nfce.IssuePath(entityId),
         _ => throw new ArgumentException($"Tipo de envio desconhecido: {kind}"),
     };
 
@@ -76,6 +77,7 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
             "AND id NOT IN (SELECT entity_id FROM outbox WHERE status <> 'sent')", "day", day);
         db.Execute("DELETE FROM service_order WHERE status IN ('delivered', 'cancelled') AND opened_at < $at " +
             "AND id NOT IN (SELECT entity_id FROM outbox WHERE status <> 'sent')", "at", UtcStamp(-WindowDays * 86400));
+        db.Execute("DELETE FROM fiscal_document WHERE created_at < $at", "at", UtcStamp(-WindowDays * 86400));
         // What went up that long ago: the body of every sale would stay here forever
         db.Execute("DELETE FROM outbox WHERE status = 'sent' AND sent_at < $at", "at", UtcStamp(-WindowDays * 86400));
     }
@@ -124,7 +126,7 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
     /// <summary>Puts a record made here in the queue (sales_order, service_order or partner), in the transaction of the caller.</summary>
     public static void Enqueue(LocalDb db, string kind, string entityId, JsonObject body)
     {
-        OutboxPath(kind);
+        OutboxPath(kind, entityId);
         db.Execute("INSERT INTO outbox (id, kind, entity_id, body, status, attempts, created_at) " +
             "VALUES ($id, $kind, $entity, $body, 'pending', 0, $at)",
             "id", UuidV7.New(), "kind", kind, "entity", entityId, "body", body.ToJsonString(), "at", UtcStamp());
@@ -132,12 +134,37 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
 
     void MarkSent(OutboxItem item, JsonNode? answer) => db.InTransaction(() =>
     {
-        // The record as the API keeps it: the final code instead of the provisional one
-        if (answer is JsonObject record)
+        // The record as the API keeps it: the final code instead of the provisional one. An NFC-e is no
+        // mirror: its document is kept to be followed (Nfce)
+        if (item.Kind == Nfce.Kind)
+        {
+            if (answer is JsonObject document)
+                Nfce.Keep(db, document);
+        }
+        else if (answer is JsonObject record)
             new MirrorWriter(db).Upsert(item.Kind, record);
         db.Execute("UPDATE outbox SET status = 'sent', sent_at = $at, error = NULL, attempts = attempts + 1 WHERE id = $id",
             "at", UtcStamp(), "id", item.Id);
     });
+
+    /// <summary>The NFC-e of the sale already at the API, kept and the item sent; false when not found (or not readable).</summary>
+    async Task<bool> FoundNfceAsync(OutboxItem item, CancellationToken ct)
+    {
+        try
+        {
+            if (await Nfce.FindAsync(db, api, item.EntityId, ct).ConfigureAwait(false) is null)
+                return false;
+        }
+        catch (ApiException e) when (e.Status != 401)
+        {
+            return false;
+        }
+        MarkSent(item, null);
+        return true;
+    }
+
+    /// <summary>The NFC-e still waiting at the ACBr API asked again (<see cref="Nfce.FollowAsync"/>).</summary>
+    public Task<int> FollowAsync(CancellationToken ct = default) => Nfce.FollowAsync(db, api, ct);
 
     void MarkConflict(OutboxItem item, ApiException e) =>
         db.Execute("UPDATE outbox SET status = 'conflict', error = $error, attempts = attempts + 1 WHERE id = $id",
@@ -166,15 +193,25 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
             // One waiting for its next attempt holds the ones made after it
             if (item.NextTryAt.Length > 0 && string.CompareOrdinal(item.NextTryAt, UtcStamp()) > 0)
                 return sent;
+            // The NFC-e of a sale the API refused waits for it (a conflict, fixed and sent again, or discarded)
+            if (item.Kind == Nfce.Kind && db.Scalar("SELECT count(*) FROM outbox WHERE kind = 'sales_order' AND entity_id = $e " +
+                    "AND status <> 'sent'", "e", item.EntityId) != "0")
+                continue;
             var body = JsonNode.Parse(db.Scalar("SELECT body FROM outbox WHERE id = $id", "id", item.Id) ?? "{}");
             try
             {
-                var answer = await api.PostAsync(OutboxPath(item.Kind), body, ct: ct).ConfigureAwait(false);
+                var answer = await api.PostAsync(OutboxPath(item.Kind, item.EntityId), body, ct: ct).ConfigureAwait(false);
                 MarkSent(item, answer);
                 sent++;
             }
             catch (ApiException e) when (e.Status != 401)
             {
+                // An NFC-e issued already (the answer of an earlier attempt was lost): the one of the API is followed
+                if (item.Kind == Nfce.Kind && e.Code == "fiscal_document_exists" && await FoundNfceAsync(item, ct).ConfigureAwait(false))
+                {
+                    sent++;
+                    continue;
+                }
                 // A 401 goes up: nothing goes until the operator signs in again
                 if (e.Status is >= 500 or 408 or 429)
                 {
@@ -208,8 +245,13 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
             return;
         db.InTransaction(() =>
         {
-            // Never sent: the record exists only here
-            db.Execute($"DELETE FROM {Mirrors.Of(found[0].Kind).Entity} WHERE id = $id", "id", found[0].EntityId);
+            // Never sent: the record exists only here (an NFC-e asked is only the request; a sale
+            // discarded takes its NFC-e along)
+            if (found[0].Kind != Nfce.Kind)
+                db.Execute($"DELETE FROM {Mirrors.Of(found[0].Kind).Entity} WHERE id = $id", "id", found[0].EntityId);
+            if (found[0].Kind == "sales_order")
+                db.Execute("DELETE FROM outbox WHERE kind = $kind AND entity_id = $e AND status <> 'sent'",
+                    "kind", Nfce.Kind, "e", found[0].EntityId);
             db.Execute("DELETE FROM outbox WHERE id = $id", "id", id);
         });
     }

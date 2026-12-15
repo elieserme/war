@@ -19,6 +19,14 @@ abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core
   no PDV. A venda offline do desktop emite a NFC-e depois de sincronizada.
 - **Só nos canais presenciais** (`counter`, `pos`, `mobile`, `desktop`, `field`); o canal `field`
   vai com `indPres` 5.
+- **No desktop, a NFC-e vai pela fila de envio** (12 §4.4), logo atrás da venda, e não por uma
+  chamada direta: a venda feita sem internet tem a nota pedida quando a conexão volta, na ordem, sem
+  outro mecanismo. O PDV espera a autorização por até 30 s e imprime o DANFE NFC-e com os dados do
+  `print` da API; depois disso imprime o comprovante sem valor fiscal e a nota segue sozinha. Ligada
+  por computador (`pos.nfce`), porque nem todo caixa da loja imprime.
+- **QR code impresso**: o QRCoder gera os módulos; o Windows os desenha no `PrintDocument` e o CUPS
+  recebe o comprovante em PostScript, porque o texto puro do `lp` não desenha imagem e 42 colunas
+  não cabem um QR em caracteres.
 - **O cupom traz a NFC-e** (`print.nfce`): autorizada, o cupom da venda mostra a chave, a consulta e
   o QR, além do PDF da ACBr.
 

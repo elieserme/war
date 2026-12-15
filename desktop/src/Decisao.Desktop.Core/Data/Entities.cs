@@ -136,3 +136,14 @@ public sealed class ServiceOrderRow : MirrorRow
     public string? CustomerId { get; set; }
     public string? OpenedAt { get; set; }
 }
+
+/// <summary>An NFC-e asked from this computer (docs/11 §14, docs/12 §4.4): the document as the API answered it,
+/// kept to follow it until final and to print it again. Not a mirror: the sync does not bring them.</summary>
+public sealed class FiscalDocumentRow
+{
+    public required string Id { get; set; }
+    public required string SaleId { get; set; }
+    public required string Status { get; set; }
+    public required string CreatedAt { get; set; }
+    public required string Json { get; set; }
+}

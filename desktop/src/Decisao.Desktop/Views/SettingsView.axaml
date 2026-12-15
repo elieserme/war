@@ -17,6 +17,13 @@
       </Border>
       <Border Classes="card">
         <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="NFC-e" />
+          <CheckBox Content="Emitir a NFC-e de cada venda do PDV" IsChecked="{Binding IssueNfce}" />
+          <TextBlock Text="{Binding NfceInfo}" Classes="small muted" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card">
+        <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Aparência" />
           <ComboBox ItemsSource="{Binding Themes}" SelectedIndex="{Binding ThemeIndex}" Width="200" />
         </StackPanel>

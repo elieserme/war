@@ -23,7 +23,7 @@ public sealed record NavItem(string Title, string Icon, IPage Page);
 
 /// <summary>
 /// The shell of a session (docs/12 §5.1): the menu (PDV, Ordens de serviço, Produtos e estoque, Lotes e
-/// séries, Fila de envio, Configurações), the bar with the company, the store, the operator and the state of the sync
+/// séries, Notas NFC-e, Fila de envio, Configurações), the bar with the company, the store, the operator and the state of the sync
 /// (synced, sending, offline, refused), and the sync running in the background (docs/12 §5.2).
 /// </summary>
 public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
@@ -48,6 +48,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
         Lots = new LotsViewModel(services);
         Products = new ProductsViewModel(services, ShowLot);
         Queue = new QueueViewModel(services, Wake);
+        Notes = new NfceViewModel(services, Wake);
         Settings = new SettingsViewModel(services);
         Nav =
         [
@@ -55,6 +56,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
             new("Ordens de serviço", "Wrench", Orders),
             new("Produtos e estoque", "Package", Products),
             .. services.Session.Can("stock.read") ? new NavItem[] { new("Lotes e séries", "Tag", Lots) } : Array.Empty<NavItem>(),
+            .. services.Session.Can("fiscal.issue") ? new NavItem[] { new("Notas NFC-e", "Printer", Notes) } : Array.Empty<NavItem>(),
             new("Fila de envio", "Queue", Queue),
             new("Configurações", "Gear", Settings),
         ];
@@ -76,6 +78,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
         Lots.Show(code);
     }
     public QueueViewModel Queue { get; }
+    public NfceViewModel Notes { get; }
     public SettingsViewModel Settings { get; }
     public IReadOnlyList<NavItem> Nav { get; }
 
@@ -140,7 +143,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
         status = s;
         ShowStatus();
         // The final code of what was sent, or a change made on the web
-        if (Page is QueueViewModel or ServiceOrdersViewModel)
+        if (Page is QueueViewModel or ServiceOrdersViewModel or NfceViewModel)
             Page.Refresh();
         if (s.SessionEnded)
         {
@@ -172,7 +175,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
     }
 
     [RelayCommand]
-    void OpenQueue() => Selected = Nav[3];
+    void OpenQueue() => Selected = Nav.First(n => n.Page == Queue);
 
     [RelayCommand]
     async Task SignOut()

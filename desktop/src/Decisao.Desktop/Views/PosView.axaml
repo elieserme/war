@@ -106,6 +106,8 @@
             <TextBlock DockPanel.Dock="Right" Classes="total" Text="{Binding TotalText}" />
             <TextBlock Text="Total" Classes="h2" VerticalAlignment="Center" />
           </DockPanel>
+          <TextBlock Text="{Binding NfceText}" IsVisible="{Binding HasNfceText}" Classes="small" Classes.error="{Binding NfceWarning}"
+                     TextWrapping="Wrap" />
           <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12"
                   FontSize="18" Command="{Binding PayCommand}">
             <StackPanel Orientation="Horizontal" Spacing="10">

@@ -36,6 +36,9 @@ public sealed record CartRowView(int Index, string Name, string Quantity, string
 /// The sale is saved here first and goes up through the queue. The rules of the company (the discount
 /// without approval, the cash session, the negative stock) are those the sync last read
 /// (<see cref="CompanySettings"/>); a discount above the limit asks a manager's approval, online.
+/// With the NFC-e on in this computer (Configurações) and the permission fiscal.issue, the NFC-e of the
+/// sale is asked with it (docs/12 §4.4): online, the PDV waits for the authorization and prints the
+/// DANFE NFC-e with the QR code; offline or late, it prints the receipt and the nota goes later (Notas NFC-e).
 /// </summary>
 public sealed partial class PosViewModel(AppServices services, Action saved) : ObservableObject, IPage
 {
@@ -72,6 +75,19 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
     [ObservableProperty] public partial bool CashOpen { get; set; }
     /// <summary>The company asks an open cash session to sell (requireCashSession).</summary>
     [ObservableProperty] public partial bool CashRequired { get; set; } = true;
+    /// <summary>The NFC-e of the last sale: "Emitindo...", or what happened to it; "" without one.</summary>
+    [ObservableProperty] public partial string NfceText { get; set; } = "";
+    [ObservableProperty] public partial bool NfceWarning { get; set; }
+    public bool HasNfceText => NfceText.Length > 0;
+
+    partial void OnNfceTextChanged(string value) => OnPropertyChanged(nameof(HasNfceText));
+
+    /// <summary>How long the PDV waits for the authorization before printing the receipt without it.</summary>
+    public TimeSpan NfceTimeout { get; init; } = TimeSpan.FromSeconds(30);
+    public TimeSpan NfceEvery { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>The NFC-e is asked with each sale here: on in this computer and the operator may issue.</summary>
+    bool IssuesNfce => Session.Settings.IssueNfce && Session.Can("fiscal.issue");
     /// <summary>Asks the view to put the keyboard in the search (F2, after a sale).</summary>
     public event Action? FocusSearch;
 
@@ -440,10 +456,11 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
             return;
         }
         SavedSale sale;
+        var nfce = IssuesNfce;
         try
         {
             using var db = Session.OpenDb();
-            sale = SaleStore.Save(db, draft, Session.StoreId, Session.Settings.Station);
+            sale = SaleStore.Save(db, draft, Session.StoreId, Session.Settings.Station, nfce);
         }
         catch (Exception e)
         {
@@ -455,11 +472,69 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         draft.Clear();
         ShowCart();
         LoadProducts();
-        saved();
+        if (nfce)
+            lines = await WithNfce(sale, lines);
+        else
+            saved();
         await services.PrintAsync(lines, "A venda " + sale.Code);
         if (sale.Change > 0)
             await services.Dialogs.AlertAsync("Venda " + sale.Code, "Troco: " + FormatMoney(sale.Change));
         FocusSearch?.Invoke();
+    }
+
+    /// <summary>
+    /// Waits for the NFC-e of the sale just saved: authorized, the DANFE NFC-e of the API (with the QR
+    /// code); refused, the reason and the receipt; not in time (offline, the SEFAZ slow), the receipt
+    /// saying the nota goes later.
+    /// </summary>
+    async Task<List<string>> WithNfce(SavedSale sale, List<string> receipt)
+    {
+        NfceWarning = false;
+        NfceText = $"Emitindo a NFC-e da venda {sale.Code}...";
+        NfceDoc? doc;
+        try
+        {
+            doc = await Nfce.WaitAsync(Session.OpenDb, Session.Api, sale.Id, saved, NfceTimeout, NfceEvery);
+        }
+        catch (InvalidOperationException e)
+        {
+            NfceWarning = true;
+            NfceText = $"NFC-e da venda {sale.Code} recusada: {e.Message}";
+            await services.Dialogs.AlertAsync("NFC-e", $"A API recusou a NFC-e da venda {sale.Code}: {e.Message}\n\n" +
+                "A venda foi gravada. Corrija e reenvie na Fila de envio; sai o comprovante sem valor fiscal.");
+            return receipt;
+        }
+        catch (Exception e) when (e is NetworkException or ApiException)
+        {
+            doc = null;
+        }
+        if (doc is { Authorized: true })
+        {
+            try
+            {
+                var print = await Nfce.PrintDataAsync(Session.Api, sale.Id);
+                NfceText = $"NFC-e nº {doc.Number} da venda {sale.Code} autorizada.";
+                return Receipt.OfPrint(print, Session.UserName);
+            }
+            catch (Exception e) when (e is NetworkException or ApiException or FormatException)
+            {
+                NfceText = $"NFC-e nº {doc.Number} autorizada; imprima o DANFE em Notas NFC-e ({e.Message}).";
+                NfceWarning = true;
+                return receipt;
+            }
+        }
+        NfceWarning = true;
+        if (doc is { Failed: true })
+        {
+            NfceText = $"NFC-e da venda {sale.Code} {doc.StatusText.ToLowerInvariant()}: {doc.Message}";
+            await services.Dialogs.AlertAsync("NFC-e", $"A NFC-e da venda {sale.Code} foi {doc.StatusText.ToLowerInvariant()}: " +
+                $"{doc.Message}\n\nA venda foi gravada. Corrija o cadastro e emita de novo em Notas NFC-e; sai o comprovante sem valor fiscal.");
+            return receipt;
+        }
+        NfceText = $"NFC-e da venda {sale.Code}: ainda não autorizada. Ela segue sozinha; imprima o DANFE em Notas NFC-e.";
+        var pending = new List<string>(receipt);
+        Receipt.Wrap(pending, "NFC-e: emitida quando a venda chegar ao sistema. Peça o DANFE NFC-e no caixa.");
+        return pending;
     }
 
     [RelayCommand]

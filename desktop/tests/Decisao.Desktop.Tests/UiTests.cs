@@ -57,7 +57,7 @@ public sealed class SignedIn : IDisposable
         Services = new AppServices(session, Dialogs, Printer);
     }
 
-    static JsonObject Auth() => new()
+    static JsonObject Auth(string[] extra) => new()
     {
         ["accessToken"] = "a1",
         ["refreshToken"] = "r1",
@@ -65,27 +65,28 @@ public sealed class SignedIn : IDisposable
         ["company"] = new JsonObject { ["id"] = "12345678000199", ["tradeName"] = "Mercado Bom", ["cnpj"] = "12345678000199" },
         ["companies"] = new JsonArray(new JsonObject { ["tenantId"] = "12345678000199", ["tradeName"] = "Mercado Bom" },
             new JsonObject { ["tenantId"] = "98765432000155", ["tradeName"] = "Outro" }),
-        ["permissions"] = new JsonArray("products.read", "sales.create", "service_orders.create"),
+        ["permissions"] = new JsonArray(["products.read", "sales.create", "service_orders.create", .. extra.Select(p => (JsonNode)p)]),
     };
 
     /// <summary>The routes of the sign in; the API starts offline.</summary>
-    public static void Routes(FakeApi api)
+    public static void Routes(FakeApi api, params string[] extra)
     {
         api.On("POST /auth/signin", (_, body) => Json.Parse(body).Str("password") == "certa"
-            ? (200, Auth().ToJsonString())
+            ? (200, Auth(extra).ToJsonString())
             : (401, FakeApi.ProblemBody("invalid_credentials", "E-mail ou senha incorretos.")));
-        api.On("POST /auth/switch-tenant", 200, Auth().ToJsonString());
+        api.On("POST /auth/switch-tenant", 200, Auth(extra).ToJsonString());
         api.On("GET /auth/me", 200, """{"user":{"id":"u1","name":"Ana Lima"},"permissions":[],"stores":["s1"]}""");
         api.On("GET /stores", 200, """[{"id":"s1","name":"Loja Centro","active":true}]""");
         api.On("POST /auth/signout", 204, "");
         api.Offline = true;
     }
 
-    public static async Task<SignedIn> StartAsync()
+    /// <param name="permissions">More permissions of the operator (fiscal.issue).</param>
+    public static async Task<SignedIn> StartAsync(params string[] permissions)
     {
         var dir = new TempDir();
         var api = new FakeApi();
-        Routes(api);
+        Routes(api, permissions);
         api.Offline = false;
         var settings = new AppSettings(dir.Path) { ApiUrl = "https://api.test/v1", Station = "07" };
         var session = new Session(settings, new PlainSealer(), api);

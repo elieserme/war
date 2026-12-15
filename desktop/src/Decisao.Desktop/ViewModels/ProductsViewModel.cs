@@ -147,6 +147,7 @@ public sealed record QueueRowView(OutboxItem Item)
         "sales_order" => "Venda",
         "service_order" => "Ordem de serviço",
         "partner" => "Cliente",
+        "nfce" => "NFC-e da venda",
         _ => Item.Kind,
     };
     public string CreatedAt => Json.Local(Item.CreatedAt, "dd/MM HH:mm");
@@ -213,8 +214,8 @@ public sealed partial class QueueViewModel(AppServices services, Action wake) : 
 }
 
 /// <summary>
-/// The settings of this computer (docs/12 §4.1, §7): the number of the station in the provisional codes,
-/// the printer of the receipts and the theme. Kept in settings.json of the data folder.
+/// The settings of this computer (docs/12 §4.1, §4.4, §7): the number of the station in the provisional codes,
+/// the printer of the receipts, the NFC-e of the sales and the theme. Kept in settings.json of the data folder.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject, IPage
 {
@@ -226,6 +227,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPage
         Station = services.Session.Settings.Station;
         Printer = services.Session.Settings.ReceiptPrinter;
         ThemeIndex = services.Session.Settings.Theme switch { "light" => 1, "dark" => 2, _ => 0 };
+        IssueNfce = services.Session.Settings.IssueNfce;
     }
 
     public string Title => "Configurações";
@@ -237,6 +239,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IPage
     [ObservableProperty] public partial string Station { get; set; }
     [ObservableProperty] public partial string Printer { get; set; }
     [ObservableProperty] public partial int ThemeIndex { get; set; }
+    [ObservableProperty] public partial bool IssueNfce { get; set; }
+    public string NfceInfo => services.Session.Can("fiscal.issue")
+        ? "A NFC-e é pedida com cada venda e o DANFE NFC-e sai com o QR code. Precisa de internet: sem ela, a nota é emitida quando a conexão voltar."
+        : "Você não tem a permissão de emitir notas (fiscal.issue): com ela ligada aqui, as suas vendas saem sem NFC-e.";
     [ObservableProperty] public partial string Message { get; set; } = "";
 
     public void Refresh() => Message = "";
@@ -253,6 +259,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPage
         settings.Station = n.ToString(CultureInfo.InvariantCulture);
         settings.ReceiptPrinter = Printer.Trim();
         settings.Theme = ThemeIndex switch { 1 => "light", 2 => "dark", _ => "" };
+        settings.IssueNfce = IssueNfce;
         Station = settings.Station;
         App.ApplyTheme(settings.Theme);
         Message = "Guardado.";
@@ -263,7 +270,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IPage
     {
         Save();
         string[] lines = ["decisao.net", "Teste de impressão", new string('-', Receipt.Width),
-            DateTime.Now.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)];
+            DateTime.Now.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture), "QR code (o da NFC-e sai assim):",
+            Receipt.QrMarker + "https://decisao.net"];
         try
         {
             await Task.Run(() => services.Printer.Print(lines, services.Session.Settings.ReceiptPrinter));

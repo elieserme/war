@@ -196,7 +196,7 @@ O que ficou de fora das fases F11.1 a F11.8 (atualizado em 22/11/2026, com a F11
 
 1. **Teste contra o sandbox real da ACBr.** Até aqui tudo foi testado contra o stub da API. Com as credenciais de sandbox: emitir, consultar, cancelar e baixar NF-e e NFS-e em homologação; a carta de correção e a inutilização, conferindo o formato de `ano` (§11.4, enviado com 2 dígitos); as mensagens reais de rejeição (o stub recusa NCM 99999999, cTribNac 99.01.01 e textos com "recusar"); a NFS-e da mensalidade pelo CNPJ da decisao.net; os créditos (`402`) e o `429`. Ajustar o que a ACBr responder diferente do stub.
 2. **Validação do layout com um contador** antes da primeira nota em produção (CFOP, CSOSN, textos legais do Simples, `infCpl`), como no §10.
-3. ~~**NFC-e no PDV**~~ (feito em 2026-12-15, §14). Ficam: a emissão direta pelo app desktop e pelo mobile (hoje a NFC-e da venda sincronizada sai pela web) e a contingência offline, que depende de o certificado estar no PDV (§14.5).
+3. ~~**NFC-e no PDV**~~ (feito em 2026-12-15, §14, também no app desktop, 12 §4.4). Ficam: a emissão pelo app mobile (hoje a NFC-e da venda dele sai pela web) e a contingência offline, que depende de o certificado estar no PDV (§14.5).
 4. **Regime normal** (Lucro Presumido e Real): ICMS, PIS e COFINS por CST no cadastro do produto, as alíquotas por estado e o DIFAL; hoje a NF-e só sai para Simples Nacional e MEI (`taxRegime`).
 5. **IBS e CBS** (reforma tributária): os grupos novos da NF-e e da NFS-e, com as alíquotas de teste de 2026 e a transição até 2033, quando a SEFAZ e a ACBr publicarem o layout definitivo.
 6. **Filiais com CNPJ próprio**: hoje a empresa é um CNPJ (o tenant); uma loja com CNPJ, inscrição e certificado próprios emite em nome dela, com a sua numeração.
@@ -285,6 +285,7 @@ rota por rota).
 - **PDV** (tela de venda concluída): **Emitir NFC-e** para quem tem `fiscal.issue`, com a NFC-e
   ligada; acompanha a situação (consulta a cada 4 s enquanto pendente) e permite emitir de novo
   depois de uma recusa.
+- **App desktop** (12 §4.4): o PDV pede a NFC-e de cada venda pela fila de envio (ligada por computador), espera a autorização e imprime o DANFE NFC-e com o QR code; offline, a nota sai quando a conexão volta. A página Notas NFC-e reimprime, consulta e emite de novo.
 - **Cupom** (`GET /sales-orders/{id}/print`, campo `nfce`): com a NFC-e autorizada, o cupom deixa de
   dizer "Não é documento fiscal" e traz o número, a série, a data da autorização, a chave em grupos de
   4, o link de consulta e o QR code (e o aviso de homologação).
@@ -293,9 +294,9 @@ rota por rota).
 
 - **Contingência offline** (`tpEmis` 9): o certificado A1 fica só na ACBr (§1), e a nota em
   contingência é assinada no próprio PDV, sem internet. Sem o certificado no caixa, não há
-  contingência; a venda offline do desktop sincroniza e a NFC-e é emitida depois. Trazer a
+  contingência; a venda offline do desktop sincroniza e a NFC-e é emitida depois (12 §4.4). Trazer a
   contingência exige guardar o certificado no app desktop.
-- **Emissão direta pelo desktop e pelo mobile**: a venda feita neles tem a NFC-e emitida pela web
-  (a venda e o cupom), por enquanto.
+- **Emissão pelo app mobile**: a venda feita nele tem a NFC-e emitida pela web (a venda e o cupom), por
+  enquanto.
 - O teste no sandbox real (§12, item 1) e a validação com o contador (§12, item 2) valem também para
   a NFC-e.

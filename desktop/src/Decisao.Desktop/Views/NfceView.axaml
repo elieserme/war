@@ -1,0 +1,46 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Decisao.Desktop.ViewModels"
+             xmlns:c="using:Decisao.Desktop.Controls"
+             x:Class="Decisao.Desktop.Views.NfceView"
+             x:DataType="vm:NfceViewModel">
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+      <Button Command="{Binding PrintCommand}">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <c:Icon Kind="Printer" Width="16" Height="16" />
+          <TextBlock Text="Imprimir o DANFE NFC-e" />
+        </StackPanel>
+      </Button>
+      <Button Content="Consultar" Command="{Binding CheckCommand}" />
+      <Button Content="Emitir de novo" Command="{Binding IssueAgainCommand}" />
+      <TextBlock Text="{Binding Message}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="480" />
+    </StackPanel>
+    <Border Classes="card" Padding="4">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" Classes="header">
+          <Grid ColumnDefinitions="130,170,110,100,*">
+            <TextBlock Text="Venda" />
+            <TextBlock Grid.Column="1" Text="Situação" />
+            <TextBlock Grid.Column="2" Text="Número / série" />
+            <TextBlock Grid.Column="3" Text="Autorizada" />
+            <TextBlock Grid.Column="4" Text="Mensagem" />
+          </Grid>
+        </Border>
+        <ListBox Classes="rows" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:NfceRowView">
+              <Grid ColumnDefinitions="130,170,110,100,*">
+                <TextBlock Text="{Binding Sale}" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="1" Text="{Binding Status}" Classes.error="{Binding Warning}" />
+                <TextBlock Grid.Column="2" Text="{Binding Number}" />
+                <TextBlock Grid.Column="3" Text="{Binding At}" Classes="muted" />
+                <TextBlock Grid.Column="4" Text="{Binding Message}" TextWrapping="Wrap" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+  </DockPanel>
+</UserControl>

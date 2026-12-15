@@ -92,6 +92,43 @@ namespace Decisao.Desktop.Core.Data.Migrations
                     b.ToTable("category", (string)null);
                 });
 
+            modelBuilder.Entity("Decisao.Desktop.Core.Data.FiscalDocumentRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Json")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("json");
+
+                    b.Property<string>("SaleId")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("sale_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_fiscal_document_status");
+
+                    b.HasIndex("SaleId", "CreatedAt")
+                        .HasDatabaseName("ix_fiscal_document_sale");
+
+                    b.ToTable("fiscal_document", (string)null);
+                });
+
             modelBuilder.Entity("Decisao.Desktop.Core.Data.MetaRow", b =>
                 {
                     b.Property<string>("Key")

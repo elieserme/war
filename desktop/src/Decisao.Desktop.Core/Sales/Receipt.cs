@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using static Decisao.Desktop.Core.Sales.SaleMath;
 
 namespace Decisao.Desktop.Core.Sales;
@@ -9,9 +10,10 @@ public sealed record ReceiptInfo(string Company, string Document, string Store, 
 /// <summary>
 /// The receipt of a sale on a printer of 80 mm (or any other, the text is the same): the company, the
 /// code (provisional while the sale has not reached the API: "D03-000124 (provisório)"), the items,
-/// the totals, the payments and the change. It is not a fiscal document, and says so; the NFC-e of
-/// the desktop comes later (docs/11 §12). The lines are built apart from the printing, so the tests
-/// read them.
+/// the totals, the payments and the change. It is not a fiscal document, and says so. With the NFC-e
+/// authorized (docs/11 §14), the receipt is the DANFE NFC-e, built from the data of the API
+/// (<see cref="OfPrint"/>), with the QR code. The lines are built apart from the printing, so the
+/// tests read them.
 /// </summary>
 public static class Receipt
 {
@@ -19,6 +21,12 @@ public static class Receipt
     public const int Width = 42;
 
     public static string Rule => new('-', Width);
+
+    /// <summary>A line that starts with this is a QR code (the rest is its text): the printer draws it.</summary>
+    public const string QrMarker = "\u001DQR:";
+
+    /// <summary>The QR text of a line, or null when it is a line of text.</summary>
+    public static string? QrOf(string line) => line.StartsWith(QrMarker, StringComparison.Ordinal) ? line[QrMarker.Length..] : null;
 
     static string Center(string text)
     {
@@ -92,6 +100,110 @@ public static class Receipt
         lines.Add(Center("Não é documento fiscal"));
         if (info.Provisional)
             Wrap(lines, "O código definitivo da venda sai quando ela chega no sistema.");
+        return lines;
+    }
+
+    /// <summary>The key of access in groups of 4 (as the DANFE prints it), in lines of the width.</summary>
+    static void Key(List<string> lines, string key)
+    {
+        var groups = Enumerable.Range(0, (key.Length + 3) / 4).Select(i => key.Substring(i * 4, Math.Min(4, key.Length - i * 4)));
+        Wrap(lines, string.Join(' ', groups));
+    }
+
+    static long Money(JsonNode? node, string name) => ParseMoney(node.Str(name));
+
+    /// <summary>
+    /// The receipt of a sale from GET /sales-orders/{id}/print: the DANFE NFC-e when the sale has one
+    /// authorized (nfce), else the receipt that is not a fiscal document. The layout follows the
+    /// DANFE NFC-e of the SEFAZ in its simple form: the issuer, the items, the totals and the payments,
+    /// the consultation by the key, the consumer, the number and the QR code.
+    /// </summary>
+    public static List<string> OfPrint(JsonObject print, string operatorName)
+    {
+        var lines = new List<string>();
+        var company = print["company"];
+        var store = print["store"];
+        var order = print["order"];
+        var nfce = print["nfce"] as JsonObject;
+        Wrap(lines, Center(company.Str("name")));
+        if (company.Str("document") is { Length: > 0 } document)
+            lines.Add(Center("CNPJ " + document));
+        if ((store.Str("address") is { Length: > 0 } a ? a : company.Str("address")) is { Length: > 0 } address)
+            Wrap(lines, address);
+        lines.Add(Rule);
+        if (nfce is not null)
+        {
+            Wrap(lines, Center("DANFE NFC-e - Documento Auxiliar"));
+            Wrap(lines, Center("da Nota Fiscal de Consumidor Eletrônica"));
+            lines.Add(Rule);
+        }
+        lines.Add("Venda " + order.Str("code"));
+        var at = order.Str("completedAt") is { Length: > 0 } done ? done : order.Str("createdAt");
+        lines.Add((Json.Local(at) is { Length: > 0 } local ? local + "  " : "") + operatorName);
+        lines.Add(Rule);
+        var items = order.Array("items") ?? [];
+        var n = 0;
+        foreach (var item in items)
+        {
+            n++;
+            Wrap(lines, $"{n:000} {item.Str("description")}");
+            lines.Add(Spread("  " + FormatQuantity(ParseQuantity(item.Str("quantity"))) + " " + item.Str("unitCode") + " x " +
+                FormatMoney(Money(item, "unitPrice"), false), FormatMoney(Money(item, "total"), false)));
+            if (Money(item, "discountAmount") > 0)
+                lines.Add("  desconto: -" + FormatMoney(Money(item, "discountAmount"), false));
+        }
+        lines.Add(Rule);
+        lines.Add(Spread("Qtd. total de itens", n.ToString(CultureInfo.InvariantCulture)));
+        lines.Add(Spread("Subtotal", FormatMoney(Money(order, "subtotal"))));
+        var discount = Money(order, "discountAmount");
+        if (discount > 0)
+            lines.Add(Spread("Desconto", "-" + FormatMoney(discount)));
+        var others = Money(order, "freightAmount") + Money(order, "otherAmount");
+        if (others > 0)
+            lines.Add(Spread("Acréscimos", FormatMoney(others)));
+        lines.Add(Spread(nfce is null ? "TOTAL" : "VALOR A PAGAR", FormatMoney(Money(order, "total"))));
+        lines.Add(Rule);
+        lines.Add(Spread("FORMA DE PAGAMENTO", "VALOR PAGO"));
+        foreach (var pay in print.Array("payments") ?? [])
+        {
+            var installments = pay.Int("installments", 1);
+            var method = pay.Str("method");
+            lines.Add(Spread(installments > 1 ? $"{method} {installments}x" : method,
+                FormatMoney(Money(pay, "receivedAmount") > 0 ? Money(pay, "receivedAmount") : Money(pay, "amount"))));
+        }
+        if (Money(order, "changeAmount") > 0)
+            lines.Add(Spread("Troco", FormatMoney(Money(order, "changeAmount"))));
+        lines.Add(Rule);
+        var customer = print["customer"];
+        if (nfce is null)
+        {
+            if (customer.Str("name") is { Length: > 0 } name)
+                Wrap(lines, "Cliente: " + name);
+            lines.Add(Center("Não é documento fiscal"));
+            return lines;
+        }
+        var homologation = nfce.Str("environment") != "producao";
+        if (homologation)
+        {
+            Wrap(lines, Center("EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO"));
+            Wrap(lines, Center("SEM VALOR FISCAL"));
+            lines.Add(Rule);
+        }
+        if (nfce.Str("consultUrl") is { Length: > 0 } url)
+        {
+            Wrap(lines, "Consulte pela Chave de Acesso em");
+            Wrap(lines, url);
+        }
+        Key(lines, nfce.Str("accessKey"));
+        lines.Add(Rule);
+        var doc = customer.Str("document");
+        if (doc.Length > 0)
+            Wrap(lines, "CONSUMIDOR " + (doc.Length > 11 ? "CNPJ " : "CPF ") + doc + (customer.Str("name") is { Length: > 0 } who ? " " + who : ""));
+        else
+            lines.Add("CONSUMIDOR NÃO IDENTIFICADO");
+        Wrap(lines, $"NFC-e nº {nfce.Str("number")} Série {nfce.Str("series")} {Json.Local(nfce.Str("authorizedAt"), "dd/MM/yyyy HH:mm:ss")}");
+        if (nfce.Str("qrCode") is { Length: > 0 } qr)
+            lines.Add(QrMarker + qr);
         return lines;
     }
 }

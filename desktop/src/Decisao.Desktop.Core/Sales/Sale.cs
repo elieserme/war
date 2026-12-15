@@ -367,7 +367,8 @@ public static class SaleStore
     }
 
     /// <summary>Saves the sale and queues it; station is the number of this computer (two digits).</summary>
-    public static SavedSale Save(LocalDb db, SaleDraft draft, string storeId, string station)
+    /// <param name="nfce">The NFC-e of the sale is asked too, after it in the queue (docs/12 §4.4).</param>
+    public static SavedSale Save(LocalDb db, SaleDraft draft, string storeId, string station, bool nfce = false)
     {
         if (draft.Count == 0)
             throw new InvalidOperationException("A venda não tem itens.");
@@ -401,6 +402,8 @@ public static class SaleStore
                 "day", day, "total", MoneyText(totals.Total), "json", local.ToJsonString());
             TakeStock(db, draft, storeId);
             SyncEngine.Enqueue(db, "sales_order", id, body);
+            if (nfce)
+                Nfce.Enqueue(db, id);
             return new SavedSale(id, code, totals.Total, change);
         });
     }

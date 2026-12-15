@@ -116,6 +116,14 @@ public sealed class AppSettings
         set => Set("pos", "printer", value);
     }
 
+    /// <summary>The PDV of this computer issues the NFC-e of each sale (docs/12 §4.4): off until the store turns it
+    /// on, as each computer of the store chooses (a computer may sell without a printer of receipts).</summary>
+    public bool IssueNfce
+    {
+        get => Get("pos", "nfce") == "on";
+        set => Set("pos", "nfce", value ? "on" : "");
+    }
+
     /// <summary>"light", "dark" or "" (the one of the system).</summary>
     public string Theme
     {

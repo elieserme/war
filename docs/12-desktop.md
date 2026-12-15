@@ -21,7 +21,7 @@
 | Tempo real | **SSE + puxar as mudanças**, as mesmas rotas (§3): o evento acorda a sincronização; sem o SSE, pergunta a cada 30 s. |
 | Alta resolução | O Avalonia desenha em pixels independentes (DIP) e escala por monitor sozinho (Per-Monitor V2 no Windows, o fator do Wayland/X11 no Linux). Os ícones são vetoriais (Phosphor duotone, §6): nada de PNG por resolução. |
 | Identidade | Entra com o e-mail, a senha (e o código das duas etapas), escolhe a empresa e a loja. O refresh token fica cifrado: **DPAPI** no Windows (`ProtectedData`, só aquele usuário do Windows abre); no macOS, o **Keychain** do usuário (Security.framework, `SecItemAdd`/`SecItemCopyMatching`, só neste Mac e depois do primeiro desbloqueio; funciona dentro do App Sandbox); no Linux, o **Secret Service** (o chaveiro do GNOME/KDE, pelo `secret-tool` da `libsecret`, uma entrada por empresa) e, sem ele, no banco local, cuja pasta só o usuário abre (modo `0700`). Cada instalação tem um id (`stationId`) e o número curto da estação para o código provisório. |
-| Impressão | O Avalonia não imprime: o comprovante (texto de 42 colunas, §4.1) sai pela **impressora do Windows** (`System.Drawing.Printing`, como o app Lazarus) ou pelo **CUPS** no Linux e no macOS (`lp`, texto puro). A impressora é `pos.printer` nas configurações (vazia: a padrão). |
+| Impressão | O Avalonia não imprime: o comprovante (texto de 42 colunas, §4.1) sai pela **impressora do Windows** (`System.Drawing.Printing`, como o app Lazarus) ou pelo **CUPS** no Linux e no macOS (`lp`, texto puro). O DANFE NFC-e (§4.4) tem o QR code: no Windows, desenhado com retângulos; no CUPS, o comprovante vai em **PostScript** (80 mm de largura, Courier com Latin-1). O QR sai do **QRCoder** (MIT, só .NET). A impressora é `pos.printer` nas configurações (vazia: a padrão). |
 
 ## 2. Estrutura de `desktop/`
 
@@ -126,15 +126,23 @@ Cada linha desce no mesmo formato do `GET /{recurso}/{id}` (o JSON da API), para
 - O cliente novo (nome, CPF ou CNPJ, celular) entra na fila antes da OS, na mesma transação, e já aparece na busca de clientes deste computador; a OS e o cliente guardam o id daqui, então o reenvio não duplica.
 - O resto (diagnóstico, aprovação, peças, conclusão, entrega, fotos) pede conexão nesta fase. O detalhe mostra os lotes das peças rastreadas.
 
+### 4.4 NFC-e (11 §14)
+- **Ligada por computador**: "Emitir a NFC-e de cada venda do PDV" nas configurações (`pos.nfce`, desligada até a loja ligar), e só para o operador com `fiscal.issue`; sem a permissão, a venda sai sem nota.
+- **Pela fila**: a venda grava, na mesma transação, o pedido da NFC-e na fila (`kind` `nfce`, `POST /sales-orders/{id}/nfce`), que sobe **depois da venda** (o pedido de uma venda recusada espera por ela; descartar a venda descarta o pedido). O documento que a API responde fica em `fiscal_document` (id, venda, situação, `json`) e a sincronização o consulta (`POST /fiscal-documents/{id}/refresh`) enquanto `pending`, até um dia. Um `409 fiscal_document_exists` (a resposta de um envio anterior se perdeu) busca a nota viva da venda (`GET /fiscal-documents?sourceId=`) em vez de virar conflito.
+- **No PDV**: depois do pagamento, o PDV acorda a sincronização e espera até 30 s pela autorização, consultando a cada 2 s. Autorizada, imprime o **DANFE NFC-e** com os dados de `GET /sales-orders/{id}/print` (o emitente, os itens, os totais, os pagamentos e o troco, a consulta pela chave, a chave em grupos de 4, o consumidor, o número, a série, a data e o QR code; em homologação, o aviso "sem valor fiscal"). Rejeitada (ou recusada pela API), avisa o motivo e imprime o comprovante sem valor fiscal. Sem conexão ou sem resposta a tempo, imprime o comprovante com a linha "NFC-e: emitida quando a venda chegar ao sistema", e a nota segue sozinha.
+- **Sem contingência offline**: o certificado fica só na ACBr (11 §1), então a nota de uma venda feita sem internet é emitida quando a conexão volta (11 §14.5).
+- **Notas NFC-e** (menu, com `fiscal.issue`): os pedidos ainda na fila e as notas deste computador, com a situação, o número e a mensagem da SEFAZ; "Imprimir o DANFE NFC-e" (online), "Consultar" (a pendente) e "Emitir de novo" (depois de uma rejeição, com o cadastro corrigido). Um pedido recusado na fila se reenvia na Fila de envio.
+
 ## 5. O app
 
 ### 5.1 Telas
 - **Entrada**: e-mail, senha, o código das duas etapas quando pedido, a empresa (se tem mais de uma) e a loja. Sem rede e com sessão guardada, entra offline com o último usuário (o PIN do Windows não é pedido: vale o login do Windows).
-- **Principal**: a barra com a loja, o operador e o estado da sincronização (verde sincronizado, amarelo com fila, cinza offline, vermelho com conflito), e o menu: PDV, Ordens de serviço, Produtos e estoque, Lotes e séries (com `stock.read`), Fila de envio.
+- **Principal**: a barra com a loja, o operador e o estado da sincronização (verde sincronizado, amarelo com fila, cinza offline, vermelho com conflito), e o menu: PDV, Ordens de serviço, Produtos e estoque, Lotes e séries (com `stock.read`), Notas NFC-e (com `fiscal.issue`, §4.4), Fila de envio.
 - **PDV**: busca por nome, SKU e código de barras (o leitor digita e dá Enter), a grade por categoria, o carrinho, desconto, cliente e o pagamento em várias formas (troco do dinheiro); F2 busca, F4 cliente, F6 desconto, F7 lotes, F9 paga, Esc cancela, como no PDV do frontend.
 - **Ordens de serviço**: a lista sincronizada (filtros de status e busca), o detalhe só leitura offline e a abertura de OS.
 - **Produtos e estoque**: a consulta com o saldo por depósito; o produto rastreado (04 §6.3) mostra o tipo e, online, os lotes ou séries no estoque com a validade e onde cada um está (duplo clique abre o caminho).
 - **Lotes e séries** (com `stock.read`, online): a busca por código ou pelo produto (`GET /stock/lots`), só os do estoque ou todos, com a validade e onde está cada um; à direita, o lote escolhido e o caminho dele da compra ao cliente (`GET /stock/lots/{id}/trace`), com o fornecedor e o cliente de cada documento.
+- **Notas NFC-e** (§4.4): as notas das vendas deste computador, com imprimir, consultar e emitir de novo.
 - **Fila de envio**: o que espera subir, o que subiu e os conflitos, com "tentar de novo" e "descartar" (só a venda nunca enviada, com confirmação).
 
 ### 5.2 Segundo plano
@@ -158,7 +166,7 @@ A fila sobe na ordem em que foi feita (o cliente novo antes da venda dele). Envi
 ## 7. Banco local
 
 - **Onde**: Windows, `%LOCALAPPDATA%\decisao.net\desktop\` (no MSIX, a pasta do pacote, que o Windows redireciona e apaga ao desinstalar); macOS, `~/Library/Application Support/decisao.net/desktop/` (na Mac App Store, dentro do contêiner do sandbox, `~/Library/Containers/net.decisao.desktop/`); Linux, `$XDG_DATA_HOME/decisao.net/desktop/` (`~/.local/share/decisao.net/desktop/`). Não é a `decisao\desktop` do app Lazarus, cujos bancos têm os mesmos nomes e outro esquema: um arquivo com tabelas e sem o histórico das migrações do EF é recusado com o aviso, sem ser alterado. Um `{empresa}.db` por empresa e o `settings.json` (a estação, a impressora, o feed de atualização).
-- **Tabelas**, as mesmas do app Lazarus, agora entidades do EF: `meta` (versão, estação, empresa, usuário, refresh token cifrado), `sync_state` (o cursor e a última sincronização; o `410` esvazia os espelhos e carrega tudo de novo), as tabelas espelho, uma por entidade do `/sync/changes` e com o mesmo nome (`store`, `warehouse`, `category`, `unit`, `brand`, `payment_method`, `payment_term`, `product`, `stock_balance`, `partner`, `cash_session`, `sales_order`, `service_order`), com as colunas que as telas filtram mais o `json` completo como a API respondeu, e a `outbox` (`id`, `kind`, `entity_id`, `body`, `status` `pending`/`sent`/`conflict`, `attempts`, `next_try_at`, `error`, `created_at`, `sent_at`).
+- **Tabelas**, as mesmas do app Lazarus, agora entidades do EF: `meta` (versão, estação, empresa, usuário, refresh token cifrado), `sync_state` (o cursor e a última sincronização; o `410` esvazia os espelhos e carrega tudo de novo), as tabelas espelho, uma por entidade do `/sync/changes` e com o mesmo nome (`store`, `warehouse`, `category`, `unit`, `brand`, `payment_method`, `payment_term`, `product`, `stock_balance`, `partner`, `cash_session`, `sales_order`, `service_order`), com as colunas que as telas filtram mais o `json` completo como a API respondeu, a `fiscal_document` (as NFC-e pedidas daqui, §4.4; não é espelho) e a `outbox` (`id`, `kind`, `entity_id`, `body`, `status` `pending`/`sent`/`conflict`, `attempts`, `next_try_at`, `error`, `created_at`, `sent_at`).
 - Cada página de mudanças e o seu cursor entram numa transação. As vendas e as OS encerradas de mais de 90 dias saem do banco local, menos as que esperam na fila. Uma entidade que o app não conhece (API mais nova) é ignorada.
 - **Dinheiro**: texto decimal no banco (como na API) e as contas em inteiros (`SaleMath`: centavos, quantidade ×10000, percentual ×100, arredondamento HALF_UP), nunca `double`; o `decimal` do C# só na leitura e na exibição.
 
@@ -167,7 +175,8 @@ A fila sobe na ordem em que foi feita (o cliente novo antes da venda dele). Envi
 - **API**: e2e, como o resto (os de §3 e §4 já existem e não mudam).
 - **Core (xUnit, na CI no Linux e no Windows)**: o UUIDv7, os totais da venda (os mesmos exemplos da API), o cursor e o upsert do sync contra uma API falsa no loopback, a fila (ordem, retentativas, conflito), o SSE (evento, reconexão, `401`), as migrações do EF, a sessão (duas etapas, empresa, loja, retomar), a venda e a OS com o comprovante, o DPAPI (no Windows) e a assinatura do manifesto (com o `latest.json` que o `release.mjs` gera). Falta o teste ao vivo contra uma API de desenvolvimento (a carga inicial e uma mudança que chega pelo SSE).
 - **Telas (Avalonia.Headless)**: a entrada (erro, empresa, loja), o PDV (o código de barras com Enter, o desconto acima do limite, o pagamento com troco, a fila e o comprovante), a nova OS, cada página do menu e os atalhos (F9, Enter na busca); as imagens de §6.
-- **Manual**: Windows a 100/150/200% e com dois monitores; Linux no GNOME (Wayland) e no KDE; tirar o cabo de rede no meio de uma venda; vender offline, voltar e conferir no frontend; imprimir o comprovante nos dois sistemas.
+- **NFC-e**: o pedido depois da venda, a consulta até autorizar, o `409` de uma nota já emitida, a recusa na fila, a rejeição, o DANFE NFC-e e o PostScript do CUPS, o PDV online, offline e sem a permissão, e a página Notas NFC-e. O PostScript foi conferido no Ghostscript e o QR lido pelo zbar.
+- **Manual**: Windows a 100/150/200% e com dois monitores; Linux no GNOME (Wayland) e no KDE; tirar o cabo de rede no meio de uma venda; vender offline, voltar e conferir no frontend; imprimir o comprovante e o DANFE NFC-e (o QR code) nos dois sistemas, numa impressora térmica de 80 mm, e ler o QR com o celular.
 
 ## 9. Fases
 
@@ -178,7 +187,8 @@ A fila sobe na ordem em que foi feita (o cliente novo antes da venda dele). Envi
 | **F12.9 PDV** | O PDV offline e online, o pagamento, o código provisório, a abertura do caixa, o comprovante impresso no Windows e no Linux |
 | **F12.10 OS e produtos** | A lista, o detalhe e a abertura offline das OS com o comprovante de entrada; a consulta de produtos e estoque |
 | **F12.11 Distribuição** | O MSIX (x64 e ARM64) e a submissão à Microsoft Store; o MSIX assinado e o `.appinstaller` no GitHub; o AppImage com a atualização assinada; a release pela CI em `decisao/atende-windows`; a página de downloads do site. **A CI e o `pack.ps1` prontos** (o bundle foi gerado e o app publicado roda no Windows); faltam as contas e as chaves de §10 e a primeira release |
-| Depois | O caixa offline; as ações da OS e os cadastros offline; NFC-e no desktop (11 §12) |
+| **F12.12 NFC-e** | O pedido da NFC-e pela fila, a espera da autorização no PDV, o DANFE NFC-e com o QR code (Windows e CUPS), a página Notas NFC-e (§4.4) |
+| Depois | O caixa offline; as ações da OS e os cadastros offline |
 
 Cada fase vale na API (as que mexem nela), com os testes, e atualiza 01, 08 e este documento.
 
