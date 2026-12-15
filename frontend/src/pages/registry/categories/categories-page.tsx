@@ -7,7 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, FolderTree, LoaderCircle, MoreHorizontal, Pencil, Plus, Trash, Trash2 } from '@/components/icons';
 import { useForm } from 'react-hook-form';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { api, ApiError } from '@/api/client';

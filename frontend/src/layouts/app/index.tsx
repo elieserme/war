@@ -5,7 +5,7 @@
  */
 import type { CSSProperties } from 'react';
 import { Suspense } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet } from 'react-router';
 import { StoreProvider } from '@/providers/store-provider';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { ConfirmProvider } from '@/components/erp/confirm-dialog';

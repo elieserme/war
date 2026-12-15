@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { api } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
 import { AlertTriangle, Clock } from '@/components/icons';

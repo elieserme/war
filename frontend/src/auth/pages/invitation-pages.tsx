@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Building2, Check, LoaderCircle, MailX } from '@/components/icons';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { errorMessage } from '@/api/client';
 import type { InvitationPreview, MfaChallenge } from '@/api/types';

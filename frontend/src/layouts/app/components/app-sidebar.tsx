@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { BrandMark } from '@/components/erp/brand';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { useAuth } from '@/auth/auth-context';
 import { generalSettings } from '@/config/general.config';
 import { useScrolling } from '@/hooks/use-scrolling';

@@ -1,7 +1,7 @@
 import { ReactNode, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, BellOff, FileKey2, PackageMinus } from '@/components/icons';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { api } from '@/api/client';
 import { certificateState, type FiscalSettings } from '@/api/fiscal';
 import type { DashboardSummary } from '@/api/types';

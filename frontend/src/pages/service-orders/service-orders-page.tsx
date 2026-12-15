@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import type { ColumnDef } from '@/components/erp/data-table/table';
 import { Columns3, Plus } from '@/components/icons';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { PRIORITIES, PRIORITY_LABEL, PRIORITY_TONE, type ServiceOrder, STATUS_LABEL } from '@/api/service-orders';
 import { useAuth } from '@/auth/auth-context';
 import { cn } from '@/lib/utils';

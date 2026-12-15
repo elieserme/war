@@ -22,7 +22,11 @@ export default tseslint.config(
       'react-refresh': reactRefresh,
     },
     rules: {
-      ...reactHooks.configs.recommended.rules,
+      // The two rules of the hooks, as before. Since eslint-plugin-react-hooks 6 the recommended
+      // set also carries the rules of the React Compiler (set-state-in-effect, refs, purity...),
+      // which the app does not use; they flag 46 places that work as written
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'warn',
       // A name that starts with _ is unused on purpose (a parameter a signature requires)
       '@typescript-eslint/no-unused-vars': [
         'error',

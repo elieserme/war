@@ -8,7 +8,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, Plus, Star, Trash2 } from '@/components/icons';
 import { useFieldArray, useForm, UseFormReturn } from 'react-hook-form';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, ApiError } from '@/api/client';
 import type { CnpjLookup } from '@/api/types';

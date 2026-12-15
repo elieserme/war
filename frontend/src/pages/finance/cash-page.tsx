@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@/components/erp/data-table/table';
 import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Lock, LoaderCircle, Smartphone, Unlock } from '@/components/icons';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import { type CashSessionView, type CashSummary, type Transaction, TRANSACTION_KIND } from '@/api/finance';

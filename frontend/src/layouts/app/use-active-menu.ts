@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router';
 import type { MenuConfig, MenuItem } from '@/config/types';
 
 /** Whether path is the page or one of its subpages (/sales/orders matches /sales/orders/42). */

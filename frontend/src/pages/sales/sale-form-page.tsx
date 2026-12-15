@@ -7,7 +7,7 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, Save, Send, Trash2, Wallet } from '@/components/icons';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { invalidateAfter } from '@/api/invalidate';

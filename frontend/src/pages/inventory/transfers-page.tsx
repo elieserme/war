@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@/components/erp/data-table/table';
 import { ArrowRight, Ban, CheckCheck, LoaderCircle, Pencil, Plus, Save, Trash2 } from '@/components/icons';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import { type StockTransfer, TRANSFER_STATUS, useProductNames, useWarehouses, warehouseLabel } from '@/api/stock';

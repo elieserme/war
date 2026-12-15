@@ -8,7 +8,7 @@ import { flexRender, useTable } from '@tanstack/react-table';
 import { type ColumnDef, features, type PaginationState, type SortingState } from './table';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Download, LoaderCircle, Search, X } from '@/components/icons';
 import { toast } from 'sonner';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 import { api, errorMessage } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
 import { useT } from '@/i18n/i18n';

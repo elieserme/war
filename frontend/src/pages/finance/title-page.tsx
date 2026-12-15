@@ -5,7 +5,7 @@
 import { ReactNode, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, HandCoins, Pencil, Trash2 } from '@/components/icons';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import { type FinancialTitle, INSTALLMENT_STATUS, TITLE_KIND, TITLE_STATUS, titleSource, useCategories, usePartnerName } from '@/api/finance';

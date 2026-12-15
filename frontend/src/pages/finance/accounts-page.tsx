@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDownLeft, ArrowUpRight, Landmark, LoaderCircle, Plus, Undo2 } from '@/components/icons';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import { type Direction, reversibleTransaction, type Statement, type Transaction, TRANSACTION_KIND, useAccounts, useCategories } from '@/api/finance';

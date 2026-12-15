@@ -18,7 +18,7 @@ import {
   useForm,
   UseFormReturn,
 } from 'react-hook-form';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { applyApiErrors } from '@/lib/forms';

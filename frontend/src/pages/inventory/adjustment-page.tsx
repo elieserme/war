@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, Save, Trash2 } from '@/components/icons';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { api } from '@/api/client';
 import { ADJUSTMENT_REASONS, type StockBalanceRow, type StockMovement, useWarehouses } from '@/api/stock';

@@ -1,5 +1,5 @@
 import { Boxes, ShoppingCart, Wallet, Wrench } from '@/components/icons';
-import { Link, Outlet } from 'react-router-dom';
+import { Link, Outlet } from 'react-router';
 import { generalSettings } from '@/config/general.config';
 import { useT } from '@/i18n/i18n';
 import { cn } from '@/lib/utils';

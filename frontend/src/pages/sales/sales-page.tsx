@@ -5,7 +5,7 @@
 import { useMemo } from 'react';
 import type { ColumnDef } from '@/components/erp/data-table/table';
 import { AlertTriangle, Monitor, Plus } from '@/components/icons';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { CHANNELS, SALES_STATUS, type SalesOrder, type SalesStatus } from '@/api/sales';
 import { useAuth } from '@/auth/auth-context';
 import { formatDate, formatMoney } from '@/shared/format';

@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import type { ColumnDef } from '@/components/erp/data-table/table';
 import { Plus } from '@/components/icons';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ORDER_STATUS, type PurchaseOrder, type PurchaseReceipt, RECEIPT_STATUS } from '@/api/purchases';
 import { useAuth } from '@/auth/auth-context';
 import { formatDate, formatMoney } from '@/shared/format';

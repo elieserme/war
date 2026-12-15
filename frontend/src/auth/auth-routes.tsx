@@ -1,5 +1,5 @@
 import { Suspense, type ComponentType } from 'react';
-import { Navigate, Route } from 'react-router-dom';
+import { Navigate, Route } from 'react-router';
 import { PageFallback } from '@/components/erp/page-fallback';
 import { lazyPage } from '@/lib/lazy-page';
 import { BrandedLayout } from './layouts/branded';

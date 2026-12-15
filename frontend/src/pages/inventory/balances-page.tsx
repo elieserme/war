@@ -1,7 +1,7 @@
 /** Estoque > Saldos (06 §5): the balance of each product in each warehouse, below the minimum in red. */
 import { useMemo } from 'react';
 import type { ColumnDef, HeaderContext } from '@/components/erp/data-table/table';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router';
 import { type StockBalanceRow, useWarehouses } from '@/api/stock';
 import { cn } from '@/lib/utils';
 import { formatDateTime, formatMoney, formatQuantity, toNumber } from '@/shared/format';

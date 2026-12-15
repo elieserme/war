@@ -6,7 +6,7 @@ import { useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@/components/erp/data-table/table';
 import { ArrowDownLeft, ArrowUpRight, Undo2 } from '@/components/icons';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { api } from '@/api/client';
 import { MOVEMENT_REASON, type StockMovement } from '@/api/stock';

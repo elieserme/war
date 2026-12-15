@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { ChevronRight, CirclePlus, ExternalLink, MonitorSmartphone } from '@/components/icons';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { useAuth } from '@/auth/auth-context';
 import type { MenuConfig, MenuItem } from '@/config/types';
 import { Button } from '@/components/ui/button';
