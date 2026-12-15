@@ -186,6 +186,8 @@ export function certificateProblem(file: Pick<File, 'name' | 'size'> | null, pas
 // ---- the fiscal documents (11 §4)
 
 export type FiscalDocument = Schema<'FiscalDocument'>;
+/** A PDV of the desktop app that issues the NFC-e in contingência off-line (11 §14.6). */
+export type NfceStation = Schema<'NFCeStation'>;
 export type FiscalDocumentStatus = FiscalDocument['status'];
 export type FiscalFile = Schema<'FiscalFile'>;
 

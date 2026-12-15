@@ -23,10 +23,11 @@ function nfceBlock(data: SalesPrint, qrSvg: string): string {
   const line = '<div class="line"></div>';
   const homologation =
     nfce.environment !== 'producao' ? `${line}<div class="center bold">EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO<br>SEM VALOR FISCAL</div>` : '';
+  const contingency = nfce.contingency ? `${line}<div class="center bold">EMITIDA EM CONTINGÊNCIA</div>` : '';
   const consumer = data.customer?.document
     ? `CONSUMIDOR ${escape(documentLabel(data.customer.document))}${data.customer.name ? ` ${escape(data.customer.name)}` : ''}`
     : 'CONSUMIDOR NÃO IDENTIFICADO';
-  return `${homologation}${line}
+  return `${homologation}${contingency}${line}
 <div class="center">Consulte pela Chave de Acesso em</div>
 ${nfce.consultUrl ? `<div class="center wrap">${escape(nfce.consultUrl)}</div>` : ''}
 <div class="center">${escape(keyGroups(nfce.accessKey ?? ''))}</div>

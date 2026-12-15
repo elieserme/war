@@ -175,6 +175,13 @@ describe('the DANFE NFC-e', () => {
     expect(html).toContain('<div class="qr"><svg');
   });
 
+  it('says when the NFC-e was issued in contingency', async () => {
+    const print = data(true);
+    expect(await saleReceiptHtml(print)).not.toContain('CONTINGÊNCIA');
+    (print.nfce as {contingency?: boolean}).contingency = true;
+    expect(await saleReceiptHtml(print)).toContain('EMITIDA EM CONTINGÊNCIA');
+  });
+
   it('without the NFC-e is the receipt that is not fiscal', () => {
     const html = receiptHtml(data(false));
     expect(html).toContain('Não é documento fiscal');

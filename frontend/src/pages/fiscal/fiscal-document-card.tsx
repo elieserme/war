@@ -193,6 +193,9 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
   return (
     <div className="space-y-3 text-sm">
       {d.environment === 'homologacao' && <FormAlert variant="info" message="Emitida em homologação: sem valor fiscal." />}
+      {d.contingency && (
+        <FormAlert variant="info" message="Emitida em contingência off-line pelo caixa, com a chave e o QR code impressos sem internet." />
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium text-foreground">{documentTitle(d)}</span>
         <DocumentBadge document={d} />

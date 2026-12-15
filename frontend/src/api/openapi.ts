@@ -12705,6 +12705,219 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/fiscal/nfce-stations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Os PDVs da contingência off-line da NFC-e (fiscal.read) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NFCeStation"][];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/fiscal/nfce-stations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Um PDV da contingência off-line da NFC-e (fiscal.read) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description O id da instalação do app */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NFCeStation"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        /**
+         * Registra o PDV da contingência off-line da NFC-e ou atualiza o nome (fiscal.issue)
+         * @description O app desktop chama a cada sincronização: a resposta traz a série, o próximo número, o CNPJ, o estado e os endereços do QR code, que ele guarda para emitir sem internet (11 §14.6).
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description O id da instalação do app */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NFCeStationInput"];
+                };
+            };
+            responses: {
+                /** @description O PDV e o que ele precisa */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NFCeStation"];
+                    };
+                };
+                /** @description Registrado, com a primeira série livre */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NFCeStation"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Dados inválidos, ou sem série livre (fiscal_station_series) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/fiscal/prefecture-credentials": {
         parameters: {
             query?: never;
@@ -29111,7 +29324,11 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["NFCeIssueRequest"];
+                };
+            };
             responses: {
                 /** @description O documento: pending, ou já final se a ACBr API respondeu na hora (error com as mensagens dela) */
                 202: {
@@ -29149,7 +29366,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description A venda não está concluída (invalid_status), ou já tem uma NF-e ou NFC-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit) */
+                /** @description A venda já tem uma nota viva (fiscal_document_exists), ou o número do PDV já tem outra NFC-e (fiscal_number_used) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -29158,7 +29375,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Emissão incompleta (fiscal_not_ready), venda não presencial (fiscal_nfce_channel), sem produtos (fiscal_no_products), produtos sem NCM ou com CSOSN não emitido (fiscal_products) */
+                /** @description Emissão incompleta (fiscal_not_ready), venda não presencial (fiscal_nfce_channel), sem produtos (fiscal_no_products), produtos sem NCM ou com CSOSN não emitido (fiscal_products); a contingência com a chave errada (fiscal_contingency_key) ou num número inutilizado (fiscal_number_inutilized) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -39567,6 +39784,8 @@ export interface components {
             cancelledAt: string | null;
             /** @description O endereço da consulta pela chave da NFC-e (urlChave) */
             consultUrl: string | null;
+            /** @description A NFC-e emitida em contingência off-line por um PDV (11 §14.6): o DANFE diz "emitida em contingência" */
+            contingency: boolean;
             /** @description As cartas de correção de uma NF-e, na leitura de uma (GET, correction) */
             corrections?: components["schemas"]["FiscalEvent"][];
             /** Format: date-time */
@@ -40110,6 +40329,67 @@ export interface components {
                 code: string;
                 description: string;
             }[];
+        };
+        /** @description A NFC-e que o PDV emitiu sem internet (11 §14.6): a numeração da série dele, a chave e o QR code impressos no DANFE */
+        NFCeContingency: {
+            /** @description A chave impressa: a da API para os mesmos dados (tpEmis 9), senão 422 fiscal_contingency_key */
+            accessKey: string;
+            /** @description O código numérico da chave (cNF), diferente do número */
+            code: string;
+            /**
+             * Format: date-time
+             * @description A entrada em contingência (dhCont), antes da emissão
+             */
+            enteredAt: string;
+            /**
+             * Format: date-time
+             * @description A emissão (dhEmi)
+             */
+            issuedAt: string;
+            number: number;
+            /** @description O QR code impresso (versão 3 off-line, assinado com o certificado), com a chave */
+            qrCode: string;
+            /** @description A justificativa (xJust) */
+            reason: string;
+            /**
+             * Format: uuid
+             * @description O PDV (PUT /v1/fiscal/nfce-stations/{id}), que dá a série
+             */
+            station: string;
+        };
+        /** @description Sem contingency, a nota online com a numeração da API; a NFC-e em contingência rejeitada é emitida de novo com o mesmo número e chave */
+        NFCeIssueRequest: {
+            contingency?: components["schemas"]["NFCeContingency"];
+        };
+        /** @description Um PDV que emite a NFC-e em contingência off-line (11 §14.6), e o que ele precisa sem internet */
+        NFCeStation: {
+            available: boolean;
+            cnpj: string;
+            /** @description O endereço da consulta pela chave */
+            consultUrl: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @enum {string} */
+            environment: "homologacao" | "producao";
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description O número depois do último que a API conhece da série (nota ou inutilização) */
+            nextNumber: number;
+            /** @description O endereço do QR code do estado no ambiente, da última NFC-e autorizada */
+            qrCodeUrl: string | null;
+            /** @description Por que ainda não emite em contingência */
+            reason: string | null;
+            /** Format: date-time */
+            seenAt: string;
+            /** @description A série só dele (nem a da API nem a de outro PDV) */
+            series: number;
+            /** @description O código IBGE do estado (cUF); 0 sem o endereço */
+            ufCode: number;
+        };
+        NFCeStationInput: {
+            /** @description O nome do PDV (o computador) */
+            name: string;
         };
         NfeImportItem: {
             /** @description GTIN válido do item */
@@ -40920,6 +41200,8 @@ export interface components {
             companyId: string;
             /** @description Sempre null (NFS-e) */
             consultUrl: string | null;
+            /** @description Sempre false (NFS-e) */
+            contingency: boolean;
             /** Format: date-time */
             createdAt: string;
             customerName: string | null;
@@ -42796,6 +43078,8 @@ export interface components {
                 /** Format: date-time */
                 authorizedAt: string | null;
                 consultUrl: string | null;
+                /** @description Emitida em contingência off-line (11 §14.6): o DANFE diz "EMITIDA EM CONTINGÊNCIA" */
+                contingency: boolean;
                 /** @enum {string} */
                 environment: "homologacao" | "producao";
                 number: string | null;

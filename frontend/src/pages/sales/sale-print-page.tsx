@@ -127,6 +127,7 @@ function Receipt({ data }: { data: SalesPrint }) {
             </div>
             {data.nfce.authorizedAt && <div>Autorizada em {formatDateTime(data.nfce.authorizedAt)}</div>}
             {data.nfce.environment === 'homologacao' && <div className="font-semibold">EMITIDA EM HOMOLOGAÇÃO - SEM VALOR FISCAL</div>}
+            {data.nfce.contingency && <div className="font-semibold">EMITIDA EM CONTINGÊNCIA</div>}
             {data.nfce.consultUrl && <div className="break-all">Consulte pela chave de acesso em {data.nfce.consultUrl}</div>}
             {data.nfce.accessKey && <div className="break-all">{keyGroups(data.nfce.accessKey)}</div>}
             {data.nfce.qrCode && (

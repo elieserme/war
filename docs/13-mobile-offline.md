@@ -85,7 +85,7 @@
 - Com `401 device_revoked`, o app apaga o banco, a fila e a chave, e volta ao `SignIn`.
 
 ### 4.5 NFC-e (11 §14)
-- **Preferência do aparelho**: "Emitir a NFC-e de cada venda" em Configurações › Preferências (`lib/nfcePreference.ts`, desligada até ligar), só para quem tem `fiscal.issue`. O certificado está só na ACBr, então a nota é emitida online: não há contingência offline (11 §14.5).
+- **Preferência do aparelho**: "Emitir a NFC-e de cada venda" em Configurações › Preferências (`lib/nfcePreference.ts`, desligada até ligar), só para quem tem `fiscal.issue`. O certificado não fica no celular, então a nota é emitida online: a contingência off-line é só do desktop (11 §14.5, §14.6).
 - **Venda que subiu direto**: com a preferência ligada, a tela Venda concluída pede a NFC-e na hora (`POST /sales-orders/{id}/nfce`).
 - **Venda gravada no aparelho**: com a preferência ligada, a venda grava na mesma transação o pedido da NFC-e na fila (`kind` `nfce`), que sobe **depois da venda**. O pedido de uma venda recusada espera por ela, e descartar a venda descarta o pedido. Um `409 fiscal_document_exists` (a resposta de um envio anterior se perdeu) conta como enviado.
 - **O documento** que a API responde fica no `meta` (`nfce:{venda}`, apagado com a janela de 30 dias). Venda concluída o consulta a cada 3 s enquanto a SEFAZ responde (`POST /fiscal-documents/{id}/refresh`); a API acompanha a nota sozinha mesmo com o app fechado.

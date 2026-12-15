@@ -18,11 +18,12 @@ import {
   type FiscalCertificate,
   type FiscalSettings,
   type FiscalValues,
+  type NfceStation,
 } from '@/api/fiscal';
 import { useAuth } from '@/auth/auth-context';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { formatCnpj } from '@/shared/documents';
-import { formatDate } from '@/shared/format';
+import { formatDate, formatDateTime } from '@/shared/format';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, FileKey2, LoaderCircle, ShieldCheck, Trash2, Upload } from '@/components/icons';
@@ -553,6 +554,7 @@ function FiscalForm({ settings }: { settings: FiscalSettings }) {
                   {settings.nfce.cscSet && (
                     <CheckboxField className="sm:col-span-2" control={control} name="nfce.clearCsc" label="Remover o CSC guardado" disabled={disabled} />
                   )}
+                  <NfceStations />
                 </>
               )}
             </FormSection>
@@ -637,4 +639,37 @@ export function FiscalPage() {
   if (query.isError) return <FormAlert message={errorMessage(query.error)} />;
   if (!query.data) return <Skeleton className="h-96 w-full" />;
   return <FiscalForm settings={query.data} />;
+}
+
+/**
+ * The PDVs of the desktop app that issue the NFC-e in contingência off-line (11 §14.6): each with a
+ * series of its own, registered by the app itself once the certificate is kept on the computer.
+ */
+function NfceStations() {
+  const query = useQuery({ queryKey: ['fiscal', 'nfce-stations'], queryFn: () => api.get<NfceStation[]>('/fiscal/nfce-stations') });
+  const stations = query.data ?? [];
+  return (
+    <div className="space-y-2 sm:col-span-2">
+      <Label>Contingência sem internet</Label>
+      <p className="text-sm text-muted-foreground">
+        O app desktop emite a NFC-e sem internet com o certificado A1 guardado no computador (Configurações do app), numa série
+        só do caixa, e a envia à SEFAZ quando a conexão volta. Uma nota descartada no caixa deixa o número para inutilizar.
+      </p>
+      {stations.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{query.isLoading ? 'Carregando...' : 'Nenhum caixa com contingência.'}</p>
+      ) : (
+        <ul className="divide-y rounded-md border text-sm">
+          {stations.map((s) => (
+            <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+              <span className="font-medium">{s.name}</span>
+              <span className="text-muted-foreground">
+                Série {s.series} · próximo nº {s.nextNumber} · visto em {formatDateTime(s.seenAt)}
+              </span>
+              {!s.available && s.reason && <span className="w-full text-xs text-amber-700 dark:text-amber-400">{s.reason}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }

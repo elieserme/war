@@ -5,7 +5,30 @@ Cada item cita a seção afetada. Só entra aqui o que vale para o código em us
 abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core, frontend Metronic, PgBouncer, app desktop Lazarus) estão em
 [DEPRECATED.md](DEPRECATED.md).
 
-## NFC-e pela ACBr API, sem contingência offline (2026-12-15; 11 §14)
+## Contingência off-line da NFC-e no PDV do desktop (2026-12-15; 11 §14.6, 12 §4.5)
+
+- **O certificado A1 também no caixa**, guardado selado pelo próprio app desktop (como a sessão),
+  e não pela API: a API continua sem guardar o `.pfx` (11 §1). A nota em contingência tem de sair
+  sem internet, com o QR code da versão 3 off-line assinado com a chave privada, e só o caixa pode
+  assinar sem rede.
+- **A ACBr monta e assina o XML na volta da conexão**: a API manda o mesmo corpo da NFC-e com o que
+  o caixa decidiu (`infNFe.Id` com a chave, `cNF`, `cDV`, `tpEmis` 9, `dhEmi`, `dhCont`, `xJust` e o
+  `infNFeSupl.qrCode` impresso), campos que a ACBr aceita em vez de gerar. O caixa não monta o XML.
+  Isso deixa uma premissa para o teste no sandbox: a ACBr tem de autorizar com a chave pedida. A
+  API confere a chave autorizada e avisa (`contingency_key`) se ela vier diferente.
+- **Uma série por caixa**, dada pela API (`nfce_station`, a menor livre que não é a da API, de outro
+  caixa ou de notas antigas): o caixa numera sem falar com ninguém e o número nunca colide.
+  O próximo número vem da API a cada sincronização e o caixa nunca volta atrás do que usou.
+- **Os endereços do QR code e da consulta vêm da última NFC-e autorizada** no ambiente (o XML da
+  ACBr os traz), em vez de uma tabela por estado: o caixa só entra em contingência depois da primeira
+  nota online.
+- **A nota rejeitada em contingência volta com o mesmo número e a mesma chave**: foi o que o consumidor
+  levou impresso. A API guarda a contingência no documento (`contingency` jsonb) e o "Emitir de novo"
+  a reaproveita.
+- **Só o desktop**: o mobile não guarda o certificado (a venda offline do celular emite a NFC-e
+  quando sincroniza, 13 §4.5).
+
+## NFC-e pela ACBr API (2026-12-15; 11 §14)
 
 - **O mesmo `fiscal_document`** (`kind` `nfce`) e o mesmo job da NF-e, com o corpo montado pelo mesmo
   código (o modelo é um parâmetro): o que muda no modelo 65 (CFOP interno, `indPres`, frete em
@@ -15,8 +38,7 @@ abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core
   modelo (`fiscal_event.model`), porque são faixas diferentes na SEFAZ.
 - **QR code versão 3 por padrão**: sem CSC, a ACBr gera o QR v3 (NT 2025.001); o CSC é opcional e
   fica selado, para os estados que ainda pedem a versão 2.
-- **Sem contingência offline**: o certificado só existe na ACBr (11 §1), e a contingência é assinada
-  no PDV. A venda offline do desktop emite a NFC-e depois de sincronizada.
+- **A contingência off-line** veio depois, só no desktop (a seção acima).
 - **Só nos canais presenciais** (`counter`, `pos`, `mobile`, `desktop`, `field`); o canal `field`
   vai com `indPres` 5.
 - **No desktop, a NFC-e vai pela fila de envio** (12 §4.4), logo atrás da venda, e não por uma
