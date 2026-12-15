@@ -1,0 +1,5 @@
+{"provedor":"nacional","ambiente":"homologacao","referencia":"pedido-1","infDPS":{"dhEmi":"2026-12-15T10:00:00-03:00","dCompet":"2026-12-15",
+"prest":{"CNPJ":"11222333000181"},
+"toma":{"CPF":"12345678909","xNome":"Fulano de Tal","email":"fulano@example.com","end":{"endNac":{"cMun":"3106200","CEP":"30130000"},"xLgr":"Rua A","nro":"10","xBairro":"Centro"}},
+"serv":{"locPrest":{"cLocPrestacao":"3106200"},"cServ":{"cTribNac":"010101","xDescServ":"Desenvolvimento de software"},"infoCompl":{"xPed":"PED-1"}},
+"valores":{"vServPrest":{"vServ":150.5},"trib":{"tribMun":{"tribISSQN":1,"tpRetISSQN":1},"totTrib":{"indTotTrib":0}}}}}

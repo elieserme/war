@@ -1,0 +1,51 @@
+# dfe: API de emissão de NF-e e NFS-e (ACBr), atrás da Cloudflare.
+#
+# Só x86-64 (o ACBr ainda não roda em ARM64). O HTTPS (porta DFE_PUBLIC_PORT, 443
+# por padrão) usa o certificado de origem da Cloudflare; com DFE_AOP=true só entra
+# quem apresenta o certificado do Authenticated Origin Pulls. O HTTP (8080) não é
+# publicado: serve ao health check e a quem estiver na mesma rede Docker.
+#
+#   cp .env.example .env               # e preencha (DFE_SECRET_KEY: openssl rand -hex 32)
+#   # certs/: origin.pem e origin-key.pem (Origin CA) e cloudflare-aop-ca.pem (AOP)
+#   sudo chown -R 1654 certs           # o usuário app da imagem lê os certificados
+#   docker compose up -d --build
+#   docker compose exec dfe dfe client add goapi     # client_id/secret da API em Go
+name: dfe
+
+services:
+  dfe:
+    build:
+      context: .
+      args:
+        ACBR_REV: ${ACBR_REV:-49770}
+    image: ${DFE_IMAGE:-dfe:latest}
+    platform: linux/amd64
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DFE_DATA_DIR: /data
+      DFE_HTTP_PORT: 8080
+      DFE_HTTP_BIND: 0.0.0.0
+      DFE_HTTPS_PORT: 8443
+      DFE_HTTPS_BIND: 0.0.0.0
+      DFE_TLS_CERT: /certs/${DFE_TLS_CERT_FILE:-origin.pem}
+      DFE_TLS_KEY: /certs/${DFE_TLS_KEY_FILE:-origin-key.pem}
+      DFE_AOP_CA: /certs/${DFE_AOP_CA_FILE:-cloudflare-aop-ca.pem}
+      TZ: America/Sao_Paulo
+    ports:
+      - "${DFE_PUBLIC_PORT:-443}:8443"
+    volumes:
+      - dfe-data:/data
+      - ./certs:/certs:ro
+    mem_limit: ${DFE_MEM_LIMIT:-1g}
+    read_only: true
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+volumes:
+  dfe-data:
