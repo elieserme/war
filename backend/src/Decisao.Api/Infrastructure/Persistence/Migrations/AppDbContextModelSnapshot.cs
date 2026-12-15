@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261215213121_Nfce";
+    public override string LastMigrationId => "20261215220823_NfceContingency";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1951,6 +1951,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(255)")
                     .HasColumnName("consult_url");
 
+                b.Property<string>("Contingency")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("contingency");
+
                 b.Property<DateTime?>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
@@ -3051,6 +3055,52 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_membership_store_store_id");
 
                 b.ToTable("membership_store");
+            });
+
+        modelBuilder.Entity("Decisao.Api.Domain.Entities.NfceStation", b =>
+            {
+                b.Property<string>("TenantId")
+                    .HasMaxLength(14)
+                    .HasColumnType("character varying(14)")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid?>("CreatedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("name");
+
+                b.Property<DateTime>("SeenAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("seen_at");
+
+                b.Property<short>("Series")
+                    .HasColumnType("smallint")
+                    .HasColumnName("series");
+
+                b.HasKey("TenantId", "Id")
+                    .HasName("pk_nfce_station");
+
+                b.HasIndex("TenantId", "Series")
+                    .IsUnique()
+                    .HasDatabaseName("uq_nfce_station_series");
+
+                b.ToTable("nfce_station", t =>
+                    {
+                        t.HasCheckConstraint("ck_nfce_station_series", "(series >= 1) AND (series <= 889)");
+                    });
             });
 
         modelBuilder.Entity("Decisao.Api.Domain.Entities.Partner", b =>
@@ -8450,6 +8500,16 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_membership_store_store_id");
+            });
+
+        modelBuilder.Entity("Decisao.Api.Domain.Entities.NfceStation", b =>
+            {
+                b.HasOne("Decisao.Api.Domain.Entities.Company", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_nfce_station_tenant_id");
             });
 
         modelBuilder.Entity("Decisao.Api.Domain.Entities.Partner", b =>

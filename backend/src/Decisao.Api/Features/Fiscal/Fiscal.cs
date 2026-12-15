@@ -556,7 +556,7 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
         await using (var write = await writes.Begin(tenant, actor, ct))
         {
             var s = await Locked(tenant, ct);
-            var before = (Nfe: s.NfeEnvironment, Nfse: s.NfseEnvironment, Nfce: s.NfceEnvironment);
+            var before = (Nfe: s.NfeEnvironment, Nfse: s.NfseEnvironment, Nfce: s.NfceEnvironment, NfceSeries: s.NfceSeries);
             var e = new FieldErrors();
             if (r.Nfe is not null)
             {
@@ -579,6 +579,17 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
             if (r.Nfce is not null)
             {
                 Csc(s, r.Nfce, e);
+                // The series of a PDV in contingência off-line is its own (docs/11 §14.6)
+                if (s.NfceSeries != before.NfceSeries)
+                {
+                    var series = s.NfceSeries;
+                    var station = await db.NfceStations.IgnoreQueryFilters().AsNoTracking()
+                        .Where(t => t.TenantId == tenant && t.Series == series).Select(t => t.Name).FirstOrDefaultAsync(ct);
+                    if (station is not null)
+                    {
+                        e.Add("nfce.series", $"A série {series} é da contingência do PDV {station}.");
+                    }
+                }
             }
             e.ThrowIfAny();
             // Production: the documents have fiscal value, so the change is confirmed

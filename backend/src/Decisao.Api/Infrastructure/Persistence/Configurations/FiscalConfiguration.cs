@@ -122,6 +122,7 @@ public sealed class FiscalDocumentConfiguration : IEntityTypeConfiguration<Fisca
         builder.Property(e => e.SourceCode).HasMaxLength(30);
         builder.Property(e => e.QrCode).HasMaxLength(1000);
         builder.Property(e => e.ConsultUrl).HasMaxLength(255);
+        builder.Property(e => e.Contingency).HasColumnType("jsonb");
         builder.HasIndex(e => new { e.TenantId, e.CreatedAt }).HasDatabaseName("ix_fiscal_document_created_at");
         builder.HasIndex(e => e.NextCheckAt).HasDatabaseName("ix_fiscal_document_next_check_at").HasFilter(FiscalColumns.Followed);
         builder.HasIndex(e => new { e.TenantId, e.SourceType, e.SourceId, e.Kind }).IsUnique().HasDatabaseName("uq_fiscal_document_source")
@@ -170,6 +171,22 @@ public sealed class FiscalEventConfiguration : IEntityTypeConfiguration<FiscalEv
             .HasConstraintName("fk_fiscal_event_tenant_id");
         builder.HasOne<FiscalDocument>().WithMany().HasForeignKey(e => new { e.TenantId, e.DocumentId }).OnDelete(DeleteBehavior.Cascade)
             .HasConstraintName("fk_fiscal_event_document_id");
+    }
+}
+
+/// <summary>The PDVs of the contingência off-line of the NFC-e (docs/11 §14.6)</summary>
+public sealed class NfceStationConfiguration : IEntityTypeConfiguration<NfceStation>
+{
+    public void Configure(EntityTypeBuilder<NfceStation> builder)
+    {
+        builder.ToTable("nfce_station", t => t.HasCheckConstraint("ck_nfce_station_series", "(series >= 1) AND (series <= 889)"));
+        builder.HasKey(e => new { e.TenantId, e.Id });
+        builder.Property(e => e.TenantId).HasMaxLength(14);
+        builder.Property(e => e.Id).ValueGeneratedNever();
+        builder.Property(e => e.Name).HasMaxLength(100);
+        builder.HasIndex(e => new { e.TenantId, e.Series }).IsUnique().HasDatabaseName("uq_nfce_station_series");
+        builder.HasOne<Company>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade)
+            .HasConstraintName("fk_nfce_station_tenant_id");
     }
 }
 
@@ -224,6 +241,7 @@ public sealed class PlatformFiscalDocumentConfiguration : IEntityTypeConfigurati
         builder.Property(e => e.Kind).HasDefaultValue("nfse");
         builder.Ignore(e => e.QrCode);
         builder.Ignore(e => e.ConsultUrl);
+        builder.Ignore(e => e.Contingency);
         builder.Property(e => e.CompanyId).HasMaxLength(14);
         builder.HasIndex(e => new { e.CompanyId, e.CreatedAt }).HasDatabaseName("ix_platform_fiscal_document_company_id");
         builder.HasIndex(e => e.CreatedAt).HasDatabaseName("ix_platform_fiscal_document_created_at");

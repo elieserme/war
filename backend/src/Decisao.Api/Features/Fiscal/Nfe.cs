@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Decisao.Api.Common;
 using Decisao.Api.Common.Documents;
@@ -691,24 +692,27 @@ public sealed partial class FiscalService
     /// POST /v1/service-orders/{id}/nfe (the parts of a delivered order). The document: pending, or
     /// final if the ACBr API answered so.
     /// </summary>
-    public Task<JsonObject> IssueNfe(string source, string tenant, Guid actor, Guid id, CancellationToken ct) =>
-        IssueGoods(source, "nfe", tenant, actor, id, ct);
+    public Task<JsonObject> IssueNfe(string source, string tenant, Guid actor, Guid id, NfceIssueInput r, CancellationToken ct) =>
+        r.Contingency is not null
+            ? throw Problem.Invalid("contingency", "A contingência off-line é da NFC-e.").ToException()
+            : IssueGoods(source, "nfe", tenant, actor, id, null, ct);
 
     /// <summary>The codes of missing that stop an NFC-e</summary>
     private static readonly Dictionary<string, string> NfceMissing = NfeMissing;
 
     /// <summary>
     /// POST /v1/sales-orders/{id}/nfce (docs/11 §14): the NFC-e of a completed sale at the counter,
-    /// the PDV or out of the store
+    /// the PDV or out of the store; with contingency, the one a PDV issued off-line (§14.6)
     /// </summary>
-    public Task<JsonObject> IssueNfce(string tenant, Guid actor, Guid id, CancellationToken ct) =>
-        IssueGoods("sales_order", "nfce", tenant, actor, id, ct);
+    public Task<JsonObject> IssueNfce(string tenant, Guid actor, Guid id, NfceIssueInput r, CancellationToken ct) =>
+        IssueGoods("sales_order", "nfce", tenant, actor, id, r.Contingency, ct);
 
     /// <summary>
     /// Issues the nota of goods (kind nfe or nfce) of a source. A sale has one of them alive: an
     /// NF-e or an NFC-e.
     /// </summary>
-    private async Task<JsonObject> IssueGoods(string source, string kind, string tenant, Guid actor, Guid id, CancellationToken ct)
+    private async Task<JsonObject> IssueGoods(string source, string kind, string tenant, Guid actor, Guid id, NfceContingencyInput? offline,
+        CancellationToken ct)
     {
         var order = source == "service_order";
         var nfce = kind == "nfce";
@@ -752,17 +756,62 @@ public sealed partial class FiscalService
                 throw Problem.Conflict("fiscal_document_exists", "A venda já tem uma NFC-e emitida ou em processamento.").ToException();
             }
             await FiscalLimits.CheckPlan(db, tenant, now, ct);
-            var number = await ReserveNumber(tenant, s, kind, ct);
             var (series, environment) = nfce ? (s.NfceSeries, s.NfceEnvironment) : (s.NfeSeries, s.NfeEnvironment);
-            var (body, amount) = GoodsBody(model, doc, co, s, sale, series, number, now);
+            // The NFC-e off-line of a PDV (docs/11 §14.6): its series, number and key; issued again
+            // after a rejection, the same ones, as printed
+            ContingencyNote? cont = null;
+            if (nfce && offline is not null)
+            {
+                cont = await ReadContingency(tenant, co, offline, now, ct);
+            }
+            else if (nfce)
+            {
+                cont = await LastContingency(tenant, id, ct);
+            }
+            int number;
+            var issued = now;
+            if (cont is not null)
+            {
+                var (contSeries, contNumber) = (cont.Series, cont.Number);
+                var inutilized = await db.FiscalEvents.IgnoreQueryFilters().AnyAsync(e => e.TenantId == tenant && e.Kind == "inutilization"
+                    && e.Model == ModelNfce && e.Environment == environment && e.Series == contSeries
+                    && (e.Status == "pending" || e.Status == "registered") && e.NumberStart <= contNumber && contNumber <= e.NumberEnd, ct);
+                if (inutilized)
+                {
+                    throw Unprocessable("fiscal_number_inutilized", "Número inutilizado", $"O número {cont.Number} da série {cont.Series} foi inutilizado.");
+                }
+                (_, cont.ConsultUrl) = await StationUrls(tenant, environment, ct);
+                if (cont.ConsultUrl.Length == 0)
+                {
+                    cont.ConsultUrl = null;
+                }
+                (series, number, issued) = ((short)cont.Series, cont.Number, cont.IssuedAt);
+            }
+            else
+            {
+                number = await ReserveNumber(tenant, s, kind, ct);
+            }
+            var (body, amount) = GoodsBody(model, doc, co, s, sale, series, number, issued);
+            if (cont is not null)
+            {
+                InContingency(body, cont);
+            }
             db.FiscalDocuments.Add(new FiscalDocument
             {
                 Id = doc, Kind = kind, Environment = environment, SourceType = source, SourceId = id, SourceCode = sale.Code,
                 Status = Pending, Series = series.ToString(CultureInfo.InvariantCulture),
                 Number = number.ToString(CultureInfo.InvariantCulture), CustomerName = sale.Customer?.Name, Amount = amount,
-                Request = body.ToJsonString(Plain), NextCheckAt = now,
+                Request = body.ToJsonString(Plain), NextCheckAt = now, AccessKey = cont?.AccessKey,
+                Contingency = cont is null ? null : JsonSerializer.Serialize(cont, Plain),
             });
-            await Insert(write, exists, ct);
+            if (cont is not null)
+            {
+                await Insert(write, Problem.Conflict("fiscal_number_used", $"O número {cont.Number} da série {cont.Series} já tem outra NFC-e."), ct);
+            }
+            else
+            {
+                await Insert(write, exists, ct);
+            }
         }
         Detach(doc);
         return View(await Check(false, tenant, doc, actor, DateTime.UtcNow, ct));
@@ -806,6 +855,11 @@ public sealed partial class FiscalService
             d.Messages = Say(messages);
         }
         Stamp(d, before, now);
+        // Authorized with another key than the one printed off-line: the DANFE is printed again
+        if (d.Status == Authorized && before != Authorized && n.Key.Length > 0 && ContingencyOf(d.Contingency) is { } cont && n.Key != cont.AccessKey)
+        {
+            d.Messages = Say([.. Said(d.Messages), ContingencyKeyMessage()]);
+        }
     }
 
     private static void Apply(FiscalNote d, AcbrEvent e, DateTime now)

@@ -79,7 +79,7 @@ public sealed partial class FiscalService
         {
             id = d.Id, kind = d.Kind, environment = d.Environment, sourceType = d.Source, sourceId = d.SourceRef, sourceCode = d.SourceLabel,
             status = d.Status, series = d.Series, number = d.Number, accessKey = d.AccessKey, verificationCode = d.VerificationCode,
-            linkUrl = d.LinkUrl, qrCode = d.QrCode, consultUrl = d.ConsultUrl, customerName = d.CustomerName, amount = Money2(d.Amount), messages = MessagesView(d.Messages),
+            linkUrl = d.LinkUrl, qrCode = d.QrCode, consultUrl = d.ConsultUrl, contingency = d.Contingency is not null, customerName = d.CustomerName, amount = Money2(d.Amount), messages = MessagesView(d.Messages),
             issuedAt = d.IssuedAt, authorizedAt = d.AuthorizedAt, cancelReason = d.CancelReason, cancelledAt = d.CancelledAt,
             createdAt = d.Created,
         }).AsObject();
@@ -325,7 +325,11 @@ public sealed partial class FiscalService
     }
 
     /// <summary>The write of a new document; another live one of the same source is 409</summary>
-    private static async Task Insert(Write write, string exists, CancellationToken ct)
+    private static Task Insert(Write write, string exists, CancellationToken ct) =>
+        Insert(write, Problem.Conflict("fiscal_document_exists", exists), ct);
+
+    /// <summary>The write of a new document; a unique key it breaks is the conflict given</summary>
+    private static async Task Insert(Write write, Problem conflict, CancellationToken ct)
     {
         try
         {
@@ -333,7 +337,7 @@ public sealed partial class FiscalService
         }
         catch (Exception e) when (e is ConflictException || e is DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: "23505" } })
         {
-            throw Problem.Conflict("fiscal_document_exists", exists).ToException();
+            throw conflict.ToException();
         }
     }
 

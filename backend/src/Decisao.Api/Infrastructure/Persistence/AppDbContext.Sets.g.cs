@@ -79,6 +79,7 @@ public sealed partial class AppDbContext
     public DbSet<ServiceOrderAnswer> ServiceOrderAnswers => Set<ServiceOrderAnswer>();
     public DbSet<AcbrToken> AcbrTokens => Set<AcbrToken>();
     public DbSet<FiscalSettings> FiscalSettings => Set<FiscalSettings>();
+    public DbSet<NfceStation> NfceStations => Set<NfceStation>();
     public DbSet<FiscalDocument> FiscalDocuments => Set<FiscalDocument>();
     public DbSet<FiscalEvent> FiscalEvents => Set<FiscalEvent>();
     public DbSet<PlatformFiscalSettings> PlatformFiscalSettings => Set<PlatformFiscalSettings>();

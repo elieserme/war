@@ -116,6 +116,12 @@ public abstract class FiscalNote
     /// <summary>The address of the consultation of an NFC-e (infNFeSupl urlChave)</summary>
     public string? ConsultUrl { get; set; }
 
+    /// <summary>
+    /// What a PDV decided of an NFC-e issued off-line (docs/11 §14.6, JSON), or null: kept to send
+    /// it again after a rejection with the same number and key (none on the platform's)
+    /// </summary>
+    public string? Contingency { get; set; }
+
     public string? CustomerName { get; set; }
     public decimal Amount { get; set; }
 
@@ -194,6 +200,21 @@ public sealed class FiscalEvent : TenantEntity
     public Guid? CreatedBy { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public Guid? UpdatedBy { get; set; }
+}
+
+/// <summary>
+/// A PDV that issues the NFC-e in contingência off-line (docs/11 §14.6): the install of the
+/// desktop app (its id), with a series of its own, so the numbers it takes without the server
+/// never clash with the ones of the API nor of another PDV
+/// </summary>
+public sealed class NfceStation : TenantEntity
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = "";
+    public short Series { get; set; }
+    public DateTime SeenAt { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public Guid? CreatedBy { get; set; }
 }
 
 /// <summary>The issuer of the NFS-e of the subscriptions (docs/11 §8): decisao.net, one row</summary>

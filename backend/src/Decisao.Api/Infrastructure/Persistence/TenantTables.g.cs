@@ -58,6 +58,7 @@ public static partial class TenantTables
         "fiscal_settings",
         "fiscal_document",
         "fiscal_event",
+        "nfce_station",
         "service_order_status_history",
     ];
 }

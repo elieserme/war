@@ -264,9 +264,12 @@ public sealed record PrintPayment(string? Method, [property: Scale(2)] decimal A
 public sealed record SalePrint(Party? Company, StoreParty? Store, Party Customer, SalesOrderResponse Order, List<PrintPayment> Payments,
     string TotalInWords, ContractTemplates.PrintContract Contract, SalePrintNfce? Nfce);
 
-/// <summary>The authorized NFC-e of the sale (docs/11 §14), for the coupon</summary>
+/// <summary>
+/// The authorized NFC-e of the sale (docs/11 §14), for the coupon; Contingency when it was issued
+/// in contingência off-line (§14.6: the DANFE says so)
+/// </summary>
 public sealed record SalePrintNfce(string? Series, string? Number, string? AccessKey, string? QrCode, string? ConsultUrl, string Environment,
-    DateTime? AuthorizedAt);
+    DateTime? AuthorizedAt, bool Contingency);
 
 /// <summary>GET /v1/sales-orders/{id}/print: the data of the printed sale</summary>
 public sealed class PrintSalesOrder(AppDbContext db) : Endpoint<RecordPath, SalePrint>
@@ -314,12 +317,13 @@ public sealed class PrintSalesOrder(AppDbContext db) : Endpoint<RecordPath, Sale
             + ContractTemplates.ContractTemplates.Money(p.Amount)));
         values["venda.total"] = ContractTemplates.ContractTemplates.Money(order.Total);
         values["venda.total_extenso"] = InWords.Of(order.Total);
-        // The authorized NFC-e of the sale: its number, the access key, the QR code and the address
-        // of the consultation; null without one
+        // The authorized NFC-e of the sale: its number, the access key, the QR code, the address of
+        // the consultation and whether it was issued off-line; null without one
         var nfce = await db.FiscalDocuments.AsNoTracking()
             .Where(d => d.SourceType == "sales_order" && d.SourceId == id && d.Kind == "nfce" && d.Status == "authorized")
             .OrderByDescending(d => d.CreatedAt)
-            .Select(d => new SalePrintNfce(d.Series, d.Number, d.AccessKey, d.QrCode, d.ConsultUrl, d.Environment, d.AuthorizedAt))
+            .Select(d => new SalePrintNfce(d.Series, d.Number, d.AccessKey, d.QrCode, d.ConsultUrl, d.Environment, d.AuthorizedAt,
+                d.Contingency != null))
             .FirstOrDefaultAsync(ct);
         await Send.OkAsync(new SalePrint(await Printing.Company(db, caller.CompanyId), await Printing.Store(db, order.StoreId),
             await Printing.Customer(db, order.CustomerId, order.CustomerName, order.CustomerDocument), Resource.Present(order, caller),

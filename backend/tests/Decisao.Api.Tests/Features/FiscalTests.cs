@@ -1203,4 +1203,168 @@ public sealed class FiscalTests(ApiFixture fixture)
         (await api.Post("/v1/fiscal/inutilizations", new { model = "nfce", start = 9, end = 9, reason }, o)).Invalid("start");
         Assert.Equal("nfce", (await api.Get("/v1/fiscal/inutilizations", o)).Expect(200).S("0.model"));
     }
+
+    // ---- the NFC-e in contingência off-line (docs/11 §14.6): the PDV with a series of its own, the
+    // nota it numbered and printed without the internet, taken with its key, and sent again with the
+    // same key after a rejection
+
+    /// <summary>The access key of an NFC-e off-line in São Paulo (35), as the PDV makes it</summary>
+    private static string ContingencyKey(string cnpj, DateTime issued, int series, int number, string code)
+    {
+        var key = string.Create(CultureInfo.InvariantCulture,
+            $"35{issued.AddHours(-3):yyMM}{cnpj}65{series:000}{number:000000000}9{code}");
+        int sum = 0, weight = 2;
+        for (var i = key.Length - 1; i >= 0; i--)
+        {
+            sum += (key[i] - '0') * weight;
+            if (++weight > 9)
+            {
+                weight = 2;
+            }
+        }
+        var rest = sum % 11;
+        return key + (rest > 1 ? 11 - rest : 0).ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static string Rfc3339(DateTime utc) => utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+
+    private static string Brt(DateTime utc) => utc.AddHours(-3).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture) + "-03:00";
+
+    /// <summary>The second, as the PDV writes it</summary>
+    private static DateTime Second(DateTime utc) => new(utc.Ticks - utc.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+
+    [Fact]
+    public async Task APdvIssuesTheNfceInContingency()
+    {
+        await using var acbr = await FakeAcbr.Start();
+        await using var api = await acbr.Api(fixture);
+        var o = await api.SignUp("Loja A");
+        await OpenCash(api, o);
+        await NfeCompany(api, o);
+        (await api.Put("/v1/fiscal/settings", new { nfce = new { enabled = true } }, o)).Expect(200);
+        var product = await FiscalProduct(api, o, "CABO", "19.90", "85444200");
+        // The PDV gets the first series free (1 is the one of the API); not available before the
+        // state's addresses are known from an NFC-e online
+        var pdv = Guid.CreateVersion7().ToString();
+        (await api.Put($"/v1/fiscal/nfce-stations/{pdv}", new { name = " " }, o)).Invalid("name");
+        var first = (await api.Put($"/v1/fiscal/nfce-stations/{pdv}", new { name = "Caixa 1" }, o)).Expect(201);
+        Assert.Equal("2", first.S("series"));
+        Assert.Equal("1", first.S("nextNumber"));
+        Assert.Equal("false", first.S("available"));
+        Assert.Contains("online", first.S("reason"));
+        var again = (await api.Put($"/v1/fiscal/nfce-stations/{pdv}", new { name = "Caixa 1 (frente)" }, o)).Expect(200);
+        Assert.Equal("2", again.S("series"));
+        Assert.Equal("Caixa 1 (frente)", again.S("name"));
+        Assert.Equal("3", (await api.Put($"/v1/fiscal/nfce-stations/{Guid.CreateVersion7()}", new { name = "Caixa 2" }, o)).Expect(201).S("series"));
+        Assert.Equal(["2", "3"], (await api.Get("/v1/fiscal/nfce-stations", o)).Expect(200).All("series"));
+        Assert.Equal("Caixa 1 (frente)", (await api.Get($"/v1/fiscal/nfce-stations/{pdv}", o)).Expect(200).S("name"));
+        // The PDV of another company is not found
+        var other = await api.SignUp("Loja B");
+        (await api.Get($"/v1/fiscal/nfce-stations/{pdv}", other)).Problem(404, "not_found");
+        Assert.Equal(0, Count((await api.Get("/v1/fiscal/nfce-stations", other)).Expect(200)));
+        // The series of a PDV is not the one of the API
+        (await api.Put("/v1/fiscal/settings", new { nfce = new { series = 2 } }, o)).Invalid("nfce.series");
+        // An NFC-e online brings the addresses of the state
+        var online = await CounterSale(api, o, product, "pos", null);
+        (await api.Post($"/v1/sales-orders/{online}/nfce", new { }, o)).Expect(202);
+        await Poll(api, TimeSpan.FromMinutes(1));
+        var ready = (await api.Put($"/v1/fiscal/nfce-stations/{pdv}", new { name = "Caixa 1" }, o)).Expect(200);
+        Assert.Equal("true", ready.S("available"));
+        Assert.Equal("null", ready.S("reason"));
+        Assert.Equal("https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode", ready.S("qrCodeUrl"));
+        Assert.Equal("https://www.homologacao.nfce.fazenda.sp.gov.br/consulta", ready.S("consultUrl"));
+        Assert.Equal("35", ready.S("ufCode"));
+        Assert.Equal(o.CompanyId, ready.S("cnpj"));
+        Assert.Equal("homologacao", ready.S("environment"));
+
+        // The sale off-line: the PDV numbered it, made the key and printed the DANFE
+        var sale = await CounterSale(api, o, product, "desktop", null);
+        var issued = Second(DateTime.UtcNow.AddHours(-1));
+        var key = ContingencyKey(o.CompanyId, issued, 2, 1, "12345678");
+        var qr = $"https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p={key}|3|2|{issued:dd}|44.80|||c2lnbmF0dXJl";
+        JsonObject Contingency() => new()
+        {
+            ["station"] = pdv, ["number"] = 1, ["code"] = "12345678", ["issuedAt"] = Rfc3339(issued),
+            ["enteredAt"] = Rfc3339(issued.AddMinutes(-1)), ["reason"] = "Sem conexão com a internet no caixa", ["accessKey"] = key,
+            ["qrCode"] = qr,
+        };
+        var issue = $"/v1/sales-orders/{sale}/nfce";
+        JsonObject With(string name, JsonNode? value)
+        {
+            var c = Contingency();
+            c[name] = value;
+            return new JsonObject { ["contingency"] = c };
+        }
+        (await api.Post(issue, With("reason", "Sem rede"), o)).Invalid("contingency.reason");
+        (await api.Post(issue, With("code", "1234"), o)).Invalid("contingency.code");
+        (await api.Post(issue, With("station", Guid.CreateVersion7().ToString()), o)).Invalid("contingency.station");
+        (await api.Post(issue, With("issuedAt", Rfc3339(DateTime.UtcNow.AddHours(1))), o)).Invalid("contingency.issuedAt");
+        var wrong = ContingencyKey(o.CompanyId, issued, 2, 2, "12345678");
+        var mismatch = With("accessKey", wrong);
+        mismatch["contingency"]!["qrCode"] = qr.Replace(key, wrong, StringComparison.Ordinal);
+        (await api.Post(issue, mismatch, o)).Problem(422, "fiscal_contingency_key");
+        (await api.Post($"/v1/sales-orders/{sale}/nfe", new JsonObject { ["contingency"] = Contingency() }, o)).Invalid("contingency");
+        var doc = (await api.Post(issue, new JsonObject { ["contingency"] = Contingency() }, o)).Expect(202);
+        Assert.Equal("2", doc.S("series"));
+        Assert.Equal("1", doc.S("number"));
+        Assert.Equal(key, doc.S("accessKey"));
+        Assert.Equal("true", doc.S("contingency"));
+        var body = acbr.Last;
+        Assert.Equal("NFe" + key, body.S("infNFe.Id"));
+        Same("9", Json.At(body, "infNFe.ide.tpEmis"));
+        Assert.Equal("12345678", body.S("infNFe.ide.cNF"));
+        Same("2", Json.At(body, "infNFe.ide.serie"));
+        Same("1", Json.At(body, "infNFe.ide.nNF"));
+        Assert.Equal("Sem conexão com a internet no caixa", body.S("infNFe.ide.xJust"));
+        Assert.Equal(Brt(issued), body.S("infNFe.ide.dhEmi"));
+        Assert.Equal(Brt(issued.AddMinutes(-1)), body.S("infNFe.ide.dhCont"));
+        Assert.Equal(qr, body.S("infNFeSupl.qrCode"));
+        Assert.Equal("https://www.homologacao.nfce.fazenda.sp.gov.br/consulta", body.S("infNFeSupl.urlChave"));
+        await Poll(api, TimeSpan.FromMinutes(1));
+        var authorized = (await api.Get("/v1/fiscal-documents/" + doc.S("id"), o)).Expect(200);
+        Assert.Equal("authorized", authorized.S("status"));
+        Assert.Equal(key, authorized.S("accessKey"));
+        Same("""[{"code": "100", "description": "Autorizado o uso da NF-e", "correction": null}]""", authorized["messages"]);
+        Assert.Equal("true", (await api.Get($"/v1/sales-orders/{sale}/print", o)).Expect(200).S("nfce.contingency"));
+        Assert.Equal("false", (await api.Get($"/v1/sales-orders/{online}/print", o)).Expect(200).S("nfce.contingency"));
+        // The next number of the PDV, and its number is not taken twice
+        Assert.Equal("2", (await api.Put($"/v1/fiscal/nfce-stations/{pdv}", new { name = "Caixa 1" }, o)).Expect(200).S("nextNumber"));
+        var another = await CounterSale(api, o, product, "desktop", null);
+        (await api.Post($"/v1/sales-orders/{another}/nfce", new JsonObject { ["contingency"] = Contingency() }, o))
+            .Problem(409, "fiscal_number_used");
+    }
+
+    [Fact]
+    public async Task AnNfceInContingencyRejectedKeepsItsKey()
+    {
+        await using var acbr = await FakeAcbr.Start();
+        await using var api = await acbr.Api(fixture);
+        var o = await api.SignUp("Loja A");
+        await OpenCash(api, o);
+        await NfeCompany(api, o);
+        (await api.Put("/v1/fiscal/settings", new { nfce = new { enabled = true } }, o)).Expect(200);
+        var pdv = Guid.CreateVersion7().ToString();
+        (await api.Put($"/v1/fiscal/nfce-stations/{pdv}", new { name = "Caixa 1" }, o)).Expect(201);
+        // The SEFAZ rejects the NCM
+        var product = await FiscalProduct(api, o, "CABO", "19.90", "99999999");
+        var sale = await CounterSale(api, o, product, "desktop", null);
+        var issued = Second(DateTime.UtcNow.AddHours(-1));
+        var key = ContingencyKey(o.CompanyId, issued, 2, 7, "87654321");
+        var cont = new JsonObject
+        {
+            ["station"] = pdv, ["number"] = 7, ["code"] = "87654321", ["issuedAt"] = Rfc3339(issued), ["enteredAt"] = Rfc3339(issued),
+            ["reason"] = "Sem conexão com a internet no caixa", ["accessKey"] = key,
+            ["qrCode"] = $"https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p={key}|3|2|01|44.80|||assinatura",
+        };
+        var issue = $"/v1/sales-orders/{sale}/nfce";
+        Assert.Equal("rejected", (await api.Post(issue, new JsonObject { ["contingency"] = cont }, o)).Expect(202).S("status"));
+        // Issued again (the registration fixed), the same number and key, as printed
+        var doc = (await api.Post(issue, new { }, o)).Expect(202);
+        Assert.Equal("7", doc.S("number"));
+        Assert.Equal("2", doc.S("series"));
+        Assert.Equal(key, doc.S("accessKey"));
+        Assert.Equal("true", doc.S("contingency"));
+        Assert.Equal("NFe" + key, acbr.Last.S("infNFe.Id"));
+        Same("9", Json.At(acbr.Last, "infNFe.ide.tpEmis"));
+    }
 }

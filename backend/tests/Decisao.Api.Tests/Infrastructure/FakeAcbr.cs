@@ -27,6 +27,9 @@ public sealed class FakeAcbr : IAsyncDisposable
         public string Id = "", Reference = "", Status = "";
         public bool Stuck;
         public int Series, Number, Model = 55;
+
+        /// <summary>The key the nota asked (infNFe.Id, the contingência off-line), else the fixed one</summary>
+        public string Key = "";
     }
 
     private readonly WebApplication app;
@@ -132,7 +135,8 @@ public sealed class FakeAcbr : IAsyncDisposable
         };
         if (n.Status is "autorizado" or "cancelado")
         {
-            body["chave"] = n.Model == 65 ? "35261112345678000195650010000000011000000017" : "35261112345678000195550010000000011000000017";
+            body["chave"] = n.Key.Length > 0 ? n.Key
+                : n.Model == 65 ? "35261112345678000195650010000000011000000017" : "35261112345678000195550010000000011000000017";
             body["data_emissao"] = "2026-11-22T10:00:00-03:00";
             body["autorizacao"] = new JsonObject { ["status"] = "registrado", ["codigo_status"] = 100, ["motivo_status"] = "Autorizado o uso da NF-e" };
         }
@@ -448,6 +452,10 @@ public sealed class FakeAcbr : IAsyncDisposable
                         Id = kind + "-" + (nfes.Count + 1), Reference = reference, Status = "pendente", Model = model,
                         Series = (int)(ide?["serie"]?.GetValue<decimal>() ?? 0), Number = (int)(ide?["nNF"]?.GetValue<decimal>() ?? 0),
                     };
+                    if (body["infNFe"]?["Id"]?.ToString() is { } key && key.StartsWith("NFe", StringComparison.Ordinal))
+                    {
+                        n.Key = key[3..];
+                    }
                     if (body["infNFe"]!["det"]!.AsArray().Any(item => item?["prod"]?["NCM"]?.ToString() == "99999999"))
                     {
                         n.Status = "rejeitado";
