@@ -4,7 +4,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Features.Finance;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.FinancialTransactions;
 
@@ -21,38 +20,41 @@ public sealed class ListTransactions(AppDbContext db) : EndpointWithoutRequest<L
         await this.Caller("financial_transactions.read");
         var parameters = QueryParams.Of(HttpContext.Request);
         var (page, size) = parameters.Paging();
-        var query = db.FinancialTransactions.AsNoTracking();
+        var where = new SqlText("true");
         if (parameters.Uuid("accountId") is { } account)
         {
-            query = query.Where(t => t.AccountId == account);
+            where.Append($" and t.account_id = {account}");
         }
         if (parameters.Uuid("categoryId") is { } category)
         {
-            query = query.Where(t => t.CategoryId == category);
+            where.Append($" and t.category_id = {category}");
         }
         if (parameters.Uuid("cashSessionId") is { } session)
         {
-            query = query.Where(t => t.CashSessionId == session);
+            where.Append($" and t.cash_session_id = {session}");
         }
         if (parameters.Get("direction") is { Length: > 0 } direction)
         {
-            query = query.Where(t => t.Direction == direction);
+            where.Append($" and t.direction = {direction}");
         }
         if (parameters.Get("kind") is { Length: > 0 } kind)
         {
-            query = query.Where(t => t.Kind == kind);
+            where.Append($" and t.kind = {kind}");
         }
         if (parameters.Date("dateFrom") is { } from)
         {
-            query = query.Where(t => t.TransactionDate >= from);
+            where.Append($" and t.transaction_date >= {from}");
         }
         if (parameters.Date("dateTo") is { } to)
         {
-            query = query.Where(t => t.TransactionDate <= to);
+            where.Append($" and t.transaction_date <= {to}");
         }
-        var total = await query.LongCountAsync(ct);
-        var list = await query.OrderByDescending(t => t.TransactionDate).ThenByDescending(t => t.Id)
-            .Skip(page * size).Take(size).ToListAsync(ct);
+        var sql = db.Sql;
+        var total = await sql.Scalar<long>(new SqlText("select count(*) from financial_transaction t where t.tenant_id = ").Value(sql.TenantId)
+            .Push(" and ").Also(x => Crud.Append(x, where)), ct);
+        var list = await sql.List<Domain.Entities.FinancialTransaction>(sql.From<Domain.Entities.FinancialTransaction>().Push(" and ")
+            .Also(x => Crud.Append(x, where)).Push(" order by t.transaction_date desc, t.id desc limit ").Value(size)
+            .Push(" offset ").Value(page * size), ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         await Send.OkAsync(list.Select(TransactionResponse.Of).ToList(), ct);
     }
@@ -69,7 +71,7 @@ public sealed class GetTransaction(AppDbContext db) : Endpoint<RecordPath, Trans
     {
         await this.Caller("financial_transactions.read");
         var id = Ids.FromPath(path.RecordId);
-        var found = await db.FinancialTransactions.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct)
+        var found = await db.Sql.Find<Domain.Entities.FinancialTransaction>(id, ct)
             ?? throw Problem.NotFound().ToException();
         await Send.OkAsync(TransactionResponse.Of(found), ct);
     }
@@ -92,11 +94,11 @@ public sealed class CreateTransaction(Writes writes, Ledger ledger, AppDbContext
             await ledger.RequireAccount(e.AccountId, "accountId");
             var credit = e.Direction == Ledger.Credit;
             await ledger.RequireCategory(e.CategoryId, credit ? "income" : "expense", "categoryId");
-            if (e.CostCenterId is { } center && !await db.CostCenters.AnyAsync(c => c.Id == center, ct))
+            if (e.CostCenterId is { } center && !await db.Sql.Exists<Domain.Entities.CostCenter>($"t.id = {center}", ct))
             {
                 throw Problem.Invalid("costCenterId", "Centro de custo não encontrado.").ToException();
             }
-            if (e.PartnerId is { } partner && !await db.Partners.AnyAsync(p => p.Id == partner, ct))
+            if (e.PartnerId is { } partner && !await db.Sql.Exists<Domain.Entities.Partner>($"t.id = {partner}", ct))
             {
                 throw Problem.Invalid("partnerId", "Parceiro não encontrado.").ToException();
             }

@@ -3,7 +3,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.ServiceOrderQuestions;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.ServiceOrders;
 
@@ -44,10 +43,10 @@ public static class ServiceOrderAnswers
     {
         // The answers the order had, by question (as stored: the record already has the new ones)
         var had = existing
-            ? (await db.ServiceOrderAnswers.AsNoTracking().Where(a => a.ServiceOrderId == record.Id).ToListAsync())
+            ? (await db.Sql.List<ServiceOrderAnswer>($"t.service_order_id = {record.Id}"))
                 .GroupBy(a => a.QuestionId).ToDictionary(g => g.Key, g => g.First())
             : [];
-        var all = await db.ServiceOrderQuestions.AsNoTracking().OrderBy(q => q.Position).ThenBy(q => q.Id).ToListAsync();
+        var all = await db.Sql.List<ServiceOrderQuestion>(order: "t.position, t.id");
         var byId = all.ToDictionary(q => q.Id);
         var position = all.Select((q, i) => (q.Id, i)).ToDictionary(p => p.Id, p => p.i);
         var kept = new List<ServiceOrderAnswer>();

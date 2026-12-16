@@ -16,7 +16,7 @@ public static class QuoteExpiry
     public static async Task<int> Run(AppDbContext db, CancellationToken ct = default)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var locked = await db.Database.SqlQuery<bool>($"select pg_try_advisory_xact_lock({ExpiryLock}) as \"Value\"").SingleAsync(ct);
+        var locked = await db.Sql.Scalar<bool>($"select pg_try_advisory_xact_lock({ExpiryLock})", ct);
         if (!locked)
         {
             return 0;
@@ -24,11 +24,11 @@ public static class QuoteExpiry
         // As the day ends in São Paulo
         var today = Clock.Today();
         var now = Clock.Now();
-        var companies = await db.Database.SqlQuery<string>($"""
+        var companies = await db.Sql.Rows($"""
             -- all-tenants
             update sales_order set status = 'expired', updated_at = {now} where status = 'quote' and valid_until < {today}
             returning tenant_id
-            """).ToListAsync(ct);
+            """, r => r.GetString(0), ct);
         var expired = companies.Count;
         // The offline clients of each company hear of it
         foreach (var company in companies.Distinct())

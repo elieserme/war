@@ -2,7 +2,6 @@ using Decisao.Api.Common.Crud;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.ProductCategories;
 
@@ -30,7 +29,7 @@ public sealed class ProductCategoryTree(AppDbContext db) : EndpointWithoutReques
     public override async Task HandleAsync(CancellationToken ct)
     {
         await this.Caller(Resource.Action("read"));
-        var rows = await db.ProductCategories.AsNoTracking().OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ThenBy(c => c.Id).ToListAsync(ct);
+        var rows = await db.Sql.List<Domain.Entities.ProductCategory>(order: "t.sort_order, t.name, t.id", ct: ct);
         await Send.OkAsync(ProductCategoryResource.Tree(rows.Select(Resource.ToResponse).ToList()), ct);
     }
 }

@@ -67,6 +67,11 @@ public abstract class Table<T> where T : class
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> selects = new();
 
+    /// <summary>How many columns Select reads (where the columns of the next table start)</summary>
+    public int Width => width ??= Columns.Split(", ").Length;
+
+    private int? width;
+
     /// <summary>The column of a property</summary>
     public string Column(string member) =>
         Members.TryGetValue(member, out var column) ? column : throw new ArgumentException($"{typeof(T).Name}.{member}: not a column");

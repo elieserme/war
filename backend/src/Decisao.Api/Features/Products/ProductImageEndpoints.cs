@@ -7,7 +7,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Products;
 
@@ -27,8 +26,7 @@ internal static class Gallery
     }
 
     public static async Task<List<ProductImageResponse>> Of(AppDbContext db, Guid product, CancellationToken ct) =>
-        (await db.ProductImages.AsNoTracking().Where(i => i.ProductId == product).OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
-            .ToListAsync(ct)).Select(ProductImages.View).ToList();
+        (await db.Sql.List<ProductImage>($"t.product_id = {product}", "t.sort_order, t.id", ct)).Select(ProductImages.View).ToList();
 }
 
 /// <summary>PUT /v1/products/{id}/image (multipart, field file): the product with its image</summary>
@@ -104,11 +102,11 @@ public sealed class AddProductImage(AppDbContext db, Writes writes, Images image
         {
             await using var write = await writes.Begin(caller.CompanyId, caller.UserId, ct);
             await Locks.Row(db, "product", product, ct);
-            var last = await db.ProductImages.Where(i => i.ProductId == product).MaxAsync(i => (int?)i.SortOrder, ct);
+            var next = await db.Sql.Scalar<int>(
+                $"select coalesce(max(sort_order) + 1, 0) from product_image where tenant_id = {db.CurrentTenantId} and product_id = {product}", ct);
             image.Path = key;
-            image.SortOrder = last is { } n ? n + 1 : 0;
-            db.ProductImages.Add(image);
-            await db.SaveChangesAsync(ct);
+            image.SortOrder = next;
+            await db.Sql.Insert(image, ct);
             trail.Record(Gallery.Entity, image.Id, RevType.Create, ProductImages.Snapshot(image));
             await write.Commit(ct);
             return null;
@@ -142,7 +140,8 @@ public sealed class OrderProductImages(AppDbContext db, Writes writes, AuditTrai
         await using (var write = await writes.Begin(caller.CompanyId, caller.UserId, ct))
         {
             await Locks.Row(db, "product", product, ct);
-            var gallery = await db.ProductImages.Where(i => i.ProductId == product).ToListAsync(ct);
+            var gallery = await db.Sql.List<ProductImage>($"t.product_id = {product}", ct: ct);
+            var changed = new List<ProductImage>();
             if (!gallery.Select(i => i.Id).Order().SequenceEqual(wanted.Order()))
             {
                 throw Problem.Invalid("imageIds", "Informe todas as imagens da galeria, uma vez cada.").ToException();
@@ -154,8 +153,10 @@ public sealed class OrderProductImages(AppDbContext db, Writes writes, AuditTrai
                 {
                     image.SortOrder = order;
                     trail.Record(Gallery.Entity, image.Id, RevType.Update, ProductImages.Snapshot(image));
+                    changed.Add(image);
                 }
             }
+            await db.Sql.UpdateMany(changed, ct);
             await write.Commit(ct);
         }
         await Send.OkAsync(await Gallery.Of(db, product, ct), ct);
@@ -179,10 +180,9 @@ public sealed class RemoveProductImage(AppDbContext db, Writes writes, Images im
         {
             await using var write = await writes.Begin(caller.CompanyId, caller.UserId, ct);
             await Locks.Row(db, "product_image", imageId, ct);
-            var image = await db.ProductImages.FirstOrDefaultAsync(i => i.Id == imageId && i.ProductId == product, ct)
+            var image = await db.Sql.First<ProductImage>($"t.id = {imageId} and t.product_id = {product}", ct: ct)
                 ?? throw Problem.NotFound().ToException();
-            db.ProductImages.Remove(image);
-            await db.SaveChangesAsync(ct);
+            await db.Sql.Delete(image, ct);
             trail.Record(Gallery.Entity, image.Id, RevType.Delete, ProductImages.Snapshot(image));
             await write.Commit(ct);
             return image.Path;

@@ -1,6 +1,5 @@
 using Decisao.Api.Common.Crud;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 using Decisao.Api.Domain.Entities;
 
 namespace Decisao.Api.Features.FinancialCategories;
@@ -29,8 +28,7 @@ public sealed class FinancialCategoryTree(Infrastructure.Persistence.AppDbContex
     public override async Task HandleAsync(CancellationToken ct)
     {
         await this.Caller(Resource.Action("read"));
-        var rows = await (
-            db.FinancialCategories.AsNoTracking().OrderBy(c => c.Code == null).ThenBy(c => c.Code).ThenBy(c => c.Name).ThenBy(c => c.Id)).ToListAsync(ct);
+        var rows = await db.Sql.List<Domain.Entities.FinancialCategory>(order: "t.code is null, t.code, t.name, t.id", ct: ct);
         await Send.OkAsync(FinancialCategoryResource.Tree(rows.Select(Resource.ToResponse).ToList()), ct);
     }
 }

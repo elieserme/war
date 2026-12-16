@@ -5,7 +5,6 @@ using Decisao.Api.Common.Security;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Partners;
 
@@ -57,60 +56,67 @@ public sealed class PartnerSummary(AppDbContext db, Authenticator authenticator)
         await authenticator.Caller();
         var id = Ids.FromPath(Route<string>("id", isRequired: false));
         var caller = await this.Caller("partners.read");
-        if (!await db.Partners.AnyAsync(p => p.Id == id, ct))
+        var sql = db.Sql;
+        if (!await sql.Exists<Domain.Entities.Partner>($"t.id = {id}", ct))
         {
             throw Problem.NotFound().ToException();
         }
         // Each figure by what the caller reads, in the stores of their membership
-        var scope = caller.StoreScope();
-        // A parameter, not a constant: a constant false folds the whole filter away, the one of the company included
-        var none = !caller.Can("partners.read");
-        var sales = db.SalesOrders.Where(s => s.CustomerId == id && s.Status == "completed");
+        var scope = caller.StoreScope()?.ToArray();
+        var tenant = sql.TenantId;
+        var sales = new SqlText("from sales_order s where s.tenant_id = ").Value(tenant).Append($" and s.customer_id = {id} and s.status = 'completed'");
         if (!caller.Can("sales.read"))
         {
-            sales = sales.Where(s => none);
+            sales.Push(" and false");
         }
         else if (!caller.Can("sales.view_all"))
         {
-            sales = sales.Where(s => s.SellerId == caller.UserId);
+            sales.Append($" and s.seller_id = {caller.UserId}");
         }
-        var receipts = db.PurchaseReceipts.Where(r => r.SupplierId == id && r.Status == "confirmed");
+        var receipts = new SqlText("from purchase_receipt r where r.tenant_id = ").Value(tenant).Append($" and r.supplier_id = {id} and r.status = 'confirmed'");
         if (!caller.Can("purchase_receipts.read"))
         {
-            receipts = receipts.Where(r => none);
+            receipts.Push(" and false");
         }
-        var services = db.ServiceOrders.Where(o => o.CustomerId == id && o.Status != "delivered" && o.Status != "cancelled");
+        var services = new SqlText("from service_order o where o.tenant_id = ").Value(tenant)
+            .Append($" and o.customer_id = {id} and o.status not in ('delivered', 'cancelled')");
         if (!caller.Can("service_orders.read"))
         {
-            services = services.Where(o => none);
+            services.Push(" and false");
         }
         else if (!caller.Can("service_orders.view_all"))
         {
-            services = services.Where(o => o.TechnicianId == caller.UserId || o.AttendantId == caller.UserId);
+            services.Append($" and (o.technician_id = {caller.UserId} or o.attendant_id = {caller.UserId})");
         }
         if (scope is not null)
         {
-            sales = sales.Where(s => scope.Contains(s.StoreId));
+            sales.Append($" and s.store_id = any({scope})");
             // A receipt has no store of its own: the one of its warehouse
-            receipts = receipts.Where(r => db.Warehouses.Any(w => w.Id == r.WarehouseId && scope.Contains(w.StoreId)));
-            services = services.Where(o => scope.Contains(o.StoreId));
+            receipts.Append($" and exists (select 1 from warehouse w where w.tenant_id = r.tenant_id and w.id = r.warehouse_id and w.store_id = any({scope}))");
+            services.Append($" and o.store_id = any({scope})");
         }
         var today = Clock.Today();
-        var titles = caller.Can("financial_titles.read");
-        var open = db.FinancialInstallments.Where(i => titles && (i.Status == "open" || i.Status == "partial"))
-            .Join(db.FinancialTitles.Where(t => t.PartnerId == id), i => i.TitleId, t => t.Id,
-                (i, t) => new { t.Kind, i.DueDate, Due = i.Amount - i.PaidAmount });
-        var response = new PartnerSummaryResponse(
-            id,
-            await sales.SumAsync(s => (decimal?)s.Total, ct) ?? 0m,
-            await sales.LongCountAsync(ct),
-            await sales.MaxAsync(s => s.CompletedAt, ct),
-            await receipts.SumAsync(r => (decimal?)r.Total, ct) ?? 0m,
-            await receipts.LongCountAsync(ct),
-            await open.Where(i => i.Kind == "receivable").SumAsync(i => (decimal?)i.Due, ct) ?? 0m,
-            await open.Where(i => i.Kind == "receivable" && i.DueDate < today).SumAsync(i => (decimal?)i.Due, ct) ?? 0m,
-            await open.Where(i => i.Kind == "payable").SumAsync(i => (decimal?)i.Due, ct) ?? 0m,
-            await services.LongCountAsync(ct));
+        var open = new SqlText("from financial_installment i join financial_title t on t.tenant_id = i.tenant_id and t.id = i.title_id where i.tenant_id = ")
+            .Value(tenant).Append($" and t.partner_id = {id} and i.status in ('open', 'partial')");
+        if (!caller.Can("financial_titles.read"))
+        {
+            open.Push(" and false");
+        }
+        var query = new SqlText("select (select coalesce(sum(s.total), 0) ").Also(x => Crud.Append(x, sales))
+            .Push("), (select count(*) ").Also(x => Crud.Append(x, sales))
+            .Push("), (select max(s.completed_at) ").Also(x => Crud.Append(x, sales))
+            .Push("), (select coalesce(sum(r.total), 0) ").Also(x => Crud.Append(x, receipts))
+            .Push("), (select count(*) ").Also(x => Crud.Append(x, receipts))
+            .Push("), (select array[coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable'), 0)"
+                + ", coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable' and i.due_date < ").Value(today)
+            .Push("), 0), coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'payable'), 0)] ").Also(x => Crud.Append(x, open))
+            .Push("), (select count(*) ").Also(x => Crud.Append(x, services)).Push(")");
+        var response = (await sql.Rows(query, r =>
+        {
+            var due = r.GetFieldValue<decimal[]>(5);
+            return new PartnerSummaryResponse(id, r.GetDecimal(0), r.GetInt64(1), r.IsDBNull(2) ? null : r.GetFieldValue<DateTime>(2),
+                r.GetDecimal(3), r.GetInt64(4), due[0], due[1], due[2], r.GetInt64(6));
+        }, ct))[0];
         await Send.OkAsync(response, ct);
     }
 }

@@ -5,7 +5,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Finance;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.FinancialInstallments;
 
@@ -19,12 +18,20 @@ public static class Installments
         public string? PartnerName { get; init; }
     }
 
-    public static IQueryable<Row> Query(AppDbContext db) =>
-        from i in db.FinancialInstallments.AsNoTracking()
-        join t in db.FinancialTitles.AsNoTracking() on i.TitleId equals t.Id
-        join p in db.Partners.AsNoTracking() on t.PartnerId equals p.Id into partners
-        from p in partners.DefaultIfEmpty()
-        select new Row { I = i, T = t, PartnerName = p == null ? null : p.Name };
+    /// <summary>The from of the installments with their titles and partners (i, t, p), of the company, where the condition (on them) holds</summary>
+    public static SqlText From(Sql sql) => new SqlText(" from financial_installment i join financial_title t on t.tenant_id = i.tenant_id"
+        + " and t.id = i.title_id left join partner p on p.tenant_id = t.tenant_id and p.id = t.partner_id where i.tenant_id = ").Value(sql.TenantId);
+
+    /// <summary>The rows of the from (and what follows it)</summary>
+    public static Task<List<Row>> Rows(Sql sql, SqlText from, CancellationToken ct)
+    {
+        var (installments, titles) = (Table<FinancialInstallment>.Map, Table<FinancialTitle>.Map);
+        return sql.Rows(new SqlText("select p.name, " + installments.Select("i") + ", " + titles.Select("t")).Also(x => Crud.Append(x, from)),
+            r => new Row
+            {
+                PartnerName = r.IsDBNull(0) ? null : r.GetString(0), I = installments.Read(r, 1), T = titles.Read(r, 1 + installments.Width),
+            }, ct);
+    }
 
     public static InstallmentResponse View(Row r, DateOnly today) => new(r.I.Id, r.T.Id, r.T.Code, r.T.Kind, r.T.Description,
         r.T.PartnerId, r.PartnerName, r.T.CategoryId, r.I.InstallmentNumber, r.I.InstallmentsCount, r.I.DueDate, r.I.Amount,
@@ -33,7 +40,7 @@ public static class Installments
 
     public static async Task<InstallmentResponse> One(AppDbContext db, Guid id, CancellationToken ct)
     {
-        var row = await Query(db).FirstOrDefaultAsync(r => r.I.Id == id, ct) ?? throw Problem.NotFound().ToException();
+        var row = (await Rows(db.Sql, From(db.Sql).Append($" and i.id = {id}"), ct)).FirstOrDefault() ?? throw Problem.NotFound().ToException();
         return View(row, Clock.Today());
     }
 
@@ -70,50 +77,48 @@ public sealed class ListInstallments(AppDbContext db) : EndpointWithoutRequest<L
         var from = parameters.Date("dueFrom");
         var to = parameters.Date("dueTo");
         var today = Clock.Today();
-        var query = Installments.Query(db);
+        var sql = db.Sql;
+        var query = Installments.From(sql);
         if (parameters.Get("kind") is { Length: > 0 } kind)
         {
-            query = query.Where(r => r.T.Kind == kind);
+            query.Append($" and t.kind = {kind}");
         }
         if (parameters.Get("status") is { Length: > 0 } status)
         {
-            query = query.Where(r => r.I.Status == status);
+            query.Append($" and i.status = {status}");
         }
         if (parameters.Get("sourceType") is { Length: > 0 } source)
         {
-            query = query.Where(r => r.T.SourceType == source);
+            query.Append($" and t.source_type = {source}");
         }
         if (partner is { } p)
         {
-            query = query.Where(r => r.T.PartnerId == p);
+            query.Append($" and t.partner_id = {p}");
         }
         if (category is { } c)
         {
-            query = query.Where(r => r.T.CategoryId == c);
+            query.Append($" and t.category_id = {c}");
         }
         if (from is { } f)
         {
-            query = query.Where(r => r.I.DueDate >= f);
+            query.Append($" and i.due_date >= {f}");
         }
         if (to is { } t)
         {
-            query = query.Where(r => r.I.DueDate <= t);
+            query.Append($" and i.due_date <= {t}");
         }
         if (parameters.Get("q")?.Trim() is { Length: > 0 } text)
         {
-            var pattern = "%" + ListQuery.EscapeLike(text) + "%";
-            query = query.Where(r =>
-                EF.Functions.Like(AppDbContext.SearchText(r.T.Code), AppDbContext.SearchText(pattern), "!")
-                || EF.Functions.Like(AppDbContext.SearchText(r.T.Description), AppDbContext.SearchText(pattern), "!")
-                || EF.Functions.Like(AppDbContext.SearchText(r.PartnerName), AppDbContext.SearchText(pattern), "!"));
+            var pattern = query.Param("%" + ListQuery.EscapeLike(text) + "%");
+            query.Push(" and (" + string.Join(" or ", new[] { "t.code", "t.description", "p.name" }.Select(c => ListQuery.Searched(c, pattern))) + ")");
         }
         if (parameters.Flag("overdue"))
         {
-            query = query.Where(r => r.I.DueDate < today && (r.I.Status == "open" || r.I.Status == "partial"));
+            query.Append($" and i.due_date < {today} and i.status in ('open', 'partial')");
         }
-        var total = await query.LongCountAsync(ct);
-        var rows = await query.OrderBy(r => r.I.DueDate).ThenBy(r => r.T.Number).ThenBy(r => r.I.InstallmentNumber)
-            .Skip(page * size).Take(size).ToListAsync(ct);
+        var total = await sql.Scalar<long>(new SqlText("select count(*)").Also(x => Crud.Append(x, query)), ct);
+        var rows = await Installments.Rows(sql, query.Push(" order by i.due_date, t.number, i.installment_number limit ").Value(size)
+            .Push(" offset ").Value(page * size), ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         await Send.OkAsync(rows.Select(r => Installments.View(r, today)).ToList(), ct);
     }
