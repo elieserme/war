@@ -111,7 +111,7 @@ public sealed partial class DemoSeed
             {
                 line["discountPercent"] = "5";
             }
-            items.Add(line);
+            items.Add((JsonNode)line);
             sold.Add((p.Id, quantity));
         }
         if (items.Count == 0)
@@ -199,7 +199,7 @@ public sealed partial class DemoSeed
         {
             var quantity = p.Cost > 500 ? Between(3, 6) : Between(15, 40);
             var unitCost = DemoValues.Round(p.Cost * Factor(0.95, 0.1));
-            items.Add(new JsonObject { ["productId"] = p.Id, ["quantity"] = Text(quantity), ["unitCost"] = DemoValues.Money(unitCost) });
+            items.Add((JsonNode)new JsonObject { ["productId"] = p.Id, ["quantity"] = Text(quantity), ["unitCost"] = DemoValues.Money(unitCost) });
             lines.Add((p.Id, quantity));
         }
         var supplier = Pick(suppliers);
@@ -229,7 +229,7 @@ public sealed partial class DemoSeed
         var withPart = false;
         if (part is not null && Between(0, 4) > 0)
         {
-            items.Add(new JsonObject { ["productId"] = part.Id, ["quantity"] = "1" });
+            items.Add((JsonNode)new JsonObject { ["productId"] = part.Id, ["quantity"] = "1" });
             withPart = true;
         }
         var order = await Post("/v1/service-orders", new JsonObject

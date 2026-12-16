@@ -5,7 +5,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Features.Purchases;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 using Decisao.Api.Domain.Entities;
 
 namespace Decisao.Api.Features.PurchaseReceipts;

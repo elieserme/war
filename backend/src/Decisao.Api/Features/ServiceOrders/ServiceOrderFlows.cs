@@ -6,14 +6,13 @@ using Decisao.Api.Features.Finance;
 using Decisao.Api.Features.Sales;
 using Decisao.Api.Features.Stock;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.ServiceOrders;
 
 /// <summary>What a service order does to the stock and the money (04 §9, §11.4)</summary>
-public sealed class ServiceOrderFlows(AppDbContext db, StockService stock, Charges charges)
+public sealed class ServiceOrderFlows(AppDb db, StockService stock, Charges charges)
 {
-    public AppDbContext Db => db;
+    public AppDb Db => db;
 
     public static readonly string[] Done = ["completed", "delivered", "cancelled"];
     public static readonly string[] Editable = ["open", "diagnosing", "awaiting_approval", "approved", "in_progress", "awaiting_parts"];
@@ -48,7 +47,7 @@ public sealed class ServiceOrderFlows(AppDbContext db, StockService stock, Charg
 
     public async Task RequireMember(Guid user, string field)
     {
-        if (!await db.Memberships.AnyAsync(m => m.UserId == user && m.Status == "active"))
+        if (!await db.Sql.Exists<Membership>($"t.user_id = {user} and t.status = 'active'"))
         {
             throw Problem.Invalid(field, "O usuário não é um membro ativo da empresa.").ToException();
         }
@@ -67,8 +66,7 @@ public sealed class ServiceOrderFlows(AppDbContext db, StockService stock, Charg
         {
             var field = $"items[{i}]";
             var row = order.Items[i];
-            var p = await db.Products.Where(x => x.Id == row.ProductId).Select(x => new { x.Kind, x.Name, x.SalePrice, x.Active, x.ServiceCode })
-                .FirstOrDefaultAsync();
+            var p = await db.Sql.Find<Product>(row.ProductId);
             if (p is not { Active: true })
             {
                 throw Problem.Invalid(field + ".productId", "Produto não encontrado ou inativo.").ToException();
@@ -156,7 +154,7 @@ public sealed class ServiceOrderFlows(AppDbContext db, StockService stock, Charg
         for (var n = 0; n < pieces.Count; n++)
         {
             var unitCost = n < moved.Length && moved[n] is { } m ? m.UnitCost
-                : await db.Products.Where(p => p.Id == pieces[n].ProductId).Select(p => p.AverageCost).FirstOrDefaultAsync();
+                : (await db.Sql.Find<Product>(pieces[n].ProductId))?.AverageCost ?? 0;
             pieces[n].UnitCost = Round(unitCost, 4);
             pieces[n].StockApplied = true;
         }
@@ -182,7 +180,7 @@ public sealed class ServiceOrderFlows(AppDbContext db, StockService stock, Charg
             order.Total, category);
         if (payments.Count == 0 && order.Total > 0)
         {
-            if (term is not { } t || !await db.PaymentTerms.AnyAsync(x => x.Id == t))
+            if (term is not { } t || !await db.Sql.Exists<Domain.Entities.PaymentTerm>($"t.id = {t}"))
             {
                 throw Problem.Invalid("payments", "Informe os pagamentos ou a condição de pagamento.").ToException();
             }

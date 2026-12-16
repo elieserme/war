@@ -8,8 +8,12 @@ using Decisao.Api.Infrastructure.Persistence;
 
 namespace Decisao.Api.Common.Crud;
 
-/// <summary>What a hook of a resource works with: the context of the write and the caller</summary>
-public sealed record CrudContext(AppDbContext Db, AuditTrail Trail, Caller Caller, IServiceProvider Services);
+/// <summary>What a hook of a resource works with: the database of the write and the caller</summary>
+public sealed record CrudContext(AppDb Db, AuditTrail Trail, Caller Caller, IServiceProvider Services)
+{
+    /// <summary>The SQL of the request, on the connection and transaction of <see cref="Db"/></summary>
+    public Sql Sql => Services.GetRequiredService<Sql>();
+}
 
 /// <summary>
 /// A register served by the generic CRUD (docs/02-api.md §8.1, core.Spec of the Go API): list,
@@ -65,15 +69,20 @@ public abstract class CrudResource<TEntity, TRequest, TResponse>
         ResourceField<TEntity>.Of("updatedBy", e => e.UpdatedBy),
     ];
 
-    /// <summary>The query of the records, with the children the answer shows</summary>
-    public virtual IQueryable<TEntity> Query(AppDbContext db) => db.Set<TEntity>();
+    /// <summary>Reads the children the answer shows of the records</summary>
+    public virtual Task Load(Sql sql, IReadOnlyList<TEntity> records, CancellationToken ct) => Task.CompletedTask;
 
-    /// <summary>The filters of a list besides the fields (the Extra parameters)</summary>
-    public virtual Task<IQueryable<TEntity>> FilterList(AppDbContext db, IQueryable<TEntity> query, QueryParams parameters,
-        Caller caller) => Task.FromResult(query);
+    /// <summary>Writes the children of the record as <see cref="Apply"/> left them (stored: as they were; null when new)</summary>
+    public virtual Task SaveChildren(Sql sql, TEntity record, TEntity? stored, CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>The filters of a list besides the fields (the Extra parameters), as " and ..." on t</summary>
+    public virtual Task FilterList(Sql sql, SqlText where, QueryParams parameters, Caller caller) => Task.CompletedTask;
 
     /// <summary>The records a caller sees (the own ones, for a seller); null for every record</summary>
     public virtual Expression<Func<TEntity, bool>>? Visible(Caller caller) => null;
+
+    /// <summary><see cref="Visible"/> in SQL: what it appends (" and ..." on t); null for every record</summary>
+    public virtual Action<SqlText>? Scope(Caller caller) => null;
 
     /// <summary>
     /// The clients make the ids (what is made offline): a POST of an id already there answers the
@@ -98,7 +107,7 @@ public abstract class CrudResource<TEntity, TRequest, TResponse>
         Guid.TryParse((string?)data[field], out var id) && ids.Contains(id);
 
     /// <summary>The answer of a revision of the history</summary>
-    public virtual object FromHistory(JsonNode data) => data.Deserialize<TResponse>(JsonConventions.Options)!;
+    public virtual object FromHistory(JsonNode data) => data.Deserialize(JsonConventions.Info<TResponse>())!;
 
     /// <summary>The view of a record for the caller (a resource may hide fields without a permission)</summary>
     public virtual TResponse Present(TEntity entity, Caller caller) => ToResponse(entity);
@@ -107,7 +116,7 @@ public abstract class CrudResource<TEntity, TRequest, TResponse>
     public virtual object PresentHistory(JsonNode data, Caller caller) => FromHistory(data);
 
     /// <summary>The request a deleted record is added back from</summary>
-    public virtual TRequest FromSnapshot(JsonNode data) => data.Deserialize<TRequest>(JsonConventions.Options)!;
+    public virtual TRequest FromSnapshot(JsonNode data) => data.Deserialize(JsonConventions.Info<TRequest>())!;
 
     /// <summary>Writes the request onto the entity (new or stored): the fields the client sets and the children</summary>
     public abstract void Apply(TRequest request, TEntity entity, CrudContext context);

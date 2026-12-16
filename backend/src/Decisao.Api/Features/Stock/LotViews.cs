@@ -4,7 +4,6 @@ using Decisao.Api.Common.Json;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Stock;
 
@@ -67,78 +66,73 @@ public sealed class LotFilter
 /// </summary>
 public static class LotViews
 {
-    private sealed class LotRow
+    /// <summary>The lots of the filter, the first to expire first, and how many there are</summary>
+    public static async Task<(List<StockLotResponse> Items, long Total)> List(AppDb db, LotFilter f, int? page, int? size,
+        CancellationToken ct)
     {
-        public required Domain.Entities.StockLot L { get; init; }
-        public required string Sku { get; init; }
-        public required string Name { get; init; }
-        public string? Barcode { get; init; }
-        public string? Location { get; init; }
-    }
-
-    private static IQueryable<LotRow> Query(AppDbContext db, LotFilter f)
-    {
-        var query = from l in db.StockLots.AsNoTracking()
-                    join p in db.Products.AsNoTracking() on l.ProductId equals p.Id
-                    select new LotRow { L = l, Sku = p.Sku, Name = p.Name, Barcode = p.Barcode, Location = p.Location };
+        var sql = db.Sql;
+        var where = new SqlText(" from stock_lot t join product p on p.tenant_id = t.tenant_id and p.id = t.product_id where t.tenant_id = ")
+            .Value(sql.TenantId);
         if (f.Product is { } product)
         {
-            query = query.Where(r => r.L.ProductId == product);
+            where.Append($" and t.product_id = {product}");
         }
         if (f.Kind is { } kind)
         {
-            query = query.Where(r => r.L.Kind == kind);
+            where.Append($" and t.kind = {kind}");
         }
         if (f.Code?.Trim() is { Length: > 0 } code)
         {
-            query = query.Where(r => r.L.Code == code);
+            where.Append($" and t.code = {code}");
         }
         if (f.Q?.Trim() is { Length: > 0 } text)
         {
-            var pattern = "%" + ListQuery.EscapeLike(text) + "%";
-            query = query.Where(r => EF.Functions.Like(AppDbContext.SearchText(r.L.Code), AppDbContext.SearchText(pattern), "!")
-                || EF.Functions.Like(AppDbContext.SearchText(r.Name), AppDbContext.SearchText(pattern), "!")
-                || EF.Functions.Like(AppDbContext.SearchText(r.Sku), AppDbContext.SearchText(pattern), "!")
-                || EF.Functions.Like(AppDbContext.SearchText(r.Barcode), AppDbContext.SearchText(pattern), "!"));
+            var pattern = where.Param("%" + ListQuery.EscapeLike(text) + "%");
+            where.Push(" and (" + string.Join(" or ", new[] { "t.code", "p.name", "p.sku", "p.barcode" }
+                .Select(c => ListQuery.Searched(c, pattern))) + ")");
         }
         if (f.ExpiresBefore is { } day)
         {
-            query = query.Where(r => r.L.ExpirationDate <= day);
+            where.Append($" and t.expiration_date <= {day}");
         }
         if (f.Ids is { } ids)
         {
-            query = query.Where(r => ids.Contains(r.L.Id));
+            where.Append($" and t.id = any({ids.ToArray()})");
         }
         if (f.InStock || f.Warehouse is not null || f.Store is not null)
         {
-            var (warehouse, store, inStock) = (f.Warehouse, f.Store, f.InStock);
-            var scope = from b in db.StockLotBalances.AsNoTracking()
-                        join w in db.Warehouses.AsNoTracking() on b.WarehouseId equals w.Id
-                        where (warehouse == null || b.WarehouseId == warehouse) && (store == null || w.StoreId == store)
-                            && (inStock ? b.Quantity > 0 : b.Quantity != 0)
-                        select b.LotId;
-            query = query.Where(r => scope.Contains(r.L.Id));
+            where.Push(" and exists (select 1 from stock_lot_balance b join warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id"
+                + " where b.tenant_id = t.tenant_id and b.lot_id = t.id and b.quantity " + (f.InStock ? "> 0" : "<> 0"));
+            if (f.Warehouse is { } warehouse)
+            {
+                where.Append($" and b.warehouse_id = {warehouse}");
+            }
+            if (f.Store is { } store)
+            {
+                where.Append($" and w.store_id = {store}");
+            }
+            where.Push(")");
         }
-        return query;
-    }
-
-    /// <summary>The lots of the filter, the first to expire first, and how many there are</summary>
-    public static async Task<(List<StockLotResponse> Items, long Total)> List(AppDbContext db, LotFilter f, int? page, int? size,
-        CancellationToken ct)
-    {
-        var query = Query(db, f);
-        var total = await query.LongCountAsync(ct);
-        var ordered = query.OrderBy(r => r.L.ExpirationDate == null).ThenBy(r => r.L.ExpirationDate).ThenBy(r => r.Name)
-            .ThenBy(r => r.L.Code).ThenBy(r => r.L.Id);
-        var rows = page is { } p && size is { } s ? await ordered.Skip(p * s).Take(s).ToListAsync(ct) : await ordered.ToListAsync(ct);
-        var ids = rows.Select(r => r.L.Id).ToList();
-        var places = (await (from b in db.StockLotBalances.AsNoTracking()
-                             join w in db.Warehouses.AsNoTracking() on b.WarehouseId equals w.Id
-                             join st in db.Stores.AsNoTracking() on w.StoreId equals st.Id
-                             where ids.Contains(b.LotId) && b.Quantity != 0
-                             orderby b.LotId, w.Code, b.Id
-                             select new { b.LotId, Place = new StockLotPlaceResponse(b.WarehouseId, w.Code, w.Name, w.StoreId, st.Name, b.Quantity) })
-                .ToListAsync(ct)).GroupBy(x => x.LotId).ToDictionary(g => g.Key, g => g.Select(x => x.Place).ToList());
+        var total = await sql.Scalar<long>(new SqlText("select count(*)").Also(x => Crud.Append(x, where)), ct);
+        var map = Infrastructure.Persistence.Table<Domain.Entities.StockLot>.Map;
+        var list = new SqlText("select p.sku, p.name, p.location, " + map.Select("t")).Also(x => Crud.Append(x, where))
+            .Push(" order by t.expiration_date is null, t.expiration_date, p.name, t.code, t.id");
+        if (page is { } n && size is { } s)
+        {
+            list.Push(" limit ").Value(s).Push(" offset ").Value(n * s);
+        }
+        var rows = await sql.Rows(list, r => (Sku: r.GetString(0), Name: r.GetString(1), Location: r.IsDBNull(2) ? null : r.GetString(2),
+            L: map.Read(r, 3)), ct);
+        var lotIds = rows.Select(r => r.L.Id).ToArray();
+        var places = (await sql.Rows($"""
+                select b.lot_id, b.warehouse_id, w.code, w.name, w.store_id, st.name, b.quantity from stock_lot_balance b
+                join warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id
+                join store st on st.tenant_id = w.tenant_id and st.id = w.store_id
+                where b.tenant_id = {sql.TenantId} and b.lot_id = any({lotIds}) and b.quantity <> 0
+                order by b.lot_id, w.code, b.id
+                """, r => (LotId: r.GetGuid(0), Place: new StockLotPlaceResponse(r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetGuid(4),
+                r.GetString(5), r.GetDecimal(6))), ct))
+            .GroupBy(x => x.LotId).ToDictionary(g => g.Key, g => g.Select(x => x.Place).ToList());
         var today = Clock.Today();
         var items = rows.Select(r =>
         {
@@ -150,42 +144,53 @@ public static class LotViews
     }
 
     /// <summary>The lot; 404 when it is not of the company</summary>
-    public static async Task<StockLotResponse> One(AppDbContext db, Guid id, CancellationToken ct) =>
+    public static async Task<StockLotResponse> One(AppDb db, Guid id, CancellationToken ct) =>
         (await List(db, new LotFilter { Ids = [id] }, null, null, ct)).Items.FirstOrDefault() ?? throw Problem.NotFound().ToException();
+
+    private sealed record Source(string? Code, Guid? Partner, string? Name, string? Document);
 
     /// <summary>
     /// Every movement of the lot, oldest first: the quantity of the lot, the warehouse, the
     /// document (its code) and the partner of it (the supplier of a purchase, the customer of a
     /// sale or of a service order)
     /// </summary>
-    public static async Task<List<StockLotEventResponse>> Trace(AppDbContext db, Guid lot, CancellationToken ct)
+    public static async Task<List<StockLotEventResponse>> Trace(AppDb db, Guid lot, CancellationToken ct)
     {
-        var rows = await (from ml in db.StockMovementLots.AsNoTracking()
-                          join m in db.StockMovements.AsNoTracking() on ml.MovementId equals m.Id
-                          join w in db.Warehouses.AsNoTracking() on m.WarehouseId equals w.Id
-                          join st in db.Stores.AsNoTracking() on w.StoreId equals st.Id
-                          where ml.LotId == lot
-                          orderby m.OccurredAt, m.Id
-                          select new { M = m, ml.Quantity, WarehouseCode = w.Code, WarehouseName = w.Name, w.StoreId, StoreName = st.Name })
-            .ToListAsync(ct);
-        List<Guid> Sources(string type) => rows.Where(r => r.M.SourceType == type && r.M.SourceId != null)
-            .Select(r => r.M.SourceId!.Value).Distinct().ToList();
-        var (receiptIds, saleIds, orderIds, transferIds, countIds) =
-            (Sources("purchase_receipt"), Sources("sales_order"), Sources("service_order"), Sources("stock_transfer"), Sources("inventory_count"));
-        var receipts = await db.PurchaseReceipts.AsNoTracking().Where(x => receiptIds.Contains(x.Id))
-            .Select(x => new { x.Id, x.Code, x.SupplierId }).ToDictionaryAsync(x => x.Id, ct);
-        var sales = await db.SalesOrders.AsNoTracking().Where(x => saleIds.Contains(x.Id))
-            .Select(x => new { x.Id, x.Code, x.CustomerId, x.CustomerName, x.CustomerDocument }).ToDictionaryAsync(x => x.Id, ct);
-        var orders = await db.ServiceOrders.AsNoTracking().Where(x => orderIds.Contains(x.Id))
-            .Select(x => new { x.Id, x.Code, x.CustomerId }).ToDictionaryAsync(x => x.Id, ct);
-        var transfers = await db.StockTransfers.AsNoTracking().Where(x => transferIds.Contains(x.Id))
-            .Select(x => new { x.Id, x.Code }).ToDictionaryAsync(x => x.Id, x => x.Code, ct);
-        var counts = await db.InventoryCounts.AsNoTracking().Where(x => countIds.Contains(x.Id))
-            .Select(x => new { x.Id, x.Code }).ToDictionaryAsync(x => x.Id, x => x.Code, ct);
-        var partnerIds = receipts.Values.Select(r => (Guid?)r.SupplierId).Concat(sales.Values.Select(s => s.CustomerId))
-            .Concat(orders.Values.Select(o => (Guid?)o.CustomerId)).OfType<Guid>().Distinct().ToList();
-        var partners = await db.Partners.AsNoTracking().Where(p => partnerIds.Contains(p.Id))
-            .Select(p => new { p.Id, p.Name, p.Document }).ToDictionaryAsync(p => p.Id, ct);
+        var sql = db.Sql;
+        var tenant = sql.TenantId;
+        var map = Infrastructure.Persistence.Table<Domain.Entities.StockMovement>.Map;
+        var rows = await sql.Rows(new SqlText("select ml.quantity, w.code, w.name, w.store_id, st.name, " + map.Select("m")
+                + " from stock_movement_lot ml join stock_movement m on m.tenant_id = ml.tenant_id and m.id = ml.movement_id"
+                + " join warehouse w on w.tenant_id = m.tenant_id and w.id = m.warehouse_id"
+                + " join store st on st.tenant_id = w.tenant_id and st.id = w.store_id where ml.tenant_id = ")
+                .Value(tenant).Append($" and ml.lot_id = {lot} order by m.occurred_at, m.id"),
+            r => (Quantity: r.GetDecimal(0), WarehouseCode: r.GetString(1), WarehouseName: r.GetString(2), StoreId: r.GetGuid(3),
+                StoreName: r.GetString(4), M: map.Read(r, 5)), ct);
+        Guid[] Sources(string type) => rows.Where(r => r.M.SourceType == type && r.M.SourceId != null)
+            .Select(r => r.M.SourceId!.Value).Distinct().ToArray();
+        static Guid? OptGuid(System.Data.Common.DbDataReader r, int i) => r.IsDBNull(i) ? null : r.GetGuid(i);
+        static string? OptText(System.Data.Common.DbDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
+        async Task<Dictionary<Guid, Source>> Read(string type, string select)
+        {
+            var ids = Sources(type);
+            if (ids.Length == 0)
+            {
+                return [];
+            }
+            return (await sql.Rows(new SqlText("select id, " + select + " from " + type + " where tenant_id = ").Value(tenant)
+                    .Append($" and id = any({ids})"),
+                r => (Id: r.GetGuid(0), Source: new Source(OptText(r, 1), r.FieldCount > 2 ? OptGuid(r, 2) : null,
+                    r.FieldCount > 3 ? OptText(r, 3) : null, r.FieldCount > 4 ? OptText(r, 4) : null)), ct))
+                .ToDictionary(x => x.Id, x => x.Source);
+        }
+        var receipts = await Read("purchase_receipt", "code, supplier_id");
+        var sales = await Read("sales_order", "code, customer_id, customer_name, customer_document");
+        var orders = await Read("service_order", "code, customer_id");
+        var transfers = await Read("stock_transfer", "code");
+        var counts = await Read("inventory_count", "code");
+        var partnerIds = receipts.Values.Concat(sales.Values).Concat(orders.Values).Select(s => s.Partner).OfType<Guid>().Distinct().ToArray();
+        var partners = (await sql.Rows($"select id, name, document from partner where tenant_id = {tenant} and id = any({partnerIds})",
+            r => (Id: r.GetGuid(0), Name: r.GetString(1), Document: OptText(r, 2)), ct)).ToDictionary(p => p.Id);
         return rows.Select(r =>
         {
             var m = r.M;
@@ -195,19 +200,19 @@ public static class LotViews
             switch (m.SourceType)
             {
                 case "purchase_receipt" when receipts.TryGetValue(source, out var receipt):
-                    (code, role, partner) = (receipt.Code, "supplier", receipt.SupplierId);
+                    (code, role, partner) = (receipt.Code, "supplier", receipt.Partner);
                     break;
                 case "sales_order" when sales.TryGetValue(source, out var sale):
-                    (code, role, partner, name, document) = (sale.Code, "customer", sale.CustomerId, sale.CustomerName, sale.CustomerDocument);
+                    (code, role, partner, name, document) = (sale.Code, "customer", sale.Partner, sale.Name, sale.Document);
                     break;
                 case "service_order" when orders.TryGetValue(source, out var order):
-                    (code, role, partner) = (order.Code, "customer", order.CustomerId);
+                    (code, role, partner) = (order.Code, "customer", order.Partner);
                     break;
                 case "stock_transfer" when transfers.TryGetValue(source, out var transfer):
-                    code = transfer;
+                    code = transfer.Code;
                     break;
                 case "inventory_count" when counts.TryGetValue(source, out var count):
-                    code = count;
+                    code = count.Code;
                     break;
             }
             if (partner is { } p && partners.TryGetValue(p, out var found))
@@ -222,7 +227,7 @@ public static class LotViews
 }
 
 /// <summary>GET /v1/stock/lots: finds the lots and serial numbers, with where each one is; the first to expire first</summary>
-public sealed class ListLots(AppDbContext db) : EndpointWithoutRequest<List<StockLotResponse>>
+public sealed class ListLots(AppDb db) : EndpointWithoutRequest<List<StockLotResponse>>
 {
     public override void Configure()
     {
@@ -241,7 +246,7 @@ public sealed class ListLots(AppDbContext db) : EndpointWithoutRequest<List<Stoc
 }
 
 /// <summary>GET /v1/stock/lots/{id}: the lot (or serial number) and where it is</summary>
-public sealed class GetLot(AppDbContext db) : Endpoint<RecordPath, StockLotResponse>
+public sealed class GetLot(AppDb db) : Endpoint<RecordPath, StockLotResponse>
 {
     public override void Configure()
     {
@@ -257,7 +262,7 @@ public sealed class GetLot(AppDbContext db) : Endpoint<RecordPath, StockLotRespo
 }
 
 /// <summary>GET /v1/stock/lots/{id}/trace: the lot and its path, every movement with its document and partner</summary>
-public sealed class TraceLot(AppDbContext db) : Endpoint<RecordPath, StockLotTraceResponse>
+public sealed class TraceLot(AppDb db) : Endpoint<RecordPath, StockLotTraceResponse>
 {
     public override void Configure()
     {

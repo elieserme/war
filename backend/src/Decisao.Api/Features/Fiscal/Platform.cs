@@ -2,13 +2,13 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Decisao.Api.Common;
 using Decisao.Api.Common.Crud;
+using Decisao.Api.Common.Json;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Common.Validation;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Platform;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Fiscal;
 
@@ -58,19 +58,15 @@ public static class PlatformFiscal
 
     public static readonly string[] TaxRegimes = ["mei", "simples_nacional", "simples_excesso", "lucro_presumido", "lucro_real"];
 
-    public static async Task<PlatformFiscalSettings> Load(AppDbContext db, CancellationToken ct) =>
-        await db.PlatformFiscalSettings.AsNoTracking().FirstOrDefaultAsync(p => p.Id == 1, ct) ?? new PlatformFiscalSettings();
+    public static async Task<PlatformFiscalSettings> Load(AppDb db, CancellationToken ct) =>
+        await db.Sql.FirstAll<PlatformFiscalSettings>($"t.id = 1", ct: ct) ?? new PlatformFiscalSettings();
 
-    /// <summary>The row made when missing, locked and tracked, in the write that changes it</summary>
-    public static async Task<PlatformFiscalSettings> Locked(AppDbContext db, CancellationToken ct)
+    /// <summary>The row made when missing, locked, in the write that changes it (and writes it back)</summary>
+    public static async Task<PlatformFiscalSettings> Locked(AppDb db, CancellationToken ct)
     {
-        await db.Database.ExecuteSqlAsync($"insert into platform_fiscal_settings (id) values (1) on conflict (id) do nothing", ct);
-        await db.Database.ExecuteSqlAsync($"select 1 from platform_fiscal_settings where id = 1 for update", ct);
-        foreach (var entry in db.ChangeTracker.Entries<PlatformFiscalSettings>().ToList())
-        {
-            entry.State = EntityState.Detached;
-        }
-        return await db.PlatformFiscalSettings.FirstAsync(p => p.Id == 1, ct);
+        await db.Sql.Execute($"insert into platform_fiscal_settings (id) values (1) on conflict (id) do nothing", ct);
+        await db.Sql.Execute($"select 1 from platform_fiscal_settings where id = 1 for update", ct);
+        return (await db.Sql.FirstAll<PlatformFiscalSettings>($"t.id = 1", ct: ct))!;
     }
 
     /// <summary>What the ACBr API requires of the issuer and it lacks</summary>
@@ -135,26 +131,25 @@ public static class PlatformFiscal
         public string Name => string.IsNullOrEmpty(Company?.LegalName) ? Invoice.CompanyName : Company.LegalName;
     }
 
-    public static async Task<PaidInvoice?> Paid(AppDbContext db, Guid id, bool lockRow, CancellationToken ct)
+    public static async Task<PaidInvoice?> Paid(AppDb db, Guid id, bool lockRow, CancellationToken ct)
     {
         if (lockRow)
         {
-            await db.Database.ExecuteSqlAsync($"select 1 from invoice where id = {id} for update", ct);
+            await db.Sql.Execute($"select 1 from invoice where id = {id} for update", ct);
         }
-        var inv = await db.Invoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id, ct);
+        var inv = await db.Sql.FirstAll<Invoice>($"t.id = {id}", ct: ct);
         if (inv is null)
         {
             return null;
         }
-        var plan = await db.Plans.Where(p => p.Id == inv.PlanId).Select(p => p.Name).FirstOrDefaultAsync(ct) ?? "";
-        var company = await db.Companies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == inv.CompanyId, ct);
+        var plan = await db.Sql.Scalar<string>($"select name from plan where id = {inv.PlanId}", ct) ?? "";
+        var company = await db.Sql.FirstAll<Company>($"t.id = {inv.CompanyId}", ct: ct);
         var email = string.IsNullOrEmpty(company?.Email)
-            ? await (
-                from uc in db.UserCompanies
-                join u in db.CustomUsers on uc.UserId equals u.Id
-                where uc.CompanyId == inv.CompanyId && uc.Status == "active" && uc.Roles.Contains("owner")
-                orderby u.Email
-                select u.Email).FirstOrDefaultAsync(ct)
+            ? await db.Sql.Scalar<string>($"""
+                select u.email from user_company uc join custom_user u on u.id = uc.user_id
+                where uc.company_id = {inv.CompanyId} and uc.status = 'active' and 'owner' = any(uc.roles)
+                order by u.email limit 1
+                """, ct)
             : company.Email;
         return new PaidInvoice(inv, plan, inv.PaidAmount ?? inv.Total, company, email);
     }
@@ -182,22 +177,21 @@ public static class PlatformFiscal
     /// Writes the pending NFS-e of the paid invoice, in the write (the job sends it); false when
     /// the invoice has a live one already
     /// </summary>
-    public static async Task<bool> Queue(AppDbContext db, PlatformFiscalSettings p, PaidInvoice v, Guid id, DateTime now, Guid? actor,
+    public static async Task<bool> Queue(AppDb db, PlatformFiscalSettings p, PaidInvoice v, Guid id, DateTime now, Guid? actor,
         CancellationToken ct)
     {
         var invoice = v.Invoice.Id;
-        if (await db.PlatformFiscalDocuments.AnyAsync(d => d.InvoiceId == invoice
-            && (d.Status == FiscalService.Pending || d.Status == FiscalService.Authorized || d.Status == FiscalService.Cancelling), ct))
+        if (await db.Sql.Exists<PlatformFiscalDocument>(
+                $"t.invoice_id = {invoice} and t.status in ({FiscalService.Pending}, {FiscalService.Authorized}, {FiscalService.Cancelling})", ct))
         {
             return false;
         }
-        db.PlatformFiscalDocuments.Add(new PlatformFiscalDocument
+        await db.Sql.Insert(new PlatformFiscalDocument
         {
             Id = id, CompanyId = v.Invoice.CompanyId, InvoiceId = invoice, InvoiceNumber = v.Invoice.Number, Kind = "nfse",
             Environment = p.NfseEnvironment, Status = FiscalService.Pending, CustomerName = FiscalService.Limit(v.Name, 300), Amount = v.Paid,
             Request = Dps(id, p, v, now).ToJsonString(), NextCheckAt = now, CreatedAt = now, CreatedBy = actor, UpdatedAt = now, UpdatedBy = actor,
-        });
-        await db.SaveChangesAsync(ct);
+        }, ct);
         return true;
     }
 
@@ -206,7 +200,7 @@ public static class PlatformFiscal
     /// transaction, when the emission of the platform is on and complete. Otherwise (or for an
     /// invoice paid by the credits) nothing is issued; the operator issues it later.
     /// </summary>
-    public static async Task QueueInvoice(AppDbContext db, AppSettings settings, Guid invoice, DateTime now, CancellationToken ct)
+    public static async Task QueueInvoice(AppDb db, AppSettings settings, Guid invoice, DateTime now, CancellationToken ct)
     {
         if (settings.AcbrClientId.Length == 0 || settings.AcbrClientSecret.Length == 0)
         {
@@ -239,24 +233,21 @@ public sealed partial class FiscalService
     private JsonNode View(PlatformFiscalSettings p)
     {
         var now = Clock.Now();
-        return Node(new
-        {
-            available = acbr.Enabled, cnpj = p.Cnpj, legalName = p.LegalName, tradeName = p.TradeName,
-            municipalRegistration = p.MunicipalRegistration, taxRegime = p.TaxRegime, email = p.Email, phone = p.Phone,
-            address = new
-            {
-                zipCode = p.ZipCode, street = p.Street, number = p.Number, complement = p.Complement, district = p.District, city = p.City,
-                cityIbgeCode = p.CityIbgeCode, state = p.State,
-            },
-            nfse = new
-            {
-                enabled = p.NfseEnabled, environment = p.NfseEnvironment, nationalCode = p.NfseNationalCode, municipalCode = p.NfseMunicipalCode,
-                issRate = Rate(p.NfseIssRate), specialRegime = p.NfseSpecialRegime,
-                description = string.IsNullOrEmpty(p.NfseDescription) ? PlatformFiscal.DefaultDescription : p.NfseDescription,
-                provider = p.NfseProvider, cityEnvironments = p.NfseCityEnvironments, cityCredentials = p.NfseCityCredentials,
-            },
-            certificate = CertificateView(p, now), syncedAt = p.AcbrSyncedAt, missing = PlatformFiscal.Missing(p, now),
-        });
+        return Node(JsonConventions.Object(
+            ("available", acbr.Enabled), ("cnpj", p.Cnpj), ("legalName", p.LegalName), ("tradeName", p.TradeName),
+            ("municipalRegistration", p.MunicipalRegistration), ("taxRegime", p.TaxRegime), ("email", p.Email), ("phone", p.Phone),
+            ("address", JsonConventions.Object(
+                ("zipCode", p.ZipCode), ("street", p.Street), ("number", p.Number), ("complement", p.Complement), ("district", p.District), ("city", p.City),
+                ("cityIbgeCode", p.CityIbgeCode), ("state", p.State)
+            )),
+            ("nfse", JsonConventions.Object(
+                ("enabled", p.NfseEnabled), ("environment", p.NfseEnvironment), ("nationalCode", p.NfseNationalCode), ("municipalCode", p.NfseMunicipalCode),
+                ("issRate", Rate(p.NfseIssRate)), ("specialRegime", p.NfseSpecialRegime),
+                ("description", string.IsNullOrEmpty(p.NfseDescription) ? PlatformFiscal.DefaultDescription : p.NfseDescription),
+                ("provider", p.NfseProvider), ("cityEnvironments", p.NfseCityEnvironments), ("cityCredentials", p.NfseCityCredentials)
+            )),
+            ("certificate", CertificateView(p, now)), ("syncedAt", p.AcbrSyncedAt), ("missing", PlatformFiscal.Missing(p, now))
+        ));
     }
 
     /// <summary>GET /v1/platform/fiscal/settings</summary>
@@ -369,8 +360,9 @@ public sealed partial class FiscalService
                 throw Problem.Invalid("confirmProduction", "Confirme a emissão em produção: as notas terão valor fiscal.").ToException();
             }
             (p.UpdatedAt, p.UpdatedBy) = (Clock.Now(), caller.AccountId);
-            PlatformAuditLog.Add(db, caller, "fiscal.settings_updated", "platform_fiscal_settings", "1",
+            await PlatformAuditLog.Add(db, caller, "fiscal.settings_updated", "platform_fiscal_settings", "1",
                 new Dictionary<string, object?> { ["nfseEnabled"] = p.NfseEnabled, ["environment"] = p.NfseEnvironment });
+            await db.Sql.Update(p, ct);
             await write.Commit(ct);
         }
         try
@@ -406,6 +398,7 @@ public sealed partial class FiscalService
         row.NfseProvider = city?.Provider;
         row.NfseCityEnvironments = city?.Environments ?? [];
         row.NfseCityCredentials = city?.Credentials ?? [];
+        await db.Sql.Update(row, ct);
         await write.Commit(ct);
     }
 
@@ -447,11 +440,12 @@ public sealed partial class FiscalService
             else
             {
                 Keep(row, certificate, owner, now, caller.AccountId);
-                PlatformAuditLog.Add(db, caller, "fiscal.certificate_uploaded", "platform_fiscal_settings", "1", new Dictionary<string, object?>
+                await PlatformAuditLog.Add(db, caller, "fiscal.certificate_uploaded", "platform_fiscal_settings", "1", new Dictionary<string, object?>
                 {
                     ["validUntil"] = certificate.ValidUntil.ToUniversalTime(), ["serialNumber"] = Limit(certificate.Serial, 100),
                 });
             }
+            await db.Sql.Update(row, ct);
             await write.Commit(ct);
         }
         if (refused is not null)
@@ -474,7 +468,8 @@ public sealed partial class FiscalService
         var row = await PlatformFiscal.Locked(db, ct);
         Clear(row);
         (row.UpdatedAt, row.UpdatedBy) = (Clock.Now(), caller.AccountId);
-        PlatformAuditLog.Add(db, caller, "fiscal.certificate_removed", "platform_fiscal_settings", "1");
+        await db.Sql.Update(row, ct);
+        await PlatformAuditLog.Add(db, caller, "fiscal.certificate_removed", "platform_fiscal_settings", "1");
         await write.Commit(ct);
     }
 
@@ -521,7 +516,7 @@ public sealed partial class FiscalService
             {
                 throw NotReady($"Para emitir a NFS-e da plataforma, falta {string.Join(", ", lacks)}. Complete em Admin › Fiscal.");
             }
-            PlatformAuditLog.Add(db, caller, "fiscal.invoice_nfse_issued", "invoice", v.Invoice.Id.ToString(),
+            await PlatformAuditLog.Add(db, caller, "fiscal.invoice_nfse_issued", "invoice", v.Invoice.Id.ToString(),
                 new Dictionary<string, object?> { ["document"] = doc, ["number"] = v.Invoice.Number });
             try
             {
@@ -531,13 +526,12 @@ public sealed partial class FiscalService
                 }
                 await write.Commit(ct);
             }
-            catch (DbUpdateException e) when (e.InnerException is Npgsql.PostgresException { SqlState: "23505" })
+            catch (Npgsql.PostgresException e) when (e.SqlState == "23505")
             {
                 throw Problem.Conflict("fiscal_document_exists", "A fatura já tem uma NFS-e emitida ou em processamento.").ToException();
             }
             company = v.Invoice.CompanyId;
         }
-        Detach(doc);
         return View(await Check(true, company, doc, caller.AccountId, DateTime.UtcNow, ct));
     }
 
@@ -548,7 +542,7 @@ public sealed partial class FiscalService
         var (reason, code) = CheckCancel(r);
         var done = await Cancel(d, reason, code, caller.AccountId, ct);
         await using var write = await writes.BeginGlobal(caller.AccountId, ct);
-        PlatformAuditLog.Add(db, caller, "fiscal.invoice_nfse_cancelled", "invoice", done.SourceRef.ToString(),
+        await PlatformAuditLog.Add(db, caller, "fiscal.invoice_nfse_cancelled", "invoice", done.SourceRef.ToString(),
             new Dictionary<string, object?> { ["document"] = done.Id, ["reason"] = reason });
         await write.Commit(ct);
         return View(done);
@@ -560,35 +554,36 @@ public sealed partial class FiscalService
     /// </summary>
     public async Task<JsonNode> InvoiceFile(string tenant, Guid invoice, string kind, CancellationToken ct)
     {
-        var d = await db.PlatformFiscalDocuments.AsNoTracking().Where(x => x.InvoiceId == invoice && x.CompanyId == tenant
-                && (x.Status == Authorized || x.Status == Cancelling || x.Status == Cancelled))
-            .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(ct) ?? throw Problem.NotFound().ToException();
+        var d = await db.Sql.FirstAll<PlatformFiscalDocument>(
+                $"t.invoice_id = {invoice} and t.company_id = {tenant} and t.status in ({Authorized}, {Cancelling}, {Cancelled})",
+                "t.created_at desc", ct) ?? throw Problem.NotFound().ToException();
         return await File(d, kind, ct);
     }
 
     /// <summary>GET /v1/platform/fiscal-documents: newest first, by status, company and invoice</summary>
     public async Task<(List<JsonObject> Items, long Total)> PlatformDocuments(QueryParams q, int page, int size, CancellationToken ct)
     {
-        var query = db.PlatformFiscalDocuments.AsNoTracking();
+        var query = db.Sql.From<PlatformFiscalDocument>();
         if (q.Get("status") is { Length: > 0 } status)
         {
             if (!Statuses.Contains(status) || status == Denied)
             {
                 throw Problem.Invalid("status", "Valor inválido.").ToException();
             }
-            query = query.Where(d => d.Status == status);
+            query.And($"t.status = {status}");
         }
         if (q.Get("companyId") is { Length: > 0 } company)
         {
             var cnpj = Cnpj.Normalize(company);
-            query = query.Where(d => d.CompanyId == cnpj);
+            query.And($"t.company_id = {cnpj}");
         }
         if (q.Uuid("invoiceId") is { } invoice)
         {
-            query = query.Where(d => d.InvoiceId == invoice);
+            query.And($"t.invoice_id = {invoice}");
         }
-        var total = await query.LongCountAsync(ct);
-        var rows = await query.OrderByDescending(d => d.CreatedAt).ThenByDescending(d => d.Id).Skip(page * size).Take(size).ToListAsync(ct);
+        var counted = new SqlText("select count(*) from (").Also(c => Common.Crud.Crud.Append(c, query)).Push(") n");
+        var total = await db.Sql.Scalar<long>(counted, ct);
+        var rows = await db.Sql.List<PlatformFiscalDocument>(query.Append($" order by t.created_at desc, t.id desc limit {size} offset {page * size}"), ct);
         return (rows.Select(x => View(x)).ToList(), total);
     }
 }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
@@ -45,12 +46,78 @@ public static class JsonConventions
         options.Converters.Add(new UuidConverter());
         options.Converters.Add(new DateConverter());
         options.Converters.Add(new InstantConverter());
-        options.TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { ApplyScales } };
+        // The metadata made at build (ApiJsonContext), never reflection: a type it lacks throws
+        options.TypeInfoResolver = ApiJsonContext.Default.WithAddedModifier(ApplyScales);
+        return options;
+    }
+
+    /// <summary>The metadata of <typeparamref name="T"/> in the options (those of the API by default)</summary>
+    public static JsonTypeInfo<T> Info<T>(JsonSerializerOptions? options = null) =>
+        (JsonTypeInfo<T>)(options ?? Options).GetTypeInfo(typeof(T));
+
+    /// <summary>The value as JSON, by its static type</summary>
+    public static string Serialize<T>(T value, JsonSerializerOptions? options = null) =>
+        JsonSerializer.Serialize(value, Info<T>(options));
+
+    /// <summary>The value as JSON, by the type it is at run time (an object of the history, of a CRUD resource)</summary>
+    public static string SerializeAs(object value, JsonSerializerOptions? options = null) =>
+        JsonSerializer.Serialize(value, (options ?? Options).GetTypeInfo(value.GetType()));
+
+    public static byte[] SerializeToUtf8Bytes<T>(T value, JsonSerializerOptions? options = null) =>
+        JsonSerializer.SerializeToUtf8Bytes(value, Info<T>(options));
+
+    public static JsonNode? ToNode<T>(T value, JsonSerializerOptions? options = null) =>
+        JsonSerializer.SerializeToNode(value, Info<T>(options));
+
+    public static T? Deserialize<T>(string json, JsonSerializerOptions? options = null) =>
+        JsonSerializer.Deserialize(json, Info<T>(options));
+
+    public static T? Deserialize<T>(ReadOnlySpan<byte> json, JsonSerializerOptions? options = null) =>
+        JsonSerializer.Deserialize(json, Info<T>(options));
+
+    public static T? Deserialize<T>(Stream json, JsonSerializerOptions? options = null) =>
+        JsonSerializer.Deserialize(json, Info<T>(options));
+
+    public static T? Deserialize<T>(JsonNode json, JsonSerializerOptions? options = null) =>
+        json.Deserialize(Info<T>(options));
+
+    /// <summary>
+    /// A JSON object of the members in their order, each value written by the type it is at run
+    /// time (as the anonymous objects of before were): what a view builds instead of new { ... },
+    /// which has no metadata made at build
+    /// </summary>
+    public static JsonObject Object(params ReadOnlySpan<(string Key, object? Value)> members)
+    {
+        var o = new JsonObject();
+        foreach (var (key, value) in members)
+        {
+            o[key] = value switch
+            {
+                null => null,
+                JsonNode node => node,
+                _ => JsonSerializer.SerializeToNode(value, Options.GetTypeInfo(value.GetType())),
+            };
+        }
+        return o;
+    }
+
+    /// <summary>An answer of JSON by the metadata of the API (TypedResults.Json with its JsonTypeInfo)</summary>
+    public static Microsoft.AspNetCore.Http.HttpResults.JsonHttpResult<T> Result<T>(T value, int? statusCode = null) =>
+        Microsoft.AspNetCore.Http.TypedResults.Json(value, Info<T>(), statusCode: statusCode);
+
+    /// <summary>
+    /// Options as System.Text.Json's defaults (PascalCase, no converters) over the metadata of
+    /// ApiJsonContext: for the JSON that was written with no options
+    /// </summary>
+    public static JsonSerializerOptions Defaults(JsonSerializerOptions? like = null)
+    {
+        var options = like is null ? new JsonSerializerOptions() : new JsonSerializerOptions(like);
+        options.TypeInfoResolver = ApiJsonContext.Default;
         return options;
     }
 
     /// <summary>The [Scale] of a decimal property picks its converter</summary>
-    private static void ApplyScales(JsonTypeInfo info)
+    public static void ApplyScales(JsonTypeInfo info)
     {
         if (info.Kind != JsonTypeInfoKind.Object)
         {

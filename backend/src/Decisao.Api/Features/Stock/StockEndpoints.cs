@@ -4,12 +4,11 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Features.Products;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Stock;
 
 /// <summary>GET /v1/stock/balances: the balance of each product in each warehouse, by product name</summary>
-public sealed class ListBalances(AppDbContext db) : EndpointWithoutRequest<List<BalanceResponse>>
+public sealed class ListBalances(AppDb db) : EndpointWithoutRequest<List<BalanceResponse>>
 {
     public override void Configure()
     {
@@ -21,9 +20,7 @@ public sealed class ListBalances(AppDbContext db) : EndpointWithoutRequest<List<
         var caller = await this.Caller("stock.read");
         var parameters = QueryParams.Of(HttpContext.Request);
         var (page, size) = parameters.Paging();
-        var query = await StockViews.Balances(db, BalanceFilter.Of(parameters));
-        var total = await query.LongCountAsync(ct);
-        var rows = await query.Skip(page * size).Take(size).ToListAsync(ct);
+        var (rows, total) = await StockViews.Balances(db.Sql, BalanceFilter.Of(parameters), page, size, ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         var withCost = caller.Can(ProductResource.ViewCost);
         await Send.OkAsync(rows.Select(r => StockViews.View(r, withCost)).ToList(), ct);
@@ -31,7 +28,7 @@ public sealed class ListBalances(AppDbContext db) : EndpointWithoutRequest<List<
 }
 
 /// <summary>GET /v1/stock/movements: newest first</summary>
-public sealed class ListMovements(AppDbContext db) : EndpointWithoutRequest<List<MovementResponse>>
+public sealed class ListMovements(AppDb db) : EndpointWithoutRequest<List<MovementResponse>>
 {
     public override void Configure()
     {
@@ -43,17 +40,15 @@ public sealed class ListMovements(AppDbContext db) : EndpointWithoutRequest<List
         var caller = await this.Caller("stock.read");
         var parameters = QueryParams.Of(HttpContext.Request);
         var (page, size) = parameters.Paging();
-        var query = StockViews.Movements(db, MovementFilter.Of(parameters));
-        var total = await query.LongCountAsync(ct);
-        var rows = await query.Skip(page * size).Take(size).ToListAsync(ct);
+        var (rows, total) = await StockViews.Movements(db.Sql, MovementFilter.Of(parameters), page, size, ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         var withCost = caller.Can(ProductResource.ViewCost);
-        await Send.OkAsync(await StockViews.Views(db, rows, withCost, ct), ct);
+        await Send.OkAsync(await StockViews.Views(db.Sql, rows, withCost, ct), ct);
     }
 }
 
 /// <summary>GET /v1/products/{id}/stock: the balance of the product in each warehouse</summary>
-public sealed class ProductStock(AppDbContext db) : Endpoint<RecordPath, List<BalanceResponse>>
+public sealed class ProductStock(AppDb db) : Endpoint<RecordPath, List<BalanceResponse>>
 {
     public override void Configure()
     {
@@ -64,18 +59,18 @@ public sealed class ProductStock(AppDbContext db) : Endpoint<RecordPath, List<Ba
     {
         var id = Ids.FromPath(path.RecordId);
         var caller = await this.Caller("stock.read");
-        if (!await db.Products.AnyAsync(p => p.Id == id, ct))
+        if (!await db.Sql.Exists<Domain.Entities.Product>($"t.id = {id}", ct))
         {
             throw Problem.NotFound().ToException();
         }
-        var rows = await (await StockViews.Balances(db, new BalanceFilter { Product = id })).ToListAsync(ct);
+        var (rows, _) = await StockViews.Balances(db.Sql, new BalanceFilter { Product = id }, ct: ct);
         var withCost = caller.Can(ProductResource.ViewCost);
         await Send.OkAsync(rows.Select(r => StockViews.View(r, withCost)).ToList(), ct);
     }
 }
 
 /// <summary>GET /v1/products/{id}/movements: the kardex of the product, newest first</summary>
-public sealed class ProductMovements(AppDbContext db) : Endpoint<RecordPath, List<MovementResponse>>
+public sealed class ProductMovements(AppDb db) : Endpoint<RecordPath, List<MovementResponse>>
 {
     public override void Configure()
     {
@@ -93,21 +88,19 @@ public sealed class ProductMovements(AppDbContext db) : Endpoint<RecordPath, Lis
         {
             Product = id, Warehouse = filter.Warehouse, Reason = filter.Reason, From = filter.From, To = filter.To,
         };
-        if (!await db.Products.AnyAsync(p => p.Id == id, ct))
+        if (!await db.Sql.Exists<Domain.Entities.Product>($"t.id = {id}", ct))
         {
             throw Problem.NotFound().ToException();
         }
-        var query = StockViews.Movements(db, filter);
-        var total = await query.LongCountAsync(ct);
-        var rows = await query.Skip(page * size).Take(size).ToListAsync(ct);
+        var (rows, total) = await StockViews.Movements(db.Sql, filter, page, size, ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         var withCost = caller.Can(ProductResource.ViewCost);
-        await Send.OkAsync(await StockViews.Views(db, rows, withCost, ct), ct);
+        await Send.OkAsync(await StockViews.Views(db.Sql, rows, withCost, ct), ct);
     }
 }
 
 /// <summary>POST /v1/stock/adjustments: a manual adjustment; its movements share its id as sourceId (sourceType manual)</summary>
-public sealed class Adjust(AppDbContext db, Writes writes, StockService stock) : Endpoint<AdjustmentRequest, AdjustmentResponse>
+public sealed class Adjust(AppDb db, Writes writes, StockService stock) : Endpoint<AdjustmentRequest, AdjustmentResponse>
 {
     public override void Configure()
     {
@@ -144,7 +137,7 @@ public sealed class Adjust(AppDbContext db, Writes writes, StockService stock) :
             }
             await write.Commit(ct);
         }
-        var movements = await StockViews.Of(db, made, caller.Can(ProductResource.ViewCost), ct);
+        var movements = await StockViews.Of(db.Sql, made, caller.Can(ProductResource.ViewCost), ct);
         await Send.ResponseAsync(new AdjustmentResponse(id, movements), 201, ct);
     }
 
@@ -206,7 +199,7 @@ public sealed class Adjust(AppDbContext db, Writes writes, StockService stock) :
 }
 
 /// <summary>POST /v1/stock/movements/{id}/reverse: a manual movement, with the opposite one (reason reversal), once</summary>
-public sealed class ReverseMovement(AppDbContext db, Writes writes, StockService stock) : Endpoint<RecordPath, MovementResponse>
+public sealed class ReverseMovement(AppDb db, Writes writes, StockService stock) : Endpoint<RecordPath, MovementResponse>
 {
     public override void Configure()
     {
@@ -222,14 +215,14 @@ public sealed class ReverseMovement(AppDbContext db, Writes writes, StockService
         {
             // One reversal at a time: the second one finds the first
             await Locks.Row(db, "stock_movement", id, ct);
-            var m = await db.StockMovements.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct)
+            var m = await db.Sql.Find<Domain.Entities.StockMovement>(id, ct)
                 ?? throw Problem.NotFound().ToException();
             if (m.SourceType != "manual" || m.Reason == "reversal")
             {
                 throw Problem.Conflict("not_reversible",
                     "Só movimentos manuais podem ser estornados aqui; os de documentos saem com o documento.").ToException();
             }
-            if (await db.StockMovements.AnyAsync(x => x.ReversalOf == id, ct))
+            if (await db.Sql.Exists<Domain.Entities.StockMovement>($"t.reversal_of = {id}", ct))
             {
                 throw Problem.Conflict("already_reversed", "Este movimento já foi estornado.").ToException();
             }
@@ -239,7 +232,7 @@ public sealed class ReverseMovement(AppDbContext db, Writes writes, StockService
                 [new StockLine(m.ProductId, m.Quantity, m.UnitCost, "Estorno", lots.GetValueOrDefault(id))], false))[0];
             await write.Commit(ct);
         }
-        var views = await StockViews.Of(db, moved is null ? [] : [moved.Id], caller.Can(ProductResource.ViewCost), ct);
+        var views = await StockViews.Of(db.Sql, moved is null ? [] : [moved.Id], caller.Can(ProductResource.ViewCost), ct);
         if (views.Count == 0)
         {
             throw Problem.NotFound().ToException();

@@ -8,7 +8,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Stock;
 using Decisao.Api.Features.StockTransfers;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.InventoryCounts;
 
@@ -34,7 +33,12 @@ public sealed class InventoryCountResource : CrudResource<InventoryCount, Invent
         ResourceField<InventoryCount>.Of("notes", e => e.Notes),
     ];
 
-    public override IQueryable<InventoryCount> Query(AppDbContext db) => db.InventoryCounts.Include(c => c.Items.OrderBy(i => i.Id));
+
+    public override Task Load(Sql sql, IReadOnlyList<InventoryCount> records, CancellationToken ct) =>
+        sql.Children(records, e => e.Items, nameof(InventoryCountItem.InventoryCountId), c => c.InventoryCountId, "t.id", ct);
+
+    public override Task SaveChildren(Sql sql, InventoryCount record, InventoryCount? stored, CancellationToken ct) =>
+        sql.SaveChildren(stored?.Items, record.Items, c => c.InventoryCountId = record.Id, ct);
 
     public override InventoryCountResponse ToResponse(InventoryCount e) => new(e.Id, e.Number, e.Code, e.WarehouseId, e.Scope,
         e.CategoryId, e.Status, e.StartedAt, e.ClosedAt, e.Notes,
@@ -43,7 +47,7 @@ public sealed class InventoryCountResource : CrudResource<InventoryCount, Invent
 
     public override InventoryCountRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<InventoryCountRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<InventoryCountRequest>())!;
         request.RestoredNumber = (long?)data["number"];
         request.RestoredCode = (string?)data["code"];
         return request;
@@ -84,7 +88,7 @@ public sealed class InventoryCountResource : CrudResource<InventoryCount, Invent
         }
         await stock.RequireWarehouse(record.WarehouseId, "warehouseId");
         if (record.Scope == "category"
-            && !(record.CategoryId is { } category && await db.ProductCategories.AnyAsync(c => c.Id == category)))
+            && !(record.CategoryId is { } category && await db.Sql.Exists<ProductCategory>($"t.id = {category}")))
         {
             throw Problem.Invalid("categoryId", "Informe uma categoria existente.").ToException();
         }
@@ -104,6 +108,7 @@ public sealed class InventoryCountResource : CrudResource<InventoryCount, Invent
     }
 
     /// <summary>The quantity of each product in the warehouse</summary>
-    public static Task<Dictionary<Guid, decimal>> Balances(AppDbContext db, Guid warehouse) =>
-        db.StockBalances.Where(b => b.WarehouseId == warehouse).ToDictionaryAsync(b => b.ProductId, b => b.Quantity);
+    public static async Task<Dictionary<Guid, decimal>> Balances(AppDb db, Guid warehouse) =>
+        (await db.Sql.Rows($"select product_id, quantity from stock_balance where tenant_id = {db.CurrentTenantId} and warehouse_id = {warehouse}",
+            r => (Product: r.GetGuid(0), Quantity: r.GetDecimal(1)))).ToDictionary(b => b.Product, b => b.Quantity);
 }

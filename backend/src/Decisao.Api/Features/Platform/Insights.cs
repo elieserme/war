@@ -7,8 +7,6 @@ using Decisao.Api.Common.Json;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace Decisao.Api.Features.Platform;
@@ -67,35 +65,26 @@ public static class Insights
     public static string Money(decimal d) => JsonConventions.Scaled(d, 2);
 
     /// <summary>The rows of a query of the global tables; $1.. are the arguments</summary>
-    public static async Task<List<object?[]>> Rows(AppDbContext db, string sql, CancellationToken ct, params object[] args)
+    public static async Task<List<object?[]>> Rows(AppDb db, string sql, CancellationToken ct, params object[] args)
     {
-        await db.Database.OpenConnectionAsync(ct);
-        try
+        await using var hold = await db.Sql.Connection(ct);
+        await using var command = new NpgsqlCommand(sql, hold.Connection, db.Sql.Transaction);
+        foreach (var arg in args)
         {
-            await using var command = (NpgsqlCommand)db.Database.GetDbConnection().CreateCommand();
-            command.CommandText = sql;
-            command.Transaction = (NpgsqlTransaction?)db.Database.CurrentTransaction?.GetDbTransaction();
-            foreach (var arg in args)
-            {
-                command.Parameters.Add(new NpgsqlParameter { Value = arg });
-            }
-            var rows = new List<object?[]>();
-            await using var reader = await command.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct))
-            {
-                var row = new object?[reader.FieldCount];
-                for (var i = 0; i < row.Length; i++)
-                {
-                    row[i] = await reader.IsDBNullAsync(i, ct) ? null : reader.GetValue(i);
-                }
-                rows.Add(row);
-            }
-            return rows;
+            command.Parameters.Add(new NpgsqlParameter { Value = arg });
         }
-        finally
+        var rows = new List<object?[]>();
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
         {
-            await db.Database.CloseConnectionAsync();
+            var row = new object?[reader.FieldCount];
+            for (var i = 0; i < row.Length; i++)
+            {
+                row[i] = await reader.IsDBNullAsync(i, ct) ? null : reader.GetValue(i);
+            }
+            rows.Add(row);
         }
+        return rows;
     }
 
     public static decimal Decimal(object? v) => Convert.ToDecimal(v ?? 0m, CultureInfo.InvariantCulture);
@@ -107,7 +96,7 @@ public static class Insights
 /// GET /v1/platform/dashboard?month=YYYY-MM: the numbers of the month (default the current one)
 /// and of now
 /// </summary>
-public sealed class PlatformDashboard(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<JsonObject>
+public sealed class PlatformDashboard(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<JsonObject>
 {
     public override void Configure()
     {
@@ -192,7 +181,7 @@ public sealed record PlatformReportSpec(string Title, bool Ranged, bool Totals, 
 /// GET /v1/platform/reports/{name}?from=YYYY-MM&amp;to=YYYY-MM&amp;format=csv: the last 12 months
 /// by default, at most 36; format=csv (or Accept: text/csv) answers the CSV
 /// </summary>
-public sealed class PlatformReport(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest
+public sealed class PlatformReport(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest
 {
     private const string Z = Insights.Zone;
 
@@ -367,7 +356,7 @@ public sealed class PlatformReport(AppDbContext db, PlatformAuthenticator authen
                         row[columns[i].Key] = n;
                         break;
                     default:
-                        row[columns[i].Key] = value is null ? null : JsonSerializer.SerializeToNode(value, JsonConventions.Options);
+                        row[columns[i].Key] = value is null ? null : JsonConventions.ToNode(value);
                         break;
                 }
             }

@@ -5,7 +5,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.ProductCategories;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Products;
 
@@ -21,7 +20,7 @@ public sealed class ProductRevisions : RevisionsEndpoint<ProductResource, Produc
 public sealed class RestoreProduct : RestoreEndpoint<ProductResource, Product, ProductRequest, ProductResponse>;
 
 /// <summary>GET /v1/products/lookup?code=: the product of a barcode or SKU (POS and scanner)</summary>
-public sealed class LookupProduct(AppDbContext db) : EndpointWithoutRequest<ProductResponse>
+public sealed class LookupProduct(AppDb db) : EndpointWithoutRequest<ProductResponse>
 {
     private static readonly ProductResource Resource = new();
 
@@ -39,15 +38,14 @@ public sealed class LookupProduct(AppDbContext db) : EndpointWithoutRequest<Prod
             throw Problem.Invalid("code", "Informe o código de barras ou o SKU.").ToException();
         }
         var sku = code.ToUpperInvariant();
-        var product = await db.Products.AsNoTracking().Where(p => p.Barcode == code || p.Sku == sku)
-            .OrderBy(p => p.Barcode == null).ThenBy(p => p.Barcode).FirstOrDefaultAsync(ct)
+        var product = await db.Sql.First<Product>($"t.barcode = {code} or t.sku = {sku}", "t.barcode is null, t.barcode", ct)
             ?? throw Problem.NotFound().ToException();
         await Send.OkAsync(Resource.Present(product, caller), ct);
     }
 }
 
 /// <summary>POST /v1/products/bulk-price: the sale price of the given products, or of a category and its subcategories</summary>
-public sealed class BulkPrice(AppDbContext db, Writes writes, Authenticator authenticator, AuditTrail trail)
+public sealed class BulkPrice(AppDb db, Writes writes, Authenticator authenticator, AuditTrail trail)
     : Endpoint<BulkPriceRequest, BulkPriceResponse>
 {
     private static readonly ProductResource Resource = new();
@@ -71,18 +69,11 @@ public sealed class BulkPrice(AppDbContext db, Writes writes, Authenticator auth
         int updated;
         await using (var write = await writes.Begin(caller.Company(), caller.UserId, ct))
         {
-            IQueryable<Product> query = db.Products;
-            if (byIds)
-            {
-                var ids = request.ProductIds!;
-                query = query.Where(p => ids.Contains(p.Id));
-            }
-            else
-            {
-                var tree = await ProductCategoryResource.Subtree(db, request.CategoryId!.Value);
-                query = query.Where(p => p.CategoryId != null && tree.Contains(p.CategoryId.Value));
-            }
-            var list = await query.OrderBy(p => p.Sku).ToListAsync(ct);
+            var ids = byIds ? request.ProductIds!.ToArray() : (await ProductCategoryResource.Subtree(db.Sql, request.CategoryId!.Value)).ToArray();
+            var list = byIds
+                ? await db.Sql.List<Product>($"t.id = any({ids})", "t.sku", ct)
+                : await db.Sql.List<Product>($"t.category_id = any({ids})", "t.sku", ct);
+            var changed = new List<Product>();
             foreach (var product in list)
             {
                 var next = percent ? product.SalePrice * (1 + value / 100) : product.SalePrice + value;
@@ -96,8 +87,10 @@ public sealed class BulkPrice(AppDbContext db, Writes writes, Authenticator auth
                 {
                     product.SalePrice = next;
                     trail.Record(Resource.Entity, product.Id, RevType.Update, ProductResource.Snap(product));
+                    changed.Add(product);
                 }
             }
+            await db.Sql.UpdateMany(changed, ct);
             updated = list.Count;
             await write.Commit(ct);
         }

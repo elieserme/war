@@ -12,7 +12,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Billing;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Platform;
 
@@ -81,21 +80,31 @@ public static partial class Partners
 
     private static string Digits(string text) => new(text.Where(char.IsAsciiDigit).ToArray());
 
-    /// <summary>The partners of the query as the operators see them</summary>
-    public static IQueryable<T> Views<T>(AppDbContext db, IQueryable<PlatformPartner> query) where T : PartnerView, new() =>
-        query.Select(p => new T
+    /// <summary>The partners that the where (on p) and the tail (order, page) pick, as the operators see them</summary>
+    public static Task<List<T>> Views<T>(Sql sql, FormattableString where, FormattableString tail, CancellationToken ct)
+        where T : PartnerView, new()
+    {
+        var map = Table<PlatformPartner>.Map;
+        var at = map.Width;
+        return sql.Rows(new SqlText("select " + map.Select("p") + """
+            , (select count(*) from subscription s where s.partner_id = p.id),
+                (select coalesce(sum(c.amount), 0) from partner_commission c where c.partner_id = p.id and c.payout_id is null),
+                (select coalesce(sum(c.amount), 0) from partner_commission c where c.partner_id = p.id)
+            from platform_partner p where 
+            """).Append(where).Append(tail), r =>
         {
-            Id = p.Id, Kind = p.Kind, Name = p.Name, Document = p.Document, Email = p.Email, Phone = p.Phone, ReferralCode = p.ReferralCode,
-            CommissionPercent = p.CommissionPercent, CommissionMonths = p.CommissionMonths, PixKey = p.PixKey, Status = p.Status,
-            Notes = p.Notes, CreatedAt = p.CreatedAt,
-            Companies = db.Subscriptions.LongCount(s => s.PartnerId == p.Id),
-            Balance = db.PartnerCommissions.Where(c => c.PartnerId == p.Id && c.PayoutId == null).Sum(c => (decimal?)c.Amount) ?? 0m,
-            Earned = db.PartnerCommissions.Where(c => c.PartnerId == p.Id).Sum(c => (decimal?)c.Amount) ?? 0m,
-        });
+            var p = map.Read(r, 0);
+            return new T
+            {
+                Id = p.Id, Kind = p.Kind, Name = p.Name, Document = p.Document, Email = p.Email, Phone = p.Phone, ReferralCode = p.ReferralCode,
+                CommissionPercent = p.CommissionPercent, CommissionMonths = p.CommissionMonths, PixKey = p.PixKey, Status = p.Status,
+                Notes = p.Notes, CreatedAt = p.CreatedAt, Companies = r.GetInt64(at), Balance = r.GetDecimal(at + 1), Earned = r.GetDecimal(at + 2),
+            };
+        }, ct);
+    }
 
-    public static async Task<T> View<T>(AppDbContext db, Guid id, CancellationToken ct) where T : PartnerView, new() =>
-        await Views<T>(db, db.PlatformPartners.AsNoTracking().Where(p => p.Id == id)).FirstOrDefaultAsync(ct)
-        ?? throw Problem.NotFound().ToException();
+    public static async Task<T> View<T>(AppDb db, Guid id, CancellationToken ct) where T : PartnerView, new() =>
+        (await Views<T>(db.Sql, $"p.id = {id}", $"", ct)).FirstOrDefault() ?? throw Problem.NotFound().ToException();
 
     /// <summary>The partner of the caller when it is a partner's account (the portal)</summary>
     public static async Task<Guid> OfCaller(PlatformAuthenticator authenticator)
@@ -107,11 +116,11 @@ public static partial class Partners
     }
 
     /// <summary>The partner of the path, for an operator: 404 when it does not exist</summary>
-    public static async Task<Guid> OfPath(AppDbContext db, PlatformAuthenticator authenticator, string? path, CancellationToken ct)
+    public static async Task<Guid> OfPath(AppDb db, PlatformAuthenticator authenticator, string? path, CancellationToken ct)
     {
         await authenticator.Operator();
         var id = Ids.FromPath(path);
-        return await db.PlatformPartners.AnyAsync(p => p.Id == id, ct) ? id : throw Problem.NotFound().ToException();
+        return await db.Sql.Exists<PlatformPartner>($"t.id = {id}", ct) ? id : throw Problem.NotFound().ToException();
     }
 
     /// <summary>Checks the request and leaves it as it is kept</summary>
@@ -204,7 +213,7 @@ public static partial class Partners
     }
 
     /// <summary>A free code from the name: its first word without accents, up to 12 letters, and 4 digits</summary>
-    public static async Task<string> NewReferral(AppDbContext db, string name, CancellationToken ct)
+    public static async Task<string> NewReferral(AppDb db, string name, CancellationToken ct)
     {
         var first = (name + " PARCEIRO").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)[0];
         var word = new StringBuilder();
@@ -226,7 +235,7 @@ public static partial class Partners
         for (var i = 0; i < 20; i++)
         {
             var code = $"{word}-{RandomNumberGenerator.GetInt32(10_000):0000}";
-            if (!await db.PlatformPartners.AnyAsync(p => p.ReferralCode == code, ct))
+            if (!await db.Sql.Exists<PlatformPartner>($"t.referral_code = {code}", ct))
             {
                 return code;
             }
@@ -234,9 +243,9 @@ public static partial class Partners
         throw Problem.Conflict("referral_code_taken", "Não foi possível gerar um código livre: informe um.").ToException();
     }
 
-    public static async Task ReferralFree(AppDbContext db, string code, Guid id, CancellationToken ct)
+    public static async Task ReferralFree(AppDb db, string code, Guid id, CancellationToken ct)
     {
-        if (await db.PlatformPartners.AnyAsync(p => p.ReferralCode == code && p.Id != id, ct))
+        if (await db.Sql.Exists<PlatformPartner>($"t.referral_code = {code} and t.id <> {id}", ct))
         {
             throw Problem.Conflict("referral_code_taken", "Código de indicação já usado por outro parceiro.").ToException();
         }
@@ -255,67 +264,72 @@ public static partial class Partners
         ["commissionPercent"] = JsonConventions.Scaled(r.CommissionPercent!.Value, 2), ["commissionMonths"] = r.CommissionMonths,
     };
 
-    public static Task<PlatformPartner?> Locked(AppDbContext db, Guid id, CancellationToken ct) =>
-        db.PlatformPartners.FromSql($"select * from platform_partner where id = {id} for update").FirstOrDefaultAsync(ct);
+    public static async Task<PlatformPartner?> Locked(AppDb db, Guid id, CancellationToken ct)
+    {
+        await db.Sql.Lock<PlatformPartner>(id, ct);
+        return await db.Sql.Find<PlatformPartner>(id, ct);
+    }
 
     // The lists of a partner, for the operator (/partners/{id}/...) and the portal (/partner/...)
 
-    public static async Task<List<PartnerCompanyView>> Companies(AppDbContext db, HttpContext http, Guid partner, CancellationToken ct)
+    public static async Task<List<PartnerCompanyView>> Companies(AppDb db, HttpContext http, Guid partner, CancellationToken ct)
     {
         var parameters = QueryParams.Of(http.Request);
         var (page, size) = parameters.Paging();
-        var total = await db.Subscriptions.LongCountAsync(s => s.PartnerId == partner, ct);
-        var rows = await (from s in db.Subscriptions
-            join c in db.Companies on s.CompanyId equals c.Id
-            join p in db.Plans on s.PlanId equals p.Id
-            where s.PartnerId == partner
-            orderby s.PartnerSince == null, s.PartnerSince descending, c.Id
-            select new
-            {
-                c.Id, c.TradeName, c.Status, Plan = p.Name, Subscription = s.Status, s.PartnerSince, c.CreatedAt,
-                Earned = db.PartnerCommissions.Where(pc => pc.PartnerId == partner && pc.CompanyId == c.Id).Sum(pc => (decimal?)pc.Amount) ?? 0m,
-            }).AsNoTracking().Skip(page * size).Take(size).ToListAsync(ct);
+        var total = await db.Sql.Scalar<long>($"select count(*) from subscription where partner_id = {partner}", ct);
+        var rows = await db.Sql.Rows($"""
+            select c.id, c.trade_name, c.status, p.name, s.status, s.partner_since, c.created_at,
+                (select coalesce(sum(pc.amount), 0) from partner_commission pc where pc.partner_id = {partner} and pc.company_id = c.id)
+            from subscription s join company c on c.id = s.company_id join plan p on p.id = s.plan_id
+            where s.partner_id = {partner}
+            order by s.partner_since is null, s.partner_since desc, c.id limit {size} offset {page * size}
+            """, r => (Id: r.GetString(0), TradeName: r.GetString(1), Status: r.GetString(2), Plan: r.GetString(3), Subscription: r.GetString(4),
+                PartnerSince: r.IsDBNull(5) ? (DateTime?)null : r.GetDateTime(5), CreatedAt: r.IsDBNull(6) ? (DateTime?)null : r.GetDateTime(6),
+                Earned: r.GetDecimal(7)), ct);
         Origin.Page(http, parameters, page, size, total);
         return rows.Select(r => new PartnerCompanyView(r.Id, r.Id, r.TradeName, r.Status, r.Plan, r.Subscription, r.PartnerSince, r.CreatedAt,
             r.Earned)).ToList();
     }
 
-    public static async Task<List<CommissionView>> CommissionsOf(AppDbContext db, HttpContext http, Guid partner, CancellationToken ct)
+    public static async Task<List<CommissionView>> CommissionsOf(AppDb db, HttpContext http, Guid partner, CancellationToken ct)
     {
         var parameters = QueryParams.Of(http.Request);
         var (page, size) = parameters.Paging();
         var unpaid = parameters.Get("unpaid") == "true";
-        var query = db.PartnerCommissions.AsNoTracking().Where(c => c.PartnerId == partner && (!unpaid || c.PayoutId == null));
-        var total = await query.LongCountAsync(ct);
-        var rows = await (from c in query
-            join i in db.Invoices on c.InvoiceId equals i.Id
-            orderby c.CreatedAt descending, c.Id
-            select new CommissionView(c.Id, c.CompanyId, c.CompanyName, c.InvoiceId, i.Number, i.PeriodStart, c.Base, c.Percent, c.Amount,
-                c.PayoutId, c.CreatedAt)).Skip(page * size).Take(size).ToListAsync(ct);
+        FormattableString where = $"c.partner_id = {partner} and (not {unpaid} or c.payout_id is null)";
+        var total = await db.Sql.Scalar<long>(new SqlText("select count(*) from partner_commission c where ").Append(where), ct);
+        var rows = await db.Sql.Rows(new SqlText("""
+            select c.id, c.company_id, c.company_name, c.invoice_id, i.number, i.period_start, c.base, c.percent, c.amount, c.payout_id, c.created_at
+            from partner_commission c join invoice i on i.id = c.invoice_id where 
+            """).Append(where).Append($" order by c.created_at desc, c.id limit {size} offset {page * size}"),
+            r => new CommissionView(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetGuid(3), r.GetInt64(4), r.GetDateTime(5), r.GetDecimal(6),
+                r.GetDecimal(7), r.GetDecimal(8), r.IsDBNull(9) ? null : r.GetGuid(9), r.GetDateTime(10)), ct);
         Origin.Page(http, parameters, page, size, total);
         return rows;
     }
 
-    public static IQueryable<PayoutView> Payouts(AppDbContext db, IQueryable<PartnerPayout> query) =>
-        query.Select(o => new PayoutView(o.Id, o.Amount, o.PaidAt, o.Method, o.Reference, o.CreatedAt,
-            db.PartnerCommissions.LongCount(c => c.PayoutId == o.Id),
-            db.PlatformAccounts.Where(a => a.Id == o.AccountId).Select(a => a.Name).FirstOrDefault()));
+    /// <summary>The payouts that the where (on o) and the tail (order, page) pick</summary>
+    public static Task<List<PayoutView>> Payouts(AppDb db, FormattableString where, FormattableString tail, CancellationToken ct) =>
+        db.Sql.Rows(new SqlText("""
+            select o.id, o.amount, o.paid_at, o.method, o.reference, o.created_at,
+                (select count(*) from partner_commission c where c.payout_id = o.id), a.name
+            from partner_payout o left join platform_account a on a.id = o.account_id where 
+            """).Append(where).Append(tail), r => new PayoutView(r.GetGuid(0), r.GetDecimal(1), r.GetFieldValue<DateOnly>(2), r.GetString(3),
+                r.IsDBNull(4) ? null : r.GetString(4), r.GetDateTime(5), r.GetInt64(6), r.IsDBNull(7) ? null : r.GetString(7)), ct);
 
-    public static async Task<List<PayoutView>> PayoutsOf(AppDbContext db, HttpContext http, Guid partner, CancellationToken ct)
+    public static async Task<List<PayoutView>> PayoutsOf(AppDb db, HttpContext http, Guid partner, CancellationToken ct)
     {
         var parameters = QueryParams.Of(http.Request);
         var (page, size) = parameters.Paging();
-        var query = db.PartnerPayouts.AsNoTracking().Where(o => o.PartnerId == partner);
-        var total = await query.LongCountAsync(ct);
-        var rows = await Payouts(db, query.OrderByDescending(o => o.PaidAt).ThenByDescending(o => o.CreatedAt).Skip(page * size).Take(size))
-            .ToListAsync(ct);
+        var total = await db.Sql.Scalar<long>($"select count(*) from partner_payout where partner_id = {partner}", ct);
+        var rows = await Payouts(db, $"o.partner_id = {partner}", $" order by o.paid_at desc, o.created_at desc limit {size} offset {page * size}", ct);
         Origin.Page(http, parameters, page, size, total);
         return rows;
     }
 }
 
 /// <summary>GET /v1/platform/partners?q=&amp;status=: by name</summary>
-public sealed class ListPartners(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PartnerView>>
+public sealed class ListPartners(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PartnerView>>
 {
     public override void Configure()
     {
@@ -330,20 +344,19 @@ public sealed class ListPartners(AppDbContext db, PlatformAuthenticator authenti
         var q = parameters.Get("q") ?? "";
         var pattern = PlatformCompanies.Like(q);
         var status = parameters.Get("status") ?? "";
-        var query = db.PlatformPartners.AsNoTracking().Where(p =>
-            (q == "" || EF.Functions.ILike(p.Name, pattern) || EF.Functions.ILike(p.ReferralCode, pattern)
-                || EF.Functions.ILike(p.Email!, pattern) || EF.Functions.ILike(p.Document!, pattern))
-            && (status == "" || p.Status == status));
-        var total = await query.LongCountAsync(ct);
-        var list = await Partners.Views<PartnerView>(db, query.OrderBy(p => p.Name).ThenBy(p => p.Id).Skip(page * size).Take(size))
-            .ToListAsync(ct);
+        FormattableString where = $"""
+            ({q} = '' or p.name ilike {pattern} or p.referral_code ilike {pattern} or p.email ilike {pattern} or p.document ilike {pattern})
+            and ({status} = '' or p.status = {status})
+            """;
+        var total = await db.Sql.Scalar<long>(new SqlText("select count(*) from platform_partner p where ").Append(where), ct);
+        var list = await Partners.Views<PartnerView>(db.Sql, where, $" order by p.name, p.id limit {size} offset {page * size}", ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         await Send.OkAsync(list, ct);
     }
 }
 
 /// <summary>GET /v1/platform/partners/{id}: with its accounts</summary>
-public sealed class GetPartner(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<PartnerDetail>
+public sealed class GetPartner(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<PartnerDetail>
 {
     public override void Configure()
     {
@@ -355,14 +368,14 @@ public sealed class GetPartner(AppDbContext db, PlatformAuthenticator authentica
         await authenticator.Operator();
         var id = Ids.FromPath(Route<string>("id", isRequired: false));
         var view = await Partners.View<PartnerDetail>(db, id, ct);
-        view.Accounts = (await db.PlatformAccounts.AsNoTracking().Where(a => a.PartnerId == id).OrderBy(a => a.Name).ToListAsync(ct))
+        view.Accounts = (await db.Sql.List<PlatformAccount>($"t.partner_id = {id}", "t.name", ct))
             .Select(AccountView.Of).ToList();
         await Send.OkAsync(view, ct);
     }
 }
 
 /// <summary>POST /v1/platform/partners; without referralCode, one is made from the name</summary>
-public sealed class CreatePartner(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PartnerRequest, PartnerView>
+public sealed class CreatePartner(AppDb db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PartnerRequest, PartnerView>
 {
     public override void Configure()
     {
@@ -387,9 +400,8 @@ public sealed class CreatePartner(AppDbContext db, Writes writes, PlatformAuthen
             }
             var partner = new PlatformPartner { Id = id, CreatedAt = Clock.Now(), CreatedBy = caller.AccountId };
             Partners.Apply(r, partner);
-            db.PlatformPartners.Add(partner);
-            PlatformAuditLog.Add(db, caller, "partner.created", "partner", id.ToString(), Partners.Audit(r));
-            await write.Save(ct);
+            await db.Sql.Insert(partner, ct);
+            await PlatformAuditLog.Add(db, caller, "partner.created", "partner", id.ToString(), Partners.Audit(r));
             view = await Partners.View<PartnerView>(db, id, ct);
             await write.Commit(ct);
         }
@@ -402,7 +414,7 @@ public sealed class CreatePartner(AppDbContext db, Writes writes, PlatformAuthen
 /// PUT /v1/platform/partners/{id}: a new percent or term counts from the next paid invoice;
 /// what was earned stays
 /// </summary>
-public sealed class UpdatePartner(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PartnerRequest, PartnerView>
+public sealed class UpdatePartner(AppDb db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PartnerRequest, PartnerView>
 {
     public override void Configure()
     {
@@ -428,8 +440,8 @@ public sealed class UpdatePartner(AppDbContext db, Writes writes, PlatformAuthen
             }
             Partners.Apply(r, partner);
             partner.UpdatedAt = Clock.Now();
-            PlatformAuditLog.Add(db, caller, "partner.updated", "partner", id.ToString(), Partners.Audit(r));
-            await write.Save(ct);
+            await db.Sql.Update(partner, ct);
+            await PlatformAuditLog.Add(db, caller, "partner.updated", "partner", id.ToString(), Partners.Audit(r));
             view = await Partners.View<PartnerView>(db, id, ct);
             await write.Commit(ct);
         }
@@ -437,7 +449,7 @@ public sealed class UpdatePartner(AppDbContext db, Writes writes, PlatformAuthen
     }
 }
 
-public sealed class PartnerCompanies(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PartnerCompanyView>>
+public sealed class PartnerCompanies(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PartnerCompanyView>>
 {
     public override void Configure()
     {
@@ -448,7 +460,7 @@ public sealed class PartnerCompanies(AppDbContext db, PlatformAuthenticator auth
         await Partners.OfPath(db, authenticator, Route<string>("id", isRequired: false), ct), ct), ct);
 }
 
-public sealed class PartnerCommissions(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<CommissionView>>
+public sealed class PartnerCommissions(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<CommissionView>>
 {
     public override void Configure()
     {
@@ -459,7 +471,7 @@ public sealed class PartnerCommissions(AppDbContext db, PlatformAuthenticator au
         await Partners.OfPath(db, authenticator, Route<string>("id", isRequired: false), ct), ct), ct);
 }
 
-public sealed class PartnerPayouts(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PayoutView>>
+public sealed class PartnerPayouts(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PayoutView>>
 {
     public override void Configure()
     {
@@ -471,7 +483,7 @@ public sealed class PartnerPayouts(AppDbContext db, PlatformAuthenticator authen
 }
 
 /// <summary>GET /v1/platform/partner: the caller's partner, without the operator's notes</summary>
-public sealed class MyPartner(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<PartnerView>
+public sealed class MyPartner(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<PartnerView>
 {
     public override void Configure()
     {
@@ -487,7 +499,7 @@ public sealed class MyPartner(AppDbContext db, PlatformAuthenticator authenticat
     }
 }
 
-public sealed class MyPartnerCompanies(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PartnerCompanyView>>
+public sealed class MyPartnerCompanies(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PartnerCompanyView>>
 {
     public override void Configure()
     {
@@ -498,7 +510,7 @@ public sealed class MyPartnerCompanies(AppDbContext db, PlatformAuthenticator au
         await Send.OkAsync(await Partners.Companies(db, HttpContext, await Partners.OfCaller(authenticator), ct), ct);
 }
 
-public sealed class MyPartnerCommissions(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<CommissionView>>
+public sealed class MyPartnerCommissions(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<CommissionView>>
 {
     public override void Configure()
     {
@@ -509,7 +521,7 @@ public sealed class MyPartnerCommissions(AppDbContext db, PlatformAuthenticator 
         await Send.OkAsync(await Partners.CommissionsOf(db, HttpContext, await Partners.OfCaller(authenticator), ct), ct);
 }
 
-public sealed class MyPartnerPayouts(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PayoutView>>
+public sealed class MyPartnerPayouts(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PayoutView>>
 {
     public override void Configure()
     {
@@ -531,7 +543,7 @@ public sealed class PayoutRequest
 /// POST /v1/platform/partners/{id}/payouts: the payment made outside (Pix, transfer) of the whole
 /// balance; the commissions without a payout are settled by it
 /// </summary>
-public sealed class CreatePayout(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PayoutRequest, PayoutView>
+public sealed class CreatePayout(AppDb db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PayoutRequest, PayoutView>
 {
     public override void Configure()
     {
@@ -576,8 +588,8 @@ public sealed class CreatePayout(AppDbContext db, Writes writes, PlatformAuthent
         await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
         {
             _ = await Partners.Locked(db, id, ct) ?? throw Problem.NotFound().ToException();
-            var balance = await db.PartnerCommissions.Where(c => c.PartnerId == id && c.PayoutId == null).SumAsync(c => (decimal?)c.Amount, ct)
-                ?? 0m;
+            var balance = await db.Sql.Scalar<decimal>(
+                $"select coalesce(sum(amount), 0) from partner_commission where partner_id = {id} and payout_id is null", ct);
             if (balance <= 0)
             {
                 throw Problem.Conflict("nothing_to_pay", "O parceiro não tem saldo de comissões a pagar.").ToException();
@@ -588,16 +600,13 @@ public sealed class CreatePayout(AppDbContext db, Writes writes, PlatformAuthent
                 Reference = string.IsNullOrWhiteSpace(r.Reference) ? null : r.Reference.Trim(), AccountId = caller.AccountId,
                 CreatedAt = Clock.Now(),
             };
-            db.PartnerPayouts.Add(payout);
-            await write.Save(ct);
-            await db.PartnerCommissions.Where(c => c.PartnerId == id && c.PayoutId == null)
-                .ExecuteUpdateAsync(u => u.SetProperty(c => c.PayoutId, payout.Id), ct);
-            PlatformAuditLog.Add(db, caller, "partner.payout", "partner", id.ToString(), new Dictionary<string, object?>
+            await db.Sql.Insert(payout, ct);
+            await db.Sql.Execute($"update partner_commission set payout_id = {payout.Id} where partner_id = {id} and payout_id is null", ct);
+            await PlatformAuditLog.Add(db, caller, "partner.payout", "partner", id.ToString(), new Dictionary<string, object?>
             {
                 ["payoutId"] = payout.Id, ["amount"] = JsonConventions.Scaled(balance, 2), ["method"] = payout.Method,
             });
-            await write.Save(ct);
-            view = await Partners.Payouts(db, db.PartnerPayouts.AsNoTracking().Where(o => o.Id == payout.Id)).FirstAsync(ct);
+            view = (await Partners.Payouts(db, $"o.id = {payout.Id}", $"", ct))[0];
             await write.Commit(ct);
         }
         HttpContext.Response.Headers.Location = Origin.Base(HttpContext.Request) + $"/v1/platform/partners/{id}/payouts";
@@ -614,7 +623,7 @@ public sealed class CompanyPartnerRequest
 /// PUT /v1/platform/companies/{id}/partner: { partnerId } links the company to an active
 /// partner (from now: commission_months counts from here), null takes it off
 /// </summary>
-public sealed class SetCompanyPartner(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<CompanyPartnerRequest>
+public sealed class SetCompanyPartner(AppDb db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<CompanyPartnerRequest>
 {
     public override void Configure()
     {
@@ -632,9 +641,9 @@ public sealed class SetCompanyPartner(AppDbContext db, Writes writes, PlatformAu
         }
         await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
         {
-            var subscription = await db.Subscriptions.FromSql($"select * from subscription where company_id = {company} for update")
-                .FirstOrDefaultAsync(ct) ?? throw Problem.NotFound().ToException();
-            if (partner is { } wanted && !await db.PlatformPartners.AnyAsync(p => p.Id == wanted && p.Status == "active", ct))
+            await db.Sql.Execute($"select 1 from subscription where company_id = {company} for update", ct);
+            var subscription = await db.Sql.FirstAll<Subscription>($"t.company_id = {company}", ct: ct) ?? throw Problem.NotFound().ToException();
+            if (partner is { } wanted && !await db.Sql.Exists<PlatformPartner>($"t.id = {wanted} and t.status = 'active'", ct))
             {
                 throw Problem.Invalid("partnerId", "Parceiro não encontrado ou inativo.").ToException();
             }
@@ -643,7 +652,8 @@ public sealed class SetCompanyPartner(AppDbContext db, Writes writes, PlatformAu
                 var now = Clock.Now();
                 var from = subscription.PartnerId;
                 (subscription.PartnerId, subscription.PartnerSince, subscription.UpdatedAt) = (partner, partner is null ? null : now, now);
-                PlatformAuditLog.Add(db, caller, "company.partner", "company", company,
+                await db.Sql.Update(subscription, ct);
+                await PlatformAuditLog.Add(db, caller, "company.partner", "company", company,
                     new Dictionary<string, object?> { ["from"] = from, ["to"] = partner });
             }
             await write.Commit(ct);

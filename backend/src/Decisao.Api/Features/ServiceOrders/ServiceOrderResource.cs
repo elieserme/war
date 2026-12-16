@@ -11,7 +11,6 @@ using Decisao.Api.Common.Security;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Stock;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.ServiceOrders;
 
@@ -77,13 +76,34 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
         ResourceField<ServiceOrder>.Of("paymentTermId", e => e.PaymentTermId),
     ];
 
-    public override IQueryable<ServiceOrder> Query(AppDbContext db) => db.ServiceOrders
-        .Include(o => o.Equipment.OrderBy(e => e.Id))
-        .Include(o => o.Items.OrderBy(i => i.Line).ThenBy(i => i.Id))
-        .Include(o => o.Answers.OrderBy(a => a.Line).ThenBy(a => a.Id))
-        .Include(o => o.StatusHistory.OrderBy(h => h.ChangedAt).ThenBy(h => h.Id))
-        .Include(o => o.Payments.OrderBy(p => p.Id)).ThenInclude(p => p.Method)
-        .AsSplitQuery();
+
+    public override async Task Load(Sql sql, IReadOnlyList<ServiceOrder> records, CancellationToken ct)
+    {
+        await sql.Children(records, e => e.Equipment, nameof(ServiceOrderEquipment.ServiceOrderId), c => c.ServiceOrderId, "t.id", ct);
+        await sql.Children(records, e => e.Items, nameof(ServiceOrderItem.ServiceOrderId), c => c.ServiceOrderId, "t.line, t.id", ct);
+        await sql.Children(records, e => e.Answers, nameof(ServiceOrderAnswer.ServiceOrderId), c => c.ServiceOrderId, "t.line, t.id", ct);
+        await sql.Children(records, e => e.StatusHistory, nameof(ServiceOrderStatusHistory.ServiceOrderId), c => c.ServiceOrderId, "t.changed_at, t.id", ct);
+        await sql.Children(records, e => e.Payments, nameof(ServiceOrderPayment.ServiceOrderId), c => c.ServiceOrderId, "t.id", ct);
+        var methods = records.SelectMany(o => o.Payments).Select(p => p.PaymentMethodId).Distinct().ToArray();
+        if (methods.Length > 0)
+        {
+            var byId = (await sql.List<PaymentMethod>($"t.id = any({methods})", ct: ct)).ToDictionary(m => m.Id);
+            foreach (var payment in records.SelectMany(o => o.Payments))
+            {
+                payment.Method = byId.GetValueOrDefault(payment.PaymentMethodId);
+            }
+        }
+    }
+
+    public override async Task SaveChildren(Sql sql, ServiceOrder record, ServiceOrder? stored, CancellationToken ct)
+    {
+        await sql.SaveChildren(stored?.Equipment, record.Equipment, c => c.ServiceOrderId = record.Id, ct);
+        await sql.SaveChildren(stored?.Items, record.Items, c => c.ServiceOrderId = record.Id, ct);
+        await sql.SaveChildren(stored?.Answers, record.Answers, c => c.ServiceOrderId = record.Id, ct);
+        await sql.SaveChildren(stored?.StatusHistory, record.StatusHistory, h => h.Id, c => c.ServiceOrderId = record.Id, ct);
+        await sql.SaveChildren(stored?.Payments, record.Payments, c => c.ServiceOrderId = record.Id, ct);
+    }
+
 
     public override Expression<Func<ServiceOrder, bool>>? Visible(Caller caller)
     {
@@ -97,51 +117,55 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
             : o => (o.TechnicianId == user || o.AttendantId == user) && stores.Contains(o.StoreId);
     }
 
+    public override Action<SqlText>? Scope(Caller caller)
+    {
+        var user = caller.UserId;
+        var all = caller.Can(ViewAll);
+        if (caller.StoreScope() is not { } stores)
+        {
+            return all ? null : where => where.And($"(t.technician_id = {user} or t.attendant_id = {user})");
+        }
+        var ids = stores.ToArray();
+        return all ? where => where.And($"t.store_id = any({ids})")
+            : where => where.And($"(t.technician_id = {user} or t.attendant_id = {user}) and t.store_id = any({ids})");
+    }
+
     public override bool SeesSnapshot(Caller caller, System.Text.Json.Nodes.JsonNode data) =>
         (caller.Can(ViewAll) || Holds(data, "technicianId", caller.UserId) || Holds(data, "attendantId", caller.UserId))
         && (caller.StoreScope() is not { } stores || Holds(data, "storeId", stores));
 
-    public override Task<IQueryable<ServiceOrder>> FilterList(AppDbContext db, IQueryable<ServiceOrder> query, QueryParams parameters,
-        Caller caller)
+    public override Task FilterList(Sql sql, SqlText where, QueryParams parameters, Caller caller)
     {
         if (parameters.Date("openedFrom") is { } openedFrom)
         {
-            var at = Clock.StartOfDay(openedFrom);
-            query = query.Where(o => o.OpenedAt >= at);
+            where.And($"t.opened_at >= {Clock.StartOfDay(openedFrom)}");
         }
         if (parameters.Date("openedTo") is { } openedTo)
         {
-            var at = Clock.StartOfDay(openedTo.AddDays(1));
-            query = query.Where(o => o.OpenedAt < at);
+            where.And($"t.opened_at < {Clock.StartOfDay(openedTo.AddDays(1))}");
         }
         if (parameters.Date("promisedFrom") is { } promisedFrom)
         {
-            var at = Clock.StartOfDay(promisedFrom);
-            query = query.Where(o => o.PromisedAt >= at);
+            where.And($"t.promised_at >= {Clock.StartOfDay(promisedFrom)}");
         }
         if (parameters.Date("promisedTo") is { } promisedTo)
         {
-            var at = Clock.StartOfDay(promisedTo.AddDays(1));
-            query = query.Where(o => o.PromisedAt < at);
+            where.And($"t.promised_at < {Clock.StartOfDay(promisedTo.AddDays(1))}");
         }
         if (parameters.Flag("overdue"))
         {
-            var now = Clock.Now();
-            query = query.Where(o => o.PromisedAt < now && !ServiceOrderFlows.Done.Contains(o.Status));
+            where.And($"t.promised_at < {Clock.Now()} and not (t.status = any({ServiceOrderFlows.Done}))");
         }
         if (parameters.Get("q")?.Trim() is { Length: > 0 } text)
         {
-            var pattern = "%" + ListQuery.EscapeLike(text) + "%";
-            query = query.Where(o => EF.Functions.Like(AppDbContext.SearchText(o.Code), AppDbContext.SearchText(pattern), "!")
-                || EF.Functions.Like(AppDbContext.SearchText(o.ContactName), AppDbContext.SearchText(pattern), "!")
-                || EF.Functions.Like(AppDbContext.SearchText(o.ReportedIssue), AppDbContext.SearchText(pattern), "!")
-                || db.Partners.Any(p => p.Id == o.CustomerId && EF.Functions.Like(AppDbContext.SearchText(p.Name), AppDbContext.SearchText(pattern), "!"))
-                || o.Equipment.Any(e => EF.Functions.Like(AppDbContext.SearchText(e.SerialNumber), AppDbContext.SearchText(pattern), "!")
-                    || EF.Functions.Like(AppDbContext.SearchText(e.Imei), AppDbContext.SearchText(pattern), "!")
-                    || EF.Functions.Like(AppDbContext.SearchText(e.Model), AppDbContext.SearchText(pattern), "!")
-                    || EF.Functions.Like(AppDbContext.SearchText(e.EquipmentType), AppDbContext.SearchText(pattern), "!")));
+            var p = where.Param("%" + ListQuery.EscapeLike(text) + "%");
+            string Like(string column) => ListQuery.Searched(column, p);
+            where.Push($" and ({Like("t.code")} or {Like("t.contact_name")} or {Like("t.reported_issue")}"
+                + $" or exists (select 1 from partner c where c.tenant_id = t.tenant_id and c.id = t.customer_id and {Like("c.name")})"
+                + " or exists (select 1 from service_order_equipment e where e.tenant_id = t.tenant_id and e.service_order_id = t.id"
+                + $" and ({Like("e.serial_number")} or {Like("e.imei")} or {Like("e.model")} or {Like("e.equipment_type")})))");
         }
-        return Task.FromResult(query);
+        return Task.CompletedTask;
     }
 
     public static ServiceOrderResponse Snap(ServiceOrder e) => new(e.Id, e.Number, e.Code, e.Status, e.Priority, e.CustomerId,
@@ -189,7 +213,7 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
 
     public override ServiceOrderRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<ServiceOrderRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<ServiceOrderRequest>())!;
         request.RestoredNumber = (long?)data["number"];
         request.RestoredCode = (string?)data["code"];
         return request;
@@ -312,7 +336,7 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
             item.UnitCost = 0.0000m;
             item.StockApplied = false;
         }
-        var customer = await db.Partners.Where(p => p.Id == record.CustomerId).Select(p => new { p.Name, p.Active }).FirstOrDefaultAsync();
+        var customer = await db.Sql.Find<Partner>(record.CustomerId);
         if (customer is not { Active: true })
         {
             throw Problem.Invalid("customerId", "Cliente não encontrado.").ToException();
@@ -321,18 +345,17 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
         {
             record.ContactName = customer.Name;
         }
-        if (!await db.Stores.AnyAsync(s => s.Id == record.StoreId))
+        if (!await db.Sql.Exists<Domain.Entities.Store>($"t.id = {record.StoreId}"))
         {
             throw Problem.Invalid("storeId", "Loja não encontrada.").ToException();
         }
         if (record.WarehouseId == Guid.Empty)
         {
-            record.WarehouseId = await db.Warehouses.Where(w => w.StoreId == record.StoreId && w.IsDefault).OrderBy(w => w.Id)
-                .Select(w => (Guid?)w.Id).FirstOrDefaultAsync()
+            record.WarehouseId = (await db.Sql.First<Domain.Entities.Warehouse>($"t.store_id = {record.StoreId} and t.is_default", "t.id"))?.Id
                 ?? throw Problem.Invalid("warehouseId", "A loja não tem depósito padrão.").ToException();
         }
         await context.Services.GetRequiredService<StockService>().RequireWarehouse(record.WarehouseId, "warehouseId");
-        if (!await db.Warehouses.AnyAsync(w => w.Id == record.WarehouseId && w.StoreId == record.StoreId))
+        if (!await db.Sql.Exists<Domain.Entities.Warehouse>($"t.id = {record.WarehouseId} and t.store_id = {record.StoreId}"))
         {
             throw Problem.Invalid("warehouseId", "O depósito deve ser da loja da OS.").ToException();
         }
@@ -340,7 +363,7 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
         {
             await flows.RequireMember(technician, "technicianId");
         }
-        if (record.PaymentTermId is { } term && !await db.PaymentTerms.AnyAsync(t => t.Id == term))
+        if (record.PaymentTermId is { } term && !await db.Sql.Exists<Domain.Entities.PaymentTerm>($"t.id = {term}"))
         {
             throw Problem.Invalid("paymentTermId", "Condição de pagamento não encontrada.").ToException();
         }
@@ -349,7 +372,7 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
         // While the work is on, the reservation follows the parts
         if (existing is { StockReserved: true })
         {
-            var stored = await db.ServiceOrderItems.AsNoTracking().Where(i => i.ServiceOrderId == record.Id).ToListAsync();
+            var stored = await db.Sql.List<ServiceOrderItem>($"t.service_order_id = {record.Id}", "t.line, t.id");
             await flows.Release(existing.WarehouseId, stored);
             await flows.Reserve(record);
         }
@@ -358,7 +381,7 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
     public override Task AfterCreate(CrudContext context, ServiceOrder record)
     {
         context.Services.GetRequiredService<ServiceOrderFlows>().History(record, null, "open", null);
-        return context.Db.SaveChangesAsync();
+        return context.Sql.Insert(record.StatusHistory[^1]);
     }
 
     public override Task BeforeDelete(CrudContext context, ServiceOrder record) => record.Status == "open"

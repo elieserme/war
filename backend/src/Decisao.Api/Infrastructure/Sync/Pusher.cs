@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Infrastructure.Sync;
 
@@ -30,10 +29,14 @@ public sealed class Pusher(IServiceScopeFactory scopes, Changes changes, HttpCli
 
     private sealed record Target(Guid Id, string Token);
 
-    private sealed record Message([property: JsonPropertyName("to")] string To, [property: JsonPropertyName("data")] Dictionary<string, bool> Data,
+    // What JsonContent and ReadFromJsonAsync use by default, over the metadata of ApiJsonContext
+    private static readonly System.Text.Json.JsonSerializerOptions Web =
+        Common.Json.JsonConventions.Defaults(new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+
+    public sealed record Message([property: JsonPropertyName("to")] string To, [property: JsonPropertyName("data")] Dictionary<string, bool> Data,
         [property: JsonPropertyName("_contentAvailable")] bool ContentAvailable, [property: JsonPropertyName("priority")] string Priority);
 
-    private sealed class Ticket
+    public sealed class Ticket
     {
         [JsonPropertyName("status")]
         public string? Status { get; init; }
@@ -42,13 +45,13 @@ public sealed class Pusher(IServiceScopeFactory scopes, Changes changes, HttpCli
         public TicketDetails? Details { get; init; }
     }
 
-    private sealed class TicketDetails
+    public sealed class TicketDetails
     {
         [JsonPropertyName("error")]
         public string? Error { get; init; }
     }
 
-    private sealed class Answer
+    public sealed class Answer
     {
         [JsonPropertyName("data")]
         public List<Ticket>? Data { get; init; }
@@ -110,19 +113,19 @@ public sealed class Pusher(IServiceScopeFactory scopes, Changes changes, HttpCli
     public async Task<int> Push(string tenant, CancellationToken ct = default)
     {
         await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<AppDb>();
         var seconds = PushEvery.TotalSeconds;
-        var targets = await db.Database.SqlQuery<Target>($"""
+        var targets = await db.Sql.Rows($"""
             update sync_device set pushed_at = now() where tenant_id = {tenant} and push_token is not null and revoked_at is null
                 and (pushed_at is null or pushed_at <= now() - make_interval(secs => {seconds}))
-            returning id as "Id", push_token as "Token"
-            """).ToListAsync(ct);
+            returning id, push_token
+            """, r => new Target(r.GetGuid(0), r.GetString(1)), ct);
         foreach (var batch in targets.Chunk(Batch))
         {
             foreach (var gone in await Send(batch, ct))
             {
                 // Expo no longer knows the token (the app was removed, the token changed)
-                await db.Database.ExecuteSqlAsync(
+                await db.Sql.Execute(
                     $"update sync_device set push_token = null where tenant_id = {tenant} and id = {gone.Id} and push_token = {gone.Token}", ct);
             }
         }
@@ -134,7 +137,7 @@ public sealed class Pusher(IServiceScopeFactory scopes, Changes changes, HttpCli
     {
         // No title nor body: a data message, which wakes the app without showing anything
         var messages = batch.Select(t => new Message(t.Token, new Dictionary<string, bool> { ["sync"] = true }, true, "normal")).ToList();
-        using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(messages) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(messages, Common.Json.JsonConventions.Info<List<Message>>(Web)) };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using var response = await http.SendAsync(request, ct);
@@ -142,7 +145,7 @@ public sealed class Pusher(IServiceScopeFactory scopes, Changes changes, HttpCli
         {
             throw new HttpRequestException($"expo push: {(int)response.StatusCode}");
         }
-        var answer = await response.Content.ReadFromJsonAsync<Answer>(ct);
+        var answer = await response.Content.ReadFromJsonAsync(Common.Json.JsonConventions.Info<Answer>(Web), ct);
         return (answer?.Data ?? []).Take(batch.Length)
             .Select((ticket, i) => ticket is { Status: "error", Details.Error: "DeviceNotRegistered" } ? batch[i] : null)
             .Where(t => t is not null).Select(t => t!).ToList();

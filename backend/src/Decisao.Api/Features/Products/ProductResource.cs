@@ -9,7 +9,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.ProductCategories;
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Products;
 
@@ -78,14 +77,14 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
 
     public override object Snapshot(Product e) => Snap(e);
 
-    public override object FromHistory(JsonNode data) => View(data.Deserialize<ProductSnapshot>(JsonConventions.Options)!, true);
+    public override object FromHistory(JsonNode data) => View(data.Deserialize(JsonConventions.Info<ProductSnapshot>())!, true);
 
     public override object PresentHistory(JsonNode data, Caller caller) =>
-        View(data.Deserialize<ProductSnapshot>(JsonConventions.Options)!, caller.Can(ViewCost));
+        View(data.Deserialize(JsonConventions.Info<ProductSnapshot>())!, caller.Can(ViewCost));
 
     public override ProductRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<ProductRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<ProductRequest>())!;
         request.RestoredImagePath = (string?)data["imagePath"];
         return request;
     }
@@ -148,15 +147,15 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
         {
             throw Problem.Invalid("barcode", "Código de barras (GTIN) inválido.").ToException();
         }
-        if (!await db.Units.AnyAsync(u => u.Id == record.UnitId))
+        if (!await db.Sql.Exists<Domain.Entities.Unit>($"t.id = {record.UnitId}"))
         {
             throw Problem.Invalid("unitId", "Unidade não encontrada.").ToException();
         }
-        if (record.CategoryId is { } category && !await db.ProductCategories.AnyAsync(c => c.Id == category))
+        if (record.CategoryId is { } category && !await db.Sql.Exists<Domain.Entities.ProductCategory>($"t.id = {category}"))
         {
             throw Problem.Invalid("categoryId", "Categoria não encontrada.").ToException();
         }
-        if (record.BrandId is { } brand && !await db.Brands.AnyAsync(b => b.Id == brand))
+        if (record.BrandId is { } brand && !await db.Sql.Exists<Domain.Entities.Brand>($"t.id = {brand}"))
         {
             throw Problem.Invalid("brandId", "Marca não encontrada.").ToException();
         }
@@ -176,7 +175,7 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
     /// changes only while the product has no stock and no lot with a balance: the units already
     /// there would have no lot or serial (04 §6.3)
     /// </summary>
-    private static async Task CheckTracking(AppDbContext db, Product record, Product? existing)
+    private static async Task CheckTracking(AppDb db, Product record, Product? existing)
     {
         if (record.Tracking != Stock.Tracking.None && !record.ControlsStock)
         {
@@ -191,8 +190,8 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
             return;
         }
         var id = existing.Id;
-        if (await db.StockBalances.AnyAsync(b => b.ProductId == id && (b.Quantity != 0 || b.ReservedQuantity != 0))
-            || await db.StockLotBalances.AnyAsync(b => b.ProductId == id && b.Quantity != 0))
+        if (await db.Sql.Exists<StockBalance>($"t.product_id = {id} and (t.quantity <> 0 or t.reserved_quantity <> 0)")
+            || await db.Sql.Exists<StockLotBalance>($"t.product_id = {id} and t.quantity <> 0"))
         {
             throw Problem.Invalid("tracking", "O rastreamento só muda com o estoque do produto zerado em todos os depósitos.").ToException();
         }
@@ -201,32 +200,31 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
     /// <summary>The gallery goes with the product; its files stay for a restore (02 §9.5)</summary>
     public override async Task BeforeDelete(CrudContext context, Product product)
     {
-        foreach (var image in await context.Db.ProductImages.Where(i => i.ProductId == product.Id).OrderBy(i => i.Id).ToListAsync())
+        var images = await context.Sql.List<ProductImage>($"t.product_id = {product.Id}", "t.id");
+        foreach (var image in images)
         {
-            context.Db.ProductImages.Remove(image);
             context.Trail.Record("ProductImage", image.Id, RevType.Delete, ProductImages.Snapshot(image));
         }
-        await context.Db.SaveChangesAsync();
+        await context.Sql.DeleteMany(images);
     }
 
-    public override async Task<IQueryable<Product>> FilterList(AppDbContext db, IQueryable<Product> query, QueryParams parameters,
-        Caller caller)
+    public override async Task FilterList(Sql sql, SqlText where, QueryParams parameters, Caller caller)
     {
         if (parameters.Uuid("categoryId") is { } category)
         {
-            var tree = await ProductCategoryResource.Subtree(db, category);
-            query = query.Where(p => p.CategoryId != null && tree.Contains(p.CategoryId.Value));
+            var tree = (await ProductCategoryResource.Subtree(sql, category)).ToArray();
+            where.And($"t.category_id = any({tree})");
         }
         if (parameters.Flag("lowStock"))
         {
-            var balances = db.StockBalances.AsQueryable();
+            // The stock of the product (in the warehouses of the store, if one is asked) below its minimum
+            where.Push(" and t.controls_stock and coalesce((select sum(b.quantity) from stock_balance b where b.tenant_id = t.tenant_id"
+                + " and b.product_id = t.id");
             if (parameters.Uuid("storeId") is { } store)
             {
-                balances = balances.Where(b => db.Warehouses.Any(w => w.Id == b.WarehouseId && w.StoreId == store));
+                where.And($"exists (select 1 from warehouse w where w.tenant_id = b.tenant_id and w.id = b.warehouse_id and w.store_id = {store})");
             }
-            query = query.Where(p => p.ControlsStock
-                && (balances.Where(b => b.ProductId == p.Id).Sum(b => (decimal?)b.Quantity) ?? 0m) < p.MinStock);
+            where.Push("), 0) < t.min_stock");
         }
-        return query;
     }
 }

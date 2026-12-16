@@ -8,7 +8,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Auth.PasswordFlows;
 
@@ -16,7 +15,7 @@ namespace Decisao.Api.Features.Auth.PasswordFlows;
 /// POST /v1/auth/recover-password: e-mails a link to choose a new password. Always 202, so the
 /// answer does not tell whether the e-mail has an account.
 /// </summary>
-public sealed class RecoverPasswordEndpoint(AppDbContext db, Writes writes, AppSettings settings) : Endpoint<RecoverPasswordRequest>
+public sealed class RecoverPasswordEndpoint(AppDb db, Writes writes, AppSettings settings) : Endpoint<RecoverPasswordRequest>
 {
     /// <summary>The least time between two e-mails of password recovery to the same account</summary>
     private static readonly TimeSpan RecoverEvery = TimeSpan.FromMinutes(2);
@@ -31,22 +30,22 @@ public sealed class RecoverPasswordEndpoint(AppDbContext db, Writes writes, AppS
         var email = RuleExtensions.NormalizeEmail(request.Email!);
         await using (var write = await writes.BeginGlobal(null, ct))
         {
-            var user = await db.CustomUsers.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email, ct);
+            var user = await db.Sql.First<CustomUser>($"t.email = {email}", ct: ct);
             var now = Clock.Now();
             // One e-mail per account every RecoverEvery: the rate limit of the CDN is by IP, and
             // without this anyone could fill the mailbox of a user (and the reputation of the
             // domain) from many addresses. The answer is the same 202
-            if (user is not null && !await db.PasswordResetTokens.AnyAsync(
-                    t => t.UserId == user.Id && t.UsedAt == null && t.CreatedAt > now - RecoverEvery, ct))
+            if (user is not null && !await db.Sql.Exists<PasswordResetToken>(
+                    $"t.user_id = {user.Id} and t.used_at is null and t.created_at > {now - RecoverEvery}", ct))
             {
                 var token = OpaqueTokens.New();
                 var minutes = settings.PasswordResetTtlMinutes;
-                db.PasswordResetTokens.Add(new PasswordResetToken
+                await db.Sql.Insert(new PasswordResetToken
                 {
                     Id = Ids.New(), UserId = user.Id, TokenHash = OpaqueTokens.Hash(token), ExpiresAt = now.AddMinutes(minutes),
                     Ip = ClientInfo.Of(HttpContext).Ip, CreatedAt = now,
-                });
-                MailOutbox.Enqueue(db, null, user.Email, "reset_password", new Dictionary<string, string>
+                }, ct);
+                await MailOutbox.Enqueue(db, null, user.Email, "reset_password", new Dictionary<string, string>
                 {
                     ["name"] = user.Name,
                     ["link"] = settings.WebUrl + "/auth/change-password?token=" + token,

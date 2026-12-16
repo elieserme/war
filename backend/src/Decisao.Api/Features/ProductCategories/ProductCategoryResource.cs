@@ -5,7 +5,6 @@ using Decisao.Api.Common.Json;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Storage;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.ProductCategories;
 
@@ -39,11 +38,11 @@ public sealed class ProductCategoryResource : CrudResource<ProductCategory, Prod
 
     public override object Snapshot(ProductCategory e) => Snap(e);
 
-    public override object FromHistory(JsonNode data) => View(data.Deserialize<ProductCategorySnapshot>(JsonConventions.Options)!);
+    public override object FromHistory(JsonNode data) => View(data.Deserialize(JsonConventions.Info<ProductCategorySnapshot>())!);
 
     public override ProductCategoryRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<ProductCategoryRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<ProductCategoryRequest>())!;
         request.RestoredImagePath = (string?)data["imagePath"];
         return request;
     }
@@ -69,8 +68,8 @@ public sealed class ProductCategoryResource : CrudResource<ProductCategory, Prod
         {
             return;
         }
-        var parents = await context.Db.ProductCategories.AsNoTracking()
-            .Select(c => new { c.Id, c.ParentId }).ToDictionaryAsync(c => c.Id, c => c.ParentId);
+        var parents = (await context.Sql.Rows($"select id, parent_id from product_category where tenant_id = {context.Sql.TenantId}",
+            r => (Id: r.GetGuid(0), ParentId: r.IsDBNull(1) ? (Guid?)null : r.GetGuid(1)))).ToDictionary(c => c.Id, c => c.ParentId);
         if (!parents.ContainsKey(parent))
         {
             throw Problem.Invalid("parentId", "Categoria pai não encontrada.").ToException();
@@ -95,9 +94,10 @@ public sealed class ProductCategoryResource : CrudResource<ProductCategory, Prod
     }
 
     /// <summary>The ids of the category and of every category below it</summary>
-    public static async Task<HashSet<Guid>> Subtree(Infrastructure.Persistence.AppDbContext db, Guid category)
+    public static async Task<HashSet<Guid>> Subtree(Infrastructure.Persistence.Sql sql, Guid category)
     {
-        var parents = await db.ProductCategories.AsNoTracking().Select(c => new { c.Id, c.ParentId }).ToListAsync();
+        var parents = await sql.Rows($"select id, parent_id from product_category where tenant_id = {sql.TenantId}",
+            r => (Id: r.GetGuid(0), ParentId: r.IsDBNull(1) ? (Guid?)null : r.GetGuid(1)));
         var tree = new HashSet<Guid> { category };
         for (var grew = true; grew;)
         {

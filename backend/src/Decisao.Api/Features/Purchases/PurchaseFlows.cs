@@ -9,15 +9,14 @@ using Decisao.Api.Features.PurchaseOrders;
 using Decisao.Api.Features.PurchaseReceipts;
 using Decisao.Api.Features.Stock;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 using System.Text.Json.Nodes;
 
 namespace Decisao.Api.Features.Purchases;
 
 /// <summary>What a receipt does to the order, the products, the stock and the payables when it is confirmed or cancelled</summary>
-public sealed class PurchaseFlows(AppDbContext db, AuditTrail trail, StockService stock, Ledger ledger)
+public sealed class PurchaseFlows(AppDb db, AuditTrail trail, StockService stock, Ledger ledger)
 {
-    /// <summary>The order of the receipt, locked and tracked, with its snapshot as it was; null without an order</summary>
+    /// <summary>The order of the receipt, locked, with its snapshot as it was; null without an order</summary>
     private async Task<(PurchaseOrder Order, string Before)?> LockOrder(PurchaseReceipt receipt)
     {
         if (receipt.PurchaseOrderId is not { } id)
@@ -25,17 +24,19 @@ public sealed class PurchaseFlows(AppDbContext db, AuditTrail trail, StockServic
             return null;
         }
         await Locks.Row(db, "purchase_order", id);
-        var order = await new PurchaseOrderResource().Query(db).FirstOrDefaultAsync(o => o.Id == id);
+        var order = (await Crud.Read(new PurchaseOrderResource(), db.Sql, db.Sql.From<PurchaseOrder>($"t.id = {id}"), default)).FirstOrDefault();
         return order is null ? null : (order, Crud.Json(PurchaseOrderResource.Snap(order)));
     }
 
-    private void WriteOrder(PurchaseOrder order, string before)
+    private async Task WriteOrder(PurchaseOrder order, string before)
     {
         var snapshot = PurchaseOrderResource.Snap(order);
         if (Crud.Json(snapshot) != before)
         {
             trail.Record(PurchaseOrderResource.EntityName, order.Id, RevType.Update, snapshot);
         }
+        await db.Sql.Update(order);
+        await db.Sql.UpdateMany(order.Items);
     }
 
     /// <summary>Adds (sign 1) or takes back (sign −1) the received quantities of the order and updates its status</summary>
@@ -64,7 +65,7 @@ public sealed class PurchaseFlows(AppDbContext db, AuditTrail trail, StockServic
     private async Task ChangeProduct(Guid id, Action<Product> change)
     {
         await Locks.Row(db, "product", id);
-        var product = await db.Products.FirstOrDefaultAsync(p => p.Id == id);
+        var product = await db.Sql.Find<Product>(id);
         if (product is null)
         {
             return;
@@ -75,8 +76,8 @@ public sealed class PurchaseFlows(AppDbContext db, AuditTrail trail, StockServic
         if (Crud.Json(snapshot) != before)
         {
             trail.Record("Product", id, RevType.Update, snapshot);
+            await db.Sql.Update(product);
         }
-        await db.SaveChangesAsync();
     }
 
     /// <summary>draft → confirmed: the order, the costs, the stock and the payable</summary>
@@ -96,7 +97,7 @@ public sealed class PurchaseFlows(AppDbContext db, AuditTrail trail, StockServic
         if (locked is { } o)
         {
             ReceiveQuantities(o.Order, receipt, 1);
-            WriteOrder(o.Order, o.Before);
+            await WriteOrder(o.Order, o.Before);
         }
         var lines = new List<StockLine>();
         foreach (var row in receipt.Items.OrderBy(i => i.Id))
@@ -133,12 +134,12 @@ public sealed class PurchaseFlows(AppDbContext db, AuditTrail trail, StockServic
         var start = receipt.InvoiceDate ?? Clock.Today();
         List<Due> dues = [new Due(start, receipt.Total)];
         if (receipt.PaymentTermId is { } term
-            && await db.PaymentTerms.Where(t => t.Id == term).Select(t => t.Installments).FirstOrDefaultAsync() is { } installments)
+            && (await db.Sql.Find<PaymentTerm>(term))?.Installments is { } installments)
         {
             dues = Ledger.Split(receipt.Total, TermInstallment.Of(JsonNode.Parse(installments) as JsonArray), start);
         }
         var description = receipt.InvoiceNumber is { } number ? $"Compra {receipt.Code} (NF {number})" : "Compra " + receipt.Code;
-        var store = await db.Warehouses.Where(w => w.Id == receipt.WarehouseId).Select(w => (Guid?)w.StoreId).FirstOrDefaultAsync();
+        var store = (await db.Sql.Find<Warehouse>(receipt.WarehouseId))?.StoreId;
         await ledger.CreateTitle(new NewTitle("payable", receipt.SupplierId, description, category, store, "purchase_receipt", receipt.Id,
             dues, null, receipt.InvoiceNumber));
     }
@@ -152,7 +153,7 @@ public sealed class PurchaseFlows(AppDbContext db, AuditTrail trail, StockServic
                 if (await LockOrder(receipt) is { } o)
                 {
                     ReceiveQuantities(o.Order, receipt, -1);
-                    WriteOrder(o.Order, o.Before);
+                    await WriteOrder(o.Order, o.Before);
                 }
                 var notes = "Cancelamento de " + receipt.Code;
                 // Exits take the current average cost (04 §11.2)
@@ -161,8 +162,8 @@ public sealed class PurchaseFlows(AppDbContext db, AuditTrail trail, StockServic
                 await stock.MoveLines(receipt.WarehouseId, StockService.Out,
                     StockSource.Of("reversal", "purchase_receipt", receipt.Id) with { LotsOptional = true }, lines, false);
                 // The payable goes with it, unless something was paid (reverse it first)
-                var titles = await db.FinancialTitles.Where(t => t.SourceType == "purchase_receipt" && t.SourceId == receipt.Id)
-                    .OrderBy(t => t.Id).Select(t => t.Id).ToListAsync();
+                var titles = (await db.Sql.List<FinancialTitle>($"t.source_type = 'purchase_receipt' and t.source_id = {receipt.Id}", "t.id"))
+                    .Select(t => t.Id).ToList();
                 foreach (var id in titles)
                 {
                     var title = await ledger.LockTitle(id);
@@ -190,7 +191,7 @@ public sealed class PurchaseFlows(AppDbContext db, AuditTrail trail, StockServic
         {
             throw Common.Documents.DocumentNumbers.InvalidStatus(order.Status, "receber");
         }
-        var confirmed = await db.PurchaseReceipts.AnyAsync(r => r.PurchaseOrderId == order.Id && r.Status == "confirmed");
+        var confirmed = await db.Sql.Exists<PurchaseReceipt>($"t.purchase_order_id = {order.Id} and t.status = 'confirmed'");
         var (number, code) = await Common.Documents.DocumentNumbers.Next(db, "purchase_receipt");
         var receipt = new PurchaseReceipt
         {
@@ -214,8 +215,8 @@ public sealed class PurchaseFlows(AppDbContext db, AuditTrail trail, StockServic
             });
         }
         PurchaseReceiptResource.Totals(receipt);
-        db.PurchaseReceipts.Add(receipt);
-        await db.SaveChangesAsync();
+        await db.Sql.Insert(receipt);
+        await db.Sql.InsertMany(receipt.Items.Select(i => { i.ReceiptId = receipt.Id; return i; }).ToList());
         trail.Record(PurchaseReceiptResource.EntityName, receipt.Id, RevType.Create, PurchaseReceiptResource.Snap(receipt));
         return receipt;
     }

@@ -322,7 +322,7 @@ public sealed class SalesTests(ApiFixture fixture)
         (await Action($"/v1/sales-orders/{id}/confirm", o)).Problem(409, "quote_expired");
         using (var scope = Api.Services.CreateScope())
         {
-            Assert.True(await QuoteExpiry.Run(scope.ServiceProvider.GetRequiredService<AppDbContext>()) >= 1);
+            Assert.True(await QuoteExpiry.Run(scope.ServiceProvider.GetRequiredService<AppDb>()) >= 1);
         }
         Assert.Equal("expired", (await Api.Get("/v1/sales-orders/" + id, o)).Expect(200).S("status"));
         Assert.Equal("cancelled", (await Api.Post($"/v1/sales-orders/{id}/cancel", new { reason = "Venceu" }, o)).Expect(200).S("status"));

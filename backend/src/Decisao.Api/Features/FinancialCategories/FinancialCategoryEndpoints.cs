@@ -1,6 +1,5 @@
 using Decisao.Api.Common.Crud;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 using Decisao.Api.Domain.Entities;
 
 namespace Decisao.Api.Features.FinancialCategories;
@@ -17,7 +16,7 @@ public sealed class FinancialCategoryRevisions : RevisionsEndpoint<FinancialCate
 public sealed class RestoreFinancialCategory : RestoreEndpoint<FinancialCategoryResource, FinancialCategory, FinancialCategoryRequest, FinancialCategoryResponse>;
 
 /// <summary>GET /v1/financial-categories/tree: every category, as a tree ordered by code and name</summary>
-public sealed class FinancialCategoryTree(Infrastructure.Persistence.AppDbContext db) : EndpointWithoutRequest<List<FinancialCategoryNode>>
+public sealed class FinancialCategoryTree(Infrastructure.Persistence.AppDb db) : EndpointWithoutRequest<List<FinancialCategoryNode>>
 {
     private static readonly FinancialCategoryResource Resource = new();
 
@@ -29,8 +28,7 @@ public sealed class FinancialCategoryTree(Infrastructure.Persistence.AppDbContex
     public override async Task HandleAsync(CancellationToken ct)
     {
         await this.Caller(Resource.Action("read"));
-        var rows = await (
-            db.FinancialCategories.AsNoTracking().OrderBy(c => c.Code == null).ThenBy(c => c.Code).ThenBy(c => c.Name).ThenBy(c => c.Id)).ToListAsync(ct);
+        var rows = await db.Sql.List<Domain.Entities.FinancialCategory>(order: "t.code is null, t.code, t.name, t.id", ct: ct);
         await Send.OkAsync(FinancialCategoryResource.Tree(rows.Select(Resource.ToResponse).ToList()), ct);
     }
 }

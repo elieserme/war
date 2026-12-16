@@ -6,7 +6,6 @@ using Decisao.Api.Common.Settings;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Billing;
 
@@ -18,7 +17,7 @@ public sealed record WebhookAnswer(bool Received);
 /// payment_event once; the payment is read from Mercado Pago, never taken from the body. An
 /// error answers 5xx, so Mercado Pago tries again.
 /// </summary>
-public sealed class WebhookEndpoint(AppDbContext db, AppSettings settings, Payments payments, ILogger<WebhookEndpoint> log)
+public sealed class WebhookEndpoint(AppDb db, AppSettings settings, Payments payments, ILogger<WebhookEndpoint> log)
     : EndpointWithoutRequest<WebhookAnswer>
 {
     public override void Configure()
@@ -86,16 +85,15 @@ public sealed class WebhookEndpoint(AppDbContext db, AppSettings settings, Payme
         {
             raw = "{}";
         }
-        var inserted = await db.Database.SqlQuery<Guid>($"""
+        var inserted = await db.Sql.Rows($"""
             insert into payment_event (id, provider, external_id, topic, resource_id, payload, received_at)
             values ({Ids.New()}, 'mercadopago', {external}, {topic}, {dataId}, {raw}::jsonb, now())
-            on conflict (provider, external_id) do nothing returning id as "Value"
-            """).ToListAsync(ct);
+            on conflict (provider, external_id) do nothing returning id
+            """, r => r.GetGuid(0), ct);
         Guid eventId;
         if (inserted.Count == 0)
         {
-            var seen = await db.PaymentEvents.AsNoTracking().Where(e => e.Provider == "mercadopago" && e.ExternalId == external)
-                .Select(e => new { e.Id, e.ProcessedAt }).FirstAsync(ct);
+            var seen = (await db.Sql.First<PaymentEvent>($"t.provider = 'mercadopago' and t.external_id = {external}", ct: ct))!;
             if (seen.ProcessedAt is not null)
             {
                 await Send.OkAsync(new WebhookAnswer(true), ct);
@@ -131,7 +129,6 @@ public sealed class WebhookEndpoint(AppDbContext db, AppSettings settings, Payme
     }
 
     private Task Done(Guid id, DateTime? processed, string message) =>
-        db.PaymentEvents.Where(e => e.Id == id).ExecuteUpdateAsync(u => u
-            .SetProperty(e => e.ProcessedAt, processed)
-            .SetProperty(e => e.Error, message.Length == 0 ? null : message), CancellationToken.None);
+        db.Sql.Execute($"update payment_event set processed_at = {processed}, error = {(message.Length == 0 ? null : message)} where id = {id}",
+            CancellationToken.None);
 }

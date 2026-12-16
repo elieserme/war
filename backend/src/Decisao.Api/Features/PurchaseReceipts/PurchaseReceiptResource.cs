@@ -8,7 +8,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Purchases;
 using Decisao.Api.Features.Stock;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.PurchaseReceipts;
 
@@ -50,7 +49,17 @@ public sealed class PurchaseReceiptResource : CrudResource<PurchaseReceipt, Purc
         ResourceField<PurchaseReceipt>.Of("notes", e => e.Notes),
     ];
 
-    public override IQueryable<PurchaseReceipt> Query(AppDbContext db) => db.PurchaseReceipts.Include(r => r.Items.OrderBy(i => i.Id));
+
+    public override async Task Load(Sql sql, IReadOnlyList<PurchaseReceipt> records, CancellationToken ct)
+    {
+        await sql.Children(records, e => e.Items, nameof(PurchaseReceiptItem.ReceiptId), c => c.ReceiptId, "t.id", ct);
+    }
+
+    public override async Task SaveChildren(Sql sql, PurchaseReceipt record, PurchaseReceipt? stored, CancellationToken ct)
+    {
+        await sql.SaveChildren(stored?.Items, record.Items, c => c.ReceiptId = record.Id, ct);
+    }
+
 
     public static PurchaseReceiptResponse Snap(PurchaseReceipt e) => new(e.Id, e.Number, e.Code, e.PurchaseOrderId, e.SupplierId,
         e.WarehouseId, e.Status, e.InvoiceNumber, e.InvoiceSeries, e.InvoiceKey, e.InvoiceDate, e.ReceivedAt, e.Subtotal, e.DiscountAmount,
@@ -63,7 +72,7 @@ public sealed class PurchaseReceiptResource : CrudResource<PurchaseReceipt, Purc
 
     public override PurchaseReceiptRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<PurchaseReceiptRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<PurchaseReceiptRequest>())!;
         request.RestoredNumber = (long?)data["number"];
         request.RestoredCode = (string?)data["code"];
         return request;
@@ -132,15 +141,16 @@ public sealed class PurchaseReceiptResource : CrudResource<PurchaseReceipt, Purc
         await context.Services.GetRequiredService<StockService>().RequireWarehouse(record.WarehouseId, "warehouseId");
         await PurchaseRules.RequireTerm(db, record.PaymentTermId);
         if (record.FinancialCategoryId is { } category
-            && await db.FinancialCategories.Where(c => c.Id == category).Select(c => c.Kind).FirstOrDefaultAsync() != "expense")
+            && (await db.Sql.Find<FinancialCategory>(category))?.Kind != "expense")
         {
             throw Problem.Invalid("financialCategoryId", "Informe uma categoria de despesa.").ToException();
         }
         PurchaseOrder? order = null;
         if (record.PurchaseOrderId is { } orderId)
         {
-            order = await db.PurchaseOrders.AsNoTracking().Include(o => o.Items).FirstOrDefaultAsync(o => o.Id == orderId)
+            order = await db.Sql.Find<PurchaseOrder>(orderId)
                 ?? throw Problem.Invalid("purchaseOrderId", "Pedido de compra não encontrado.").ToException();
+            await db.Sql.Children([order], o => o.Items, nameof(PurchaseOrderItem.PurchaseOrderId), c => c.PurchaseOrderId, "t.line, t.id");
             if (order.SupplierId != record.SupplierId)
             {
                 throw Problem.Invalid("supplierId", "O fornecedor deve ser o do pedido.").ToException();

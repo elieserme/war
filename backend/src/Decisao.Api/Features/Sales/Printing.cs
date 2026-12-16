@@ -1,5 +1,4 @@
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Sales;
 
@@ -12,39 +11,37 @@ public sealed record StoreParty(string Name, string? Document, string? Email, st
 /// <summary>The data of a printed document (04 §8): company, store, customer, ready for the layout</summary>
 public static class Printing
 {
-    public static async Task<Party?> Company(AppDbContext db, string company)
+    public static async Task<Party?> Company(AppDb db, string company)
     {
-        var c = await db.Companies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == company);
+        var c = await db.Sql.FirstAll<Domain.Entities.Company>($"t.id = {company}");
         return c is null ? null : new Party(c.LegalName, c.Id, c.Email, c.Phone, Address(c.Street, c.Number, c.District, c.City, c.State));
     }
 
     /// <summary>The store with its own contact and address, when it has them (its documents print them)</summary>
-    public static async Task<StoreParty?> Store(AppDbContext db, Guid? store)
+    public static async Task<StoreParty?> Store(AppDb db, Guid? store)
     {
-        var s = store is null ? null : await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == store);
+        var s = store is null ? null : await db.Sql.Find<Domain.Entities.Store>(store.Value);
         return s is null ? null : new StoreParty(s.Name, s.Cnpj, s.Email, s.Phone,
             s.Street is not null || s.City is not null ? Address(s.Street, s.Number, s.District, s.City, s.State) : null, s.OpeningHours);
     }
 
     /// <summary>A partner with its address: the default one, else the main one, else the oldest</summary>
-    public static async Task<Party?> Partner(AppDbContext db, Guid? partner)
+    public static async Task<Party?> Partner(AppDb db, Guid? partner)
     {
-        var p = partner is null ? null : await db.Partners.AsNoTracking().Where(p => p.Id == partner)
-            .Select(p => new
-            {
-                p.Name, p.Document, p.Email, p.Phone,
-                Address = p.Addresses.OrderByDescending(a => a.IsDefault).ThenByDescending(a => a.Kind == "main").ThenBy(a => a.CreatedAt)
-                    .Select(a => new { a.Street, a.Number, a.District, a.City, a.State }).FirstOrDefault(),
-            }).FirstOrDefaultAsync();
-        return p is null ? null : new Party(p.Name, p.Document, p.Email, p.Phone, p.Address is { } a
-            ? Address(a.Street, a.Number, a.District, a.City, a.State) : null);
+        var p = partner is null ? null : await db.Sql.Find<Domain.Entities.Partner>(partner.Value);
+        if (p is null)
+        {
+            return null;
+        }
+        var a = await db.Sql.First<Domain.Entities.PartnerAddress>($"t.partner_id = {p.Id}",
+            "t.is_default desc, (t.kind = 'main') desc, t.created_at");
+        return new Party(p.Name, p.Document, p.Email, p.Phone, a is null ? null : Address(a.Street, a.Number, a.District, a.City, a.State));
     }
 
     /// <summary>The customer of the document, with the partner's e-mail and phone</summary>
-    public static async Task<Party> Customer(AppDbContext db, Guid? partner, string? name, string? document)
+    public static async Task<Party> Customer(AppDb db, Guid? partner, string? name, string? document)
     {
-        var contact = partner is null ? null
-            : await db.Partners.Where(p => p.Id == partner).Select(p => new { p.Email, p.Phone }).FirstOrDefaultAsync();
+        var contact = partner is null ? null : await db.Sql.Find<Domain.Entities.Partner>(partner.Value);
         return new Party(string.IsNullOrEmpty(name) ? "Consumidor final" : name, string.IsNullOrEmpty(document) ? null : document,
             contact?.Email, contact?.Phone, null);
     }

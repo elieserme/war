@@ -214,6 +214,9 @@ public class ContingencyTests : IDisposable
         draft.AddPayment(Cash, draft.Totals().Total, 0);
         var saved = SaleStore.Save(db, draft, "s1", "03", true, (Station(), text => NfceContingency.Sign(cert, text)));
         NfceContingency.KeepPrinted(db, saved.Offline!, ["DANFE"]);
+        // The confirmation tells the number that goes to be inutilized
+        var discarded = NfceContingency.NumberToDiscard(db, saved.Id)!;
+        Assert.Equal((saved.Offline!.Series, saved.Offline.Number, "homologacao"), (discarded.Series, discarded.Number, discarded.Environment));
         var engine = new SyncEngine(db, api);
         engine.Discard(db.Scalar("SELECT id FROM outbox WHERE kind = 'sales_order'")!);
         Assert.Null(NfceContingency.Printed(db, saved.Id));
@@ -222,6 +225,9 @@ public class ContingencyTests : IDisposable
         Assert.Equal("1", db.Scalar("SELECT count(*) FROM outbox"));
         Assert.Equal($"nfce_discard st-1:homologacao:{number}", db.Scalar("SELECT kind || ' ' || entity_id FROM outbox"));
         Assert.Equal($$"""{"environment":"homologacao","number":{{number}}}""", db.Scalar("SELECT body FROM outbox"));
+        Assert.Equal(number, NfceContingency.DiscardNumber(db.Scalar("SELECT entity_id FROM outbox")!));
+        // A sale without a nota off-line has no number to inutilize
+        Assert.Null(NfceContingency.NumberToDiscard(db, saved.Id));
     }
 
     [Fact]

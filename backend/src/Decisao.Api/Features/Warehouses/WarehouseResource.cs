@@ -3,7 +3,6 @@ using Decisao.Api.Common.Crud;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Warehouses;
 
@@ -40,9 +39,9 @@ public sealed class WarehouseResource : CrudResource<Warehouse, WarehouseRequest
     }
 
     /// <summary>D01, D02, ...: the first code no warehouse of the company uses</summary>
-    public static async Task<string> NextCode(AppDbContext db)
+    public static async Task<string> NextCode(AppDb db)
     {
-        var used = (await db.Warehouses.Select(w => w.Code).ToListAsync()).ToHashSet();
+        var used = (await db.Sql.Rows($"select code from warehouse where tenant_id = {db.CurrentTenantId}", r => r.GetString(0))).ToHashSet();
         for (var n = 1; ; n++)
         {
             var code = "D" + n.ToString("00", CultureInfo.InvariantCulture);
@@ -57,7 +56,7 @@ public sealed class WarehouseResource : CrudResource<Warehouse, WarehouseRequest
     public override async Task Validate(CrudContext context, Warehouse record, Warehouse? existing)
     {
         var db = context.Db;
-        if (!await db.Stores.AnyAsync(s => s.Id == record.StoreId))
+        if (!await db.Sql.Exists<Store>($"t.id = {record.StoreId}"))
         {
             throw Problem.Invalid("storeId", "Loja não encontrada.").ToException();
         }
@@ -69,15 +68,14 @@ public sealed class WarehouseResource : CrudResource<Warehouse, WarehouseRequest
         {
             return;
         }
-        var others = await db.Warehouses.Where(w => w.StoreId == record.StoreId && w.IsDefault && w.Id != record.Id)
-            .OrderBy(w => w.Id).ToListAsync();
+        var others = await db.Sql.List<Warehouse>($"t.store_id = {record.StoreId} and t.is_default and t.id <> {record.Id}", "t.id");
         foreach (var other in others)
         {
             other.IsDefault = false;
             context.Trail.Record(Entity, other.Id, RevType.Update, View(other));
         }
         // The old default is unset before the new one is set (the unique index of the default)
-        await db.SaveChangesAsync();
+        await db.Sql.UpdateMany(others);
     }
 
     /// <summary>Never the default, nor one with stock; one with movements is kept by the FKs (409)</summary>
@@ -87,7 +85,7 @@ public sealed class WarehouseResource : CrudResource<Warehouse, WarehouseRequest
         {
             throw Problem.Conflict("default_warehouse", "O depósito padrão da loja não pode ser excluído.").ToException();
         }
-        if (await context.Db.StockBalances.AnyAsync(b => b.WarehouseId == record.Id && b.Quantity != 0))
+        if (await context.Sql.Exists<StockBalance>($"t.warehouse_id = {record.Id} and t.quantity <> 0"))
         {
             throw Problem.Conflict("warehouse_not_empty", "O depósito ainda tem saldo de estoque.").ToException();
         }

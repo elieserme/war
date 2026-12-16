@@ -23,7 +23,7 @@ public static class RecordImages
         var permission = resource.Permission + ".update";
         var caller = await endpoint.Caller(permission);
         var id = Ids.FromPath(endpoint.HttpContext.Request.RouteValues["recordId"] as string);
-        _ = await Crud.Find(resource, services.GetRequiredService<AppDbContext>(), caller, id, ct)
+        _ = await Crud.Find(resource, services.GetRequiredService<Sql>(), caller, id, ct)
             ?? throw Problem.NotFound().ToException();
         TResponse? answer = null;
         await services.GetRequiredService<Images>().Replace($"{caller.CompanyId}/{folder}/{id}", data, async key =>

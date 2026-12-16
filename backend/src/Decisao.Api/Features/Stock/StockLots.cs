@@ -3,7 +3,6 @@ using Decisao.Api.Common;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Finance;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Stock;
 
@@ -50,10 +49,13 @@ public sealed partial class StockService
         {
             return;
         }
-        var products = work.Select(w => w.Product.Id).Distinct().ToList();
-        var codes = work.SelectMany(w => w.Lots.Select(l => l.Code)).Distinct().ToList();
-        var found = (await db.StockLots.Where(l => products.Contains(l.ProductId) && codes.Contains(l.Code)).ToListAsync())
+        var sql = db.Sql;
+        var products = work.Select(w => w.Product.Id).Distinct().ToArray();
+        var codes = work.SelectMany(w => w.Lots.Select(l => l.Code)).Distinct().ToArray();
+        var found = (await sql.List<StockLot>($"t.product_id = any({products}) and t.code = any({codes})"))
             .ToDictionary(l => (l.ProductId, l.Code));
+        var stored = found.Values.ToDictionary(l => l.Id, l => sql.Copy(l));
+        var created = new List<StockLot>();
         var now = Clock.Now();
         foreach (var w in work)
         {
@@ -74,7 +76,7 @@ public sealed partial class StockService
                         ManufacturingDate = l.Manufacturing, CreatedAt = now, CreatedBy = db.Tenant.ActorId, UpdatedAt = now,
                     };
                     found[(w.Product.Id, l.Code)] = lot;
-                    db.StockLots.Add(lot);
+                    created.Add(lot);
                     continue;
                 }
                 if (direction != In || (l.Expiration is null && l.Manufacturing is null))
@@ -90,7 +92,8 @@ public sealed partial class StockService
                 lot.UpdatedAt = now;
             }
         }
-        await db.SaveChangesAsync();
+        await sql.InsertMany(created);
+        await sql.UpdateMany(stored.Values.Select(s => found[(s.ProductId, s.Code)]).Where(l => !Infrastructure.Persistence.Table<StockLot>.Map.Same(l, stored[l.Id])).ToList());
         var balances = await LockLotBalances(warehouse, work.SelectMany(w => w.Lots.Select(l => found[(w.Product.Id, l.Code)])));
         // A serial number that enters is nowhere else: the sum of its balances, those of the other
         // warehouses too (this one is locked above)
@@ -101,11 +104,14 @@ public sealed partial class StockService
                 .SelectMany(w => w.Lots.Select(l => found[(w.Product.Id, l.Code)].Id)).Distinct().ToList();
             if (serials.Count > 0)
             {
-                inStock = (await db.StockLotBalances.AsNoTracking().Where(b => serials.Contains(b.LotId))
-                    .GroupBy(b => b.LotId).Where(g => g.Sum(b => b.Quantity) > 0).Select(g => g.Key).ToListAsync()).ToHashSet();
+                inStock = (await sql.Rows($"""
+                    select lot_id from stock_lot_balance where tenant_id = {sql.TenantId} and lot_id = any({serials.ToArray()})
+                    group by lot_id having sum(quantity) > 0
+                    """, r => r.GetGuid(0))).ToHashSet();
             }
         }
         var shortages = new Dictionary<string, List<string>>();
+        var moved = new List<StockMovementLot>();
         foreach (var w in work)
         {
             for (var i = 0; i < w.Lots.Count; i++)
@@ -133,14 +139,15 @@ public sealed partial class StockService
                     balance.Quantity -= l.Quantity;
                 }
                 balance.UpdatedAt = now;
-                db.StockMovementLots.Add(new StockMovementLot { Id = Ids.New(), MovementId = w.Movement, LotId = lot.Id, Quantity = l.Quantity });
+                moved.Add(new StockMovementLot { Id = Ids.New(), MovementId = w.Movement, LotId = lot.Id, Quantity = l.Quantity });
             }
         }
         if (shortages.Count > 0)
         {
             throw Insufficient(shortages);
         }
-        await db.SaveChangesAsync();
+        await sql.UpdateMany(balances.Values.ToList());
+        await sql.InsertMany(moved);
     }
 
     /// <summary>The balances of the lots in the warehouse, by lot: created when missing, then locked in lot order</summary>
@@ -151,17 +158,15 @@ public sealed partial class StockService
         var ids = distinct.Select(l => l.Id).ToArray();
         var products = distinct.Select(l => l.ProductId).ToArray();
         var fresh = distinct.Select(_ => Ids.New()).ToArray();
-        await db.Database.ExecuteSqlAsync($"""
+        await db.Sql.Execute($"""
             insert into stock_lot_balance (tenant_id, id, lot_id, product_id, warehouse_id, quantity, updated_at)
             select {tenant}, n.id, n.lot_id, n.product_id, {warehouse}, 0, now()
             from unnest({fresh}, {ids}, {products}) with ordinality as n(id, lot_id, product_id, position)
             order by n.position
             on conflict (tenant_id, lot_id, warehouse_id) do nothing
             """);
-        var rows = await db.StockLotBalances.FromSql($"""
-            select * from stock_lot_balance where tenant_id = {tenant} and warehouse_id = {warehouse} and lot_id = any({ids})
-            order by lot_id for update
-            """).ToListAsync();
+        var rows = await db.Sql.List<StockLotBalance>(db.Sql.From<StockLotBalance>($"t.warehouse_id = {warehouse} and t.lot_id = any({ids})")
+            .Push(" order by t.lot_id for update"));
         return rows.ToDictionary(b => b.LotId);
     }
 
@@ -172,11 +177,12 @@ public sealed partial class StockService
         {
             return [];
         }
-        var rows = await (from ml in db.StockMovementLots.AsNoTracking()
-                          join l in db.StockLots.AsNoTracking() on ml.LotId equals l.Id
-                          where movements.Contains(ml.MovementId)
-                          orderby ml.MovementId, l.Code
-                          select new { ml.MovementId, l.Code, ml.Quantity }).ToListAsync();
+        var rows = await db.Sql.Rows($"""
+            select ml.movement_id, l.code, ml.quantity from stock_movement_lot ml
+            join stock_lot l on l.tenant_id = ml.tenant_id and l.id = ml.lot_id
+            where ml.tenant_id = {db.CurrentTenantId} and ml.movement_id = any({movements.ToArray()})
+            order by ml.movement_id, l.code
+            """, r => (MovementId: r.GetGuid(0), Code: r.GetString(1), Quantity: r.GetDecimal(2)));
         return rows.GroupBy(r => r.MovementId).ToDictionary(g => g.Key, g => g.Select(r => new LotQty(r.Code, r.Quantity)).ToList());
     }
 }

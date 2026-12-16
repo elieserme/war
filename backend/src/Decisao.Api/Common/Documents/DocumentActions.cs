@@ -4,7 +4,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Domain.Common;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Common.Documents;
 
@@ -27,10 +26,13 @@ public static class DocumentActions
         await using (var write = await writes.Begin(caller.CompanyId, caller.UserId, ct))
         {
             await Locks.Row(db, table, id, ct);
-            var record = await CrudHelpers.Find(resource, db, caller, id, ct) ?? throw Problem.NotFound().ToException();
+            var sql = context.Sql;
+            var record = await CrudHelpers.Find(resource, sql, caller, id, ct) ?? throw Problem.NotFound().ToException();
+            var stored = await CrudHelpers.Stored(resource, sql, id, ct);
             var before = CrudHelpers.Json(resource.Snapshot(record));
             await change(context, record);
-            await db.SaveChangesAsync(ct);
+            await sql.Save(record, stored, ct);
+            await resource.SaveChildren(sql, record, stored, ct);
             var snapshot = resource.Snapshot(record);
             if (CrudHelpers.Json(snapshot) != before)
             {
@@ -39,7 +41,7 @@ public static class DocumentActions
             await write.Commit(ct);
         }
         resource.AfterWrite(endpoint.HttpContext.RequestServices);
-        var answer = await resource.Query(db).AsNoTracking().FirstAsync(e => e.Id == id, ct);
+        var answer = await CrudHelpers.Stored(resource, context.Sql, id, ct);
         return resource.Present(answer, caller);
     }
 }

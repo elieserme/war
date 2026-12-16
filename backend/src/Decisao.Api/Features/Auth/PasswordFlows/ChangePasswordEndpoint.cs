@@ -1,3 +1,4 @@
+using Decisao.Api.Domain.Entities;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Features.Auth.Shared;
@@ -8,7 +9,7 @@ using PasswordHasher = Decisao.Api.Common.Security.Passwords;
 namespace Decisao.Api.Features.Auth.PasswordFlows;
 
 /// <summary>POST /v1/auth/change-password: the other sessions of the user end, this one stays</summary>
-public sealed class ChangePasswordEndpoint(AppDbContext db, Writes writes, Authenticator authenticator, PasswordHasher passwords)
+public sealed class ChangePasswordEndpoint(AppDb db, Writes writes, Authenticator authenticator, PasswordHasher passwords)
     : Endpoint<ChangePasswordRequest>
 {
     public override void Configure()
@@ -31,6 +32,7 @@ public sealed class ChangePasswordEndpoint(AppDbContext db, Writes writes, Authe
             user.PasswordHash = await passwords.Hash(request.NewPassword!);
             user.PasswordChangedAt = now;
             user.UpdatedAt = now;
+            await db.Sql.Update(user, ct);
             await RefreshTokens.RevokeUser(db, user.Id, caller.SessionId, ct);
             await write.Commit(ct);
         }

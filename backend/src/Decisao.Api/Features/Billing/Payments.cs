@@ -3,12 +3,11 @@ using Decisao.Api.Common.Security;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Billing;
 
 /// <summary>Brings the payments of Mercado Pago to the invoices</summary>
-public sealed class Payments(AppDbContext db, AppSettings settings, AccessCache accesses, ILogger<Payments> log)
+public sealed class Payments(AppDb db, AppSettings settings, AccessCache accesses, ILogger<Payments> log)
 {
     /// <summary>
     /// Brings a payment of Mercado Pago to its invoice (the external reference): approved pays
@@ -24,22 +23,22 @@ public sealed class Payments(AppDbContext db, AppSettings settings, AccessCache 
         {
             return (null, "external_reference is not an invoice");
         }
-        var company = await db.Invoices.AsNoTracking().Where(i => i.Id == id).Select(i => i.CompanyId).FirstOrDefaultAsync(ct);
+        var company = await db.Sql.Scalar<string>($"select company_id from invoice where id = {id}", ct);
         if (company is null)
         {
             return (null, "invoice not found");
         }
-        db.ChangeTracker.Clear();
         var changed = false;
         var duplicate = false;
         var note = "";
         Invoice inv;
-        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        await using (var transaction = await db.Sql.Begin(ct: ct))
         {
             var tx = new BillingTx(db, settings, Clock.Now());
             // The subscription first, then the invoice (the order of every change of the billing)
             var s = await Subscriptions.Load(db, company, true, tx.Now, ct);
-            inv = await db.Invoices.FromSql($"select * from invoice where id = {id} for update").FirstAsync(ct);
+            await db.Sql.Execute($"select 1 from invoice where id = {id} for update", ct);
+            inv = (await Invoices.Find(db, id, "", ct))!;
             switch (p.Status)
             {
                 // Less than the invoice does not pay it (a payment made by hand, or tampered with)
@@ -50,7 +49,7 @@ public sealed class Payments(AppDbContext db, AppSettings settings, AccessCache 
                         p.TransactionAmount, inv.Total);
                     break;
                 case "approved" when inv.Status == "open":
-                    await Invoices.MarkPaid(tx, inv, p.Method, p.TransactionAmount, p.Id, null, ct);
+                    await Invoices.MarkPaid(tx, inv, p.Method, p.TransactionAmount, p.Id, null, s, ct);
                     if (s is not null)
                     {
                         changed = await Invoices.Settle(tx, s, ct);
@@ -67,8 +66,7 @@ public sealed class Payments(AppDbContext db, AppSettings settings, AccessCache 
                     await Invoices.RecordRefund(tx, inv, Invoices.Refundable(inv), reason, null, null, ct);
                     break;
             }
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
+            await transaction.Commit(ct);
         }
         if (changed)
         {

@@ -1,15 +1,13 @@
 using System.Data.Common;
 using System.Text.RegularExpressions;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 
 namespace Decisao.Api.Infrastructure.Sync;
 
 // The changes of the tables an offline client keeps (the desktop, docs/12 §3.3) reach the event
 // streams (GET /v1/sync/events) of every replica through Postgres. Each statement of a write is
-// watched (ChangeNotes): one that writes a synced table marks its entity, and before the commit
+// watched (Sql.Check): one that writes a synced table marks its entity, and before the commit
 // the write sends NOTIFY decisao_sync 'tenant|entity,entity', which Postgres delivers only if
 // the commit succeeds. ChangeListener, on a connection of its own, hands each notification to
 // the streams of the company. A lost connection is opened again a second later, and every
@@ -50,62 +48,10 @@ public static partial class SyncedTables
     /// Tells the event streams that the entities of the company changed, when the transaction
     /// commits: what a write marked, and the writes of the jobs of the system
     /// </summary>
-    public static Task Notify(AppDbContext db, string tenant, IEnumerable<string> entities, CancellationToken ct = default)
+    public static Task Notify(Sql sql, string tenant, IEnumerable<string> entities, CancellationToken ct = default)
     {
         var payload = tenant + "|" + string.Join(",", entities.Order(StringComparer.Ordinal));
-        return db.Database.ExecuteSqlAsync($"select pg_notify({Channel}, {payload})", ct);
-    }
-}
-
-/// <summary>Marks, on the write of the context, the synced tables its statements write</summary>
-public sealed class ChangeNotes : DbCommandInterceptor
-{
-    private static void Note(DbCommand command, CommandEventData data)
-    {
-        if (data.Context is AppDbContext { CurrentTenantId.Length: > 0 } db && db.Database.CurrentTransaction is not null)
-        {
-            SyncedTables.Note(command.CommandText, db.Tenant.Touched);
-        }
-    }
-
-    public override InterceptionResult<DbDataReader> ReaderExecuting(DbCommand command, CommandEventData eventData,
-        InterceptionResult<DbDataReader> result)
-    {
-        Note(command, eventData);
-        return result;
-    }
-
-    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
-        InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
-    {
-        Note(command, eventData);
-        return ValueTask.FromResult(result);
-    }
-
-    public override InterceptionResult<int> NonQueryExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<int> result)
-    {
-        Note(command, eventData);
-        return result;
-    }
-
-    public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData,
-        InterceptionResult<int> result, CancellationToken cancellationToken = default)
-    {
-        Note(command, eventData);
-        return ValueTask.FromResult(result);
-    }
-
-    public override InterceptionResult<object> ScalarExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<object> result)
-    {
-        Note(command, eventData);
-        return result;
-    }
-
-    public override ValueTask<InterceptionResult<object>> ScalarExecutingAsync(DbCommand command, CommandEventData eventData,
-        InterceptionResult<object> result, CancellationToken cancellationToken = default)
-    {
-        Note(command, eventData);
-        return ValueTask.FromResult(result);
+        return sql.Execute($"select pg_notify({Channel}, {payload})", ct);
     }
 }
 

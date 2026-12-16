@@ -1,3 +1,4 @@
+using Decisao.Api.Domain.Entities;
 using Decisao.Api.Common;
 using Decisao.Api.Common.Http;
 using Decisao.Api.Common.Problems;
@@ -7,7 +8,6 @@ using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
 using FluentValidation;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Auth.Approval;
 
@@ -39,7 +39,7 @@ public sealed class ApprovalRequestValidator : Validator<ApprovalRequest>
 public sealed record ApprovalResponse(string ApprovalToken, Guid ApprovedBy, string ApproverName, DateTime ExpiresAt);
 
 /// <summary>POST /v1/auth/verify-approval</summary>
-public sealed class VerifyApprovalEndpoint(AppDbContext db, Writes writes, Authenticator authenticator, Passwords passwords,
+public sealed class VerifyApprovalEndpoint(AppDb db, Writes writes, Authenticator authenticator, Passwords passwords,
     JwtTokens jwt, AccessCache accesses) : Endpoint<ApprovalRequest, ApprovalResponse>
 {
     private static ProblemException Denied() => Problem.Forbidden("approval_denied",
@@ -61,8 +61,7 @@ public sealed class VerifyApprovalEndpoint(AppDbContext db, Writes writes, Authe
         var password = request.Password!;
         var email = RuleExtensions.NormalizeEmail(request.Email!);
         var now = Clock.Now();
-        var found = await db.CustomUsers.AsNoTracking().Where(u => u.Email == email)
-            .Select(u => new { u.Id, u.PasswordHash, u.LockedUntil }).FirstOrDefaultAsync(ct);
+        var found = await db.Sql.First<CustomUser>($"t.email = {email}", ct: ct);
         if (found is null || found.LockedUntil > now)
         {
             await passwords.MatchDummy(password);
@@ -82,6 +81,7 @@ public sealed class VerifyApprovalEndpoint(AppDbContext db, Writes writes, Authe
                     user.LockedUntil = now.AddMinutes(15);
                     SecurityLog.Event(HttpContext, "account_locked", "userId", user.Id);
                 }
+                await db.Sql.Update(user, ct);
                 await write.Commit(ct);
                 throw Denied();
             }
@@ -90,9 +90,9 @@ public sealed class VerifyApprovalEndpoint(AppDbContext db, Writes writes, Authe
                 throw Denied();
             }
             // The manager must be an active member of the company with the permission
-            var membership = await db.Memberships.IgnoreQueryFilters().Where(m => m.TenantId == tenant && m.UserId == user.Id)
-                .Select(m => (Guid?)m.Id).FirstOrDefaultAsync(ct);
-            if (membership is not { } id)
+            var membership = await db.Sql.Rows($"select id from membership where tenant_id = {tenant} and user_id = {user.Id}",
+                r => r.GetGuid(0), ct);
+            if (membership is not [var id])
             {
                 throw Denied();
             }

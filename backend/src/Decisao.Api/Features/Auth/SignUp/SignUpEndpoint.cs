@@ -8,7 +8,6 @@ using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Features.Users.Shared;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Auth.SignUp;
 
@@ -16,7 +15,7 @@ namespace Decisao.Api.Features.Auth.SignUp;
 /// POST /v1/auth/signup: the company, its owner (a new user), the seed of the company and the
 /// owner membership in one write; then the tokens of the owner (201)
 /// </summary>
-public sealed class SignUpEndpoint(AppDbContext db, Writes writes, AuditTrail trail, Passwords passwords,
+public sealed class SignUpEndpoint(AppDb db, Writes writes, AuditTrail trail, Passwords passwords,
     TokenIssuer issuer, AppSettings settings) : Endpoint<SignUpRequest, AuthResponse>
 {
     private const string TermsVersion = "1";
@@ -55,11 +54,12 @@ public sealed class SignUpEndpoint(AppDbContext db, Writes writes, AuditTrail tr
         errors.ThrowIfAny();
 
         // Also a company being deleted for inactivity: its CNPJ is free once it is gone
-        if (await db.Companies.AnyAsync(c => c.Id == cnpj, ct))
+        var sql = db.Sql;
+        if (await sql.Exists<Company>($"t.id = {cnpj}", ct))
         {
             throw Problem.Conflict("company_already_registered", "Empresa já cadastrada.").ToException();
         }
-        if (await db.CustomUsers.AnyAsync(x => x.Email == email, ct))
+        if (await sql.Exists<CustomUser>($"t.email = {email}", ct))
         {
             throw Problem.Conflict("email_already_registered", "E-mail já cadastrado.").ToException();
         }
@@ -69,7 +69,7 @@ public sealed class SignUpEndpoint(AppDbContext db, Writes writes, AuditTrail tr
         await using (var write = await writes.Begin(cnpj, Guid.Empty, ct))
         {
             var now = Common.Clock.Now();
-            db.Companies.Add(new Company
+            await sql.Insert(new Company
             {
                 Id = cnpj, LegalName = company.LegalName!, TradeName = company.TradeName!, TaxRegime = taxRegime,
                 StateRegistration = company.StateRegistration,
@@ -77,30 +77,26 @@ public sealed class SignUpEndpoint(AppDbContext db, Writes writes, AuditTrail tr
                 Phone = company.Phone, ZipCode = address.ZipCode, Street = address.Street, Number = address.Number,
                 Complement = address.Complement, District = address.District, City = address.City,
                 CityIbgeCode = address.CityIbgeCode, State = address.State, TermsVersion = TermsVersion, LastAccessAt = now,
-            });
-            db.CustomUsers.Add(new CustomUser
+            }, ct);
+            await sql.Insert(new CustomUser
             {
                 Id = userId, Name = u.Name!, Email = email, PasswordHash = hash, Phone = u.Phone, TermsAcceptedAt = now,
-            });
-            // The company row goes first: the rows of the company point to it
-            await write.Save(ct);
+            }, ct);
             // The free trial of the default plan (docs/10 §3.3)
-            await Billing.Subscriptions.Start(db, cnpj, settings.BillingTrialDays, now, ct);
-            await Billing.Commissions.Refer(db, cnpj, request.ReferralCode, now, ct);
-            var owner = TenantSeeder.Seed(db, cnpj);
-            Memberships.Create(db, trail, userId, [new RoleRef(owner.Id, owner.Code, owner.Name)], [], owner: true);
-            MailOutbox.Enqueue(db, cnpj, email, "welcome", new Dictionary<string, string>
+            await Billing.Subscriptions.Start(db, cnpj, settings.BillingTrialDays, request.ReferralCode, now, ct);
+            var owner = await TenantSeeder.Seed(db, cnpj);
+            await Memberships.Create(db, trail, userId, [new RoleRef(owner.Id, owner.Code, owner.Name)], [], owner: true);
+            await MailOutbox.Enqueue(db, cnpj, email, "welcome", new Dictionary<string, string>
             {
                 ["name"] = u.Name!, ["company"] = company.TradeName!, ["link"] = settings.WebUrl,
             });
             await write.Commit(ct);
         }
 
-        db.ChangeTracker.Clear();
         AuthResponse response;
         await using (var write = await writes.BeginGlobal(userId, ct))
         {
-            var user = await db.CustomUsers.FirstAsync(x => x.Id == userId, ct);
+            var user = (await sql.Find<CustomUser>(userId, ct))!;
             (response, _) = await issuer.Issue(db, user, cnpj, null, ClientInfo.Of(HttpContext), ct);
             await write.Commit(ct);
         }

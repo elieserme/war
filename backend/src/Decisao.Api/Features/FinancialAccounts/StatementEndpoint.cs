@@ -6,7 +6,6 @@ using Decisao.Api.Features.Finance;
 using Decisao.Api.Features.FinancialTransactions;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.FinancialAccounts;
 
@@ -20,7 +19,7 @@ public sealed record StatementResponse(
     IReadOnlyList<TransactionResponse> Transactions);
 
 /// <summary>GET /v1/financial-accounts/{id}/statement?dateFrom&amp;dateTo: the last 30 days by default</summary>
-public sealed class StatementEndpoint(AppDbContext db) : Endpoint<RecordPath, StatementResponse>
+public sealed class StatementEndpoint(AppDb db) : Endpoint<RecordPath, StatementResponse>
 {
     public override void Configure()
     {
@@ -36,17 +35,18 @@ public sealed class StatementEndpoint(AppDbContext db) : Endpoint<RecordPath, St
         await this.Caller("financial_transactions.read");
         var to = dateTo ?? Clock.Today();
         var from = dateFrom ?? to.AddDays(-29);
-        var account = await db.FinancialAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, ct)
+        var account = await db.Sql.Find<Domain.Entities.FinancialAccount>(id, ct)
             ?? throw Problem.NotFound().ToException();
         if (from > to)
         {
             throw Problem.Invalid("dateFrom", "A data inicial deve ser até a final.").ToException();
         }
-        var entries = db.FinancialTransactions.AsNoTracking().Where(t => t.AccountId == id);
-        var before = await entries.Where(t => t.TransactionDate < from)
-            .SumAsync(t => t.Direction == Ledger.Credit ? t.Amount : -t.Amount, ct);
-        var list = await entries.Where(t => t.TransactionDate >= from && t.TransactionDate <= to)
-            .OrderBy(t => t.TransactionDate).ThenBy(t => t.Id).ToListAsync(ct);
+        var before = await db.Sql.Scalar<decimal>($"""
+            select coalesce(sum(case when direction = {Ledger.Credit} then amount else -amount end), 0) from financial_transaction
+            where tenant_id = {db.CurrentTenantId} and account_id = {id} and transaction_date < {from}
+            """, ct);
+        var list = await db.Sql.List<Domain.Entities.FinancialTransaction>(
+            $"t.account_id = {id} and t.transaction_date >= {from} and t.transaction_date <= {to}", "t.transaction_date, t.id", ct);
         var credits = list.Where(t => t.Direction == Ledger.Credit).Sum(t => t.Amount);
         var debits = list.Where(t => t.Direction != Ledger.Credit).Sum(t => t.Amount);
         var opening = Ledger.Round(account.OpeningBalance + before);

@@ -172,7 +172,7 @@ public sealed class RetentionTests(ApiFixture fixture)
         async Task<OrphanReport> Clean()
         {
             await using var scope = api.Services.CreateAsyncScope();
-            var report = await StorageCleanup.Run(scope.ServiceProvider.GetRequiredService<AppDbContext>(), storage,
+            var report = await StorageCleanup.Run(scope.ServiceProvider.GetRequiredService<AppDb>(), storage,
                 Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, DateTime.UtcNow);
             return Assert.IsType<OrphanReport>(report);
         }

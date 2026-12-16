@@ -9,7 +9,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Fiscal;
 
@@ -216,6 +215,7 @@ public sealed partial class Acbr(AppSettings settings, IServiceScopeFactory scop
     private static readonly JsonSerializerOptions Json = new()
     {
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, PropertyNameCaseInsensitive = false,
+        TypeInfoResolver = Common.Json.ApiJsonContext.Default,
     };
 
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -336,8 +336,8 @@ public sealed partial class Acbr(AppSettings settings, IServiceScopeFactory scop
             }
             await using (var scope = scopes.CreateAsyncScope())
             {
-                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                if (await db.AcbrTokens.AsNoTracking().FirstOrDefaultAsync(t => t.Id == 1, ct) is { } kept)
+                var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+                if (await db.Sql.FirstAll<Domain.Entities.AcbrToken>($"t.id = 1", ct: ct) is { } kept)
                 {
                     try
                     {
@@ -358,8 +358,8 @@ public sealed partial class Acbr(AppSettings settings, IServiceScopeFactory scop
             var text = sealer.Seal(fresh);
             await using (var scope = scopes.CreateAsyncScope())
             {
-                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                await db.Database.ExecuteSqlAsync($"""
+                var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+                await db.Sql.Execute($"""
                     insert into acbr_token (id, access_token, expires_at, updated_at) values (1, {text}, {until}, now())
                     on conflict (id) do update set access_token = excluded.access_token, expires_at = excluded.expires_at, updated_at = now()
                     """, CancellationToken.None);
@@ -423,7 +423,7 @@ public sealed partial class Acbr(AppSettings settings, IServiceScopeFactory scop
     /// </summary>
     private async Task<byte[]> Send(HttpMethod method, string path, object? body, bool raw, CancellationToken ct)
     {
-        var payload = body is null ? null : body as byte[] ?? JsonSerializer.SerializeToUtf8Bytes(body, Json);
+        var payload = body is null ? null : body as byte[] ?? JsonSerializer.SerializeToUtf8Bytes(body, Json.GetTypeInfo(body.GetType()));
         var stale = "";
         for (var attempt = 0; ; attempt++)
         {
@@ -465,7 +465,7 @@ public sealed partial class Acbr(AppSettings settings, IServiceScopeFactory scop
     private async Task<T> Call<T>(HttpMethod method, string path, object? body, CancellationToken ct) where T : new()
     {
         var data = await Send(method, path, body, false, ct);
-        return data.AsSpan().Trim(" \t\r\n"u8).Length == 0 ? new T() : JsonSerializer.Deserialize<T>(data, Json) ?? new T();
+        return data.AsSpan().Trim(" \t\r\n"u8).Length == 0 ? new T() : Common.Json.JsonConventions.Deserialize<T>(data.AsSpan(), Json) ?? new T();
     }
 
     private static string Escape(string id) => Uri.EscapeDataString(id);

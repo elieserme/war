@@ -148,7 +148,7 @@ public sealed record QueueRowView(OutboxItem Item)
         "service_order" => "Ordem de serviço",
         "partner" => "Cliente",
         "nfce" => "NFC-e da venda",
-        "nfce_discard" => "Inutilizar NFC-e descartada",
+        NfceContingency.DiscardKind => "Inutilizar NFC-e nº " + NfceContingency.DiscardNumber(Item.EntityId),
         _ => Item.Kind,
     };
     public string CreatedAt => Json.Local(Item.CreatedAt, "dd/MM HH:mm");
@@ -202,8 +202,19 @@ public sealed partial class QueueViewModel(AppServices services, Action wake) : 
     [RelayCommand(CanExecute = nameof(SelectedConflict))]
     async Task Discard()
     {
-        if (Selected is null ||
-            !await services.Dialogs.ConfirmAsync("Descartar", "O registro nunca chegou na API e será apagado deste computador. Descartar?"))
+        if (Selected is null)
+            return;
+        var prompt = "O registro nunca chegou na API e será apagado deste computador.";
+        if (Selected.Item.Kind is "sales_order" or Nfce.Kind)
+        {
+            using var db = Session.OpenDb();
+            // A nota printed off-line: its number is inutilized at the SEFAZ (docs/12 §4.5)
+            if (NfceContingency.NumberToDiscard(db, Selected.Item.EntityId) is { } discarded)
+                prompt += $" A NFC-e nº {discarded.Number.ToString(CultureInfo.InvariantCulture)}" +
+                    (discarded.Series > 0 ? $" da série {discarded.Series.ToString(CultureInfo.InvariantCulture)}" : "") +
+                    ", impressa sem internet, será inutilizada na SEFAZ, o que não pode ser desfeito.";
+        }
+        if (!await services.Dialogs.ConfirmAsync("Descartar", prompt + " Descartar?"))
             return;
         using (var db = Session.OpenDb())
             new SyncEngine(db, Session.Api).Discard(Selected.Id);

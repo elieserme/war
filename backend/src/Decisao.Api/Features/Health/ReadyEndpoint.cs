@@ -1,7 +1,6 @@
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Health;
 
@@ -12,13 +11,13 @@ public static class Checks
     public const string StorageName = "Storage health check";
 
     /// <summary>select 1 in the database, in at most 5 seconds</summary>
-    public static async Task<string> Database(AppDbContext db, CancellationToken ct)
+    public static async Task<string> Database(AppDb db, CancellationToken ct)
     {
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
-            await db.Database.ExecuteSqlRawAsync("select 1", timeout.Token);
+            await db.Sql.Execute($"select 1", timeout.Token);
             return "UP";
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -70,7 +69,7 @@ public sealed class StorageHealth(IObjectStorage storage, ILogger<StorageHealth>
 /// GET /health/ready: select 1 in the database; 503 DOWN when it fails. It decides whether the
 /// replica gets requests, so the storage is not asked here: most routes work without it.
 /// </summary>
-public sealed class ReadyEndpoint(AppDbContext db) : EndpointWithoutRequest<HealthResponse>
+public sealed class ReadyEndpoint(AppDb db) : EndpointWithoutRequest<HealthResponse>
 {
     public override void Configure()
     {
@@ -89,7 +88,7 @@ public sealed class ReadyEndpoint(AppDbContext db) : EndpointWithoutRequest<Heal
 /// GET /health: the database and the storage (the bucket answering); 503 DOWN when one fails.
 /// A storage outage is shown here, for monitoring, without taking the replica out of the rotation.
 /// </summary>
-public sealed class HealthEndpoint(AppDbContext db, StorageHealth storage) : EndpointWithoutRequest<HealthResponse>
+public sealed class HealthEndpoint(AppDb db, StorageHealth storage) : EndpointWithoutRequest<HealthResponse>
 {
     public override void Configure()
     {

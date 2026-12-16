@@ -7,7 +7,6 @@ using Decisao.Api.Features.Finance;
 using Decisao.Api.Features.FinancialTitles;
 using Decisao.Api.Features.PaymentTerms;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Sales;
 
@@ -31,7 +30,7 @@ public sealed record Checked(List<PaymentMethod> Methods, decimal Change, CashSe
 /// payment becomes a receivable of the document: open (store credit, bank slip) or settled at
 /// once in the account of its method (cash in the session's), less the fee.
 /// </summary>
-public sealed class Charges(AppDbContext db, Ledger ledger, AuditTrail trail)
+public sealed class Charges(AppDb db, Ledger ledger, AuditTrail trail)
 {
     public async Task<Checked> CheckPayments(Charge charge, IReadOnlyList<Payment> payments)
     {
@@ -41,7 +40,7 @@ public sealed class Charges(AppDbContext db, Ledger ledger, AuditTrail trail)
         {
             var field = $"payments[{i}].";
             var payment = payments[i];
-            var method = payment.Method is { } id ? await db.PaymentMethods.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id) : null;
+            var method = payment.Method is { } id ? await db.Sql.Find<PaymentMethod>(id) : null;
             if (method is not { Active: true })
             {
                 throw Problem.Invalid(field + "paymentMethodId", "Forma de pagamento não encontrada ou inativa.").ToException();
@@ -96,10 +95,10 @@ public sealed class Charges(AppDbContext db, Ledger ledger, AuditTrail trail)
     {
         var actor = db.Tenant.ActorId ?? Guid.Empty;
         // Shared: the session is not closed while a document takes its money
-        var found = await db.CashSessions.FromSql($"""
-            select * from cash_session where tenant_id = {db.CurrentTenantId} and operator_id = {actor} and store_id = {store}
+        var found = (await db.Sql.Rows($"""
+            select id, financial_account_id from cash_session where tenant_id = {db.CurrentTenantId} and operator_id = {actor} and store_id = {store}
             and status = 'open' for share
-            """).AsNoTracking().Select(s => new { s.Id, s.FinancialAccountId }).FirstOrDefaultAsync();
+            """, r => new { Id = r.GetGuid(0), FinancialAccountId = r.GetGuid(1) })).FirstOrDefault();
         return found is null ? null : new CashSessionRef(found.Id, found.FinancialAccountId);
     }
 
@@ -111,10 +110,10 @@ public sealed class Charges(AppDbContext db, Ledger ledger, AuditTrail trail)
     public async Task<CashSessionRef?> SessionAt(Guid store, DateTime at)
     {
         var actor = db.Tenant.ActorId ?? Guid.Empty;
-        var found = await db.CashSessions.FromSql($"""
-            select * from cash_session where tenant_id = {db.CurrentTenantId} and operator_id = {actor} and store_id = {store}
+        var found = (await db.Sql.Rows($"""
+            select id, financial_account_id, status from cash_session where tenant_id = {db.CurrentTenantId} and operator_id = {actor} and store_id = {store}
             and opened_at <= {at} and (closed_at is null or closed_at >= {at}) order by opened_at desc limit 1 for update
-            """).AsNoTracking().Select(s => new { s.Id, s.FinancialAccountId, s.Status }).FirstOrDefaultAsync();
+            """, r => new { Id = r.GetGuid(0), FinancialAccountId = r.GetGuid(1), Status = r.GetString(2) })).FirstOrDefault();
         return found is null ? null : new CashSessionRef(found.Id, found.FinancialAccountId, found.Status == "closed");
     }
 
@@ -127,8 +126,7 @@ public sealed class Charges(AppDbContext db, Ledger ledger, AuditTrail trail)
     /// </summary>
     public async Task Late(Guid id)
     {
-        await db.SaveChangesAsync();
-        var session = await db.CashSessions.FirstAsync(s => s.Id == id);
+        var session = (await db.Sql.Find<CashSession>(id))!;
         // The totals by method of the closing stay as they were; the summary of the session has them
         var expected = (await CashSessions.CashSessions.SummaryOf(db, session)).Expected;
         var delta = Ledger.Round(expected - (session.ClosingAmountExpected ?? 0));
@@ -144,7 +142,7 @@ public sealed class Charges(AppDbContext db, Ledger ledger, AuditTrail trail)
         session.ClosingAmountExpected = expected;
         session.Difference = Ledger.Round((session.ClosingAmountDeclared ?? 0) - expected);
         session.LateCash = Ledger.Round(session.LateCash + delta);
-        await db.SaveChangesAsync();
+        await db.Sql.Update(session);
         trail.Record(CashSessions.CashSessionResponse.EntityName, session.Id, RevType.Update, CashSessions.CashSessionResponse.Of(session));
     }
 
@@ -163,7 +161,7 @@ public sealed class Charges(AppDbContext db, Ledger ledger, AuditTrail trail)
     }
 
     private async Task<List<TermInstallment>?> TermOf(Guid term) =>
-        await db.PaymentTerms.Where(t => t.Id == term).Select(t => t.Installments).FirstOrDefaultAsync() is { } installments
+        (await db.Sql.Find<PaymentTerm>(term))?.Installments is { } installments
             ? TermInstallment.Of(JsonNode.Parse(installments) as JsonArray)
             : null;
 
@@ -226,8 +224,8 @@ public sealed class Charges(AppDbContext db, Ledger ledger, AuditTrail trail)
     /// </summary>
     public async Task Undo(string sourceType, Guid sourceId, string reason)
     {
-        var titles = await db.FinancialTitles.Where(t => t.SourceType == sourceType && t.SourceId == sourceId)
-            .OrderBy(t => t.Number).Select(t => t.Id).ToListAsync();
+        var titles = (await db.Sql.List<FinancialTitle>($"t.source_type = {sourceType} and t.source_id = {sourceId}", "t.number"))
+            .Select(t => t.Id).ToList();
         foreach (var id in titles)
         {
             var title = await ledger.LockTitle(id);
@@ -237,11 +235,9 @@ public sealed class Charges(AppDbContext db, Ledger ledger, AuditTrail trail)
             }
             foreach (var row in title.Installments.ToList())
             {
-                var method = row.PaymentMethodId is { } m ? await db.PaymentMethods.AsNoTracking().FirstOrDefaultAsync(p => p.Id == m) : null;
-                var transactions = await db.FinancialTransactions.FromSql($"""
-                    select * from financial_transaction where tenant_id = {db.CurrentTenantId} and installment_id = {row.Id}
-                    and reversed_at is null and kind in ('settlement', 'fee') order by id for update
-                    """).ToListAsync();
+                var method = row.PaymentMethodId is { } m ? await db.Sql.Find<PaymentMethod>(m) : null;
+                var transactions = await db.Sql.List<FinancialTransaction>(db.Sql.From<FinancialTransaction>(
+                    $"t.installment_id = {row.Id} and t.reversed_at is null and t.kind in ('settlement', 'fee')").Push(" order by t.id for update"));
                 if ((method is null || method.GeneratesReceivable) && transactions.Count > 0)
                 {
                     throw Problem.Conflict("title_has_settlements", $"O título {title.Code} já tem baixas: estorne-as antes de cancelar.")
@@ -252,7 +248,8 @@ public sealed class Charges(AppDbContext db, Ledger ledger, AuditTrail trail)
                     await ledger.Reverse(t, reason);
                 }
             }
-            // As the reversals left it
+            // As the reversals left it (they wrote the title they read)
+            title = (await ledger.LockTitle(id))!;
             var before = Crud.Json(FinancialTitleResource.Snap(title));
             Ledger.Cancel(title, reason, Clock.Now());
             await ledger.Write(new LockedTitle(title, 0, before));

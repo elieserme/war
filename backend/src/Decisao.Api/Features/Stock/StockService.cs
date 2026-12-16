@@ -5,7 +5,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Finance;
 using Decisao.Api.Features.Products;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Stock;
 
@@ -43,7 +42,7 @@ public sealed record StockProduct(Guid Id, string Sku, string Kind, bool Control
 /// documents never oversell. Entries recompute the weighted average cost; exits take the
 /// current one and keep it. Products that do not control stock (services) make no movement.
 /// </summary>
-public sealed partial class StockService(AppDbContext db, AuditTrail trail)
+public sealed partial class StockService(AppDb db, AuditTrail trail)
 {
     public const string In = "in";
     public const string Out = "out";
@@ -56,13 +55,13 @@ public sealed partial class StockService(AppDbContext db, AuditTrail trail)
 
     public static decimal Scale(decimal value, int places) => Math.Round(value, places, MidpointRounding.AwayFromZero);
 
-    public Task<StockProduct?> Product(Guid id) => db.Products.Where(p => p.Id == id)
-        .Select(p => new StockProduct(p.Id, p.Sku, p.Kind, p.ControlsStock, p.CostPrice, p.Tracking)).FirstOrDefaultAsync();
+    public async Task<StockProduct?> Product(Guid id) => (await Products([id])).GetValueOrDefault(id);
 
     /// <summary>422 on field unless the warehouse exists and is active</summary>
     public async Task RequireWarehouse(Guid? id, string field)
     {
-        var active = id is null ? null : await db.Warehouses.Where(w => w.Id == id).Select(w => (bool?)w.Active).FirstOrDefaultAsync();
+        var active = id is null ? null : (await db.Sql.Rows($"select active from warehouse where tenant_id = {db.CurrentTenantId} and id = {id}",
+            r => (bool?)r.GetBoolean(0))).FirstOrDefault();
         if (active is null)
         {
             throw Problem.Invalid(field, "Depósito não encontrado.").ToException();
@@ -77,14 +76,13 @@ public sealed partial class StockService(AppDbContext db, AuditTrail trail)
     public async Task<StockBalance> LockBalance(Guid product, Guid warehouse)
     {
         var tenant = db.CurrentTenantId;
-        await db.Database.ExecuteSqlAsync($"""
+        await db.Sql.Execute($"""
             insert into stock_balance (tenant_id, id, product_id, warehouse_id, quantity, reserved_quantity, average_cost, updated_at)
             values ({tenant}, {Ids.New()}, {product}, {warehouse}, 0, 0, 0, now())
             on conflict (tenant_id, product_id, warehouse_id) do nothing
             """);
-        return await db.StockBalances.FromSql($"""
-            select * from stock_balance where tenant_id = {tenant} and product_id = {product} and warehouse_id = {warehouse} for update
-            """).FirstAsync();
+        return (await db.Sql.List<StockBalance>(db.Sql.From<StockBalance>($"t.product_id = {product} and t.warehouse_id = {warehouse}")
+            .Push(" for update")))[0];
     }
 
     public static decimal Available(StockBalance b) => b.Quantity - b.ReservedQuantity;
@@ -149,6 +147,7 @@ public sealed partial class StockService(AppDbContext db, AuditTrail trail)
         }
         var balances = await LockBalances(stocked.Select(s => s.Product.Id), warehouse);
         var work = new List<LotWork>();
+        var movements = new List<StockMovement>();
         foreach (var (i, product, quantity) in stocked)
         {
             var balance = balances[product.Id];
@@ -157,7 +156,7 @@ public sealed partial class StockService(AppDbContext db, AuditTrail trail)
                 shortages[$"items[{first + i}]"] = [Shortage(product, balance, quantity)];
                 continue;
             }
-            moved[i] = Apply(product, balance, direction, source, lines[i], quantity);
+            moved[i] = Apply(product, balance, direction, source, lines[i], quantity, movements);
             if (product.Tracked && lines[i].Lots is { Count: > 0 } lots)
             {
                 work.Add(new LotWork(first + i, product, moved[i]!.Id, lots));
@@ -167,7 +166,8 @@ public sealed partial class StockService(AppDbContext db, AuditTrail trail)
         {
             throw Insufficient(shortages);
         }
-        await db.SaveChangesAsync();
+        await db.Sql.UpdateMany(stocked.Select(s => balances[s.Product.Id]).Distinct().ToList());
+        await db.Sql.InsertMany(movements);
         await MoveLots(warehouse, direction, work, allowNegative);
         if (direction == In)
         {
@@ -179,9 +179,11 @@ public sealed partial class StockService(AppDbContext db, AuditTrail trail)
     /// <summary>The products of the ids, by id (one read)</summary>
     public async Task<Dictionary<Guid, StockProduct>> Products(IEnumerable<Guid> ids)
     {
-        var list = ids.Distinct().ToList();
-        return await db.Products.Where(p => list.Contains(p.Id))
-            .Select(p => new StockProduct(p.Id, p.Sku, p.Kind, p.ControlsStock, p.CostPrice, p.Tracking)).ToDictionaryAsync(p => p.Id);
+        var list = ids.Distinct().ToArray();
+        return (await db.Sql.Rows($"""
+            select id, sku, kind, controls_stock, cost_price, tracking from product where tenant_id = {db.CurrentTenantId} and id = any({list})
+            """, r => new StockProduct(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetDecimal(4), r.GetString(5))))
+            .ToDictionary(p => p.Id);
     }
 
     /// <summary>The balance rows of the products in the warehouse, created when missing and locked (in product order) until the commit</summary>
@@ -190,17 +192,15 @@ public sealed partial class StockService(AppDbContext db, AuditTrail trail)
         var tenant = db.CurrentTenantId;
         var ids = products.Distinct().OrderBy(p => p.ToString(), StringComparer.Ordinal).ToArray();
         var fresh = ids.Select(_ => Ids.New()).ToArray();
-        await db.Database.ExecuteSqlAsync($"""
+        await db.Sql.Execute($"""
             insert into stock_balance (tenant_id, id, product_id, warehouse_id, quantity, reserved_quantity, average_cost, updated_at)
             select {tenant}, b.id, b.product_id, {warehouse}, 0, 0, 0, now()
             from unnest({fresh}, {ids}) as b(id, product_id)
             order by b.product_id
             on conflict (tenant_id, product_id, warehouse_id) do nothing
             """);
-        var rows = await db.StockBalances.FromSql($"""
-            select * from stock_balance where tenant_id = {tenant} and warehouse_id = {warehouse} and product_id = any({ids})
-            order by product_id for update
-            """).ToListAsync();
+        var rows = await db.Sql.List<StockBalance>(db.Sql.From<StockBalance>($"t.warehouse_id = {warehouse} and t.product_id = any({ids})")
+            .Push(" order by t.product_id for update"));
         return rows.ToDictionary(b => b.ProductId);
     }
 
@@ -222,7 +222,8 @@ public sealed partial class StockService(AppDbContext db, AuditTrail trail)
         }
     }
 
-    private Moved Apply(StockProduct product, StockBalance balance, string direction, StockSource source, StockLine line, decimal quantity)
+    private Moved Apply(StockProduct product, StockBalance balance, string direction, StockSource source, StockLine line, decimal quantity,
+        List<StockMovement> movements)
     {
         quantity = Scale(quantity, 4);
         decimal unitCost;
@@ -254,7 +255,7 @@ public sealed partial class StockService(AppDbContext db, AuditTrail trail)
             SourceType = source.SourceType, SourceId = source.SourceId, ReversalOf = source.ReversalOf,
             Notes = string.IsNullOrEmpty(notes) ? null : notes, OccurredAt = Clock.Now(),
         };
-        db.StockMovements.Add(movement);
+        movements.Add(movement);
         return new Moved(movement.Id, unitCost);
     }
 
@@ -266,13 +267,13 @@ public sealed partial class StockService(AppDbContext db, AuditTrail trail)
     private async Task UpdateAverageCosts(Dictionary<Guid, decimal> fallbacks)
     {
         var ids = fallbacks.Keys.OrderBy(p => p.ToString(), StringComparer.Ordinal).ToArray();
-        var sums = await db.StockBalances.Where(b => ids.Contains(b.ProductId) && b.Quantity > 0)
-            .GroupBy(b => b.ProductId)
-            .Select(g => new { Product = g.Key, Value = g.Sum(b => b.Quantity * b.AverageCost), Quantity = g.Sum(b => b.Quantity) })
-            .ToDictionaryAsync(s => s.Product);
-        await db.Database.ExecuteSqlAsync(
-            $"select 1 from product where tenant_id = {db.CurrentTenantId} and id = any({ids}) order by id for update");
-        foreach (var product in await db.Products.Where(p => ids.Contains(p.Id)).ToListAsync())
+        var sql = db.Sql;
+        var sums = (await sql.Rows($"""
+            select product_id, sum(quantity * average_cost), sum(quantity) from stock_balance
+            where tenant_id = {sql.TenantId} and product_id = any({ids}) and quantity > 0 group by product_id
+            """, r => (Product: r.GetGuid(0), Value: r.GetDecimal(1), Quantity: r.GetDecimal(2)))).ToDictionary(s => s.Product);
+        var changed = new List<Product>();
+        foreach (var product in await sql.List<Product>(sql.From<Product>($"t.id = any({ids})").Push(" order by t.id for update")))
         {
             var average = sums.TryGetValue(product.Id, out var s) && s.Quantity != 0 ? Scale(s.Value / s.Quantity, 4) : fallbacks[product.Id];
             var before = Crud.Json(ProductResource.Snap(product));
@@ -281,9 +282,10 @@ public sealed partial class StockService(AppDbContext db, AuditTrail trail)
             if (Crud.Json(snapshot) != before)
             {
                 trail.Record("Product", product.Id, RevType.Update, snapshot);
+                changed.Add(product);
             }
         }
-        await db.SaveChangesAsync();
+        await sql.UpdateMany(changed);
     }
 
     /// <summary>The stocked lines in product order with their products and locked balances (unknown products are skipped)</summary>
@@ -306,7 +308,8 @@ public sealed partial class StockService(AppDbContext db, AuditTrail trail)
     {
         var shortages = new Dictionary<string, List<string>>();
         var negative = await NegativeAllowed();
-        foreach (var (i, product, balance) in await Locked(warehouse, lines))
+        var locked = await Locked(warehouse, lines);
+        foreach (var (i, product, balance) in locked)
         {
             var quantity = lines[i].Quantity ?? 0;
             if (!negative && Available(balance) < quantity)
@@ -321,17 +324,18 @@ public sealed partial class StockService(AppDbContext db, AuditTrail trail)
         {
             throw Insufficient(shortages);
         }
-        await db.SaveChangesAsync();
+        await db.Sql.UpdateMany(locked.Select(l => l.Balance).Distinct().ToList());
     }
 
     /// <summary>Undoes Reserve (the sale was completed, changed or cancelled)</summary>
     public async Task Release(Guid warehouse, IReadOnlyList<StockLine> lines)
     {
-        foreach (var (i, _, balance) in await Locked(warehouse, lines))
+        var locked = await Locked(warehouse, lines);
+        foreach (var (i, _, balance) in locked)
         {
             balance.ReservedQuantity = Math.Max(balance.ReservedQuantity - (lines[i].Quantity ?? 0), 0);
             balance.UpdatedAt = Clock.Now();
         }
-        await db.SaveChangesAsync();
+        await db.Sql.UpdateMany(locked.Select(l => l.Balance).Distinct().ToList());
     }
 }

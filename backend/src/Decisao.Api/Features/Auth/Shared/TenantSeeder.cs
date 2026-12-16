@@ -64,10 +64,17 @@ public static class TenantSeeder
         ("service_order", "OS-"), ("financial_title", "TIT-"), ("stock_transfer", "TRF-"), ("inventory_count", "INV-"),
     ];
 
-    /// <summary>Adds the seed of the company of the context; answers the owner role</summary>
-    public static Role Seed(AppDbContext db, string company)
+    /// <summary>Adds the seed of the company of the scope; answers the owner role</summary>
+    public static async Task<Role> Seed(AppDb db, string company)
     {
         Role? owner = null;
+        var roles = new List<Role>();
+        var units = new List<Unit>();
+        var financialAccounts = new List<FinancialAccount>();
+        var methods = new List<PaymentMethod>();
+        var terms = new List<PaymentTerm>();
+        var categories = new List<FinancialCategory>();
+        var sequences = new List<DocumentSequence>();
         foreach (var r in Catalog.Roles)
         {
             var role = new Role
@@ -75,7 +82,7 @@ public static class TenantSeeder
                 Id = Ids.New(), Code = r.Code, Name = r.Name, Description = r.Description, IsSystem = true,
                 PermissionCodes = [.. r.Permissions],
             };
-            db.Roles.Add(role);
+            roles.Add(role);
             if (r.Code == Common.Security.Access.OwnerRole)
             {
                 owner = role;
@@ -83,13 +90,13 @@ public static class TenantSeeder
         }
         foreach (var (code, description, decimals) in Units)
         {
-            db.Units.Add(new Unit { Id = Ids.New(), Code = code, Description = description, Decimals = decimals });
+            units.Add(new Unit { Id = Ids.New(), Code = code, Description = description, Decimals = decimals });
         }
         var accounts = new Dictionary<string, Guid>();
         foreach (var (name, kind) in new[] { ("Caixa da loja", "cash"), ("Conta bancária", "checking"), ("Cartões a receber", "card_receivables") })
         {
             var id = Ids.New();
-            db.FinancialAccounts.Add(new FinancialAccount
+            financialAccounts.Add(new FinancialAccount
             {
                 Id = id, Name = name, Kind = kind, OpeningBalance = 0.00m, OpeningDate = Clock.Today(), CurrentBalance = 0.00m,
             });
@@ -105,7 +112,7 @@ public static class TenantSeeder
                 "debit_card" or "credit_card" => accounts["card_receivables"],
                 _ => null,
             };
-            db.PaymentMethods.Add(new PaymentMethod
+            methods.Add(new PaymentMethod
             {
                 Id = Ids.New(), Name = m.Name, Kind = m.Kind, FinancialAccountId = account, FeePercent = 0.0000m,
                 DaysToSettle = m.Days, MaxInstallments = m.Installments, GeneratesReceivable = m.Receivable,
@@ -114,19 +121,19 @@ public static class TenantSeeder
         }
         foreach (var (name, installments) in Terms)
         {
-            db.PaymentTerms.Add(new PaymentTerm { Id = Ids.New(), Name = name, Installments = installments, Active = true });
+            terms.Add(new PaymentTerm { Id = Ids.New(), Name = name, Installments = installments, Active = true });
         }
         var roots = new Dictionary<string, (Guid Id, string Kind)>();
         foreach (var (code, name, kind) in new[] { ("1", "Receitas", "income"), ("2", "Despesas", "expense") })
         {
             var id = Ids.New();
-            db.FinancialCategories.Add(new FinancialCategory { Id = id, Code = code, Name = name, Kind = kind, IsSystem = true, Active = true });
+            categories.Add(new FinancialCategory { Id = id, Code = code, Name = name, Kind = kind, IsSystem = true, Active = true });
             roots[code] = (id, kind);
         }
         foreach (var (root, code, name, dre) in Categories)
         {
             var parent = roots[root];
-            db.FinancialCategories.Add(new FinancialCategory
+            categories.Add(new FinancialCategory
             {
                 Id = Ids.New(), ParentId = parent.Id, Code = code, Name = name, Kind = parent.Kind, DreGroup = dre,
                 IsSystem = true, Active = true,
@@ -134,11 +141,19 @@ public static class TenantSeeder
         }
         foreach (var (key, prefix) in Sequences)
         {
-            db.DocumentSequences.Add(new DocumentSequence { Key = key, Prefix = prefix, Padding = 6, NextValue = 1 });
+            sequences.Add(new DocumentSequence { Key = key, Prefix = prefix, Padding = 6, NextValue = 1 });
         }
         var store = Ids.New();
-        db.Stores.Add(new Store { Id = store, Name = "MATRIZ", Cnpj = company.Length == 14 ? company : null, IsHeadquarters = true });
-        db.Warehouses.Add(new Warehouse
+        var sql = db.Sql;
+        await sql.InsertMany(roles);
+        await sql.InsertMany(units);
+        await sql.InsertMany(financialAccounts);
+        await sql.InsertMany(methods);
+        await sql.InsertMany(terms);
+        await sql.InsertMany(categories);
+        await sql.InsertMany(sequences);
+        await sql.Insert(new Store { Id = store, Name = "MATRIZ", Cnpj = company.Length == 14 ? company : null, IsHeadquarters = true });
+        await sql.Insert(new Warehouse
         {
             Id = Ids.New(), StoreId = store, Code = "D01", Name = "Principal", IsDefault = true, AllowSale = true, Active = true,
         });

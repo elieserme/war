@@ -55,7 +55,7 @@ public static class PlatformOperatorCommand
             return 1;
         }
         await using var scope = services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<AppDb>();
         var writes = scope.ServiceProvider.GetRequiredService<Writes>();
         Domain.Entities.PlatformAccount account;
         try

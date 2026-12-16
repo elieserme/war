@@ -6,7 +6,6 @@ using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Features.Users.Shared;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Auth.Invitations;
 
@@ -15,7 +14,7 @@ namespace Decisao.Api.Features.Auth.Invitations;
 /// the company with the roles and stores of the invitation that still exist, and gets its
 /// tokens there
 /// </summary>
-public sealed class AcceptInvitationEndpoint(AppDbContext db, Writes writes, Authenticator authenticator,
+public sealed class AcceptInvitationEndpoint(AppDb db, Writes writes, Authenticator authenticator,
     Common.Security.Passwords passwords, AuditTrail trail, AccessCache accesses, TokenIssuer issuer, Common.Security.JwtTokens jwt)
     : Endpoint<AcceptInvitationRequest, AuthResponse>
 {
@@ -28,7 +27,8 @@ public sealed class AcceptInvitationEndpoint(AppDbContext db, Writes writes, Aut
     {
         var caller = await authenticator.MaybeCaller();
         var invitation = await PendingInvitations.Of(db, Route<string>("token", isRequired: false), ct);
-        var existing = await db.CustomUsers.AsNoTracking().FirstOrDefaultAsync(u => u.Email == invitation.Email, ct);
+        var sql = db.Sql;
+        var existing = await sql.First<CustomUser>($"t.email = {invitation.Email}", ct: ct);
         Guid userId;
         string? newHash = null;
         if (existing is null)
@@ -53,7 +53,7 @@ public sealed class AcceptInvitationEndpoint(AppDbContext db, Writes writes, Aut
             {
                 throw AuthProblems.InvalidCredentials();
             }
-            if (await db.UserCompanies.AnyAsync(u => u.UserId == existing.Id && u.CompanyId == invitation.CompanyId, ct))
+            if (await sql.Exists<UserCompany>($"t.user_id = {existing.Id} and t.company_id = {invitation.CompanyId}", ct))
             {
                 throw Problem.Conflict("duplicate", "Você já faz parte desta empresa.").ToException();
             }
@@ -64,13 +64,12 @@ public sealed class AcceptInvitationEndpoint(AppDbContext db, Writes writes, Aut
             var now = Clock.Now();
             if (newHash is not null)
             {
-                db.CustomUsers.Add(new CustomUser
+                await sql.Insert(new CustomUser
                 {
                     Id = userId, Name = request.Name!.Trim(), Email = invitation.Email, PasswordHash = newHash,
-                    CreatedAt = now, UpdatedAt = now,
-                });
+                }, ct);
             }
-            var row = await db.Invitations.FromSql($"select * from invitation where id = {invitation.Id} for update").FirstAsync(ct);
+            var row = (await sql.List<Invitation>(sql.From<Invitation>($"t.id = {invitation.Id}").Push(" for update"), ct)).Single();
             if (row.Status != "pending")
             {
                 throw Problem.NotFound().ToException();
@@ -78,12 +77,11 @@ public sealed class AcceptInvitationEndpoint(AppDbContext db, Writes writes, Aut
             row.Status = "accepted";
             row.AcceptedAt = now;
             row.AcceptedUserId = userId;
-            var roles = await db.Roles.AsNoTracking().Where(r => invitation.RoleIds.Contains(r.Id))
-                .Select(r => new RoleRef(r.Id, r.Code, r.Name)).ToListAsync(ct);
-            var stores = await db.Stores.AsNoTracking().Where(s => invitation.StoreIds.Contains(s.Id)).Select(s => s.Id)
-                .ToListAsync(ct);
-            await write.Save(ct);
-            Memberships.Create(db, trail, userId, roles, stores, owner: false);
+            await sql.Update(row, ct);
+            var roles = (await sql.List<Role>($"t.id = any({invitation.RoleIds.ToArray()})", ct: ct))
+                .Select(r => new RoleRef(r.Id, r.Code, r.Name)).ToList();
+            var stores = (await sql.List<Store>($"t.id = any({invitation.StoreIds.ToArray()})", ct: ct)).Select(s => s.Id).ToList();
+            await Memberships.Create(db, trail, userId, roles, stores, owner: false);
             // The invitation counted already; a plan changed since may no longer fit it
             await Billing.Subscriptions.CheckUsers(db, invitation.CompanyId, ct);
             await write.Commit(ct);
@@ -92,14 +90,13 @@ public sealed class AcceptInvitationEndpoint(AppDbContext db, Writes writes, Aut
         // Accepted with the password by a user with the second factor: the code comes next
         if (existing is not null && caller?.UserId != existing.Id && existing.TotpEnabledAt is not null)
         {
-            await Send.ResultAsync(TypedResults.Json(Mfa.SecondFactor.Challenge(jwt, userId, invitation.CompanyId),
-                Common.Json.JsonConventions.Options));
+            await Send.ResultAsync(Common.Json.JsonConventions.Result(Mfa.SecondFactor.Challenge(jwt, userId, invitation.CompanyId)));
             return;
         }
         AuthResponse response;
         await using (var write = await writes.BeginGlobal(userId, ct))
         {
-            var user = await db.CustomUsers.FirstAsync(u => u.Id == userId, ct);
+            var user = (await sql.Find<CustomUser>(userId, ct))!;
             (response, _) = await issuer.Issue(db, user, invitation.CompanyId, null, ClientInfo.Of(HttpContext), ct);
             await write.Commit(ct);
         }

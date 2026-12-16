@@ -5,7 +5,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Features.ProductCategories;
 using Decisao.Api.Features.Stock;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 using Decisao.Api.Domain.Entities;
 
 namespace Decisao.Api.Features.InventoryCounts;
@@ -47,13 +46,14 @@ public sealed class StartInventoryCount : EndpointWithoutRequest<InventoryCountR
             }
             else
             {
-                var query = db.Products.Where(p => p.ControlsStock && p.Active && p.Tracking == Stock.Tracking.None);
+                var query = new Infrastructure.Persistence.SqlText("select id from product where tenant_id = ").Value(db.CurrentTenantId)
+                    .Append($" and controls_stock and active and tracking = {Stock.Tracking.None}");
                 if (count.Scope == "category")
                 {
-                    var tree = await ProductCategoryResource.Subtree(db, count.CategoryId!.Value);
-                    query = query.Where(p => p.CategoryId != null && tree.Contains(p.CategoryId.Value));
+                    var tree = (await ProductCategoryResource.Subtree(db.Sql, count.CategoryId!.Value)).ToArray();
+                    query.Append($" and category_id = any({tree})");
                 }
-                products = await query.OrderBy(p => p.Name).Select(p => p.Id).ToListAsync();
+                products = await db.Sql.Rows(query.Push(" order by name"), r => r.GetGuid(0));
             }
             var balances = await InventoryCountResource.Balances(db, count.WarehouseId);
             var items = products.Select(product =>

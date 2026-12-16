@@ -22,7 +22,8 @@ public static class ServiceCodes
     {
         using var stream = typeof(ServiceCodes).Assembly.GetManifestResourceStream("Decisao.Api.Features.Utils.servicecodes.json")
             ?? throw new InvalidOperationException("servicecodes.json is not embedded");
-        var list = JsonSerializer.Deserialize<List<ServiceCode>>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? [];
+        var list = Common.Json.JsonConventions.Deserialize<List<ServiceCode>>(stream,
+            Common.Json.JsonConventions.Defaults(new JsonSerializerOptions(JsonSerializerDefaults.Web))) ?? [];
         return list.Select(c => (c, Fold(c.Description + " " + c.Item))).ToList();
     }
 

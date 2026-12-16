@@ -10,7 +10,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Finance;
 using Decisao.Api.Features.PaymentTerms;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.FinancialTitles;
 
@@ -54,8 +53,17 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
         ResourceField<FinancialTitle>.Of("cancelReason", e => e.CancelReason),
     ];
 
-    public override IQueryable<FinancialTitle> Query(AppDbContext db) =>
-        db.FinancialTitles.Include(t => t.Installments.OrderBy(i => i.InstallmentNumber).ThenBy(i => i.Id));
+
+    public override async Task Load(Sql sql, IReadOnlyList<FinancialTitle> records, CancellationToken ct)
+    {
+        await sql.Children(records, e => e.Installments, nameof(FinancialInstallment.TitleId), c => c.TitleId, "t.installment_number, t.id", ct);
+    }
+
+    public override async Task SaveChildren(Sql sql, FinancialTitle record, FinancialTitle? stored, CancellationToken ct)
+    {
+        await sql.SaveChildren(stored?.Installments, record.Installments, c => c.TitleId = record.Id, ct);
+    }
+
 
     private static bool IsOpen(string status) => status is "open" or "partial";
 
@@ -76,7 +84,7 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
     public override FinancialTitleResponse ToResponse(FinancialTitle e) => Snap(e);
 
     private static TitleRecurrence? RecurrenceOf(FinancialTitle e) =>
-        e.Recurrence is null ? null : JsonSerializer.Deserialize<TitleRecurrence>(e.Recurrence, JsonConventions.Options);
+        e.Recurrence is null ? null : JsonConventions.Deserialize<TitleRecurrence>(e.Recurrence);
 
     /// <summary>The body's repeat of a new manual title, checked</summary>
     private static (string Frequency, int Count)? RepeatOf(FinancialTitleRequest request)
@@ -104,7 +112,7 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
 
     public override FinancialTitleRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<FinancialTitleRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<FinancialTitleRequest>())!;
         request.RestoredNumber = (long?)data["number"];
         request.RestoredCode = (string?)data["code"];
         return request;
@@ -136,8 +144,8 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
     private static ProblemException FromDocument(FinancialTitle title) => Problem.Conflict("source_document",
         $"O título {title.Code} é de um documento ({title.SourceType}): mude o documento.").ToException();
 
-    private static Task<bool> HasSettlements(AppDbContext db, Guid title) =>
-        db.FinancialInstallments.AsNoTracking().AnyAsync(i => i.TitleId == title && i.PaidAmount > 0);
+    private static Task<bool> HasSettlements(AppDb db, Guid title) =>
+        db.Sql.Exists<FinancialInstallment>($"t.title_id = {title} and t.paid_amount > 0");
 
     public override async Task Validate(CrudContext context, FinancialTitleRequest request, FinancialTitle record,
         FinancialTitle? existing)
@@ -168,7 +176,7 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
             record.CancelledAt = null;
             record.CancelReason = null;
             record.Recurrence = RepeatOf(request) is { } repeat
-                ? JsonSerializer.Serialize(new TitleRecurrence(repeat.Frequency, repeat.Count, 1, record.Id), JsonConventions.Options)
+                ? JsonConventions.Serialize(new TitleRecurrence(repeat.Frequency, repeat.Count, 1, record.Id))
                 : null;
         }
         record.PaidAmount = 0;
@@ -179,15 +187,15 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
             row.PaidAt = null;
         }
         await ledger.RequireCategory(record.CategoryId, record.Kind == "receivable" ? "income" : "expense", "categoryId");
-        if (record.PartnerId is { } partner && !await db.Partners.AnyAsync(p => p.Id == partner))
+        if (record.PartnerId is { } partner && !await db.Sql.Exists<Domain.Entities.Partner>($"t.id = {partner}"))
         {
             throw Problem.Invalid("partnerId", "Parceiro não encontrado.").ToException();
         }
-        if (record.CostCenterId is { } center && !await db.CostCenters.AnyAsync(c => c.Id == center))
+        if (record.CostCenterId is { } center && !await db.Sql.Exists<Domain.Entities.CostCenter>($"t.id = {center}"))
         {
             throw Problem.Invalid("costCenterId", "Centro de custo não encontrado.").ToException();
         }
-        if (record.StoreId is { } store && !await db.Stores.AnyAsync(s => s.Id == store))
+        if (record.StoreId is { } store && !await db.Sql.Exists<Domain.Entities.Store>($"t.id = {store}"))
         {
             throw Problem.Invalid("storeId", "Loja não encontrada.").ToException();
         }
@@ -198,7 +206,7 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
         var first = request.FirstDueDate ?? record.IssueDate;
         if (request.PaymentTermId is { } term)
         {
-            var installments = await db.PaymentTerms.Where(t => t.Id == term).Select(t => t.Installments).FirstOrDefaultAsync()
+            var installments = (await db.Sql.Find<PaymentTerm>(term))?.Installments
                 ?? throw Problem.Invalid("paymentTermId", "Condição de pagamento não encontrada.").ToException();
             var dues = Ledger.Split(record.TotalAmount, TermInstallment.Of(JsonNode.Parse(installments) as JsonArray), first);
             record.Installments.Clear();
@@ -244,7 +252,7 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
                 StoreId = record.StoreId, IssueDate = plan.Shift(record.IssueDate, n),
                 CompetenceDate = plan.Shift(record.CompetenceDate, n), TotalAmount = record.TotalAmount, PaidAmount = 0,
                 Status = "open", DocumentNumber = record.DocumentNumber, SourceType = "manual", Notes = record.Notes,
-                Recurrence = JsonSerializer.Serialize(plan with { Number = n + 1 }, JsonConventions.Options),
+                Recurrence = JsonConventions.Serialize(plan with { Number = n + 1 }),
             };
             next.Installments.AddRange(record.Installments.Select(i => new FinancialInstallment
             {
@@ -252,8 +260,8 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
                 DueDate = plan.Shift(i.DueDate, n), Amount = i.Amount, Status = "open", PaymentMethodId = i.PaymentMethodId,
                 BarCode = i.BarCode, PixCopyPaste = i.PixCopyPaste,
             }));
-            db.FinancialTitles.Add(next);
-            await db.SaveChangesAsync();
+            await db.Sql.Insert(next);
+            await db.Sql.InsertMany(next.Installments.Select(i => { i.TitleId = next.Id; return i; }).ToList());
             context.Trail.Record(EntityName, next.Id, RevType.Create, Snap(next));
         }
     }
@@ -271,30 +279,30 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
         }
     }
 
-    public override Task<IQueryable<FinancialTitle>> FilterList(AppDbContext db, IQueryable<FinancialTitle> query,
-        QueryParams parameters, Caller caller)
+    public override Task FilterList(Sql sql, SqlText where, QueryParams parameters, Caller caller)
     {
         var from = parameters.Date("dueFrom");
         var to = parameters.Date("dueTo");
         var overdue = parameters.Flag("overdue");
         if (from is null && to is null && !overdue)
         {
-            return Task.FromResult(query);
+            return Task.CompletedTask;
         }
-        var installments = db.FinancialInstallments.AsQueryable();
+        // A title with an installment due in the period (overdue: open and before today)
+        where.Push(" and exists (select 1 from financial_installment i where i.tenant_id = t.tenant_id and i.title_id = t.id");
         if (from is { } f)
         {
-            installments = installments.Where(i => i.DueDate >= f);
+            where.And($"i.due_date >= {f}");
         }
-        if (to is { } t)
+        if (to is { } u)
         {
-            installments = installments.Where(i => i.DueDate <= t);
+            where.And($"i.due_date <= {u}");
         }
         if (overdue)
         {
-            var today = Clock.Today();
-            installments = installments.Where(i => i.DueDate < today && (i.Status == "open" || i.Status == "partial"));
+            where.And($"i.due_date < {Clock.Today()} and i.status in ('open', 'partial')");
         }
-        return Task.FromResult(query.Where(title => installments.Any(i => i.TitleId == title.Id)));
+        where.Push(")");
+        return Task.CompletedTask;
     }
 }

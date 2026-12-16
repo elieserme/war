@@ -7,7 +7,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Sync;
 
@@ -66,7 +65,7 @@ public static class Devices
     /// The device a sync names (?deviceId=): 401 device_revoked for a revoked one, 409 for another
     /// user's; one not registered yet passes (the desktop syncs without a device)
     /// </summary>
-    public static async Task Check(AppDbContext db, Caller caller, QueryParams query, CancellationToken ct)
+    public static async Task Check(Sql sql, Caller caller, QueryParams query, CancellationToken ct)
     {
         if (query.Get("deviceId") is not { } text)
         {
@@ -76,8 +75,7 @@ public static class Devices
         {
             throw Problem.Invalid("deviceId", "Informe um id válido.").ToException();
         }
-        var device = await db.SyncDevices.AsNoTracking().Where(d => d.Id == id).Select(d => new { d.UserId, d.RevokedAt })
-            .FirstOrDefaultAsync(ct);
+        var device = await sql.Find<SyncDevice>(id, ct);
         if (device is null)
         {
             return;
@@ -102,7 +100,7 @@ public static class Devices
 }
 
 /// <summary>PUT /v1/sync/devices/{id}: registers the device (201) or tells it was seen (200)</summary>
-public sealed class PutDevice(AppDbContext db, Writes writes, Authenticator authenticator) : Endpoint<DeviceRequest, DeviceView>
+public sealed class PutDevice(Sql sql, Writes writes, Authenticator authenticator) : Endpoint<DeviceRequest, DeviceView>
 {
     private static readonly HashSet<string> Platforms = ["ios", "android", "windows"];
 
@@ -150,20 +148,21 @@ public sealed class PutDevice(AppDbContext db, Writes writes, Authenticator auth
         await using (var write = await writes.Begin(caller.CompanyId, caller.UserId, ct))
         {
             var now = Clock.Now();
-            device = await db.SyncDevices
-                .FromSql($"select * from sync_device where tenant_id = {caller.CompanyId} and id = {id} for update").FirstOrDefaultAsync(ct);
+            await sql.Lock<SyncDevice>(id, ct);
+            device = await sql.Find<SyncDevice>(id, ct);
             created = device is null;
             if (device is null)
             {
                 // The numbers of the company, one at a time
-                await db.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock(hashtext({"sync_device:" + caller.CompanyId}))", ct);
+                await sql.Execute($"select pg_advisory_xact_lock(hashtext({"sync_device:" + caller.CompanyId}))", ct);
+                var number = await sql.Scalar<int>($"select coalesce(max(number), 0) + 1 from sync_device where tenant_id = {caller.CompanyId}", ct);
                 device = new SyncDevice
                 {
-                    Id = id, UserId = caller.UserId, Number = (await db.SyncDevices.MaxAsync(d => (int?)d.Number, ct) ?? 0) + 1,
+                    Id = id, UserId = caller.UserId, Number = number,
                     Platform = r.Platform!, Name = r.Name, AppVersion = r.AppVersion, PushToken = r.PushToken, Pending = pending,
                     LastSeenAt = now, CreatedAt = now,
                 };
-                db.SyncDevices.Add(device);
+                await sql.Insert(device, ct);
             }
             else if (device.RevokedAt is not null)
             {
@@ -181,6 +180,7 @@ public sealed class PutDevice(AppDbContext db, Writes writes, Authenticator auth
                 {
                     device.PushToken = string.IsNullOrEmpty(r.PushToken) ? null : r.PushToken;
                 }
+                await sql.Update(device, ct);
             }
             await write.Commit(ct);
         }
@@ -195,7 +195,7 @@ public sealed class PutDevice(AppDbContext db, Writes writes, Authenticator auth
 }
 
 /// <summary>GET /v1/sync/devices?userId=: the caller's devices; another user's with users.read</summary>
-public sealed class ListDevices(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<List<DeviceView>>
+public sealed class ListDevices(Sql sql, Authenticator authenticator) : EndpointWithoutRequest<List<DeviceView>>
 {
     public override void Configure()
     {
@@ -214,13 +214,13 @@ public sealed class ListDevices(AppDbContext db, Authenticator authenticator) : 
         {
             caller.Require(Devices.UsersRead);
         }
-        var list = await db.SyncDevices.AsNoTracking().Where(d => d.UserId == user).OrderBy(d => d.Number).ToListAsync(ct);
+        var list = await sql.List<SyncDevice>($"t.user_id = {user}", "t.number", ct);
         await Send.OkAsync(list.Select(DeviceView.Of).ToList(), ct);
     }
 }
 
 /// <summary>GET /v1/sync/devices/{id}: 404 for another user's without users.read</summary>
-public sealed class GetDevice(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<DeviceView>
+public sealed class GetDevice(Sql sql, Authenticator authenticator) : EndpointWithoutRequest<DeviceView>
 {
     public override void Configure()
     {
@@ -232,7 +232,7 @@ public sealed class GetDevice(AppDbContext db, Authenticator authenticator) : En
         var caller = await authenticator.Caller();
         var id = Ids.FromPath(Route<string>("id", isRequired: false));
         await Devices.Member(authenticator);
-        var device = await db.SyncDevices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id, ct);
+        var device = await sql.Find<SyncDevice>(id, ct);
         if (device is null || (device.UserId != caller.UserId && !caller.Can(Devices.UsersRead)))
         {
             throw Problem.NotFound().ToException();
@@ -245,7 +245,7 @@ public sealed class GetDevice(AppDbContext db, Authenticator authenticator) : En
 /// DELETE /v1/sync/devices/{id}: revokes the device (its own, or another user's with
 /// users.update); it stays listed, and its sync answers 401 device_revoked from then on
 /// </summary>
-public sealed class RevokeDevice(AppDbContext db, Writes writes, Authenticator authenticator) : EndpointWithoutRequest
+public sealed class RevokeDevice(Sql sql, Writes writes, Authenticator authenticator) : EndpointWithoutRequest
 {
     public override void Configure()
     {
@@ -259,8 +259,8 @@ public sealed class RevokeDevice(AppDbContext db, Writes writes, Authenticator a
         await Devices.Member(authenticator);
         await using (var write = await writes.Begin(caller.CompanyId, caller.UserId, ct))
         {
-            var device = await db.SyncDevices
-                .FromSql($"select * from sync_device where tenant_id = {caller.CompanyId} and id = {id} for update").FirstOrDefaultAsync(ct)
+            await sql.Lock<SyncDevice>(id, ct);
+            var device = await sql.Find<SyncDevice>(id, ct)
                 ?? throw Problem.NotFound().ToException();
             if (device.UserId != caller.UserId)
             {
@@ -273,6 +273,7 @@ public sealed class RevokeDevice(AppDbContext db, Writes writes, Authenticator a
             if (device.RevokedAt is null)
             {
                 (device.RevokedAt, device.PushToken) = (Clock.Now(), null);
+                await sql.Update(device, ct);
             }
             await write.Commit(ct);
         }
