@@ -3,7 +3,6 @@ using Decisao.Api.Common.Crud;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Finance;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.FinancialTransfers;
 

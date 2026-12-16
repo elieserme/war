@@ -67,7 +67,7 @@ public sealed class LotFilter
 public static class LotViews
 {
     /// <summary>The lots of the filter, the first to expire first, and how many there are</summary>
-    public static async Task<(List<StockLotResponse> Items, long Total)> List(AppDbContext db, LotFilter f, int? page, int? size,
+    public static async Task<(List<StockLotResponse> Items, long Total)> List(AppDb db, LotFilter f, int? page, int? size,
         CancellationToken ct)
     {
         var sql = db.Sql;
@@ -144,7 +144,7 @@ public static class LotViews
     }
 
     /// <summary>The lot; 404 when it is not of the company</summary>
-    public static async Task<StockLotResponse> One(AppDbContext db, Guid id, CancellationToken ct) =>
+    public static async Task<StockLotResponse> One(AppDb db, Guid id, CancellationToken ct) =>
         (await List(db, new LotFilter { Ids = [id] }, null, null, ct)).Items.FirstOrDefault() ?? throw Problem.NotFound().ToException();
 
     private sealed record Source(string? Code, Guid? Partner, string? Name, string? Document);
@@ -154,7 +154,7 @@ public static class LotViews
     /// document (its code) and the partner of it (the supplier of a purchase, the customer of a
     /// sale or of a service order)
     /// </summary>
-    public static async Task<List<StockLotEventResponse>> Trace(AppDbContext db, Guid lot, CancellationToken ct)
+    public static async Task<List<StockLotEventResponse>> Trace(AppDb db, Guid lot, CancellationToken ct)
     {
         var sql = db.Sql;
         var tenant = sql.TenantId;
@@ -227,7 +227,7 @@ public static class LotViews
 }
 
 /// <summary>GET /v1/stock/lots: finds the lots and serial numbers, with where each one is; the first to expire first</summary>
-public sealed class ListLots(AppDbContext db) : EndpointWithoutRequest<List<StockLotResponse>>
+public sealed class ListLots(AppDb db) : EndpointWithoutRequest<List<StockLotResponse>>
 {
     public override void Configure()
     {
@@ -246,7 +246,7 @@ public sealed class ListLots(AppDbContext db) : EndpointWithoutRequest<List<Stoc
 }
 
 /// <summary>GET /v1/stock/lots/{id}: the lot (or serial number) and where it is</summary>
-public sealed class GetLot(AppDbContext db) : Endpoint<RecordPath, StockLotResponse>
+public sealed class GetLot(AppDb db) : Endpoint<RecordPath, StockLotResponse>
 {
     public override void Configure()
     {
@@ -262,7 +262,7 @@ public sealed class GetLot(AppDbContext db) : Endpoint<RecordPath, StockLotRespo
 }
 
 /// <summary>GET /v1/stock/lots/{id}/trace: the lot and its path, every movement with its document and partner</summary>
-public sealed class TraceLot(AppDbContext db) : Endpoint<RecordPath, StockLotTraceResponse>
+public sealed class TraceLot(AppDb db) : Endpoint<RecordPath, StockLotTraceResponse>
 {
     public override void Configure()
     {

@@ -20,7 +20,6 @@
   <ItemGroup>
     <PackageReference Include="AWSSDK.S3" Version="4.1.4.4" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
-    <PackageReference Include="EFCore.NamingConventions" Version="11.0.0" />
     <PackageReference Include="FastEndpoints" Version="9.0.0" />
     <!-- DiscoveredTypes and the binding data of the requests, made at build: no scan by reflection at start (Native AOT) -->
     <PackageReference Include="FastEndpoints.Generator" Version="9.0.0" PrivateAssets="all" />
@@ -28,13 +27,8 @@
     <PackageReference Include="MailKit" Version="5.1.0" />
     <!-- Direct, above the 10.0.2 that Microsoft.IdentityModel.Tokens asks for (GHSA-jhxf-6qff-p2jg) -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.1" />
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
+    <PackageReference Include="Npgsql" Version="11.0.0" />
     <PackageReference Include="QuestPDF" Version="2026.9.2" />
     <PackageReference Include="Scalar.AspNetCore" Version="3.5.0" />
     <PackageReference Include="Sodium.Core" Version="1.4.1" />

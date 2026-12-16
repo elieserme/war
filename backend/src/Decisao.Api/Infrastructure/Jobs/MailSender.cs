@@ -3,7 +3,6 @@ using Decisao.Api.Common;
 using Decisao.Api.Common.Mail;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Infrastructure.Jobs;
 
@@ -19,7 +18,7 @@ public static class MailSender
     private const int Batch = 20;
 
     /// <summary>Sends a batch; answers how many were tried (0 when none is due, or another replica holds the lock)</summary>
-    public static async Task<int> SendPending(AppDbContext db, IMailer mailer, ILogger log, CancellationToken ct = default)
+    public static async Task<int> SendPending(AppDb db, IMailer mailer, ILogger log, CancellationToken ct = default)
     {
         await using var tx = await db.Sql.Begin(ct: ct);
         if (!await db.Sql.Scalar<bool>($"select pg_try_advisory_xact_lock({SendLock})", ct))

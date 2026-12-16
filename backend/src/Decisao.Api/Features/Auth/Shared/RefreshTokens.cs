@@ -10,21 +10,21 @@ namespace Decisao.Api.Features.Auth.Shared;
 public static class RefreshTokens
 {
     /// <summary>Ends a session</summary>
-    public static Task RevokeFamily(AppDbContext db, Guid family, CancellationToken ct = default)
+    public static Task RevokeFamily(AppDb db, Guid family, CancellationToken ct = default)
     {
         var now = Clock.Now();
         return db.Sql.Execute($"update refresh_token set revoked_at = {now} where family_id = {family} and revoked_at is null", ct);
     }
 
     /// <summary>Ends every session of the user, but the one kept</summary>
-    public static Task RevokeUser(AppDbContext db, Guid user, Guid? kept, CancellationToken ct = default)
+    public static Task RevokeUser(AppDb db, Guid user, Guid? kept, CancellationToken ct = default)
     {
         var now = Clock.Now();
         return db.Sql.Execute($"update refresh_token set revoked_at = {now} where user_id = {user} and revoked_at is null and ({kept}::uuid is null or family_id <> {kept})", ct);
     }
 
     /// <summary>The user, locked for the rest of the write</summary>
-    public static Task<CustomUser> LockUser(AppDbContext db, Guid id, CancellationToken ct = default) =>
+    public static Task<CustomUser> LockUser(AppDb db, Guid id, CancellationToken ct = default) =>
         LockUser(db.Sql, id, ct);
 
     public static async Task<CustomUser> LockUser(Sql sql, Guid id, CancellationToken ct = default) =>

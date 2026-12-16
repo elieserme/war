@@ -10,9 +10,9 @@ using Decisao.Api.Infrastructure.Persistence;
 namespace Decisao.Api.Features.ServiceOrders;
 
 /// <summary>What a service order does to the stock and the money (04 §9, §11.4)</summary>
-public sealed class ServiceOrderFlows(AppDbContext db, StockService stock, Charges charges)
+public sealed class ServiceOrderFlows(AppDb db, StockService stock, Charges charges)
 {
-    public AppDbContext Db => db;
+    public AppDb Db => db;
 
     public static readonly string[] Done = ["completed", "delivered", "cancelled"];
     public static readonly string[] Editable = ["open", "diagnosing", "awaiting_approval", "approved", "in_progress", "awaiting_parts"];

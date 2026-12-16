@@ -91,7 +91,7 @@ public static class PlatformCompanies
     }
 
     /// <summary>One company with its stores, subscription, last invoices and members; 404 when it does not exist</summary>
-    public static async Task<PlatformCompanyDetail> Detail(AppDbContext db, string id, CancellationToken ct)
+    public static async Task<PlatformCompanyDetail> Detail(AppDb db, string id, CancellationToken ct)
     {
         var sql = db.Sql;
         var view = (await Views<PlatformCompanyDetail>(sql, $"c.id = {id}", $"", ct)).FirstOrDefault()
@@ -112,7 +112,7 @@ public static class PlatformCompanies
 }
 
 /// <summary>GET /v1/platform/companies?q=&amp;status=&amp;subscription=: the newest first</summary>
-public sealed class ListCompanies(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PlatformCompanyView>>
+public sealed class ListCompanies(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PlatformCompanyView>>
 {
     public override void Configure()
     {
@@ -146,7 +146,7 @@ public sealed class ListCompanies(AppDbContext db, PlatformAuthenticator authent
 }
 
 /// <summary>GET /v1/platform/companies/{id}: with its members, its count of stores, its subscription and invoices</summary>
-public sealed class GetCompany(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<PlatformCompanyDetail>
+public sealed class GetCompany(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<PlatformCompanyDetail>
 {
     public override void Configure()
     {
@@ -174,7 +174,7 @@ public sealed class ReasonValidator : Validator<ReasonRequest>
 
 public static class CompanyBlocks
 {
-    public static async Task<PlatformCompanyDetail> Set(AppDbContext db, Writes writes, AccessCache accesses, PlatformCaller caller,
+    public static async Task<PlatformCompanyDetail> Set(AppDb db, Writes writes, AccessCache accesses, PlatformCaller caller,
         string id, string? reason, CancellationToken ct)
     {
         await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
@@ -212,7 +212,7 @@ public static class CompanyBlocks
 }
 
 /// <summary>POST /v1/platform/companies/{id}/block with the reason</summary>
-public sealed class BlockCompany(AppDbContext db, Writes writes, AccessCache accesses, PlatformAuthenticator authenticator)
+public sealed class BlockCompany(AppDb db, Writes writes, AccessCache accesses, PlatformAuthenticator authenticator)
     : Endpoint<ReasonRequest, PlatformCompanyDetail>
 {
     public override void Configure()
@@ -229,7 +229,7 @@ public sealed class BlockCompany(AppDbContext db, Writes writes, AccessCache acc
 }
 
 /// <summary>POST /v1/platform/companies/{id}/unblock</summary>
-public sealed class UnblockCompany(AppDbContext db, Writes writes, AccessCache accesses, PlatformAuthenticator authenticator)
+public sealed class UnblockCompany(AppDb db, Writes writes, AccessCache accesses, PlatformAuthenticator authenticator)
     : EndpointWithoutRequest<PlatformCompanyDetail>
 {
     public override void Configure()

@@ -1,7 +1,6 @@
 using Decisao.Api.Common.Crud;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Brands;
 

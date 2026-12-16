@@ -16,7 +16,7 @@ public sealed class FinancialCategoryRevisions : RevisionsEndpoint<FinancialCate
 public sealed class RestoreFinancialCategory : RestoreEndpoint<FinancialCategoryResource, FinancialCategory, FinancialCategoryRequest, FinancialCategoryResponse>;
 
 /// <summary>GET /v1/financial-categories/tree: every category, as a tree ordered by code and name</summary>
-public sealed class FinancialCategoryTree(Infrastructure.Persistence.AppDbContext db) : EndpointWithoutRequest<List<FinancialCategoryNode>>
+public sealed class FinancialCategoryTree(Infrastructure.Persistence.AppDb db) : EndpointWithoutRequest<List<FinancialCategoryNode>>
 {
     private static readonly FinancialCategoryResource Resource = new();
 

@@ -61,7 +61,7 @@ public static class PlatformUsers
     private static string? Text(System.Data.Common.DbDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
 
     /// <summary>The accounts of Google and Apple linked to each user of the list</summary>
-    public static async Task WithProviders<T>(AppDbContext db, IReadOnlyList<T> list, CancellationToken ct) where T : PlatformUserView
+    public static async Task WithProviders<T>(AppDb db, IReadOnlyList<T> list, CancellationToken ct) where T : PlatformUserView
     {
         var ids = list.Select(u => u.Id).ToArray();
         var providers = (await db.Sql.Rows($"select user_id, provider from user_identity where user_id = any({ids})",
@@ -74,7 +74,7 @@ public static class PlatformUsers
     }
 
     /// <summary>One user with its open sessions and its companies; 404 when it does not exist</summary>
-    public static async Task<PlatformUserDetail> Detail(AppDbContext db, Guid id, CancellationToken ct)
+    public static async Task<PlatformUserDetail> Detail(AppDb db, Guid id, CancellationToken ct)
     {
         var sql = db.Sql;
         var view = (await Views<PlatformUserDetail>(sql, $"u.id = {id}", $"", ct)).FirstOrDefault()
@@ -92,7 +92,7 @@ public static class PlatformUsers
     }
 
     /// <summary>Blocks (with the reason), unblocks or signs out the user of the path, audited</summary>
-    public static async Task<PlatformUserDetail> Set(AppDbContext db, Writes writes, AccessCache accesses, PlatformCaller caller,
+    public static async Task<PlatformUserDetail> Set(AppDb db, Writes writes, AccessCache accesses, PlatformCaller caller,
         string? path, string action, string? reason, CancellationToken ct)
     {
         var id = Ids.FromPath(path);
@@ -127,7 +127,7 @@ public static class PlatformUsers
 }
 
 /// <summary>GET /v1/platform/users?q=&amp;blocked=true</summary>
-public sealed class ListPlatformUsers(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PlatformUserView>>
+public sealed class ListPlatformUsers(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PlatformUserView>>
 {
     public override void Configure()
     {
@@ -153,7 +153,7 @@ public sealed class ListPlatformUsers(AppDbContext db, PlatformAuthenticator aut
 }
 
 /// <summary>GET /v1/platform/users/{id}: with its companies and its open sessions</summary>
-public sealed class GetPlatformUser(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<PlatformUserDetail>
+public sealed class GetPlatformUser(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<PlatformUserDetail>
 {
     public override void Configure()
     {
@@ -168,7 +168,7 @@ public sealed class GetPlatformUser(AppDbContext db, PlatformAuthenticator authe
 }
 
 /// <summary>POST /v1/platform/users/{id}/block with the reason</summary>
-public sealed class BlockPlatformUser(AppDbContext db, Writes writes, AccessCache accesses, PlatformAuthenticator authenticator)
+public sealed class BlockPlatformUser(AppDb db, Writes writes, AccessCache accesses, PlatformAuthenticator authenticator)
     : Endpoint<ReasonRequest, PlatformUserDetail>
 {
     public override void Configure()
@@ -189,7 +189,7 @@ public sealed class BlockPlatformUser(AppDbContext db, Writes writes, AccessCach
 /// factor of a user who lost the phone and the recovery codes (02 §5.6), after checking who asks.
 /// The sessions end and the user hears of it by e-mail; 409 mfa_disabled when it is not on.
 /// </summary>
-public sealed class ResetPlatformUserMfa(AppDbContext db, Writes writes, AccessCache accesses, PlatformAuthenticator authenticator,
+public sealed class ResetPlatformUserMfa(AppDb db, Writes writes, AccessCache accesses, PlatformAuthenticator authenticator,
     Common.Settings.AppSettings settings) : Endpoint<ReasonRequest, PlatformUserDetail>
 {
     public override void Configure()
@@ -218,7 +218,7 @@ public sealed class ResetPlatformUserMfa(AppDbContext db, Writes writes, AccessC
 }
 
 /// <summary>POST /v1/platform/users/{id}/unblock</summary>
-public sealed class UnblockPlatformUser(AppDbContext db, Writes writes, AccessCache accesses, PlatformAuthenticator authenticator)
+public sealed class UnblockPlatformUser(AppDb db, Writes writes, AccessCache accesses, PlatformAuthenticator authenticator)
     : EndpointWithoutRequest<PlatformUserDetail>
 {
     public override void Configure()
@@ -235,7 +235,7 @@ public sealed class UnblockPlatformUser(AppDbContext db, Writes writes, AccessCa
 }
 
 /// <summary>POST /v1/platform/users/{id}/signout: every session of the user ends</summary>
-public sealed class SignOutPlatformUser(AppDbContext db, Writes writes, AccessCache accesses, PlatformAuthenticator authenticator)
+public sealed class SignOutPlatformUser(AppDb db, Writes writes, AccessCache accesses, PlatformAuthenticator authenticator)
     : EndpointWithoutRequest<PlatformUserDetail>
 {
     public override void Configure()
@@ -257,7 +257,7 @@ public sealed class SignOutPlatformUser(AppDbContext db, Writes writes, AccessCa
 /// accounts linked are unlinked, the sessions end, the user hears of it by e-mail and only the
 /// support turns it on again; 409 social_login_disabled when it is off.
 /// </summary>
-public sealed class DisablePlatformUserSocialLogin(AppDbContext db, Writes writes, AccessCache accesses,
+public sealed class DisablePlatformUserSocialLogin(AppDb db, Writes writes, AccessCache accesses,
     PlatformAuthenticator authenticator, Common.Settings.AppSettings settings) : Endpoint<ReasonRequest, PlatformUserDetail>
 {
     public override void Configure()
@@ -271,7 +271,7 @@ public sealed class DisablePlatformUserSocialLogin(AppDbContext db, Writes write
 }
 
 /// <summary>POST /v1/platform/users/{id}/enable-social-login with the reason; 409 social_login_enabled when it is on</summary>
-public sealed class EnablePlatformUserSocialLogin(AppDbContext db, Writes writes, AccessCache accesses,
+public sealed class EnablePlatformUserSocialLogin(AppDb db, Writes writes, AccessCache accesses,
     PlatformAuthenticator authenticator, Common.Settings.AppSettings settings) : Endpoint<ReasonRequest, PlatformUserDetail>
 {
     public override void Configure()
@@ -286,7 +286,7 @@ public sealed class EnablePlatformUserSocialLogin(AppDbContext db, Writes writes
 
 public static class PlatformUserSocialLogin
 {
-    public static async Task<PlatformUserDetail> Set(AppDbContext db, Writes writes, AccessCache accesses, PlatformCaller caller,
+    public static async Task<PlatformUserDetail> Set(AppDb db, Writes writes, AccessCache accesses, PlatformCaller caller,
         Common.Settings.AppSettings settings, string? path, bool enable, string reason, CancellationToken ct)
     {
         var id = Ids.FromPath(path);

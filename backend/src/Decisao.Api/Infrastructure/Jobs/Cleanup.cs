@@ -1,5 +1,4 @@
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Infrastructure.Jobs;
 
@@ -9,7 +8,7 @@ public static class Cleanup
     public const long CleanupLock = 1_002;
 
     /// <summary>false when another replica holds the lock</summary>
-    public static async Task<bool> Run(AppDbContext db, CancellationToken ct = default)
+    public static async Task<bool> Run(AppDb db, CancellationToken ct = default)
     {
         await using var tx = await db.Sql.Begin(ct: ct);
         if (!await db.Sql.Scalar<bool>($"select pg_try_advisory_xact_lock({CleanupLock})", ct))

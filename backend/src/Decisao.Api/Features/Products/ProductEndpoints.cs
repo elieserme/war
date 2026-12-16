@@ -20,7 +20,7 @@ public sealed class ProductRevisions : RevisionsEndpoint<ProductResource, Produc
 public sealed class RestoreProduct : RestoreEndpoint<ProductResource, Product, ProductRequest, ProductResponse>;
 
 /// <summary>GET /v1/products/lookup?code=: the product of a barcode or SKU (POS and scanner)</summary>
-public sealed class LookupProduct(AppDbContext db) : EndpointWithoutRequest<ProductResponse>
+public sealed class LookupProduct(AppDb db) : EndpointWithoutRequest<ProductResponse>
 {
     private static readonly ProductResource Resource = new();
 
@@ -45,7 +45,7 @@ public sealed class LookupProduct(AppDbContext db) : EndpointWithoutRequest<Prod
 }
 
 /// <summary>POST /v1/products/bulk-price: the sale price of the given products, or of a category and its subcategories</summary>
-public sealed class BulkPrice(AppDbContext db, Writes writes, Authenticator authenticator, AuditTrail trail)
+public sealed class BulkPrice(AppDb db, Writes writes, Authenticator authenticator, AuditTrail trail)
     : Endpoint<BulkPriceRequest, BulkPriceResponse>
 {
     private static readonly ProductResource Resource = new();

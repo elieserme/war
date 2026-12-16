@@ -9,7 +9,6 @@ using Decisao.Api.Common.Json;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Validation;
 using Decisao.Api.Domain.Entities;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Fiscal;
 

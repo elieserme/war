@@ -9,7 +9,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.ProductCategories;
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Products;
 
@@ -176,7 +175,7 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
     /// changes only while the product has no stock and no lot with a balance: the units already
     /// there would have no lot or serial (04 §6.3)
     /// </summary>
-    private static async Task CheckTracking(AppDbContext db, Product record, Product? existing)
+    private static async Task CheckTracking(AppDb db, Product record, Product? existing)
     {
         if (record.Tracking != Stock.Tracking.None && !record.ControlsStock)
         {

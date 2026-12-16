@@ -9,7 +9,7 @@ using FastEndpoints;
 namespace Decisao.Api.Features.Users.Invitations;
 
 /// <summary>POST /v1/users/invitations/{id}/resend: a new link (pending or expired invitations only)</summary>
-public sealed class ResendInvitationEndpoint(AppDbContext db, Writes writes, Authenticator authenticator, AppSettings settings)
+public sealed class ResendInvitationEndpoint(AppDb db, Writes writes, Authenticator authenticator, AppSettings settings)
     : Endpoint<RecordPath, InvitationResponse>
 {
     public override void Configure()
@@ -50,7 +50,7 @@ public sealed class ResendInvitationEndpoint(AppDbContext db, Writes writes, Aut
 }
 
 /// <summary>DELETE /v1/users/invitations/{id}: the link stops working (not for an accepted one)</summary>
-public sealed class RevokeInvitationEndpoint(AppDbContext db, Writes writes, Authenticator authenticator) : EndpointWithoutRequest
+public sealed class RevokeInvitationEndpoint(AppDb db, Writes writes, Authenticator authenticator) : EndpointWithoutRequest
 {
     public override void Configure()
     {

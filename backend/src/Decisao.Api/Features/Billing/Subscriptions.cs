@@ -6,7 +6,7 @@ namespace Decisao.Api.Features.Billing;
 
 /// <summary>
 /// The subscription of a company with what goes with it: its plans, its usage, the balance of
-/// its credits and the open invoice due first. Row is not tracked: who changes it writes it
+/// its credits and the open invoice due first. Row is a plain copy: who changes it writes it
 /// (<see cref="Subscriptions.Save"/>).
 /// </summary>
 public sealed class SubscriptionState
@@ -44,7 +44,7 @@ public static class Subscriptions
     /// The subscription of the company with its usage (lockRow: for update, for a change that
     /// depends on it), or null when the company has none
     /// </summary>
-    public static async Task<SubscriptionState?> Load(AppDbContext db, string company, bool lockRow, DateTime now,
+    public static async Task<SubscriptionState?> Load(AppDb db, string company, bool lockRow, DateTime now,
         CancellationToken ct = default)
     {
         var sql = db.Sql;
@@ -70,17 +70,17 @@ public static class Subscriptions
         };
     }
 
-    public static async Task<string> PlanName(AppDbContext db, Guid plan, CancellationToken ct = default) =>
+    public static async Task<string> PlanName(AppDb db, Guid plan, CancellationToken ct = default) =>
         (await db.Sql.Scalar<string>($"select name from plan where id = {plan}", ct))!;
 
     /// <summary>Writes the subscription as it is now</summary>
-    public static Task Save(AppDbContext db, SubscriptionState s, CancellationToken ct = default) => db.Sql.Update(s.Row, ct);
+    public static Task Save(AppDb db, SubscriptionState s, CancellationToken ct = default) => db.Sql.Update(s.Row, ct);
 
     /// <summary>
     /// What the limits count: the users (active memberships and invitations still pending) and
     /// the stores of the company
     /// </summary>
-    public static async Task<(long Users, long Stores)> Usage(AppDbContext db, string company, DateTime now,
+    public static async Task<(long Users, long Stores)> Usage(AppDb db, string company, DateTime now,
         CancellationToken ct = default)
     {
         var row = await db.Sql.Rows($"""
@@ -92,14 +92,14 @@ public static class Subscriptions
     }
 
     /// <summary>The balance of the credits of the company (grants less what invoices took)</summary>
-    public static async Task<decimal> Credit(AppDbContext db, string company, CancellationToken ct = default) =>
+    public static async Task<decimal> Credit(AppDb db, string company, CancellationToken ct = default) =>
         await db.Sql.Scalar<decimal>($"select coalesce(sum(amount), 0) from company_credit where company_id = {company}", ct);
 
     /// <summary>
     /// Subscribes a new company to the default plan, in its trial; without a default, the first
     /// active public plan; without any plan, the company has no subscription (no limits)
     /// </summary>
-    public static async Task Start(AppDbContext db, string company, int trialDays, string? referral, DateTime now,
+    public static async Task Start(AppDb db, string company, int trialDays, string? referral, DateTime now,
         CancellationToken ct = default)
     {
         var plan = await db.Sql.FirstAll<Plan>($"t.active and t.public", "t.is_default desc, t.sort_order, t.price", ct);
@@ -139,7 +139,7 @@ public static class Subscriptions
     /// membership active again), its rows saved: the users must fit the plan. The subscription
     /// is locked, so two of these in parallel are counted one after the other.
     /// </summary>
-    public static async Task CheckUsers(AppDbContext db, string company, CancellationToken ct = default)
+    public static async Task CheckUsers(AppDb db, string company, CancellationToken ct = default)
     {
         var s = await Load(db, company, true, Common.Clock.Now(), ct);
         if (s?.Plan.MaxUsers is { } max && s.Users > max)
@@ -149,7 +149,7 @@ public static class Subscriptions
     }
 
     /// <summary>Runs after a store is created or restored, its row saved: the stores must fit the plan</summary>
-    public static async Task CheckStores(AppDbContext db, string company, CancellationToken ct = default)
+    public static async Task CheckStores(AppDb db, string company, CancellationToken ct = default)
     {
         var s = await Load(db, company, true, Common.Clock.Now(), ct);
         if (s?.Plan.MaxStores is { } max && s.Stores > max)

@@ -8,7 +8,7 @@ using FastEndpoints;
 namespace Decisao.Api.Features.FinancialTransactions;
 
 /// <summary>GET /v1/financial-transactions: the entries, newest first</summary>
-public sealed class ListTransactions(AppDbContext db) : EndpointWithoutRequest<List<TransactionResponse>>
+public sealed class ListTransactions(AppDb db) : EndpointWithoutRequest<List<TransactionResponse>>
 {
     public override void Configure()
     {
@@ -60,7 +60,7 @@ public sealed class ListTransactions(AppDbContext db) : EndpointWithoutRequest<L
     }
 }
 
-public sealed class GetTransaction(AppDbContext db) : Endpoint<RecordPath, TransactionResponse>
+public sealed class GetTransaction(AppDb db) : Endpoint<RecordPath, TransactionResponse>
 {
     public override void Configure()
     {
@@ -78,7 +78,7 @@ public sealed class GetTransaction(AppDbContext db) : Endpoint<RecordPath, Trans
 }
 
 /// <summary>POST /v1/financial-transactions: an income or expense paid on the spot</summary>
-public sealed class CreateTransaction(Writes writes, Ledger ledger, AppDbContext db) : Endpoint<EntryRequest, TransactionResponse>
+public sealed class CreateTransaction(Writes writes, Ledger ledger, AppDb db) : Endpoint<EntryRequest, TransactionResponse>
 {
     public override void Configure()
     {

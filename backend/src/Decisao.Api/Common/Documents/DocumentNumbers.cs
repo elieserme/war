@@ -8,7 +8,7 @@ namespace Decisao.Api.Common.Documents;
 public static class DocumentNumbers
 {
     /// <summary>The next number of the sequence and its code; the row stays locked until the commit</summary>
-    public static async Task<(long Number, string Code)> Next(AppDbContext db, string key)
+    public static async Task<(long Number, string Code)> Next(AppDb db, string key)
     {
         // One statement: the row is locked until the commit, and the number taken is the one before
         var rows = await db.Sql.Rows($"update document_sequence set next_value = next_value + 1 where tenant_id = {db.CurrentTenantId} and key = {key} returning next_value - 1, prefix, padding",

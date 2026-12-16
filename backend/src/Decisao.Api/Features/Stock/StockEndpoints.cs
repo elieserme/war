@@ -8,7 +8,7 @@ using FastEndpoints;
 namespace Decisao.Api.Features.Stock;
 
 /// <summary>GET /v1/stock/balances: the balance of each product in each warehouse, by product name</summary>
-public sealed class ListBalances(AppDbContext db) : EndpointWithoutRequest<List<BalanceResponse>>
+public sealed class ListBalances(AppDb db) : EndpointWithoutRequest<List<BalanceResponse>>
 {
     public override void Configure()
     {
@@ -28,7 +28,7 @@ public sealed class ListBalances(AppDbContext db) : EndpointWithoutRequest<List<
 }
 
 /// <summary>GET /v1/stock/movements: newest first</summary>
-public sealed class ListMovements(AppDbContext db) : EndpointWithoutRequest<List<MovementResponse>>
+public sealed class ListMovements(AppDb db) : EndpointWithoutRequest<List<MovementResponse>>
 {
     public override void Configure()
     {
@@ -48,7 +48,7 @@ public sealed class ListMovements(AppDbContext db) : EndpointWithoutRequest<List
 }
 
 /// <summary>GET /v1/products/{id}/stock: the balance of the product in each warehouse</summary>
-public sealed class ProductStock(AppDbContext db) : Endpoint<RecordPath, List<BalanceResponse>>
+public sealed class ProductStock(AppDb db) : Endpoint<RecordPath, List<BalanceResponse>>
 {
     public override void Configure()
     {
@@ -70,7 +70,7 @@ public sealed class ProductStock(AppDbContext db) : Endpoint<RecordPath, List<Ba
 }
 
 /// <summary>GET /v1/products/{id}/movements: the kardex of the product, newest first</summary>
-public sealed class ProductMovements(AppDbContext db) : Endpoint<RecordPath, List<MovementResponse>>
+public sealed class ProductMovements(AppDb db) : Endpoint<RecordPath, List<MovementResponse>>
 {
     public override void Configure()
     {
@@ -100,7 +100,7 @@ public sealed class ProductMovements(AppDbContext db) : Endpoint<RecordPath, Lis
 }
 
 /// <summary>POST /v1/stock/adjustments: a manual adjustment; its movements share its id as sourceId (sourceType manual)</summary>
-public sealed class Adjust(AppDbContext db, Writes writes, StockService stock) : Endpoint<AdjustmentRequest, AdjustmentResponse>
+public sealed class Adjust(AppDb db, Writes writes, StockService stock) : Endpoint<AdjustmentRequest, AdjustmentResponse>
 {
     public override void Configure()
     {
@@ -199,7 +199,7 @@ public sealed class Adjust(AppDbContext db, Writes writes, StockService stock) :
 }
 
 /// <summary>POST /v1/stock/movements/{id}/reverse: a manual movement, with the opposite one (reason reversal), once</summary>
-public sealed class ReverseMovement(AppDbContext db, Writes writes, StockService stock) : Endpoint<RecordPath, MovementResponse>
+public sealed class ReverseMovement(AppDb db, Writes writes, StockService stock) : Endpoint<RecordPath, MovementResponse>
 {
     public override void Configure()
     {

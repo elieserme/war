@@ -22,7 +22,7 @@ namespace Decisao.Api.Features.Sync;
 /// the access token expires (the client renews it and connects again) and when the replica
 /// shuts down.
 /// </summary>
-public sealed class SyncEvents(AppDbContext db, Authenticator authenticator, Changes changes) : EndpointWithoutRequest
+public sealed class SyncEvents(AppDb db, Authenticator authenticator, Changes changes) : EndpointWithoutRequest
 {
     /// <summary>How long the changes are gathered before they are sent; the tests shorten it</summary>
     public static TimeSpan Gather { get; set; } = TimeSpan.FromSeconds(1);

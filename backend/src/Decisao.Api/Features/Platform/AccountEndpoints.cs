@@ -20,7 +20,7 @@ namespace Decisao.Api.Features.Platform;
 public static class PlatformAccounts
 {
     /// <summary>Writes a platform account (the CLI makes the first operator with it)</summary>
-    public static async Task<PlatformAccount> Create(AppDbContext db, PlatformCaller? caller, Passwords passwords, string email,
+    public static async Task<PlatformAccount> Create(AppDb db, PlatformCaller? caller, Passwords passwords, string email,
         string name, string password, string role, CancellationToken ct = default, Guid? partner = null)
     {
         if (await db.Sql.Exists<PlatformAccount>($"t.email = {email}", ct))
@@ -39,7 +39,7 @@ public static class PlatformAccounts
     }
 
     /// <summary>Runs the change on the account of the path, audits it and answers the account</summary>
-    public static async Task<AccountView> Change(AppDbContext db, Writes writes, PlatformCaller caller, string? path, string action,
+    public static async Task<AccountView> Change(AppDb db, Writes writes, PlatformCaller caller, string? path, string action,
         Func<PlatformAccount, DateTime, Task> change, CancellationToken ct)
     {
         var id = Ids.FromPath(path);
@@ -53,12 +53,12 @@ public static class PlatformAccounts
     }
 
     /// <summary>Ends the sessions of the account</summary>
-    public static Task EndSessions(AppDbContext db, Guid account, DateTime now, CancellationToken ct = default) =>
+    public static Task EndSessions(AppDb db, Guid account, DateTime now, CancellationToken ct = default) =>
         db.Sql.Execute($"update platform_session set revoked_at = {now} where account_id = {account} and revoked_at is null", ct);
 }
 
 /// <summary>GET /v1/platform/accounts</summary>
-public sealed class ListAccounts(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<AccountView>>
+public sealed class ListAccounts(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<AccountView>>
 {
     public override void Configure()
     {
@@ -86,7 +86,7 @@ public sealed class AccountRequest
 }
 
 /// <summary>POST /v1/platform/accounts: an operator</summary>
-public sealed class CreateAccount(AppDbContext db, Writes writes, Passwords passwords, PlatformAuthenticator authenticator)
+public sealed class CreateAccount(AppDb db, Writes writes, Passwords passwords, PlatformAuthenticator authenticator)
     : Endpoint<AccountRequest, AccountView>
 {
     public override void Configure()
@@ -173,7 +173,7 @@ public sealed class AccountNameValidator : Validator<AccountNameRequest>
 }
 
 /// <summary>PUT /v1/platform/accounts/{id}: the name</summary>
-public sealed class UpdateAccount(AppDbContext db, Writes writes, PlatformAuthenticator authenticator)
+public sealed class UpdateAccount(AppDb db, Writes writes, PlatformAuthenticator authenticator)
     : Endpoint<AccountNameRequest, AccountView>
 {
     public override void Configure()
@@ -195,7 +195,7 @@ public sealed class UpdateAccount(AppDbContext db, Writes writes, PlatformAuthen
 }
 
 /// <summary>POST /v1/platform/accounts/{id}/block: its sessions end</summary>
-public sealed class BlockAccount(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : EndpointWithoutRequest<AccountView>
+public sealed class BlockAccount(AppDb db, Writes writes, PlatformAuthenticator authenticator) : EndpointWithoutRequest<AccountView>
 {
     public override void Configure()
     {
@@ -225,7 +225,7 @@ public sealed class BlockAccount(AppDbContext db, Writes writes, PlatformAuthent
 }
 
 /// <summary>POST /v1/platform/accounts/{id}/unblock</summary>
-public sealed class UnblockAccount(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : EndpointWithoutRequest<AccountView>
+public sealed class UnblockAccount(AppDb db, Writes writes, PlatformAuthenticator authenticator) : EndpointWithoutRequest<AccountView>
 {
     public override void Configure()
     {
@@ -248,7 +248,7 @@ public sealed class UnblockAccount(AppDbContext db, Writes writes, PlatformAuthe
 }
 
 /// <summary>POST /v1/platform/accounts/{id}/reset-mfa: its sessions end too</summary>
-public sealed class ResetAccountMfa(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : EndpointWithoutRequest<AccountView>
+public sealed class ResetAccountMfa(AppDb db, Writes writes, PlatformAuthenticator authenticator) : EndpointWithoutRequest<AccountView>
 {
     public override void Configure()
     {
@@ -274,7 +274,7 @@ public sealed record AuditView(Guid Id, Guid? AccountId, string? AccountName, st
     string? TargetId, JsonElement Data, string? Ip, DateTime CreatedAt);
 
 /// <summary>GET /v1/platform/audit?accountId=&amp;targetType=&amp;targetId=: the newest first</summary>
-public sealed class ListAudit(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<AuditView>>
+public sealed class ListAudit(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<AuditView>>
 {
     public override void Configure()
     {

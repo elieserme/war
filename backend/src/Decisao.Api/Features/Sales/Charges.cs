@@ -30,7 +30,7 @@ public sealed record Checked(List<PaymentMethod> Methods, decimal Change, CashSe
 /// payment becomes a receivable of the document: open (store credit, bank slip) or settled at
 /// once in the account of its method (cash in the session's), less the fee.
 /// </summary>
-public sealed class Charges(AppDbContext db, Ledger ledger, AuditTrail trail)
+public sealed class Charges(AppDb db, Ledger ledger, AuditTrail trail)
 {
     public async Task<Checked> CheckPayments(Charge charge, IReadOnlyList<Payment> payments)
     {

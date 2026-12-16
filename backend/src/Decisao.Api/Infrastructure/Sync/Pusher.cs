@@ -113,7 +113,7 @@ public sealed class Pusher(IServiceScopeFactory scopes, Changes changes, HttpCli
     public async Task<int> Push(string tenant, CancellationToken ct = default)
     {
         await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<AppDb>();
         var seconds = PushEvery.TotalSeconds;
         var targets = await db.Sql.Rows($"""
             update sync_device set pushed_at = now() where tenant_id = {tenant} and push_token is not null and revoked_at is null

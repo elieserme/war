@@ -11,14 +11,14 @@ public sealed record StoreParty(string Name, string? Document, string? Email, st
 /// <summary>The data of a printed document (04 §8): company, store, customer, ready for the layout</summary>
 public static class Printing
 {
-    public static async Task<Party?> Company(AppDbContext db, string company)
+    public static async Task<Party?> Company(AppDb db, string company)
     {
         var c = await db.Sql.FirstAll<Domain.Entities.Company>($"t.id = {company}");
         return c is null ? null : new Party(c.LegalName, c.Id, c.Email, c.Phone, Address(c.Street, c.Number, c.District, c.City, c.State));
     }
 
     /// <summary>The store with its own contact and address, when it has them (its documents print them)</summary>
-    public static async Task<StoreParty?> Store(AppDbContext db, Guid? store)
+    public static async Task<StoreParty?> Store(AppDb db, Guid? store)
     {
         var s = store is null ? null : await db.Sql.Find<Domain.Entities.Store>(store.Value);
         return s is null ? null : new StoreParty(s.Name, s.Cnpj, s.Email, s.Phone,
@@ -26,7 +26,7 @@ public static class Printing
     }
 
     /// <summary>A partner with its address: the default one, else the main one, else the oldest</summary>
-    public static async Task<Party?> Partner(AppDbContext db, Guid? partner)
+    public static async Task<Party?> Partner(AppDb db, Guid? partner)
     {
         var p = partner is null ? null : await db.Sql.Find<Domain.Entities.Partner>(partner.Value);
         if (p is null)
@@ -39,7 +39,7 @@ public static class Printing
     }
 
     /// <summary>The customer of the document, with the partner's e-mail and phone</summary>
-    public static async Task<Party> Customer(AppDbContext db, Guid? partner, string? name, string? document)
+    public static async Task<Party> Customer(AppDb db, Guid? partner, string? name, string? document)
     {
         var contact = partner is null ? null : await db.Sql.Find<Domain.Entities.Partner>(partner.Value);
         return new Party(string.IsNullOrEmpty(name) ? "Consumidor final" : name, string.IsNullOrEmpty(document) ? null : document,

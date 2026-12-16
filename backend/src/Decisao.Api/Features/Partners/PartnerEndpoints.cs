@@ -20,7 +20,7 @@ public sealed class PartnerRevisions : RevisionsEndpoint<PartnerResource, Partne
 public sealed class RestorePartner : RestoreEndpoint<PartnerResource, Partner, PartnerRequest, PartnerResponse>;
 
 /// <summary>GET /v1/partners/lookup?document=: the partner of a CPF or CNPJ, with or without punctuation</summary>
-public sealed class LookupPartner(AppDbContext db) : EndpointWithoutRequest<PartnerResponse>
+public sealed class LookupPartner(AppDb db) : EndpointWithoutRequest<PartnerResponse>
 {
     private static readonly PartnerResource Resource = new();
 
@@ -44,7 +44,7 @@ public sealed class LookupPartner(AppDbContext db) : EndpointWithoutRequest<Part
 /// GET /v1/partners/{id}/summary: completed sales, confirmed receipts, what is still to
 /// receive and pay (and how much of it is overdue), and the service orders not yet delivered
 /// </summary>
-public sealed class PartnerSummary(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<PartnerSummaryResponse>
+public sealed class PartnerSummary(AppDb db, Authenticator authenticator) : EndpointWithoutRequest<PartnerSummaryResponse>
 {
     public override void Configure()
     {

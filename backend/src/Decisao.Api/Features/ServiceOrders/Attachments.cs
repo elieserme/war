@@ -22,7 +22,7 @@ namespace Decisao.Api.Features.ServiceOrders;
 public sealed record AttachmentView(Guid Id, string Kind, string FileName, string ContentType, int Size, string? Description, string Url,
     string? ThumbUrl, DateTime? CreatedAt, Guid? CreatedBy);
 
-public sealed class OrderAttachments(AppDbContext db, Writes writes, Images images, IObjectStorage storage, ImageUrls urls,
+public sealed class OrderAttachments(AppDb db, Writes writes, Images images, IObjectStorage storage, ImageUrls urls,
     ILogger<OrderAttachments> log)
 {
     public const string EntityType = "service_orders";

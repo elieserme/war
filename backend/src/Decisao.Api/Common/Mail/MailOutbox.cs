@@ -14,7 +14,7 @@ public static class MailOutbox
     /// <summary>While set (by seed-demo), the e-mails wait a century, so a worker does not send them</summary>
     public static volatile bool Held;
 
-    public static Task Enqueue(AppDbContext db, string? company, string to, string template, IReadOnlyDictionary<string, string> payload)
+    public static Task Enqueue(AppDb db, string? company, string to, string template, IReadOnlyDictionary<string, string> payload)
     {
         var now = Clock.Now();
         return db.Sql.Insert(new EmailOutbox

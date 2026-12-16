@@ -22,7 +22,7 @@ public static class Platform
     public static async Task<string> OperatorAccount(this TestApi api, string address)
     {
         await using var scope = api.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<AppDb>();
         var writes = scope.ServiceProvider.GetRequiredService<Writes>();
         await using var write = await writes.BeginGlobal(null);
         var account = await PlatformAccounts.Create(db, null, scope.ServiceProvider.GetRequiredService<Passwords>(), address, "Operadora",
@@ -60,7 +60,7 @@ public static class Platform
     public static async Task Cycle(this TestApi api, string company, DateTime now)
     {
         await using var scope = api.Services.CreateAsyncScope();
-        await Invoices.Cycle(scope.ServiceProvider.GetRequiredService<AppDbContext>(), scope.ServiceProvider.GetRequiredService<AppSettings>(),
+        await Invoices.Cycle(scope.ServiceProvider.GetRequiredService<AppDb>(), scope.ServiceProvider.GetRequiredService<AppSettings>(),
             scope.ServiceProvider.GetRequiredService<AccessCache>(), company, now.ToUniversalTime());
     }
 

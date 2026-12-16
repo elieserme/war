@@ -6,7 +6,6 @@ using Decisao.Api.Common.Documents;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Stock;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Fiscal;
 

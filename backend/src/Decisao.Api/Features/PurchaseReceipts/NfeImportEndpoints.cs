@@ -14,7 +14,6 @@ using Decisao.Api.Features.Products;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
 using FluentValidation;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.PurchaseReceipts;
 
@@ -93,7 +92,7 @@ internal static class NfeImport
     /// <summary>Documents of the same company: the same CNPJ root (head office and branches)</summary>
     private static bool SameRoot(string a, string b) => a.Length == 14 && b.Length == 14 ? a[..8] == b[..8] : a == b;
 
-    private static async Task<Dictionary<string, Guid>> Units(AppDbContext db, CancellationToken ct)
+    private static async Task<Dictionary<string, Guid>> Units(AppDb db, CancellationToken ct)
     {
         var units = new Dictionary<string, Guid>(StringComparer.Ordinal);
         foreach (var u in await db.Sql.List<Unit>(ct: ct))
@@ -114,7 +113,7 @@ internal static class NfeImport
                 r.IsDBNull(6) ? "" : r.GetString(6)), ct);
 
     /// <summary>The note with the products, the supplier and the receipt of the company it matches</summary>
-    public static async Task<NfeImportPreview> Preview(AppDbContext db, string tenant, string xml, NfeNote n, CancellationToken ct)
+    public static async Task<NfeImportPreview> Preview(AppDb db, string tenant, string xml, NfeNote n, CancellationToken ct)
     {
         var (freight, other) = n.Costs();
         var document = n.Emit.Document();
@@ -300,7 +299,7 @@ internal static class NfeImport
     /// The SKU for a new product: the one given (422 when taken), or the supplier's code of the
     /// item (with -2, -3... when taken)
     /// </summary>
-    private static async Task<string> FreeSku(AppDbContext db, string? given, string code, HashSet<string> used, string field,
+    private static async Task<string> FreeSku(AppDb db, string? given, string code, HashSet<string> used, string field,
         CancellationToken ct)
     {
         async Task<bool> Taken(string sku) => used.Contains(sku) || await db.Sql.Exists<Product>($"t.sku = {sku}", ct);
@@ -374,7 +373,7 @@ internal static class NfeImport
     /// The lots of the item of the note (rastro) for a product tracked by lot, when they add to
     /// the quantity received; null otherwise (the user gives them before confirming; 04 §6.3)
     /// </summary>
-    private static async Task<List<Stock.LotInput?>?> NoteLots(AppDbContext db, NfeDet d, Guid product, decimal quantity, CancellationToken ct)
+    private static async Task<List<Stock.LotInput?>?> NoteLots(AppDb db, NfeDet d, Guid product, decimal quantity, CancellationToken ct)
     {
         if (d.Lots.Count == 0
             || (await db.Sql.Find<Product>(product, ct))?.Tracking != Stock.Tracking.Lot)
@@ -503,7 +502,7 @@ public sealed class ParseNfeXml : Endpoint<NfeXmlInput, NfeImportPreview>
             throw Problem.Invalid("xml", "Envie o XML da NF-e.").ToException();
         }
         var note = NfeNote.Read(input.Xml);
-        await Send.OkAsync(await NfeImport.Preview(Resolve<AppDbContext>(), caller.CompanyId, input.Xml, note, ct), ct);
+        await Send.OkAsync(await NfeImport.Preview(Resolve<AppDb>(), caller.CompanyId, input.Xml, note, ct), ct);
     }
 }
 
@@ -522,7 +521,7 @@ public sealed class NfeByKey(FiscalService fiscal) : Endpoint<NfeKeyInput, NfeIm
         }
         var xml = Encoding.UTF8.GetString(await fiscal.PurchaseXml(caller.CompanyId, caller.UserId, key, ct));
         var note = NfeNote.Read(xml);
-        await Send.OkAsync(await NfeImport.Preview(Resolve<AppDbContext>(), caller.CompanyId, xml, note, ct), ct);
+        await Send.OkAsync(await NfeImport.Preview(Resolve<AppDb>(), caller.CompanyId, xml, note, ct), ct);
     }
 }
 

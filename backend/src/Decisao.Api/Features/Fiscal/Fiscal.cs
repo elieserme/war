@@ -12,7 +12,6 @@ using Decisao.Api.Features.Billing;
 using Decisao.Api.Features.Utils;
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Fiscal;
 
@@ -25,7 +24,7 @@ namespace Decisao.Api.Features.Fiscal;
 public static class FiscalLimits
 {
     /// <summary>The notas of the company in the month of now</summary>
-    public static async Task<long> MonthDocuments(AppDbContext db, string company, DateTime now, CancellationToken ct = default)
+    public static async Task<long> MonthDocuments(AppDb db, string company, DateTime now, CancellationToken ct = default)
     {
         var local = Clock.Local(now);
         var start = new DateTime(local.Year, local.Month, 1, 0, 0, 0, DateTimeKind.Utc) - Clock.SaoPaulo;
@@ -40,7 +39,7 @@ public static class FiscalLimits
     /// transaction that creates the nota, with the subscription locked, so two notas at once are
     /// counted one after the other. A company without a subscription has no limit.
     /// </summary>
-    public static async Task CheckPlan(AppDbContext db, string company, DateTime now, CancellationToken ct = default)
+    public static async Task CheckPlan(AppDb db, string company, DateTime now, CancellationToken ct = default)
     {
         await db.Sql.Execute($"select 1 from subscription where company_id = {company} for update", ct);
         var plan = await db.Sql.FirstAll<Plan>($"t.id = (select s.plan_id from subscription s where s.company_id = {company})", ct: ct);
@@ -122,7 +121,7 @@ public sealed class PrefectureInput
 /// its certificate A1 (kept at the ACBr API), its documents and their events, and the NFS-e of
 /// the subscriptions
 /// </summary>
-public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr acbr, Sealer sealer, IObjectStorage storage, ImageUrls urls,
+public sealed partial class FiscalService(AppDb db, Writes writes, Acbr acbr, Sealer sealer, IObjectStorage storage, ImageUrls urls,
     AppSettings settings, ILogger<FiscalService> log)
 {
     public const string Homologation = "homologacao";

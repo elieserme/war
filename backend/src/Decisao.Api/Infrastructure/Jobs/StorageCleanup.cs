@@ -1,6 +1,5 @@
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Infrastructure.Jobs;
 
@@ -37,7 +36,7 @@ public static class StorageCleanup
     private const int GuardMin = 20;
 
     /// <summary>Runs the cleanup; null when another replica holds the lock</summary>
-    public static async Task<OrphanReport?> Run(AppDbContext db, IObjectStorage storage, ILogger log, DateTime now, CancellationToken ct = default)
+    public static async Task<OrphanReport?> Run(AppDb db, IObjectStorage storage, ILogger log, DateTime now, CancellationToken ct = default)
     {
         await using var tx = await db.Sql.Begin(ct: ct);
         if (!await db.Sql.Scalar<bool>($"select pg_try_advisory_xact_lock({StorageLock})", ct))

@@ -370,7 +370,7 @@ public sealed class CancelServiceOrder : Endpoint<SalesOrders.CancelSaleRequest,
 }
 
 /// <summary>GET /v1/service-orders/board: the open orders by status, with the counts</summary>
-public sealed class ServiceOrderBoard(AppDbContext db) : EndpointWithoutRequest<List<BoardColumn>>
+public sealed class ServiceOrderBoard(AppDb db) : EndpointWithoutRequest<List<BoardColumn>>
 {
     public override void Configure()
     {
@@ -409,7 +409,7 @@ public sealed record ServiceOrderPrint(Party? Company, StoreParty? Store, Party?
     ContractTemplates.PrintContract Contract);
 
 /// <summary>GET /v1/service-orders/{id}/print: the data of the printed order (entry and delivery)</summary>
-public sealed class PrintServiceOrder(AppDbContext db) : Endpoint<RecordPath, ServiceOrderPrint>
+public sealed class PrintServiceOrder(AppDb db) : Endpoint<RecordPath, ServiceOrderPrint>
 {
     public override void Configure()
     {

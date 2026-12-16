@@ -32,7 +32,7 @@ public static class CashSessions
         }
     }
 
-    public static SqlText Seen(AppDbContext db, Caller caller, Guid id)
+    public static SqlText Seen(AppDb db, Caller caller, Guid id)
     {
         var query = db.Sql.From<CashSession>($"t.id = {id}");
         if (!caller.Can(ReadAll))
@@ -47,11 +47,11 @@ public static class CashSessions
     }
 
     /// <summary>The session, 404 when it is another operator's and the caller cannot see them all</summary>
-    public static async Task<CashSession> Find(AppDbContext db, Caller caller, Guid id, CancellationToken ct) =>
+    public static async Task<CashSession> Find(AppDb db, Caller caller, Guid id, CancellationToken ct) =>
         (await db.Sql.List<CashSession>(Seen(db, caller, id), ct)).FirstOrDefault() ?? throw Problem.NotFound().ToException();
 
     /// <summary>The user's own open session, locked (the operator closes their cash; read_all may close any)</summary>
-    public static async Task<CashSession> LockOwnOpen(AppDbContext db, Caller caller, Guid id)
+    public static async Task<CashSession> LockOwnOpen(AppDb db, Caller caller, Guid id)
     {
         await Locks.Row(db, "cash_session", id);
         var session = (await db.Sql.List<CashSession>(Seen(db, caller, id))).FirstOrDefault() ?? throw Problem.NotFound().ToException();
@@ -66,7 +66,7 @@ public static class CashSessions
     /// expected = opening + cash sales + supplies − withdrawals (04 §11.6): the cash sales are
     /// posted net of the change, and their reversals count against them
     /// </summary>
-    public static async Task<CashSummary> SummaryOf(AppDbContext db, CashSession session)
+    public static async Task<CashSummary> SummaryOf(AppDb db, CashSession session)
     {
         var entries = await db.Sql.Rows($"""
             select kind, direction, amount from financial_transaction where tenant_id = {db.CurrentTenantId} and cash_session_id = {session.Id}
@@ -102,7 +102,7 @@ public static class CashSessions
 }
 
 /// <summary>GET /v1/cash-sessions: the sessions, newest first</summary>
-public sealed class ListCashSessions(AppDbContext db) : EndpointWithoutRequest<List<CashSessionResponse>>
+public sealed class ListCashSessions(AppDb db) : EndpointWithoutRequest<List<CashSessionResponse>>
 {
     public override void Configure()
     {
@@ -141,7 +141,7 @@ public sealed class ListCashSessions(AppDbContext db) : EndpointWithoutRequest<L
 }
 
 /// <summary>GET /v1/cash-sessions/current?storeId=: the open session of the user in the store</summary>
-public sealed class CurrentCashSession(AppDbContext db) : EndpointWithoutRequest<CashSessionResponse>
+public sealed class CurrentCashSession(AppDb db) : EndpointWithoutRequest<CashSessionResponse>
 {
     public override void Configure()
     {
@@ -162,7 +162,7 @@ public sealed class CurrentCashSession(AppDbContext db) : EndpointWithoutRequest
     }
 }
 
-public sealed class GetCashSession(AppDbContext db) : Endpoint<RecordPath, CashSessionResponse>
+public sealed class GetCashSession(AppDb db) : Endpoint<RecordPath, CashSessionResponse>
 {
     public override void Configure()
     {
@@ -180,7 +180,7 @@ public sealed class GetCashSession(AppDbContext db) : Endpoint<RecordPath, CashS
 }
 
 /// <summary>POST /v1/cash-sessions/open (201)</summary>
-public sealed class OpenCashSession(AppDbContext db, Writes writes, Ledger ledger, AuditTrail trail)
+public sealed class OpenCashSession(AppDb db, Writes writes, Ledger ledger, AuditTrail trail)
     : Endpoint<OpenRequest, CashSessionResponse>
 {
     public override void Configure()
@@ -241,7 +241,7 @@ public sealed class OpenCashSession(AppDbContext db, Writes writes, Ledger ledge
 }
 
 /// <summary>A withdrawal (sangria) or a supply (suprimento) of the open session</summary>
-public abstract class MoveCash(AppDbContext db, Writes writes, Ledger ledger) : Endpoint<MoveRequest, TransactionResponse>
+public abstract class MoveCash(AppDb db, Writes writes, Ledger ledger) : Endpoint<MoveRequest, TransactionResponse>
 {
     protected abstract string Direction { get; }
     protected abstract string Kind { get; }
@@ -268,7 +268,7 @@ public abstract class MoveCash(AppDbContext db, Writes writes, Ledger ledger) : 
     }
 }
 
-public sealed class CashWithdrawal(AppDbContext db, Writes writes, Ledger ledger) : MoveCash(db, writes, ledger)
+public sealed class CashWithdrawal(AppDb db, Writes writes, Ledger ledger) : MoveCash(db, writes, ledger)
 {
     protected override string Direction => Ledger.Debit;
     protected override string Kind => "cash_withdrawal";
@@ -280,7 +280,7 @@ public sealed class CashWithdrawal(AppDbContext db, Writes writes, Ledger ledger
     }
 }
 
-public sealed class CashSupply(AppDbContext db, Writes writes, Ledger ledger) : MoveCash(db, writes, ledger)
+public sealed class CashSupply(AppDb db, Writes writes, Ledger ledger) : MoveCash(db, writes, ledger)
 {
     protected override string Direction => Ledger.Credit;
     protected override string Kind => "cash_supply";
@@ -293,7 +293,7 @@ public sealed class CashSupply(AppDbContext db, Writes writes, Ledger ledger) : 
 }
 
 /// <summary>GET /v1/cash-sessions/{id}/summary: the totals by payment method and the cash expected</summary>
-public sealed class CashSessionSummary(AppDbContext db) : Endpoint<RecordPath, CashSummary>
+public sealed class CashSessionSummary(AppDb db) : Endpoint<RecordPath, CashSummary>
 {
     public override void Configure()
     {
@@ -315,7 +315,7 @@ public sealed class CashSessionSummary(AppDbContext db) : Endpoint<RecordPath, C
 }
 
 /// <summary>POST /v1/cash-sessions/{id}/close: the difference to the expected amount is posted</summary>
-public sealed class CloseCashSession(AppDbContext db, Writes writes, Ledger ledger, AuditTrail trail)
+public sealed class CloseCashSession(AppDb db, Writes writes, Ledger ledger, AuditTrail trail)
     : Endpoint<CloseRequest, CashSessionResponse>
 {
     public override void Configure()

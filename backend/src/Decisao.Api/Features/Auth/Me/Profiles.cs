@@ -7,7 +7,7 @@ using Decisao.Api.Infrastructure.Persistence;
 namespace Decisao.Api.Features.Auth.Me;
 
 /// <summary>The answer of /v1/auth/me, from the caller and its access</summary>
-public sealed class Profiles(AppDbContext db, TokenIssuer issuer)
+public sealed class Profiles(AppDb db, TokenIssuer issuer)
 {
     public async Task<MeResponse> Of(Caller caller, CancellationToken ct)
     {

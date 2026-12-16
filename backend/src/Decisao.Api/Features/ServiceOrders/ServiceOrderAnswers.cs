@@ -39,7 +39,7 @@ public static class ServiceOrderAnswers
     /// connection answers every required question; one opened offline (offlineAt, 13 §4.3) may
     /// lack them, as the device may not have had them.
     /// </summary>
-    public static async Task Check(AppDbContext db, ServiceOrder record, bool existing)
+    public static async Task Check(AppDb db, ServiceOrder record, bool existing)
     {
         // The answers the order had, by question (as stored: the record already has the new ones)
         var had = existing

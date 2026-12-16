@@ -42,7 +42,7 @@ public sealed record StockProduct(Guid Id, string Sku, string Kind, bool Control
 /// documents never oversell. Entries recompute the weighted average cost; exits take the
 /// current one and keep it. Products that do not control stock (services) make no movement.
 /// </summary>
-public sealed partial class StockService(AppDbContext db, AuditTrail trail)
+public sealed partial class StockService(AppDb db, AuditTrail trail)
 {
     public const string In = "in";
     public const string Out = "out";

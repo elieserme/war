@@ -79,7 +79,7 @@ public static class PlatformSessions
     }
 
     /// <summary>Starts (or continues, family) a session of the account: its refresh token row and the tokens</summary>
-    public static async Task<PlatformTokens> Issue(AppDbContext db, JwtTokens jwt, AppSettings settings, HttpContext context, PlatformAccount a,
+    public static async Task<PlatformTokens> Issue(AppDb db, JwtTokens jwt, AppSettings settings, HttpContext context, PlatformAccount a,
         Guid family, DateTime now)
     {
         var refresh = OpaqueTokens.New();
@@ -95,7 +95,7 @@ public static class PlatformSessions
         return new PlatformTokens(token, accessExpires, refresh, refreshExpires, AccountView.Of(a));
     }
 
-    public static async Task<PlatformAccount?> Locked(AppDbContext db, Guid id, CancellationToken ct)
+    public static async Task<PlatformAccount?> Locked(AppDb db, Guid id, CancellationToken ct)
     {
         await db.Sql.Execute($"select 1 from platform_account where id = {id} for update", ct);
         return await db.Sql.Find<PlatformAccount>(id, ct);
@@ -118,7 +118,7 @@ public sealed class PlatformSignInValidator : Validator<PlatformSignInRequest>
 }
 
 /// <summary>POST /v1/platform/auth/signin</summary>
-public sealed class PlatformSignIn(AppDbContext db, Writes writes, Passwords passwords, Sealer sealer, JwtTokens jwt)
+public sealed class PlatformSignIn(AppDb db, Writes writes, Passwords passwords, Sealer sealer, JwtTokens jwt)
     : Endpoint<PlatformSignInRequest, ChallengeView>
 {
     public override void Configure()
@@ -189,7 +189,7 @@ public sealed class PlatformVerifyValidator : Validator<PlatformVerifyRequest>
 }
 
 /// <summary>POST /v1/platform/auth/verify</summary>
-public sealed class PlatformVerify(AppDbContext db, Writes writes, Sealer sealer, JwtTokens jwt, AppSettings settings)
+public sealed class PlatformVerify(AppDb db, Writes writes, Sealer sealer, JwtTokens jwt, AppSettings settings)
     : Endpoint<PlatformVerifyRequest, PlatformTokens>
 {
     public override void Configure()
@@ -258,7 +258,7 @@ public sealed class PlatformRefreshValidator : Validator<PlatformRefreshRequest>
 }
 
 /// <summary>POST /v1/platform/auth/refresh</summary>
-public sealed class PlatformRefresh(AppDbContext db, Writes writes, JwtTokens jwt, AppSettings settings)
+public sealed class PlatformRefresh(AppDb db, Writes writes, JwtTokens jwt, AppSettings settings)
     : Endpoint<PlatformRefreshRequest, PlatformTokens>
 {
     public override void Configure()
@@ -302,7 +302,7 @@ public sealed class PlatformRefresh(AppDbContext db, Writes writes, JwtTokens jw
 }
 
 /// <summary>POST /v1/platform/auth/signout: the session of the refresh token ends</summary>
-public sealed class PlatformSignOut(AppDbContext db) : Endpoint<PlatformRefreshRequest>
+public sealed class PlatformSignOut(AppDb db) : Endpoint<PlatformRefreshRequest>
 {
     public override void Configure()
     {
@@ -322,7 +322,7 @@ public sealed class PlatformSignOut(AppDbContext db) : Endpoint<PlatformRefreshR
 }
 
 /// <summary>GET /v1/platform/auth/me</summary>
-public sealed class PlatformMe(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<AccountView>
+public sealed class PlatformMe(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<AccountView>
 {
     public override void Configure()
     {
@@ -354,7 +354,7 @@ public sealed class PlatformPasswordValidator : Validator<PlatformPasswordReques
 }
 
 /// <summary>PUT /v1/platform/auth/password: the other sessions of the account end</summary>
-public sealed class PlatformChangePassword(AppDbContext db, Writes writes, Passwords passwords, PlatformAuthenticator authenticator)
+public sealed class PlatformChangePassword(AppDb db, Writes writes, Passwords passwords, PlatformAuthenticator authenticator)
     : Endpoint<PlatformPasswordRequest>
 {
     public override void Configure()

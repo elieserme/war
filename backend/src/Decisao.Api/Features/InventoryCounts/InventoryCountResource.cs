@@ -8,7 +8,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Stock;
 using Decisao.Api.Features.StockTransfers;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.InventoryCounts;
 
@@ -109,7 +108,7 @@ public sealed class InventoryCountResource : CrudResource<InventoryCount, Invent
     }
 
     /// <summary>The quantity of each product in the warehouse</summary>
-    public static async Task<Dictionary<Guid, decimal>> Balances(AppDbContext db, Guid warehouse) =>
+    public static async Task<Dictionary<Guid, decimal>> Balances(AppDb db, Guid warehouse) =>
         (await db.Sql.Rows($"select product_id, quantity from stock_balance where tenant_id = {db.CurrentTenantId} and warehouse_id = {warehouse}",
             r => (Product: r.GetGuid(0), Quantity: r.GetDecimal(1)))).ToDictionary(b => b.Product, b => b.Quantity);
 }

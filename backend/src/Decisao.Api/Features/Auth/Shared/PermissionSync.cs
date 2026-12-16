@@ -1,12 +1,11 @@
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Auth.Shared;
 
 /// <summary>Keeps the permission table in step with the catalog, at every start</summary>
 public static class PermissionSync
 {
-    public static async Task Run(AppDbContext db)
+    public static async Task Run(AppDb db)
     {
         await using var tx = await db.Sql.Begin();
         var codes = Catalog.Permissions.Select(p => p.Code).ToArray();

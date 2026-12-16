@@ -6,7 +6,6 @@ using Decisao.Api.Common.Settings;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Infrastructure.Jobs;
 
@@ -19,7 +18,7 @@ namespace Decisao.Api.Infrastructure.Jobs;
 /// company whose owners were not warned in time. The users stay, also those left without a
 /// company.
 /// </summary>
-public sealed class Retention(AppDbContext db, AppSettings settings, IObjectStorage storage, AccessCache accesses, ILogger<Retention> log)
+public sealed class Retention(AppDb db, AppSettings settings, IObjectStorage storage, AccessCache accesses, ILogger<Retention> log)
 {
     public const long RetentionLock = 1_003;
 

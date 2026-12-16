@@ -3,7 +3,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Validation;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Partners;
 

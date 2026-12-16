@@ -39,7 +39,7 @@ public sealed class WarehouseResource : CrudResource<Warehouse, WarehouseRequest
     }
 
     /// <summary>D01, D02, ...: the first code no warehouse of the company uses</summary>
-    public static async Task<string> NextCode(AppDbContext db)
+    public static async Task<string> NextCode(AppDb db)
     {
         var used = (await db.Sql.Rows($"select code from warehouse where tenant_id = {db.CurrentTenantId}", r => r.GetString(0))).ToHashSet();
         for (var n = 1; ; n++)

@@ -38,14 +38,14 @@ public static class Installments
         r.I.PaidAmount, r.I.Amount - r.I.PaidAmount, r.I.Status, r.I.Status is "open" or "partial" && r.I.DueDate < today, r.I.PaidAt,
         r.I.PaymentMethodId, r.T.SourceType, r.T.SourceId);
 
-    public static async Task<InstallmentResponse> One(AppDbContext db, Guid id, CancellationToken ct)
+    public static async Task<InstallmentResponse> One(AppDb db, Guid id, CancellationToken ct)
     {
         var row = (await Rows(db.Sql, From(db.Sql).Append($" and i.id = {id}"), ct)).FirstOrDefault() ?? throw Problem.NotFound().ToException();
         return View(row, Clock.Today());
     }
 
     /// <summary>Settles the installment in the write; field prefixes the errors of a batch item</summary>
-    public static async Task Settle(AppDbContext db, Ledger ledger, Guid id, Settlement s, string field)
+    public static async Task Settle(AppDb db, Ledger ledger, Guid id, Settlement s, string field)
     {
         var locked = await ledger.FindTitleOf(id) ?? throw (field.Length == 0
             ? Problem.NotFound()
@@ -60,7 +60,7 @@ public static class Installments
 }
 
 /// <summary>GET /v1/financial-installments: the installments by due date</summary>
-public sealed class ListInstallments(AppDbContext db) : EndpointWithoutRequest<List<InstallmentResponse>>
+public sealed class ListInstallments(AppDb db) : EndpointWithoutRequest<List<InstallmentResponse>>
 {
     public override void Configure()
     {
@@ -124,7 +124,7 @@ public sealed class ListInstallments(AppDbContext db) : EndpointWithoutRequest<L
     }
 }
 
-public sealed class GetInstallment(AppDbContext db) : Endpoint<RecordPath, InstallmentResponse>
+public sealed class GetInstallment(AppDb db) : Endpoint<RecordPath, InstallmentResponse>
 {
     public override void Configure()
     {
@@ -139,7 +139,7 @@ public sealed class GetInstallment(AppDbContext db) : Endpoint<RecordPath, Insta
 }
 
 /// <summary>POST /v1/financial-installments/{id}/settle</summary>
-public sealed class SettleInstallment(AppDbContext db, Writes writes, Ledger ledger) : Endpoint<SettleRequest, InstallmentResponse>
+public sealed class SettleInstallment(AppDb db, Writes writes, Ledger ledger) : Endpoint<SettleRequest, InstallmentResponse>
 {
     public override void Configure()
     {
@@ -161,7 +161,7 @@ public sealed class SettleInstallment(AppDbContext db, Writes writes, Ledger led
 }
 
 /// <summary>POST /v1/financial-installments/settle-batch: all the items or none</summary>
-public sealed class SettleBatch(AppDbContext db, Writes writes, Ledger ledger) : Endpoint<SettleBatchRequest, List<InstallmentResponse>>
+public sealed class SettleBatch(AppDb db, Writes writes, Ledger ledger) : Endpoint<SettleBatchRequest, List<InstallmentResponse>>
 {
     public override void Configure()
     {

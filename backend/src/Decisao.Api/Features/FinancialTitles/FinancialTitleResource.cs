@@ -10,7 +10,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Finance;
 using Decisao.Api.Features.PaymentTerms;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.FinancialTitles;
 
@@ -145,7 +144,7 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
     private static ProblemException FromDocument(FinancialTitle title) => Problem.Conflict("source_document",
         $"O título {title.Code} é de um documento ({title.SourceType}): mude o documento.").ToException();
 
-    private static Task<bool> HasSettlements(AppDbContext db, Guid title) =>
+    private static Task<bool> HasSettlements(AppDb db, Guid title) =>
         db.Sql.Exists<FinancialInstallment>($"t.title_id = {title} and t.paid_amount > 0");
 
     public override async Task Validate(CrudContext context, FinancialTitleRequest request, FinancialTitle record,

@@ -354,7 +354,7 @@ public sealed class FiscalTests(ApiFixture fixture)
         async Task Run(DateTime at)
         {
             await using var scope = api.Services.CreateAsyncScope();
-            await FiscalJobs.Certificates(scope.ServiceProvider.GetRequiredService<AppDbContext>(),
+            await FiscalJobs.Certificates(scope.ServiceProvider.GetRequiredService<AppDb>(),
                 scope.ServiceProvider.GetRequiredService<AppSettings>(), at.ToUniversalTime());
         }
         await Run(until.AddDays(-40));

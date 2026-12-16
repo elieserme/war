@@ -9,7 +9,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Validation;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Fiscal;
 
@@ -337,8 +336,7 @@ public sealed partial class FiscalService
             await write.Db.Sql.Insert(doc, ct);
             await write.Commit(ct);
         }
-        catch (Exception e) when (e is ConflictException or Npgsql.PostgresException { SqlState: "23505" }
-            || e is DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: "23505" } })
+        catch (Exception e) when (e is ConflictException or Npgsql.PostgresException { SqlState: "23505" })
         {
             throw conflict.ToException();
         }

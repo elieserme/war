@@ -16,7 +16,7 @@ namespace Decisao.Api.Features.Users.Members;
 /// and it goes to the history of the membership. Only an owner; not on oneself (that is
 /// /auth/mfa/disable, with a code); 409 mfa_disabled when it is not on.
 /// </summary>
-public sealed class ResetMemberMfaEndpoint(AppDbContext db, Writes writes, Authenticator authenticator, AuditTrail trail,
+public sealed class ResetMemberMfaEndpoint(AppDb db, Writes writes, Authenticator authenticator, AuditTrail trail,
     AccessCache accesses, AppSettings settings) : EndpointWithoutRequest<MemberResponse>
 {
     public override void Configure()

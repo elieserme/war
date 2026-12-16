@@ -14,7 +14,7 @@ namespace Decisao.Api.Features.Auth.Invitations;
 /// the company with the roles and stores of the invitation that still exist, and gets its
 /// tokens there
 /// </summary>
-public sealed class AcceptInvitationEndpoint(AppDbContext db, Writes writes, Authenticator authenticator,
+public sealed class AcceptInvitationEndpoint(AppDb db, Writes writes, Authenticator authenticator,
     Common.Security.Passwords passwords, AuditTrail trail, AccessCache accesses, TokenIssuer issuer, Common.Security.JwtTokens jwt)
     : Endpoint<AcceptInvitationRequest, AuthResponse>
 {

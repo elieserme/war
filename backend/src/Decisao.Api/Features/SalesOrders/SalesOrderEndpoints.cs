@@ -12,7 +12,6 @@ using Decisao.Api.Features.Sales;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
 using FluentValidation.Results;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.SalesOrders;
 
@@ -272,7 +271,7 @@ public sealed record SalePrintNfce(string? Series, string? Number, string? Acces
     DateTime? AuthorizedAt, bool Contingency);
 
 /// <summary>GET /v1/sales-orders/{id}/print: the data of the printed sale</summary>
-public sealed class PrintSalesOrder(AppDbContext db) : Endpoint<RecordPath, SalePrint>
+public sealed class PrintSalesOrder(AppDb db) : Endpoint<RecordPath, SalePrint>
 {
     private static readonly SalesOrderResource Resource = new();
 

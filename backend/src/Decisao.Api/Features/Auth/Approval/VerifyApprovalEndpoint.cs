@@ -39,7 +39,7 @@ public sealed class ApprovalRequestValidator : Validator<ApprovalRequest>
 public sealed record ApprovalResponse(string ApprovalToken, Guid ApprovedBy, string ApproverName, DateTime ExpiresAt);
 
 /// <summary>POST /v1/auth/verify-approval</summary>
-public sealed class VerifyApprovalEndpoint(AppDbContext db, Writes writes, Authenticator authenticator, Passwords passwords,
+public sealed class VerifyApprovalEndpoint(AppDb db, Writes writes, Authenticator authenticator, Passwords passwords,
     JwtTokens jwt, AccessCache accesses) : Endpoint<ApprovalRequest, ApprovalResponse>
 {
     private static ProblemException Denied() => Problem.Forbidden("approval_denied",

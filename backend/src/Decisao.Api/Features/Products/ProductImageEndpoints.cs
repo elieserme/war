@@ -18,14 +18,14 @@ internal static class Gallery
     public const string Entity = "ProductImage";
 
     /// <summary>The product of the path (404 for none, or one of another company); answers its id</summary>
-    public static async Task<Guid> Product(IEndpoint endpoint, Caller caller, AppDbContext db, CancellationToken ct)
+    public static async Task<Guid> Product(IEndpoint endpoint, Caller caller, AppDb db, CancellationToken ct)
     {
         var id = Ids.FromPath(endpoint.HttpContext.Request.RouteValues["recordId"] as string);
         _ = await Crud.Find(Resource, db.Sql, caller, id, ct) ?? throw Problem.NotFound().ToException();
         return id;
     }
 
-    public static async Task<List<ProductImageResponse>> Of(AppDbContext db, Guid product, CancellationToken ct) =>
+    public static async Task<List<ProductImageResponse>> Of(AppDb db, Guid product, CancellationToken ct) =>
         (await db.Sql.List<ProductImage>($"t.product_id = {product}", "t.sort_order, t.id", ct)).Select(ProductImages.View).ToList();
 }
 
@@ -62,7 +62,7 @@ public sealed class DeleteProductImage : EndpointWithoutRequest
 }
 
 /// <summary>GET /v1/products/{id}/images: the gallery, in order</summary>
-public sealed class ListProductImages(AppDbContext db) : EndpointWithoutRequest<List<ProductImageResponse>>
+public sealed class ListProductImages(AppDb db) : EndpointWithoutRequest<List<ProductImageResponse>>
 {
     public override void Configure()
     {
@@ -78,7 +78,7 @@ public sealed class ListProductImages(AppDbContext db) : EndpointWithoutRequest<
 }
 
 /// <summary>POST /v1/products/{id}/images (multipart: file, altText): an image at the end of the gallery (201)</summary>
-public sealed class AddProductImage(AppDbContext db, Writes writes, Images images, AuditTrail trail)
+public sealed class AddProductImage(AppDb db, Writes writes, Images images, AuditTrail trail)
     : EndpointWithoutRequest<ProductImageResponse>
 {
     public override void Configure()
@@ -123,7 +123,7 @@ public sealed class ImageOrderRequest
 }
 
 /// <summary>PUT /v1/products/{id}/images/order: the gallery in the order of the ids given (all of them)</summary>
-public sealed class OrderProductImages(AppDbContext db, Writes writes, AuditTrail trail)
+public sealed class OrderProductImages(AppDb db, Writes writes, AuditTrail trail)
     : Endpoint<ImageOrderRequest, List<ProductImageResponse>>
 {
     public override void Configure()
@@ -164,7 +164,7 @@ public sealed class OrderProductImages(AppDbContext db, Writes writes, AuditTrai
 }
 
 /// <summary>DELETE /v1/products/{id}/images/{imageId} (204): the files go after the commit</summary>
-public sealed class RemoveProductImage(AppDbContext db, Writes writes, Images images, AuditTrail trail) : EndpointWithoutRequest
+public sealed class RemoveProductImage(AppDb db, Writes writes, Images images, AuditTrail trail) : EndpointWithoutRequest
 {
     public override void Configure()
     {

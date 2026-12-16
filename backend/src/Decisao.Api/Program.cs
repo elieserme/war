@@ -8,7 +8,6 @@ using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Infrastructure.Storage;
 using FastEndpoints;
 using Scalar.AspNetCore;
-using Microsoft.EntityFrameworkCore;
 
 // seed-demo [options]: the demonstration company, made through this API on the loopback
 var seedDemo = args.Length > 0 && args[0] == DemoCommand.Name;
@@ -40,7 +39,6 @@ builder.Logging.SetMinimumLevel(settings.LogLevel switch
     _ => LogLevel.Information,
 });
 builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
-builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
 
 builder.WebHost.ConfigureKestrel(kestrel =>
 {
@@ -119,17 +117,11 @@ else
 builder.Services.AddSingleton<Decisao.Api.Infrastructure.Sync.Changes>();
 builder.Services.AddHostedService<Decisao.Api.Infrastructure.Sync.ChangeListener>();
 builder.Services.AddHostedService<Decisao.Api.Infrastructure.Sync.PushService>();
-// A pool of contexts with options built once (the migrations still use the context): building the options
-// and a new context per request was over a tenth of the CPU of a simple GET
-var connectionString = settings.ConnectionString();
-builder.Services.AddPooledDbContextFactory<AppDbContext>((services, options) =>
-{
-    DesignTimeDbContextFactory.Configure(options, connectionString);
-});
 // One pool of connections: each scope (a request, a job) holds one only while a statement, a
 // transaction or an Open of its Sql needs it
+var connectionString = settings.ConnectionString();
 builder.Services.AddSingleton(_ => Npgsql.NpgsqlDataSource.Create(connectionString));
-builder.Services.AddScoped(AppDbContext.Rent);
+builder.Services.AddScoped<AppDb>();
 if (settings.CorsEnabled)
 {
     builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy
@@ -155,7 +147,7 @@ if (settings.MigrateAtStart)
 }
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    await PermissionSync.Run(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    await PermissionSync.Run(scope.ServiceProvider.GetRequiredService<AppDb>());
 }
 if (platformOperator)
 {

@@ -12,7 +12,7 @@ namespace Decisao.Api.Features.Users.Invitations;
 public static class InvitationMail
 {
     /// <summary>A new token and expiry for the invitation, and the e-mail with the link; the old link stops working</summary>
-    public static async Task Send(AppDbContext db, AppSettings settings, Invitation invitation, CancellationToken ct)
+    public static async Task Send(AppDb db, AppSettings settings, Invitation invitation, CancellationToken ct)
     {
         var token = OpaqueTokens.New();
         var hours = settings.InviteTtlHours;
@@ -31,7 +31,7 @@ public static class InvitationMail
     }
 
     /// <summary>The invitation of the company, locked: 404 for one of another company</summary>
-    public static async Task<Invitation> Find(AppDbContext db, Guid id, CancellationToken ct)
+    public static async Task<Invitation> Find(AppDb db, Guid id, CancellationToken ct)
     {
         var company = db.Tenant.TenantId;
         var rows = await db.Sql.List<Invitation>(db.Sql.From<Invitation>($"t.company_id = {company} and t.id = {id}").Push(" for update"), ct);

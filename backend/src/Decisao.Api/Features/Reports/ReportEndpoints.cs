@@ -93,7 +93,7 @@ public sealed class ReportPath
 /// GET /v1/reports/{id}: the report in JSON, CSV or PDF (?format=, else by Accept), all from
 /// the same query (02 §17.1)
 /// </summary>
-public sealed class EmitReport(AppDbContext db, AppSettings settings, ReportSlots slots, IObjectStorage storage, ILogger<EmitReport> log)
+public sealed class EmitReport(AppDb db, AppSettings settings, ReportSlots slots, IObjectStorage storage, ILogger<EmitReport> log)
     : Endpoint<ReportPath, JsonObject>
 {
     public const int MaxPeriodDays = 366;

@@ -195,7 +195,7 @@ public sealed class TicketMessage
     }
 }
 
-public sealed partial class Tickets(AppDbContext db, IObjectStorage storage, ImageUrls urls, AppSettings settings, ILogger<Tickets> log)
+public sealed partial class Tickets(AppDb db, IObjectStorage storage, ImageUrls urls, AppSettings settings, ILogger<Tickets> log)
 {
     /// <summary>Sees and answers every ticket of the company</summary>
     public const string Manage = "support.manage";

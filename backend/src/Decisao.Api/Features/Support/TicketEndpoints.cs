@@ -85,7 +85,7 @@ public sealed class GetTicket(Tickets tickets, Authenticator authenticator) : En
 /// POST /v1/support/tickets: subject, category, body and files; waits for the support, who hears
 /// of it by e-mail
 /// </summary>
-public sealed class OpenTicket(AppDbContext db, Writes writes, Tickets tickets, Authenticator authenticator)
+public sealed class OpenTicket(AppDb db, Writes writes, Tickets tickets, Authenticator authenticator)
     : EndpointWithoutRequest<TicketView>
 {
     public const string Location = "/v1/support/tickets/";
@@ -130,7 +130,7 @@ public sealed class OpenTicket(AppDbContext db, Writes writes, Tickets tickets, 
 /// again; a closed one reopens within 7 days of its close, and after that is 409 ticket_closed
 /// (a new ticket)
 /// </summary>
-public sealed class ReplyTicket(AppDbContext db, Writes writes, Tickets tickets, Authenticator authenticator)
+public sealed class ReplyTicket(AppDb db, Writes writes, Tickets tickets, Authenticator authenticator)
     : EndpointWithoutRequest<TicketView>
 {
     public override void Configure()
@@ -221,7 +221,7 @@ public sealed class GetPlatformTicket(Tickets tickets, PlatformAuthenticator aut
 /// POST /v1/platform/support/tickets: companyId, userId (a user of the company), subject,
 /// category, body and files; waits for the user, who hears of it by e-mail
 /// </summary>
-public sealed class OpenPlatformTicket(AppDbContext db, Writes writes, Tickets tickets, PlatformAuthenticator authenticator)
+public sealed class OpenPlatformTicket(AppDb db, Writes writes, Tickets tickets, PlatformAuthenticator authenticator)
     : EndpointWithoutRequest<TicketView>
 {
     public const string Location = "/v1/platform/support/tickets/";
@@ -292,7 +292,7 @@ public static class PlatformTicketChanges
         Func<SupportTicket, TicketView, IReadOnlyList<StoredFile>, DateTime, Task> change, CancellationToken ct)
     {
         var services = endpoint.HttpContext.RequestServices;
-        var (db, tickets) = (services.GetRequiredService<AppDbContext>(), services.GetRequiredService<Tickets>());
+        var (db, tickets) = (services.GetRequiredService<AppDb>(), services.GetRequiredService<Tickets>());
         var id = Ids.FromPath((string?)endpoint.HttpContext.Request.RouteValues["id"]);
         var found = await tickets.Find(id, "", ct) ?? throw Problem.NotFound().ToException();
         var files = await tickets.Store(found.CompanyId, id, sent, ct);
@@ -319,7 +319,7 @@ public static class PlatformTicketChanges
 /// POST /v1/platform/support/tickets/{id}/messages: body and files. The ticket waits for the
 /// user, reopened if it was closed, and the user hears of it by e-mail
 /// </summary>
-public sealed class ReplyPlatformTicket(AppDbContext db, Tickets tickets, PlatformAuthenticator authenticator)
+public sealed class ReplyPlatformTicket(AppDb db, Tickets tickets, PlatformAuthenticator authenticator)
     : EndpointWithoutRequest<TicketView>
 {
     public override void Configure()

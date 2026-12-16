@@ -1,9 +1,8 @@
 namespace Decisao.Api.Domain.Common;
 
 /// <summary>
-/// A row of a company: tenant_id (the CNPJ of the company) leads its keys. The global query
-/// filter of the context keeps every query inside the company of the request, and the tenant
-/// writes of Sql stamp it on new rows.
+/// A row of a company: tenant_id (the CNPJ of the company) leads its keys. The reads of Sql
+/// keep every query inside the company of the request, and its writes stamp it on new rows.
 /// </summary>
 public interface ITenantEntity
 {

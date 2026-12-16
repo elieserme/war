@@ -39,7 +39,7 @@ public static partial class BillingAccess
     }
 
     /// <summary>The invoice of the path, of the company, or 404</summary>
-    public static async Task<Invoice> InvoiceOf(AppDbContext db, string? path, string company, CancellationToken ct)
+    public static async Task<Invoice> InvoiceOf(AppDb db, string? path, string company, CancellationToken ct)
     {
         var id = Ids.FromPath(path);
         return await Invoices.Find(db, id, company, ct) ?? throw Problem.NotFound().ToException();
@@ -57,7 +57,7 @@ public static partial class BillingAccess
 }
 
 /// <summary>GET /v1/billing/subscription; 404 for a company without one</summary>
-public sealed class GetSubscription(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<SubscriptionView>
+public sealed class GetSubscription(AppDb db, Authenticator authenticator) : EndpointWithoutRequest<SubscriptionView>
 {
     public override void Configure()
     {
@@ -73,7 +73,7 @@ public sealed class GetSubscription(AppDbContext db, Authenticator authenticator
 }
 
 /// <summary>GET /v1/billing/plans: the active public plans, the cheapest first</summary>
-public sealed class ListBillingPlans(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<List<PlanView>>
+public sealed class ListBillingPlans(AppDb db, Authenticator authenticator) : EndpointWithoutRequest<List<PlanView>>
 {
     public override void Configure()
     {
@@ -98,7 +98,7 @@ public sealed class PlanChangeRequest
 /// much or more, the plan changes now; to a cheaper one, at the end of the period (nextPlan).
 /// Either way the usage must fit the plan. The current plan again cancels a change scheduled.
 /// </summary>
-public sealed class ChangeSubscriptionPlan(AppDbContext db, Writes writes, AppSettings settings, Authenticator authenticator)
+public sealed class ChangeSubscriptionPlan(AppDb db, Writes writes, AppSettings settings, Authenticator authenticator)
     : Endpoint<PlanChangeRequest, SubscriptionView>
 {
     public override void Configure()
@@ -153,7 +153,7 @@ public sealed class ChangeSubscriptionPlan(AppDbContext db, Writes writes, AppSe
 }
 
 /// <summary>GET /v1/billing/invoices (billing.manage): the newest first</summary>
-public sealed class ListBillingInvoices(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<List<InvoiceView>>
+public sealed class ListBillingInvoices(AppDb db, Authenticator authenticator) : EndpointWithoutRequest<List<InvoiceView>>
 {
     public override void Configure()
     {
@@ -174,7 +174,7 @@ public sealed class ListBillingInvoices(AppDbContext db, Authenticator authentic
 }
 
 /// <summary>GET /v1/billing/invoices/{id} (billing.manage), with its refunds</summary>
-public sealed class GetBillingInvoice(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<InvoiceDetail>
+public sealed class GetBillingInvoice(AppDb db, Authenticator authenticator) : EndpointWithoutRequest<InvoiceDetail>
 {
     public override void Configure()
     {
@@ -222,7 +222,7 @@ public static class WaitingPix
 /// frontend needs to pay the open invoice (the public key, the amount, the e-mail of the
 /// payer) and the Pix still waiting, if any
 /// </summary>
-public sealed class GetCheckout(AppDbContext db, AppSettings settings, Payments payments, Authenticator authenticator)
+public sealed class GetCheckout(AppDb db, AppSettings settings, Payments payments, Authenticator authenticator)
     : EndpointWithoutRequest<CheckoutView>
 {
     public override void Configure()
@@ -271,7 +271,7 @@ public sealed class PaymentRequest
 /// 422 payment_rejected); a Pix answers its QR code, kept in pending_payment_id and shown
 /// again while it can be paid. X-Idempotency-Key (a uuid) makes a retry the same payment.
 /// </summary>
-public sealed partial class PayInvoice(AppDbContext db, Writes writes, AppSettings settings, Payments payments,
+public sealed partial class PayInvoice(AppDb db, Writes writes, AppSettings settings, Payments payments,
     Authenticator authenticator) : Endpoint<PaymentRequest, PaymentAnswer>
 {
     private static readonly Dictionary<string, string> Reasons = new()
@@ -416,7 +416,7 @@ public sealed class ConfirmRequest
 /// waits, the frontend asks the API to read the payment from Mercado Pago, without waiting for
 /// the webhook (which does not reach a local API)
 /// </summary>
-public sealed class ConfirmPayment(AppDbContext db, AppSettings settings, Payments payments, Authenticator authenticator)
+public sealed class ConfirmPayment(AppDb db, AppSettings settings, Payments payments, Authenticator authenticator)
     : Endpoint<ConfirmRequest, InvoiceConfirmation>
 {
     public override void Configure()

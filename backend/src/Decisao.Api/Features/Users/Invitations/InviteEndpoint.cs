@@ -11,7 +11,7 @@ using FastEndpoints;
 namespace Decisao.Api.Features.Users.Invitations;
 
 /// <summary>POST /v1/users/invitations: invites an e-mail to the company; only an owner invites an owner</summary>
-public sealed class InviteEndpoint(AppDbContext db, Writes writes, Authenticator authenticator, AppSettings settings)
+public sealed class InviteEndpoint(AppDb db, Writes writes, Authenticator authenticator, AppSettings settings)
     : Endpoint<InviteRequest, InvitationResponse>
 {
     public override void Configure()

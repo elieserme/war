@@ -15,7 +15,7 @@ namespace Decisao.Api.Features.Auth.PasswordFlows;
 /// POST /v1/auth/recover-password: e-mails a link to choose a new password. Always 202, so the
 /// answer does not tell whether the e-mail has an account.
 /// </summary>
-public sealed class RecoverPasswordEndpoint(AppDbContext db, Writes writes, AppSettings settings) : Endpoint<RecoverPasswordRequest>
+public sealed class RecoverPasswordEndpoint(AppDb db, Writes writes, AppSettings settings) : Endpoint<RecoverPasswordRequest>
 {
     /// <summary>The least time between two e-mails of password recovery to the same account</summary>
     private static readonly TimeSpan RecoverEvery = TimeSpan.FromMinutes(2);

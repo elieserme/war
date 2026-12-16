@@ -5,7 +5,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Features.ProductCategories;
 using Decisao.Api.Features.Stock;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 using Decisao.Api.Domain.Entities;
 
 namespace Decisao.Api.Features.InventoryCounts;

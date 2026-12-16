@@ -14,20 +14,20 @@ public sealed class JobRunner(IServiceScopeFactory scopes, Decisao.Api.Common.Se
 {
     protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.WhenAll(
         Every(TimeSpan.FromSeconds(10), "E-mail outbox", (services, ct) =>
-            MailSender.SendPending(services.GetRequiredService<AppDbContext>(), services.GetRequiredService<IMailer>(), log, ct), stoppingToken),
-        Every(TimeSpan.FromHours(1), "Cleanup", (services, ct) => Cleanup.Run(services.GetRequiredService<AppDbContext>(), ct), stoppingToken),
+            MailSender.SendPending(services.GetRequiredService<AppDb>(), services.GetRequiredService<IMailer>(), log, ct), stoppingToken),
+        Every(TimeSpan.FromHours(1), "Cleanup", (services, ct) => Cleanup.Run(services.GetRequiredService<AppDb>(), ct), stoppingToken),
         // Daily, and at each start of the process: the lock keeps the replicas from running it twice
-        Every(TimeSpan.FromHours(24), "Storage cleanup", (services, ct) => StorageCleanup.Run(services.GetRequiredService<AppDbContext>(),
+        Every(TimeSpan.FromHours(24), "Storage cleanup", (services, ct) => StorageCleanup.Run(services.GetRequiredService<AppDb>(),
             services.GetRequiredService<Storage.IObjectStorage>(), services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(StorageCleanup)),
             Common.Clock.Now(), ct), stoppingToken),
         Every(TimeSpan.FromHours(1), "Quote expiry", (services, ct) =>
-            QuoteExpiry.Run(services.GetRequiredService<AppDbContext>(), ct), stoppingToken),
-        Every(TimeSpan.FromHours(1), "Billing", (services, ct) => Features.Billing.Invoices.Run(services.GetRequiredService<AppDbContext>(),
+            QuoteExpiry.Run(services.GetRequiredService<AppDb>(), ct), stoppingToken),
+        Every(TimeSpan.FromHours(1), "Billing", (services, ct) => Features.Billing.Invoices.Run(services.GetRequiredService<AppDb>(),
             settings, services.GetRequiredService<Common.Security.AccessCache>(), log, Common.Clock.Now(), ct), stoppingToken),
         Every(TimeSpan.FromSeconds(30), "Fiscal documents", (services, ct) =>
             Features.Fiscal.FiscalJobs.Poll(services, Common.Clock.Now(), ct), stoppingToken),
         Every(TimeSpan.FromHours(1), "Fiscal certificates", (services, ct) => Features.Fiscal.FiscalJobs.Certificates(
-            services.GetRequiredService<AppDbContext>(), settings, Common.Clock.Now(), ct), stoppingToken),
+            services.GetRequiredService<AppDb>(), settings, Common.Clock.Now(), ct), stoppingToken),
         settings.TenantRetentionEnabled
             ? Every(TimeSpan.FromHours(1), "Company retention", (services, ct) =>
                 services.GetRequiredService<Retention>().Run(Common.Clock.Now(), ct), stoppingToken)

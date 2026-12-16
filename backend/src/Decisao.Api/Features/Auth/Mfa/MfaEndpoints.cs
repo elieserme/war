@@ -126,7 +126,7 @@ public static class SecondFactor
     /// phone and the recovery codes) and ends every session of the user; 409 mfa_disabled when
     /// it was not on. In the write of the caller.
     /// </summary>
-    public static async Task<CustomUser> Reset(AppDbContext db, Guid id, CancellationToken ct)
+    public static async Task<CustomUser> Reset(AppDb db, Guid id, CancellationToken ct)
     {
         var user = (await db.Sql.List<CustomUser>(db.Sql.From<CustomUser>($"t.id = {id}").Push(" for update"), ct)).FirstOrDefault()
             ?? throw Problem.NotFound().ToException();
@@ -146,10 +146,10 @@ public static class SecondFactor
     /// recovery code too), then runs apply on the user of the token, locked
     /// </summary>
     public static async Task<T?> Change<T>(IServiceProvider services, string code, bool app, Action<CustomUser> pre,
-        Func<AppDbContext, CustomUser, Caller, DateTime, Task<T?>> apply, CancellationToken ct)
+        Func<AppDb, CustomUser, Caller, DateTime, Task<T?>> apply, CancellationToken ct)
     {
         var caller = await services.GetRequiredService<Authenticator>().Caller();
-        var db = services.GetRequiredService<AppDbContext>();
+        var db = services.GetRequiredService<AppDb>();
         await using var write = await services.GetRequiredService<Writes>().BeginGlobal(caller.UserId, ct);
         var now = Clock.Now();
         var user = await RefreshTokens.LockUser(db, caller.UserId, ct);
@@ -180,7 +180,7 @@ public static class SecondFactor
         }
     }
 
-    public static async Task Notify(AppDbContext db, AppSettings settings, string? company, CustomUser user, string template,
+    public static async Task Notify(AppDb db, AppSettings settings, string? company, CustomUser user, string template,
         params (string Key, string Value)[] payload)
     {
         var values = new Dictionary<string, string> { ["name"] = user.Name, ["link"] = settings.WebUrl + "/account/security" };
@@ -197,7 +197,7 @@ public static class SecondFactor
 /// give the tokens of the session. A wrong code → 401 invalid_code (and counts towards the lock);
 /// a challenge expired → 401 token_expired
 /// </summary>
-public sealed class MfaVerifyEndpoint(AppDbContext db, Writes writes, JwtTokens jwt, Sealer sealer, TokenIssuer issuer,
+public sealed class MfaVerifyEndpoint(AppDb db, Writes writes, JwtTokens jwt, Sealer sealer, TokenIssuer issuer,
     AppSettings settings) : Endpoint<MfaVerifyRequest, AuthResponse>
 {
     public override void Configure()
@@ -255,7 +255,7 @@ public sealed class MfaVerifyEndpoint(AppDbContext db, Writes writes, JwtTokens 
 }
 
 /// <summary>GET /v1/auth/mfa: whether the second factor is on, since when and the recovery codes left</summary>
-public sealed class MfaStatusEndpoint(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<MfaStatus>
+public sealed class MfaStatusEndpoint(AppDb db, Authenticator authenticator) : EndpointWithoutRequest<MfaStatus>
 {
     public override void Configure()
     {
@@ -275,7 +275,7 @@ public sealed class MfaStatusEndpoint(AppDbContext db, Authenticator authenticat
 /// POST /v1/auth/mfa/setup: a new secret and its otpauth:// URL for the QR code, kept until enable
 /// confirms it; 409 mfa_enabled when it is on already
 /// </summary>
-public sealed class MfaSetupEndpoint(AppDbContext db, Writes writes, Authenticator authenticator, Sealer sealer)
+public sealed class MfaSetupEndpoint(AppDb db, Writes writes, Authenticator authenticator, Sealer sealer)
     : EndpointWithoutRequest<MfaSetup>
 {
     public override void Configure()

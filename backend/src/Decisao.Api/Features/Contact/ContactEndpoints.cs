@@ -98,7 +98,7 @@ public static class Contacts
     public static string ReplyMail(AppSettings settings) =>
         settings.SupportEmail.Trim() is { Length: > 0 } address ? address : DefaultReplyMail;
 
-    public static async Task<ContactDetail> Detail(AppDbContext db, Guid id, CancellationToken ct)
+    public static async Task<ContactDetail> Detail(AppDb db, Guid id, CancellationToken ct)
     {
         var m = await db.Sql.Find<ContactMessage>(id, ct) ?? throw Problem.NotFound().ToException();
         var replies = (await db.Sql.List<ContactReply>($"t.contact_id = {id}", "t.created_at, t.id", ct))
@@ -116,7 +116,7 @@ public static class Contacts
         Func<ContactMessage, DateTime, Task> change, CancellationToken ct)
     {
         var services = endpoint.HttpContext.RequestServices;
-        var db = services.GetRequiredService<AppDbContext>();
+        var db = services.GetRequiredService<AppDb>();
         var id = Ids.FromPath((string?)endpoint.HttpContext.Request.RouteValues["id"]);
         await using var write = await services.GetRequiredService<Writes>().BeginGlobal(caller.AccountId, ct);
         var m = (await db.Sql.List<ContactMessage>(db.Sql.From<ContactMessage>($"t.id = {id}").Push(" for update"), ct)).FirstOrDefault()
@@ -131,7 +131,7 @@ public static class Contacts
 }
 
 /// <summary>POST /v1/contact (public): stores an entry of the form of the website and notifies SUPPORT_EMAIL</summary>
-public sealed class SubmitContact(AppDbContext db, Writes writes, AppSettings settings) : Endpoint<ContactRequest, ContactReceipt>
+public sealed class SubmitContact(AppDb db, Writes writes, AppSettings settings) : Endpoint<ContactRequest, ContactReceipt>
 {
     private static readonly HashSet<string> Locales = ["pt-br", "en", "es"];
 
@@ -196,7 +196,7 @@ public sealed class SubmitContact(AppDbContext db, Writes writes, AppSettings se
 /// GET /v1/platform/contacts?status=&amp;q=: status is open, replied, closed, active (not closed) or
 /// empty (all); q is the name, the e-mail, the phone, the subject, the message or the number
 /// </summary>
-public sealed class ListContacts(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<ContactSummary>>
+public sealed class ListContacts(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<ContactSummary>>
 {
     public override void Configure()
     {
@@ -244,7 +244,7 @@ public sealed class ListContacts(AppDbContext db, PlatformAuthenticator authenti
 }
 
 /// <summary>GET /v1/platform/contacts/{id}</summary>
-public sealed class GetContact(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<ContactDetail>
+public sealed class GetContact(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<ContactDetail>
 {
     public override void Configure()
     {
@@ -262,7 +262,7 @@ public sealed class GetContact(AppDbContext db, PlatformAuthenticator authentica
 /// POST /v1/platform/contacts/{id}/replies: records the answer of the operator, e-mails it to the
 /// sender and marks the entry as replied (reopened if it was closed)
 /// </summary>
-public sealed class ReplyContact(AppDbContext db, AppSettings settings, PlatformAuthenticator authenticator)
+public sealed class ReplyContact(AppDb db, AppSettings settings, PlatformAuthenticator authenticator)
     : Endpoint<ContactReplyRequest, ContactDetail>
 {
     public override void Configure()

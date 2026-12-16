@@ -33,7 +33,7 @@ public sealed record LockedTitle(FinancialTitle Title, int At, string Before)
 /// settlements and reversals are kept here too, through the title, so its history has every
 /// change.
 /// </summary>
-public sealed class Ledger(AppDbContext db, AuditTrail trail)
+public sealed class Ledger(AppDb db, AuditTrail trail)
 {
     public const string Credit = "credit";
     public const string Debit = "debit";

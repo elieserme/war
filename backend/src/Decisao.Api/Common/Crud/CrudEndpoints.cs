@@ -7,7 +7,6 @@ using Decisao.Api.Domain.Common;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Common.Crud;
 
@@ -46,7 +45,7 @@ public static class Crud
     public static CrudContext Context(this IEndpoint endpoint, Caller caller)
     {
         var services = endpoint.HttpContext.RequestServices;
-        return new CrudContext(services.GetRequiredService<AppDbContext>(), services.GetRequiredService<AuditTrail>(), caller, services);
+        return new CrudContext(services.GetRequiredService<AppDb>(), services.GetRequiredService<AuditTrail>(), caller, services);
     }
 
     public static string Json(object value) => JsonConventions.SerializeAs(value);

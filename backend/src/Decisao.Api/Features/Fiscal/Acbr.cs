@@ -9,7 +9,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Fiscal;
 
@@ -337,7 +336,7 @@ public sealed partial class Acbr(AppSettings settings, IServiceScopeFactory scop
             }
             await using (var scope = scopes.CreateAsyncScope())
             {
-                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var db = scope.ServiceProvider.GetRequiredService<AppDb>();
                 if (await db.Sql.FirstAll<Domain.Entities.AcbrToken>($"t.id = 1", ct: ct) is { } kept)
                 {
                     try
@@ -359,7 +358,7 @@ public sealed partial class Acbr(AppSettings settings, IServiceScopeFactory scop
             var text = sealer.Seal(fresh);
             await using (var scope = scopes.CreateAsyncScope())
             {
-                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var db = scope.ServiceProvider.GetRequiredService<AppDb>();
                 await db.Sql.Execute($"""
                     insert into acbr_token (id, access_token, expires_at, updated_at) values (1, {text}, {until}, now())
                     on conflict (id) do update set access_token = excluded.access_token, expires_at = excluded.expires_at, updated_at = now()

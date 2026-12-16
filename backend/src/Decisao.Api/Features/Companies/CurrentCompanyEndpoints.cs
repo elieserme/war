@@ -77,7 +77,7 @@ public sealed class CompanyRequestValidator : Validator<CompanyRequest>
 
 public static class CompanyDetails
 {
-    public static async Task<CompanyDetail> Read(AppDbContext db, ImageUrls images, string company, CancellationToken ct)
+    public static async Task<CompanyDetail> Read(AppDb db, ImageUrls images, string company, CancellationToken ct)
     {
         var c = await db.Sql.FirstAll<Domain.Entities.Company>($"t.id = {company}", ct: ct)
             ?? throw Common.Problems.Problem.NotFound().ToException();
@@ -121,7 +121,7 @@ public static class CompanyDetails
 }
 
 /// <summary>GET /v1/companies/current</summary>
-public sealed class GetCurrentCompany(AppDbContext db, ImageUrls images, Authenticator authenticator) : EndpointWithoutRequest<CompanyDetail>
+public sealed class GetCurrentCompany(AppDb db, ImageUrls images, Authenticator authenticator) : EndpointWithoutRequest<CompanyDetail>
 {
     public override void Configure()
     {
@@ -140,7 +140,7 @@ public sealed class GetCurrentCompany(AppDbContext db, ImageUrls images, Authent
 /// PUT /v1/companies/current: the whole registration (a field left out is emptied), answered as
 /// GET answers it
 /// </summary>
-public sealed class PutCurrentCompany(AppDbContext db, Writes writes, ImageUrls images, Authenticator authenticator)
+public sealed class PutCurrentCompany(AppDb db, Writes writes, ImageUrls images, Authenticator authenticator)
     : Endpoint<CompanyRequest, CompanyDetail>
 {
     public override void Configure()

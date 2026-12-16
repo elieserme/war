@@ -44,7 +44,7 @@ public static class Memberships
 {
     public const string Entity = "Membership";
 
-    public static async Task<Membership> Create(AppDbContext db, AuditTrail trail, Guid user, IEnumerable<RoleRef> roles,
+    public static async Task<Membership> Create(AppDb db, AuditTrail trail, Guid user, IEnumerable<RoleRef> roles,
         IEnumerable<Guid> stores, bool owner)
     {
         var m = new Membership
@@ -57,7 +57,7 @@ public static class Memberships
     }
 
     /// <summary>The membership, its roles and stores, and its row of user_company</summary>
-    public static async Task Insert(AppDbContext db, AuditTrail trail, Member member)
+    public static async Task Insert(AppDb db, AuditTrail trail, Member member)
     {
         var m = member.Row;
         member.Roles.Sort((a, b) => string.CompareOrdinal(a.Code, b.Code));
@@ -75,7 +75,7 @@ public static class Memberships
     }
 
     /// <summary>The row of user_company of the membership (the companies of a user, read without a company)</summary>
-    public static Task Index(AppDbContext db, Membership m, List<string> roleCodes) => db.Sql.Execute($"""
+    public static Task Index(AppDb db, Membership m, List<string> roleCodes) => db.Sql.Execute($"""
         insert into user_company (membership_id, user_id, company_id, status, roles)
         values ({m.Id}, {m.UserId}, {db.Tenant.TenantId}, {m.Status}, {roleCodes.ToArray()})
         on conflict (membership_id) do update set status = excluded.status, roles = excluded.roles
@@ -85,8 +85,8 @@ public static class Memberships
         new(m.Id, m.UserId, m.Status, m.IsOwner, m.JobTitle, m.CommissionPercent, m.DefaultStoreId, m.JoinedAt, roles,
             stores.Select(s => new StoreRef(s)).ToList());
 
-    /// <summary>The membership of the company, or null; tracked (and locked) when <paramref name="lockRow"/></summary>
-    public static async Task<Member?> Find(AppDbContext db, Guid id, bool lockRow, CancellationToken ct)
+    /// <summary>The membership of the company, or null; locked when <paramref name="lockRow"/></summary>
+    public static async Task<Member?> Find(AppDb db, Guid id, bool lockRow, CancellationToken ct)
     {
         var sql = db.Sql;
         var text = sql.From<Membership>($"t.id = {id}");
@@ -98,7 +98,7 @@ public static class Memberships
         return rows.Count == 0 ? null : (await Fill(db, rows, ct))[0];
     }
 
-    public static async Task<(List<Member> Page, long Total)> Page(AppDbContext db, int page, int size, CancellationToken ct)
+    public static async Task<(List<Member> Page, long Total)> Page(AppDb db, int page, int size, CancellationToken ct)
     {
         var sql = db.Sql;
         var rows = await sql.List<Membership>(sql.From<Membership>().Push(" order by t.joined_at, t.id limit ").Value(size)
@@ -107,7 +107,7 @@ public static class Memberships
     }
 
     /// <summary>The roles and stores of the memberships</summary>
-    private static async Task<List<Member>> Fill(AppDbContext db, List<Membership> rows, CancellationToken ct)
+    private static async Task<List<Member>> Fill(AppDb db, List<Membership> rows, CancellationToken ct)
     {
         var sql = db.Sql;
         var ids = rows.Select(m => m.Id).ToArray();
@@ -128,13 +128,13 @@ public static class Memberships
             m.Stores.Select(s => s.StoreId).Order().ToList())).ToList();
     }
 
-    public static async Task<List<RoleRef>> ExistingRoles(AppDbContext db, IEnumerable<Guid> ids, CancellationToken ct) =>
+    public static async Task<List<RoleRef>> ExistingRoles(AppDb db, IEnumerable<Guid> ids, CancellationToken ct) =>
         (await db.Sql.List<Role>($"t.id = any({ids.Distinct().ToArray()})", "t.code", ct)).Select(r => new RoleRef(r.Id, r.Code, r.Name)).ToList();
 
-    public static async Task<List<Guid>> ExistingStores(AppDbContext db, IEnumerable<Guid> ids, CancellationToken ct) =>
+    public static async Task<List<Guid>> ExistingStores(AppDb db, IEnumerable<Guid> ids, CancellationToken ct) =>
         (await db.Sql.List<Store>($"t.id = any({ids.Distinct().ToArray()})", "t.id", ct)).Select(s => s.Id).ToList();
 
-    public static async Task RequireRoleSubset(AppDbContext db, Decisao.Api.Common.Security.Caller caller, IReadOnlyCollection<RoleRef> roles, CancellationToken ct)
+    public static async Task RequireRoleSubset(AppDb db, Decisao.Api.Common.Security.Caller caller, IReadOnlyCollection<RoleRef> roles, CancellationToken ct)
     {
         if (caller.Access.Owner || roles.Count == 0)
         {
@@ -148,13 +148,13 @@ public static class Memberships
         }
     }
 
-    public static async Task<List<RoleRef>> Roles(AppDbContext db, IReadOnlyCollection<Guid> ids, string field, CancellationToken ct)
+    public static async Task<List<RoleRef>> Roles(AppDb db, IReadOnlyCollection<Guid> ids, string field, CancellationToken ct)
     {
         var found = await ExistingRoles(db, ids, ct);
         return found.Count == ids.Distinct().Count() ? found : throw Problem.InvalidReference(field).ToException();
     }
 
-    public static async Task<List<Guid>> Stores(AppDbContext db, IReadOnlyCollection<Guid> ids, string field, CancellationToken ct)
+    public static async Task<List<Guid>> Stores(AppDb db, IReadOnlyCollection<Guid> ids, string field, CancellationToken ct)
     {
         var found = await ExistingStores(db, ids, ct);
         return found.Count == ids.Distinct().Count() ? found : throw Problem.InvalidReference(field).ToException();
@@ -162,7 +162,7 @@ public static class Memberships
 
     /// <summary>Stores the changed membership (its links replaced), its index, and its history when it changed</summary>
     /// <summary>Writes the membership (read locked) with its roles and stores, as <paramref name="after"/> has them</summary>
-    public static async Task Update(AppDbContext db, AuditTrail trail, MembershipSnapshot before, Member after)
+    public static async Task Update(AppDb db, AuditTrail trail, MembershipSnapshot before, Member after)
     {
         var m = after.Row;
         var sql = db.Sql;
@@ -183,7 +183,7 @@ public static class Memberships
     }
 
     /// <summary>409 last_owner unless another active owner remains</summary>
-    public static async Task RequireOtherOwner(AppDbContext db, CancellationToken ct)
+    public static async Task RequireOtherOwner(AppDb db, CancellationToken ct)
     {
         var owners = await db.Sql.Count<Membership>($"""
             t.status = 'active' and exists (select 1 from membership_role mr join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
@@ -196,7 +196,7 @@ public static class Memberships
     }
 
     /// <summary>Ends the sessions of the user in the company of the write</summary>
-    public static Task RevokeUserInCompany(AppDbContext db, Guid user, CancellationToken ct)
+    public static Task RevokeUserInCompany(AppDb db, Guid user, CancellationToken ct)
     {
         var now = Clock.Now();
         var company = db.Tenant.TenantId;
@@ -204,7 +204,7 @@ public static class Memberships
     }
 
     /// <summary>Deletes the membership (to the trash), its index and its sessions in the company; the global user stays</summary>
-    public static async Task Remove(AppDbContext db, AuditTrail trail, Member member, CancellationToken ct)
+    public static async Task Remove(AppDb db, AuditTrail trail, Member member, CancellationToken ct)
     {
         var sql = db.Sql;
         var id = member.Row.Id;

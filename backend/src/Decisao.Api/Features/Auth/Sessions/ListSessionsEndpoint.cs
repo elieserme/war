@@ -7,7 +7,7 @@ using FastEndpoints;
 namespace Decisao.Api.Features.Auth.Sessions;
 
 /// <summary>GET /v1/auth/sessions: the live refresh tokens of the user, the newest first</summary>
-public sealed class ListSessionsEndpoint(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<List<SessionResponse>>
+public sealed class ListSessionsEndpoint(AppDb db, Authenticator authenticator) : EndpointWithoutRequest<List<SessionResponse>>
 {
     public override void Configure()
     {

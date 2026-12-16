@@ -11,7 +11,7 @@ namespace Decisao.Api.Features.Users.Members;
 /// PUT /v1/users/{id}: only an owner gives or takes the owner role; the last active owner
 /// keeps it and stays active; a member no longer active loses its sessions in the company
 /// </summary>
-public sealed class UpdateMemberEndpoint(AppDbContext db, Writes writes, Authenticator authenticator, AuditTrail trail,
+public sealed class UpdateMemberEndpoint(AppDb db, Writes writes, Authenticator authenticator, AuditTrail trail,
     AccessCache accesses) : Endpoint<UpdateMemberRequest, MemberResponse>
 {
     public override void Configure()

@@ -5,12 +5,11 @@ using Decisao.Api.Common.Security;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Billing;
 
-/// <summary>A change of the billing: the context (in a transaction), the settings and the clock of the change</summary>
-public sealed record BillingTx(AppDbContext Db, AppSettings Settings, DateTime Now);
+/// <summary>A change of the billing: the database of the scope (in a transaction), the settings and the clock of the change</summary>
+public sealed record BillingTx(AppDb Db, AppSettings Settings, DateTime Now);
 
 /// <summary>
 /// The invoices (docs/10 §3.4). A subscription is paid through period_end (or, never paid, is
@@ -34,11 +33,11 @@ public static class Invoices
     private static decimal Round2(decimal d) => Math.Round(d, 2, MidpointRounding.AwayFromZero);
 
     /// <summary>The invoice (of the company, when given), or null</summary>
-    public static Task<Invoice?> Find(AppDbContext db, Guid id, string company = "", CancellationToken ct = default) =>
+    public static Task<Invoice?> Find(AppDb db, Guid id, string company = "", CancellationToken ct = default) =>
         db.Sql.First<Invoice>($"t.id = {id} and ({company} = '' or t.company_id = {company})", ct: ct);
 
     /// <summary>The invoice with its refunds</summary>
-    public static async Task<T> Detail<T>(AppDbContext db, Invoice inv, CancellationToken ct = default) where T : InvoiceDetail, new()
+    public static async Task<T> Detail<T>(AppDb db, Invoice inv, CancellationToken ct = default) where T : InvoiceDetail, new()
     {
         var view = InvoiceView.Of<T>(inv, await Subscriptions.PlanName(db, inv.PlanId, ct));
         view.Nfse = (await Nfse(db, [inv.Id], ct)).GetValueOrDefault(inv.Id);
@@ -52,7 +51,7 @@ public static class Invoices
     }
 
     /// <summary>The views of the invoices, with the names of their plans</summary>
-    public static async Task<List<InvoiceView>> Views(AppDbContext db, IReadOnlyList<Invoice> list, CancellationToken ct = default)
+    public static async Task<List<InvoiceView>> Views(AppDb db, IReadOnlyList<Invoice> list, CancellationToken ct = default)
     {
         var ids = list.Select(i => i.PlanId).Distinct().ToList();
         var names = (await db.Sql.Rows($"select id, name from plan where id = any({ids.ToArray()})", r => (r.GetGuid(0), r.GetString(1)), ct))
@@ -67,7 +66,7 @@ public static class Invoices
     }
 
     /// <summary>The latest NFS-e of each invoice that has one</summary>
-    private static async Task<Dictionary<Guid, InvoiceNfse>> Nfse(AppDbContext db, List<Guid> invoices, CancellationToken ct)
+    private static async Task<Dictionary<Guid, InvoiceNfse>> Nfse(AppDb db, List<Guid> invoices, CancellationToken ct)
     {
         if (invoices.Count == 0)
         {
@@ -384,7 +383,7 @@ public static class Invoices
     /// invoices paid, the status by the open ones, and the reminders. The invoices made, and
     /// the companies whose status changed.
     /// </summary>
-    public static async Task<(int Made, int Changed)> Run(AppDbContext db, AppSettings settings, AccessCache accesses,
+    public static async Task<(int Made, int Changed)> Run(AppDb db, AppSettings settings, AccessCache accesses,
         ILogger log, DateTime now, CancellationToken ct = default)
     {
         await db.Sql.Open(ct);
@@ -426,7 +425,7 @@ public static class Invoices
     }
 
     /// <summary>The job for one company (the tests run it with their own clock)</summary>
-    public static async Task<(bool Made, bool Changed)> Cycle(AppDbContext db, AppSettings settings, AccessCache accesses,
+    public static async Task<(bool Made, bool Changed)> Cycle(AppDb db, AppSettings settings, AccessCache accesses,
         string company, DateTime now, CancellationToken ct = default)
     {
         bool made, changed;

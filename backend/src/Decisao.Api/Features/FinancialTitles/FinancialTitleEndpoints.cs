@@ -6,7 +6,6 @@ using Decisao.Api.Common.Validation;
 using Decisao.Api.Features.Finance;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 using Decisao.Api.Domain.Entities;
 
 namespace Decisao.Api.Features.FinancialTitles;
@@ -23,7 +22,7 @@ public sealed class FinancialTitleRevisions : RevisionsEndpoint<FinancialTitleRe
 public sealed class RestoreFinancialTitle : RestoreEndpoint<FinancialTitleResource, FinancialTitle, FinancialTitleRequest, FinancialTitleResponse>;
 
 /// <summary>POST /v1/financial-titles/{id}/cancel: a manual title, only without settlements (reverse them first)</summary>
-public sealed class CancelFinancialTitle(AppDbContext db, Writes writes, Ledger ledger) : Endpoint<CancelTitleRequest, FinancialTitleResponse>
+public sealed class CancelFinancialTitle(AppDb db, Writes writes, Ledger ledger) : Endpoint<CancelTitleRequest, FinancialTitleResponse>
 {
     private static readonly FinancialTitleResource Resource = new();
 

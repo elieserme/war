@@ -9,7 +9,6 @@ using Decisao.Api.Common.Validation;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Platform;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Fiscal;
 
@@ -59,11 +58,11 @@ public static class PlatformFiscal
 
     public static readonly string[] TaxRegimes = ["mei", "simples_nacional", "simples_excesso", "lucro_presumido", "lucro_real"];
 
-    public static async Task<PlatformFiscalSettings> Load(AppDbContext db, CancellationToken ct) =>
+    public static async Task<PlatformFiscalSettings> Load(AppDb db, CancellationToken ct) =>
         await db.Sql.FirstAll<PlatformFiscalSettings>($"t.id = 1", ct: ct) ?? new PlatformFiscalSettings();
 
     /// <summary>The row made when missing, locked, in the write that changes it (and writes it back)</summary>
-    public static async Task<PlatformFiscalSettings> Locked(AppDbContext db, CancellationToken ct)
+    public static async Task<PlatformFiscalSettings> Locked(AppDb db, CancellationToken ct)
     {
         await db.Sql.Execute($"insert into platform_fiscal_settings (id) values (1) on conflict (id) do nothing", ct);
         await db.Sql.Execute($"select 1 from platform_fiscal_settings where id = 1 for update", ct);
@@ -132,7 +131,7 @@ public static class PlatformFiscal
         public string Name => string.IsNullOrEmpty(Company?.LegalName) ? Invoice.CompanyName : Company.LegalName;
     }
 
-    public static async Task<PaidInvoice?> Paid(AppDbContext db, Guid id, bool lockRow, CancellationToken ct)
+    public static async Task<PaidInvoice?> Paid(AppDb db, Guid id, bool lockRow, CancellationToken ct)
     {
         if (lockRow)
         {
@@ -178,7 +177,7 @@ public static class PlatformFiscal
     /// Writes the pending NFS-e of the paid invoice, in the write (the job sends it); false when
     /// the invoice has a live one already
     /// </summary>
-    public static async Task<bool> Queue(AppDbContext db, PlatformFiscalSettings p, PaidInvoice v, Guid id, DateTime now, Guid? actor,
+    public static async Task<bool> Queue(AppDb db, PlatformFiscalSettings p, PaidInvoice v, Guid id, DateTime now, Guid? actor,
         CancellationToken ct)
     {
         var invoice = v.Invoice.Id;
@@ -201,7 +200,7 @@ public static class PlatformFiscal
     /// transaction, when the emission of the platform is on and complete. Otherwise (or for an
     /// invoice paid by the credits) nothing is issued; the operator issues it later.
     /// </summary>
-    public static async Task QueueInvoice(AppDbContext db, AppSettings settings, Guid invoice, DateTime now, CancellationToken ct)
+    public static async Task QueueInvoice(AppDb db, AppSettings settings, Guid invoice, DateTime now, CancellationToken ct)
     {
         if (settings.AcbrClientId.Length == 0 || settings.AcbrClientSecret.Length == 0)
         {

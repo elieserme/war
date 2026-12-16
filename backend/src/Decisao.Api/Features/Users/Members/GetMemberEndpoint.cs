@@ -7,7 +7,7 @@ using FastEndpoints;
 namespace Decisao.Api.Features.Users.Members;
 
 /// <summary>GET /v1/users/{id}</summary>
-public sealed class GetMemberEndpoint(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<MemberResponse>
+public sealed class GetMemberEndpoint(AppDb db, Authenticator authenticator) : EndpointWithoutRequest<MemberResponse>
 {
     public override void Configure()
     {

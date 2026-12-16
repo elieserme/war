@@ -10,7 +10,7 @@ using PasswordHasher = Decisao.Api.Common.Security.Passwords;
 namespace Decisao.Api.Features.Auth.PasswordFlows;
 
 /// <summary>POST /v1/auth/reset-password: every session ends, as whoever had the old password is signed out</summary>
-public sealed class ResetPasswordEndpoint(AppDbContext db, Writes writes, PasswordHasher passwords) : Endpoint<ResetPasswordRequest>
+public sealed class ResetPasswordEndpoint(AppDb db, Writes writes, PasswordHasher passwords) : Endpoint<ResetPasswordRequest>
 {
     public override void Configure()
     {

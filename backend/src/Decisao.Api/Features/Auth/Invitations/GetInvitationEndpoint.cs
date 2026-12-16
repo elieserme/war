@@ -6,7 +6,7 @@ using FastEndpoints;
 namespace Decisao.Api.Features.Auth.Invitations;
 
 /// <summary>GET /v1/auth/invitations/{token}: what the page of the invitation shows, without a token</summary>
-public sealed class GetInvitationEndpoint(AppDbContext db) : EndpointWithoutRequest<InvitationResponse>
+public sealed class GetInvitationEndpoint(AppDb db) : EndpointWithoutRequest<InvitationResponse>
 {
     public override void Configure()
     {

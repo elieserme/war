@@ -4,7 +4,7 @@ namespace Decisao.Api.Infrastructure.Persistence;
 public static class Locks
 {
     /// <summary>select ... for update of the row (nothing when there is none)</summary>
-    public static Task Row(AppDbContext db, string table, Guid id, CancellationToken ct = default)
+    public static Task Row(AppDb db, string table, Guid id, CancellationToken ct = default)
     {
         // The table is a name of the code, never of a request: only a company table is taken
         if (!TenantTables.Names.Contains(table))

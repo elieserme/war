@@ -7,7 +7,7 @@ using FastEndpoints;
 namespace Decisao.Api.Features.Auth.SignOut;
 
 /// <summary>POST /v1/auth/signout: ends the session (of the access token, or of the refresh token sent), or all of them</summary>
-public sealed class SignOutEndpoint(AppDbContext db, Writes writes, Authenticator authenticator) : Endpoint<SignOutRequest>
+public sealed class SignOutEndpoint(AppDb db, Writes writes, Authenticator authenticator) : Endpoint<SignOutRequest>
 {
     public override void Configure()
     {

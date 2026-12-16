@@ -7,7 +7,7 @@ namespace Decisao.Api.Infrastructure.Persistence;
 /// company (TENANT_WRITE_MAX_CONCURRENT) for a company write. The scope sees the tenant
 /// of the write from then on.
 /// </summary>
-public sealed class Writes(AppDbContext db, WriteSlots slots)
+public sealed class Writes(AppDb db, WriteSlots slots)
 {
     public async Task<Write> Begin(string tenantId, Guid? actor, CancellationToken ct = default)
     {
@@ -34,9 +34,9 @@ public sealed class Writes(AppDbContext db, WriteSlots slots)
     public Task<Write> BeginGlobal(Guid? actor, CancellationToken ct = default) => Begin("", actor, ct);
 }
 
-public sealed class Write(AppDbContext db, SqlTransaction tx, IDisposable? slot) : IAsyncDisposable
+public sealed class Write(AppDb db, SqlTransaction tx, IDisposable? slot) : IAsyncDisposable
 {
-    public AppDbContext Db => db;
+    public AppDb Db => db;
 
     /// <summary>
     /// Writes the audit recorded so far (the revision of the write, its records), the notice of

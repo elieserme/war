@@ -10,7 +10,7 @@ namespace Decisao.Api.Features.Auth.Me;
 /// <summary>The avatar of the user, in users/{userId}/avatar: the user is global, so the key has no company prefix</summary>
 public static class Avatars
 {
-    public static Task Replace(AppDbContext db, Writes writes, Images images, Guid user, byte[]? data, CancellationToken ct) =>
+    public static Task Replace(AppDb db, Writes writes, Images images, Guid user, byte[]? data, CancellationToken ct) =>
         images.Replace($"users/{user}/avatar", data, async key =>
         {
             await using var write = await writes.BeginGlobal(user, ct);
@@ -24,7 +24,7 @@ public static class Avatars
 }
 
 /// <summary>PUT /v1/auth/me/avatar (multipart, field file): the profile with the new avatar</summary>
-public sealed class PutAvatarEndpoint(AppDbContext db, Writes writes, Images images, Profiles profiles) : EndpointWithoutRequest<MeResponse>
+public sealed class PutAvatarEndpoint(AppDb db, Writes writes, Images images, Profiles profiles) : EndpointWithoutRequest<MeResponse>
 {
     public override void Configure()
     {
@@ -42,7 +42,7 @@ public sealed class PutAvatarEndpoint(AppDbContext db, Writes writes, Images ima
 }
 
 /// <summary>DELETE /v1/auth/me/avatar (204)</summary>
-public sealed class DeleteAvatarEndpoint(AppDbContext db, Writes writes, Images images) : EndpointWithoutRequest
+public sealed class DeleteAvatarEndpoint(AppDb db, Writes writes, Images images) : EndpointWithoutRequest
 {
     public override void Configure()
     {

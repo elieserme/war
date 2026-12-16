@@ -36,11 +36,11 @@ public sealed class AccessCache(IServiceScopeFactory scopes)
     {
         await using var scope = scopes.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<TenantContext>().Set(company, null);
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<AppDb>();
         return await ReadAccess(db, company, membership);
     }
 
-    public static async Task<Access> ReadAccess(AppDbContext db, string company, Guid membership)
+    public static async Task<Access> ReadAccess(AppDb db, string company, Guid membership)
     {
         var sql = db.Sql;
         // The membership, its company (not blocked by the platform) and its user (not blocked)

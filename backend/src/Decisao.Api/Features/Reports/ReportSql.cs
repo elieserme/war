@@ -62,15 +62,15 @@ public sealed class ReportSql
 }
 
 /// <summary>
-/// The reads of a report on the connection of the context, in one repeatable-read
+/// The reads of a report on the connection of the scope (Sql), in one repeatable-read
 /// transaction: dates, instants, numbers (integers or decimals), texts, uuids and booleans
 /// by the types of the columns
 /// </summary>
-public sealed class SqlReader(AppDbContext db, bool check) : IAsyncDisposable
+public sealed class SqlReader(AppDb db, bool check) : IAsyncDisposable
 {
     private SqlTransaction? tx;
 
-    public AppDbContext Db => db;
+    public AppDb Db => db;
 
     public string TenantId => db.CurrentTenantId;
 

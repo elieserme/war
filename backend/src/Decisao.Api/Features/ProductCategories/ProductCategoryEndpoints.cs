@@ -17,7 +17,7 @@ public sealed class ProductCategoryRevisions : RevisionsEndpoint<ProductCategory
 public sealed class RestoreProductCategory : RestoreEndpoint<ProductCategoryResource, ProductCategory, ProductCategoryRequest, ProductCategoryResponse>;
 
 /// <summary>GET /v1/product-categories/tree: every category, as a tree ordered by sortOrder and name</summary>
-public sealed class ProductCategoryTree(AppDbContext db) : EndpointWithoutRequest<List<CategoryNode>>
+public sealed class ProductCategoryTree(AppDb db) : EndpointWithoutRequest<List<CategoryNode>>
 {
     private static readonly ProductCategoryResource Resource = new();
 

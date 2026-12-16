@@ -5,7 +5,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Features.Purchases;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 using Decisao.Api.Domain.Entities;
 
 namespace Decisao.Api.Features.PurchaseOrders;
@@ -69,7 +68,7 @@ public sealed class CancelPurchaseOrder : Endpoint<CancelOrderRequest, PurchaseO
 }
 
 /// <summary>POST /v1/purchase-orders/{id}/receive: a draft receipt of what is still to be received (201)</summary>
-public sealed class ReceivePurchaseOrder(AppDbContext db, Writes writes, PurchaseFlows flows)
+public sealed class ReceivePurchaseOrder(AppDb db, Writes writes, PurchaseFlows flows)
     : Endpoint<RecordPath, PurchaseReceipts.PurchaseReceiptResponse>
 {
     private static readonly PurchaseOrderResource Resource = new();
@@ -106,7 +105,7 @@ public sealed record PurchasePrint(Sales.Party? Company, Sales.StoreParty? Store
 /// GET /v1/purchase-orders/{id}/print: the data of the printed purchase order (04 §11.5), which
 /// the web prints and sends to the supplier
 /// </summary>
-public sealed class PrintPurchaseOrder(AppDbContext db) : Endpoint<RecordPath, PurchasePrint>
+public sealed class PrintPurchaseOrder(AppDb db) : Endpoint<RecordPath, PurchasePrint>
 {
     private static readonly PurchaseOrderResource Resource = new();
 

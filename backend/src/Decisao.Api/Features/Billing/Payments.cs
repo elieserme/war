@@ -7,7 +7,7 @@ using Decisao.Api.Infrastructure.Persistence;
 namespace Decisao.Api.Features.Billing;
 
 /// <summary>Brings the payments of Mercado Pago to the invoices</summary>
-public sealed class Payments(AppDbContext db, AppSettings settings, AccessCache accesses, ILogger<Payments> log)
+public sealed class Payments(AppDb db, AppSettings settings, AccessCache accesses, ILogger<Payments> log)
 {
     /// <summary>
     /// Brings a payment of Mercado Pago to its invoice (the external reference): approved pays

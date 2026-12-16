@@ -11,7 +11,7 @@ public sealed class ReportContext(SqlReader reader, Caller caller, Report report
     private readonly List<string> filters = [];
     private readonly Dictionary<Guid, string> names = [];
 
-    public AppDbContext Db => reader.Db;
+    public AppDb Db => reader.Db;
 
     public Caller Caller => caller;
 

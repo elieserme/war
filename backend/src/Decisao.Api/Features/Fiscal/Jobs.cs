@@ -3,7 +3,6 @@ using Decisao.Api.Common;
 using Decisao.Api.Common.Mail;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Fiscal;
 
@@ -22,7 +21,7 @@ public static class FiscalJobs
     private sealed record Due(string Kind, string Tenant, Guid Id, DateTime At);
 
     /// <summary>Runs the work holding the session lock of the job; null when another replica holds it</summary>
-    private static async Task<T?> Locked<T>(AppDbContext db, long key, Func<Task<T>> work, CancellationToken ct) where T : struct
+    private static async Task<T?> Locked<T>(AppDb db, long key, Func<Task<T>> work, CancellationToken ct) where T : struct
     {
         await db.Sql.Open(ct);
         try
@@ -56,7 +55,7 @@ public static class FiscalJobs
         {
             return 0;
         }
-        var db = services.GetRequiredService<AppDbContext>();
+        var db = services.GetRequiredService<AppDb>();
         var scopes = services.GetRequiredService<IServiceScopeFactory>();
         var log = services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(FiscalJobs));
         return await Locked(db, DocumentsLock, async () =>
@@ -101,7 +100,7 @@ public static class FiscalJobs
     /// The job of the certificates (hourly): an e-mail to the owners 30, 7 and 1 day before the
     /// expiry and on the day. Answers how many e-mails were enqueued.
     /// </summary>
-    public static async Task<int> Certificates(AppDbContext db, AppSettings settings, DateTime now, CancellationToken ct = default) =>
+    public static async Task<int> Certificates(AppDb db, AppSettings settings, DateTime now, CancellationToken ct = default) =>
         await Locked(db, CertificatesLock, async () =>
         {
             var until = now.AddDays(31);

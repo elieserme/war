@@ -6,7 +6,7 @@ using FastEndpoints;
 namespace Decisao.Api.Features.Auth.Me;
 
 /// <summary>PUT /v1/auth/me: the name, phone and locale of the user</summary>
-public sealed class UpdateMeEndpoint(AppDbContext db, Writes writes, Authenticator authenticator, Profiles profiles)
+public sealed class UpdateMeEndpoint(AppDb db, Writes writes, Authenticator authenticator, Profiles profiles)
     : Endpoint<UpdateMeRequest, MeResponse>
 {
     public override void Configure()

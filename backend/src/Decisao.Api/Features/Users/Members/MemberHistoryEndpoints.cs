@@ -13,7 +13,7 @@ namespace Decisao.Api.Features.Users.Members;
 // the history. There is no DELETE, trash nor restore of users, and no users.delete permission.
 
 /// <summary>GET /v1/users/{id}/revisions</summary>
-public sealed class MemberRevisionsEndpoint(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<List<RevisionResponse>>
+public sealed class MemberRevisionsEndpoint(AppDb db, Authenticator authenticator) : EndpointWithoutRequest<List<RevisionResponse>>
 {
     public override void Configure()
     {

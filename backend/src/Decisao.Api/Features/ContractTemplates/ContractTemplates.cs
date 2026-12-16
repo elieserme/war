@@ -90,7 +90,7 @@ public static partial class ContractTemplates
         values.TryGetValue(match.Groups[1].Value.ToLowerInvariant(), out var value) && value.Trim().Length > 0 ? value.Trim() : Blank);
 
     /// <summary>The contract of the kind the company uses (its own, or the default), filled with the values: what the print answers</summary>
-    public static async Task<PrintContract> Filled(AppDbContext db, string kind, IReadOnlyDictionary<string, string> values,
+    public static async Task<PrintContract> Filled(AppDb db, string kind, IReadOnlyDictionary<string, string> values,
         CancellationToken ct)
     {
         var own = await db.Sql.First<Domain.Entities.ContractTemplate>($"t.kind = {kind}", ct: ct);
@@ -170,7 +170,7 @@ public static partial class ContractTemplates
     /// data and data_extenso, the empresa.* fields, loja.nome and the cliente.* fields of the
     /// partner (its register and its main address: the default one, else the first)
     /// </summary>
-    public static async Task<Dictionary<string, string>> Values(AppDbContext db, Guid? store, Guid? partner, CancellationToken ct)
+    public static async Task<Dictionary<string, string>> Values(AppDb db, Guid? store, Guid? partner, CancellationToken ct)
     {
         var values = new Dictionary<string, string>();
         var day = Clock.Local(Clock.Now());

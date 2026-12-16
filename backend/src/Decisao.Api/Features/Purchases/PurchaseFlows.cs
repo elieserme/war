@@ -14,9 +14,9 @@ using System.Text.Json.Nodes;
 namespace Decisao.Api.Features.Purchases;
 
 /// <summary>What a receipt does to the order, the products, the stock and the payables when it is confirmed or cancelled</summary>
-public sealed class PurchaseFlows(AppDbContext db, AuditTrail trail, StockService stock, Ledger ledger)
+public sealed class PurchaseFlows(AppDb db, AuditTrail trail, StockService stock, Ledger ledger)
 {
-    /// <summary>The order of the receipt, locked and tracked, with its snapshot as it was; null without an order</summary>
+    /// <summary>The order of the receipt, locked, with its snapshot as it was; null without an order</summary>
     private async Task<(PurchaseOrder Order, string Before)?> LockOrder(PurchaseReceipt receipt)
     {
         if (receipt.PurchaseOrderId is not { } id)

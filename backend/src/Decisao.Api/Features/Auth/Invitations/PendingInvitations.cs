@@ -9,7 +9,7 @@ namespace Decisao.Api.Features.Auth.Invitations;
 public static class PendingInvitations
 {
     /// <summary>The pending invitation of a token: 404 for an unknown, used or expired one</summary>
-    public static async Task<Invitation> Of(AppDbContext db, string? token, CancellationToken ct)
+    public static async Task<Invitation> Of(AppDb db, string? token, CancellationToken ct)
     {
         var hash = OpaqueTokens.Hash(token ?? "");
         var now = Clock.Now();

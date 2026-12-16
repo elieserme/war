@@ -9,7 +9,7 @@ using Decisao.Api.Infrastructure.Persistence;
 namespace Decisao.Api.Features.SalesOrders;
 
 /// <summary>What a sale does to the stock and the money (04 §11.1, §11.3)</summary>
-public sealed class SaleFlows(AppDbContext db, StockService stock, Charges charges)
+public sealed class SaleFlows(AppDb db, StockService stock, Charges charges)
 {
     public const int CancelWindowDays = 7;
 

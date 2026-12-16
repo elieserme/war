@@ -10,7 +10,7 @@ using FastEndpoints;
 namespace Decisao.Api.Features.Auth.SwitchTenant;
 
 /// <summary>POST /v1/auth/switch-tenant: a new session in another company of the user; the current one ends</summary>
-public sealed class SwitchTenantEndpoint(AppDbContext db, Writes writes, Authenticator authenticator, TokenIssuer issuer)
+public sealed class SwitchTenantEndpoint(AppDb db, Writes writes, Authenticator authenticator, TokenIssuer issuer)
     : Endpoint<SwitchTenantRequest, AuthResponse>
 {
     public override void Configure()

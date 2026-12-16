@@ -88,7 +88,7 @@ public static class SocialLogin
     }
 
     /// <summary>Links the account of the provider to the user and tells them by e-mail</summary>
-    public static async Task Link(AppDbContext db, AppSettings settings, string? company, CustomUser user, SocialIdentity id, DateTime now)
+    public static async Task Link(AppDb db, AppSettings settings, string? company, CustomUser user, SocialIdentity id, DateTime now)
     {
         await db.Sql.Insert(new UserIdentity
         {
@@ -99,7 +99,7 @@ public static class SocialLogin
     }
 
     /// <summary>The sign in with the providers of the user: on or off, the providers configured and the accounts linked</summary>
-    public static async Task<SocialStatus> Status(AppDbContext db, SocialVerifier verifier, Guid userId, CancellationToken ct)
+    public static async Task<SocialStatus> Status(AppDb db, SocialVerifier verifier, Guid userId, CancellationToken ct)
     {
         var user = await db.Sql.Find<CustomUser>(userId, ct) ?? throw Problem.NotFound().ToException();
         var identities = (await db.Sql.List<UserIdentity>($"t.user_id = {userId}", ct: ct))
@@ -115,7 +115,7 @@ public static class SocialLogin
     /// end, but the one kept. 409 social_login_disabled when it was off already. In the write of
     /// the caller.
     /// </summary>
-    public static async Task<CustomUser> Disable(AppDbContext db, Guid userId, string by, Guid? kept, CancellationToken ct)
+    public static async Task<CustomUser> Disable(AppDb db, Guid userId, string by, Guid? kept, CancellationToken ct)
     {
         var user = await LockUser(db, userId, ct);
         if (user.SocialLoginDisabledAt is not null)
@@ -135,7 +135,7 @@ public static class SocialLogin
     /// Turns it on again: 409 social_login_enabled when it is on; an owner (byPlatform false)
     /// cannot turn on what the support turned off (403 social_login_disabled_by_platform)
     /// </summary>
-    public static async Task<CustomUser> Enable(AppDbContext db, Guid userId, bool byPlatform, CancellationToken ct)
+    public static async Task<CustomUser> Enable(AppDb db, Guid userId, bool byPlatform, CancellationToken ct)
     {
         var user = await LockUser(db, userId, ct);
         if (user.SocialLoginDisabledAt is null)
@@ -153,7 +153,7 @@ public static class SocialLogin
         return user;
     }
 
-    private static async Task<CustomUser> LockUser(AppDbContext db, Guid id, CancellationToken ct) =>
+    private static async Task<CustomUser> LockUser(AppDb db, Guid id, CancellationToken ct) =>
         (await db.Sql.List<CustomUser>(db.Sql.From<CustomUser>($"t.id = {id}").Push(" for update"), ct)).FirstOrDefault()
         ?? throw Problem.NotFound().ToException();
 }
@@ -164,7 +164,7 @@ public static class SocialLogin
 /// already linked names the user; else the e-mail the provider checked, which links it. 401
 /// social_account_not_found when neither finds a user.
 /// </summary>
-public sealed class SocialSignInEndpoint(AppDbContext db, Writes writes, TokenIssuer issuer, JwtTokens jwt, SocialVerifier verifier,
+public sealed class SocialSignInEndpoint(AppDb db, Writes writes, TokenIssuer issuer, JwtTokens jwt, SocialVerifier verifier,
     AppSettings settings) : Endpoint<SocialRequest, AuthResponse>
 {
     public override void Configure()
@@ -250,7 +250,7 @@ public sealed class SocialSignInEndpoint(AppDbContext db, Writes writes, TokenIs
 }
 
 /// <summary>GET /v1/auth/social: the sign in with Google and Apple of the user signed in</summary>
-public sealed class SocialStatusEndpoint(AppDbContext db, Authenticator authenticator, SocialVerifier verifier)
+public sealed class SocialStatusEndpoint(AppDb db, Authenticator authenticator, SocialVerifier verifier)
     : EndpointWithoutRequest<SocialStatus>
 {
     public override void Configure()
@@ -270,7 +270,7 @@ public sealed class SocialStatusEndpoint(AppDbContext db, Authenticator authenti
 /// social_identity_taken when it is linked to another user, social_identity_exists when the user
 /// has another account of the provider; 403 social_login_disabled when it is off for the user.
 /// </summary>
-public sealed class SocialLinkEndpoint(AppDbContext db, Writes writes, Authenticator authenticator, SocialVerifier verifier,
+public sealed class SocialLinkEndpoint(AppDb db, Writes writes, Authenticator authenticator, SocialVerifier verifier,
     AppSettings settings) : Endpoint<SocialRequest, SocialStatus>
 {
     public override void Configure()
@@ -312,7 +312,7 @@ public sealed class SocialLinkEndpoint(AppDbContext db, Writes writes, Authentic
 }
 
 /// <summary>DELETE /v1/auth/social/{provider}: the user unlinks the account of the provider (404 when none is linked)</summary>
-public sealed class SocialUnlinkEndpoint(AppDbContext db, Writes writes, Authenticator authenticator, SocialVerifier verifier)
+public sealed class SocialUnlinkEndpoint(AppDb db, Writes writes, Authenticator authenticator, SocialVerifier verifier)
     : EndpointWithoutRequest<SocialStatus>
 {
     public override void Configure()

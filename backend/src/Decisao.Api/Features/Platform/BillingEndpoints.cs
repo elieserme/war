@@ -12,7 +12,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Billing;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Platform;
 
@@ -64,7 +63,7 @@ public static class PlatformBilling
     /// Runs the change on the subscription of the company of the path (locked), audits it and
     /// answers the company
     /// </summary>
-    public static async Task<PlatformCompanyDetail> ChangeSubscription(AppDbContext db, Writes writes, AppSettings settings,
+    public static async Task<PlatformCompanyDetail> ChangeSubscription(AppDb db, Writes writes, AppSettings settings,
         AccessCache accesses, PlatformCaller caller, string? id, string action,
         Func<BillingTx, SubscriptionState, Task<Dictionary<string, object?>>> change, CancellationToken ct)
     {
@@ -90,7 +89,7 @@ public static class PlatformBilling
     /// Runs the change on the invoice of the path, with its subscription locked first (null for a
     /// company deleted), audits it and answers the invoice
     /// </summary>
-    public static async Task<InvoiceDetail> ChangeInvoice(AppDbContext db, Writes writes, AppSettings settings, AccessCache accesses,
+    public static async Task<InvoiceDetail> ChangeInvoice(AppDb db, Writes writes, AppSettings settings, AccessCache accesses,
         PlatformCaller caller, string? path, string action,
         Func<BillingTx, SubscriptionState?, Invoice, Task<Dictionary<string, object?>>> change, CancellationToken ct)
     {
@@ -146,7 +145,7 @@ public static class PlatformBilling
 }
 
 /// <summary>GET /v1/platform/plans: every plan, with how many companies are on it</summary>
-public sealed class ListPlatformPlans(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PlatformPlanView>>
+public sealed class ListPlatformPlans(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PlatformPlanView>>
 {
     public override void Configure()
     {
@@ -246,7 +245,7 @@ public sealed partial class PlanRequest
     /// Writes the plan (new or existing): a new default takes the place of the old; the default
     /// is never left without another
     /// </summary>
-    public async Task Save(AppDbContext db, Plan plan, bool create, DateTime now, CancellationToken ct)
+    public async Task Save(AppDb db, Plan plan, bool create, DateTime now, CancellationToken ct)
     {
         var sql = db.Sql;
         if (await sql.Exists<Plan>($"t.code = {Code} and t.id <> {plan.Id}", ct))
@@ -286,7 +285,7 @@ public sealed partial class PlanRequest
 }
 
 /// <summary>POST /v1/platform/plans</summary>
-public sealed class CreatePlan(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PlanRequest, PlanView>
+public sealed class CreatePlan(AppDb db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PlanRequest, PlanView>
 {
     public override void Configure()
     {
@@ -310,7 +309,7 @@ public sealed class CreatePlan(AppDbContext db, Writes writes, PlatformAuthentic
 }
 
 /// <summary>PUT /v1/platform/plans/{id}: the whole plan; a new price is charged from the next invoice of each company on it</summary>
-public sealed class UpdatePlan(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PlanRequest, PlanView>
+public sealed class UpdatePlan(AppDb db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PlanRequest, PlanView>
 {
     public override void Configure()
     {
@@ -347,7 +346,7 @@ public sealed class SubscriptionPlanRequest
 /// active plan now (public or not), even when its usage passes the limits (it then only cannot
 /// grow); a change scheduled by the owner is dropped
 /// </summary>
-public sealed class SetCompanyPlan(AppDbContext db, Writes writes, AppSettings settings, AccessCache accesses,
+public sealed class SetCompanyPlan(AppDb db, Writes writes, AppSettings settings, AccessCache accesses,
     PlatformAuthenticator authenticator) : Endpoint<SubscriptionPlanRequest, PlatformCompanyDetail>
 {
     public override void Configure()
@@ -385,7 +384,7 @@ public sealed class TrialRequest
 /// POST /v1/platform/companies/{id}/subscription/trial: a new end of the trial, in the future; a
 /// company read only that never paid goes back to its trial
 /// </summary>
-public sealed class ExtendTrial(AppDbContext db, Writes writes, AppSettings settings, AccessCache accesses,
+public sealed class ExtendTrial(AppDb db, Writes writes, AppSettings settings, AccessCache accesses,
     PlatformAuthenticator authenticator) : Endpoint<TrialRequest, PlatformCompanyDetail>
 {
     public override void Configure()
@@ -433,7 +432,7 @@ public sealed class DiscountRequest
 /// invoices of the months that start in the next months (months null: all); percent null or 0
 /// takes it away
 /// </summary>
-public sealed class SetDiscount(AppDbContext db, Writes writes, AppSettings settings, AccessCache accesses,
+public sealed class SetDiscount(AppDb db, Writes writes, AppSettings settings, AccessCache accesses,
     PlatformAuthenticator authenticator) : Endpoint<DiscountRequest, PlatformCompanyDetail>
 {
     public override void Configure()
@@ -488,7 +487,7 @@ public sealed class CreditRequest
 /// POST /v1/platform/companies/{id}/credits: { amount, reason }, a credit taken from the next
 /// invoices (the open one at once)
 /// </summary>
-public sealed class GrantCredit(AppDbContext db, Writes writes, AppSettings settings, AccessCache accesses,
+public sealed class GrantCredit(AppDb db, Writes writes, AppSettings settings, AccessCache accesses,
     PlatformAuthenticator authenticator) : Endpoint<CreditRequest, PlatformCompanyDetail>
 {
     public override void Configure()
@@ -519,7 +518,7 @@ public sealed class GrantCredit(AppDbContext db, Writes writes, AppSettings sett
 }
 
 /// <summary>GET /v1/platform/invoices?q=&amp;status=&amp;companyId=: the newest first</summary>
-public sealed class ListPlatformInvoices(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<InvoiceView>>
+public sealed class ListPlatformInvoices(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<InvoiceView>>
 {
     public override void Configure()
     {
@@ -551,7 +550,7 @@ public sealed class ListPlatformInvoices(AppDbContext db, PlatformAuthenticator 
 }
 
 /// <summary>GET /v1/platform/invoices/{id}</summary>
-public sealed class GetPlatformInvoice(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<InvoiceDetail>
+public sealed class GetPlatformInvoice(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<InvoiceDetail>
 {
     public override void Configure()
     {
@@ -578,7 +577,7 @@ public sealed class RefundRequest
 /// POST /v1/platform/invoices/{id}/refund: { amount (empty: all that is left), reason }; a
 /// payment of Mercado Pago is refunded there; a manual one was given back outside
 /// </summary>
-public sealed class RefundInvoice(AppDbContext db, Writes writes, AppSettings settings, AccessCache accesses,
+public sealed class RefundInvoice(AppDb db, Writes writes, AppSettings settings, AccessCache accesses,
     PlatformAuthenticator authenticator) : Endpoint<RefundRequest, InvoiceDetail>
 {
     public override void Configure()
@@ -623,7 +622,7 @@ public sealed class MarkPaidRequest
 }
 
 /// <summary>POST /v1/platform/invoices/{id}/mark-paid: { note }, the invoice paid outside Mercado Pago (manual)</summary>
-public sealed class MarkInvoicePaid(AppDbContext db, Writes writes, AppSettings settings, AccessCache accesses,
+public sealed class MarkInvoicePaid(AppDb db, Writes writes, AppSettings settings, AccessCache accesses,
     PlatformAuthenticator authenticator) : Endpoint<MarkPaidRequest, InvoiceDetail>
 {
     public override void Configure()
@@ -661,7 +660,7 @@ public sealed class DueDateRequest
 /// POST /v1/platform/invoices/{id}/due-date: { dueAt } in the future; a company read only or past
 /// due by it goes back to active (or trialing)
 /// </summary>
-public sealed class ChangeDueDate(AppDbContext db, Writes writes, AppSettings settings, AccessCache accesses,
+public sealed class ChangeDueDate(AppDb db, Writes writes, AppSettings settings, AccessCache accesses,
     PlatformAuthenticator authenticator) : Endpoint<DueDateRequest, InvoiceDetail>
 {
     public override void Configure()

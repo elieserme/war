@@ -64,8 +64,8 @@ public static class TenantSeeder
         ("service_order", "OS-"), ("financial_title", "TIT-"), ("stock_transfer", "TRF-"), ("inventory_count", "INV-"),
     ];
 
-    /// <summary>Adds the seed of the company of the context; answers the owner role</summary>
-    public static async Task<Role> Seed(AppDbContext db, string company)
+    /// <summary>Adds the seed of the company of the scope; answers the owner role</summary>
+    public static async Task<Role> Seed(AppDb db, string company)
     {
         Role? owner = null;
         var roles = new List<Role>();

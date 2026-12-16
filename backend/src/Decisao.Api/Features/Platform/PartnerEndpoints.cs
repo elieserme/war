@@ -103,7 +103,7 @@ public static partial class Partners
         }, ct);
     }
 
-    public static async Task<T> View<T>(AppDbContext db, Guid id, CancellationToken ct) where T : PartnerView, new() =>
+    public static async Task<T> View<T>(AppDb db, Guid id, CancellationToken ct) where T : PartnerView, new() =>
         (await Views<T>(db.Sql, $"p.id = {id}", $"", ct)).FirstOrDefault() ?? throw Problem.NotFound().ToException();
 
     /// <summary>The partner of the caller when it is a partner's account (the portal)</summary>
@@ -116,7 +116,7 @@ public static partial class Partners
     }
 
     /// <summary>The partner of the path, for an operator: 404 when it does not exist</summary>
-    public static async Task<Guid> OfPath(AppDbContext db, PlatformAuthenticator authenticator, string? path, CancellationToken ct)
+    public static async Task<Guid> OfPath(AppDb db, PlatformAuthenticator authenticator, string? path, CancellationToken ct)
     {
         await authenticator.Operator();
         var id = Ids.FromPath(path);
@@ -213,7 +213,7 @@ public static partial class Partners
     }
 
     /// <summary>A free code from the name: its first word without accents, up to 12 letters, and 4 digits</summary>
-    public static async Task<string> NewReferral(AppDbContext db, string name, CancellationToken ct)
+    public static async Task<string> NewReferral(AppDb db, string name, CancellationToken ct)
     {
         var first = (name + " PARCEIRO").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)[0];
         var word = new StringBuilder();
@@ -243,7 +243,7 @@ public static partial class Partners
         throw Problem.Conflict("referral_code_taken", "Não foi possível gerar um código livre: informe um.").ToException();
     }
 
-    public static async Task ReferralFree(AppDbContext db, string code, Guid id, CancellationToken ct)
+    public static async Task ReferralFree(AppDb db, string code, Guid id, CancellationToken ct)
     {
         if (await db.Sql.Exists<PlatformPartner>($"t.referral_code = {code} and t.id <> {id}", ct))
         {
@@ -264,7 +264,7 @@ public static partial class Partners
         ["commissionPercent"] = JsonConventions.Scaled(r.CommissionPercent!.Value, 2), ["commissionMonths"] = r.CommissionMonths,
     };
 
-    public static async Task<PlatformPartner?> Locked(AppDbContext db, Guid id, CancellationToken ct)
+    public static async Task<PlatformPartner?> Locked(AppDb db, Guid id, CancellationToken ct)
     {
         await db.Sql.Lock<PlatformPartner>(id, ct);
         return await db.Sql.Find<PlatformPartner>(id, ct);
@@ -272,7 +272,7 @@ public static partial class Partners
 
     // The lists of a partner, for the operator (/partners/{id}/...) and the portal (/partner/...)
 
-    public static async Task<List<PartnerCompanyView>> Companies(AppDbContext db, HttpContext http, Guid partner, CancellationToken ct)
+    public static async Task<List<PartnerCompanyView>> Companies(AppDb db, HttpContext http, Guid partner, CancellationToken ct)
     {
         var parameters = QueryParams.Of(http.Request);
         var (page, size) = parameters.Paging();
@@ -291,7 +291,7 @@ public static partial class Partners
             r.Earned)).ToList();
     }
 
-    public static async Task<List<CommissionView>> CommissionsOf(AppDbContext db, HttpContext http, Guid partner, CancellationToken ct)
+    public static async Task<List<CommissionView>> CommissionsOf(AppDb db, HttpContext http, Guid partner, CancellationToken ct)
     {
         var parameters = QueryParams.Of(http.Request);
         var (page, size) = parameters.Paging();
@@ -309,7 +309,7 @@ public static partial class Partners
     }
 
     /// <summary>The payouts that the where (on o) and the tail (order, page) pick</summary>
-    public static Task<List<PayoutView>> Payouts(AppDbContext db, FormattableString where, FormattableString tail, CancellationToken ct) =>
+    public static Task<List<PayoutView>> Payouts(AppDb db, FormattableString where, FormattableString tail, CancellationToken ct) =>
         db.Sql.Rows(new SqlText("""
             select o.id, o.amount, o.paid_at, o.method, o.reference, o.created_at,
                 (select count(*) from partner_commission c where c.payout_id = o.id), a.name
@@ -317,7 +317,7 @@ public static partial class Partners
             """).Append(where).Append(tail), r => new PayoutView(r.GetGuid(0), r.GetDecimal(1), r.GetFieldValue<DateOnly>(2), r.GetString(3),
                 r.IsDBNull(4) ? null : r.GetString(4), r.GetDateTime(5), r.GetInt64(6), r.IsDBNull(7) ? null : r.GetString(7)), ct);
 
-    public static async Task<List<PayoutView>> PayoutsOf(AppDbContext db, HttpContext http, Guid partner, CancellationToken ct)
+    public static async Task<List<PayoutView>> PayoutsOf(AppDb db, HttpContext http, Guid partner, CancellationToken ct)
     {
         var parameters = QueryParams.Of(http.Request);
         var (page, size) = parameters.Paging();
@@ -329,7 +329,7 @@ public static partial class Partners
 }
 
 /// <summary>GET /v1/platform/partners?q=&amp;status=: by name</summary>
-public sealed class ListPartners(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PartnerView>>
+public sealed class ListPartners(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PartnerView>>
 {
     public override void Configure()
     {
@@ -356,7 +356,7 @@ public sealed class ListPartners(AppDbContext db, PlatformAuthenticator authenti
 }
 
 /// <summary>GET /v1/platform/partners/{id}: with its accounts</summary>
-public sealed class GetPartner(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<PartnerDetail>
+public sealed class GetPartner(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<PartnerDetail>
 {
     public override void Configure()
     {
@@ -375,7 +375,7 @@ public sealed class GetPartner(AppDbContext db, PlatformAuthenticator authentica
 }
 
 /// <summary>POST /v1/platform/partners; without referralCode, one is made from the name</summary>
-public sealed class CreatePartner(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PartnerRequest, PartnerView>
+public sealed class CreatePartner(AppDb db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PartnerRequest, PartnerView>
 {
     public override void Configure()
     {
@@ -414,7 +414,7 @@ public sealed class CreatePartner(AppDbContext db, Writes writes, PlatformAuthen
 /// PUT /v1/platform/partners/{id}: a new percent or term counts from the next paid invoice;
 /// what was earned stays
 /// </summary>
-public sealed class UpdatePartner(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PartnerRequest, PartnerView>
+public sealed class UpdatePartner(AppDb db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PartnerRequest, PartnerView>
 {
     public override void Configure()
     {
@@ -449,7 +449,7 @@ public sealed class UpdatePartner(AppDbContext db, Writes writes, PlatformAuthen
     }
 }
 
-public sealed class PartnerCompanies(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PartnerCompanyView>>
+public sealed class PartnerCompanies(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PartnerCompanyView>>
 {
     public override void Configure()
     {
@@ -460,7 +460,7 @@ public sealed class PartnerCompanies(AppDbContext db, PlatformAuthenticator auth
         await Partners.OfPath(db, authenticator, Route<string>("id", isRequired: false), ct), ct), ct);
 }
 
-public sealed class PartnerCommissions(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<CommissionView>>
+public sealed class PartnerCommissions(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<CommissionView>>
 {
     public override void Configure()
     {
@@ -471,7 +471,7 @@ public sealed class PartnerCommissions(AppDbContext db, PlatformAuthenticator au
         await Partners.OfPath(db, authenticator, Route<string>("id", isRequired: false), ct), ct), ct);
 }
 
-public sealed class PartnerPayouts(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PayoutView>>
+public sealed class PartnerPayouts(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PayoutView>>
 {
     public override void Configure()
     {
@@ -483,7 +483,7 @@ public sealed class PartnerPayouts(AppDbContext db, PlatformAuthenticator authen
 }
 
 /// <summary>GET /v1/platform/partner: the caller's partner, without the operator's notes</summary>
-public sealed class MyPartner(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<PartnerView>
+public sealed class MyPartner(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<PartnerView>
 {
     public override void Configure()
     {
@@ -499,7 +499,7 @@ public sealed class MyPartner(AppDbContext db, PlatformAuthenticator authenticat
     }
 }
 
-public sealed class MyPartnerCompanies(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PartnerCompanyView>>
+public sealed class MyPartnerCompanies(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PartnerCompanyView>>
 {
     public override void Configure()
     {
@@ -510,7 +510,7 @@ public sealed class MyPartnerCompanies(AppDbContext db, PlatformAuthenticator au
         await Send.OkAsync(await Partners.Companies(db, HttpContext, await Partners.OfCaller(authenticator), ct), ct);
 }
 
-public sealed class MyPartnerCommissions(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<CommissionView>>
+public sealed class MyPartnerCommissions(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<CommissionView>>
 {
     public override void Configure()
     {
@@ -521,7 +521,7 @@ public sealed class MyPartnerCommissions(AppDbContext db, PlatformAuthenticator 
         await Send.OkAsync(await Partners.CommissionsOf(db, HttpContext, await Partners.OfCaller(authenticator), ct), ct);
 }
 
-public sealed class MyPartnerPayouts(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PayoutView>>
+public sealed class MyPartnerPayouts(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PayoutView>>
 {
     public override void Configure()
     {
@@ -543,7 +543,7 @@ public sealed class PayoutRequest
 /// POST /v1/platform/partners/{id}/payouts: the payment made outside (Pix, transfer) of the whole
 /// balance; the commissions without a payout are settled by it
 /// </summary>
-public sealed class CreatePayout(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PayoutRequest, PayoutView>
+public sealed class CreatePayout(AppDb db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PayoutRequest, PayoutView>
 {
     public override void Configure()
     {
@@ -623,7 +623,7 @@ public sealed class CompanyPartnerRequest
 /// PUT /v1/platform/companies/{id}/partner: { partnerId } links the company to an active
 /// partner (from now: commission_months counts from here), null takes it off
 /// </summary>
-public sealed class SetCompanyPartner(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<CompanyPartnerRequest>
+public sealed class SetCompanyPartner(AppDb db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<CompanyPartnerRequest>
 {
     public override void Configure()
     {

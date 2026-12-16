@@ -17,7 +17,7 @@ public sealed record WebhookAnswer(bool Received);
 /// payment_event once; the payment is read from Mercado Pago, never taken from the body. An
 /// error answers 5xx, so Mercado Pago tries again.
 /// </summary>
-public sealed class WebhookEndpoint(AppDbContext db, AppSettings settings, Payments payments, ILogger<WebhookEndpoint> log)
+public sealed class WebhookEndpoint(AppDb db, AppSettings settings, Payments payments, ILogger<WebhookEndpoint> log)
     : EndpointWithoutRequest<WebhookAnswer>
 {
     public override void Configure()

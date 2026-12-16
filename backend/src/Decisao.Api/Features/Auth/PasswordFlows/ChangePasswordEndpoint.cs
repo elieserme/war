@@ -9,7 +9,7 @@ using PasswordHasher = Decisao.Api.Common.Security.Passwords;
 namespace Decisao.Api.Features.Auth.PasswordFlows;
 
 /// <summary>POST /v1/auth/change-password: the other sessions of the user end, this one stays</summary>
-public sealed class ChangePasswordEndpoint(AppDbContext db, Writes writes, Authenticator authenticator, PasswordHasher passwords)
+public sealed class ChangePasswordEndpoint(AppDb db, Writes writes, Authenticator authenticator, PasswordHasher passwords)
     : Endpoint<ChangePasswordRequest>
 {
     public override void Configure()

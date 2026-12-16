@@ -77,7 +77,7 @@ public static class Commissions
     /// Links the subscription of the new company to the active partner of the referral code;
     /// an unknown code is ignored
     /// </summary>
-    public static async Task Refer(AppDbContext db, Subscription subscription, string? code, DateTime now, CancellationToken ct = default)
+    public static async Task Refer(AppDb db, Subscription subscription, string? code, DateTime now, CancellationToken ct = default)
     {
         code = Normalize(code ?? "");
         if (code.Length == 0)

@@ -6,7 +6,7 @@ namespace Decisao.Api.Features.Users.Members;
 
 public static class MemberViews
 {
-    public static async Task<List<MemberResponse>> Of(AppDbContext db, IReadOnlyList<Member> list, CancellationToken ct)
+    public static async Task<List<MemberResponse>> Of(AppDb db, IReadOnlyList<Member> list, CancellationToken ct)
     {
         var ids = list.Select(m => m.Row.UserId).Distinct().ToArray();
         var providers = (await db.Sql.Rows($"select user_id, provider from user_identity where user_id = any({ids})",
@@ -25,7 +25,7 @@ public static class MemberViews
     }
 
     /// <summary>The membership as stored, after a write</summary>
-    public static async Task<MemberResponse> One(AppDbContext db, Guid id, CancellationToken ct)
+    public static async Task<MemberResponse> One(AppDb db, Guid id, CancellationToken ct)
     {
         var member = await Memberships.Find(db, id, false, ct) ?? throw Problem.NotFound().ToException();
         return (await Of(db, [member], ct))[0];

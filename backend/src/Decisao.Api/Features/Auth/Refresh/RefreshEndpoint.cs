@@ -12,7 +12,7 @@ namespace Decisao.Api.Features.Auth.Refresh;
 /// POST /v1/auth/refresh: the next tokens of the session; the refresh token used is revoked.
 /// A revoked token used again may have been stolen, so its whole session ends.
 /// </summary>
-public sealed class RefreshEndpoint(AppDbContext db, Writes writes, TokenIssuer issuer) : Endpoint<RefreshRequest, AuthResponse>
+public sealed class RefreshEndpoint(AppDb db, Writes writes, TokenIssuer issuer) : Endpoint<RefreshRequest, AuthResponse>
 {
     public override void Configure()
     {

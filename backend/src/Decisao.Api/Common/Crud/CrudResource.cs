@@ -8,8 +8,8 @@ using Decisao.Api.Infrastructure.Persistence;
 
 namespace Decisao.Api.Common.Crud;
 
-/// <summary>What a hook of a resource works with: the context of the write and the caller</summary>
-public sealed record CrudContext(AppDbContext Db, AuditTrail Trail, Caller Caller, IServiceProvider Services)
+/// <summary>What a hook of a resource works with: the database of the write and the caller</summary>
+public sealed record CrudContext(AppDb Db, AuditTrail Trail, Caller Caller, IServiceProvider Services)
 {
     /// <summary>The SQL of the request, on the connection and transaction of <see cref="Db"/></summary>
     public Sql Sql => Services.GetRequiredService<Sql>();

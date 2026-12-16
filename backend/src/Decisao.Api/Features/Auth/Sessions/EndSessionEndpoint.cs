@@ -9,7 +9,7 @@ using FastEndpoints;
 namespace Decisao.Api.Features.Auth.Sessions;
 
 /// <summary>DELETE /v1/auth/sessions/{familyId}: ends a live session of the user (404 for another one)</summary>
-public sealed class EndSessionEndpoint(AppDbContext db, Writes writes, Authenticator authenticator) : EndpointWithoutRequest
+public sealed class EndSessionEndpoint(AppDb db, Writes writes, Authenticator authenticator) : EndpointWithoutRequest
 {
     public override void Configure()
     {

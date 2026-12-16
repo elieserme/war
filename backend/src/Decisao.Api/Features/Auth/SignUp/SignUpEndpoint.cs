@@ -15,7 +15,7 @@ namespace Decisao.Api.Features.Auth.SignUp;
 /// POST /v1/auth/signup: the company, its owner (a new user), the seed of the company and the
 /// owner membership in one write; then the tokens of the owner (201)
 /// </summary>
-public sealed class SignUpEndpoint(AppDbContext db, Writes writes, AuditTrail trail, Passwords passwords,
+public sealed class SignUpEndpoint(AppDb db, Writes writes, AuditTrail trail, Passwords passwords,
     TokenIssuer issuer, AppSettings settings) : Endpoint<SignUpRequest, AuthResponse>
 {
     private const string TermsVersion = "1";

@@ -31,7 +31,7 @@ public sealed record PlatformCaller(Guid AccountId, string Email, string Role, G
 /// (the platform is used by few people): a blocked account, or a session signed out, stops at
 /// once, not when its access token expires.
 /// </summary>
-public sealed class PlatformAuthenticator(IHttpContextAccessor http, JwtTokens tokens, AppDbContext db)
+public sealed class PlatformAuthenticator(IHttpContextAccessor http, JwtTokens tokens, AppDb db)
 {
     public async Task<PlatformCaller> Caller()
     {
@@ -83,7 +83,7 @@ public static class PlatformAuditLog
     };
 
     /// <summary>Records an action of a platform account, in the transaction of the change (saved with it)</summary>
-    public static Task Add(AppDbContext db, PlatformCaller? caller, string action, string targetType, string targetId,
+    public static Task Add(AppDb db, PlatformCaller? caller, string action, string targetType, string targetId,
         IReadOnlyDictionary<string, object?>? data = null) =>
         db.Sql.Insert(new PlatformAudit
         {

@@ -20,7 +20,7 @@ public static class MemberSocialLogin
     public static async Task<MemberResponse> Set(HttpContext context, bool enable, CancellationToken ct)
     {
         var services = context.RequestServices;
-        var db = services.GetRequiredService<AppDbContext>();
+        var db = services.GetRequiredService<AppDb>();
         var caller = await services.GetRequiredService<Authenticator>().Caller();
         var id = Ids.FromPath(context.Request.RouteValues["id"]?.ToString());
         caller.Require("users.update");

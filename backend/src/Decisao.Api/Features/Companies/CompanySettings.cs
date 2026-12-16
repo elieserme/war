@@ -99,11 +99,11 @@ public sealed record CompanySettings(
     }.ToJsonString();
 
     /// <summary>The settings of the company (company is a global table, so it reads in any context)</summary>
-    public static async Task<CompanySettings> Load(AppDbContext db, string company, CancellationToken ct = default) =>
+    public static async Task<CompanySettings> Load(AppDb db, string company, CancellationToken ct = default) =>
         Parse((await db.Sql.FirstAll<Domain.Entities.Company>($"t.id = {company}", ct: ct))?.Settings);
 
     /// <summary>The settings of the company of the write under way</summary>
-    public static Task<CompanySettings> Load(AppDbContext db, CancellationToken ct = default) => Load(db, db.CurrentTenantId, ct);
+    public static Task<CompanySettings> Load(AppDb db, CancellationToken ct = default) => Load(db, db.CurrentTenantId, ct);
 }
 
 // The settings of the company (02 §11, 04 §3): read by any active member, since the clients
@@ -121,7 +121,7 @@ public sealed class CompanySettingsRequest
 }
 
 /// <summary>GET /v1/companies/current/settings</summary>
-public sealed class GetCompanySettings(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<CompanySettings>
+public sealed class GetCompanySettings(AppDb db, Authenticator authenticator) : EndpointWithoutRequest<CompanySettings>
 {
     public override void Configure()
     {
@@ -141,7 +141,7 @@ public sealed class GetCompanySettings(AppDbContext db, Authenticator authentica
 }
 
 /// <summary>PUT /v1/companies/current/settings, answered as GET answers it</summary>
-public sealed class PutCompanySettings(AppDbContext db, Writes writes, Authenticator authenticator)
+public sealed class PutCompanySettings(AppDb db, Writes writes, Authenticator authenticator)
     : Endpoint<CompanySettingsRequest, CompanySettings>
 {
     public override void Configure()

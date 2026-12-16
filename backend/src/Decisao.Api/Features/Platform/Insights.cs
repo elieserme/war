@@ -65,7 +65,7 @@ public static class Insights
     public static string Money(decimal d) => JsonConventions.Scaled(d, 2);
 
     /// <summary>The rows of a query of the global tables; $1.. are the arguments</summary>
-    public static async Task<List<object?[]>> Rows(AppDbContext db, string sql, CancellationToken ct, params object[] args)
+    public static async Task<List<object?[]>> Rows(AppDb db, string sql, CancellationToken ct, params object[] args)
     {
         await using var hold = await db.Sql.Connection(ct);
         await using var command = new NpgsqlCommand(sql, hold.Connection, db.Sql.Transaction);
@@ -96,7 +96,7 @@ public static class Insights
 /// GET /v1/platform/dashboard?month=YYYY-MM: the numbers of the month (default the current one)
 /// and of now
 /// </summary>
-public sealed class PlatformDashboard(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<JsonObject>
+public sealed class PlatformDashboard(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<JsonObject>
 {
     public override void Configure()
     {
@@ -181,7 +181,7 @@ public sealed record PlatformReportSpec(string Title, bool Ranged, bool Totals, 
 /// GET /v1/platform/reports/{name}?from=YYYY-MM&amp;to=YYYY-MM&amp;format=csv: the last 12 months
 /// by default, at most 36; format=csv (or Accept: text/csv) answers the CSV
 /// </summary>
-public sealed class PlatformReport(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest
+public sealed class PlatformReport(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest
 {
     private const string Z = Insights.Zone;
 

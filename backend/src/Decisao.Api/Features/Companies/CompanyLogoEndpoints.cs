@@ -12,7 +12,7 @@ public static class CompanyLogos
 {
     public const string Permission = "company.update";
 
-    public static Task Replace(AppDbContext db, Writes writes, Images images, Caller caller, byte[]? data, CancellationToken ct)
+    public static Task Replace(AppDb db, Writes writes, Images images, Caller caller, byte[]? data, CancellationToken ct)
     {
         var company = caller.Company();
         return images.Replace($"{company}/company/logo", data, async key =>
@@ -29,7 +29,7 @@ public static class CompanyLogos
 }
 
 /// <summary>PUT /v1/companies/current/logo (multipart, field file): the company with the new logo</summary>
-public sealed class PutCompanyLogo(AppDbContext db, Writes writes, Images images, TokenIssuer issuer) : EndpointWithoutRequest<CompanyView>
+public sealed class PutCompanyLogo(AppDb db, Writes writes, Images images, TokenIssuer issuer) : EndpointWithoutRequest<CompanyView>
 {
     public override void Configure()
     {
@@ -49,7 +49,7 @@ public sealed class PutCompanyLogo(AppDbContext db, Writes writes, Images images
 }
 
 /// <summary>DELETE /v1/companies/current/logo (204)</summary>
-public sealed class DeleteCompanyLogo(AppDbContext db, Writes writes, Images images) : EndpointWithoutRequest
+public sealed class DeleteCompanyLogo(AppDb db, Writes writes, Images images) : EndpointWithoutRequest
 {
     public override void Configure()
     {

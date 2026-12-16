@@ -1,6 +1,5 @@
 using Decisao.Api.Common;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.SalesOrders;
 
@@ -13,7 +12,7 @@ public static class QuoteExpiry
     /// <summary>The advisory lock of the expiry of the quotes</summary>
     public const long ExpiryLock = 1101;
 
-    public static async Task<int> Run(AppDbContext db, CancellationToken ct = default)
+    public static async Task<int> Run(AppDb db, CancellationToken ct = default)
     {
         await using var tx = await db.Sql.Begin(ct: ct);
         var locked = await db.Sql.Scalar<bool>($"select pg_try_advisory_xact_lock({ExpiryLock})", ct);

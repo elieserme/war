@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text;
@@ -112,7 +111,7 @@ public sealed class Cursor
 }
 
 /// <summary>A sync of a caller: what they see</summary>
-public sealed record SyncSession(AppDbContext Db, Caller Caller, IReadOnlyList<Guid> Stores, bool Mobile);
+public sealed record SyncSession(AppDb Db, Caller Caller, IReadOnlyList<Guid> Stores, bool Mobile);
 
 /// <summary>A kind of row the client keeps</summary>
 public abstract class SyncEntity(string name, string permission)
@@ -434,7 +433,7 @@ public static class SyncFeed
 /// Without since, the first load. With more, call again with the cursor. 410 sync_reset: the
 /// scope changed; load everything again.
 /// </summary>
-public sealed class SyncChanges(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<JsonObject>
+public sealed class SyncChanges(AppDb db, Authenticator authenticator) : EndpointWithoutRequest<JsonObject>
 {
     public override void Configure()
     {

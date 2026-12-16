@@ -19,7 +19,7 @@ public sealed record StatementResponse(
     IReadOnlyList<TransactionResponse> Transactions);
 
 /// <summary>GET /v1/financial-accounts/{id}/statement?dateFrom&amp;dateTo: the last 30 days by default</summary>
-public sealed class StatementEndpoint(AppDbContext db) : Endpoint<RecordPath, StatementResponse>
+public sealed class StatementEndpoint(AppDb db) : Endpoint<RecordPath, StatementResponse>
 {
     public override void Configure()
     {

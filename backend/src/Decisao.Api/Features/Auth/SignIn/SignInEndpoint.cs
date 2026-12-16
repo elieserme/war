@@ -14,7 +14,7 @@ namespace Decisao.Api.Features.Auth.SignIn;
 /// else the first by trade name. Five wrong passwords lock the account for 15 minutes; an
 /// unknown e-mail costs the time of a password check, so the answer does not tell it apart.
 /// </summary>
-public sealed class SignInEndpoint(AppDbContext db, Writes writes, Passwords passwords, TokenIssuer issuer, JwtTokens jwt)
+public sealed class SignInEndpoint(AppDb db, Writes writes, Passwords passwords, TokenIssuer issuer, JwtTokens jwt)
     : Endpoint<SignInRequest, AuthResponse>
 {
     private const int MaxFailedLogins = 5;
@@ -103,7 +103,7 @@ public sealed class SignInEndpoint(AppDbContext db, Writes writes, Passwords pas
         await Send.OkAsync(response, ct);
     }
 
-    public static async Task<string> ChooseCompany(AppDbContext db, CustomUser user, string? tenant, CancellationToken ct)
+    public static async Task<string> ChooseCompany(AppDb db, CustomUser user, string? tenant, CancellationToken ct)
     {
         var ids = (await TokenIssuer.ActiveCompanies(db, user.Id, ct)).Select(c => c.TenantId).ToList();
         if (ids.Count == 0)

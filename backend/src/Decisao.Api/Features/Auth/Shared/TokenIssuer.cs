@@ -14,7 +14,7 @@ namespace Decisao.Api.Features.Auth.Shared;
 /// </summary>
 public sealed class TokenIssuer(AppSettings settings, JwtTokens jwt, ImageUrls images)
 {
-    public async Task<(AuthResponse Response, Guid RefreshId)> Issue(AppDbContext db, CustomUser user, string company,
+    public async Task<(AuthResponse Response, Guid RefreshId)> Issue(AppDb db, CustomUser user, string company,
         Guid? family, ClientInfo client, CancellationToken ct)
     {
         var sql = db.Sql;
@@ -79,7 +79,7 @@ public sealed class TokenIssuer(AppSettings settings, JwtTokens jwt, ImageUrls i
         new(c.Id, c.Id, c.LegalName, c.TradeName, images.Url(c.LogoPath), images.ThumbnailUrl(c.LogoPath));
 
     /// <summary>The active memberships of active companies, by trade name</summary>
-    public static async Task<List<CompanyChoice>> ActiveCompanies(AppDbContext db, Guid user, CancellationToken ct)
+    public static async Task<List<CompanyChoice>> ActiveCompanies(AppDb db, Guid user, CancellationToken ct)
     {
         return await db.Sql.Rows($"""
             select c.id, c.trade_name, u.roles from user_company u join company c on c.id = u.company_id

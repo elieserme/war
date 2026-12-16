@@ -94,7 +94,7 @@ public static class Dashboards
 }
 
 /// <summary>GET /v1/dashboard/summary?period=today|7d|30d|month|custom&amp;storeId=</summary>
-public sealed class DashboardSummary(AppDbContext db, AppSettings settings) : EndpointWithoutRequest<JsonObject>
+public sealed class DashboardSummary(AppDb db, AppSettings settings) : EndpointWithoutRequest<JsonObject>
 {
     public override void Configure()
     {
@@ -219,7 +219,7 @@ public sealed class DashboardSummary(AppDbContext db, AppSettings settings) : En
 }
 
 /// <summary>GET /v1/dashboard/sales-chart?period=&amp;groupBy=day|week|month: every bucket of the period, also the ones without sales</summary>
-public sealed class DashboardSalesChart(AppDbContext db, AppSettings settings) : EndpointWithoutRequest<JsonArray>
+public sealed class DashboardSalesChart(AppDb db, AppSettings settings) : EndpointWithoutRequest<JsonArray>
 {
     public override void Configure()
     {
