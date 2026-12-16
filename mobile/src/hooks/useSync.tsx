@@ -202,7 +202,9 @@ export function useSignOut(): (allDevices?: boolean) => Promise<void> {
   const {t} = useTranslation();
   return useCallback(
     async (allDevices = false) => {
-      const go = async () => {
+      const go = async (anyway = false) => {
+        // The NFC-e printed off-line of the sales dropped: their numbers go to be inutilized
+        if (anyway && engine) await engine.releaseNumbers().catch(() => undefined);
         await erase().catch(() => undefined);
         await signOut(allDevices);
       };
@@ -217,7 +219,7 @@ export function useSignOut(): (allDevices?: boolean) => Promise<void> {
           onPress: () =>
             Alert.alert(t('sync.signOutSureTitle'), t('sync.signOutSureText'), [
               {text: t('common.cancel'), style: 'cancel'},
-              {text: t('sync.signOutDiscard'), style: 'destructive', onPress: () => void go()},
+              {text: t('sync.signOutDiscard'), style: 'destructive', onPress: () => void go(true)},
             ]),
         },
       ]);

@@ -68,6 +68,36 @@ public static class NfceContingency
     /// <summary>The status of a nota printed here and not yet at the API (the local fiscal_document).</summary>
     public const string Offline = "offline";
 
+    /// <summary>The outbox item that asks the API to inutilize a number discarded here (docs/11 §14.6).</summary>
+    public const string DiscardKind = "nfce_discard";
+
+    /// <summary>POST /fiscal/nfce-stations/{station}/discards; the entity is "station:environment:number".</summary>
+    public static string DiscardPath(string entityId) => $"/fiscal/nfce-stations/{entityId.Split(':')[0]}/discards";
+
+    /// <summary>
+    /// The nota printed off-line of a sale being discarded (in the transaction of the discard, before
+    /// its NFC-e item leaves the queue): its number goes in the queue to be inutilized at the SEFAZ by
+    /// the API. Nothing without a contingency (an NFC-e asked online uses the numbering of the API).
+    /// </summary>
+    public static void EnqueueDiscard(LocalDb db, string saleId)
+    {
+        var body = db.Scalar("SELECT body FROM outbox WHERE kind = $kind AND entity_id = $e AND status <> 'sent' ORDER BY created_at LIMIT 1",
+            "kind", Nfce.Kind, "e", saleId);
+        if (body is null || JsonNode.Parse(body)?["contingency"] is not JsonObject contingency)
+            return;
+        var station = contingency.Str("station");
+        if (station.Length == 0 || !long.TryParse(contingency.Str("number"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+            return;
+        // The environment the nota was numbered in: the one printed, or the PDV's
+        var printed = db.Scalar("SELECT json FROM fiscal_document WHERE sale_id = $e AND status = $offline LIMIT 1",
+            "e", saleId, "offline", Offline);
+        var environment = printed is { Length: > 0 } ? Json.Parse(printed).Str("environment") : "";
+        if (environment.Length == 0)
+            environment = Station(db)?.Environment ?? "homologacao";
+        SyncEngine.Enqueue(db, DiscardKind, $"{station}:{environment}:{number.ToString(CultureInfo.InvariantCulture)}",
+            new JsonObject { ["environment"] = environment, ["number"] = number });
+    }
+
     static string NextKey(string environment, int series) => $"nfce_next:{environment}:{series}";
 
     /// <summary>The time of Brasília, as the API writes the dhEmi of the nota: the month of the key and the day of the QR code.</summary>

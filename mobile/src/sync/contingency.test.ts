@@ -261,13 +261,58 @@ describe('the NFC-e in contingency on the phone', () => {
     expect(await keptNfce(db, 'v2')).toBeNull();
   });
 
-  it('a sale discarded takes its nota printed', async () => {
+  it('a sale discarded takes its nota printed and its number goes to be inutilized', async () => {
     await ready();
     await sell('v1');
     const sale = (await db.first<OutboxItem>("select * from outbox where kind = 'sales_order'"))!;
     await engine.discard(sale.id);
-    expect(await db.all('select * from outbox')).toEqual([]);
     expect(await contingencyNote(db, 'v1')).toBeNull();
     expect(await keptNfce(db, 'v1')).toBeNull();
+    const [discard, ...rest] = await db.all<OutboxItem>("select * from outbox where status <> 'sent'");
+    expect(rest).toEqual([]);
+    expect([discard.kind, discard.path, JSON.parse(discard.body as string)]).toEqual([
+      'nfce_discard',
+      '/fiscal/nfce-stations/dev-1/discards',
+      {environment: 'homologacao', number: 5},
+    ]);
+    // The sale made here is gone with it
+    expect(await db.first("select * from sales_order where id = 'v1'")).toBeNull();
+    answer = () => ({id: 'e1', kind: 'inutilization', status: 'pending'});
+    await engine.push();
+    expect(calls.at(-1)).toEqual({method: 'POST', path: '/fiscal/nfce-stations/dev-1/discards', body: {environment: 'homologacao', number: 5}});
+    expect((await db.first<OutboxItem>('select * from outbox where id = ?', [discard.id]))?.status).toBe('sent');
+  });
+
+  it('the nota refused alone goes too; a number of a nota at the API is not inutilized', async () => {
+    await ready();
+    await sell('v1');
+    // The sale arrived; the nota was refused (its answer lost, the API has it)
+    answer = (_, path) => {
+      if (path === '/sales-orders') return {id: 'v1', code: 'V-42', status: 'completed'};
+      throw new ApiError(422, {code: 'fiscal_contingency_key', detail: 'A chave não confere.'} as never);
+    };
+    await engine.push();
+    const nfce = (await db.first<OutboxItem>("select * from outbox where kind = 'nfce'"))!;
+    expect(nfce.status).toBe('conflict');
+    await engine.discard(nfce.id);
+    answer = () => {
+      throw new ApiError(409, {code: 'fiscal_number_used', detail: 'O número 5 da série 2 já é de uma NFC-e.'} as never);
+    };
+    await engine.push();
+    expect((await db.first<OutboxItem>("select * from outbox where kind = 'nfce_discard'"))?.status).toBe('sent');
+  });
+
+  it('signing out anyway sends the numbers before the database is erased', async () => {
+    await ready();
+    await sell('v1');
+    await sell('v2', new Date(now.getTime() + 1000));
+    answer = () => ({id: 'e1', status: 'pending'});
+    calls = [];
+    await engine.releaseNumbers();
+    expect(calls.map((c) => [c.path, (c.body as {number: number}).number])).toEqual([
+      ['/fiscal/nfce-stations/dev-1/discards', 5],
+      ['/fiscal/nfce-stations/dev-1/discards', 6],
+    ]);
+    expect(await db.all("select * from outbox where status <> 'sent'")).toEqual([]);
   });
 });

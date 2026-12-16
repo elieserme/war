@@ -30,6 +30,12 @@ abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core
   privada fica, em PEM, no banco SQLCipher do aparelho, cuja chave está no SecureStore: o SecureStore
   sozinho não comporta o certificado (o limite de ~2 KB por valor no Android). Sem o certificado, a
   venda offline do celular emite a NFC-e online quando sincroniza, como antes.
+- **A inutilização do número descartado é pedida pelo aparelho** (2026-12-16), na fila, quando ele
+  descarta a venda (ou o pedido da nota): só ele sabe que o número impresso não vai chegar. A API não
+  varre buracos da série do PDV, porque um número que ela não conhece pode ser de uma venda que ainda
+  está na fila de um aparelho sem internet. O número de uma nota que a API tem nunca é inutilizado
+  (`409 fiscal_number_used`), o que cobre a resposta perdida. Um pedido por número, sem juntar
+  faixas: o descarte é raro e cada um sai na hora.
 
 ## NFC-e pela ACBr API (2026-12-15; 11 §14)
 

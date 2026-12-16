@@ -541,7 +541,8 @@
       "service_order": "OS",
       "partner": "Cliente",
       "photo": "Foto da OS",
-      "nfce": "NFC-e da venda"
+      "nfce": "NFC-e da venda",
+      "nfce_discard": "Inutilizar NFC-e descartada"
     },
     "status": {
       "pending": "Aguardando",

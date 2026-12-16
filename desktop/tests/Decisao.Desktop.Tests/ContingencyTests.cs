@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -216,7 +217,41 @@ public class ContingencyTests : IDisposable
         var engine = new SyncEngine(db, api);
         engine.Discard(db.Scalar("SELECT id FROM outbox WHERE kind = 'sales_order'")!);
         Assert.Null(NfceContingency.Printed(db, saved.Id));
-        Assert.Equal("0", db.Scalar("SELECT count(*) FROM outbox"));
+        // Its number goes in the queue to be inutilized at the API
+        var number = saved.Offline!.Number.ToString(CultureInfo.InvariantCulture);
+        Assert.Equal("1", db.Scalar("SELECT count(*) FROM outbox"));
+        Assert.Equal($"nfce_discard st-1:homologacao:{number}", db.Scalar("SELECT kind || ' ' || entity_id FROM outbox"));
+        Assert.Equal($$"""{"environment":"homologacao","number":{{number}}}""", db.Scalar("SELECT body FROM outbox"));
+    }
+
+    [Fact]
+    public async Task TheNumberOfANotaDiscardedIsInutilizedByTheApi()
+    {
+        using var cert = NfceContingency.Load(Pfx(Cnpj, "s"), "s");
+        SavedSale Sell()
+        {
+            var draft = new SaleDraft();
+            draft.Add(SaleStore.ProductByCode(db, "7891000100103", "s1")!);
+            draft.AddPayment(Cash, draft.Totals().Total, 0);
+            return SaleStore.Save(db, draft, "s1", "03", true, (Station(), text => NfceContingency.Sign(cert, text)));
+        }
+        var first = Sell();
+        var second = Sell();
+        var engine = new SyncEngine(db, api);
+        // The sales went up; their notas were refused, and the operator discarded them
+        fake.On("POST /sales-orders", (request, body) => (201, Json.Parse(body).ToJsonString()));
+        fake.On("POST /sales-orders/*/nfce", 422, FakeApi.ProblemBody("fiscal_contingency_key", "A chave não confere."));
+        await engine.PushAsync();
+        engine.Discard(db.Scalar("SELECT id FROM outbox WHERE kind = 'nfce' AND entity_id = $e", "e", first.Id)!);
+        engine.Discard(db.Scalar("SELECT id FROM outbox WHERE kind = 'nfce' AND entity_id = $e", "e", second.Id)!);
+        // The first is inutilized; the second is of a nota the API has (its answer was lost): not inutilized, done
+        var inutilized = first.Offline!.Number.ToString(CultureInfo.InvariantCulture);
+        fake.On("POST /fiscal/nfce-stations/*/discards", (request, body) => Json.Parse(body).Str("number") == inutilized
+            ? (201, """{"id": "e1", "kind": "inutilization", "status": "pending"}""")
+            : (409, FakeApi.ProblemBody("fiscal_number_used", "O número já é de uma NFC-e.")));
+        Assert.Equal(2, await engine.PushAsync());
+        Assert.Equal(2, fake.Posts("/fiscal/nfce-stations/st-1/discards").Count());
+        Assert.Equal("0", db.Scalar("SELECT count(*) FROM outbox WHERE status <> 'sent'"));
     }
 
     [Fact]
