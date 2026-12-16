@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends clang zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY api/db ./api/db
+COPY core ./core
+
+WORKDIR /src/core/src/Decisao.Core.Api
+RUN dotnet publish -c Release -r linux-x64 -o /out/api
+
+FROM mcr.microsoft.com/dotnet/runtime-deps:10.0 AS runtime
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libicu76 fonts-dejavu-core ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY --from=build /out/api/Decisao.Core.Api ./Decisao.Core.Api
+RUN useradd -r -u 10001 decisao
+USER decisao
+
+ENV PORT=8080
+EXPOSE 8080
+ENTRYPOINT ["./Decisao.Core.Api"]

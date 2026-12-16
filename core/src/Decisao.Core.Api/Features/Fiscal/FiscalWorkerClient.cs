@@ -1,0 +1,131 @@
+using System.Net.Http.Json;
+using Decisao.Core.Api.Infrastructure.Configuration;
+using Decisao.Core.Api.Infrastructure.Http;
+using Decisao.Core.Api.Infrastructure.Logging;
+using Decisao.Core.Api.Infrastructure.Serialization;
+
+namespace Decisao.Core.Api.Features.Fiscal;
+
+/// <summary>
+/// Resilient HTTP client (Polly v8 via Microsoft.Extensions.Http.Resilience) talking to the
+/// local isolated JIT worker (Decisao.Core.FiscalWorker + Unimake.DFe) for NF-e / NFC-e operations.
+/// </summary>
+public sealed class FiscalWorkerClient
+{
+    private readonly HttpClient _http;
+    private readonly AppSettings _settings;
+    private readonly ILogger<FiscalWorkerClient> _logger;
+
+    public FiscalWorkerClient(HttpClient http, AppSettings settings, ILogger<FiscalWorkerClient> logger)
+    {
+        _http = http;
+        _settings = settings;
+        _logger = logger;
+    }
+
+    public async Task<bool> PingAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var req = CreateRequest(HttpMethod.Get, "/internal/health");
+            using var resp = await _http.SendAsync(req, ct);
+            return resp.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public Task<WorkerSefazStatusResponse> CheckSefazStatusAsync(WorkerSefazStatusRequest payload, CancellationToken ct = default) =>
+        PostJsonAsync(
+            "/internal/nfe/status",
+            payload,
+            AppJsonContext.Default.WorkerSefazStatusRequest,
+            AppJsonContext.Default.WorkerSefazStatusResponse,
+            "CheckSefazStatus",
+            ct);
+
+    public Task<WorkerEmitNfeResponse> EmitNfeAsync(WorkerEmitNfeRequest payload, CancellationToken ct = default) =>
+        PostJsonAsync(
+            "/internal/nfe/emit",
+            payload,
+            AppJsonContext.Default.WorkerEmitNfeRequest,
+            AppJsonContext.Default.WorkerEmitNfeResponse,
+            "EmitNfe",
+            ct);
+
+    public Task<WorkerFiscalEventResponse> CancelNfeAsync(WorkerCancelNfeRequest payload, CancellationToken ct = default) =>
+        PostJsonAsync(
+            "/internal/nfe/cancel",
+            payload,
+            AppJsonContext.Default.WorkerCancelNfeRequest,
+            AppJsonContext.Default.WorkerFiscalEventResponse,
+            "CancelNfe",
+            ct);
+
+    public Task<WorkerFiscalEventResponse> SendCartaCorrecaoAsync(WorkerCceNfeRequest payload, CancellationToken ct = default) =>
+        PostJsonAsync(
+            "/internal/nfe/cce",
+            payload,
+            AppJsonContext.Default.WorkerCceNfeRequest,
+            AppJsonContext.Default.WorkerFiscalEventResponse,
+            "CartaCorrecao",
+            ct);
+
+    public Task<WorkerFiscalEventResponse> InutilizarAsync(WorkerInutilizarNfeRequest payload, CancellationToken ct = default) =>
+        PostJsonAsync(
+            "/internal/nfe/inutilizar",
+            payload,
+            AppJsonContext.Default.WorkerInutilizarNfeRequest,
+            AppJsonContext.Default.WorkerFiscalEventResponse,
+            "Inutilizar",
+            ct);
+
+    private async Task<TResp> PostJsonAsync<TReq, TResp>(
+        string path,
+        TReq payload,
+        System.Text.Json.Serialization.Metadata.JsonTypeInfo<TReq> reqTypeInfo,
+        System.Text.Json.Serialization.Metadata.JsonTypeInfo<TResp> respTypeInfo,
+        string operation,
+        CancellationToken ct)
+    {
+        try
+        {
+            using var req = CreateRequest(HttpMethod.Post, path);
+            req.Content = JsonContent.Create(payload, reqTypeInfo);
+
+            using var resp = await _http.SendAsync(req, ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                throw ProblemException.Unavailable(
+                    "fiscal_worker_error",
+                    "Falha no worker fiscal local",
+                    $"O worker local de NF-e/NFC-e respondeu HTTP {(int)resp.StatusCode} em {operation}.");
+            }
+
+            var result = await resp.Content.ReadFromJsonAsync(respTypeInfo, ct);
+            return result ?? throw ProblemException.Unavailable("fiscal_worker_error", "Resposta inválida do worker fiscal", "Resposta vazia do worker local.");
+        }
+        catch (ProblemException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            ApiLog.FiscalWorkerFailed(_logger, ex, operation);
+            throw ProblemException.Unavailable(
+                "fiscal_worker_unavailable",
+                "Worker fiscal local indisponível",
+                "Não foi possível conectar ao Decisao.Core.FiscalWorker para operação de NF-e/NFC-e.");
+        }
+    }
+
+    private HttpRequestMessage CreateRequest(HttpMethod method, string relativePath)
+    {
+        var req = new HttpRequestMessage(method, relativePath);
+        if (!string.IsNullOrEmpty(_settings.FiscalWorkerSecret))
+            req.Headers.Add("X-Fiscal-Worker-Secret", _settings.FiscalWorkerSecret);
+        return req;
+    }
+}

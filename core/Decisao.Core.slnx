@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Decisao.Core.Api/Decisao.Core.Api.csproj" />
+    <Project Path="src/Decisao.Core.FiscalWorker/Decisao.Core.FiscalWorker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Decisao.Core.Api.Tests/Decisao.Core.Api.Tests.csproj" />
+  </Folder>
+</Solution>

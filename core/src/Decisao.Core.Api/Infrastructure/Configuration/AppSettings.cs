@@ -1,0 +1,248 @@
+namespace Decisao.Core.Api.Infrastructure.Configuration;
+
+/// <summary>
+/// Environment-driven configuration matching api/internal/core/settings.go,
+/// replacing ACBr HTTP API variables with local fiscal engine + FiscalWorker settings.
+/// </summary>
+public sealed class AppSettings
+{
+    public string DatabaseUrl { get; init; } = "postgres://decisao:decisao@localhost:5432/decisao";
+    public int DatabaseMaxConnections { get; init; } = 20;
+    public TimeSpan DatabaseAcquisitionTimeout { get; init; } = TimeSpan.FromSeconds(5);
+    public bool MigrateAtStart { get; init; } = true;
+
+    public string JwtPrivateKeyLocation { get; init; } = "/run/secrets/jwt-private.pem";
+    public string JwtPublicKeyLocation { get; init; } = "/run/secrets/jwt-public.pem";
+    public string JwtIssuer { get; init; } = "https://decisao.net/issuer";
+    public string JwtAudience { get; init; } = "decisao-clients";
+    public long AccessTokenTtlSeconds { get; init; } = 900;
+    public long RefreshTokenTtlDays { get; init; } = 30;
+    public long InviteTtlHours { get; init; } = 72;
+    public long PasswordResetTtlMinutes { get; init; } = 30;
+
+    public string WebUrl { get; init; } = "http://localhost:5174";
+    public string AdminUrl { get; init; } = "http://localhost:5173";
+    public string WebsiteUrl { get; init; } = "http://localhost:1313";
+    public bool CorsEnabled { get; init; }
+
+    public long MaxUploadBytes { get; init; } = 10_485_760;
+    public long MaxBodyBytes { get; init; } = 11_534_336;
+    public int PasswordHashMaxConcurrent { get; init; } = 4;
+    public int TenantWriteMaxConcurrent { get; init; } = 4;
+    public bool JobsEnabled { get; init; } = true;
+
+    public int TenantInactiveDays { get; init; } = 90;
+    public bool TenantRetentionEnabled { get; init; } = true;
+
+    public int Port { get; init; } = 8080;
+    public string TlsCertFile { get; init; } = string.Empty;
+    public string TlsKeyFile { get; init; } = string.Empty;
+    public string TlsClientCaFile { get; init; } = string.Empty;
+
+    public string PlatformTotpKey { get; init; } = string.Empty;
+    public int BillingTrialDays { get; init; } = 14;
+    public int BillingInvoiceDaysBefore { get; init; } = 5;
+    public int BillingGraceDays { get; init; } = 7;
+
+    // Local Fiscal Worker (JIT isolated process for NF-e / NFC-e via Unimake.DFe)
+    public string FiscalWorkerUrl { get; init; } = "http://127.0.0.1:8085";
+    public string FiscalWorkerSecret { get; init; } = string.Empty;
+    public string FiscalSchemasPath { get; init; } = "schemas";
+
+    public string FiscalTechCnpj { get; init; } = string.Empty;
+    public string FiscalTechContact { get; init; } = string.Empty;
+    public string FiscalTechEmail { get; init; } = string.Empty;
+    public string FiscalTechPhone { get; init; } = string.Empty;
+
+    // Storage (memory or S3-compatible via pure SigV4 HttpClient)
+    public string StorageBackend { get; init; } = "memory";
+    public string S3Bucket { get; init; } = "erp-files";
+    public string S3PublicBaseUrl { get; init; } = string.Empty;
+    public string S3Endpoint { get; init; } = "http://localhost:9000";
+    public string S3Region { get; init; } = "us-east-1";
+    public string S3AccessKeyId { get; init; } = string.Empty;
+    public string S3SecretAccessKey { get; init; } = string.Empty;
+    public bool S3ForcePathStyle { get; init; } = true;
+    public long S3PresignTtlSeconds { get; init; } = 3600;
+
+    public static AppSettings FromEnvironment() => FromLookup(Environment.GetEnvironmentVariable);
+
+    public static AppSettings FromLookup(Func<string, string?> get)
+    {
+        string Text(string key, string fallback)
+        {
+            var value = get(key);
+            return string.IsNullOrEmpty(value) ? fallback : value;
+        }
+
+        long Number(string key, long fallback)
+        {
+            var raw = Text(key, fallback.ToString(System.Globalization.CultureInfo.InvariantCulture)).Trim();
+            if (!long.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+                throw new InvalidOperationException($"{key} must be a number");
+            return parsed;
+        }
+
+        int AtLeastOne(string key, long fallback) => (int)Math.Max(Number(key, fallback), 1);
+
+        bool Flag(string key, bool fallback)
+        {
+            var raw = Text(key, fallback ? "true" : "false").Trim().ToLowerInvariant();
+            return raw switch
+            {
+                "true" => true,
+                "false" => false,
+                _ => throw new InvalidOperationException($"{key} must be true or false")
+            };
+        }
+
+        var acqRaw = Text("DATABASE_ACQUISITION_TIMEOUT", "5S").Trim();
+        var acqTimeout = ParseDuration(acqRaw);
+
+        var settings = new AppSettings
+        {
+            DatabaseUrl = Text("DATABASE_URL", "postgres://decisao:decisao@localhost:5432/decisao"),
+            DatabaseMaxConnections = (int)Number("DATABASE_MAX_CONNECTIONS", 20),
+            DatabaseAcquisitionTimeout = acqTimeout,
+            MigrateAtStart = Flag("MIGRATE_AT_START", true),
+
+            JwtPrivateKeyLocation = Text("JWT_PRIVATE_KEY_LOCATION", "/run/secrets/jwt-private.pem"),
+            JwtPublicKeyLocation = Text("JWT_PUBLIC_KEY_LOCATION", "/run/secrets/jwt-public.pem"),
+            JwtIssuer = Text("JWT_ISSUER", "https://decisao.net/issuer"),
+            JwtAudience = Text("JWT_AUDIENCE", "decisao-clients"),
+            AccessTokenTtlSeconds = Number("JWT_ACCESS_TTL_SECONDS", 900),
+            RefreshTokenTtlDays = Number("REFRESH_TOKEN_TTL_DAYS", 30),
+            InviteTtlHours = Number("INVITE_TTL_HOURS", 72),
+            PasswordResetTtlMinutes = Number("PASSWORD_RESET_TTL_MINUTES", 30),
+
+            WebUrl = Text("WEB_URL", "http://localhost:5174"),
+            AdminUrl = Text("ADMIN_URL", "http://localhost:5173"),
+            WebsiteUrl = Text("WEBSITE_URL", "http://localhost:1313"),
+            CorsEnabled = Flag("CORS_ENABLED", false),
+
+            MaxUploadBytes = Number("MAX_UPLOAD_BYTES", 10_485_760),
+            MaxBodyBytes = Number("MAX_BODY_BYTES", 11_534_336),
+            PasswordHashMaxConcurrent = AtLeastOne("PASSWORD_HASH_MAX_CONCURRENT", 4),
+            TenantWriteMaxConcurrent = AtLeastOne("TENANT_WRITE_MAX_CONCURRENT", 4),
+            JobsEnabled = Flag("JOBS_ENABLED", true),
+
+            TenantInactiveDays = AtLeastOne("TENANT_INACTIVE_DAYS", 90),
+            TenantRetentionEnabled = Flag("TENANT_RETENTION_ENABLED", true),
+
+            Port = (int)Number("PORT", 8080),
+            TlsCertFile = (get("TLS_CERT_FILE") ?? string.Empty).Trim(),
+            TlsKeyFile = (get("TLS_KEY_FILE") ?? string.Empty).Trim(),
+            TlsClientCaFile = (get("TLS_CLIENT_CA_FILE") ?? string.Empty).Trim(),
+
+            PlatformTotpKey = (get("PLATFORM_TOTP_KEY") ?? string.Empty).Trim(),
+            BillingTrialDays = AtLeastOne("BILLING_TRIAL_DAYS", 14),
+            BillingInvoiceDaysBefore = AtLeastOne("BILLING_INVOICE_DAYS_BEFORE", 5),
+            BillingGraceDays = AtLeastOne("BILLING_GRACE_DAYS", 7),
+
+            FiscalWorkerUrl = Text("FISCAL_WORKER_URL", "http://127.0.0.1:8085").TrimEnd('/'),
+            FiscalWorkerSecret = (get("FISCAL_WORKER_SECRET") ?? string.Empty).Trim(),
+            FiscalSchemasPath = Text("FISCAL_SCHEMAS_PATH", "schemas"),
+
+            FiscalTechCnpj = (get("FISCAL_TECH_CNPJ") ?? string.Empty).Trim(),
+            FiscalTechContact = (get("FISCAL_TECH_CONTACT") ?? string.Empty).Trim(),
+            FiscalTechEmail = (get("FISCAL_TECH_EMAIL") ?? string.Empty).Trim(),
+            FiscalTechPhone = (get("FISCAL_TECH_PHONE") ?? string.Empty).Trim(),
+
+            StorageBackend = Text("STORAGE_BACKEND", "memory").Trim().ToLowerInvariant(),
+            S3Bucket = Text("S3_BUCKET", "erp-files"),
+            S3PublicBaseUrl = (get("S3_PUBLIC_BASE_URL") ?? string.Empty).Trim().TrimEnd('/'),
+            S3Endpoint = Text("S3_ENDPOINT", "http://localhost:9000").Trim().TrimEnd('/'),
+            S3Region = Text("S3_REGION", "us-east-1"),
+            S3AccessKeyId = Text("S3_ACCESS_KEY_ID", get("AWS_ACCESS_KEY_ID") ?? string.Empty),
+            S3SecretAccessKey = Text("S3_SECRET_ACCESS_KEY", get("AWS_SECRET_ACCESS_KEY") ?? string.Empty),
+            S3ForcePathStyle = Flag("S3_FORCE_PATH_STYLE", true),
+            S3PresignTtlSeconds = Number("S3_PRESIGN_TTL_SECONDS", 3600),
+        };
+
+        if (string.IsNullOrEmpty(settings.TlsCertFile) != string.IsNullOrEmpty(settings.TlsKeyFile))
+            throw new InvalidOperationException("TLS_CERT_FILE and TLS_KEY_FILE must be set together");
+
+        if (!string.IsNullOrEmpty(settings.TlsClientCaFile) && string.IsNullOrEmpty(settings.TlsCertFile))
+            throw new InvalidOperationException("TLS_CLIENT_CA_FILE requires TLS_CERT_FILE and TLS_KEY_FILE");
+
+        if (settings.TenantInactiveDays < 15)
+            throw new InvalidOperationException("TENANT_INACTIVE_DAYS must be at least 15");
+
+        return settings;
+    }
+
+    public string[] AllowedCorsOrigins()
+    {
+        var origins = new List<string>();
+        foreach (var raw in new[] { AdminUrl, WebUrl, WebsiteUrl })
+        {
+            foreach (var part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var trimmed = part.Trim().TrimEnd('/');
+                if (!string.IsNullOrEmpty(trimmed))
+                    origins.Add(trimmed);
+            }
+        }
+        return [.. origins];
+    }
+
+    public string BuildNpgsqlConnectionString()
+    {
+        var uri = new Uri(DatabaseUrl);
+        var userInfo = uri.UserInfo.Split(':', 2);
+        var builder = new Npgsql.NpgsqlConnectionStringBuilder
+        {
+            Host = uri.Host,
+            Port = uri.Port > 0 ? uri.Port : 5432,
+            Database = uri.AbsolutePath.TrimStart('/'),
+            Username = userInfo.Length > 0 ? Uri.UnescapeDataString(userInfo[0]) : string.Empty,
+            Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty,
+            MaxPoolSize = Math.Max(DatabaseMaxConnections, 1),
+            Timeout = Math.Max((int)Math.Ceiling(DatabaseAcquisitionTimeout.TotalSeconds), 1),
+            IncludeErrorDetail = false
+        };
+
+        if (!string.IsNullOrEmpty(uri.Query))
+        {
+            foreach (var pair in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var kv = pair.Split('=', 2);
+                if (kv.Length == 2 && kv[0].Equals("sslmode", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (Enum.TryParse<Npgsql.SslMode>(kv[1], ignoreCase: true, out var mode))
+                        builder.SslMode = mode;
+                }
+            }
+        }
+
+        return builder.ConnectionString;
+    }
+
+    public static TimeSpan ParseDuration(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            throw new InvalidOperationException("Duration cannot be empty");
+
+        var upper = value.Trim().ToUpperInvariant();
+        if (upper.StartsWith("PT", StringComparison.Ordinal))
+            upper = upper[2..];
+
+        if (upper.EndsWith("MS", StringComparison.Ordinal) &&
+            double.TryParse(upper[..^2], System.Globalization.CultureInfo.InvariantCulture, out var ms))
+            return TimeSpan.FromMilliseconds(ms);
+
+        if (upper.EndsWith('S') &&
+            double.TryParse(upper[..^1], System.Globalization.CultureInfo.InvariantCulture, out var s))
+            return TimeSpan.FromSeconds(s);
+
+        if (upper.EndsWith('M') &&
+            double.TryParse(upper[..^1], System.Globalization.CultureInfo.InvariantCulture, out var m))
+            return TimeSpan.FromMinutes(m);
+
+        if (upper.EndsWith('H') &&
+            double.TryParse(upper[..^1], System.Globalization.CultureInfo.InvariantCulture, out var h))
+            return TimeSpan.FromHours(h);
+
+        throw new InvalidOperationException($"Invalid duration '{value}' (expected e.g. 5S, 500MS, 2M)");
+    }
+}

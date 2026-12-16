@@ -1,0 +1,501 @@
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json.Serialization;
+using Decisao.Core.Api.Features.Billing;
+using Decisao.Core.Api.Infrastructure.Data;
+using Decisao.Core.Api.Infrastructure.Http;
+using Decisao.Core.Api.Infrastructure.Security;
+using Decisao.Core.Api.Infrastructure.Serialization;
+using Npgsql;
+
+namespace Decisao.Core.Api.Features.Platform;
+
+public sealed record PlatformSigninRequest(
+    [property: Required, EmailAddress] string Email,
+    [property: Required] string Password);
+
+public sealed record PlatformAccountDto(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("email")] string Email,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("role")] string Role);
+
+public sealed record PlatformAuthResponse(
+    [property: JsonPropertyName("accessToken")] string AccessToken,
+    [property: JsonPropertyName("expiresAt")] string ExpiresAt,
+    [property: JsonPropertyName("account")] PlatformAccountDto Account);
+
+public sealed record PlatformCompanyItem(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("legalName")] string LegalName,
+    [property: JsonPropertyName("tradeName")] string TradeName,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("blockedReason")] string? BlockedReason,
+    [property: JsonPropertyName("subscriptionStatus")] string? SubscriptionStatus,
+    [property: JsonPropertyName("planCode")] string? PlanCode,
+    [property: JsonPropertyName("planName")] string? PlanName,
+    [property: JsonPropertyName("lastAccessAt")] string? LastAccessAt,
+    [property: JsonPropertyName("createdAt")] string? CreatedAt);
+
+public sealed record SuspendCompanyRequest(
+    [property: Required, StringLength(500, MinimumLength = 3)] string Reason);
+
+public sealed record UpsertPlanRequest(
+    [property: Required, StringLength(50)] string Code,
+    [property: Required, StringLength(100)] string Name,
+    [property: StringLength(500)] string? Description,
+    [property: Range(0, 9999999)] decimal Price,
+    int? MaxUsers,
+    int? MaxStores,
+    int? MaxFiscalDocuments,
+    bool Active = true,
+    bool Public = true,
+    bool IsDefault = false,
+    int SortOrder = 0);
+
+public static class PlatformEndpoints
+{
+    private const string PlatformTenantMarker = "__platform__";
+
+    public static void MapPlatformEndpoints(this IEndpointRouteBuilder routes)
+    {
+        var group = routes.MapGroup("/v1/platform").WithTags("Platform");
+
+        group.MapPost("/auth/signin", SigninAsync)
+            .WithSummary("Authenticate a platform operator or partner");
+
+        group.MapGet("/companies", ListCompaniesAsync)
+            .WithSummary("List all tenant companies across the platform (operator only)");
+
+        group.MapPost("/companies/{id}/suspend", SuspendCompanyAsync)
+            .WithSummary("Suspend a tenant company (operator only)");
+
+        group.MapPost("/companies/{id}/activate", ActivateCompanyAsync)
+            .WithSummary("Reactivate a suspended tenant company (operator only)");
+
+        group.MapGet("/plans", ListAllPlansAsync)
+            .WithSummary("List all billing plans including private/inactive (operator only)");
+
+        group.MapPost("/plans", CreatePlanAsync)
+            .WithSummary("Create a new billing plan (operator only)");
+
+        group.MapPut("/plans/{id:guid}", UpdatePlanAsync)
+            .WithSummary("Update an existing billing plan (operator only)");
+    }
+
+    private static async Task<IResult> SigninAsync(
+        HttpContext ctx,
+        PlatformSigninRequest req,
+        DbSession db,
+        PasswordHasher hasher,
+        JwtService jwt,
+        CancellationToken ct)
+    {
+        var email = req.Email.Trim().ToLowerInvariant();
+        var ip = ctx.Connection.RemoteIpAddress?.ToString();
+        var ua = ctx.Request.Headers.UserAgent.ToString();
+
+        var result = await db.WriteGlobalAsync(async (conn, tx, token) =>
+        {
+            await using var cmd = new NpgsqlCommand("""
+                select id, email, name, password_hash, role, status, failed_login_count, locked_until
+                from platform_account
+                where lower(email) = $1
+                for update
+                """, conn, tx);
+            cmd.Parameters.AddWithValue(email);
+
+            Guid id;
+            string accEmail, name, passwordHash, role, status;
+            int failedCount;
+            DateTimeOffset? lockedUntil;
+
+            await using (var r = await cmd.ExecuteReaderAsync(token))
+            {
+                if (!await r.ReadAsync(token))
+                    throw ProblemException.Unauthorized("invalid_credentials", "Credenciais inválidas.");
+                id = r.GetGuid(0);
+                accEmail = r.GetString(1);
+                name = r.GetString(2);
+                passwordHash = r.GetString(3);
+                role = r.GetString(4);
+                status = r.GetString(5);
+                failedCount = r.GetInt32(6);
+                lockedUntil = r.IsDBNull(7) ? null : r.GetFieldValue<DateTimeOffset>(7);
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            if (status != "active")
+                throw ProblemException.Forbidden("account_blocked", "Conta de plataforma bloqueada.");
+            if (lockedUntil.HasValue && lockedUntil.Value > now)
+                throw ProblemException.Unauthorized("account_locked", "Conta temporariamente bloqueada por excesso de tentativas.");
+
+            var valid = await hasher.VerifyAsync(req.Password, passwordHash, token);
+            if (!valid)
+            {
+                var nextFailed = failedCount + 1;
+                DateTimeOffset? nextLock = nextFailed >= 5 ? now.AddMinutes(15) : null;
+                await using var failCmd = new NpgsqlCommand(
+                    "update platform_account set failed_login_count = $1, locked_until = $2, updated_at = $3 where id = $4",
+                    conn, tx);
+                failCmd.Parameters.AddWithValue(nextFailed);
+                failCmd.Parameters.AddWithValue((object?)nextLock ?? DBNull.Value);
+                failCmd.Parameters.AddWithValue(now);
+                failCmd.Parameters.AddWithValue(id);
+                await failCmd.ExecuteNonQueryAsync(token);
+                throw ProblemException.Unauthorized("invalid_credentials", "Credenciais inválidas.");
+            }
+
+            var sessionId = Guid.CreateVersion7();
+            var familyId = Guid.CreateVersion7();
+            var rawToken = RandomNumberGenerator.GetBytes(32);
+            var tokenHash = Convert.ToHexString(SHA256.HashData(rawToken)).ToLowerInvariant();
+            var expiresAt = now.AddHours(8);
+
+            await using var sessCmd = new NpgsqlCommand("""
+                insert into platform_session (id, account_id, family_id, token_hash, expires_at, user_agent, ip, created_at)
+                values ($1, $2, $3, $4, $5, $6, $7, $8)
+                """, conn, tx);
+            sessCmd.Parameters.AddWithValue(sessionId);
+            sessCmd.Parameters.AddWithValue(id);
+            sessCmd.Parameters.AddWithValue(familyId);
+            sessCmd.Parameters.AddWithValue(tokenHash);
+            sessCmd.Parameters.AddWithValue(expiresAt);
+            sessCmd.Parameters.AddWithValue(string.IsNullOrEmpty(ua) ? DBNull.Value : ua[..Math.Min(ua.Length, 500)]);
+            sessCmd.Parameters.AddWithValue((object?)ip ?? DBNull.Value);
+            sessCmd.Parameters.AddWithValue(now);
+            await sessCmd.ExecuteNonQueryAsync(token);
+
+            await using var updCmd = new NpgsqlCommand(
+                "update platform_account set failed_login_count = 0, locked_until = null, last_login_at = $1, updated_at = $1 where id = $2",
+                conn, tx);
+            updCmd.Parameters.AddWithValue(now);
+            updCmd.Parameters.AddWithValue(id);
+            await updCmd.ExecuteNonQueryAsync(token);
+
+            var accessToken = jwt.Issue(
+                userId: id,
+                email: accEmail,
+                roles: [$"platform:{role}"],
+                companyId: PlatformTenantMarker,
+                membershipId: id,
+                sessionId: sessionId,
+                issuedAt: now,
+                expiresAt: expiresAt);
+
+            return new PlatformAuthResponse(
+                accessToken,
+                FormatInstant(expiresAt),
+                new PlatformAccountDto(id.ToString(), accEmail, name, role));
+        }, ct);
+
+        return Results.Json(result, AppJsonContext.Default.PlatformAuthResponse);
+    }
+
+    private static async Task<IResult> ListCompaniesAsync(HttpContext ctx, DbSession db, CancellationToken ct)
+    {
+        await RequirePlatformOperatorAsync(ctx, db, ct);
+        var page = PageRequest.Parse(ctx.Request.Query);
+        var status = ctx.Request.Query["status"].ToString().Trim();
+        var q = ctx.Request.Query["q"].ToString().Trim();
+
+        var (items, total) = await db.ReadGlobalAsync(async (conn, token) =>
+        {
+            var where = new List<string>();
+            var args = new List<object>();
+            if (!string.IsNullOrEmpty(status))
+            {
+                args.Add(status);
+                where.Add($"c.status = ${args.Count}");
+            }
+            if (!string.IsNullOrEmpty(q))
+            {
+                args.Add($"%{q}%");
+                var p = args.Count;
+                where.Add($"(c.id ilike ${p} or c.legal_name ilike ${p} or c.trade_name ilike ${p})");
+            }
+
+            var whereSql = where.Count > 0 ? "where " + string.Join(" and ", where) : string.Empty;
+            await using var cnt = new NpgsqlCommand($"select count(*) from company c {whereSql}", conn);
+            foreach (var a in args) cnt.Parameters.AddWithValue(a);
+            var totalCount = (long)(await cnt.ExecuteScalarAsync(token) ?? 0L);
+
+            args.Add(page.Size);
+            var lim = args.Count;
+            args.Add(page.Offset);
+            var off = args.Count;
+
+            await using var cmd = new NpgsqlCommand($"""
+                select c.id, c.legal_name, c.trade_name, c.status, c.blocked_reason,
+                       s.status, p.code, p.name, c.last_access_at, c.created_at
+                from company c
+                left join subscription s on s.company_id = c.id
+                left join plan p on p.id = s.plan_id
+                {whereSql}
+                order by c.created_at desc nulls last
+                limit ${lim} offset ${off}
+                """, conn);
+            foreach (var a in args) cmd.Parameters.AddWithValue(a);
+
+            var list = new List<PlatformCompanyItem>();
+            await using var r = await cmd.ExecuteReaderAsync(token);
+            while (await r.ReadAsync(token))
+            {
+                list.Add(new PlatformCompanyItem(
+                    Id: r.GetString(0),
+                    LegalName: r.GetString(1),
+                    TradeName: r.GetString(2),
+                    Status: r.GetString(3),
+                    BlockedReason: r.IsDBNull(4) ? null : r.GetString(4),
+                    SubscriptionStatus: r.IsDBNull(5) ? null : r.GetString(5),
+                    PlanCode: r.IsDBNull(6) ? null : r.GetString(6),
+                    PlanName: r.IsDBNull(7) ? null : r.GetString(7),
+                    LastAccessAt: r.IsDBNull(8) ? null : FormatInstant(r.GetFieldValue<DateTimeOffset>(8)),
+                    CreatedAt: r.IsDBNull(9) ? null : FormatInstant(r.GetFieldValue<DateTimeOffset>(9))));
+            }
+            return (list.ToArray(), totalCount);
+        }, ct);
+
+        PaginationHeaders.Apply(ctx, page, total);
+        return Results.Json(items, AppJsonContext.Default.PlatformCompanyItemArray);
+    }
+
+    private static async Task<IResult> SuspendCompanyAsync(
+        HttpContext ctx,
+        string id,
+        SuspendCompanyRequest req,
+        DbSession db,
+        AccessCache accessCache,
+        CancellationToken ct)
+    {
+        var operatorId = await RequirePlatformOperatorAsync(ctx, db, ct);
+        await db.WriteGlobalAsync(async (conn, tx, token) =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            await using var cmd = new NpgsqlCommand("""
+                update company
+                set status = 'suspended', blocked_reason = $1, blocked_at = $2, updated_at = $2
+                where id = $3
+                """, conn, tx);
+            cmd.Parameters.AddWithValue(req.Reason.Trim());
+            cmd.Parameters.AddWithValue(now);
+            cmd.Parameters.AddWithValue(id);
+            if (await cmd.ExecuteNonQueryAsync(token) == 0)
+                throw ProblemException.NotFound("Empresa");
+
+            await WriteAuditAsync(conn, tx, operatorId, "company.suspend", "company", id, ctx, now, token);
+            return true;
+        }, ct);
+
+        accessCache.InvalidateTenant(id);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> ActivateCompanyAsync(
+        HttpContext ctx,
+        string id,
+        DbSession db,
+        AccessCache accessCache,
+        CancellationToken ct)
+    {
+        var operatorId = await RequirePlatformOperatorAsync(ctx, db, ct);
+        await db.WriteGlobalAsync(async (conn, tx, token) =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            await using var cmd = new NpgsqlCommand("""
+                update company
+                set status = 'active', blocked_reason = null, blocked_at = null, updated_at = $1
+                where id = $2
+                """, conn, tx);
+            cmd.Parameters.AddWithValue(now);
+            cmd.Parameters.AddWithValue(id);
+            if (await cmd.ExecuteNonQueryAsync(token) == 0)
+                throw ProblemException.NotFound("Empresa");
+
+            await WriteAuditAsync(conn, tx, operatorId, "company.activate", "company", id, ctx, now, token);
+            return true;
+        }, ct);
+
+        accessCache.InvalidateTenant(id);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> ListAllPlansAsync(HttpContext ctx, DbSession db, CancellationToken ct)
+    {
+        await RequirePlatformOperatorAsync(ctx, db, ct);
+        var plans = await db.ReadGlobalAsync(async (conn, token) =>
+        {
+            await using var cmd = new NpgsqlCommand("""
+                select id, code, name, description, price, max_users, max_stores, max_fiscal_documents,
+                       active, public, is_default, sort_order
+                from plan
+                order by sort_order asc, price asc
+                """, conn);
+            var list = new List<BillingPlanResponse>();
+            await using var r = await cmd.ExecuteReaderAsync(token);
+            while (await r.ReadAsync(token))
+                list.Add(BillingEndpoints.ReadPlan(r));
+            return list.ToArray();
+        }, ct);
+
+        return Results.Json(plans, AppJsonContext.Default.BillingPlanResponseArray);
+    }
+
+    private static async Task<IResult> CreatePlanAsync(
+        HttpContext ctx,
+        UpsertPlanRequest req,
+        DbSession db,
+        CancellationToken ct)
+    {
+        var operatorId = await RequirePlatformOperatorAsync(ctx, db, ct);
+        var id = Guid.CreateVersion7();
+
+        var plan = await db.WriteGlobalAsync(async (conn, tx, token) =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            await using var cmd = new NpgsqlCommand("""
+                insert into plan (
+                    id, code, name, description, price, max_users, max_stores, max_fiscal_documents,
+                    active, public, is_default, sort_order, created_at, updated_at)
+                values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13)
+                returning id, code, name, description, price, max_users, max_stores, max_fiscal_documents,
+                          active, public, is_default, sort_order
+                """, conn, tx);
+            cmd.Parameters.AddWithValue(id);
+            cmd.Parameters.AddWithValue(req.Code.Trim().ToLowerInvariant());
+            cmd.Parameters.AddWithValue(req.Name.Trim());
+            cmd.Parameters.AddWithValue((object?)req.Description?.Trim() ?? DBNull.Value);
+            cmd.Parameters.AddWithValue(req.Price);
+            cmd.Parameters.AddWithValue(req.MaxUsers.HasValue ? (object)req.MaxUsers.Value : DBNull.Value);
+            cmd.Parameters.AddWithValue(req.MaxStores.HasValue ? (object)req.MaxStores.Value : DBNull.Value);
+            cmd.Parameters.AddWithValue(req.MaxFiscalDocuments.HasValue ? (object)req.MaxFiscalDocuments.Value : DBNull.Value);
+            cmd.Parameters.AddWithValue(req.Active);
+            cmd.Parameters.AddWithValue(req.Public);
+            cmd.Parameters.AddWithValue(req.IsDefault);
+            cmd.Parameters.AddWithValue(req.SortOrder);
+            cmd.Parameters.AddWithValue(now);
+
+            BillingPlanResponse created;
+            await using (var r = await cmd.ExecuteReaderAsync(token))
+            {
+                await r.ReadAsync(token);
+                created = BillingEndpoints.ReadPlan(r);
+            }
+
+            await WriteAuditAsync(conn, tx, operatorId, "plan.create", "plan", id.ToString(), ctx, now, token);
+            return created;
+        }, ct);
+
+        return Results.Json(plan, AppJsonContext.Default.BillingPlanResponse, statusCode: StatusCodes.Status201Created);
+    }
+
+    private static async Task<IResult> UpdatePlanAsync(
+        HttpContext ctx,
+        Guid id,
+        UpsertPlanRequest req,
+        DbSession db,
+        CancellationToken ct)
+    {
+        var operatorId = await RequirePlatformOperatorAsync(ctx, db, ct);
+        var plan = await db.WriteGlobalAsync(async (conn, tx, token) =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            await using var cmd = new NpgsqlCommand("""
+                update plan
+                set code = $1, name = $2, description = $3, price = $4,
+                    max_users = $5, max_stores = $6, max_fiscal_documents = $7,
+                    active = $8, public = $9, is_default = $10, sort_order = $11, updated_at = $12
+                where id = $13
+                returning id, code, name, description, price, max_users, max_stores, max_fiscal_documents,
+                          active, public, is_default, sort_order
+                """, conn, tx);
+            cmd.Parameters.AddWithValue(req.Code.Trim().ToLowerInvariant());
+            cmd.Parameters.AddWithValue(req.Name.Trim());
+            cmd.Parameters.AddWithValue((object?)req.Description?.Trim() ?? DBNull.Value);
+            cmd.Parameters.AddWithValue(req.Price);
+            cmd.Parameters.AddWithValue(req.MaxUsers.HasValue ? (object)req.MaxUsers.Value : DBNull.Value);
+            cmd.Parameters.AddWithValue(req.MaxStores.HasValue ? (object)req.MaxStores.Value : DBNull.Value);
+            cmd.Parameters.AddWithValue(req.MaxFiscalDocuments.HasValue ? (object)req.MaxFiscalDocuments.Value : DBNull.Value);
+            cmd.Parameters.AddWithValue(req.Active);
+            cmd.Parameters.AddWithValue(req.Public);
+            cmd.Parameters.AddWithValue(req.IsDefault);
+            cmd.Parameters.AddWithValue(req.SortOrder);
+            cmd.Parameters.AddWithValue(now);
+            cmd.Parameters.AddWithValue(id);
+
+            BillingPlanResponse? updated = null;
+            await using (var r = await cmd.ExecuteReaderAsync(token))
+            {
+                if (await r.ReadAsync(token))
+                    updated = BillingEndpoints.ReadPlan(r);
+            }
+
+            if (updated is null)
+                throw ProblemException.NotFound("Plano");
+
+            await WriteAuditAsync(conn, tx, operatorId, "plan.update", "plan", id.ToString(), ctx, now, token);
+            return updated;
+        }, ct);
+
+        return Results.Json(plan, AppJsonContext.Default.BillingPlanResponse);
+    }
+
+    private static async Task<Guid> RequirePlatformOperatorAsync(HttpContext ctx, DbSession db, CancellationToken ct)
+    {
+        var auth = ctx.Request.Headers.Authorization.ToString();
+        if (!auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            throw ProblemException.Unauthorized("missing_token", "Token de plataforma ausente.");
+
+        var token = auth[7..].Trim();
+        var jwt = ctx.RequestServices.GetRequiredService<JwtService>();
+        var (claims, _) = jwt.Validate(token);
+        if (claims is null || claims.CompanyId != PlatformTenantMarker)
+            throw ProblemException.Unauthorized("invalid_token", "Token de plataforma inválido.");
+
+        var isActiveOperator = await db.ReadGlobalAsync(async (conn, tok) =>
+        {
+            await using var cmd = new NpgsqlCommand(
+                "select role, status from platform_account where id = $1",
+                conn);
+            cmd.Parameters.AddWithValue(claims.UserId);
+            await using var r = await cmd.ExecuteReaderAsync(tok);
+            if (!await r.ReadAsync(tok))
+                return false;
+            return r.GetString(0) == "operator" && r.GetString(1) == "active";
+        }, ct);
+
+        if (!isActiveOperator)
+            throw ProblemException.Forbidden("platform_operator_required", "Acesso restrito a operadores da plataforma.");
+
+        return claims.UserId;
+    }
+
+    private static async Task WriteAuditAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        Guid accountId,
+        string action,
+        string targetType,
+        string targetId,
+        HttpContext ctx,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("""
+            insert into platform_audit (id, account_id, action, target_type, target_id, ip, created_at)
+            values ($1, $2, $3, $4, $5, $6, $7)
+            """, conn, tx);
+        cmd.Parameters.AddWithValue(Guid.CreateVersion7());
+        cmd.Parameters.AddWithValue(accountId);
+        cmd.Parameters.AddWithValue(action);
+        cmd.Parameters.AddWithValue(targetType);
+        cmd.Parameters.AddWithValue(targetId);
+        cmd.Parameters.AddWithValue((object?)ctx.Connection.RemoteIpAddress?.ToString() ?? DBNull.Value);
+        cmd.Parameters.AddWithValue(now);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    private static string FormatInstant(DateTimeOffset dt) =>
+        dt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+}
