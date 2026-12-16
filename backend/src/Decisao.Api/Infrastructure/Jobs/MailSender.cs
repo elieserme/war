@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Decisao.Api.Common;
 using Decisao.Api.Common.Mail;
+using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,14 +22,14 @@ public static class MailSender
     public static async Task<int> SendPending(AppDbContext db, IMailer mailer, ILogger log, CancellationToken ct = default)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        if (!await db.Database.SqlQuery<bool>($"select pg_try_advisory_xact_lock({SendLock}) as \"Value\"").SingleAsync(ct))
+        if (!await db.Sql.Scalar<bool>($"select pg_try_advisory_xact_lock({SendLock})", ct))
         {
             return 0;
         }
-        var list = await db.EmailOutboxs.FromSql($"""
-            select * from email_outbox where status = 'pending' and send_after <= now()
-            order by send_after limit {Batch} for update skip locked
-            """).ToListAsync(ct);
+        var list = await db.Sql.List<EmailOutbox>(new SqlText("select " + Table<EmailOutbox>.Map.Select("t") + $"""
+             from email_outbox t where t.status = 'pending' and t.send_after <= now()
+            order by t.send_after limit {Batch} for update skip locked
+            """), ct);
         foreach (var mail in list)
         {
             var attempt = (short)(mail.Attempts + 1);
@@ -47,7 +48,7 @@ public static class MailSender
                 mail.SendAfter = Clock.Now().AddMinutes(attempt);
             }
         }
-        await db.SaveChangesAsync(ct);
+        await db.Sql.UpdateMany(list, ct);
         await tx.CommitAsync(ct);
         return list.Count;
     }
