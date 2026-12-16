@@ -12,7 +12,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
 using Microsoft.AspNetCore.WebUtilities;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
 
 namespace Decisao.Api.Features.Support;
@@ -233,20 +232,29 @@ public sealed partial class Tickets(AppDbContext db, IObjectStorage storage, Ima
         public string? LastAuthor { get; init; }
     }
 
-    /// <summary>The tickets with what their views show; status is one, or open (any but closed)</summary>
-    private IQueryable<Row> Rows(string status) =>
-        from t in db.SupportTickets.AsNoTracking()
-        join c in db.Companies on t.CompanyId equals c.Id
-        where status == "" || t.Status == status || (status == "open" && t.Status != "closed")
-        select new Row
+    /// <summary>The where of the tickets (t, with their company c); status is one, or open (any but closed)</summary>
+    private static SqlText Where(string status) =>
+        new SqlText("true").Append($" and ({status} = '' or t.status = {status} or ({status} = 'open' and t.status <> 'closed'))");
+
+    private const string From = " from support_ticket t join company c on c.id = t.company_id where ";
+
+    /// <summary>The tickets of the where (and what follows it) with what their views show</summary>
+    private Task<List<Row>> Rows(SqlText where, string tail, CancellationToken ct)
+    {
+        var map = Table<SupportTicket>.Map;
+        var text = new SqlText("""
+            select c.trade_name, c.legal_name, u.name, u.email,
+            (select count(*) from support_message m where m.ticket_id = t.id),
+            (select m.author from support_message m where m.ticket_id = t.id order by m.created_at desc, m.id desc limit 1),
+            """ + " " + map.Select("t") + " from support_ticket t join company c on c.id = t.company_id"
+            + " left join custom_user u on u.id = t.user_id where ").Also(x => Common.Crud.Crud.Append(x, where)).Push(tail);
+        return db.Sql.Rows(text, r => new Row
         {
-            Ticket = t, Company = c.TradeName, LegalName = c.LegalName,
-            UserName = db.CustomUsers.Where(u => u.Id == t.UserId).Select(u => u.Name).FirstOrDefault(),
-            UserEmail = db.CustomUsers.Where(u => u.Id == t.UserId).Select(u => u.Email).FirstOrDefault(),
-            Messages = db.SupportMessages.LongCount(m => m.TicketId == t.Id),
-            LastAuthor = db.SupportMessages.Where(m => m.TicketId == t.Id).OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id)
-                .Select(m => m.Author).FirstOrDefault(),
-        };
+            Company = r.GetString(0), LegalName = r.IsDBNull(1) ? null : r.GetString(1), UserName = r.IsDBNull(2) ? null : r.GetString(2),
+            UserEmail = r.IsDBNull(3) ? null : r.GetString(3), Messages = r.GetInt64(4), LastAuthor = r.IsDBNull(5) ? null : r.GetString(5),
+            Ticket = map.Read(r, 6),
+        }, ct);
+    }
 
     private static TicketView View(Row r, IReadOnlyList<MessageView>? messages = null)
     {
@@ -263,47 +271,62 @@ public sealed partial class Tickets(AppDbContext db, IObjectStorage storage, Ima
     public Task<(List<TicketView> Items, long Total)> OfCompany(string company, Guid? user, string status, string q, int page, int size,
         CancellationToken ct)
     {
-        var pattern = Like(q);
-        return Page(Rows(status).Where(r => r.Ticket.CompanyId == company && (user == null || r.Ticket.UserId == user)
-            && (q == "" || EF.Functions.ILike(r.Ticket.Subject, pattern, @"\") || r.Ticket.Number.ToString() == q)), page, size, ct);
+        var where = Where(status).Append($" and t.company_id = {company}");
+        if (user is { } u)
+        {
+            where.Append($" and t.user_id = {u}");
+        }
+        if (q.Length > 0)
+        {
+            where.Append($" and (t.subject ilike {Like(q)} escape '\\' or t.number::text = {q})");
+        }
+        return Page(where, page, size, ct);
     }
 
     /// <summary>A page of the tickets of every company; q is the subject, the name or the CNPJ of the company, or the number</summary>
     public Task<(List<TicketView> Items, long Total)> OfPlatform(string status, string company, string category, string q, int page,
         int size, CancellationToken ct)
     {
-        var pattern = Like(q);
         var (upperCompany, upper) = (company.ToUpperInvariant(), q.ToUpperInvariant());
-        return Page(Rows(status).Where(r => (company == "" || r.Ticket.CompanyId == upperCompany)
-            && (category == "" || r.Ticket.Category == category)
-            && (q == "" || EF.Functions.ILike(r.Ticket.Subject, pattern, @"\") || EF.Functions.ILike(r.Company, pattern, @"\")
-                || EF.Functions.ILike(r.LegalName!, pattern, @"\") || r.Ticket.CompanyId == upper || r.Ticket.Number.ToString() == q)),
-            page, size, ct);
+        var where = Where(status);
+        if (company.Length > 0)
+        {
+            where.Append($" and t.company_id = {upperCompany}");
+        }
+        if (category.Length > 0)
+        {
+            where.Append($" and t.category = {category}");
+        }
+        if (q.Length > 0)
+        {
+            var p = where.Param(Like(q));
+            where.Push(" and (t.subject ilike " + p + @" escape '\' or c.trade_name ilike " + p + @" escape '\' or c.legal_name ilike "
+                + p + @" escape '\'").Append($" or t.company_id = {upper} or t.number::text = {q})");
+        }
+        return Page(where, page, size, ct);
     }
 
-    private static async Task<(List<TicketView> Items, long Total)> Page(IQueryable<Row> query, int page, int size, CancellationToken ct)
+    private async Task<(List<TicketView> Items, long Total)> Page(SqlText where, int page, int size, CancellationToken ct)
     {
-        var total = await query.LongCountAsync(ct);
-        var rows = await query.OrderByDescending(r => r.Ticket.LastMessageAt).ThenByDescending(r => r.Ticket.Number)
-            .Skip(page * size).Take(size).ToListAsync(ct);
+        var total = await db.Sql.Scalar<long>(new SqlText("select count(*)" + From).Also(x => Common.Crud.Crud.Append(x, where)), ct);
+        var rows = await Rows(where, $" order by t.last_message_at desc, t.number desc limit {size} offset {page * size}", ct);
         return (rows.Select(r => View(r)).ToList(), total);
     }
 
     /// <summary>A ticket, of the company when given, without its messages; null when there is none</summary>
     public async Task<TicketView?> Find(Guid id, string company, CancellationToken ct) =>
-        await Rows("").Where(r => r.Ticket.Id == id && (company == "" || r.Ticket.CompanyId == company)).FirstOrDefaultAsync(ct) is { } row
+        (await Rows(new SqlText("true").Append($" and t.id = {id} and ({company} = '' or t.company_id = {company})"), "", ct))
+            .FirstOrDefault() is { } row
             ? View(row)
             : null;
 
     /// <summary>The ticket with its messages, the oldest first, and their files</summary>
     public async Task<TicketView> Detail(Guid id, CancellationToken ct)
     {
-        var row = await Rows("").Where(r => r.Ticket.Id == id).FirstOrDefaultAsync(ct) ?? throw Problem.NotFound().ToException();
-        var messages = await db.SupportMessages.AsNoTracking().Where(m => m.TicketId == id).OrderBy(m => m.CreatedAt).ThenBy(m => m.Id)
-            .ToListAsync(ct);
-        var ids = messages.Select(m => m.Id).ToList();
-        var files = (await db.SupportAttachments.AsNoTracking().Where(a => ids.Contains(a.MessageId)).OrderBy(a => a.CreatedAt)
-            .ThenBy(a => a.Id).ToListAsync(ct)).ToLookup(a => a.MessageId);
+        var row = (await Rows(new SqlText("true").Append($" and t.id = {id}"), "", ct)).FirstOrDefault() ?? throw Problem.NotFound().ToException();
+        var messages = await db.Sql.List<SupportMessage>($"t.ticket_id = {id}", "t.created_at, t.id", ct);
+        var ids = messages.Select(m => m.Id).ToArray();
+        var files = (await db.Sql.List<SupportAttachment>($"t.message_id = any({ids})", "t.created_at, t.id", ct)).ToLookup(a => a.MessageId);
         return View(row, messages.Select(m => new MessageView(m.Id, m.Author, m.AuthorName, m.Body, m.CreatedAt,
             files[m.Id].Select(a => new AttachmentView(a.Id, a.FileName, a.ContentType, a.SizeBytes, urls.Presigned(a.StorageKey))).ToList()))
             .ToList());
@@ -311,26 +334,24 @@ public sealed partial class Tickets(AppDbContext db, IObjectStorage storage, Ima
 
     /// <summary>Holds the ticket for a change, in the transaction; 404 when there is none (of the company, when given)</summary>
     public async Task<SupportTicket> Lock(Guid id, string company, CancellationToken ct) =>
-        await db.SupportTickets.FromSql($"select * from support_ticket where id = {id} and ({company} = '' or company_id = {company}) for update")
-            .FirstOrDefaultAsync(ct) ?? throw Problem.NotFound().ToException();
+        (await db.Sql.List<SupportTicket>(db.Sql.From<SupportTicket>($"t.id = {id} and ({company} = '' or t.company_id = {company})")
+            .Push(" for update"), ct)).FirstOrDefault() ?? throw Problem.NotFound().ToException();
 
     /// <summary>Writes the message and its files (already stored)</summary>
-    public void AddMessage(Guid ticket, string author, Guid? user, Guid? account, string authorName, string body, IReadOnlyList<StoredFile> files)
+    public async Task AddMessage(Guid ticket, string author, Guid? user, Guid? account, string authorName, string body,
+        IReadOnlyList<StoredFile> files)
     {
         var now = Clock.Now();
         var id = Ids.New();
-        db.SupportMessages.Add(new SupportMessage
+        await db.Sql.Insert(new SupportMessage
         {
             Id = id, TicketId = ticket, Author = author, UserId = user, AccountId = account, AuthorName = authorName, Body = body.Trim(),
             CreatedAt = now,
         });
-        foreach (var f in files)
+        await db.Sql.InsertMany(files.Select(f => new SupportAttachment
         {
-            db.SupportAttachments.Add(new SupportAttachment
-            {
-                Id = f.Id, MessageId = id, FileName = f.Name, ContentType = f.ContentType, SizeBytes = f.Size, StorageKey = f.Key, CreatedAt = now,
-            });
-        }
+            Id = f.Id, MessageId = id, FileName = f.Name, ContentType = f.ContentType, SizeBytes = f.Size, StorageKey = f.Key, CreatedAt = now,
+        }).ToList());
     }
 
     private static Dictionary<string, string> Payload(TicketView t, string body, string link)

@@ -7,7 +7,6 @@ using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Features.Platform;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Support;
 
@@ -106,15 +105,14 @@ public sealed class OpenTicket(AppDbContext db, Writes writes, Tickets tickets, 
         try
         {
             await using var write = await writes.BeginGlobal(caller.UserId, ct);
-            var name = await db.CustomUsers.Where(u => u.Id == caller.UserId).Select(u => u.Name).FirstAsync(ct);
+            var name = (await db.Sql.Scalar<string>($"select name from custom_user where id = {caller.UserId}", ct))!;
             var now = Clock.Now();
-            db.SupportTickets.Add(new SupportTicket
+            await db.Sql.Insert(new SupportTicket
             {
                 Id = id, CompanyId = company, UserId = caller.UserId, Subject = m.Subject.Trim(), Category = m.Category,
                 Status = "waiting_support", OpenedBy = "user", LastMessageAt = now, CreatedAt = now,
             });
-            tickets.AddMessage(id, "user", caller.UserId, null, name, m.Body, files);
-            await write.Save(ct);
+            await tickets.AddMessage(id, "user", caller.UserId, null, name, m.Body, files);
             await tickets.ToTeam((await tickets.Find(id, company, ct))!, "support_opened", name, m.Body);
             await write.Commit(ct);
         }
@@ -161,9 +159,10 @@ public sealed class ReplyTicket(AppDbContext db, Writes writes, Tickets tickets,
                 throw Problem.Conflict("ticket_closed", "O chamado foi encerrado há mais de 7 dias. Abra um novo chamado.").ToException();
             }
             var before = (await tickets.Find(id, company, ct))!;
-            var name = await db.CustomUsers.Where(u => u.Id == caller.UserId).Select(u => u.Name).FirstAsync(ct);
+            var name = (await db.Sql.Scalar<string>($"select name from custom_user where id = {caller.UserId}", ct))!;
             (ticket.Status, ticket.ClosedAt, ticket.ClosedBy, ticket.LastMessageAt, ticket.UpdatedAt) = ("waiting_support", null, null, now, now);
-            tickets.AddMessage(id, "user", caller.UserId, null, name, m.Body, files);
+            await db.Sql.Update(ticket, ct);
+            await tickets.AddMessage(id, "user", caller.UserId, null, name, m.Body, files);
             await tickets.ToTeam(before, "support_user_reply", name, m.Body);
             await write.Commit(ct);
         }
@@ -250,11 +249,11 @@ public sealed class OpenPlatformTicket(AppDbContext db, Writes writes, Tickets t
         {
             throw Problem.Validation(errors).ToException();
         }
-        if (!await db.Companies.AnyAsync(c => c.Id == m.CompanyId, ct))
+        if (await db.Sql.FirstAll<Company>($"t.id = {m.CompanyId}", ct: ct) is null)
         {
             throw Problem.Invalid("companyId", "empresa não encontrada").ToException();
         }
-        if (!await db.UserCompanies.AnyAsync(u => u.CompanyId == m.CompanyId && u.UserId == m.UserId, ct))
+        if (!await db.Sql.Scalar<bool>($"select exists (select 1 from user_company where company_id = {m.CompanyId} and user_id = {m.UserId})", ct))
         {
             throw Problem.Invalid("userId", "não é usuário da empresa").ToException();
         }
@@ -263,15 +262,14 @@ public sealed class OpenPlatformTicket(AppDbContext db, Writes writes, Tickets t
         try
         {
             await using var write = await writes.BeginGlobal(caller.AccountId, ct);
-            var name = await db.PlatformAccounts.Where(a => a.Id == caller.AccountId).Select(a => a.Name).FirstAsync(ct);
+            var name = (await db.Sql.FirstAll<PlatformAccount>($"t.id = {caller.AccountId}", ct: ct))!.Name;
             var now = Clock.Now();
-            db.SupportTickets.Add(new SupportTicket
+            await db.Sql.Insert(new SupportTicket
             {
                 Id = id, CompanyId = m.CompanyId, UserId = m.UserId, Subject = m.Subject.Trim(), Category = m.Category,
                 Status = "waiting_user", OpenedBy = "operator", AccountId = caller.AccountId, LastMessageAt = now, CreatedAt = now,
             });
-            tickets.AddMessage(id, "operator", null, caller.AccountId, name, m.Body, files);
-            await write.Save(ct);
+            await tickets.AddMessage(id, "operator", null, caller.AccountId, name, m.Body, files);
             var t = (await tickets.Find(id, "", ct))!;
             await tickets.ToUser(t, "support_created", m.Body);
             await PlatformAuditLog.Add(db, caller, "support.ticket_opened", "support_ticket", id.ToString(),
@@ -303,6 +301,7 @@ public static class PlatformTicketChanges
             await using var write = await services.GetRequiredService<Writes>().BeginGlobal(caller.AccountId, ct);
             var ticket = await tickets.Lock(id, "", ct);
             await change(ticket, (await tickets.Find(id, "", ct))!, files, Clock.Now());
+            await db.Sql.Update(ticket, ct);
             await PlatformAuditLog.Add(db, caller, action, "support_ticket", id.ToString(),
                 new Dictionary<string, object?> { ["number"] = ticket.Number, ["company"] = ticket.CompanyId });
             await write.Commit(ct);
@@ -335,9 +334,9 @@ public sealed class ReplyPlatformTicket(AppDbContext db, Tickets tickets, Platfo
         m.Check(opening: false);
         var view = await this.Change(caller, "support.ticket_replied", m.Files, async (ticket, before, files, now) =>
         {
-            var name = await db.PlatformAccounts.Where(a => a.Id == caller.AccountId).Select(a => a.Name).FirstAsync(ct);
+            var name = (await db.Sql.FirstAll<PlatformAccount>($"t.id = {caller.AccountId}", ct: ct))!.Name;
             (ticket.Status, ticket.ClosedAt, ticket.ClosedBy, ticket.LastMessageAt, ticket.UpdatedAt) = ("waiting_user", null, null, now, now);
-            tickets.AddMessage(ticket.Id, "operator", null, caller.AccountId, name, m.Body, files);
+            await tickets.AddMessage(ticket.Id, "operator", null, caller.AccountId, name, m.Body, files);
             await tickets.ToUser(before, "support_reply", m.Body);
         }, ct);
         await this.Created(view, OpenPlatformTicket.Location, ct);
