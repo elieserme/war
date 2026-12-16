@@ -1,3 +1,4 @@
+using Decisao.Core.Api.Infrastructure.Serialization;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -500,10 +501,10 @@ public static class StockDocumentsEndpoints
             foreach (var node in arr)
             {
                 if (node is not JsonObject item) continue;
-                if (item["countedQuantity"] is JsonValue cv && cv.TryGetValue<decimal>(out var counted) &&
-                    item["expectedQuantity"] is JsonValue ev && ev.TryGetValue<decimal>(out var expected))
+                if (DecimalText.TryRead(item["countedQuantity"], out var counted) &&
+                    DecimalText.TryRead(item["expectedQuantity"], out var expected))
                 {
-                    item["difference"] = Math.Round(counted - expected, 4, MidpointRounding.AwayFromZero);
+                    item["difference"] = DecimalText.Scaled(counted - expected, 4);
                 }
                 else
                 {
@@ -518,7 +519,7 @@ public static class StockDocumentsEndpoints
             if (row.Get(child, "countedQuantity") is decimal counted &&
                 row.Get(child, "expectedQuantity") is decimal expected)
             {
-                writer.WriteNumber("difference", Math.Round(counted - expected, 4, MidpointRounding.AwayFromZero));
+                writer.WriteString("difference", DecimalText.Scaled(counted - expected, 4));
             }
             else
             {

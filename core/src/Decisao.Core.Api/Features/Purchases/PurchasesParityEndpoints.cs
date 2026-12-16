@@ -1,3 +1,4 @@
+using Decisao.Core.Api.Infrastructure.Serialization;
 using System.Buffers;
 using System.Globalization;
 using System.Text;
@@ -1343,7 +1344,7 @@ public static partial class PurchasesParityEndpoints
             {
                 w.WriteStartObject();
                 w.WriteString("code", code);
-                w.WriteNumber("quantity", q);
+                w.WriteString("quantity", DecimalText.Plain(q));
                 if (mfg is not null) w.WriteString("manufacturingDate", mfg);
                 if (exp is not null) w.WriteString("expirationDate", exp);
                 w.WriteEndObject();

@@ -447,7 +447,8 @@ public static class FinanceEndpoints
         return Results.Ok(new SettleBatchResponse(req.InstallmentIds.Distinct().Count(), Money(totalSettled)));
     }
 
-    private static async Task<decimal> SettleInstallmentInTxAsync(
+    /// <summary>Settles an installment (Go's finance.Settle); returns the net amount posted.</summary>
+    internal static async Task<decimal> SettleInstallmentInTxAsync(
         DbWriteTx tx,
         Guid installmentId,
         Guid accountId,
@@ -458,16 +459,18 @@ public static class FinanceEndpoints
         decimal fee,
         DateOnly? paidAt,
         Guid? paymentMethodId,
-        CancellationToken ct)
+        CancellationToken ct,
+        Guid? cashSessionId = null)
     {
         Guid titleId, categoryId;
         Guid? partnerId, costCenterId;
         string kind, titleCode, titleDesc, instStatus;
         decimal instAmount, instPaid;
+        short instNumber, instCount;
 
         await using (var sel = tx.CreateCommand("""
             select i.title_id, t.kind, t.code, t.description, t.category_id, t.cost_center_id, t.partner_id,
-                   i.amount, i.paid_amount, i.status
+                   i.amount, i.paid_amount, i.status, i.installment_number, i.installments_count
             from financial_installment i
             join financial_title t on t.tenant_id = i.tenant_id and t.id = i.title_id
             where i.tenant_id = $1 and i.id = $2
@@ -488,6 +491,8 @@ public static class FinanceEndpoints
             instAmount = r.GetDecimal(7);
             instPaid = r.GetDecimal(8);
             instStatus = r.GetString(9);
+            instNumber = r.GetInt16(10);
+            instCount = r.GetInt16(11);
         }
 
         if (instStatus is not ("open" or "partial"))
@@ -509,13 +514,18 @@ public static class FinanceEndpoints
             AccountId: accountId,
             Direction: direction,
             Amount: netCash,
-            Kind: kind == "receivable" ? "receivable_settlement" : "payable_settlement",
-            Description: $"Baixa {titleCode} - {titleDesc}",
+            Kind: "settlement",
+            Description: $"{titleDesc} ({instNumber}/{instCount})",
             TransactionDate: settleDate,
             CategoryId: categoryId,
             CostCenterId: costCenterId,
             PartnerId: partnerId,
-            InstallmentId: installmentId), ct);
+            InstallmentId: installmentId,
+            CashSessionId: cashSessionId,
+            Principal: principal,
+            Interest: interest,
+            Fine: fine,
+            Discount: discount), ct);
 
         var nextPaid = FinanceLedgerService.Scale2(instPaid + principal);
         var nextInstStatus = nextPaid >= instAmount ? "paid" : "partial";

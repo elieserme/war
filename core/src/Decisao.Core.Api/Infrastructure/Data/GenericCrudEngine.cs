@@ -1,3 +1,4 @@
+using Decisao.Core.Api.Infrastructure.Serialization;
 using System.Buffers;
 using System.Globalization;
 using System.Text;
@@ -87,6 +88,8 @@ public sealed class CrudRecord
     public object?[] Values { get; }
     public List<ChildRow>[] Children { get; }
     private HashSet<string>? _providedFields;
+    /// <summary>The JSON body of a create, for what is not a field (a sale's "complete": true)</summary>
+    public JsonObject? Body { get; set; }
     public HashSet<string> ProvidedFields => _providedFields ??= new(StringComparer.Ordinal);
 
     public CrudRecord(ResourceSpec spec)
@@ -474,7 +477,7 @@ public static class GenericCrudEngine
                     {
                         ColumnKind.Date => ((DateOnly)val).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                         ColumnKind.Instant => ((DateTimeOffset)val).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
-                        ColumnKind.Decimal => Math.Round((decimal)val, f.DecimalScale, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture),
+                        ColumnKind.Decimal => DecimalText.Scaled((decimal)val, f.DecimalScale),
                         ColumnKind.Bool => (bool)val ? "true" : "false",
                         ColumnKind.TextList => string.Join(",", (string[])val),
                         _ => Convert.ToString(val, CultureInfo.InvariantCulture)
@@ -603,6 +606,7 @@ public static class GenericCrudEngine
             var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
             var body = await ReadJsonObjectAsync(ctx, ct);
             var record = ParseAndValidateRecord(spec, body);
+            record.Body = body;
 
             if (record.Id.HasValue && !DocumentValidator.IsUuidV7(record.Id.Value))
                 throw ProblemException.BadRequest("JSON inválido: " + DocumentValidator.NotUuidV7Message(record.Id.Value));
@@ -1187,7 +1191,7 @@ public static class GenericCrudEngine
                 writer.WriteNumber(f.EncodedJsonName, (long)value);
                 break;
             case ColumnKind.Decimal:
-                writer.WriteNumber(f.EncodedJsonName, Math.Round((decimal)value, f.DecimalScale, MidpointRounding.AwayFromZero));
+                writer.WriteString(f.EncodedJsonName, DecimalText.Scaled((decimal)value, f.DecimalScale));
                 break;
             case ColumnKind.Date:
             {
@@ -1260,6 +1264,8 @@ public static class GenericCrudEngine
             spec.Hooks.Present(caller, record, obj, services);
         else
             spec.Hooks.Present(caller, record, obj);
+        // The hooks add computed values: the decimals among them as strings too (D06)
+        DecimalText.Normalize(obj);
         return obj;
     }
 
@@ -1326,9 +1332,29 @@ public static class GenericCrudEngine
             if (!body.TryGetPropertyValue(child.JsonName, out var childNode) || childNode is null)
                 continue;
 
-            if (childNode is not JsonArray arr)
-                throw ProblemException.BadRequest($"JSON inválido: o valor de '{child.JsonName}' deve ser uma lista.");
+            record.Children[c].AddRange(ParseChildRows(child, childNode, errors));
+        }
 
+        errors.ThrowIfAny();
+        return record;
+    }
+
+    /// <summary>The rows of a child list as the body gives them (a sale's payments on /complete)</summary>
+    public static List<ChildRow> ParseChildRows(ChildSpec child, JsonNode? childNode)
+    {
+        var errors = new ValidationErrors();
+        var rows = childNode is null ? [] : ParseChildRows(child, childNode, errors);
+        errors.ThrowIfAny();
+        return rows;
+    }
+
+    private static List<ChildRow> ParseChildRows(ChildSpec child, JsonNode childNode, ValidationErrors errors)
+    {
+        if (childNode is not JsonArray arr)
+            throw ProblemException.BadRequest($"JSON inválido: o valor de '{child.JsonName}' deve ser uma lista.");
+
+        var rows = new List<ChildRow>(arr.Count);
+        {
             for (var r = 0; r < arr.Count; r++)
             {
                 if (arr[r] is not JsonObject itemObj)
@@ -1353,18 +1379,16 @@ public static class GenericCrudEngine
 
                     ValidateFieldValue(cf, row.Values[fi], path, errors);
                 }
-                record.Children[c].Add(row);
+                rows.Add(row);
             }
         }
-
-        errors.ThrowIfAny();
-        return record;
+        return rows;
     }
 
     private static object? ResolveDefault(FieldSpec f)
     {
         if (f.DefaultToday && f.Kind == ColumnKind.Date)
-            return DateOnly.FromDateTime(DateTime.UtcNow);
+            return LocalDates.Today();
         return f.DefaultValue;
     }
 
@@ -1536,7 +1560,7 @@ public static class GenericCrudEngine
             ColumnKind.SmallInt => JsonValue.Create((short)value),
             ColumnKind.Int => JsonValue.Create((int)value),
             ColumnKind.BigInt => JsonValue.Create((long)value),
-            ColumnKind.Decimal => JsonValue.Create(Math.Round((decimal)value, f.DecimalScale, MidpointRounding.AwayFromZero)),
+            ColumnKind.Decimal => JsonValue.Create(DecimalText.Scaled((decimal)value, f.DecimalScale)),
             ColumnKind.Date => JsonValue.Create(((DateOnly)value).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
             ColumnKind.Instant => JsonValue.Create(((DateTimeOffset)value).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)),
             ColumnKind.Json => JsonNode.Parse((string)value),
@@ -1603,7 +1627,7 @@ public static class GenericCrudEngine
         return id;
     }
 
-    private static async Task<JsonObject> ReadJsonObjectAsync(HttpContext ctx, CancellationToken ct)
+    internal static async Task<JsonObject> ReadJsonObjectAsync(HttpContext ctx, CancellationToken ct)
     {
         var contentType = ctx.Request.ContentType?.ToLowerInvariant() ?? string.Empty;
         if (contentType.Length > 0 && !contentType.StartsWith("application/json", StringComparison.Ordinal) && !contentType.Contains("+json", StringComparison.Ordinal))

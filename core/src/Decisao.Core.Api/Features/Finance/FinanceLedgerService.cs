@@ -18,7 +18,12 @@ public sealed record FinancePosting(
     Guid? InstallmentId = null,
     Guid? TransferId = null,
     Guid? CashSessionId = null,
-    Guid? ReversalOf = null);
+    Guid? ReversalOf = null,
+    // The parts of a settlement (Go's finance.Settle): principal, interest, fine and discount
+    decimal? Principal = null,
+    decimal? Interest = null,
+    decimal? Fine = null,
+    decimal? Discount = null);
 
 public sealed record TitleCreateRequest(
     string Kind, // "receivable" | "payable"
@@ -79,8 +84,9 @@ public static class FinanceLedgerService
             insert into financial_transaction (
                 tenant_id, id, created_at, created_by, account_id, direction, amount, transaction_date,
                 description, category_id, cost_center_id, partner_id, installment_id, transfer_id,
-                cash_session_id, kind, reversal_of, reconciled, balance_after)
-            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, false, $18)
+                cash_session_id, kind, reversal_of, reconciled, balance_after,
+                principal_amount, interest_amount, fine_amount, discount_amount)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, false, $18, $19, $20, $21, $22)
             """);
         ins.Parameters.AddWithValue(tx.TenantId);
         ins.Parameters.AddWithValue(id);
@@ -100,6 +106,8 @@ public static class FinanceLedgerService
         ins.Parameters.AddWithValue(entry.Kind);
         ins.Parameters.AddWithValue(entry.ReversalOf.HasValue ? (object)entry.ReversalOf.Value : DBNull.Value);
         ins.Parameters.AddWithValue(nextBalance);
+        foreach (var part in new[] { entry.Principal, entry.Interest, entry.Fine, entry.Discount })
+            ins.Parameters.AddWithValue(part.HasValue ? Scale2(part.Value) : DBNull.Value);
         batch.BatchCommands.Add(ins);
 
         var upd = new NpgsqlBatchCommand("""
@@ -269,17 +277,16 @@ public static class FinanceLedgerService
         if (list.Count == 0)
             return [(baseDate.AddDays(30), total, null)];
 
-        var result = new (DateOnly, decimal, Guid?)[list.Count];
-        var allocated = 0m;
+        // As Go's finance.Split: each due is cut down to the cent, the cents left go to the first
+        var result = new (DateOnly DueDate, decimal Amount, Guid? PaymentMethodId)[list.Count];
+        var given = 0m;
         for (var i = 0; i < list.Count; i++)
         {
-            var amt = i == list.Count - 1
-                ? Scale2(total - allocated)
-                : Scale2(total * (list[i].Percent / 100m));
-            allocated += amt;
-            result[i] = (baseDate.AddDays(list[i].Days), amt, null);
+            var amt = Truncate2(total * list[i].Percent / 100m);
+            given += amt;
+            result[i] = (baseDate.AddDays(Math.Max(list[i].Days, 0)), amt, null);
         }
-        return result;
+        return FirstTakesTheCents(result, total - given);
     }
 
     public static (DateOnly DueDate, decimal Amount, Guid? PaymentMethodId)[] SplitEqualInstallments(
@@ -288,17 +295,27 @@ public static class FinanceLedgerService
         decimal totalAmount,
         Guid? paymentMethodId)
     {
+        // As Go's finance.SplitMonthly: equal monthly dues cut down to the cent, the cents left go
+        // to the first (100.00 in 3: 33.34, 33.33, 33.33); DateOnly.AddMonths keeps the last day of a
+        // shorter month, as Go's AddMonths
         var n = Math.Max(count, 1);
         var total = Scale2(totalAmount);
-        var result = new (DateOnly, decimal, Guid?)[n];
-        var baseShare = Math.Floor((total / n) * 100m) / 100m;
-        var remainder = Scale2(total - (baseShare * n));
-
+        var each = Truncate2(total / n);
+        var result = new (DateOnly DueDate, decimal Amount, Guid? PaymentMethodId)[n];
         for (var i = 0; i < n; i++)
-        {
-            var amt = i == n - 1 ? Scale2(baseShare + remainder) : baseShare;
-            result[i] = (firstDueDate.AddMonths(i), amt, paymentMethodId);
-        }
-        return result;
+            result[i] = (firstDueDate.AddMonths(i), each, paymentMethodId);
+        return FirstTakesTheCents(result, total - each * n);
+    }
+
+    private static decimal Truncate2(decimal v) => Math.Truncate(v * 100m) / 100m;
+
+    private static (DateOnly DueDate, decimal Amount, Guid? PaymentMethodId)[] FirstTakesTheCents(
+        (DateOnly DueDate, decimal Amount, Guid? PaymentMethodId)[] dues, decimal left)
+    {
+        if (left != 0m && dues.Length > 0)
+            dues[0].Amount = Scale2(dues[0].Amount + left);
+        if (dues.Any(d => d.Amount <= 0m))
+            throw ProblemException.Invalid("installments", "O valor é pequeno demais para tantas parcelas.");
+        return dues;
     }
 }

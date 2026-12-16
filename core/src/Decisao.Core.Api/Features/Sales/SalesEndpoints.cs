@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
+using Decisao.Core.Api.Features.Auth;
 using Decisao.Core.Api.Features.Finance;
 using Decisao.Core.Api.Features.Purchases;
 using Decisao.Core.Api.Features.Registers;
@@ -179,6 +181,15 @@ public static class SalesEndpoints
     private static async Task<IResult> CompleteOrderAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "sales.complete", ct);
+        // The body may give the payments, which then replace the order's (Go's completeOrder)
+        JsonNode? payments = null;
+        var paymentsGiven = false;
+        if (ctx.Request.ContentLength is > 0 || ctx.Request.Headers.TransferEncoding.Count > 0)
+        {
+            var body = await GenericCrudEngine.ReadJsonObjectAsync(ctx, ct);
+            paymentsGiven = body.TryGetPropertyValue("payments", out payments);
+        }
+
         await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, OrderSpec, id, true, ct)
             ?? throw ProblemException.NotFound();
@@ -189,146 +200,123 @@ public static class SalesEndpoints
             throw GenericCrudEngine.InvalidDocumentStatus(status, "concluir");
 
         var order = existing.Clone();
-        var warehouseId = order.GetGuid("warehouseId")!.Value;
-        var lines = ExtractStockLines(order);
-
-        if (status == "confirmed")
-            await StockService.ReleaseAsync(tx, warehouseId, lines, ct);
-
-        var allowNegative = order.GetInstant("offlineAt").HasValue;
-        var moved = await StockService.MoveLinesAsync(
-            tx, warehouseId, StockService.DirectionOut,
-            new StockMoveSource("sale", "sales_order", id), lines, allowNegative, ct);
-
-        var itemSpec = OrderSpec.Children[0];
-        var totalCost = 0m;
-        for (var i = 0; i < order.Children[0].Count; i++)
+        if (paymentsGiven)
         {
-            var unitCost = moved[i]?.UnitCost ?? 0m;
-            var qty = (decimal)order.Children[0][i].Get(itemSpec, "quantity")!;
-            order.Children[0][i].Set(itemSpec, "unitCost", unitCost);
-            totalCost += FinanceLedgerService.Scale2(qty * unitCost);
-        }
-        order.Set("totalCost", FinanceLedgerService.Scale2(totalCost));
-
-        // Process payments & financial postings
-        var orderTotal = order.GetDecimal("total");
-        var paySpec = OrderSpec.Children[1];
-        var paidSum = order.Children[1].Sum(p => (decimal)p.Get(paySpec, "amount")!);
-        if (orderTotal > 0m && paidSum < orderTotal)
-            throw ProblemException.Invalid("payments", "A soma dos pagamentos deve cobrir o total da venda.");
-
-        var changeTotal = 0m;
-        var revenueCategory = await FinanceLedgerService.FindSystemCategoryAsync(tx, "1.01", ct);
-        var feeCategory = await FinanceLedgerService.FindSystemCategoryAsync(tx, "2.11", ct);
-        Guid? activeCashSessionId = null;
-
-        await using (var csCmd = tx.CreateCommand("select id from cash_session where tenant_id = $1 and store_id = $2 and operator_id = $3 and status = 'open' order by opened_at desc limit 1"))
-        {
-            csCmd.Parameters.AddWithValue(caller.CompanyId);
-            csCmd.Parameters.AddWithValue(order.GetGuid("storeId")!.Value);
-            csCmd.Parameters.AddWithValue(caller.UserId);
-            if (await csCmd.ExecuteScalarAsync(ct) is Guid csid) activeCashSessionId = csid;
+            var rows = GenericCrudEngine.ParseChildRows(OrderSpec.Children[1], payments);
+            order.Children[1].Clear();
+            order.Children[1].AddRange(rows);
         }
 
-        var issueDate = order.Get("issueDate") as DateOnly? ?? DateOnly.FromDateTime(DateTime.UtcNow);
-        var code = order.GetString("code") ?? id.ToString();
-
-        foreach (var pay in order.Children[1])
-        {
-            var pmId = (Guid)pay.Get(paySpec, "paymentMethodId")!;
-            var amt = (decimal)pay.Get(paySpec, "amount")!;
-            var instCount = (short)(pay.Get(paySpec, "installments") ?? (short)1);
-            var received = pay.Get(paySpec, "receivedAmount") as decimal?;
-            var firstDue = pay.Get(paySpec, "firstDueDate") as DateOnly? ?? issueDate.AddDays(30);
-
-            string pmKind;
-            Guid? accountId;
-            decimal feePct;
-            bool generatesReceivable, allowsChange;
-
-            await using (var pmCmd = tx.CreateCommand("""
-                select kind, financial_account_id, fee_percent, generates_receivable, allows_change
-                from payment_method where tenant_id = $1 and id = $2
-                """))
-            {
-                pmCmd.Parameters.AddWithValue(caller.CompanyId);
-                pmCmd.Parameters.AddWithValue(pmId);
-                await using var r = await pmCmd.ExecuteReaderAsync(ct);
-                if (!await r.ReadAsync(ct))
-                    throw ProblemException.Invalid("payments", "Forma de pagamento não encontrada.");
-                pmKind = r.GetString(0);
-                accountId = r.IsDBNull(1) ? null : r.GetGuid(1);
-                feePct = r.GetDecimal(2);
-                generatesReceivable = r.GetBoolean(3);
-                allowsChange = r.GetBoolean(4);
-            }
-
-            if (allowsChange && received.HasValue && received.Value > amt)
-                changeTotal += FinanceLedgerService.Scale2(received.Value - amt);
-
-            if (pmKind == "cash" && activeCashSessionId.HasValue)
-                order.Set("cashSessionId", activeCashSessionId.Value);
-
-            if (generatesReceivable)
-            {
-                if (revenueCategory.HasValue)
-                {
-                    var installments = FinanceLedgerService.SplitEqualInstallments(firstDue, instCount, amt, pmId);
-                    await FinanceLedgerService.CreateTitleAsync(tx, new TitleCreateRequest(
-                        Kind: "receivable",
-                        PartnerId: order.GetGuid("customerId"),
-                        Description: $"Venda {code}",
-                        CategoryId: revenueCategory.Value,
-                        StoreId: order.GetGuid("storeId"),
-                        IssueDate: issueDate,
-                        TotalAmount: amt,
-                        SourceType: "sales_order",
-                        SourceId: id,
-                        DocumentNumber: code,
-                        Installments: installments), ct);
-                }
-            }
-            else if (accountId.HasValue)
-            {
-                await FinanceLedgerService.PostTransactionAsync(tx, new FinancePosting(
-                    AccountId: accountId.Value,
-                    Direction: FinanceLedgerService.Credit,
-                    Amount: amt,
-                    Kind: "sale",
-                    Description: $"Venda {code}",
-                    TransactionDate: issueDate,
-                    CategoryId: revenueCategory,
-                    PartnerId: order.GetGuid("customerId"),
-                    CashSessionId: pmKind == "cash" ? activeCashSessionId : null), ct);
-
-                if (feePct > 0m)
-                {
-                    var feeAmount = FinanceLedgerService.Scale2(amt * (feePct / 100m));
-                    if (feeAmount > 0m)
-                    {
-                        await FinanceLedgerService.PostTransactionAsync(tx, new FinancePosting(
-                            AccountId: accountId.Value,
-                            Direction: FinanceLedgerService.Debit,
-                            Amount: feeAmount,
-                            Kind: "card_fee",
-                            Description: $"Taxa cartão - Venda {code}",
-                            TransactionDate: issueDate,
-                            CategoryId: feeCategory,
-                            PartnerId: order.GetGuid("customerId")), ct);
-                    }
-                }
-            }
-        }
-
-        order.Set("paidAmount", FinanceLedgerService.Scale2(paidSum));
-        order.Set("changeAmount", FinanceLedgerService.Scale2(changeTotal));
-        order.Set("status", "completed");
-        order.Set("completedAt", tx.Now);
+        await CompleteAsync(tx, order, wasConfirmed: status == "confirmed", ct);
         await GenericCrudEngine.UpdateRecordAsync(tx, existing, order, ct);
         await tx.CommitAsync(ct);
 
         return Results.Text(GenericCrudEngine.PresentRecord(caller, order, ctx.RequestServices).ToJsonString(), "application/json");
+    }
+
+    /// <summary>
+    /// Completes the sale with its payments (Go's sales.Complete): the stock goes out at the average
+    /// cost, and each payment becomes a receivable of the sale, settled at once when paid at once.
+    /// </summary>
+    internal static async Task CompleteAsync(DbWriteTx tx, CrudRecord order, bool wasConfirmed, CancellationToken ct)
+    {
+        if (order.GetString("status") == "quote" && order.Get("validUntil") is DateOnly valid && valid < LocalDates.Today())
+            throw ProblemException.Conflict("quote_expired",
+                $"O orçamento venceu em {valid.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.");
+
+        var id = order.Id!.Value;
+        var offlineAt = order.GetInstant("offlineAt");
+        var charge = new SaleCharges.Charge(
+            SourceType: "sales_order",
+            SourceId: id,
+            Label: "Venda " + order.GetString("code"),
+            Customer: order.GetGuid("customerId"),
+            Store: order.GetGuid("storeId")!.Value,
+            IssueDate: order.Get("issueDate") as DateOnly? ?? LocalDates.Today(),
+            PaymentTerm: order.GetGuid("paymentTermId"),
+            Total: order.GetDecimal("total"),
+            CategoryCode: SaleCharges.SalesCategory,
+            OfflineAt: offlineAt);
+        var payments = PaymentsOf(order);
+        var check = await SaleCharges.CheckPaymentsAsync(tx, charge, payments, ct);
+        order.Set("changeAmount", check.Change);
+        order.Set("cashSessionId", check.Session?.Id);
+
+        var warehouseId = order.GetGuid("warehouseId")!.Value;
+        var lines = ExtractStockLines(order);
+        if (wasConfirmed)
+            await StockService.ReleaseAsync(tx, warehouseId, lines, ct);
+
+        // A sale made offline goes through even when it leaves the stock below zero (13 §3)
+        var offline = offlineAt.HasValue;
+        var moved = await StockService.MoveLinesAsync(
+            tx, warehouseId, StockService.DirectionOut,
+            new StockMoveSource("sale", "sales_order", id), lines, offline, ct);
+        if (offline)
+            order.Set("stockReview", await BelowZeroAsync(tx, warehouseId, lines, ct));
+
+        // The cost of what did not move the stock (a service, a product without stock control): the
+        // average cost of the product
+        var itemSpec = OrderSpec.Children[0];
+        var unmoved = new List<Guid>();
+        for (var i = 0; i < moved.Length; i++)
+            if (moved[i] is null)
+                unmoved.Add((Guid)order.Children[0][i].Get(itemSpec, "productId")!);
+        var average = new Dictionary<Guid, decimal>();
+        if (unmoved.Count > 0)
+        {
+            await using var cmd = tx.CreateCommand("select id, average_cost from product where tenant_id = $1 and id = any($2)");
+            cmd.Parameters.AddWithValue(tx.TenantId);
+            cmd.Parameters.AddWithValue(unmoved.ToArray());
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+                average[r.GetGuid(0)] = r.GetDecimal(1);
+        }
+
+        var totalCost = 0m;
+        for (var i = 0; i < moved.Length; i++)
+        {
+            var row = order.Children[0][i];
+            var unitCost = moved[i]?.UnitCost
+                ?? average.GetValueOrDefault((Guid)row.Get(itemSpec, "productId")!);
+            totalCost += (decimal)row.Get(itemSpec, "quantity")! * unitCost;
+            row.Set(itemSpec, "unitCost", Math.Round(unitCost, 4, MidpointRounding.ToEven));
+        }
+        order.Set("totalCost", Math.Round(totalCost, 2, MidpointRounding.ToEven));
+
+        await SaleCharges.CollectAsync(tx, charge, payments, check, ct);
+        var late = check.Session is { Closed: true };
+        order.Set("lateEntry", late);
+        if (late)
+            await SaleCharges.LateAsync(tx, check.Session!.Id, ct);
+
+        order.Set("paidAmount", FinanceLedgerService.Scale2(order.GetDecimal("total")));
+        order.Set("status", "completed");
+        order.Set("completedAt", tx.Now);
+    }
+
+    private static List<SaleCharges.Payment> PaymentsOf(CrudRecord order)
+    {
+        var paySpec = OrderSpec.Children[1];
+        return order.Children[1].Select(p => new SaleCharges.Payment(
+            Method: p.Get(paySpec, "paymentMethodId") as Guid?,
+            Amount: (decimal)(p.Get(paySpec, "amount") ?? 0m),
+            Installments: p.Get(paySpec, "installments") is short n ? n : 1,
+            Received: p.Get(paySpec, "receivedAmount") as decimal?,
+            FirstDueDate: p.Get(paySpec, "firstDueDate") as DateOnly?)).ToList();
+    }
+
+    /// <summary>The sale left a product of the warehouse with less available than nothing</summary>
+    private static async Task<bool> BelowZeroAsync(DbWriteTx tx, Guid warehouseId, StockLine[] lines, CancellationToken ct)
+    {
+        await using var cmd = tx.CreateCommand("""
+            select exists (select 1 from stock_balance where tenant_id = $1 and warehouse_id = $2
+                           and product_id = any($3) and quantity - reserved_quantity < 0)
+            """);
+        cmd.Parameters.AddWithValue(tx.TenantId);
+        cmd.Parameters.AddWithValue(warehouseId);
+        cmd.Parameters.AddWithValue(lines.Select(l => l.ProductId).ToArray());
+        return await cmd.ExecuteScalarAsync(ct) is true;
     }
 
     private static async Task<IResult> CancelOrderAsync(HttpContext ctx, Guid id, ReasonRequest req, DbSession db, CancellationToken ct)
@@ -429,26 +417,47 @@ public static class SalesEndpoints
     {
         public async Task ValidateAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CrudRecord? existing, CancellationToken ct)
         {
+            // Port of Go's orderHooks.Validate
+            var viewAll = caller.Can("sales.view_all");
+            // The number is taken last, right before the stock and the money: its sequence stays
+            // locked until the commit, so the other sales of the company wait for this one
+            var numbering = existing is null && record.Get("number") is null;
             if (existing is not null)
             {
                 GenericCrudEngine.RequireEditableStatus(existing, "draft", "quote", "confirmed");
                 record.Set("status", existing.GetString("status"));
+                record.Set("offlineAt", existing.Get("offlineAt"));
+                if (!viewAll || record.Get("sellerId") is null)
+                    record.Set("sellerId", existing.Get("sellerId"));
             }
-            else if (record.Get("number") is null)
+            else if (numbering)
             {
-                var status = record.GetString("status") ?? "draft";
-                if (status is not ("draft" or "quote")) status = "draft";
-                var seqKey = status == "quote" ? "sales_quote" : "sales_order";
-                var (num, code) = await tx.NextDocumentNumberAsync(seqKey, ct);
-                record.Set("number", num);
-                record.Set("code", code);
-                record.Set("status", status);
-                if (status == "quote" && record.Get("validUntil") is null)
-                    record.Set("validUntil", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(15));
+                if (record.GetInstant("offlineAt") is { } at)
+                {
+                    // Sold without connection: who may (13 §1); a clock ahead of the server's is taken as now
+                    caller.Require("sales.offline");
+                    if (at > tx.Now)
+                    {
+                        at = tx.Now;
+                        record.Set("offlineAt", at);
+                    }
+                    record.Set("issueDate", LocalDates.Of(at));
+                }
+                if (record.GetString("status") != "quote")
+                    record.Set("status", "draft");
+                // Only who sees every sale sells in another's name
+                if (record.Get("sellerId") is null || !viewAll)
+                    record.Set("sellerId", caller.UserId);
+                foreach (var name in new[] { "cashSessionId", "serviceOrderId", "approvedDiscountBy", "confirmedAt" })
+                    record.Set(name, null);
             }
-
-            if (record.GetGuid("sellerId") is null)
-                record.Set("sellerId", caller.UserId);
+            foreach (var name in new[] { "completedAt", "cancelledAt", "cancelReason" })
+                record.Set(name, null);
+            record.Set("stockReview", existing?.Get("stockReview") ?? false);
+            foreach (var name in new[] { "paidAmount", "changeAmount", "totalCost" })
+                record.Set(name, 0.00m);
+            foreach (var row in record.Children[0])
+                row.Set(OrderSpec.Children[0], "unitCost", 0.0000m);
 
             var storeId = record.GetGuid("storeId")!.Value;
             if (!await GenericCrudEngine.ExistsAsync(tx.Connection, tx.Transaction, tx.TenantId, RegistersEndpoints.StoreSpec, storeId, ct))
@@ -468,6 +477,29 @@ public static class SalesEndpoints
             {
                 await StockService.RequireWarehouseAsync(tx, whId, "warehouseId", ct);
             }
+
+            if (record.GetGuid("customerId") is { } customer)
+            {
+                await using var cCmd = tx.CreateCommand(
+                    "select name, document, is_customer, active from partner where tenant_id = $1 and id = $2");
+                cCmd.Parameters.AddWithValue(tx.TenantId);
+                cCmd.Parameters.AddWithValue(customer);
+                await using var r = await cCmd.ExecuteReaderAsync(ct);
+                if (!await r.ReadAsync(ct) || !r.GetBoolean(2) || !r.GetBoolean(3))
+                    throw ProblemException.Invalid("customerId", "O parceiro não é um cliente ativo.");
+                if (string.IsNullOrWhiteSpace(record.GetString("customerName")))
+                    record.Set("customerName", r.GetString(0));
+                if (record.Get("customerDocument") is null && !r.IsDBNull(1))
+                    record.Set("customerDocument", r.GetString(1));
+            }
+
+            if (record.GetGuid("paymentTermId") is { } term &&
+                !await GenericCrudEngine.ExistsAsync(tx.Connection, tx.Transaction, tx.TenantId, RegistersEndpoints.PaymentTermSpec, term, ct))
+                throw ProblemException.Invalid("paymentTermId", "Condição de pagamento não encontrada.");
+
+            var rules = await CompanyParityEndpoints.LoadSettingsAsync(tx, ct);
+            if (record.GetString("status") == "quote" && record.Get("validUntil") is null && record.Get("issueDate") is DateOnly issue)
+                record.Set("validUntil", issue.AddDays(rules.QuoteValidityDays));
 
             var itemSpec = OrderSpec.Children[0];
             if (record.Children[0].Count == 0)
@@ -554,6 +586,23 @@ public static class SalesEndpoints
             record.Set("generalDiscountAmount", genDisc);
             record.Set("discountAmount", totalDisc);
             record.Set("total", FinanceLedgerService.Scale2(subtotal - totalDisc + freight + other));
+
+            if (numbering)
+            {
+                var seqKey = record.GetString("status") == "quote" ? "sales_quote" : "sales_order";
+                var (num, code) = await tx.NextDocumentNumberAsync(seqKey, ct);
+                record.Set("number", num);
+                record.Set("code", code);
+            }
+
+            // POST with "complete": true (POS, mobile, desktop)
+            if (existing is null && record.Body?["complete"] is JsonValue complete &&
+                complete.TryGetValue(out bool completing) && completing && record.GetString("status") != "completed")
+            {
+                caller.Require("sales.complete");
+                record.Id ??= Guid.CreateVersion7();
+                await CompleteAsync(tx, record, wasConfirmed: false, ct);
+            }
         }
 
         public Task BeforeDeleteAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct)

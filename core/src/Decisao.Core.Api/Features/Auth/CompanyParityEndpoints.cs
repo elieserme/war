@@ -150,12 +150,20 @@ public static class CompanyParityEndpoints
     // Company Settings (company.settings JSONB)
     // -------------------------------------------------------------------------
 
-    private readonly record struct ParsedSettings(
+    internal readonly record struct ParsedSettings(
         decimal MaxDiscountPercentWithoutApproval,
         int QuoteValidityDays,
         int DefaultWarrantyDays,
         bool AllowNegativeStock,
         bool RequireCashSession);
+
+    /// <summary>The rules of the company of the transaction (Go's core.LoadCompanySettings).</summary>
+    internal static async Task<ParsedSettings> LoadSettingsAsync(DbWriteTx tx, CancellationToken ct)
+    {
+        await using var cmd = tx.CreateCommand("select settings::text from public.company where id = $1");
+        cmd.Parameters.AddWithValue(tx.TenantId);
+        return ParseSettings(await cmd.ExecuteScalarAsync(ct) as string);
+    }
 
     private static async Task<IResult> GetSettingsAsync(HttpContext ctx, DbSession db, CancellationToken ct)
     {

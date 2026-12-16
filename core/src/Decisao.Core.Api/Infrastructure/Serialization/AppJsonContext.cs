@@ -27,7 +27,9 @@ namespace Decisao.Core.Api.Infrastructure.Serialization;
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    WriteIndented = false)]
+    WriteIndented = false,
+    // Money and quantities as decimal strings (D06), read from a string or a number
+    Converters = [typeof(DecimalStringJsonConverter), typeof(DecimalAwareJsonObjectConverter), typeof(DecimalAwareJsonArrayConverter)])]
 [JsonSerializable(typeof(ApiProblemResponse))]
 [JsonSerializable(typeof(HttpValidationProblemDetails))]
 [JsonSerializable(typeof(ProblemDetails))]

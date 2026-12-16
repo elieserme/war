@@ -275,9 +275,10 @@ public sealed class CoreFoundationTests
     {
         var insts = FinanceLedgerService.SplitEqualInstallments(new DateOnly(2026, 12, 16), 3, 100.00m, null);
         Assert.Equal(3, insts.Length);
-        Assert.Equal(33.33m, insts[0].Amount);
+        // As Go's finance.SplitMonthly: the cents left go to the first installment
+        Assert.Equal(33.34m, insts[0].Amount);
         Assert.Equal(33.33m, insts[1].Amount);
-        Assert.Equal(33.34m, insts[2].Amount);
+        Assert.Equal(33.33m, insts[2].Amount);
         Assert.Equal(new DateOnly(2027, 2, 16), insts[2].DueDate);
     }
 

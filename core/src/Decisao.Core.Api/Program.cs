@@ -79,6 +79,11 @@ builder.WebHost.ConfigureKestrel(options =>
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.TypeInfoResolverChain.Insert(0, AppJsonContext.Default);
+    // Money and quantities as decimal strings (D06): the converters of the context's attribute only
+    // apply to its own options, so the responses get them here too
+    options.SerializerOptions.Converters.Add(new DecimalStringJsonConverter());
+    options.SerializerOptions.Converters.Add(new DecimalAwareJsonObjectConverter());
+    options.SerializerOptions.Converters.Add(new DecimalAwareJsonArrayConverter());
 });
 
 // Native .NET 10 DataAnnotations validation via Source Generator
