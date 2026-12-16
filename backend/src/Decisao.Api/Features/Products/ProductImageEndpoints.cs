@@ -22,7 +22,7 @@ internal static class Gallery
     public static async Task<Guid> Product(IEndpoint endpoint, Caller caller, AppDbContext db, CancellationToken ct)
     {
         var id = Ids.FromPath(endpoint.HttpContext.Request.RouteValues["recordId"] as string);
-        _ = await Crud.Find(Resource, db, caller, id, ct) ?? throw Problem.NotFound().ToException();
+        _ = await Crud.Find(Resource, db.Sql, caller, id, ct) ?? throw Problem.NotFound().ToException();
         return id;
     }
 

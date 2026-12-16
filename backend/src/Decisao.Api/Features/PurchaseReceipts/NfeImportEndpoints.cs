@@ -546,7 +546,7 @@ public sealed class ImportNfe : Endpoint<NfeImportInput, PurchaseReceiptResponse
             await write.Commit(ct);
         }
         NfeImport.AfterWrite(HttpContext.RequestServices);
-        var answer = await NfeImport.Receipts.Query(context.Db).AsNoTracking().FirstAsync(r => r.Id == id, ct);
+        var answer = await Crud.Stored(NfeImport.Receipts, context.Sql, id, ct);
         HttpContext.Response.Headers.Location = Origin.Base(HttpContext.Request) + "/v1/purchase-receipts/" + id;
         await Send.ResponseAsync(NfeImport.Receipts.Present(answer, caller), 201, ct);
     }

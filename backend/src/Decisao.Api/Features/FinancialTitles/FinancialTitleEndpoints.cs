@@ -53,7 +53,7 @@ public sealed class CancelFinancialTitle(AppDbContext db, Writes writes, Ledger 
             await ledger.Write(new LockedTitle(title, 0, before));
             await write.Commit(ct);
         }
-        var answer = await Resource.Query(db).AsNoTracking().FirstAsync(t => t.Id == id, ct);
+        var answer = await Crud.Stored(Resource, db.Sql, id, ct);
         await Send.OkAsync(Resource.Present(answer, caller), ct);
     }
 }

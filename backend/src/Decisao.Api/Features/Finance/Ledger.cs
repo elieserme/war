@@ -7,7 +7,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.FinancialTitles;
 using Decisao.Api.Features.PaymentTerms;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Finance;
 
@@ -63,7 +62,7 @@ public sealed class Ledger(AppDbContext db, AuditTrail trail)
     /// <summary>422 on field unless the account exists and is active</summary>
     public async Task RequireAccount(Guid? id, string field)
     {
-        var active = id is null ? null : await db.FinancialAccounts.Where(a => a.Id == id).Select(a => (bool?)a.Active).FirstOrDefaultAsync();
+        var active = id is null ? null : (await db.Sql.Find<FinancialAccount>(id.Value))?.Active;
         if (active is null)
         {
             throw Invalid(field, "Conta financeira não encontrada.");
@@ -77,7 +76,7 @@ public sealed class Ledger(AppDbContext db, AuditTrail trail)
     /// <summary>422 on field unless the category exists and, when kind is given, is of it</summary>
     public async Task RequireCategory(Guid? id, string? kind, string field)
     {
-        var found = id is null ? null : await db.FinancialCategories.Where(c => c.Id == id).Select(c => c.Kind).FirstOrDefaultAsync();
+        var found = id is null ? null : (await db.Sql.Find<FinancialCategory>(id.Value))?.Kind;
         if (found is null)
         {
             throw Invalid(field, "Categoria financeira não encontrada.");
@@ -89,8 +88,7 @@ public sealed class Ledger(AppDbContext db, AuditTrail trail)
     }
 
     /// <summary>A category of the seed by its code; null when the company removed or recoded it</summary>
-    public Task<Guid?> CategoryByCode(string code) =>
-        db.FinancialCategories.Where(c => c.Code == code).OrderBy(c => c.Id).Select(c => (Guid?)c.Id).FirstOrDefaultAsync();
+    public async Task<Guid?> CategoryByCode(string code) => (await db.Sql.First<FinancialCategory>($"t.code = {code}", "t.id"))?.Id;
 
     /// <summary>Posts the entry on its account: locks the account, moves its current balance and records the balance after</summary>
     public async Task<FinancialTransaction> Post(FinancialTransaction t)
@@ -99,9 +97,8 @@ public sealed class Ledger(AppDbContext db, AuditTrail trail)
         {
             throw Invalid("amount", "O valor deve ser maior que zero.");
         }
-        var account = await db.FinancialAccounts
-            .FromSql($"select * from financial_account where tenant_id = {db.CurrentTenantId} and id = {t.AccountId} for update")
-            .FirstOrDefaultAsync() ?? throw Invalid("accountId", "Conta financeira não encontrada.");
+        var account = (await db.Sql.List<FinancialAccount>(db.Sql.From<FinancialAccount>($"t.id = {t.AccountId}").Push(" for update")))
+            .FirstOrDefault() ?? throw Invalid("accountId", "Conta financeira não encontrada.");
         t.Amount = Round(t.Amount);
         t.BalanceAfter = Round(account.CurrentBalance + Signed(t));
         account.CurrentBalance = t.BalanceAfter;
@@ -112,15 +109,14 @@ public sealed class Ledger(AppDbContext db, AuditTrail trail)
         {
             t.TransactionDate = Clock.Today();
         }
-        db.FinancialTransactions.Add(t);
-        await db.SaveChangesAsync();
+        await db.Sql.Update(account);
+        await db.Sql.Insert(t);
         return t;
     }
 
     /// <summary>The entry, locked until the commit; null when there is none</summary>
-    public Task<FinancialTransaction?> LockTransaction(Guid id) => db.FinancialTransactions
-        .FromSql($"select * from financial_transaction where tenant_id = {db.CurrentTenantId} and id = {id} for update")
-        .FirstOrDefaultAsync();
+    public async Task<FinancialTransaction?> LockTransaction(Guid id) =>
+        (await db.Sql.List<FinancialTransaction>(db.Sql.From<FinancialTransaction>($"t.id = {id}").Push(" for update"))).FirstOrDefault();
 
     /// <summary>Posts the opposite entry (kind reversal), once; a settlement reopens its installment</summary>
     public async Task<FinancialTransaction> Reverse(FinancialTransaction original, string description)
@@ -144,6 +140,7 @@ public sealed class Ledger(AppDbContext db, AuditTrail trail)
         reversal.ReversalOf = original.Id;
         reversal = await Post(reversal);
         original.ReversedAt = Clock.Now();
+        await db.Sql.Update(original);
         if (original is { InstallmentId: { } installment, Kind: "settlement" })
         {
             var locked = await FindTitleOf(installment) ?? throw Problem.NotFound().ToException();
@@ -163,14 +160,13 @@ public sealed class Ledger(AppDbContext db, AuditTrail trail)
             Refresh(locked.Title);
             await Write(locked);
         }
-        await db.SaveChangesAsync();
         return reversal;
     }
 
     /// <summary>The title of the installment, locked, with the index of the installment; null when the company has no such installment</summary>
     public async Task<LockedTitle?> FindTitleOf(Guid installment)
     {
-        var titleId = await db.FinancialInstallments.Where(i => i.Id == installment).Select(i => (Guid?)i.TitleId).FirstOrDefaultAsync();
+        var titleId = (await db.Sql.Find<FinancialInstallment>(installment))?.TitleId;
         if (titleId is null)
         {
             return null;
@@ -186,12 +182,11 @@ public sealed class Ledger(AppDbContext db, AuditTrail trail)
     /// <summary>The title with its installments in order, locked until the commit; null when there is none</summary>
     public async Task<FinancialTitle?> LockTitle(Guid id)
     {
-        var title = await db.FinancialTitles
-            .FromSql($"select * from financial_title where tenant_id = {db.CurrentTenantId} and id = {id} for update")
-            .Include(t => t.Installments).FirstOrDefaultAsync();
+        var title = (await db.Sql.List<FinancialTitle>(db.Sql.From<FinancialTitle>($"t.id = {id}").Push(" for update"))).FirstOrDefault();
         if (title is not null)
         {
-            Order(title);
+            await db.Sql.Children([title], t => t.Installments, nameof(FinancialInstallment.TitleId), i => i.TitleId,
+                "t.installment_number, t.id");
         }
         return title;
     }
@@ -212,7 +207,9 @@ public sealed class Ledger(AppDbContext db, AuditTrail trail)
         {
             trail.Record(FinancialTitleResource.EntityName, locked.Title.Id, RevType.Update, snapshot);
         }
-        await db.SaveChangesAsync();
+        // The title and its installments as the change left them (the lock holds them)
+        await db.Sql.Update(locked.Title);
+        await db.Sql.UpdateMany(locked.Title.Installments);
     }
 
     /// <summary>
@@ -321,8 +318,12 @@ public sealed class Ledger(AppDbContext db, AuditTrail trail)
         };
         title.Installments.AddRange(n.Dues.Select(d => Installment(d, n.PaymentMethod)));
         NumberInstallments(title);
-        db.FinancialTitles.Add(title);
-        await db.SaveChangesAsync();
+        foreach (var row in title.Installments)
+        {
+            row.TitleId = title.Id;
+        }
+        await db.Sql.Insert(title);
+        await db.Sql.InsertMany(title.Installments);
         trail.Record(FinancialTitleResource.EntityName, title.Id, RevType.Create, FinancialTitleResource.Snap(title));
         return title;
     }

@@ -35,8 +35,8 @@ public sealed class LookupPartner(AppDbContext db) : EndpointWithoutRequest<Part
         await this.Caller(Resource.Action("read"));
         var digits = Texts.Digits(QueryParams.Of(HttpContext.Request).Get("document"))
             ?? throw Problem.Invalid("document", "Informe o documento.").ToException();
-        var partner = await Resource.Query(db).AsNoTracking().FirstOrDefaultAsync(p => p.Document == digits, ct)
-            ?? throw Problem.NotFound().ToException();
+        var partner = (await Crud.Read(Resource, db.Sql, db.Sql.From<Domain.Entities.Partner>($"t.document = {digits}").Push(" limit 1"), ct))
+            .FirstOrDefault() ?? throw Problem.NotFound().ToException();
         await Send.OkAsync(Resource.ToResponse(partner), ct);
     }
 }

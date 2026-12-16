@@ -211,7 +211,7 @@ public sealed class DuplicateSalesOrder(Writes writes) : Endpoint<RecordPath, Sa
         var copy = Ids.New();
         await using (var write = await writes.Begin(caller.CompanyId, caller.UserId, ct))
         {
-            var o = await Crud.Find(Resource, context.Db, caller, id, ct) ?? throw Problem.NotFound().ToException();
+            var o = await Crud.Find(Resource, context.Sql, caller, id, ct) ?? throw Problem.NotFound().ToException();
             var request = new SalesOrderRequest
             {
                 Channel = o.Channel, CustomerId = o.CustomerId, CustomerName = o.CustomerName, CustomerDocument = o.CustomerDocument,
@@ -229,7 +229,7 @@ public sealed class DuplicateSalesOrder(Writes writes) : Endpoint<RecordPath, Sa
             await Crud.Insert(Resource, context, request, copy);
             await write.Commit(ct);
         }
-        var answer = await Resource.Query(context.Db).AsNoTracking().FirstAsync(e => e.Id == copy, ct);
+        var answer = await Crud.Stored(Resource, context.Sql, copy, ct);
         HttpContext.Response.Headers.Location = Origin.Base(HttpContext.Request) + "/v1/sales-orders/" + copy;
         await Send.ResponseAsync(Resource.Present(answer, caller), 201, ct);
     }
@@ -284,11 +284,11 @@ public sealed class PrintSalesOrder(AppDbContext db) : Endpoint<RecordPath, Sale
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
     {
         var (caller, id) = await this.CallerAndId("sales.read", path.RecordId);
-        var order = await Crud.Find(Resource, db, caller, id, ct) ?? throw Problem.NotFound().ToException();
+        var order = await Crud.Find(Resource, db.Sql, caller, id, ct) ?? throw Problem.NotFound().ToException();
         var payments = new List<PrintPayment>();
         foreach (var p in order.Payments.OrderBy(p => p.Id))
         {
-            var method = await db.PaymentMethods.Where(m => m.Id == p.PaymentMethodId).Select(m => m.Name).FirstOrDefaultAsync(ct);
+            var method = (await db.Sql.Find<Domain.Entities.PaymentMethod>(p.PaymentMethodId, ct))?.Name;
             payments.Add(new PrintPayment(method, p.Amount, p.Installments, p.ReceivedAmount));
         }
         // The fields of the contract of sale (04 §8.1): the company, the store, the customer (as on
@@ -319,12 +319,11 @@ public sealed class PrintSalesOrder(AppDbContext db) : Endpoint<RecordPath, Sale
         values["venda.total_extenso"] = InWords.Of(order.Total);
         // The authorized NFC-e of the sale: its number, the access key, the QR code, the address of
         // the consultation and whether it was issued off-line; null without one
-        var nfce = await db.FiscalDocuments.AsNoTracking()
-            .Where(d => d.SourceType == "sales_order" && d.SourceId == id && d.Kind == "nfce" && d.Status == "authorized")
-            .OrderByDescending(d => d.CreatedAt)
-            .Select(d => new SalePrintNfce(d.Series, d.Number, d.AccessKey, d.QrCode, d.ConsultUrl, d.Environment, d.AuthorizedAt,
-                d.Contingency != null))
-            .FirstOrDefaultAsync(ct);
+        var nfce = await db.Sql.First<Domain.Entities.FiscalDocument>(
+                $"t.source_type = 'sales_order' and t.source_id = {id} and t.kind = 'nfce' and t.status = 'authorized'", "t.created_at desc", ct)
+            is { } d
+            ? new SalePrintNfce(d.Series, d.Number, d.AccessKey, d.QrCode, d.ConsultUrl, d.Environment, d.AuthorizedAt, d.Contingency != null)
+            : null;
         await Send.OkAsync(new SalePrint(await Printing.Company(db, caller.CompanyId), await Printing.Store(db, order.StoreId),
             await Printing.Customer(db, order.CustomerId, order.CustomerName, order.CustomerDocument), Resource.Present(order, caller),
             payments, InWords.Of(order.Total),

@@ -1,6 +1,5 @@
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Purchases;
 
@@ -66,7 +65,7 @@ public static class PurchaseRules
 
     public static async Task RequireSupplier(AppDbContext db, Guid? id)
     {
-        var found = id is null ? null : await db.Partners.Where(p => p.Id == id).Select(p => new { p.IsSupplier, p.Active }).FirstOrDefaultAsync();
+        var found = id is null ? null : await db.Sql.Find<Domain.Entities.Partner>(id.Value);
         if (found is null)
         {
             throw Problem.Invalid("supplierId", "Fornecedor não encontrado.").ToException();
@@ -79,7 +78,7 @@ public static class PurchaseRules
 
     /// <summary>The name of the product of the item; 422 when there is none</summary>
     public static async Task<string> ProductName(AppDbContext db, Guid product, int index) =>
-        await db.Products.Where(p => p.Id == product).Select(p => p.Name).FirstOrDefaultAsync()
+        (await db.Sql.Find<Domain.Entities.Product>(product))?.Name
         ?? throw Problem.Invalid($"items[{index}].productId", "Produto não encontrado.").ToException();
 
     public static async Task RequireTerm(AppDbContext db, Guid? id)

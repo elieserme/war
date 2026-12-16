@@ -40,7 +40,7 @@ public sealed class OrderAttachments(AppDbContext db, Writes writes, Images imag
 
     /// <summary>The order as the caller sees it: 404 otherwise</summary>
     public async Task<ServiceOrder> Order(Caller caller, Guid id, CancellationToken ct) =>
-        await Crud.Find(Resource, db, caller, id, ct) ?? throw Problem.NotFound().ToException();
+        await Crud.Find(Resource, db.Sql, caller, id, ct) ?? throw Problem.NotFound().ToException();
 
     /// <summary>The order locked for the transaction, as the caller sees it</summary>
     private async Task<ServiceOrder> Locked(Caller caller, Guid id, CancellationToken ct)

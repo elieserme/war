@@ -88,12 +88,12 @@ public sealed class ReceivePurchaseOrder(AppDbContext db, Writes writes, Purchas
         await using (var write = await writes.Begin(caller.CompanyId, caller.UserId, ct))
         {
             await Locks.Row(db, "purchase_order", id, ct);
-            var order = await Resource.Query(db).AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, ct)
+            var order = (await Crud.Read(Resource, db.Sql, db.Sql.From<Domain.Entities.PurchaseOrder>($"t.id = {id}"), ct)).FirstOrDefault()
                 ?? throw Problem.NotFound().ToException();
             receipt = (await flows.Receive(order)).Id;
             await write.Commit(ct);
         }
-        var answer = await Receipts.Query(db).AsNoTracking().FirstAsync(r => r.Id == receipt, ct);
+        var answer = await Crud.Stored(Receipts, db.Sql, receipt, ct);
         HttpContext.Response.Headers.Location = Origin.Base(HttpContext.Request) + "/v1/purchase-receipts/" + receipt;
         await Send.ResponseAsync(Receipts.Present(answer, caller), 201, ct);
     }
@@ -118,7 +118,7 @@ public sealed class PrintPurchaseOrder(AppDbContext db) : Endpoint<RecordPath, P
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
     {
         var (caller, id) = await this.CallerAndId("purchase_orders.read", path.RecordId);
-        var order = await Crud.Find(Resource, db, caller, id, ct) ?? throw Problem.NotFound().ToException();
+        var order = await Crud.Find(Resource, db.Sql, caller, id, ct) ?? throw Problem.NotFound().ToException();
         var term = order.PaymentTermId is { } termId
             ? await db.PaymentTerms.Where(t => t.Id == termId).Select(t => t.Name).FirstOrDefaultAsync(ct)
             : null;
