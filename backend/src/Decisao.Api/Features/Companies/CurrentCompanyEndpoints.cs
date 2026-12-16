@@ -5,7 +5,6 @@ using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
 using FastEndpoints;
 using FluentValidation;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Companies;
 
@@ -80,7 +79,7 @@ public static class CompanyDetails
 {
     public static async Task<CompanyDetail> Read(AppDbContext db, ImageUrls images, string company, CancellationToken ct)
     {
-        var c = await db.Companies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == company, ct)
+        var c = await db.Sql.FirstAll<Domain.Entities.Company>($"t.id = {company}", ct: ct)
             ?? throw Common.Problems.Problem.NotFound().ToException();
         return new CompanyDetail(c.Id, c.Id, c.LegalName, c.TradeName, c.TaxRegime, c.StateRegistration, c.MunicipalRegistration,
             c.Cnae, c.Website, c.Email, c.Phone,
@@ -157,7 +156,7 @@ public sealed class PutCurrentCompany(AppDbContext db, Writes writes, ImageUrls 
         var email = CompanyDetails.Trimmed(r.Email) is { } e ? RuleExtensions.NormalizeEmail(e) : null;
         await using (var write = await writes.Begin(company, caller.UserId, ct))
         {
-            var row = await db.Companies.FirstAsync(c => c.Id == company, ct);
+            var row = (await db.Sql.FirstAll<Domain.Entities.Company>($"t.id = {company}", ct: ct))!;
             row.LegalName = r.LegalName!.Trim();
             row.TradeName = r.TradeName!.Trim();
             row.TaxRegime = r.TaxRegime ?? "simples_nacional";
@@ -177,9 +176,9 @@ public sealed class PutCurrentCompany(AppDbContext db, Writes writes, ImageUrls 
             row.State = CompanyDetails.Trimmed(r.State)?.ToUpperInvariant();
             row.UpdatedAt = Clock.Now();
             row.UpdatedBy = caller.UserId;
-            await write.Save(ct);
+            await db.Sql.Update(row, ct);
             // The ACBr API has the company as it was: the next fiscal write sends it again (docs/11 §3)
-            await db.FiscalSettings.Where(f => f.TenantId == company).ExecuteUpdateAsync(u => u.SetProperty(f => f.AcbrSyncedAt, (DateTime?)null), ct);
+            await db.Sql.Execute($"update fiscal_settings set acbr_synced_at = null where tenant_id = {company}", ct);
             await write.Commit(ct);
         }
         await Send.OkAsync(await CompanyDetails.Read(db, images, company, ct), ct);

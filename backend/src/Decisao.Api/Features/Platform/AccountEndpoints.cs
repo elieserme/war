@@ -34,7 +34,7 @@ public static class PlatformAccounts
             CreatedAt = Clock.Now(), CreatedBy = caller?.AccountId,
         };
         db.PlatformAccounts.Add(account);
-        PlatformAuditLog.Add(db, caller, "account.created", "account", account.Id.ToString(),
+        await PlatformAuditLog.Add(db, caller, "account.created", "account", account.Id.ToString(),
             new Dictionary<string, object?> { ["email"] = email, ["role"] = role, ["partnerId"] = partner });
         return account;
     }
@@ -47,7 +47,7 @@ public static class PlatformAccounts
         await using var write = await writes.BeginGlobal(caller.AccountId, ct);
         var a = await PlatformSessions.Locked(db, id, ct) ?? throw Problem.NotFound().ToException();
         await change(a, Clock.Now());
-        PlatformAuditLog.Add(db, caller, action, "account", id.ToString());
+        await PlatformAuditLog.Add(db, caller, action, "account", id.ToString());
         await write.Commit(ct);
         return AccountView.Of(a);
     }

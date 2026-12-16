@@ -7,7 +7,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Companies;
 
@@ -101,7 +100,7 @@ public sealed record CompanySettings(
 
     /// <summary>The settings of the company (company is a global table, so it reads in any context)</summary>
     public static async Task<CompanySettings> Load(AppDbContext db, string company, CancellationToken ct = default) =>
-        Parse(await db.Companies.AsNoTracking().Where(c => c.Id == company).Select(c => c.Settings).FirstOrDefaultAsync(ct));
+        Parse((await db.Sql.FirstAll<Domain.Entities.Company>($"t.id = {company}", ct: ct))?.Settings);
 
     /// <summary>The settings of the company of the write under way</summary>
     public static Task<CompanySettings> Load(AppDbContext db, CancellationToken ct = default) => Load(db, db.CurrentTenantId, ct);
@@ -175,7 +174,7 @@ public sealed class PutCompanySettings(AppDbContext db, Writes writes, Authentic
         CompanySettings settings;
         await using (var write = await writes.Begin(company, caller.UserId, ct))
         {
-            var row = await db.Companies.FromSql($"select * from company where id = {company} for update").FirstAsync(ct);
+            var row = (await db.Sql.List<Domain.Entities.Company>(db.Sql.From<Domain.Entities.Company>($"t.id = {company}").Push(" for update"), ct))[0];
             settings = CompanySettings.Parse(row.Settings);
             settings = settings with
             {
@@ -188,6 +187,7 @@ public sealed class PutCompanySettings(AppDbContext db, Writes writes, Authentic
             row.Settings = settings.Json();
             row.UpdatedAt = Clock.Now();
             row.UpdatedBy = caller.UserId;
+            await db.Sql.Update(row, ct);
             await write.Commit(ct);
         }
         await Send.OkAsync(settings, ct);

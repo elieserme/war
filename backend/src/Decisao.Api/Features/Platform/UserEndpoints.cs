@@ -110,7 +110,7 @@ public static class PlatformUsers
                 await db.RefreshTokens.Where(t => t.UserId == id && t.RevokedAt == null)
                     .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAt, now), ct);
             }
-            PlatformAuditLog.Add(db, caller, action, "user", id.ToString(), data);
+            await PlatformAuditLog.Add(db, caller, action, "user", id.ToString(), data);
             await write.Commit(ct);
         }
         accesses.Invalidate();
@@ -202,7 +202,7 @@ public sealed class ResetPlatformUserMfa(AppDbContext db, Writes writes, AccessC
             {
                 ["name"] = user.Name, ["by"] = "o suporte da plataforma", ["link"] = settings.WebUrl + "/account/security",
             });
-            PlatformAuditLog.Add(db, caller, "user.mfa_reset", "user", id.ToString(),
+            await PlatformAuditLog.Add(db, caller, "user.mfa_reset", "user", id.ToString(),
                 new Dictionary<string, object?> { ["reason"] = r.Reason!.Trim() });
             await write.Commit(ct);
         }
@@ -294,7 +294,7 @@ public static class PlatformUserSocialLogin
                 {
                     ["name"] = user.Name, ["by"] = "o suporte da plataforma", ["link"] = settings.WebUrl + "/account/security",
                 });
-            PlatformAuditLog.Add(db, caller, enable ? "user.social_login_enabled" : "user.social_login_disabled", "user", id.ToString(),
+            await PlatformAuditLog.Add(db, caller, enable ? "user.social_login_enabled" : "user.social_login_disabled", "user", id.ToString(),
                 new Dictionary<string, object?> { ["reason"] = reason });
             await write.Commit(ct);
         }

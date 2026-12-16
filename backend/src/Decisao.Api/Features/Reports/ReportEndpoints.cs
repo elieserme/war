@@ -12,7 +12,6 @@ using Decisao.Api.Common.Settings;
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Reports;
 
@@ -298,9 +297,8 @@ public sealed class EmitReport(AppDbContext db, AppSettings settings, ReportSlot
 
     private async Task<PdfHeader> PdfHeaderOf(Caller caller, Report report, List<string> filters, CancellationToken ct)
     {
-        var company = await db.Companies.AsNoTracking().Where(c => c.Id == caller.CompanyId)
-            .Select(c => new { c.Id, c.LegalName, c.TradeName, c.LogoPath }).FirstAsync(ct);
-        var user = await db.CustomUsers.Where(u => u.Id == caller.UserId).Select(u => u.Name).FirstOrDefaultAsync(ct);
+        var company = (await db.Sql.FirstAll<Domain.Entities.Company>($"t.id = {caller.CompanyId}", ct: ct))!;
+        var user = await db.Sql.Scalar<string>($"select name from custom_user where id = {caller.UserId}", ct);
         var name = string.IsNullOrWhiteSpace(company.TradeName) ? company.LegalName : company.TradeName;
         byte[]? logo = null;
         if (company.LogoPath is { } path)

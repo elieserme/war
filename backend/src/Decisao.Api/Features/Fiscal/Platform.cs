@@ -367,7 +367,7 @@ public sealed partial class FiscalService
                 throw Problem.Invalid("confirmProduction", "Confirme a emissão em produção: as notas terão valor fiscal.").ToException();
             }
             (p.UpdatedAt, p.UpdatedBy) = (Clock.Now(), caller.AccountId);
-            PlatformAuditLog.Add(db, caller, "fiscal.settings_updated", "platform_fiscal_settings", "1",
+            await PlatformAuditLog.Add(db, caller, "fiscal.settings_updated", "platform_fiscal_settings", "1",
                 new Dictionary<string, object?> { ["nfseEnabled"] = p.NfseEnabled, ["environment"] = p.NfseEnvironment });
             await write.Commit(ct);
         }
@@ -445,7 +445,7 @@ public sealed partial class FiscalService
             else
             {
                 Keep(row, certificate, owner, now, caller.AccountId);
-                PlatformAuditLog.Add(db, caller, "fiscal.certificate_uploaded", "platform_fiscal_settings", "1", new Dictionary<string, object?>
+                await PlatformAuditLog.Add(db, caller, "fiscal.certificate_uploaded", "platform_fiscal_settings", "1", new Dictionary<string, object?>
                 {
                     ["validUntil"] = certificate.ValidUntil.ToUniversalTime(), ["serialNumber"] = Limit(certificate.Serial, 100),
                 });
@@ -472,7 +472,7 @@ public sealed partial class FiscalService
         var row = await PlatformFiscal.Locked(db, ct);
         Clear(row);
         (row.UpdatedAt, row.UpdatedBy) = (Clock.Now(), caller.AccountId);
-        PlatformAuditLog.Add(db, caller, "fiscal.certificate_removed", "platform_fiscal_settings", "1");
+        await PlatformAuditLog.Add(db, caller, "fiscal.certificate_removed", "platform_fiscal_settings", "1");
         await write.Commit(ct);
     }
 
@@ -519,7 +519,7 @@ public sealed partial class FiscalService
             {
                 throw NotReady($"Para emitir a NFS-e da plataforma, falta {string.Join(", ", lacks)}. Complete em Admin › Fiscal.");
             }
-            PlatformAuditLog.Add(db, caller, "fiscal.invoice_nfse_issued", "invoice", v.Invoice.Id.ToString(),
+            await PlatformAuditLog.Add(db, caller, "fiscal.invoice_nfse_issued", "invoice", v.Invoice.Id.ToString(),
                 new Dictionary<string, object?> { ["document"] = doc, ["number"] = v.Invoice.Number });
             try
             {
@@ -546,7 +546,7 @@ public sealed partial class FiscalService
         var (reason, code) = CheckCancel(r);
         var done = await Cancel(d, reason, code, caller.AccountId, ct);
         await using var write = await writes.BeginGlobal(caller.AccountId, ct);
-        PlatformAuditLog.Add(db, caller, "fiscal.invoice_nfse_cancelled", "invoice", done.SourceRef.ToString(),
+        await PlatformAuditLog.Add(db, caller, "fiscal.invoice_nfse_cancelled", "invoice", done.SourceRef.ToString(),
             new Dictionary<string, object?> { ["document"] = done.Id, ["reason"] = reason });
         await write.Commit(ct);
         return View(done);

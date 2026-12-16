@@ -274,7 +274,7 @@ public sealed class OpenPlatformTicket(AppDbContext db, Writes writes, Tickets t
             await write.Save(ct);
             var t = (await tickets.Find(id, "", ct))!;
             await tickets.ToUser(t, "support_created", m.Body);
-            PlatformAuditLog.Add(db, caller, "support.ticket_opened", "support_ticket", id.ToString(),
+            await PlatformAuditLog.Add(db, caller, "support.ticket_opened", "support_ticket", id.ToString(),
                 new Dictionary<string, object?> { ["number"] = t.Number, ["company"] = t.CompanyId, ["subject"] = t.Subject });
             await write.Commit(ct);
         }
@@ -303,7 +303,7 @@ public static class PlatformTicketChanges
             await using var write = await services.GetRequiredService<Writes>().BeginGlobal(caller.AccountId, ct);
             var ticket = await tickets.Lock(id, "", ct);
             await change(ticket, (await tickets.Find(id, "", ct))!, files, Clock.Now());
-            PlatformAuditLog.Add(db, caller, action, "support_ticket", id.ToString(),
+            await PlatformAuditLog.Add(db, caller, action, "support_ticket", id.ToString(),
                 new Dictionary<string, object?> { ["number"] = ticket.Number, ["company"] = ticket.CompanyId });
             await write.Commit(ct);
         }

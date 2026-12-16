@@ -9,7 +9,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
 using FluentValidation;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.ContractTemplates;
 
@@ -94,8 +93,7 @@ public static partial class ContractTemplates
     public static async Task<PrintContract> Filled(AppDbContext db, string kind, IReadOnlyDictionary<string, string> values,
         CancellationToken ct)
     {
-        var own = await db.ContractTemplates.AsNoTracking().Where(t => t.Kind == kind).Select(t => new { t.Name, t.Body })
-            .FirstOrDefaultAsync(ct);
+        var own = await db.Sql.First<Domain.Entities.ContractTemplate>($"t.kind = {kind}", ct: ct);
         var standard = ContractDefaults.All.First(d => d.Kind == kind);
         return new PrintContract(kind, own?.Name ?? standard.Name, Render(own?.Body ?? standard.Body, values));
     }
@@ -179,7 +177,7 @@ public static partial class ContractTemplates
         values["data"] = day.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
         values["data_extenso"] = $"{day.Day} de {Months[day.Month - 1]} de {day.Year}";
         var company = db.CurrentTenantId;
-        if (await db.Companies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == company, ct) is { } c)
+        if (await db.Sql.FirstAll<Domain.Entities.Company>($"t.id = {company}", ct: ct) is { } c)
         {
             values["empresa.nome"] = c.LegalName;
             values["empresa.fantasia"] = c.TradeName;
@@ -191,15 +189,15 @@ public static partial class ContractTemplates
         }
         if (store is not null)
         {
-            values["loja.nome"] = await db.Stores.Where(s => s.Id == store).Select(s => s.Name).FirstOrDefaultAsync(ct) ?? "";
+            values["loja.nome"] = (await db.Sql.Find<Domain.Entities.Store>(store.Value, ct))?.Name ?? "";
         }
-        var p = partner is null ? null : await db.Partners.AsNoTracking().Where(p => p.Id == partner)
-            .Select(p => new
-            {
-                p.Name, p.Document, p.StateRegistration, p.Email, p.Phone, p.Mobile,
-                Address = p.Addresses.OrderByDescending(a => a.IsDefault).ThenByDescending(a => a.Kind == "main").ThenBy(a => a.Id)
-                    .Select(a => new { a.Street, a.Number, a.Complement, a.District, a.City, a.State }).FirstOrDefault(),
-            }).FirstOrDefaultAsync(ct);
+        var found = partner is null ? null : await db.Sql.Find<Domain.Entities.Partner>(partner.Value, ct);
+        var p = found is null ? null : new
+        {
+            found.Name, found.Document, found.StateRegistration, found.Email, found.Phone, found.Mobile,
+            Address = await db.Sql.First<Domain.Entities.PartnerAddress>($"t.partner_id = {found.Id}",
+                "t.is_default desc, (t.kind = 'main') desc, t.id", ct),
+        };
         if (p is not null)
         {
             values["cliente.nome"] = p.Name;

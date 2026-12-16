@@ -11,7 +11,6 @@ using Decisao.Api.Features.Platform;
 using Decisao.Api.Features.Support;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Contact;
 
@@ -101,9 +100,9 @@ public static class Contacts
 
     public static async Task<ContactDetail> Detail(AppDbContext db, Guid id, CancellationToken ct)
     {
-        var m = await db.ContactMessages.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct) ?? throw Problem.NotFound().ToException();
-        var replies = await db.ContactReplies.AsNoTracking().Where(r => r.ContactId == id).OrderBy(r => r.CreatedAt).ThenBy(r => r.Id)
-            .Select(r => new ContactReplyView(r.Id, r.AuthorName, r.Body, r.CreatedAt)).ToListAsync(ct);
+        var m = await db.Sql.Find<ContactMessage>(id, ct) ?? throw Problem.NotFound().ToException();
+        var replies = (await db.Sql.List<ContactReply>($"t.contact_id = {id}", "t.created_at, t.id", ct))
+            .Select(r => new ContactReplyView(r.Id, r.AuthorName, r.Body, r.CreatedAt)).ToList();
         return new ContactDetail
         {
             Id = m.Id, Number = m.Number, Name = m.Name, Email = m.Email, Phone = m.Phone, Subject = m.Subject, Locale = m.Locale,
@@ -120,10 +119,11 @@ public static class Contacts
         var db = services.GetRequiredService<AppDbContext>();
         var id = Ids.FromPath((string?)endpoint.HttpContext.Request.RouteValues["id"]);
         await using var write = await services.GetRequiredService<Writes>().BeginGlobal(caller.AccountId, ct);
-        var m = await db.ContactMessages.FromSql($"select * from contact_message where id = {id} for update").FirstOrDefaultAsync(ct)
+        var m = (await db.Sql.List<ContactMessage>(db.Sql.From<ContactMessage>($"t.id = {id}").Push(" for update"), ct)).FirstOrDefault()
             ?? throw Problem.NotFound().ToException();
         await change(m, Clock.Now());
-        PlatformAuditLog.Add(db, caller, action, "contact_message", id.ToString(),
+        await db.Sql.Update(m, ct);
+        await PlatformAuditLog.Add(db, caller, action, "contact_message", id.ToString(),
             new Dictionary<string, object?> { ["number"] = m.Number, ["email"] = m.Email });
         await write.Commit(ct);
         return await Detail(db, id, ct);
@@ -176,8 +176,7 @@ public sealed class SubmitContact(AppDbContext db, Writes writes, AppSettings se
         };
         await using (var write = await writes.BeginGlobal(null, ct))
         {
-            db.ContactMessages.Add(entry);
-            await write.Save(ct);
+            await db.Sql.Insert(entry, ct);
             if (settings.SupportEmail.Length > 0)
             {
                 await MailOutbox.Enqueue(db, null, settings.SupportEmail, "contact_received", new Dictionary<string, string>
@@ -212,19 +211,33 @@ public sealed class ListContacts(AppDbContext db, PlatformAuthenticator authenti
         var status = (parameters.Get("status") ?? "").Trim();
         var q = (parameters.Get("q") ?? "").Trim();
         var pattern = Tickets.Like(q);
-        var query = db.ContactMessages.AsNoTracking().Where(c =>
-            (status == "" || c.Status == status || (status == "active" && c.Status != "closed"))
-            && (q == "" || EF.Functions.ILike(c.Name, pattern, @"\") || EF.Functions.ILike(c.Email, pattern, @"\")
-                || EF.Functions.ILike(c.Phone ?? "", pattern, @"\") || EF.Functions.ILike(c.Subject, pattern, @"\")
-                || EF.Functions.ILike(c.Message, pattern, @"\") || c.Number.ToString() == q));
-        var total = await query.LongCountAsync(ct);
-        var items = await query.OrderByDescending(c => c.LastActivityAt).ThenByDescending(c => c.Number).Skip(page * size).Take(size)
-            .Select(c => new ContactSummary
+        var where = new SqlText("true");
+        if (status.Length > 0)
+        {
+            where.Append($" and (t.status = {status} or ({status} = 'active' and t.status <> 'closed'))");
+        }
+        if (q.Length > 0)
+        {
+            var p = where.Param(pattern);
+            where.Push(" and (" + string.Join(" or ", new[] { "t.name", "t.email", "coalesce(t.phone, '')", "t.subject", "t.message" }
+                .Select(c => c + " ilike " + p + @" escape '\'")) + " or t.number::text = ").Value(q).Push(")");
+        }
+        var sql = db.Sql;
+        var total = await sql.Scalar<long>(new SqlText("select count(*) from contact_message t where ").Also(x => Crud.Append(x, where)), ct);
+        var map = Table<ContactMessage>.Map;
+        var items = await sql.Rows(new SqlText("select (select count(*) from contact_reply r where r.contact_id = t.id), " + map.Select("t")
+                + " from contact_message t where ").Also(x => Crud.Append(x, where))
+                .Push(" order by t.last_activity_at desc, t.number desc limit ").Value(size).Push(" offset ").Value(page * size),
+            r =>
             {
-                Id = c.Id, Number = c.Number, Name = c.Name, Email = c.Email, Phone = c.Phone, Subject = c.Subject, Locale = c.Locale,
-                Status = c.Status, ReplyCount = db.ContactReplies.LongCount(r => r.ContactId == c.Id), LastActivityAt = c.LastActivityAt,
-                RepliedAt = c.RepliedAt, ClosedAt = c.ClosedAt, CreatedAt = c.CreatedAt,
-            }).ToListAsync(ct);
+                var c = map.Read(r, 1);
+                return new ContactSummary
+                {
+                    Id = c.Id, Number = c.Number, Name = c.Name, Email = c.Email, Phone = c.Phone, Subject = c.Subject, Locale = c.Locale,
+                    Status = c.Status, ReplyCount = r.GetInt64(0), LastActivityAt = c.LastActivityAt,
+                    RepliedAt = c.RepliedAt, ClosedAt = c.ClosedAt, CreatedAt = c.CreatedAt,
+                };
+            }, ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         await Send.OkAsync(items, ct);
     }
@@ -269,8 +282,8 @@ public sealed class ReplyContact(AppDbContext db, AppSettings settings, Platform
         var body = r.Body!.Trim();
         var view = await Contacts.Change(this, caller, "contact.replied", async (m, now) =>
         {
-            var name = await db.PlatformAccounts.Where(a => a.Id == caller.AccountId).Select(a => a.Name).FirstAsync(ct);
-            db.ContactReplies.Add(new ContactReply
+            var name = (await db.Sql.FirstAll<PlatformAccount>($"t.id = {caller.AccountId}", ct: ct))!.Name;
+            await db.Sql.Insert(new ContactReply
             {
                 Id = Ids.New(), ContactId = m.Id, AccountId = caller.AccountId, AuthorName = name, Body = body, CreatedAt = now,
             });

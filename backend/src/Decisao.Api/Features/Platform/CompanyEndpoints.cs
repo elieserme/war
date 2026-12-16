@@ -213,7 +213,7 @@ public static class CompanyBlocks
                 company.BlockedAt = null;
                 company.BlockedReason = null;
             }
-            PlatformAuditLog.Add(db, caller, reason is null ? "company.unblocked" : "company.blocked", "company", id, data);
+            await PlatformAuditLog.Add(db, caller, reason is null ? "company.unblocked" : "company.blocked", "company", id, data);
             await write.Commit(ct);
         }
         accesses.Invalidate();

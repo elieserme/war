@@ -4,7 +4,6 @@ using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Companies;
 
@@ -19,9 +18,10 @@ public static class CompanyLogos
         return images.Replace($"{company}/company/logo", data, async key =>
         {
             await using var write = await writes.BeginGlobal(caller.UserId, ct);
-            var row = await db.Companies.FromSql($"select * from company where id = {company} for update").FirstAsync(ct);
+            var row = (await db.Sql.List<Domain.Entities.Company>(db.Sql.From<Domain.Entities.Company>($"t.id = {company}").Push(" for update"), ct))[0];
             var previous = row.LogoPath;
             row.LogoPath = key;
+            await db.Sql.Update(row, ct);
             await write.Commit(ct);
             return previous;
         }, ct);
@@ -43,7 +43,7 @@ public sealed class PutCompanyLogo(AppDbContext db, Writes writes, Images images
         caller.Require(CompanyLogos.Permission);
         images.CheckSize(upload.File.Length);
         await CompanyLogos.Replace(db, writes, images, caller, upload.File, ct);
-        var company = await db.Companies.AsNoTracking().FirstAsync(c => c.Id == caller.CompanyId, ct);
+        var company = (await db.Sql.FirstAll<Domain.Entities.Company>($"t.id = {caller.CompanyId}", ct: ct))!;
         await Send.OkAsync(issuer.View(company), ct);
     }
 }

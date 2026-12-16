@@ -232,9 +232,9 @@ public sealed class PlatformVerify(AppDbContext db, Writes writes, Sealer sealer
             var caller = new PlatformCaller(a.Id, a.Email, a.Role, a.PartnerId, Guid.Empty, PlatformSessions.Client(HttpContext).Ip);
             if (setup)
             {
-                PlatformAuditLog.Add(db, caller, "mfa.enabled", "account", a.Id.ToString());
+                await PlatformAuditLog.Add(db, caller, "mfa.enabled", "account", a.Id.ToString());
             }
-            PlatformAuditLog.Add(db, caller, "signin", "account", a.Id.ToString());
+            await PlatformAuditLog.Add(db, caller, "signin", "account", a.Id.ToString());
             response = PlatformSessions.Issue(db, jwt, settings, HttpContext, a, Ids.New(), now);
             await write.Commit(ct);
         }
@@ -377,7 +377,7 @@ public sealed class PlatformChangePassword(AppDbContext db, Writes writes, Passw
             a.UpdatedAt = now;
             await db.PlatformSessions.Where(s => s.AccountId == a.Id && s.FamilyId != caller.SessionId && s.RevokedAt == null)
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.RevokedAt, now), ct);
-            PlatformAuditLog.Add(db, caller, "password.changed", "account", a.Id.ToString());
+            await PlatformAuditLog.Add(db, caller, "password.changed", "account", a.Id.ToString());
             await write.Commit(ct);
         }
         await Send.NoContentAsync(ct);

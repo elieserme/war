@@ -78,7 +78,7 @@ public static class PlatformBilling
             var tx = new BillingTx(db, settings, Clock.Now());
             var s = await Subscriptions.Load(db, id, true, tx.Now, ct) ?? throw Problem.NotFound().ToException();
             var data = await change(tx, s);
-            PlatformAuditLog.Add(db, caller, action, "company", id, data);
+            await PlatformAuditLog.Add(db, caller, action, "company", id, data);
             await write.Commit(ct);
         }
         accesses.Invalidate();
@@ -104,7 +104,7 @@ public static class PlatformBilling
             var data = await change(tx, s, inv);
             data["number"] = inv.Number;
             data["company"] = inv.CompanyId;
-            PlatformAuditLog.Add(db, caller, action, "invoice", id.ToString(), data);
+            await PlatformAuditLog.Add(db, caller, action, "invoice", id.ToString(), data);
             await write.Commit(ct);
         }
         accesses.Invalidate();
@@ -296,7 +296,7 @@ public sealed class CreatePlan(AppDbContext db, Writes writes, PlatformAuthentic
         await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
         {
             await r.Save(db, plan, true, Clock.Now(), ct);
-            PlatformAuditLog.Add(db, caller, "plan.created", "plan", plan.Id.ToString(), new Dictionary<string, object?> { ["code"] = r.Code });
+            await PlatformAuditLog.Add(db, caller, "plan.created", "plan", plan.Id.ToString(), new Dictionary<string, object?> { ["code"] = r.Code });
             await write.Commit(ct);
         }
         HttpContext.Response.Headers.Location = Origin.Base(HttpContext.Request) + "/v1/platform/plans/" + plan.Id;
@@ -323,7 +323,7 @@ public sealed class UpdatePlan(AppDbContext db, Writes writes, PlatformAuthentic
             plan = await db.Plans.FromSql($"select * from plan where id = {id} for update").FirstOrDefaultAsync(ct)
                 ?? throw Problem.NotFound().ToException();
             await r.Save(db, plan, false, Clock.Now(), ct);
-            PlatformAuditLog.Add(db, caller, "plan.updated", "plan", id.ToString(),
+            await PlatformAuditLog.Add(db, caller, "plan.updated", "plan", id.ToString(),
                 new Dictionary<string, object?> { ["code"] = r.Code, ["price"] = PlatformBilling.Money(r.Price!.Value) });
             await write.Commit(ct);
         }

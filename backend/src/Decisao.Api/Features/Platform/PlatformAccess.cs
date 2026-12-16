@@ -85,9 +85,9 @@ public static class PlatformAuditLog
     };
 
     /// <summary>Records an action of a platform account, in the transaction of the change (saved with it)</summary>
-    public static void Add(AppDbContext db, PlatformCaller? caller, string action, string targetType, string targetId,
+    public static Task Add(AppDbContext db, PlatformCaller? caller, string action, string targetType, string targetId,
         IReadOnlyDictionary<string, object?>? data = null) =>
-        db.PlatformAudits.Add(new PlatformAudit
+        db.Sql.Insert(new PlatformAudit
         {
             Id = Ids.New(), AccountId = caller?.AccountId, Action = action, TargetType = targetType.Length == 0 ? null : targetType,
             TargetId = targetId.Length == 0 ? null : targetId, Data = Common.Json.JsonConventions.Serialize(data ?? new Dictionary<string, object?>(), Options),

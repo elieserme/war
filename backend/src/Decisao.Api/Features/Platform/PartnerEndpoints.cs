@@ -388,7 +388,7 @@ public sealed class CreatePartner(AppDbContext db, Writes writes, PlatformAuthen
             var partner = new PlatformPartner { Id = id, CreatedAt = Clock.Now(), CreatedBy = caller.AccountId };
             Partners.Apply(r, partner);
             db.PlatformPartners.Add(partner);
-            PlatformAuditLog.Add(db, caller, "partner.created", "partner", id.ToString(), Partners.Audit(r));
+            await PlatformAuditLog.Add(db, caller, "partner.created", "partner", id.ToString(), Partners.Audit(r));
             await write.Save(ct);
             view = await Partners.View<PartnerView>(db, id, ct);
             await write.Commit(ct);
@@ -428,7 +428,7 @@ public sealed class UpdatePartner(AppDbContext db, Writes writes, PlatformAuthen
             }
             Partners.Apply(r, partner);
             partner.UpdatedAt = Clock.Now();
-            PlatformAuditLog.Add(db, caller, "partner.updated", "partner", id.ToString(), Partners.Audit(r));
+            await PlatformAuditLog.Add(db, caller, "partner.updated", "partner", id.ToString(), Partners.Audit(r));
             await write.Save(ct);
             view = await Partners.View<PartnerView>(db, id, ct);
             await write.Commit(ct);
@@ -592,7 +592,7 @@ public sealed class CreatePayout(AppDbContext db, Writes writes, PlatformAuthent
             await write.Save(ct);
             await db.PartnerCommissions.Where(c => c.PartnerId == id && c.PayoutId == null)
                 .ExecuteUpdateAsync(u => u.SetProperty(c => c.PayoutId, payout.Id), ct);
-            PlatformAuditLog.Add(db, caller, "partner.payout", "partner", id.ToString(), new Dictionary<string, object?>
+            await PlatformAuditLog.Add(db, caller, "partner.payout", "partner", id.ToString(), new Dictionary<string, object?>
             {
                 ["payoutId"] = payout.Id, ["amount"] = JsonConventions.Scaled(balance, 2), ["method"] = payout.Method,
             });
@@ -643,7 +643,7 @@ public sealed class SetCompanyPartner(AppDbContext db, Writes writes, PlatformAu
                 var now = Clock.Now();
                 var from = subscription.PartnerId;
                 (subscription.PartnerId, subscription.PartnerSince, subscription.UpdatedAt) = (partner, partner is null ? null : now, now);
-                PlatformAuditLog.Add(db, caller, "company.partner", "company", company,
+                await PlatformAuditLog.Add(db, caller, "company.partner", "company", company,
                     new Dictionary<string, object?> { ["from"] = from, ["to"] = partner });
             }
             await write.Commit(ct);
