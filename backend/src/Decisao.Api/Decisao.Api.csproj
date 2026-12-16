@@ -5,6 +5,8 @@
     <!-- Written by the tests from the endpoints (OpenApiTests, OPENAPI_WRITE=1); served by OpenApiFile -->
     <EmbeddedResource Include="Common/Http/openapi.json" LogicalName="Decisao.Api.Common.Http.openapi.json" />
     <EmbeddedResource Include="Features/Utils/servicecodes.json" LogicalName="Decisao.Api.Features.Utils.servicecodes.json" />
+    <!-- The migrations of the schema, applied in the order of their names (Infrastructure/Persistence/SchemaMigrations.cs) -->
+    <EmbeddedResource Include="Infrastructure/Persistence/Schema/*.sql" LogicalName="Decisao.Api.Schema.%(Filename).sql" />
   </ItemGroup>
 
   <PropertyGroup>

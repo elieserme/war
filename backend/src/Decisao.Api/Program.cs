@@ -151,8 +151,7 @@ app.Services.GetRequiredService<Decisao.Api.Common.Mail.IMailer>();
 
 if (settings.MigrateAtStart)
 {
-    await using var scope = app.Services.CreateAsyncScope();
-    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+    await SchemaMigrations.Migrate(app.Services.GetRequiredService<Npgsql.NpgsqlDataSource>());
 }
 await using (var scope = app.Services.CreateAsyncScope())
 {
