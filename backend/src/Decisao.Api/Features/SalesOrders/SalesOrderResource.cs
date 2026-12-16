@@ -76,8 +76,6 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
         ResourceField<SalesOrder>.Of("lateEntry", e => e.LateEntry),
     ];
 
-    public override IQueryable<SalesOrder> Query(AppDbContext db) => db.SalesOrders
-        .Include(o => o.Items.OrderBy(i => i.Line).ThenBy(i => i.Id)).Include(o => o.Payments.OrderBy(p => p.Id));
 
     public override async Task Load(Sql sql, IReadOnlyList<SalesOrder> records, CancellationToken ct)
     {

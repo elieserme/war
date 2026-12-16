@@ -55,8 +55,6 @@ public sealed class PurchaseOrderResource : CrudResource<PurchaseOrder, Purchase
         ResourceField<PurchaseOrder>.Of("cancelReason", e => e.CancelReason),
     ];
 
-    public override IQueryable<PurchaseOrder> Query(AppDbContext db) =>
-        db.PurchaseOrders.Include(o => o.Items.OrderBy(i => i.Line).ThenBy(i => i.Id));
 
     public override async Task Load(Sql sql, IReadOnlyList<PurchaseOrder> records, CancellationToken ct)
     {

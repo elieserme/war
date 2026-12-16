@@ -77,13 +77,6 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
         ResourceField<ServiceOrder>.Of("paymentTermId", e => e.PaymentTermId),
     ];
 
-    public override IQueryable<ServiceOrder> Query(AppDbContext db) => db.ServiceOrders
-        .Include(o => o.Equipment.OrderBy(e => e.Id))
-        .Include(o => o.Items.OrderBy(i => i.Line).ThenBy(i => i.Id))
-        .Include(o => o.Answers.OrderBy(a => a.Line).ThenBy(a => a.Id))
-        .Include(o => o.StatusHistory.OrderBy(h => h.ChangedAt).ThenBy(h => h.Id))
-        .Include(o => o.Payments.OrderBy(p => p.Id)).ThenInclude(p => p.Method)
-        .AsSplitQuery();
 
     public override async Task Load(Sql sql, IReadOnlyList<ServiceOrder> records, CancellationToken ct)
     {

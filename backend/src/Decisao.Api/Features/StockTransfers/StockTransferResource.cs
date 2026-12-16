@@ -31,7 +31,6 @@ public sealed class StockTransferResource : CrudResource<StockTransfer, StockTra
         ResourceField<StockTransfer>.Of("notes", e => e.Notes),
     ];
 
-    public override IQueryable<StockTransfer> Query(AppDbContext db) => db.StockTransfers.Include(t => t.Items.OrderBy(i => i.Id));
 
     public override Task Load(Sql sql, IReadOnlyList<StockTransfer> records, CancellationToken ct) =>
         sql.Children(records, e => e.Items, nameof(StockTransferItem.TransferId), c => c.TransferId, "t.id", ct);

@@ -14,7 +14,6 @@ public sealed class BrandResource : CrudResource<Brand, BrandRequest, BrandRespo
 
     protected override IEnumerable<ResourceField<Brand>> ListFields => [ResourceField<Brand>.Of("name", e => e.Name)];
 
-    public override IQueryable<Brand> Query(AppDbContext db) => db.Brands.Include(b => b.Models.OrderBy(m => m.Id));
 
     public override async Task Load(Sql sql, IReadOnlyList<Brand> records, CancellationToken ct)
     {

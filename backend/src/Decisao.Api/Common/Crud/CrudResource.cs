@@ -69,9 +69,6 @@ public abstract class CrudResource<TEntity, TRequest, TResponse>
         ResourceField<TEntity>.Of("updatedBy", e => e.UpdatedBy),
     ];
 
-    /// <summary>The query of the records, with the children the answer shows</summary>
-    public virtual IQueryable<TEntity> Query(AppDbContext db) => db.Set<TEntity>();
-
     /// <summary>Reads the children the answer shows of the records</summary>
     public virtual Task Load(Sql sql, IReadOnlyList<TEntity> records, CancellationToken ct) => Task.CompletedTask;
 

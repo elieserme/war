@@ -34,7 +34,6 @@ public sealed class InventoryCountResource : CrudResource<InventoryCount, Invent
         ResourceField<InventoryCount>.Of("notes", e => e.Notes),
     ];
 
-    public override IQueryable<InventoryCount> Query(AppDbContext db) => db.InventoryCounts.Include(c => c.Items.OrderBy(i => i.Id));
 
     public override Task Load(Sql sql, IReadOnlyList<InventoryCount> records, CancellationToken ct) =>
         sql.Children(records, e => e.Items, nameof(InventoryCountItem.InventoryCountId), c => c.InventoryCountId, "t.id", ct);

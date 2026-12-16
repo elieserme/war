@@ -38,8 +38,6 @@ public sealed class PartnerResource : CrudResource<Partner, PartnerRequest, Part
         ResourceField<Partner>.Of("active", e => e.Active),
     ];
 
-    public override IQueryable<Partner> Query(AppDbContext db) =>
-        db.Partners.Include(p => p.Addresses.OrderBy(a => a.Id)).Include(p => p.Contacts.OrderBy(c => c.Id));
 
     public override async Task Load(Sql sql, IReadOnlyList<Partner> records, CancellationToken ct)
     {

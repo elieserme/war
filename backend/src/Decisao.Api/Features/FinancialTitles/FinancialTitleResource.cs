@@ -54,8 +54,6 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
         ResourceField<FinancialTitle>.Of("cancelReason", e => e.CancelReason),
     ];
 
-    public override IQueryable<FinancialTitle> Query(AppDbContext db) =>
-        db.FinancialTitles.Include(t => t.Installments.OrderBy(i => i.InstallmentNumber).ThenBy(i => i.Id));
 
     public override async Task Load(Sql sql, IReadOnlyList<FinancialTitle> records, CancellationToken ct)
     {

@@ -110,11 +110,6 @@ public static class Crud
         where TEntity : AuditedEntity, new() where TRequest : class, IHasId where TResponse : class =>
         resource.Visible(caller) is null || resource.SeesSnapshot(caller, JsonNode.Parse(data)!);
 
-    /// <summary>The records whose last revision is a delete</summary>
-    public static IQueryable<AuditRecord> Deleted(AppDbContext db, string entity) =>
-        db.AuditRecords.Where(r => r.EntityType == entity && r.RevType == 2
-            && r.RevisionId == db.AuditRecords.Where(x => x.EntityType == r.EntityType && x.EntityId == r.EntityId).Max(x => x.RevisionId));
-
     /// <summary>The records of the resource the caller may see: select ... from the table t where ...</summary>
     public static SqlText Seen<TEntity, TRequest, TResponse>(CrudResource<TEntity, TRequest, TResponse> resource, Sql sql,
         Caller caller)
@@ -149,21 +144,6 @@ public static class Crud
         Sql sql, Guid id, CancellationToken ct)
         where TEntity : AuditedEntity, new() where TRequest : class, IHasId where TResponse : class =>
         (await Read(resource, sql, sql.From<TEntity>($"t.id = {id}"), ct)).Single();
-
-    /// <summary>The query of the resource limited to the records the caller may see (in SQL, not compiled per request)</summary>
-    public static IQueryable<TEntity> Seen<TEntity, TRequest, TResponse>(CrudResource<TEntity, TRequest, TResponse> resource,
-        AppDbContext db, Caller caller)
-        where TEntity : AuditedEntity, new() where TRequest : class, IHasId where TResponse : class
-    {
-        var query = resource.Query(db);
-        return resource.Visible(caller) is { } visible ? query.Where(visible) : query;
-    }
-
-    /// <summary>The record, or null when it does not exist or the caller may not see it</summary>
-    public static Task<TEntity?> Find<TEntity, TRequest, TResponse>(CrudResource<TEntity, TRequest, TResponse> resource,
-        AppDbContext db, Caller caller, Guid id, CancellationToken ct)
-        where TEntity : AuditedEntity, new() where TRequest : class, IHasId where TResponse : class =>
-        Seen(resource, db, caller).FirstOrDefaultAsync(e => e.Id == id, ct);
 
     /// <summary>The conditions of <paramref name="where"/> after those of <paramref name="text"/>, its parameters renumbered</summary>
     public static void Append(SqlText text, SqlText where)

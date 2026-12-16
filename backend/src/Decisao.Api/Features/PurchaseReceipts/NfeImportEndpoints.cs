@@ -96,12 +96,22 @@ internal static class NfeImport
     private static async Task<Dictionary<string, Guid>> Units(AppDbContext db, CancellationToken ct)
     {
         var units = new Dictionary<string, Guid>(StringComparer.Ordinal);
-        foreach (var u in await db.Units.AsNoTracking().Select(u => new { u.Id, u.Code }).ToListAsync(ct))
+        foreach (var u in await db.Sql.List<Unit>(ct: ct))
         {
             units[u.Code.ToUpperInvariant()] = u.Id;
         }
         return units;
     }
+
+    private sealed record Shown(Guid Id, string Name, string Sku, string? Barcode, decimal SalePrice, string Unit, string Key);
+
+    /// <summary>The active products (p, with u its unit) that the joins and the where pick, with a key (the column given)</summary>
+    private static Task<List<Shown>> ShownProducts(Sql sql, string key, string joins, FormattableString where, CancellationToken ct) =>
+        sql.Rows(new SqlText("select p.id, p.name, p.sku, p.barcode, p.sale_price, u.code, " + key
+                + " from product p join unit u on u.id = p.unit_id and u.tenant_id = p.tenant_id " + joins + " where p.tenant_id = ")
+            .Value(sql.TenantId).Push(" and p.active and ").Append(where),
+            r => new Shown(r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.GetDecimal(4), r.GetString(5),
+                r.IsDBNull(6) ? "" : r.GetString(6)), ct);
 
     /// <summary>The note with the products, the supplier and the receipt of the company it matches</summary>
     public static async Task<NfeImportPreview> Preview(AppDbContext db, string tenant, string xml, NfeNote n, CancellationToken ct)
@@ -109,21 +119,17 @@ internal static class NfeImport
         var (freight, other) = n.Costs();
         var document = n.Emit.Document();
         var recipient = n.Dest.Document();
-        var partner = await db.Partners.AsNoTracking().Where(p => p.Document == document)
-            .Select(p => new { p.Id, p.Name, p.IsSupplier }).FirstOrDefaultAsync(ct);
-        var receipt = await db.PurchaseReceipts.AsNoTracking().Where(r => r.InvoiceKey == n.Key && r.Status != "cancelled")
-            .OrderByDescending(r => r.CreatedAt).Select(r => new NfeImportReceipt(r.Id, r.Code, r.Status)).FirstOrDefaultAsync(ct);
+        var sql = db.Sql;
+        var partner = await sql.First<Partner>($"t.document = {document}", ct: ct);
+        var receipt = await sql.First<PurchaseReceipt>($"t.invoice_key = {n.Key} and t.status <> 'cancelled'", "t.created_at desc", ct) is { } r
+            ? new NfeImportReceipt(r.Id, r.Code, r.Status) : null;
         var units = await Units(db, ct);
         var barcodes = n.Det.Select(d => d.Gtin()).OfType<string>().ToList();
         var descriptions = n.Det.Select(d => Key(d.Description)).ToList();
         var codes = n.Det.Select(d => d.Code.Trim()).ToList();
-        var shown = from p in db.Products.AsNoTracking()
-                    join u in db.Units on p.UnitId equals u.Id
-                    where p.Active
-                    select new { p.Id, p.Name, p.Sku, p.Barcode, p.SalePrice, Unit = u.Code };
         var products = new Dictionary<Guid, NfeImportProduct>();
         var byBarcode = new Dictionary<string, Guid>(StringComparer.Ordinal);
-        foreach (var p in await shown.Where(p => p.Barcode != null && barcodes.Contains(p.Barcode)).ToListAsync(ct))
+        foreach (var p in await ShownProducts(sql, "null", "", $"p.barcode = any({barcodes.ToArray()})", ct))
         {
             products[p.Id] = new NfeImportProduct(p.Id, p.Name, p.Sku, p.Barcode, NfeNote.Fixed(p.SalePrice, 2), p.Unit);
             byBarcode[p.Barcode!] = p.Id;
@@ -133,24 +139,20 @@ internal static class NfeImport
         {
             // What the supplier sent before: the description of the item kept by the receipt (the
             // import keeps the one of the note), and the supplier's code of the order items
-            var history = await (from p in shown
-                                 join ri in db.PurchaseReceiptItems on p.Id equals ri.ProductId
-                                 join r in db.PurchaseReceipts on ri.ReceiptId equals r.Id
-                                 where r.SupplierId == partner.Id && r.Status != "cancelled" && descriptions.Contains(ri.Description.ToLower())
-                                 orderby r.CreatedAt descending
-                                 select new { Key = ri.Description.ToLower(), Product = p }).ToListAsync(ct);
+            var history = (await ShownProducts(sql, "lower(ri.description)",
+                    "join purchase_receipt_item ri on ri.product_id = p.id and ri.tenant_id = p.tenant_id join purchase_receipt r on r.id = ri.receipt_id and r.tenant_id = p.tenant_id",
+                    $"r.supplier_id = {partner.Id} and r.status <> 'cancelled' and lower(ri.description) = any({descriptions.ToArray()}) order by r.created_at desc", ct))
+                .Select(p => new { p.Key, Product = p });
             foreach (var h in history)
             {
                 products.TryAdd(h.Product.Id, new NfeImportProduct(h.Product.Id, h.Product.Name, h.Product.Sku, h.Product.Barcode,
                     NfeNote.Fixed(h.Product.SalePrice, 2), h.Product.Unit));
                 byDescription.TryAdd(h.Key, h.Product.Id);
             }
-            var ordered = await (from p in shown
-                                 join oi in db.PurchaseOrderItems on p.Id equals oi.ProductId
-                                 join o in db.PurchaseOrders on oi.PurchaseOrderId equals o.Id
-                                 where o.SupplierId == partner.Id && oi.SupplierSku != null && codes.Contains(oi.SupplierSku)
-                                 orderby o.CreatedAt descending
-                                 select new { Key = oi.SupplierSku!, Product = p }).ToListAsync(ct);
+            var ordered = (await ShownProducts(sql, "oi.supplier_sku",
+                    "join purchase_order_item oi on oi.product_id = p.id and oi.tenant_id = p.tenant_id join purchase_order o on o.id = oi.purchase_order_id and o.tenant_id = p.tenant_id",
+                    $"o.supplier_id = {partner.Id} and oi.supplier_sku = any({codes.ToArray()}) order by o.created_at desc", ct))
+                .Select(p => new { p.Key, Product = p });
             foreach (var h in ordered)
             {
                 products.TryAdd(h.Product.Id, new NfeImportProduct(h.Product.Id, h.Product.Name, h.Product.Sku, h.Product.Barcode,
@@ -275,11 +277,10 @@ internal static class NfeImport
         {
             return given;
         }
-        var db = context.Db;
         var document = n.Emit.Document();
-        await db.Database.ExecuteSqlAsync(
-            $"select 1 from partner where tenant_id = {context.Caller.CompanyId} and document = {document} for update", ct);
-        if (await Partners.Query(db).FirstOrDefaultAsync(p => p.Document == document, ct) is { } partner)
+        var sql = context.Sql;
+        await sql.Execute($"select 1 from partner where tenant_id = {context.Caller.CompanyId} and document = {document} for update", ct);
+        if ((await Crud.Read(Partners, sql, sql.From<Partner>($"t.document = {document}").Append($" limit 1"), ct)).FirstOrDefault() is { } partner)
         {
             if (partner is { IsSupplier: true, Active: true })
             {
@@ -287,7 +288,7 @@ internal static class NfeImport
             }
             context.Caller.Require("partners.update");
             (partner.IsSupplier, partner.Active) = (true, true);
-            await db.SaveChangesAsync(ct);
+            await sql.Update(partner, ct);
             context.Trail.Record(Partners.Entity, partner.Id, RevType.Update, Partners.Snapshot(partner));
             return partner.Id;
         }
@@ -302,7 +303,7 @@ internal static class NfeImport
     private static async Task<string> FreeSku(AppDbContext db, string? given, string code, HashSet<string> used, string field,
         CancellationToken ct)
     {
-        async Task<bool> Taken(string sku) => used.Contains(sku) || await db.Products.AnyAsync(p => p.Sku == sku, ct);
+        async Task<bool> Taken(string sku) => used.Contains(sku) || await db.Sql.Exists<Product>($"t.sku = {sku}", ct);
         if (given is { } g && g.Trim().Length > 0)
         {
             var sku = NfeNote.Limit(g, 60).ToUpperInvariant();
@@ -355,7 +356,7 @@ internal static class NfeImport
             ?? throw Problem.Invalid(prefix + ".unitId", "Escolha a unidade do produto.").ToException();
         var salePrice = Price(given.SalePrice, prefix + ".salePrice") ?? 0m;
         string? barcode = null;
-        if (d.Gtin() is { } gtin && !barcodes.Contains(gtin) && !await db.Products.AnyAsync(p => p.Barcode == gtin, ct))
+        if (d.Gtin() is { } gtin && !barcodes.Contains(gtin) && !await db.Sql.Exists<Product>($"t.barcode = {gtin}", ct))
         {
             barcode = gtin;
             barcodes.Add(gtin);
@@ -376,7 +377,7 @@ internal static class NfeImport
     private static async Task<List<Stock.LotInput?>?> NoteLots(AppDbContext db, NfeDet d, Guid product, decimal quantity, CancellationToken ct)
     {
         if (d.Lots.Count == 0
-            || await db.Products.Where(p => p.Id == product).Select(p => p.Tracking).FirstOrDefaultAsync(ct) != Stock.Tracking.Lot)
+            || (await db.Sql.Find<Product>(product, ct))?.Tracking != Stock.Tracking.Lot)
         {
             return null;
         }
@@ -433,8 +434,7 @@ internal static class NfeImport
         {
             caller.Require("products.create");
         }
-        var existing = await db.PurchaseReceipts.Where(r => r.InvoiceKey == n.Key && r.Status != "cancelled").Select(r => r.Code)
-            .FirstOrDefaultAsync(ct);
+        var existing = (await db.Sql.First<PurchaseReceipt>($"t.invoice_key = {n.Key} and t.status <> 'cancelled'", ct: ct))?.Code;
         if (existing is not null)
         {
             throw Problem.Conflict("nfe_already_received", $"Esta nota já está no recebimento {existing}.").ToException();

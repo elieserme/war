@@ -50,7 +50,6 @@ public sealed class PurchaseReceiptResource : CrudResource<PurchaseReceipt, Purc
         ResourceField<PurchaseReceipt>.Of("notes", e => e.Notes),
     ];
 
-    public override IQueryable<PurchaseReceipt> Query(AppDbContext db) => db.PurchaseReceipts.Include(r => r.Items.OrderBy(i => i.Id));
 
     public override async Task Load(Sql sql, IReadOnlyList<PurchaseReceipt> records, CancellationToken ct)
     {
