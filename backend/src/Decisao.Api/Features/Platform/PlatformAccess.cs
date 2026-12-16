@@ -5,7 +5,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Platform;
 
@@ -49,15 +48,14 @@ public sealed class PlatformAuthenticator(IHttpContextAccessor http, JwtTokens t
             throw Problem.Unauthorized(code, "Token de acesso inválido ou expirado.").ToException();
         }
         var now = Clock.Now();
-        var state = await db.PlatformAccounts.AsNoTracking().Where(a => a.Id == claims.AccountId)
-            .Select(a => new
-            {
-                a.Status, a.Role, a.PartnerId,
-                Live = db.PlatformSessions.Any(s => s.FamilyId == claims.SessionId && s.AccountId == a.Id && s.RevokedAt == null
-                    && s.ExpiresAt > now),
-            })
-            .FirstOrDefaultAsync(context.RequestAborted);
-        if (state is null || !state.Live)
+        var states = await db.Sql.Rows($"""
+            select a.status, a.role, a.partner_id, exists (select 1 from platform_session s where s.family_id = {claims.SessionId}
+                and s.account_id = a.id and s.revoked_at is null and s.expires_at > {now})
+            from platform_account a where a.id = {claims.AccountId}
+            """, r => (Status: r.GetString(0), Role: r.GetString(1), PartnerId: r.IsDBNull(2) ? (Guid?)null : r.GetGuid(2), Live: r.GetBoolean(3)),
+            context.RequestAborted);
+        var state = states is [var one] ? one : default;
+        if (states.Count == 0 || !state.Live)
         {
             throw Problem.Unauthorized("token_invalid", "Sessão encerrada. Entre de novo.").ToException();
         }

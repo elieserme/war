@@ -5,7 +5,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Platform;
 
@@ -40,21 +39,33 @@ public sealed class PlatformUserDetail : PlatformUserView
 
 public static class PlatformUsers
 {
-    public static IQueryable<T> Views<T>(AppDbContext db, IQueryable<Domain.Entities.CustomUser> query) where T : PlatformUserView, new() =>
-        query.AsNoTracking().Select(u => new T
+    /// <summary>The views of the users that the where (on u, the user) and the tail (order, page) pick</summary>
+    public static Task<List<T>> Views<T>(Sql sql, FormattableString where, FormattableString tail, CancellationToken ct)
+        where T : PlatformUserView, new() =>
+        sql.Rows(new SqlText($"""
+            select u.id, u.name, u.email, u.created_at, u.last_login_at, u.blocked_at, u.blocked_reason,
+                (select count(*) from user_company uc where uc.user_id = u.id), u.totp_enabled_at is not null,
+                u.social_login_disabled_at, u.social_login_disabled_by
+            from custom_user u where 
+            """).Append(where).Append(tail), r => new T
         {
-            Id = u.Id, Name = u.Name, Email = u.Email, CreatedAt = u.CreatedAt, LastLoginAt = u.LastLoginAt, BlockedAt = u.BlockedAt,
-            BlockedReason = u.BlockedReason, Companies = db.UserCompanies.LongCount(uc => uc.UserId == u.Id),
-            MfaEnabled = u.TotpEnabledAt != null, SocialLoginEnabled = u.SocialLoginDisabledAt == null,
-            SocialLoginDisabledAt = u.SocialLoginDisabledAt, SocialLoginDisabledBy = u.SocialLoginDisabledBy,
-        });
+            Id = r.GetGuid(0), Name = r.GetString(1), Email = r.GetString(2), CreatedAt = Nullable<DateTime>(r, 3),
+            LastLoginAt = Nullable<DateTime>(r, 4), BlockedAt = Nullable<DateTime>(r, 5), BlockedReason = Text(r, 6),
+            Companies = r.GetInt64(7), MfaEnabled = r.GetBoolean(8), SocialLoginEnabled = r.IsDBNull(9),
+            SocialLoginDisabledAt = Nullable<DateTime>(r, 9), SocialLoginDisabledBy = Text(r, 10),
+        }, ct);
+
+    private static TValue? Nullable<TValue>(System.Data.Common.DbDataReader r, int i) where TValue : struct =>
+        r.IsDBNull(i) ? null : r.GetFieldValue<TValue>(i);
+
+    private static string? Text(System.Data.Common.DbDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
 
     /// <summary>The accounts of Google and Apple linked to each user of the list</summary>
     public static async Task WithProviders<T>(AppDbContext db, IReadOnlyList<T> list, CancellationToken ct) where T : PlatformUserView
     {
-        var ids = list.Select(u => u.Id).ToList();
-        var providers = (await db.UserIdentities.AsNoTracking().Where(i => ids.Contains(i.UserId))
-                .Select(i => new { i.UserId, i.Provider }).ToListAsync(ct))
+        var ids = list.Select(u => u.Id).ToArray();
+        var providers = (await db.Sql.Rows($"select user_id, provider from user_identity where user_id = any({ids})",
+                r => (UserId: r.GetGuid(0), Provider: r.GetString(1)), ct))
             .ToLookup(i => i.UserId, i => i.Provider);
         foreach (var user in list)
         {
@@ -65,21 +76,18 @@ public static class PlatformUsers
     /// <summary>One user with its open sessions and its companies; 404 when it does not exist</summary>
     public static async Task<PlatformUserDetail> Detail(AppDbContext db, Guid id, CancellationToken ct)
     {
-        db.ChangeTracker.Clear();
-        var view = await Views<PlatformUserDetail>(db, db.CustomUsers.Where(u => u.Id == id)).FirstOrDefaultAsync(ct)
+        var sql = db.Sql;
+        var view = (await Views<PlatformUserDetail>(sql, $"u.id = {id}", $"", ct)).FirstOrDefault()
             ?? throw Problem.NotFound().ToException();
         await WithProviders(db, [view], ct);
         var now = Clock.Now();
-        view.Sessions = await db.RefreshTokens.Where(t => t.UserId == id && t.RevokedAt == null && t.ExpiresAt > now)
-            .Select(t => t.FamilyId).Distinct().LongCountAsync(ct);
-        var memberships = await (
-            from uc in db.UserCompanies
-            join c in db.Companies on uc.CompanyId equals c.Id
-            where uc.UserId == id
-            orderby c.TradeName
-            select new { c.Id, c.TradeName, CompanyStatus = c.Status, uc.Status, uc.Roles }).AsNoTracking().ToListAsync(ct);
-        view.Memberships = memberships.Select(m => new UserMembershipView(m.Id, m.TradeName, m.CompanyStatus, m.Status, m.Roles ?? []))
-            .ToList();
+        view.Sessions = await sql.Scalar<long>(
+            $"select count(distinct family_id) from refresh_token where user_id = {id} and revoked_at is null and expires_at > {now}", ct);
+        view.Memberships = await sql.Rows($"""
+            select c.id, c.trade_name, c.status, uc.status, uc.roles from user_company uc join company c on c.id = uc.company_id
+            where uc.user_id = {id} order by c.trade_name
+            """, r => new UserMembershipView(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3),
+                r.IsDBNull(4) ? [] : r.GetFieldValue<string[]>(4)), ct);
         return view;
     }
 
@@ -91,7 +99,7 @@ public static class PlatformUsers
         await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
         {
             var now = Clock.Now();
-            var user = await db.CustomUsers.FirstOrDefaultAsync(u => u.Id == id, ct) ?? throw Problem.NotFound().ToException();
+            var user = await db.Sql.Find<Domain.Entities.CustomUser>(id, ct) ?? throw Problem.NotFound().ToException();
             var data = new Dictionary<string, object?>();
             switch (action)
             {
@@ -105,10 +113,10 @@ public static class PlatformUsers
                     user.BlockedReason = null;
                     break;
             }
+            await db.Sql.Update(user, ct);
             if (action != "user.unblocked")
             {
-                await db.RefreshTokens.Where(t => t.UserId == id && t.RevokedAt == null)
-                    .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAt, now), ct);
+                await db.Sql.Execute($"update refresh_token set revoked_at = {now} where user_id = {id} and revoked_at is null", ct);
             }
             await PlatformAuditLog.Add(db, caller, action, "user", id.ToString(), data);
             await write.Commit(ct);
@@ -134,12 +142,10 @@ public sealed class ListPlatformUsers(AppDbContext db, PlatformAuthenticator aut
         var q = parameters.Get("q") ?? "";
         var pattern = PlatformCompanies.Like(q);
         var blocked = parameters.Flag("blocked");
-        var query = db.CustomUsers.Where(u => (q == "" || EF.Functions.ILike(u.Name, pattern) || EF.Functions.ILike(u.Email, pattern))
-            && (!blocked || u.BlockedAt != null));
-        var total = await query.LongCountAsync(ct);
-        var list = await PlatformUsers.Views<PlatformUserView>(db,
-                query.OrderBy(u => u.CreatedAt == null).ThenByDescending(u => u.CreatedAt).ThenBy(u => u.Id).Skip(page * size).Take(size))
-            .ToListAsync(ct);
+        FormattableString where = $"({q} = '' or u.name ilike {pattern} or u.email ilike {pattern}) and (not {blocked} or u.blocked_at is not null)";
+        var total = await db.Sql.Scalar<long>(new SqlText("select count(*) from custom_user u where ").Append(where), ct);
+        var list = await PlatformUsers.Views<PlatformUserView>(db.Sql, where,
+            $" order by u.created_at is null, u.created_at desc, u.id limit {size} offset {page * size}", ct);
         await PlatformUsers.WithProviders(db, list, ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         await Send.OkAsync(list, ct);

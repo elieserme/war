@@ -9,7 +9,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
 using FluentValidation;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Platform;
 
@@ -64,6 +63,7 @@ public static class PlatformSessions
             a.LockedUntil = Clock.Now().AddMinutes(15);
             SecurityLog.Event("platform_account_locked", "accountId", a.Id);
         }
+        await write.Db.Sql.Update(a, ct);
         await write.Commit(ct);
         return error;
     }
@@ -79,13 +79,13 @@ public static class PlatformSessions
     }
 
     /// <summary>Starts (or continues, family) a session of the account: its refresh token row and the tokens</summary>
-    public static PlatformTokens Issue(AppDbContext db, JwtTokens jwt, AppSettings settings, HttpContext context, PlatformAccount a,
+    public static async Task<PlatformTokens> Issue(AppDbContext db, JwtTokens jwt, AppSettings settings, HttpContext context, PlatformAccount a,
         Guid family, DateTime now)
     {
         var refresh = OpaqueTokens.New();
         var refreshExpires = now + RefreshTtl;
         var (ip, agent) = Client(context);
-        db.PlatformSessions.Add(new PlatformSession
+        await db.Sql.Insert(new PlatformSession
         {
             Id = Ids.New(), AccountId = a.Id, FamilyId = family, TokenHash = OpaqueTokens.Hash(refresh), ExpiresAt = refreshExpires,
             UserAgent = agent, Ip = ip, CreatedAt = now,
@@ -95,8 +95,11 @@ public static class PlatformSessions
         return new PlatformTokens(token, accessExpires, refresh, refreshExpires, AccountView.Of(a));
     }
 
-    public static Task<PlatformAccount?> Locked(AppDbContext db, Guid id, CancellationToken ct) =>
-        db.PlatformAccounts.FromSql($"select * from platform_account where id = {id} for update").FirstOrDefaultAsync(ct);
+    public static async Task<PlatformAccount?> Locked(AppDbContext db, Guid id, CancellationToken ct)
+    {
+        await db.Sql.Execute($"select 1 from platform_account where id = {id} for update", ct);
+        return await db.Sql.Find<PlatformAccount>(id, ct);
+    }
 }
 
 public sealed class PlatformSignInRequest
@@ -130,8 +133,8 @@ public sealed class PlatformSignIn(AppDbContext db, Writes writes, Passwords pas
         await using (var write = await writes.BeginGlobal(null, ct))
         {
             var now = Clock.Now();
-            var a = await db.PlatformAccounts.FromSql($"select * from platform_account where email = {email} for update")
-                .FirstOrDefaultAsync(ct);
+            await db.Sql.Execute($"select 1 from platform_account where email = {email} for update", ct);
+            var a = await db.Sql.First<PlatformAccount>($"t.email = {email}", ct: ct);
             if (a is null)
             {
                 await passwords.MatchDummy(request.Password!);
@@ -159,6 +162,7 @@ public sealed class PlatformSignIn(AppDbContext db, Writes writes, Passwords pas
                 secret = Totp.NewSecret();
                 a.TotpSecret = sealer.Seal(secret);
                 url = Totp.Url(PlatformSessions.TotpIssuer, a.Email, secret);
+                await db.Sql.Update(a, ct);
             }
             var expires = now + PlatformSessions.ChallengeTtl;
             var challenge = jwt.IssuePlatform(a.Id, a.Email, a.Role, Ids.New(), true, now, expires);
@@ -229,13 +233,14 @@ public sealed class PlatformVerify(AppDbContext db, Writes writes, Sealer sealer
             a.FailedLoginCount = 0;
             a.LockedUntil = null;
             a.LastLoginAt = now;
+            await db.Sql.Update(a, ct);
             var caller = new PlatformCaller(a.Id, a.Email, a.Role, a.PartnerId, Guid.Empty, PlatformSessions.Client(HttpContext).Ip);
             if (setup)
             {
                 await PlatformAuditLog.Add(db, caller, "mfa.enabled", "account", a.Id.ToString());
             }
             await PlatformAuditLog.Add(db, caller, "signin", "account", a.Id.ToString());
-            response = PlatformSessions.Issue(db, jwt, settings, HttpContext, a, Ids.New(), now);
+            response = await PlatformSessions.Issue(db, jwt, settings, HttpContext, a, Ids.New(), now);
             await write.Commit(ct);
         }
         await Send.OkAsync(response, ct);
@@ -268,14 +273,13 @@ public sealed class PlatformRefresh(AppDbContext db, Writes writes, JwtTokens jw
         await using (var write = await writes.BeginGlobal(null, ct))
         {
             var now = Clock.Now();
-            var session = await db.PlatformSessions.FromSql($"select * from platform_session where token_hash = {hash} for update")
-                .FirstOrDefaultAsync(ct) ?? throw PlatformSessions.InvalidRefresh();
+            await db.Sql.Execute($"select 1 from platform_session where token_hash = {hash} for update", ct);
+            var session = await db.Sql.First<PlatformSession>($"t.token_hash = {hash}", ct: ct) ?? throw PlatformSessions.InvalidRefresh();
             if (session.RevokedAt is not null)
             {
                 // Used again: someone else holds this session too; it ends for both
                 SecurityLog.Event(HttpContext, "platform_refresh_token_reuse", "accountId", session.AccountId);
-                await db.PlatformSessions.Where(s => s.FamilyId == session.FamilyId && s.RevokedAt == null)
-                    .ExecuteUpdateAsync(u => u.SetProperty(s => s.RevokedAt, now), ct);
+                await db.Sql.Execute($"update platform_session set revoked_at = {now} where family_id = {session.FamilyId} and revoked_at is null", ct);
                 await write.Commit(ct);
                 throw PlatformSessions.InvalidRefresh();
             }
@@ -283,13 +287,14 @@ public sealed class PlatformRefresh(AppDbContext db, Writes writes, JwtTokens jw
             {
                 throw PlatformSessions.InvalidRefresh();
             }
-            var a = await db.PlatformAccounts.FirstOrDefaultAsync(x => x.Id == session.AccountId, ct);
+            var a = await db.Sql.Find<PlatformAccount>(session.AccountId, ct);
             if (a is null || a.Status != "active")
             {
                 throw PlatformSessions.InvalidRefresh();
             }
             session.RevokedAt = now;
-            response = PlatformSessions.Issue(db, jwt, settings, HttpContext, a, session.FamilyId, now);
+            await db.Sql.Update(session, ct);
+            response = await PlatformSessions.Issue(db, jwt, settings, HttpContext, a, session.FamilyId, now);
             await write.Commit(ct);
         }
         await Send.OkAsync(response, ct);
@@ -308,9 +313,10 @@ public sealed class PlatformSignOut(AppDbContext db) : Endpoint<PlatformRefreshR
     {
         var hash = OpaqueTokens.Hash(request.RefreshToken!);
         var now = Clock.Now();
-        var family = db.PlatformSessions.Where(s => s.TokenHash == hash).Select(s => s.FamilyId);
-        await db.PlatformSessions.Where(s => s.RevokedAt == null && family.Contains(s.FamilyId))
-            .ExecuteUpdateAsync(u => u.SetProperty(s => s.RevokedAt, now), ct);
+        await db.Sql.Execute($"""
+            update platform_session set revoked_at = {now}
+            where revoked_at is null and family_id in (select family_id from platform_session where token_hash = {hash})
+            """, ct);
         await Send.NoContentAsync(ct);
     }
 }
@@ -326,7 +332,7 @@ public sealed class PlatformMe(AppDbContext db, PlatformAuthenticator authentica
     public override async Task HandleAsync(CancellationToken ct)
     {
         var caller = await authenticator.Caller();
-        var a = await db.PlatformAccounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == caller.AccountId, ct)
+        var a = await db.Sql.Find<PlatformAccount>(caller.AccountId, ct)
             ?? throw Problem.Unauthorized("token_invalid", "Entre de novo.").ToException();
         await Send.OkAsync(AccountView.Of(a), ct);
     }
@@ -375,8 +381,9 @@ public sealed class PlatformChangePassword(AppDbContext db, Writes writes, Passw
             }
             a.PasswordHash = await passwords.Hash(request.NewPassword!);
             a.UpdatedAt = now;
-            await db.PlatformSessions.Where(s => s.AccountId == a.Id && s.FamilyId != caller.SessionId && s.RevokedAt == null)
-                .ExecuteUpdateAsync(u => u.SetProperty(s => s.RevokedAt, now), ct);
+            await db.Sql.Update(a, ct);
+            await db.Sql.Execute(
+                $"update platform_session set revoked_at = {now} where account_id = {a.Id} and family_id <> {caller.SessionId} and revoked_at is null", ct);
             await PlatformAuditLog.Add(db, caller, "password.changed", "account", a.Id.ToString());
             await write.Commit(ct);
         }

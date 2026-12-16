@@ -9,7 +9,6 @@ using Decisao.Api.Features.Billing;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
 using FluentValidation;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Platform;
 
@@ -59,64 +58,55 @@ public static class PlatformCompanies
     public static string Like(string text) =>
         "%" + text.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
 
-    /// <summary>The companies of the query as the operators see them, in its order</summary>
-    public static async Task<List<T>> Views<T>(AppDbContext db, IQueryable<Domain.Entities.Company> query, CancellationToken ct)
+    /// <summary>The companies that the where (on c, the company) and the tail (order, page) pick, as the operators see them</summary>
+    public static Task<List<T>> Views<T>(Sql sql, FormattableString where, FormattableString tail, CancellationToken ct)
         where T : PlatformCompanyView, new()
     {
-        var rows = await (
-            from c in query
-            join s in db.Subscriptions on c.Id equals s.CompanyId into subscriptions
-            from s in subscriptions.DefaultIfEmpty()
-            join p in db.Plans on s.PlanId equals p.Id into plans
-            from p in plans.DefaultIfEmpty()
-            join pp in db.PlatformPartners on s.PartnerId equals pp.Id into partners
-            from pp in partners.DefaultIfEmpty()
-            select new
-            {
-                c,
-                Members = db.UserCompanies.LongCount(uc => uc.CompanyId == c.Id && uc.Status == "active"),
-                Owners = (from uc in db.UserCompanies
-                          join u in db.CustomUsers on uc.UserId equals u.Id
-                          where uc.CompanyId == c.Id && uc.Status == "active" && uc.Roles.Contains("owner")
-                          orderby u.Email
-                          select u.Email).ToList(),
-                Plan = p == null ? null : p.Name,
-                Status = s == null ? null : s.Status,
-                TrialEndsAt = s == null ? null : s.TrialEndsAt,
-                PartnerId = pp == null ? (Guid?)null : pp.Id,
-                PartnerName = pp == null ? null : pp.Name,
-                PartnerSince = s == null ? null : s.PartnerSince,
-            }).AsNoTracking().ToListAsync(ct);
-        return rows.Select(r => new T
+        var map = Table<Domain.Entities.Company>.Map;
+        var at = map.Width;
+        return sql.Rows(new SqlText("select " + map.Select("c") + $"""
+            , (select count(*) from user_company uc where uc.company_id = c.id and uc.status = 'active'),
+                (select string_agg(u.email, ', ' order by u.email) from user_company uc join custom_user u on u.id = uc.user_id
+                    where uc.company_id = c.id and uc.status = 'active' and 'owner' = any(uc.roles)),
+                p.name, s.status, s.trial_ends_at, pp.id, pp.name, s.partner_since
+            from company c
+                left join subscription s on s.company_id = c.id
+                left join plan p on p.id = s.plan_id
+                left join platform_partner pp on pp.id = s.partner_id
+            where 
+            """).Append(where).Append(tail), r =>
         {
-            Id = r.c.Id, Cnpj = r.c.Id, TradeName = r.c.TradeName, LegalName = r.c.LegalName, Status = r.c.Status, Email = r.c.Email,
-            CreatedAt = r.c.CreatedAt, LastAccessAt = r.c.LastAccessAt, BlockedAt = r.c.BlockedAt, BlockedReason = r.c.BlockedReason,
-            Members = r.Members, Owners = r.Owners.Count == 0 ? null : string.Join(", ", r.Owners), Plan = r.Plan,
-            SubscriptionStatus = r.Status, TrialEndsAt = r.TrialEndsAt,
-            Partner = r.PartnerId is { } partner ? new CompanyPartner(partner, r.PartnerName!, r.PartnerSince) : null,
-        }).ToList();
+            var c = map.Read(r, 0);
+            return new T
+            {
+                Id = c.Id, Cnpj = c.Id, TradeName = c.TradeName, LegalName = c.LegalName, Status = c.Status, Email = c.Email,
+                CreatedAt = c.CreatedAt, LastAccessAt = c.LastAccessAt, BlockedAt = c.BlockedAt, BlockedReason = c.BlockedReason,
+                Members = r.GetInt64(at), Owners = r.IsDBNull(at + 1) ? null : r.GetString(at + 1),
+                Plan = r.IsDBNull(at + 2) ? null : r.GetString(at + 2), SubscriptionStatus = r.IsDBNull(at + 3) ? null : r.GetString(at + 3),
+                TrialEndsAt = r.IsDBNull(at + 4) ? null : r.GetDateTime(at + 4),
+                Partner = r.IsDBNull(at + 5) ? null
+                    : new CompanyPartner(r.GetGuid(at + 5), r.GetString(at + 6), r.IsDBNull(at + 7) ? null : r.GetDateTime(at + 7)),
+            };
+        }, ct);
     }
 
     /// <summary>One company with its stores, subscription, last invoices and members; 404 when it does not exist</summary>
     public static async Task<PlatformCompanyDetail> Detail(AppDbContext db, string id, CancellationToken ct)
     {
-        db.ChangeTracker.Clear();
-        var view = (await Views<PlatformCompanyDetail>(db, db.Companies.Where(c => c.Id == id), ct)).FirstOrDefault()
+        var sql = db.Sql;
+        var view = (await Views<PlatformCompanyDetail>(sql, $"c.id = {id}", $"", ct)).FirstOrDefault()
             ?? throw Problem.NotFound().ToException();
-        view.Stores = await db.Stores.IgnoreQueryFilters().LongCountAsync(s => s.TenantId == id, ct);
+        view.Stores = await sql.Scalar<long>($"select count(*) from store where tenant_id = {id}", ct);
         view.Subscription = (await Subscriptions.Load(db, id, false, Clock.Now(), ct))?.View();
-        var invoices = await db.Invoices.AsNoTracking().Where(i => i.CompanyId == id && i.Status != "void")
-            .OrderByDescending(i => i.PeriodStart).ThenByDescending(i => i.Number).Take(12).ToListAsync(ct);
+        var invoices = await sql.List<Domain.Entities.Invoice>(sql.From<Domain.Entities.Invoice>($"t.company_id = {id} and t.status <> 'void'")
+            .Append($" order by t.period_start desc, t.number desc limit 12"), ct);
         view.Invoices = await Billing.Invoices.Views(db, invoices, ct);
-        var members = await (
-            from uc in db.UserCompanies
-            join u in db.CustomUsers on uc.UserId equals u.Id
-            where uc.CompanyId == id
-            select new { u.Id, u.Name, u.Email, uc.Status, uc.Roles, u.BlockedAt, u.LastLoginAt }).AsNoTracking().ToListAsync(ct);
-        view.Users = members
-            .OrderBy(m => m.Roles.Contains("owner") ? 0 : 1).ThenBy(m => m.Name, StringComparer.Ordinal)
-            .Select(m => new CompanyMemberView(m.Id, m.Name, m.Email, m.Status, m.Roles ?? [], m.BlockedAt, m.LastLoginAt)).ToList();
-        db.ChangeTracker.Clear();
+        var members = await sql.Rows($"""
+            select u.id, u.name, u.email, uc.status, uc.roles, u.blocked_at, u.last_login_at
+            from user_company uc join custom_user u on u.id = uc.user_id where uc.company_id = {id}
+            """, r => new CompanyMemberView(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3),
+                r.IsDBNull(4) ? [] : r.GetFieldValue<string[]>(4), r.IsDBNull(5) ? null : r.GetDateTime(5), r.IsDBNull(6) ? null : r.GetDateTime(6)), ct);
+        view.Users = members.OrderBy(m => m.Roles.Contains("owner") ? 0 : 1).ThenBy(m => m.Name, StringComparer.Ordinal).ToList();
         return view;
     }
 }
@@ -141,18 +131,17 @@ public sealed class ListCompanies(AppDbContext db, PlatformAuthenticator authent
         var ofPartner = parameters.Get("partnerId") ?? "";
         // Not an id: no company is of it
         var partner = Guid.TryParse(ofPartner, out var parsed) ? parsed : Guid.Empty;
-        var query = db.Companies.Where(c =>
-            (q == "" || EF.Functions.ILike(c.TradeName, pattern) || EF.Functions.ILike(c.LegalName, pattern)
-                || EF.Functions.ILike(c.Id, pattern) || EF.Functions.ILike(c.Email!, pattern))
-            && (status == "" || c.Status == status)
-            && (subscription == "" || db.Subscriptions.Any(s => s.CompanyId == c.Id && s.Status == subscription))
-            && (ofPartner == "" || db.Subscriptions.Any(s => s.CompanyId == c.Id && s.PartnerId == partner)));
-        var total = await query.LongCountAsync(ct);
-        var ids = await query.OrderBy(c => c.CreatedAt == null).ThenByDescending(c => c.CreatedAt).ThenBy(c => c.Id)
-            .Skip(page * size).Take(size).Select(c => c.Id).ToListAsync(ct);
-        var views = await PlatformCompanies.Views<PlatformCompanyView>(db, db.Companies.Where(c => ids.Contains(c.Id)), ct);
+        FormattableString where = $"""
+            ({q} = '' or c.trade_name ilike {pattern} or c.legal_name ilike {pattern} or c.id ilike {pattern} or c.email ilike {pattern})
+            and ({status} = '' or c.status = {status})
+            and ({subscription} = '' or exists (select 1 from subscription x where x.company_id = c.id and x.status = {subscription}))
+            and ({ofPartner} = '' or exists (select 1 from subscription x where x.company_id = c.id and x.partner_id = {partner}))
+            """;
+        var total = await db.Sql.Scalar<long>(new SqlText("select count(*) from company c where ").Append(where), ct);
+        var views = await PlatformCompanies.Views<PlatformCompanyView>(db.Sql, where,
+            $" order by c.created_at is null, c.created_at desc, c.id limit {size} offset {page * size}", ct);
         Origin.Page(HttpContext, parameters, page, size, total);
-        await Send.OkAsync(views.OrderBy(v => ids.IndexOf(v.Id)).ToList(), ct);
+        await Send.OkAsync(views, ct);
     }
 }
 
@@ -191,7 +180,8 @@ public static class CompanyBlocks
         await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
         {
             var now = Clock.Now();
-            var company = await db.Companies.FromSql($"select * from company where id = {id} for update").FirstOrDefaultAsync(ct)
+            await db.Sql.Execute($"select 1 from company where id = {id} for update", ct);
+            var company = await db.Sql.FirstAll<Domain.Entities.Company>($"t.id = {id}", ct: ct)
                 ?? throw Problem.NotFound().ToException();
             if (company.Status == "cancelled")
             {
@@ -203,8 +193,7 @@ public static class CompanyBlocks
                 company.Status = "suspended";
                 company.BlockedAt = now;
                 company.BlockedReason = reason;
-                await db.RefreshTokens.Where(t => t.CompanyId == id && t.RevokedAt == null)
-                    .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAt, now), ct);
+                await db.Sql.Execute($"update refresh_token set revoked_at = {now} where company_id = {id} and revoked_at is null", ct);
                 data["reason"] = reason;
             }
             else
@@ -213,6 +202,7 @@ public static class CompanyBlocks
                 company.BlockedAt = null;
                 company.BlockedReason = null;
             }
+            await db.Sql.Update(company, ct);
             await PlatformAuditLog.Add(db, caller, reason is null ? "company.unblocked" : "company.blocked", "company", id, data);
             await write.Commit(ct);
         }
