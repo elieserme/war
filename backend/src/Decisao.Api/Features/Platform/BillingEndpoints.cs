@@ -78,6 +78,7 @@ public static class PlatformBilling
             var tx = new BillingTx(db, settings, Clock.Now());
             var s = await Subscriptions.Load(db, id, true, tx.Now, ct) ?? throw Problem.NotFound().ToException();
             var data = await change(tx, s);
+            await Subscriptions.Save(db, s, ct);
             await PlatformAuditLog.Add(db, caller, action, "company", id, data);
             await write.Commit(ct);
         }
@@ -94,21 +95,26 @@ public static class PlatformBilling
         Func<BillingTx, SubscriptionState?, Invoice, Task<Dictionary<string, object?>>> change, CancellationToken ct)
     {
         var id = Ids.FromPath(path);
-        var company = await db.Invoices.AsNoTracking().Where(i => i.Id == id).Select(i => i.CompanyId).FirstOrDefaultAsync(ct)
+        var company = await db.Sql.Scalar<string>($"select company_id from invoice where id = {id}", ct)
             ?? throw Problem.NotFound().ToException();
         await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
         {
             var tx = new BillingTx(db, settings, Clock.Now());
             var s = await Subscriptions.Load(db, company, true, tx.Now, ct);
-            var inv = await db.Invoices.FromSql($"select * from invoice where id = {id} for update").FirstAsync(ct);
+            await db.Sql.Execute($"select 1 from invoice where id = {id} for update", ct);
+            var inv = (await Billing.Invoices.Find(db, id, "", ct))!;
             var data = await change(tx, s, inv);
+            await db.Sql.Update(inv, ct);
+            if (s is not null)
+            {
+                await Subscriptions.Save(db, s, ct);
+            }
             data["number"] = inv.Number;
             data["company"] = inv.CompanyId;
             await PlatformAuditLog.Add(db, caller, action, "invoice", id.ToString(), data);
             await write.Commit(ct);
         }
         accesses.Invalidate();
-        db.ChangeTracker.Clear();
         var invoice = await Billing.Invoices.Find(db, id, "", ct);
         return await Billing.Invoices.Detail<InvoiceDetail>(db, invoice!, ct);
     }
@@ -124,18 +130,15 @@ public static class PlatformBilling
 
     /// <summary>
     /// Prices the open invoices again after a change of the subscription, and settles it when
-    /// one got paid by the credits
+    /// one got paid by the credits; s takes the row as they left it
     /// </summary>
-    public static async Task Repriced(BillingTx tx, string company, CancellationToken ct)
+    public static async Task Repriced(BillingTx tx, SubscriptionState s, CancellationToken ct)
     {
-        await tx.Db.SaveChangesAsync(ct);
-        var s = await Subscriptions.Load(tx.Db, company, false, tx.Now, ct);
-        if (s is null)
-        {
-            return;
-        }
-        await Billing.Invoices.Reprice(tx, s, ct);
-        await Billing.Invoices.Settle(tx, s, ct);
+        await Subscriptions.Save(tx.Db, s, ct);
+        var now = (await Subscriptions.Load(tx.Db, s.CompanyId, false, tx.Now, ct))!;
+        await Billing.Invoices.Reprice(tx, now, ct);
+        await Billing.Invoices.Settle(tx, now, ct);
+        s.Row = now.Row;
     }
 
     public static ProblemException NotOpen(Invoice inv) =>
@@ -153,9 +156,10 @@ public sealed class ListPlatformPlans(AppDbContext db, PlatformAuthenticator aut
     public override async Task HandleAsync(CancellationToken ct)
     {
         await authenticator.Operator();
-        var rows = await db.Plans.AsNoTracking().OrderByDescending(p => p.Active).ThenBy(p => p.SortOrder).ThenBy(p => p.Price)
-            .Select(p => new { p, Companies = db.Subscriptions.LongCount(s => s.PlanId == p.Id && s.Status != "canceled") })
-            .ToListAsync(ct);
+        var plans = await db.Sql.List<Plan>(order: "t.active desc, t.sort_order, t.price", ct: ct);
+        var counts = (await db.Sql.Rows($"select plan_id, count(*) from subscription where status <> 'canceled' group by plan_id",
+            r => (r.GetGuid(0), r.GetInt64(1)), ct)).ToDictionary(r => r.Item1, r => r.Item2);
+        var rows = plans.Select(p => (p, Companies: counts.GetValueOrDefault(p.Id))).ToList();
         await Send.OkAsync(rows.Select(r =>
         {
             var view = PlanView.Of<PlatformPlanView>(r.p);
@@ -244,7 +248,8 @@ public sealed partial class PlanRequest
     /// </summary>
     public async Task Save(AppDbContext db, Plan plan, bool create, DateTime now, CancellationToken ct)
     {
-        if (await db.Plans.AnyAsync(p => p.Code == Code && p.Id != plan.Id, ct))
+        var sql = db.Sql;
+        if (await sql.Exists<Plan>($"t.code = {Code} and t.id <> {plan.Id}", ct))
         {
             throw Problem.Conflict("duplicate", "Já existe um plano com este código.").ToException();
         }
@@ -254,8 +259,7 @@ public sealed partial class PlanRequest
         }
         if (IsDefault!.Value)
         {
-            await db.Plans.Where(p => p.IsDefault && p.Id != plan.Id)
-                .ExecuteUpdateAsync(u => u.SetProperty(p => p.IsDefault, false).SetProperty(p => p.UpdatedAt, now), ct);
+            await sql.Execute($"update plan set is_default = false, updated_at = {now} where is_default and id <> {plan.Id}", ct);
         }
         plan.Code = Code!;
         plan.Name = Name!;
@@ -271,11 +275,12 @@ public sealed partial class PlanRequest
         if (create)
         {
             plan.CreatedAt = now;
-            db.Plans.Add(plan);
+            await sql.Insert(plan, ct);
         }
         else
         {
             plan.UpdatedAt = now;
+            await sql.Update(plan, ct);
         }
     }
 }
@@ -320,7 +325,8 @@ public sealed class UpdatePlan(AppDbContext db, Writes writes, PlatformAuthentic
         Plan plan;
         await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
         {
-            plan = await db.Plans.FromSql($"select * from plan where id = {id} for update").FirstOrDefaultAsync(ct)
+            await db.Sql.Lock<Plan>(id, ct);
+            plan = await db.Sql.Find<Plan>(id, ct)
                 ?? throw Problem.NotFound().ToException();
             await r.Save(db, plan, false, Clock.Now(), ct);
             await PlatformAuditLog.Add(db, caller, "plan.updated", "plan", id.ToString(),
@@ -359,12 +365,12 @@ public sealed class SetCompanyPlan(AppDbContext db, Writes writes, AppSettings s
         await Send.OkAsync(await PlatformBilling.ChangeSubscription(db, writes, settings, accesses, caller,
             Route<string>("id", isRequired: false), "subscription.plan_changed", async (tx, s) =>
             {
-                var code = await db.Plans.Where(p => p.Id == planId && p.Active).Select(p => p.Code).FirstOrDefaultAsync(ct)
+                var code = (await db.Sql.First<Plan>($"t.id = {planId} and t.active", ct: ct))?.Code
                     ?? throw Problem.InvalidReference("planId").ToException();
                 s.Row.PlanId = planId;
                 s.Row.NextPlanId = null;
                 s.Row.UpdatedAt = tx.Now;
-                await PlatformBilling.Repriced(tx, s.CompanyId, ct);
+                await PlatformBilling.Repriced(tx, s, ct);
                 return new Dictionary<string, object?> { ["from"] = s.Plan.Code, ["to"] = code };
             }, ct), ct);
     }
@@ -466,7 +472,7 @@ public sealed class SetDiscount(AppDbContext db, Writes writes, AppSettings sett
                     }
                 }
                 s.Row.UpdatedAt = tx.Now;
-                await PlatformBilling.Repriced(tx, s.CompanyId, ct);
+                await PlatformBilling.Repriced(tx, s, ct);
                 return data;
             }, ct), ct);
     }
@@ -501,12 +507,12 @@ public sealed class GrantCredit(AppDbContext db, Writes writes, AppSettings sett
             Route<string>("id", isRequired: false), "credit.granted", async (tx, s) =>
             {
                 var reason = r.Reason!.Trim();
-                db.CompanyCredits.Add(new CompanyCredit
+                await db.Sql.Insert(new CompanyCredit
                 {
                     Id = Ids.New(), CompanyId = s.CompanyId, Amount = r.Amount!.Value, Reason = reason, AccountId = caller.AccountId,
                     CreatedAt = tx.Now,
-                });
-                await PlatformBilling.Repriced(tx, s.CompanyId, ct);
+                }, ct);
+                await PlatformBilling.Repriced(tx, s, ct);
                 return new Dictionary<string, object?> { ["amount"] = PlatformBilling.Money(r.Amount.Value), ["reason"] = reason };
             }, ct), ct);
     }
@@ -531,13 +537,14 @@ public sealed class ListPlatformInvoices(AppDbContext db, PlatformAuthenticator 
         var status = parameters.Get("status") ?? "";
         var company = parameters.Get("companyId") ?? "";
         var now = Clock.Now();
-        var query = db.Invoices.AsNoTracking().Where(i =>
-            (q == "" || EF.Functions.ILike(i.CompanyName, pattern) || i.CompanyId == upper || i.Number.ToString() == q)
-            && (status == "" || i.Status == status || (status == "overdue" && i.Status == "open" && i.DueAt < now))
-            && (company == "" || i.CompanyId == company));
-        var total = await query.LongCountAsync(ct);
-        var list = await query.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Number).Skip(page * size).Take(size)
-            .ToListAsync(ct);
+        FormattableString where = $"""
+            ({q} = '' or t.company_name ilike {pattern} or t.company_id = {upper} or t.number::text = {q})
+            and ({status} = '' or t.status = {status} or ({status} = 'overdue' and t.status = 'open' and t.due_at < {now}))
+            and ({company} = '' or t.company_id = {company})
+            """;
+        var total = await db.Sql.Count<Invoice>(where, ct);
+        var list = await db.Sql.List<Invoice>(db.Sql.From<Invoice>(where)
+            .Append($" order by t.created_at desc, t.number desc limit {size} offset {page * size}"), ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         await Send.OkAsync(await Billing.Invoices.Views(db, list, ct), ct);
     }
@@ -638,7 +645,7 @@ public sealed class MarkInvoicePaid(AppDbContext db, Writes writes, AppSettings 
                     throw PlatformBilling.NotOpen(inv);
                 }
                 var note = r.Note!.Trim();
-                await Billing.Invoices.MarkPaid(tx, inv, "manual", inv.Total, null, note, ct);
+                await Billing.Invoices.MarkPaid(tx, inv, "manual", inv.Total, null, note, s, ct);
                 await PlatformBilling.Settle(tx, s, ct);
                 return new Dictionary<string, object?> { ["note"] = note, ["total"] = PlatformBilling.Money(inv.Total) };
             }, ct), ct);
@@ -686,6 +693,7 @@ public sealed class ChangeDueDate(AppDbContext db, Writes writes, AppSettings se
                 inv.OverdueSentAt = null;
                 inv.ReadOnlySentAt = null;
                 inv.UpdatedAt = tx.Now;
+                await tx.Db.Sql.Update(inv, ct);
                 await PlatformBilling.Settle(tx, s, ct);
                 return new Dictionary<string, object?> { ["from"] = JsonConventions.Instant(from), ["to"] = JsonConventions.Instant(due) };
             }, ct), ct);

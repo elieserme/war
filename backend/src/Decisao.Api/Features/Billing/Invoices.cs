@@ -35,21 +35,19 @@ public static class Invoices
 
     /// <summary>The invoice (of the company, when given), or null</summary>
     public static Task<Invoice?> Find(AppDbContext db, Guid id, string company = "", CancellationToken ct = default) =>
-        db.Invoices.FirstOrDefaultAsync(i => i.Id == id && (company == "" || i.CompanyId == company), ct);
+        db.Sql.First<Invoice>($"t.id = {id} and ({company} = '' or t.company_id = {company})", ct: ct);
 
     /// <summary>The invoice with its refunds</summary>
     public static async Task<T> Detail<T>(AppDbContext db, Invoice inv, CancellationToken ct = default) where T : InvoiceDetail, new()
     {
         var view = InvoiceView.Of<T>(inv, await Subscriptions.PlanName(db, inv.PlanId, ct));
         view.Nfse = (await Nfse(db, [inv.Id], ct)).GetValueOrDefault(inv.Id);
-        view.Refunds = await (
-                from r in db.InvoiceRefunds.AsNoTracking()
-                join a in db.PlatformAccounts on r.AccountId equals a.Id into accounts
-                from a in accounts.DefaultIfEmpty()
-                where r.InvoiceId == inv.Id
-                orderby r.CreatedAt, r.Id
-                select new RefundView(r.Id, r.Amount, r.Reason, r.MpRefundId, a == null ? null : a.Name, r.CreatedAt))
-            .ToListAsync(ct);
+        view.Refunds = await db.Sql.Rows($"""
+            select r.id, r.amount, r.reason, r.mp_refund_id, a.name, r.created_at
+            from invoice_refund r left join platform_account a on a.id = r.account_id
+            where r.invoice_id = {inv.Id} order by r.created_at, r.id
+            """, x => new RefundView(x.GetGuid(0), x.GetDecimal(1), x.GetString(2), x.IsDBNull(3) ? null : x.GetString(3),
+                x.IsDBNull(4) ? null : x.GetString(4), x.GetDateTime(5)), ct);
         return view;
     }
 
@@ -57,7 +55,8 @@ public static class Invoices
     public static async Task<List<InvoiceView>> Views(AppDbContext db, IReadOnlyList<Invoice> list, CancellationToken ct = default)
     {
         var ids = list.Select(i => i.PlanId).Distinct().ToList();
-        var names = await db.Plans.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+        var names = (await db.Sql.Rows($"select id, name from plan where id = any({ids.ToArray()})", r => (r.GetGuid(0), r.GetString(1)), ct))
+            .ToDictionary(r => r.Item1, r => r.Item2);
         var notes = await Nfse(db, list.Select(i => i.Id).ToList(), ct);
         return list.Select(i =>
         {
@@ -74,12 +73,14 @@ public static class Invoices
         {
             return [];
         }
-        var rows = await db.PlatformFiscalDocuments.AsNoTracking().Where(d => invoices.Contains(d.InvoiceId))
-            .OrderBy(d => d.CreatedAt).Select(d => new { d.InvoiceId, d.Id, d.Status, d.Number, d.Environment }).ToListAsync(ct);
+        var rows = await db.Sql.Rows($"""
+            select invoice_id, id, status, number, environment from platform_fiscal_document
+            where invoice_id = any({invoices.ToArray()}) order by created_at
+            """, r => (Invoice: r.GetGuid(0), Note: new InvoiceNfse(r.GetGuid(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.GetString(4))), ct);
         var latest = new Dictionary<Guid, InvoiceNfse>();
         foreach (var r in rows)
         {
-            latest[r.InvoiceId] = new InvoiceNfse(r.Id, r.Status, r.Number, r.Environment);
+            latest[r.Invoice] = r.Note;
         }
         return latest;
     }
@@ -102,19 +103,19 @@ public static class Invoices
         {
             discount = Round2(amount * percent / 100m);
         }
-        db.CompanyCredits.RemoveRange(await db.CompanyCredits.Where(c => c.InvoiceId == inv.Id).ToListAsync(ct));
-        await db.SaveChangesAsync(ct);
+        var sql = db.Sql;
+        await sql.Execute($"delete from company_credit where invoice_id = {inv.Id}", ct);
         var balance = await Subscriptions.Credit(db, s.CompanyId, ct);
         var rest = amount - discount;
         var credit = 0m;
         if (balance > 0)
         {
             credit = Math.Min(balance, rest);
-            db.CompanyCredits.Add(new CompanyCredit
+            await sql.Insert(new CompanyCredit
             {
                 Id = Ids.New(), CompanyId = s.CompanyId, Amount = -credit, InvoiceId = inv.Id, Reason = "Abatido na fatura",
                 CreatedAt = tx.Now,
-            });
+            }, ct);
         }
         var total = rest - credit;
         if (inv.Total != total)
@@ -127,10 +128,10 @@ public static class Invoices
         inv.CreditApplied = credit;
         inv.Total = total;
         inv.UpdatedAt = tx.Now;
-        await db.SaveChangesAsync(ct);
+        await sql.Update(inv, ct);
         if (total == 0)
         {
-            await MarkPaid(tx, inv, "credit", 0m, null, null, ct);
+            await MarkPaid(tx, inv, "credit", 0m, null, null, s, ct);
         }
     }
 
@@ -140,8 +141,7 @@ public static class Invoices
     /// </summary>
     public static async Task Reprice(BillingTx tx, SubscriptionState s, CancellationToken ct = default)
     {
-        await tx.Db.SaveChangesAsync(ct);
-        var open = await tx.Db.Invoices.Where(i => i.CompanyId == s.CompanyId && i.Status == "open").ToListAsync(ct);
+        var open = await tx.Db.Sql.ListAll<Invoice>($"t.company_id = {s.CompanyId} and t.status = 'open'", ct: ct);
         foreach (var inv in open)
         {
             await Price(tx, s, inv, ct);
@@ -158,13 +158,12 @@ public static class Invoices
             return false;
         }
         var start = end.Value;
-        if (await db.Invoices.AnyAsync(i => i.CompanyId == s.CompanyId && i.PeriodStart == start
-                && (i.Status == "open" || i.Status == "paid"), ct))
+        var sql = db.Sql;
+        if (await sql.Exists<Invoice>($"t.company_id = {s.CompanyId} and t.period_start = {start} and t.status in ('open', 'paid')", ct))
         {
             return false;
         }
-        var company = await db.Companies.AsNoTracking().Where(c => c.Id == s.CompanyId)
-            .Select(c => new { c.TradeName, c.LegalName }).FirstAsync(ct);
+        var company = (await sql.FirstAll<Company>($"t.id = {s.CompanyId}", ct: ct))!;
         var inv = new Invoice
         {
             Id = Ids.New(), CompanyId = s.CompanyId,
@@ -172,8 +171,7 @@ public static class Invoices
             PlanId = s.Plan.Id, PeriodStart = start, PeriodEnd = AddMonth(start), Status = "open", DueAt = start,
             CreatedAt = tx.Now,
         };
-        db.Invoices.Add(inv);
-        await db.SaveChangesAsync(ct);
+        await sql.Insert(inv, ct);
         await Price(tx, s, inv, ct);
         if (inv.Status == "open")
         {
@@ -184,10 +182,11 @@ public static class Invoices
 
     /// <summary>
     /// Pays the open invoice: by Mercado Pago (its payment), by hand (manual, with a note), or
-    /// by the credits (credit, zero). The caller settles the subscription after.
+    /// by the credits (credit, zero). The caller settles the subscription after; s, when it has
+    /// the subscription loaded, takes the payment too (the row it writes after).
     /// </summary>
     public static async Task MarkPaid(BillingTx tx, Invoice inv, string method, decimal amount, string? payment, string? note,
-        CancellationToken ct = default)
+        SubscriptionState? s, CancellationToken ct = default)
     {
         inv.Status = "paid";
         inv.PaidAt = tx.Now;
@@ -197,12 +196,14 @@ public static class Invoices
         inv.Note = note ?? inv.Note;
         inv.PendingPaymentId = null;
         inv.UpdatedAt = tx.Now;
-        if (amount > 0 && await tx.Db.Subscriptions.FirstOrDefaultAsync(s => s.CompanyId == inv.CompanyId, ct) is { } subscription)
+        var sql = tx.Db.Sql;
+        await sql.Update(inv, ct);
+        if (amount > 0 && (s?.Row ?? await sql.FirstAll<Subscription>($"t.company_id = {inv.CompanyId}", ct: ct)) is { } subscription)
         {
             subscription.LastPaidAt = tx.Now;
             subscription.UpdatedAt = tx.Now;
+            await sql.Update(subscription, ct);
         }
-        await tx.Db.SaveChangesAsync(ct);
         // The partner's share (docs/10 §3.5)
         await Commissions.Earn(tx, inv, amount, ct);
         // Its NFS-e, when decisao.net issues them (docs/11 §8)
@@ -214,16 +215,16 @@ public static class Invoices
     public static async Task RecordRefund(BillingTx tx, Invoice inv, decimal amount, string reason, string? refund, Guid? account,
         CancellationToken ct = default)
     {
-        tx.Db.InvoiceRefunds.Add(new InvoiceRefund
+        await tx.Db.Sql.Insert(new InvoiceRefund
         {
             Id = Ids.New(), InvoiceId = inv.Id, Amount = amount, Reason = reason, MpRefundId = refund, AccountId = account,
             CreatedAt = tx.Now,
-        });
+        }, ct);
         await Commissions.TakeBack(tx, inv, amount, ct);
         inv.Refunded += amount;
         inv.Status = inv.Refunded < Paid(inv) ? "paid" : "refunded";
         inv.UpdatedAt = tx.Now;
-        await tx.Db.SaveChangesAsync(ct);
+        await tx.Db.Sql.Update(inv, ct);
     }
 
     /// <summary>
@@ -232,18 +233,17 @@ public static class Invoices
     /// </summary>
     public static async Task VoidOpen(BillingTx tx, string company, CancellationToken ct = default)
     {
-        var db = tx.Db;
-        await db.SaveChangesAsync(ct);
-        var open = await db.Invoices.Where(i => i.CompanyId == company && i.Status == "open").ToListAsync(ct);
-        var ids = open.Select(i => i.Id).ToList();
-        db.CompanyCredits.RemoveRange(await db.CompanyCredits.Where(c => c.InvoiceId != null && ids.Contains(c.InvoiceId.Value)).ToListAsync(ct));
+        var sql = tx.Db.Sql;
+        var open = await sql.ListAll<Invoice>($"t.company_id = {company} and t.status = 'open'", ct: ct);
+        var ids = open.Select(i => i.Id).ToArray();
+        await sql.Execute($"delete from company_credit where invoice_id = any({ids})", ct);
         foreach (var inv in open)
         {
             inv.Status = "void";
             inv.PendingPaymentId = null;
             inv.UpdatedAt = tx.Now;
         }
-        await db.SaveChangesAsync(ct);
+        await sql.UpdateMany(open, ct);
     }
 
     /// <summary>
@@ -252,18 +252,17 @@ public static class Invoices
     /// </summary>
     public static async Task<bool> Settle(BillingTx tx, SubscriptionState s, CancellationToken ct = default)
     {
-        var db = tx.Db;
+        var sql = tx.Db.Sql;
         var row = s.Row;
         if (row.Status == "canceled")
         {
             return false;
         }
-        await db.SaveChangesAsync(ct);
+        var stored = sql.Copy(row);
         var periodEnd = row.PeriodEnd;
-        var months = await db.Invoices.AsNoTracking()
-            .Where(i => i.CompanyId == row.CompanyId && i.Status == "paid" && i.PeriodStart <= tx.Now
-                && (periodEnd == null || i.PeriodEnd > periodEnd))
-            .OrderBy(i => i.PeriodStart).Select(i => new { i.PlanId, i.PeriodStart, i.PeriodEnd }).ToListAsync(ct);
+        var months = await sql.ListAll<Invoice>(
+            $"t.company_id = {row.CompanyId} and t.status = 'paid' and t.period_start <= {tx.Now} and ({periodEnd}::timestamptz is null or t.period_end > {periodEnd})",
+            "t.period_start", ct);
         foreach (var m in months)
         {
             row.PeriodStart = m.PeriodStart;
@@ -275,8 +274,7 @@ public static class Invoices
             }
             row.UpdatedAt = tx.Now;
         }
-        var due = await db.Invoices.Where(i => i.CompanyId == row.CompanyId && i.Status == "open")
-            .MinAsync(i => (DateTime?)i.DueAt, ct);
+        var due = await sql.Scalar<DateTime?>($"select min(due_at) from invoice where company_id = {row.CompanyId} and status = 'open'", ct);
         var grace = tx.Settings.BillingGraceDays;
         var status = due is { } d && tx.Now >= d.AddDays(grace) ? "read_only"
             : due is { } d2 && tx.Now >= d2 ? "past_due"
@@ -288,7 +286,7 @@ public static class Invoices
             row.Status = status;
             row.UpdatedAt = tx.Now;
         }
-        await db.SaveChangesAsync(ct);
+        await sql.Save(row, stored, ct);
         return changed;
     }
 
@@ -297,7 +295,7 @@ public static class Invoices
     {
         var grace = tx.Settings.BillingGraceDays;
         var now = tx.Now;
-        var open = await tx.Db.Invoices.Where(i => i.CompanyId == company && i.Status == "open").ToListAsync(ct);
+        var open = await tx.Db.Sql.ListAll<Invoice>($"t.company_id = {company} and t.status = 'open'", ct: ct);
         foreach (var inv in open)
         {
             var due = inv.DueAt;
@@ -330,8 +328,8 @@ public static class Invoices
                 inv.ReadOnlySentAt ??= now;
             }
             await Notify(tx, inv, template, ct);
+            await tx.Db.Sql.Update(inv, ct);
         }
-        await tx.Db.SaveChangesAsync(ct);
     }
 
     private static string Day(DateTime t) => Clock.Text(t);
@@ -360,12 +358,11 @@ public static class Invoices
     private static async Task Notify(BillingTx tx, Invoice inv, string template, CancellationToken ct)
     {
         var db = tx.Db;
-        var owners = await (
-            from uc in db.UserCompanies
-            join u in db.CustomUsers on uc.UserId equals u.Id
-            where uc.CompanyId == inv.CompanyId && uc.Status == "active" && uc.Roles.Contains("owner") && u.BlockedAt == null
-            orderby u.Email
-            select new { u.Name, u.Email }).ToListAsync(ct);
+        var owners = await db.Sql.Rows($"""
+            select u.name, u.email from user_company uc join custom_user u on u.id = uc.user_id
+            where uc.company_id = {inv.CompanyId} and uc.status = 'active' and 'owner' = any(uc.roles) and u.blocked_at is null
+            order by u.email
+            """, r => (Name: r.GetString(0), Email: r.GetString(1)), ct);
         var total = template == "invoice_paid" ? Paid(inv) : inv.Total;
         var plan = await Subscriptions.PlanName(db, inv.PlanId, ct);
         var grace = tx.Settings.BillingGraceDays;
@@ -393,14 +390,14 @@ public static class Invoices
         await db.Database.OpenConnectionAsync(ct);
         try
         {
-            if (!await db.Database.SqlQuery<bool>($"select pg_try_advisory_lock({BillingLock}) as \"Value\"").SingleAsync(ct))
+            if (!await db.Sql.Scalar<bool>($"select pg_try_advisory_lock({BillingLock})", ct))
             {
                 return (0, 0);
             }
             try
             {
-                var companies = await db.Subscriptions.AsNoTracking().Where(s => s.Status != "canceled")
-                    .OrderBy(s => s.CompanyId).Select(s => s.CompanyId).ToListAsync(ct);
+                var companies = await db.Sql.Rows($"select company_id from subscription where status <> 'canceled' order by company_id",
+                    r => r.GetString(0), ct);
                 int made = 0, changed = 0;
                 foreach (var company in companies)
                 {
@@ -419,7 +416,7 @@ public static class Invoices
             }
             finally
             {
-                await db.Database.ExecuteSqlAsync($"select pg_advisory_unlock({BillingLock})", CancellationToken.None);
+                await db.Sql.Execute($"select pg_advisory_unlock({BillingLock})", CancellationToken.None);
             }
         }
         finally
@@ -445,7 +442,6 @@ public static class Invoices
             made = await Generate(tx, s, ct);
             changed = await Settle(tx, s, ct);
             await Reminders(tx, company, ct);
-            await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
         db.ChangeTracker.Clear();

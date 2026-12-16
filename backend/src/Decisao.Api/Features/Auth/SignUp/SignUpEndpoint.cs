@@ -83,8 +83,7 @@ public sealed class SignUpEndpoint(AppDbContext db, Writes writes, AuditTrail tr
                 Id = userId, Name = u.Name!, Email = email, PasswordHash = hash, Phone = u.Phone, TermsAcceptedAt = now,
             }, ct);
             // The free trial of the default plan (docs/10 §3.3)
-            await Billing.Subscriptions.Start(db, cnpj, settings.BillingTrialDays, now, ct);
-            await Billing.Commissions.Refer(db, cnpj, request.ReferralCode, now, ct);
+            await Billing.Subscriptions.Start(db, cnpj, settings.BillingTrialDays, request.ReferralCode, now, ct);
             var owner = await TenantSeeder.Seed(db, cnpj);
             await Memberships.Create(db, trail, userId, [new RoleRef(owner.Id, owner.Code, owner.Name)], [], owner: true);
             await MailOutbox.Enqueue(db, cnpj, email, "welcome", new Dictionary<string, string>

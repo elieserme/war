@@ -1,7 +1,6 @@
 using Decisao.Api.Common;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Billing;
 
@@ -23,11 +22,14 @@ public static class Commissions
         {
             return;
         }
-        var link = await (from s in tx.Db.Subscriptions
-            join p in tx.Db.PlatformPartners on s.PartnerId equals p.Id
-            where s.CompanyId == inv.CompanyId && p.Status == "active"
-            select new { p.Id, p.CommissionPercent, p.CommissionMonths, s.PartnerSince }).FirstOrDefaultAsync(ct);
-        if (link is null)
+        var sql = tx.Db.Sql;
+        var links = await sql.Rows($"""
+            select p.id, p.commission_percent, p.commission_months, s.partner_since
+            from subscription s join platform_partner p on p.id = s.partner_id
+            where s.company_id = {inv.CompanyId} and p.status = 'active' limit 1
+            """, r => (Id: r.GetGuid(0), CommissionPercent: r.GetDecimal(1), CommissionMonths: r.IsDBNull(2) ? (int?)null : r.GetInt32(2),
+                PartnerSince: r.IsDBNull(3) ? (DateTime?)null : r.GetDateTime(3)), ct);
+        if (links is not [var link])
         {
             return;
         }
@@ -35,62 +37,58 @@ public static class Commissions
             || (link.PartnerSince is { } since && inv.PeriodStart < since.AddMonths(months));
         var amount = Share(paid, link.CommissionPercent);
         // One commission per paid invoice
-        if (!within || amount <= 0 || await tx.Db.PartnerCommissions.AnyAsync(c => c.InvoiceId == inv.Id && c.Amount > 0, ct))
+        if (!within || amount <= 0 || await sql.Exists<PartnerCommission>($"t.invoice_id = {inv.Id} and t.amount > 0", ct))
         {
             return;
         }
-        tx.Db.PartnerCommissions.Add(new PartnerCommission
+        await sql.Insert(new PartnerCommission
         {
             Id = Ids.New(), PartnerId = link.Id, CompanyId = inv.CompanyId, CompanyName = inv.CompanyName, InvoiceId = inv.Id,
             Base = Math.Round(paid, 2, MidpointRounding.AwayFromZero), Percent = link.CommissionPercent, Amount = amount, CreatedAt = tx.Now,
-        });
-        await tx.Db.SaveChangesAsync(ct);
+        }, ct);
     }
 
     /// <summary>The share of a refund of the invoice that the partner gives back</summary>
     public static async Task TakeBack(BillingTx tx, Invoice inv, decimal refunded, CancellationToken ct = default)
     {
-        var earned = await tx.Db.PartnerCommissions.AsNoTracking().FirstOrDefaultAsync(c => c.InvoiceId == inv.Id && c.Amount > 0, ct);
+        var sql = tx.Db.Sql;
+        var earned = await sql.FirstAll<PartnerCommission>($"t.invoice_id = {inv.Id} and t.amount > 0", ct: ct);
         if (earned is null)
         {
             return;
         }
-        var left = await tx.Db.PartnerCommissions.Where(c => c.InvoiceId == inv.Id).SumAsync(c => c.Amount, ct);
+        var left = await sql.Scalar<decimal>($"select coalesce(sum(amount), 0) from partner_commission where invoice_id = {inv.Id}", ct);
         var amount = Math.Min(Share(refunded, earned.Percent), left);
         if (amount <= 0)
         {
             return;
         }
-        tx.Db.PartnerCommissions.Add(new PartnerCommission
+        await sql.Insert(new PartnerCommission
         {
             Id = Ids.New(), PartnerId = earned.PartnerId, CompanyId = inv.CompanyId, CompanyName = earned.CompanyName, InvoiceId = inv.Id,
             Base = -Math.Round(refunded, 2, MidpointRounding.AwayFromZero), Percent = earned.Percent, Amount = -amount, CreatedAt = tx.Now,
-        });
-        await tx.Db.SaveChangesAsync(ct);
+        }, ct);
     }
 
     /// <summary>A referral code as kept: trimmed, in capitals</summary>
     public static string Normalize(string code) => code.Trim().ToUpperInvariant();
 
     /// <summary>
-    /// Links the new company to the active partner of the referral code; an unknown code is
-    /// ignored
+    /// Links the subscription of the new company to the active partner of the referral code;
+    /// an unknown code is ignored
     /// </summary>
-    public static async Task Refer(AppDbContext db, string company, string? code, DateTime now, CancellationToken ct = default)
+    public static async Task Refer(AppDbContext db, Subscription subscription, string? code, DateTime now, CancellationToken ct = default)
     {
         code = Normalize(code ?? "");
         if (code.Length == 0)
         {
             return;
         }
-        var partner = await db.PlatformPartners.Where(p => p.ReferralCode == code && p.Status == "active").Select(p => (Guid?)p.Id)
-            .FirstOrDefaultAsync(ct);
-        var subscription = db.Subscriptions.Local.FirstOrDefault(s => s.CompanyId == company)
-            ?? await db.Subscriptions.FirstOrDefaultAsync(s => s.CompanyId == company, ct);
-        if (partner is null || subscription is null)
+        var partner = await db.Sql.FirstAll<PlatformPartner>($"t.referral_code = {code} and t.status = 'active'", ct: ct);
+        if (partner is null)
         {
             return;
         }
-        (subscription.PartnerId, subscription.PartnerSince) = (partner, now);
+        (subscription.PartnerId, subscription.PartnerSince) = (partner.Id, now);
     }
 }

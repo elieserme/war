@@ -7,7 +7,6 @@ using Decisao.Api.Common.Settings;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Billing;
 
@@ -84,8 +83,7 @@ public sealed class ListBillingPlans(AppDbContext db, Authenticator authenticato
     public override async Task HandleAsync(CancellationToken ct)
     {
         await BillingAccess.Member(authenticator);
-        var plans = await db.Plans.AsNoTracking().Where(p => p.Active && p.Public).OrderBy(p => p.SortOrder).ThenBy(p => p.Price)
-            .ToListAsync(ct);
+        var plans = await db.Sql.List<Plan>($"t.active and t.public", "t.sort_order, t.price", ct);
         await Send.OkAsync(plans.Select(PlanView.Of).ToList(), ct);
     }
 }
@@ -125,7 +123,7 @@ public sealed class ChangeSubscriptionPlan(AppDbContext db, Writes writes, AppSe
             {
                 throw Problem.Conflict("subscription_canceled", "A assinatura foi cancelada. Fale com o suporte.").ToException();
             }
-            var target = await db.Plans.FirstOrDefaultAsync(p => p.Id == planId && p.Active && p.Public, ct)
+            var target = await db.Sql.First<Plan>($"t.id = {planId} and t.active and t.public", ct: ct)
                 ?? throw Problem.InvalidReference("planId").ToException();
             if (target.Id == s.Plan.Id)
             {
@@ -143,7 +141,7 @@ public sealed class ChangeSubscriptionPlan(AppDbContext db, Writes writes, AppSe
                 s.Row.NextPlanId = target.Id;
             }
             s.Row.UpdatedAt = now;
-            await db.SaveChangesAsync(ct);
+            await Subscriptions.Save(db, s, ct);
             // The open invoice follows the plan of the next month
             s = (await Subscriptions.Load(db, company, false, now, ct))!;
             await Invoices.Reprice(new BillingTx(db, settings, now), s, ct);
@@ -167,10 +165,9 @@ public sealed class ListBillingInvoices(AppDbContext db, Authenticator authentic
         var (_, company) = await BillingAccess.Manager(authenticator);
         var parameters = QueryParams.Of(HttpContext.Request);
         var (page, size) = parameters.Paging();
-        var query = db.Invoices.AsNoTracking().Where(i => i.CompanyId == company && i.Status != "void");
-        var total = await query.LongCountAsync(ct);
-        var list = await query.OrderByDescending(i => i.PeriodStart).ThenByDescending(i => i.Number)
-            .Skip(page * size).Take(size).ToListAsync(ct);
+        var total = await db.Sql.Count<Invoice>($"t.company_id = {company} and t.status <> 'void'", ct);
+        var list = await db.Sql.List<Invoice>(db.Sql.From<Invoice>($"t.company_id = {company} and t.status <> 'void'")
+            .Append($" order by t.period_start desc, t.number desc limit {size} offset {page * size}"), ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         await Send.OkAsync(await Invoices.Views(db, list, ct), ct);
     }
@@ -390,8 +387,7 @@ public sealed partial class PayInvoice(AppDbContext db, Writes writes, AppSettin
         else if (p.Waiting)
         {
             await using var write = await writes.BeginGlobal(caller.UserId, ct);
-            await db.Invoices.Where(i => i.Id == inv.Id && i.Status == "open").ExecuteUpdateAsync(u => u
-                .SetProperty(i => i.PendingPaymentId, p.Id).SetProperty(i => i.UpdatedAt, Clock.Now()), ct);
+            await db.Sql.Execute($"update invoice set pending_payment_id = {p.Id}, updated_at = {Clock.Now()} where id = {inv.Id} and status = 'open'", ct);
             await write.Commit(ct);
         }
         else
@@ -405,7 +401,6 @@ public sealed partial class PayInvoice(AppDbContext db, Writes writes, AppSettin
     /// <summary>The payment with the invoice as it is now</summary>
     private async Task Answer(string company, MpPayment p, CancellationToken ct)
     {
-        db.ChangeTracker.Clear();
         var inv = await BillingAccess.InvoiceOf(db, Route<string>("id", isRequired: false), company, ct);
         await Send.OkAsync(new PaymentAnswer(p.View(), await Invoices.Detail<InvoiceDetail>(db, inv, ct)), ct);
     }
@@ -444,7 +439,6 @@ public sealed class ConfirmPayment(AppDbContext db, AppSettings settings, Paymen
             throw Problem.Invalid("paymentId", "não é um pagamento desta fatura").ToException();
         }
         await payments.Sync(payment, ct);
-        db.ChangeTracker.Clear();
         inv = await BillingAccess.InvoiceOf(db, Route<string>("id", isRequired: false), company, ct);
         var view = await Invoices.Detail<InvoiceConfirmation>(db, inv, ct);
         view.PaymentStatus = payment.Status;
