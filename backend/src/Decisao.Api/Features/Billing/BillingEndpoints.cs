@@ -7,7 +7,6 @@ using Decisao.Api.Common.Settings;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Billing;
 
@@ -40,7 +39,7 @@ public static partial class BillingAccess
     }
 
     /// <summary>The invoice of the path, of the company, or 404</summary>
-    public static async Task<Invoice> InvoiceOf(AppDbContext db, string? path, string company, CancellationToken ct)
+    public static async Task<Invoice> InvoiceOf(AppDb db, string? path, string company, CancellationToken ct)
     {
         var id = Ids.FromPath(path);
         return await Invoices.Find(db, id, company, ct) ?? throw Problem.NotFound().ToException();
@@ -58,7 +57,7 @@ public static partial class BillingAccess
 }
 
 /// <summary>GET /v1/billing/subscription; 404 for a company without one</summary>
-public sealed class GetSubscription(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<SubscriptionView>
+public sealed class GetSubscription(AppDb db, Authenticator authenticator) : EndpointWithoutRequest<SubscriptionView>
 {
     public override void Configure()
     {
@@ -74,7 +73,7 @@ public sealed class GetSubscription(AppDbContext db, Authenticator authenticator
 }
 
 /// <summary>GET /v1/billing/plans: the active public plans, the cheapest first</summary>
-public sealed class ListBillingPlans(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<List<PlanView>>
+public sealed class ListBillingPlans(AppDb db, Authenticator authenticator) : EndpointWithoutRequest<List<PlanView>>
 {
     public override void Configure()
     {
@@ -84,8 +83,7 @@ public sealed class ListBillingPlans(AppDbContext db, Authenticator authenticato
     public override async Task HandleAsync(CancellationToken ct)
     {
         await BillingAccess.Member(authenticator);
-        var plans = await db.Plans.AsNoTracking().Where(p => p.Active && p.Public).OrderBy(p => p.SortOrder).ThenBy(p => p.Price)
-            .ToListAsync(ct);
+        var plans = await db.Sql.List<Plan>($"t.active and t.public", "t.sort_order, t.price", ct);
         await Send.OkAsync(plans.Select(PlanView.Of).ToList(), ct);
     }
 }
@@ -100,7 +98,7 @@ public sealed class PlanChangeRequest
 /// much or more, the plan changes now; to a cheaper one, at the end of the period (nextPlan).
 /// Either way the usage must fit the plan. The current plan again cancels a change scheduled.
 /// </summary>
-public sealed class ChangeSubscriptionPlan(AppDbContext db, Writes writes, AppSettings settings, Authenticator authenticator)
+public sealed class ChangeSubscriptionPlan(AppDb db, Writes writes, AppSettings settings, Authenticator authenticator)
     : Endpoint<PlanChangeRequest, SubscriptionView>
 {
     public override void Configure()
@@ -125,7 +123,7 @@ public sealed class ChangeSubscriptionPlan(AppDbContext db, Writes writes, AppSe
             {
                 throw Problem.Conflict("subscription_canceled", "A assinatura foi cancelada. Fale com o suporte.").ToException();
             }
-            var target = await db.Plans.FirstOrDefaultAsync(p => p.Id == planId && p.Active && p.Public, ct)
+            var target = await db.Sql.First<Plan>($"t.id = {planId} and t.active and t.public", ct: ct)
                 ?? throw Problem.InvalidReference("planId").ToException();
             if (target.Id == s.Plan.Id)
             {
@@ -143,7 +141,7 @@ public sealed class ChangeSubscriptionPlan(AppDbContext db, Writes writes, AppSe
                 s.Row.NextPlanId = target.Id;
             }
             s.Row.UpdatedAt = now;
-            await db.SaveChangesAsync(ct);
+            await Subscriptions.Save(db, s, ct);
             // The open invoice follows the plan of the next month
             s = (await Subscriptions.Load(db, company, false, now, ct))!;
             await Invoices.Reprice(new BillingTx(db, settings, now), s, ct);
@@ -155,7 +153,7 @@ public sealed class ChangeSubscriptionPlan(AppDbContext db, Writes writes, AppSe
 }
 
 /// <summary>GET /v1/billing/invoices (billing.manage): the newest first</summary>
-public sealed class ListBillingInvoices(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<List<InvoiceView>>
+public sealed class ListBillingInvoices(AppDb db, Authenticator authenticator) : EndpointWithoutRequest<List<InvoiceView>>
 {
     public override void Configure()
     {
@@ -167,17 +165,16 @@ public sealed class ListBillingInvoices(AppDbContext db, Authenticator authentic
         var (_, company) = await BillingAccess.Manager(authenticator);
         var parameters = QueryParams.Of(HttpContext.Request);
         var (page, size) = parameters.Paging();
-        var query = db.Invoices.AsNoTracking().Where(i => i.CompanyId == company && i.Status != "void");
-        var total = await query.LongCountAsync(ct);
-        var list = await query.OrderByDescending(i => i.PeriodStart).ThenByDescending(i => i.Number)
-            .Skip(page * size).Take(size).ToListAsync(ct);
+        var total = await db.Sql.Count<Invoice>($"t.company_id = {company} and t.status <> 'void'", ct);
+        var list = await db.Sql.List<Invoice>(db.Sql.From<Invoice>($"t.company_id = {company} and t.status <> 'void'")
+            .Append($" order by t.period_start desc, t.number desc limit {size} offset {page * size}"), ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         await Send.OkAsync(await Invoices.Views(db, list, ct), ct);
     }
 }
 
 /// <summary>GET /v1/billing/invoices/{id} (billing.manage), with its refunds</summary>
-public sealed class GetBillingInvoice(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<InvoiceDetail>
+public sealed class GetBillingInvoice(AppDb db, Authenticator authenticator) : EndpointWithoutRequest<InvoiceDetail>
 {
     public override void Configure()
     {
@@ -225,7 +222,7 @@ public static class WaitingPix
 /// frontend needs to pay the open invoice (the public key, the amount, the e-mail of the
 /// payer) and the Pix still waiting, if any
 /// </summary>
-public sealed class GetCheckout(AppDbContext db, AppSettings settings, Payments payments, Authenticator authenticator)
+public sealed class GetCheckout(AppDb db, AppSettings settings, Payments payments, Authenticator authenticator)
     : EndpointWithoutRequest<CheckoutView>
 {
     public override void Configure()
@@ -274,7 +271,7 @@ public sealed class PaymentRequest
 /// 422 payment_rejected); a Pix answers its QR code, kept in pending_payment_id and shown
 /// again while it can be paid. X-Idempotency-Key (a uuid) makes a retry the same payment.
 /// </summary>
-public sealed partial class PayInvoice(AppDbContext db, Writes writes, AppSettings settings, Payments payments,
+public sealed partial class PayInvoice(AppDb db, Writes writes, AppSettings settings, Payments payments,
     Authenticator authenticator) : Endpoint<PaymentRequest, PaymentAnswer>
 {
     private static readonly Dictionary<string, string> Reasons = new()
@@ -390,8 +387,7 @@ public sealed partial class PayInvoice(AppDbContext db, Writes writes, AppSettin
         else if (p.Waiting)
         {
             await using var write = await writes.BeginGlobal(caller.UserId, ct);
-            await db.Invoices.Where(i => i.Id == inv.Id && i.Status == "open").ExecuteUpdateAsync(u => u
-                .SetProperty(i => i.PendingPaymentId, p.Id).SetProperty(i => i.UpdatedAt, Clock.Now()), ct);
+            await db.Sql.Execute($"update invoice set pending_payment_id = {p.Id}, updated_at = {Clock.Now()} where id = {inv.Id} and status = 'open'", ct);
             await write.Commit(ct);
         }
         else
@@ -405,7 +401,6 @@ public sealed partial class PayInvoice(AppDbContext db, Writes writes, AppSettin
     /// <summary>The payment with the invoice as it is now</summary>
     private async Task Answer(string company, MpPayment p, CancellationToken ct)
     {
-        db.ChangeTracker.Clear();
         var inv = await BillingAccess.InvoiceOf(db, Route<string>("id", isRequired: false), company, ct);
         await Send.OkAsync(new PaymentAnswer(p.View(), await Invoices.Detail<InvoiceDetail>(db, inv, ct)), ct);
     }
@@ -421,7 +416,7 @@ public sealed class ConfirmRequest
 /// waits, the frontend asks the API to read the payment from Mercado Pago, without waiting for
 /// the webhook (which does not reach a local API)
 /// </summary>
-public sealed class ConfirmPayment(AppDbContext db, AppSettings settings, Payments payments, Authenticator authenticator)
+public sealed class ConfirmPayment(AppDb db, AppSettings settings, Payments payments, Authenticator authenticator)
     : Endpoint<ConfirmRequest, InvoiceConfirmation>
 {
     public override void Configure()
@@ -444,7 +439,6 @@ public sealed class ConfirmPayment(AppDbContext db, AppSettings settings, Paymen
             throw Problem.Invalid("paymentId", "não é um pagamento desta fatura").ToException();
         }
         await payments.Sync(payment, ct);
-        db.ChangeTracker.Clear();
         inv = await BillingAccess.InvoiceOf(db, Route<string>("id", isRequired: false), company, ct);
         var view = await Invoices.Detail<InvoiceConfirmation>(db, inv, ct);
         view.PaymentStatus = payment.Status;

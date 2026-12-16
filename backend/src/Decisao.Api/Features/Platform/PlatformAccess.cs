@@ -5,7 +5,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Platform;
 
@@ -32,7 +31,7 @@ public sealed record PlatformCaller(Guid AccountId, string Email, string Role, G
 /// (the platform is used by few people): a blocked account, or a session signed out, stops at
 /// once, not when its access token expires.
 /// </summary>
-public sealed class PlatformAuthenticator(IHttpContextAccessor http, JwtTokens tokens, AppDbContext db)
+public sealed class PlatformAuthenticator(IHttpContextAccessor http, JwtTokens tokens, AppDb db)
 {
     public async Task<PlatformCaller> Caller()
     {
@@ -49,15 +48,14 @@ public sealed class PlatformAuthenticator(IHttpContextAccessor http, JwtTokens t
             throw Problem.Unauthorized(code, "Token de acesso inválido ou expirado.").ToException();
         }
         var now = Clock.Now();
-        var state = await db.PlatformAccounts.AsNoTracking().Where(a => a.Id == claims.AccountId)
-            .Select(a => new
-            {
-                a.Status, a.Role, a.PartnerId,
-                Live = db.PlatformSessions.Any(s => s.FamilyId == claims.SessionId && s.AccountId == a.Id && s.RevokedAt == null
-                    && s.ExpiresAt > now),
-            })
-            .FirstOrDefaultAsync(context.RequestAborted);
-        if (state is null || !state.Live)
+        var states = await db.Sql.Rows($"""
+            select a.status, a.role, a.partner_id, exists (select 1 from platform_session s where s.family_id = {claims.SessionId}
+                and s.account_id = a.id and s.revoked_at is null and s.expires_at > {now})
+            from platform_account a where a.id = {claims.AccountId}
+            """, r => (Status: r.GetString(0), Role: r.GetString(1), PartnerId: r.IsDBNull(2) ? (Guid?)null : r.GetGuid(2), Live: r.GetBoolean(3)),
+            context.RequestAborted);
+        var state = states is [var one] ? one : default;
+        if (states.Count == 0 || !state.Live)
         {
             throw Problem.Unauthorized("token_invalid", "Sessão encerrada. Entre de novo.").ToException();
         }
@@ -79,15 +77,18 @@ public sealed class PlatformAuthenticator(IHttpContextAccessor http, JwtTokens t
 
 public static class PlatformAuditLog
 {
-    private static readonly JsonSerializerOptions Options = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, TypeInfoResolver = Common.Json.ApiJsonContext.Default,
+    };
 
     /// <summary>Records an action of a platform account, in the transaction of the change (saved with it)</summary>
-    public static void Add(AppDbContext db, PlatformCaller? caller, string action, string targetType, string targetId,
+    public static Task Add(AppDb db, PlatformCaller? caller, string action, string targetType, string targetId,
         IReadOnlyDictionary<string, object?>? data = null) =>
-        db.PlatformAudits.Add(new PlatformAudit
+        db.Sql.Insert(new PlatformAudit
         {
             Id = Ids.New(), AccountId = caller?.AccountId, Action = action, TargetType = targetType.Length == 0 ? null : targetType,
-            TargetId = targetId.Length == 0 ? null : targetId, Data = JsonSerializer.Serialize(data ?? new Dictionary<string, object?>(), Options),
+            TargetId = targetId.Length == 0 ? null : targetId, Data = Common.Json.JsonConventions.Serialize(data ?? new Dictionary<string, object?>(), Options),
             Ip = caller?.Ip, CreatedAt = Clock.Now(),
         });
 }

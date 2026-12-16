@@ -10,7 +10,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Sales;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.ServiceOrders;
 
@@ -279,7 +278,7 @@ public sealed partial class DeliverServiceOrder(Images images) : Endpoint<Delive
                 await flows.Deliver(order, body.PaymentTermId, payments);
                 // Kept as they were given (docs/11 §11.1), for the NF-e of the parts
                 var ids = (body.Payments ?? []).Select(p => p.PaymentMethodId!.Value).ToList();
-                var methods = await flows.Db.PaymentMethods.Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id, ct);
+                var methods = (await flows.Db.Sql.List<PaymentMethod>($"t.id = any({ids.ToArray()})", ct: ct)).ToDictionary(m => m.Id);
                 foreach (var p in body.Payments ?? [])
                 {
                     order.Payments.Add(new ServiceOrderPayment
@@ -371,7 +370,7 @@ public sealed class CancelServiceOrder : Endpoint<SalesOrders.CancelSaleRequest,
 }
 
 /// <summary>GET /v1/service-orders/board: the open orders by status, with the counts</summary>
-public sealed class ServiceOrderBoard(AppDbContext db) : EndpointWithoutRequest<List<BoardColumn>>
+public sealed class ServiceOrderBoard(AppDb db) : EndpointWithoutRequest<List<BoardColumn>>
 {
     public override void Configure()
     {
@@ -381,23 +380,24 @@ public sealed class ServiceOrderBoard(AppDbContext db) : EndpointWithoutRequest<
     public override async Task HandleAsync(CancellationToken ct)
     {
         var caller = await this.Caller("service_orders.read");
-        IQueryable<ServiceOrder> orders = db.ServiceOrders.AsNoTracking();
-        if (ServiceOrderActions.Resource.Visible(caller) is { } visible)
-        {
-            orders = orders.Where(visible);
-        }
-        var counts = await orders.GroupBy(o => o.Status).Select(g => new { g.Key, Count = g.LongCount() }).ToDictionaryAsync(g => g.Key,
-            g => g.Count, ct);
+        var sql = db.Sql;
+        var scope = new SqlText("t.tenant_id = ").Value(sql.TenantId);
+        ServiceOrderActions.Resource.Scope(caller)?.Invoke(scope);
+        var counts = (await sql.Rows(new SqlText("select t.status, count(*) from service_order t where ").Also(x => Crud.Append(x, scope))
+            .Push(" group by t.status"), r => (Key: r.GetString(0), Count: r.GetInt64(1)), ct)).ToDictionary(g => g.Key, g => g.Count);
         var columns = new List<BoardColumn>();
         foreach (var status in ServiceOrderFlows.Board)
         {
-            var cards = await orders.Where(o => o.Status == status)
-                .OrderBy(o => o.PromisedAt == null).ThenBy(o => o.PromisedAt).ThenBy(o => o.Number).Take(50)
-                .Select(o => new
+            var cards = await sql.Rows(new SqlText("select t.id, t.code, t.priority, t.customer_id, t.technician_id, t.promised_at, t.total, p.name"
+                    + " from service_order t left join partner p on p.tenant_id = t.tenant_id and p.id = t.customer_id where ")
+                    .Also(x => Crud.Append(x, scope)).Append($" and t.status = {status}")
+                    .Push(" order by t.promised_at is null, t.promised_at, t.number limit 50"),
+                r => new
                 {
-                    o.Id, o.Code, o.Priority, o.CustomerId, o.TechnicianId, o.PromisedAt, o.Total,
-                    Name = db.Partners.Where(p => p.Id == o.CustomerId).Select(p => p.Name).FirstOrDefault(),
-                }).ToListAsync(ct);
+                    Id = r.GetGuid(0), Code = r.GetString(1), Priority = r.GetString(2), CustomerId = r.GetGuid(3),
+                    TechnicianId = r.IsDBNull(4) ? (Guid?)null : r.GetGuid(4), PromisedAt = r.IsDBNull(5) ? (DateTime?)null : r.GetFieldValue<DateTime>(5),
+                    Total = r.GetDecimal(6), Name = r.IsDBNull(7) ? null : r.GetString(7),
+                }, ct);
             columns.Add(new BoardColumn(status, counts.GetValueOrDefault(status), cards.Select(c => new BoardCard(c.Id, c.Code, c.Priority,
                 c.CustomerId, c.Name, c.TechnicianId, c.PromisedAt, ServiceOrderFlows.Overdue(c.PromisedAt, status), c.Total)).ToList()));
         }
@@ -409,7 +409,7 @@ public sealed record ServiceOrderPrint(Party? Company, StoreParty? Store, Party?
     ContractTemplates.PrintContract Contract);
 
 /// <summary>GET /v1/service-orders/{id}/print: the data of the printed order (entry and delivery)</summary>
-public sealed class PrintServiceOrder(AppDbContext db) : Endpoint<RecordPath, ServiceOrderPrint>
+public sealed class PrintServiceOrder(AppDb db) : Endpoint<RecordPath, ServiceOrderPrint>
 {
     public override void Configure()
     {
@@ -419,9 +419,8 @@ public sealed class PrintServiceOrder(AppDbContext db) : Endpoint<RecordPath, Se
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
     {
         var (caller, id) = await this.CallerAndId("service_orders.read", path.RecordId);
-        var order = await Crud.Find(ServiceOrderActions.Resource, db, caller, id, ct) ?? throw Problem.NotFound().ToException();
-        var partner = await db.Partners.Where(p => p.Id == order.CustomerId).Select(p => new { p.Name, p.Document, p.Email, p.Phone })
-            .FirstOrDefaultAsync(ct);
+        var order = await Crud.Find(ServiceOrderActions.Resource, db.Sql, caller, id, ct) ?? throw Problem.NotFound().ToException();
+        var partner = await db.Sql.Find<Partner>(order.CustomerId, ct);
         // The fields of the contract of provision of services (04 §8.1): the company, the store,
         // the customer and the order
         var values = await ContractTemplates.ContractTemplates.Values(db, order.StoreId, order.CustomerId, ct);

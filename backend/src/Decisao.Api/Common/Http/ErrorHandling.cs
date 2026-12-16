@@ -1,5 +1,4 @@
 using Decisao.Api.Common.Problems;
-using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace Decisao.Api.Common.Http;
@@ -67,9 +66,7 @@ public sealed class ErrorHandling(RequestDelegate next, ILogger<ErrorHandling> l
                     return e;
             }
         }
-        return error is DbUpdateException { InnerException: PostgresException pg2 } && pg2.SqlState.StartsWith("23", StringComparison.Ordinal)
-            ? new ConflictException()
-            : error;
+        return error;
     }
 }
 

@@ -11,7 +11,6 @@ using Decisao.Api.Features.Platform;
 using Decisao.Api.Features.Support;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Contact;
 
@@ -99,11 +98,11 @@ public static class Contacts
     public static string ReplyMail(AppSettings settings) =>
         settings.SupportEmail.Trim() is { Length: > 0 } address ? address : DefaultReplyMail;
 
-    public static async Task<ContactDetail> Detail(AppDbContext db, Guid id, CancellationToken ct)
+    public static async Task<ContactDetail> Detail(AppDb db, Guid id, CancellationToken ct)
     {
-        var m = await db.ContactMessages.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct) ?? throw Problem.NotFound().ToException();
-        var replies = await db.ContactReplies.AsNoTracking().Where(r => r.ContactId == id).OrderBy(r => r.CreatedAt).ThenBy(r => r.Id)
-            .Select(r => new ContactReplyView(r.Id, r.AuthorName, r.Body, r.CreatedAt)).ToListAsync(ct);
+        var m = await db.Sql.Find<ContactMessage>(id, ct) ?? throw Problem.NotFound().ToException();
+        var replies = (await db.Sql.List<ContactReply>($"t.contact_id = {id}", "t.created_at, t.id", ct))
+            .Select(r => new ContactReplyView(r.Id, r.AuthorName, r.Body, r.CreatedAt)).ToList();
         return new ContactDetail
         {
             Id = m.Id, Number = m.Number, Name = m.Name, Email = m.Email, Phone = m.Phone, Subject = m.Subject, Locale = m.Locale,
@@ -117,13 +116,14 @@ public static class Contacts
         Func<ContactMessage, DateTime, Task> change, CancellationToken ct)
     {
         var services = endpoint.HttpContext.RequestServices;
-        var db = services.GetRequiredService<AppDbContext>();
+        var db = services.GetRequiredService<AppDb>();
         var id = Ids.FromPath((string?)endpoint.HttpContext.Request.RouteValues["id"]);
         await using var write = await services.GetRequiredService<Writes>().BeginGlobal(caller.AccountId, ct);
-        var m = await db.ContactMessages.FromSql($"select * from contact_message where id = {id} for update").FirstOrDefaultAsync(ct)
+        var m = (await db.Sql.List<ContactMessage>(db.Sql.From<ContactMessage>($"t.id = {id}").Push(" for update"), ct)).FirstOrDefault()
             ?? throw Problem.NotFound().ToException();
         await change(m, Clock.Now());
-        PlatformAuditLog.Add(db, caller, action, "contact_message", id.ToString(),
+        await db.Sql.Update(m, ct);
+        await PlatformAuditLog.Add(db, caller, action, "contact_message", id.ToString(),
             new Dictionary<string, object?> { ["number"] = m.Number, ["email"] = m.Email });
         await write.Commit(ct);
         return await Detail(db, id, ct);
@@ -131,7 +131,7 @@ public static class Contacts
 }
 
 /// <summary>POST /v1/contact (public): stores an entry of the form of the website and notifies SUPPORT_EMAIL</summary>
-public sealed class SubmitContact(AppDbContext db, Writes writes, AppSettings settings) : Endpoint<ContactRequest, ContactReceipt>
+public sealed class SubmitContact(AppDb db, Writes writes, AppSettings settings) : Endpoint<ContactRequest, ContactReceipt>
 {
     private static readonly HashSet<string> Locales = ["pt-br", "en", "es"];
 
@@ -144,7 +144,7 @@ public sealed class SubmitContact(AppDbContext db, Writes writes, AppSettings se
     {
         if (!string.IsNullOrWhiteSpace(r.Website))
         {
-            await Send.ResultAsync(TypedResults.Json(new ContactReceipt(Ids.New(), 0), statusCode: StatusCodes.Status201Created));
+            await Send.ResultAsync(Common.Json.JsonConventions.Result(new ContactReceipt(Ids.New(), 0), StatusCodes.Status201Created));
             return;
         }
         var errors = new Dictionary<string, List<string>>();
@@ -176,11 +176,10 @@ public sealed class SubmitContact(AppDbContext db, Writes writes, AppSettings se
         };
         await using (var write = await writes.BeginGlobal(null, ct))
         {
-            db.ContactMessages.Add(entry);
-            await write.Save(ct);
+            await db.Sql.Insert(entry, ct);
             if (settings.SupportEmail.Length > 0)
             {
-                MailOutbox.Enqueue(db, null, settings.SupportEmail, "contact_received", new Dictionary<string, string>
+                await MailOutbox.Enqueue(db, null, settings.SupportEmail, "contact_received", new Dictionary<string, string>
                 {
                     ["number"] = entry.Number.ToString(CultureInfo.InvariantCulture), ["sender"] = entry.Name, ["email"] = entry.Email,
                     ["phone"] = entry.Phone ?? "", ["subject"] = entry.Subject, ["excerpt"] = Contacts.Excerpt(entry.Message),
@@ -189,7 +188,7 @@ public sealed class SubmitContact(AppDbContext db, Writes writes, AppSettings se
             }
             await write.Commit(ct);
         }
-        await Send.ResultAsync(TypedResults.Json(new ContactReceipt(entry.Id, entry.Number), statusCode: StatusCodes.Status201Created));
+        await Send.ResultAsync(Common.Json.JsonConventions.Result(new ContactReceipt(entry.Id, entry.Number), StatusCodes.Status201Created));
     }
 }
 
@@ -197,7 +196,7 @@ public sealed class SubmitContact(AppDbContext db, Writes writes, AppSettings se
 /// GET /v1/platform/contacts?status=&amp;q=: status is open, replied, closed, active (not closed) or
 /// empty (all); q is the name, the e-mail, the phone, the subject, the message or the number
 /// </summary>
-public sealed class ListContacts(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<ContactSummary>>
+public sealed class ListContacts(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<ContactSummary>>
 {
     public override void Configure()
     {
@@ -212,26 +211,40 @@ public sealed class ListContacts(AppDbContext db, PlatformAuthenticator authenti
         var status = (parameters.Get("status") ?? "").Trim();
         var q = (parameters.Get("q") ?? "").Trim();
         var pattern = Tickets.Like(q);
-        var query = db.ContactMessages.AsNoTracking().Where(c =>
-            (status == "" || c.Status == status || (status == "active" && c.Status != "closed"))
-            && (q == "" || EF.Functions.ILike(c.Name, pattern, @"\") || EF.Functions.ILike(c.Email, pattern, @"\")
-                || EF.Functions.ILike(c.Phone ?? "", pattern, @"\") || EF.Functions.ILike(c.Subject, pattern, @"\")
-                || EF.Functions.ILike(c.Message, pattern, @"\") || c.Number.ToString() == q));
-        var total = await query.LongCountAsync(ct);
-        var items = await query.OrderByDescending(c => c.LastActivityAt).ThenByDescending(c => c.Number).Skip(page * size).Take(size)
-            .Select(c => new ContactSummary
+        var where = new SqlText("true");
+        if (status.Length > 0)
+        {
+            where.Append($" and (t.status = {status} or ({status} = 'active' and t.status <> 'closed'))");
+        }
+        if (q.Length > 0)
+        {
+            var p = where.Param(pattern);
+            where.Push(" and (" + string.Join(" or ", new[] { "t.name", "t.email", "coalesce(t.phone, '')", "t.subject", "t.message" }
+                .Select(c => c + " ilike " + p + @" escape '\'")) + " or t.number::text = ").Value(q).Push(")");
+        }
+        var sql = db.Sql;
+        var total = await sql.Scalar<long>(new SqlText("select count(*) from contact_message t where ").Also(x => Crud.Append(x, where)), ct);
+        var map = Table<ContactMessage>.Map;
+        var items = await sql.Rows(new SqlText("select (select count(*) from contact_reply r where r.contact_id = t.id), " + map.Select("t")
+                + " from contact_message t where ").Also(x => Crud.Append(x, where))
+                .Push(" order by t.last_activity_at desc, t.number desc limit ").Value(size).Push(" offset ").Value(page * size),
+            r =>
             {
-                Id = c.Id, Number = c.Number, Name = c.Name, Email = c.Email, Phone = c.Phone, Subject = c.Subject, Locale = c.Locale,
-                Status = c.Status, ReplyCount = db.ContactReplies.LongCount(r => r.ContactId == c.Id), LastActivityAt = c.LastActivityAt,
-                RepliedAt = c.RepliedAt, ClosedAt = c.ClosedAt, CreatedAt = c.CreatedAt,
-            }).ToListAsync(ct);
+                var c = map.Read(r, 1);
+                return new ContactSummary
+                {
+                    Id = c.Id, Number = c.Number, Name = c.Name, Email = c.Email, Phone = c.Phone, Subject = c.Subject, Locale = c.Locale,
+                    Status = c.Status, ReplyCount = r.GetInt64(0), LastActivityAt = c.LastActivityAt,
+                    RepliedAt = c.RepliedAt, ClosedAt = c.ClosedAt, CreatedAt = c.CreatedAt,
+                };
+            }, ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         await Send.OkAsync(items, ct);
     }
 }
 
 /// <summary>GET /v1/platform/contacts/{id}</summary>
-public sealed class GetContact(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<ContactDetail>
+public sealed class GetContact(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<ContactDetail>
 {
     public override void Configure()
     {
@@ -249,7 +262,7 @@ public sealed class GetContact(AppDbContext db, PlatformAuthenticator authentica
 /// POST /v1/platform/contacts/{id}/replies: records the answer of the operator, e-mails it to the
 /// sender and marks the entry as replied (reopened if it was closed)
 /// </summary>
-public sealed class ReplyContact(AppDbContext db, AppSettings settings, PlatformAuthenticator authenticator)
+public sealed class ReplyContact(AppDb db, AppSettings settings, PlatformAuthenticator authenticator)
     : Endpoint<ContactReplyRequest, ContactDetail>
 {
     public override void Configure()
@@ -269,20 +282,20 @@ public sealed class ReplyContact(AppDbContext db, AppSettings settings, Platform
         var body = r.Body!.Trim();
         var view = await Contacts.Change(this, caller, "contact.replied", async (m, now) =>
         {
-            var name = await db.PlatformAccounts.Where(a => a.Id == caller.AccountId).Select(a => a.Name).FirstAsync(ct);
-            db.ContactReplies.Add(new ContactReply
+            var name = (await db.Sql.FirstAll<PlatformAccount>($"t.id = {caller.AccountId}", ct: ct))!.Name;
+            await db.Sql.Insert(new ContactReply
             {
                 Id = Ids.New(), ContactId = m.Id, AccountId = caller.AccountId, AuthorName = name, Body = body, CreatedAt = now,
             });
             (m.Status, m.RepliedAt, m.LastActivityAt, m.ClosedAt, m.ClosedBy, m.UpdatedAt) = ("replied", now, now, null, null, now);
-            MailOutbox.Enqueue(db, null, m.Email, "contact_reply", new Dictionary<string, string>
+            await MailOutbox.Enqueue(db, null, m.Email, "contact_reply", new Dictionary<string, string>
             {
                 ["number"] = m.Number.ToString(CultureInfo.InvariantCulture), ["name"] = m.Name, ["subject"] = m.Subject, ["author"] = name,
                 ["reply"] = body, ["replyEmail"] = Contacts.ReplyMail(settings),
             });
         }, ct);
         HttpContext.Response.Headers.Location = Contacts.Location + view.Id;
-        await Send.ResultAsync(TypedResults.Json(view, Common.Json.JsonConventions.Options, statusCode: StatusCodes.Status201Created));
+        await Send.ResultAsync(Common.Json.JsonConventions.Result(view, StatusCodes.Status201Created));
     }
 }
 

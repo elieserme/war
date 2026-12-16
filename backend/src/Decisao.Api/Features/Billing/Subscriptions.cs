@@ -1,17 +1,17 @@
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Billing;
 
 /// <summary>
 /// The subscription of a company with what goes with it: its plans, its usage, the balance of
-/// its credits and the open invoice due first. Row is tracked by the context of the load.
+/// its credits and the open invoice due first. Row is a plain copy: who changes it writes it
+/// (<see cref="Subscriptions.Save"/>).
 /// </summary>
 public sealed class SubscriptionState
 {
-    public required Subscription Row { get; init; }
+    public required Subscription Row { get; set; }
     public required Plan Plan { get; set; }
     public Plan? NextPlan { get; set; }
     public long Users { get; init; }
@@ -44,21 +44,24 @@ public static class Subscriptions
     /// The subscription of the company with its usage (lockRow: for update, for a change that
     /// depends on it), or null when the company has none
     /// </summary>
-    public static async Task<SubscriptionState?> Load(AppDbContext db, string company, bool lockRow, DateTime now,
+    public static async Task<SubscriptionState?> Load(AppDb db, string company, bool lockRow, DateTime now,
         CancellationToken ct = default)
     {
-        var row = lockRow
-            ? await db.Subscriptions.FromSql($"select * from subscription where company_id = {company} for update").FirstOrDefaultAsync(ct)
-            : await db.Subscriptions.FirstOrDefaultAsync(s => s.CompanyId == company, ct);
+        var sql = db.Sql;
+        if (lockRow)
+        {
+            await sql.Execute($"select 1 from subscription where company_id = {company} for update", ct);
+        }
+        var row = await sql.FirstAll<Subscription>($"t.company_id = {company}", ct: ct);
         if (row is null)
         {
             return null;
         }
-        var plan = await db.Plans.FirstAsync(p => p.Id == row.PlanId, ct);
-        var next = row.NextPlanId is { } nextId ? await db.Plans.FirstAsync(p => p.Id == nextId, ct) : null;
+        var plans = await sql.ListAll<Plan>($"t.id = {row.PlanId} or t.id = {row.NextPlanId}", ct: ct);
+        var plan = plans.First(p => p.Id == row.PlanId);
+        var next = row.NextPlanId is { } nextId ? plans.First(p => p.Id == nextId) : null;
         var (users, stores) = await Usage(db, company, now, ct);
-        var open = await db.Invoices.Where(i => i.CompanyId == company && i.Status == "open")
-            .OrderBy(i => i.DueAt).ThenBy(i => i.Number).FirstOrDefaultAsync(ct);
+        var open = await sql.FirstAll<Invoice>($"t.company_id = {company} and t.status = 'open'", "t.due_at, t.number", ct);
         return new SubscriptionState
         {
             Row = row, Plan = plan, NextPlan = next, Users = users, Stores = stores,
@@ -67,43 +70,49 @@ public static class Subscriptions
         };
     }
 
-    public static Task<string> PlanName(AppDbContext db, Guid plan, CancellationToken ct = default) =>
-        db.Plans.Where(p => p.Id == plan).Select(p => p.Name).FirstAsync(ct);
+    public static async Task<string> PlanName(AppDb db, Guid plan, CancellationToken ct = default) =>
+        (await db.Sql.Scalar<string>($"select name from plan where id = {plan}", ct))!;
+
+    /// <summary>Writes the subscription as it is now</summary>
+    public static Task Save(AppDb db, SubscriptionState s, CancellationToken ct = default) => db.Sql.Update(s.Row, ct);
 
     /// <summary>
     /// What the limits count: the users (active memberships and invitations still pending) and
     /// the stores of the company
     /// </summary>
-    public static async Task<(long Users, long Stores)> Usage(AppDbContext db, string company, DateTime now,
+    public static async Task<(long Users, long Stores)> Usage(AppDb db, string company, DateTime now,
         CancellationToken ct = default)
     {
-        var members = await db.Memberships.IgnoreQueryFilters().LongCountAsync(m => m.TenantId == company && m.Status == "active", ct);
-        var invited = await db.Invitations.LongCountAsync(i => i.CompanyId == company && i.Status == "pending" && i.ExpiresAt > now, ct);
-        var stores = await db.Stores.IgnoreQueryFilters().LongCountAsync(s => s.TenantId == company, ct);
-        return (members + invited, stores);
+        var row = await db.Sql.Rows($"""
+            select (select count(*) from membership m where m.tenant_id = {company} and m.status = 'active')
+                + (select count(*) from invitation i where i.company_id = {company} and i.status = 'pending' and i.expires_at > {now}),
+                (select count(*) from store s where s.tenant_id = {company})
+            """, r => (r.GetInt64(0), r.GetInt64(1)), ct);
+        return row[0];
     }
 
     /// <summary>The balance of the credits of the company (grants less what invoices took)</summary>
-    public static async Task<decimal> Credit(AppDbContext db, string company, CancellationToken ct = default) =>
-        await db.CompanyCredits.Where(c => c.CompanyId == company).SumAsync(c => (decimal?)c.Amount, ct) ?? 0m;
+    public static async Task<decimal> Credit(AppDb db, string company, CancellationToken ct = default) =>
+        await db.Sql.Scalar<decimal>($"select coalesce(sum(amount), 0) from company_credit where company_id = {company}", ct);
 
     /// <summary>
     /// Subscribes a new company to the default plan, in its trial; without a default, the first
     /// active public plan; without any plan, the company has no subscription (no limits)
     /// </summary>
-    public static async Task Start(AppDbContext db, string company, int trialDays, DateTime now, CancellationToken ct = default)
+    public static async Task Start(AppDb db, string company, int trialDays, string? referral, DateTime now,
+        CancellationToken ct = default)
     {
-        var plan = await db.Plans.Where(p => p.Active && p.Public)
-            .OrderByDescending(p => p.IsDefault).ThenBy(p => p.SortOrder).ThenBy(p => p.Price)
-            .Select(p => (Guid?)p.Id).FirstOrDefaultAsync(ct);
+        var plan = await db.Sql.FirstAll<Plan>($"t.active and t.public", "t.is_default desc, t.sort_order, t.price", ct);
         if (plan is null)
         {
             return;
         }
-        db.Subscriptions.Add(new Subscription
+        var row = new Subscription
         {
-            CompanyId = company, PlanId = plan.Value, Status = "trialing", TrialEndsAt = now.AddDays(trialDays), CreatedAt = now,
-        });
+            CompanyId = company, PlanId = plan.Id, Status = "trialing", TrialEndsAt = now.AddDays(trialDays), CreatedAt = now,
+        };
+        await Commissions.Refer(db, row, referral, now, ct);
+        await db.Sql.Insert(row, ct);
     }
 
     /// <summary>409 plan_limit for what passes the plan</summary>
@@ -130,9 +139,8 @@ public static class Subscriptions
     /// membership active again), its rows saved: the users must fit the plan. The subscription
     /// is locked, so two of these in parallel are counted one after the other.
     /// </summary>
-    public static async Task CheckUsers(AppDbContext db, string company, CancellationToken ct = default)
+    public static async Task CheckUsers(AppDb db, string company, CancellationToken ct = default)
     {
-        await db.SaveChangesAsync(ct);
         var s = await Load(db, company, true, Common.Clock.Now(), ct);
         if (s?.Plan.MaxUsers is { } max && s.Users > max)
         {
@@ -141,9 +149,8 @@ public static class Subscriptions
     }
 
     /// <summary>Runs after a store is created or restored, its row saved: the stores must fit the plan</summary>
-    public static async Task CheckStores(AppDbContext db, string company, CancellationToken ct = default)
+    public static async Task CheckStores(AppDb db, string company, CancellationToken ct = default)
     {
-        await db.SaveChangesAsync(ct);
         var s = await Load(db, company, true, Common.Clock.Now(), ct);
         if (s?.Plan.MaxStores is { } max && s.Stores > max)
         {

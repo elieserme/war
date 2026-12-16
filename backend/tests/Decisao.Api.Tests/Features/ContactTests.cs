@@ -19,7 +19,7 @@ public sealed class ContactTests(ApiFixture fixture)
         while (true)
         {
             await using var scope = Api.Services.CreateAsyncScope();
-            if (await Cleanup.Run(scope.ServiceProvider.GetRequiredService<AppDbContext>()))
+            if (await Cleanup.Run(scope.ServiceProvider.GetRequiredService<AppDb>()))
             {
                 return;
             }

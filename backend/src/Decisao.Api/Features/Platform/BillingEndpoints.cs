@@ -12,7 +12,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Billing;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Platform;
 
@@ -64,7 +63,7 @@ public static class PlatformBilling
     /// Runs the change on the subscription of the company of the path (locked), audits it and
     /// answers the company
     /// </summary>
-    public static async Task<PlatformCompanyDetail> ChangeSubscription(AppDbContext db, Writes writes, AppSettings settings,
+    public static async Task<PlatformCompanyDetail> ChangeSubscription(AppDb db, Writes writes, AppSettings settings,
         AccessCache accesses, PlatformCaller caller, string? id, string action,
         Func<BillingTx, SubscriptionState, Task<Dictionary<string, object?>>> change, CancellationToken ct)
     {
@@ -78,7 +77,8 @@ public static class PlatformBilling
             var tx = new BillingTx(db, settings, Clock.Now());
             var s = await Subscriptions.Load(db, id, true, tx.Now, ct) ?? throw Problem.NotFound().ToException();
             var data = await change(tx, s);
-            PlatformAuditLog.Add(db, caller, action, "company", id, data);
+            await Subscriptions.Save(db, s, ct);
+            await PlatformAuditLog.Add(db, caller, action, "company", id, data);
             await write.Commit(ct);
         }
         accesses.Invalidate();
@@ -89,26 +89,31 @@ public static class PlatformBilling
     /// Runs the change on the invoice of the path, with its subscription locked first (null for a
     /// company deleted), audits it and answers the invoice
     /// </summary>
-    public static async Task<InvoiceDetail> ChangeInvoice(AppDbContext db, Writes writes, AppSettings settings, AccessCache accesses,
+    public static async Task<InvoiceDetail> ChangeInvoice(AppDb db, Writes writes, AppSettings settings, AccessCache accesses,
         PlatformCaller caller, string? path, string action,
         Func<BillingTx, SubscriptionState?, Invoice, Task<Dictionary<string, object?>>> change, CancellationToken ct)
     {
         var id = Ids.FromPath(path);
-        var company = await db.Invoices.AsNoTracking().Where(i => i.Id == id).Select(i => i.CompanyId).FirstOrDefaultAsync(ct)
+        var company = await db.Sql.Scalar<string>($"select company_id from invoice where id = {id}", ct)
             ?? throw Problem.NotFound().ToException();
         await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
         {
             var tx = new BillingTx(db, settings, Clock.Now());
             var s = await Subscriptions.Load(db, company, true, tx.Now, ct);
-            var inv = await db.Invoices.FromSql($"select * from invoice where id = {id} for update").FirstAsync(ct);
+            await db.Sql.Execute($"select 1 from invoice where id = {id} for update", ct);
+            var inv = (await Billing.Invoices.Find(db, id, "", ct))!;
             var data = await change(tx, s, inv);
+            await db.Sql.Update(inv, ct);
+            if (s is not null)
+            {
+                await Subscriptions.Save(db, s, ct);
+            }
             data["number"] = inv.Number;
             data["company"] = inv.CompanyId;
-            PlatformAuditLog.Add(db, caller, action, "invoice", id.ToString(), data);
+            await PlatformAuditLog.Add(db, caller, action, "invoice", id.ToString(), data);
             await write.Commit(ct);
         }
         accesses.Invalidate();
-        db.ChangeTracker.Clear();
         var invoice = await Billing.Invoices.Find(db, id, "", ct);
         return await Billing.Invoices.Detail<InvoiceDetail>(db, invoice!, ct);
     }
@@ -124,18 +129,15 @@ public static class PlatformBilling
 
     /// <summary>
     /// Prices the open invoices again after a change of the subscription, and settles it when
-    /// one got paid by the credits
+    /// one got paid by the credits; s takes the row as they left it
     /// </summary>
-    public static async Task Repriced(BillingTx tx, string company, CancellationToken ct)
+    public static async Task Repriced(BillingTx tx, SubscriptionState s, CancellationToken ct)
     {
-        await tx.Db.SaveChangesAsync(ct);
-        var s = await Subscriptions.Load(tx.Db, company, false, tx.Now, ct);
-        if (s is null)
-        {
-            return;
-        }
-        await Billing.Invoices.Reprice(tx, s, ct);
-        await Billing.Invoices.Settle(tx, s, ct);
+        await Subscriptions.Save(tx.Db, s, ct);
+        var now = (await Subscriptions.Load(tx.Db, s.CompanyId, false, tx.Now, ct))!;
+        await Billing.Invoices.Reprice(tx, now, ct);
+        await Billing.Invoices.Settle(tx, now, ct);
+        s.Row = now.Row;
     }
 
     public static ProblemException NotOpen(Invoice inv) =>
@@ -143,7 +145,7 @@ public static class PlatformBilling
 }
 
 /// <summary>GET /v1/platform/plans: every plan, with how many companies are on it</summary>
-public sealed class ListPlatformPlans(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PlatformPlanView>>
+public sealed class ListPlatformPlans(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PlatformPlanView>>
 {
     public override void Configure()
     {
@@ -153,9 +155,10 @@ public sealed class ListPlatformPlans(AppDbContext db, PlatformAuthenticator aut
     public override async Task HandleAsync(CancellationToken ct)
     {
         await authenticator.Operator();
-        var rows = await db.Plans.AsNoTracking().OrderByDescending(p => p.Active).ThenBy(p => p.SortOrder).ThenBy(p => p.Price)
-            .Select(p => new { p, Companies = db.Subscriptions.LongCount(s => s.PlanId == p.Id && s.Status != "canceled") })
-            .ToListAsync(ct);
+        var plans = await db.Sql.List<Plan>(order: "t.active desc, t.sort_order, t.price", ct: ct);
+        var counts = (await db.Sql.Rows($"select plan_id, count(*) from subscription where status <> 'canceled' group by plan_id",
+            r => (r.GetGuid(0), r.GetInt64(1)), ct)).ToDictionary(r => r.Item1, r => r.Item2);
+        var rows = plans.Select(p => (p, Companies: counts.GetValueOrDefault(p.Id))).ToList();
         await Send.OkAsync(rows.Select(r =>
         {
             var view = PlanView.Of<PlatformPlanView>(r.p);
@@ -242,9 +245,10 @@ public sealed partial class PlanRequest
     /// Writes the plan (new or existing): a new default takes the place of the old; the default
     /// is never left without another
     /// </summary>
-    public async Task Save(AppDbContext db, Plan plan, bool create, DateTime now, CancellationToken ct)
+    public async Task Save(AppDb db, Plan plan, bool create, DateTime now, CancellationToken ct)
     {
-        if (await db.Plans.AnyAsync(p => p.Code == Code && p.Id != plan.Id, ct))
+        var sql = db.Sql;
+        if (await sql.Exists<Plan>($"t.code = {Code} and t.id <> {plan.Id}", ct))
         {
             throw Problem.Conflict("duplicate", "Já existe um plano com este código.").ToException();
         }
@@ -254,8 +258,7 @@ public sealed partial class PlanRequest
         }
         if (IsDefault!.Value)
         {
-            await db.Plans.Where(p => p.IsDefault && p.Id != plan.Id)
-                .ExecuteUpdateAsync(u => u.SetProperty(p => p.IsDefault, false).SetProperty(p => p.UpdatedAt, now), ct);
+            await sql.Execute($"update plan set is_default = false, updated_at = {now} where is_default and id <> {plan.Id}", ct);
         }
         plan.Code = Code!;
         plan.Name = Name!;
@@ -271,17 +274,18 @@ public sealed partial class PlanRequest
         if (create)
         {
             plan.CreatedAt = now;
-            db.Plans.Add(plan);
+            await sql.Insert(plan, ct);
         }
         else
         {
             plan.UpdatedAt = now;
+            await sql.Update(plan, ct);
         }
     }
 }
 
 /// <summary>POST /v1/platform/plans</summary>
-public sealed class CreatePlan(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PlanRequest, PlanView>
+public sealed class CreatePlan(AppDb db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PlanRequest, PlanView>
 {
     public override void Configure()
     {
@@ -296,7 +300,7 @@ public sealed class CreatePlan(AppDbContext db, Writes writes, PlatformAuthentic
         await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
         {
             await r.Save(db, plan, true, Clock.Now(), ct);
-            PlatformAuditLog.Add(db, caller, "plan.created", "plan", plan.Id.ToString(), new Dictionary<string, object?> { ["code"] = r.Code });
+            await PlatformAuditLog.Add(db, caller, "plan.created", "plan", plan.Id.ToString(), new Dictionary<string, object?> { ["code"] = r.Code });
             await write.Commit(ct);
         }
         HttpContext.Response.Headers.Location = Origin.Base(HttpContext.Request) + "/v1/platform/plans/" + plan.Id;
@@ -305,7 +309,7 @@ public sealed class CreatePlan(AppDbContext db, Writes writes, PlatformAuthentic
 }
 
 /// <summary>PUT /v1/platform/plans/{id}: the whole plan; a new price is charged from the next invoice of each company on it</summary>
-public sealed class UpdatePlan(AppDbContext db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PlanRequest, PlanView>
+public sealed class UpdatePlan(AppDb db, Writes writes, PlatformAuthenticator authenticator) : Endpoint<PlanRequest, PlanView>
 {
     public override void Configure()
     {
@@ -320,10 +324,11 @@ public sealed class UpdatePlan(AppDbContext db, Writes writes, PlatformAuthentic
         Plan plan;
         await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
         {
-            plan = await db.Plans.FromSql($"select * from plan where id = {id} for update").FirstOrDefaultAsync(ct)
+            await db.Sql.Lock<Plan>(id, ct);
+            plan = await db.Sql.Find<Plan>(id, ct)
                 ?? throw Problem.NotFound().ToException();
             await r.Save(db, plan, false, Clock.Now(), ct);
-            PlatformAuditLog.Add(db, caller, "plan.updated", "plan", id.ToString(),
+            await PlatformAuditLog.Add(db, caller, "plan.updated", "plan", id.ToString(),
                 new Dictionary<string, object?> { ["code"] = r.Code, ["price"] = PlatformBilling.Money(r.Price!.Value) });
             await write.Commit(ct);
         }
@@ -341,7 +346,7 @@ public sealed class SubscriptionPlanRequest
 /// active plan now (public or not), even when its usage passes the limits (it then only cannot
 /// grow); a change scheduled by the owner is dropped
 /// </summary>
-public sealed class SetCompanyPlan(AppDbContext db, Writes writes, AppSettings settings, AccessCache accesses,
+public sealed class SetCompanyPlan(AppDb db, Writes writes, AppSettings settings, AccessCache accesses,
     PlatformAuthenticator authenticator) : Endpoint<SubscriptionPlanRequest, PlatformCompanyDetail>
 {
     public override void Configure()
@@ -359,12 +364,12 @@ public sealed class SetCompanyPlan(AppDbContext db, Writes writes, AppSettings s
         await Send.OkAsync(await PlatformBilling.ChangeSubscription(db, writes, settings, accesses, caller,
             Route<string>("id", isRequired: false), "subscription.plan_changed", async (tx, s) =>
             {
-                var code = await db.Plans.Where(p => p.Id == planId && p.Active).Select(p => p.Code).FirstOrDefaultAsync(ct)
+                var code = (await db.Sql.First<Plan>($"t.id = {planId} and t.active", ct: ct))?.Code
                     ?? throw Problem.InvalidReference("planId").ToException();
                 s.Row.PlanId = planId;
                 s.Row.NextPlanId = null;
                 s.Row.UpdatedAt = tx.Now;
-                await PlatformBilling.Repriced(tx, s.CompanyId, ct);
+                await PlatformBilling.Repriced(tx, s, ct);
                 return new Dictionary<string, object?> { ["from"] = s.Plan.Code, ["to"] = code };
             }, ct), ct);
     }
@@ -379,7 +384,7 @@ public sealed class TrialRequest
 /// POST /v1/platform/companies/{id}/subscription/trial: a new end of the trial, in the future; a
 /// company read only that never paid goes back to its trial
 /// </summary>
-public sealed class ExtendTrial(AppDbContext db, Writes writes, AppSettings settings, AccessCache accesses,
+public sealed class ExtendTrial(AppDb db, Writes writes, AppSettings settings, AccessCache accesses,
     PlatformAuthenticator authenticator) : Endpoint<TrialRequest, PlatformCompanyDetail>
 {
     public override void Configure()
@@ -427,7 +432,7 @@ public sealed class DiscountRequest
 /// invoices of the months that start in the next months (months null: all); percent null or 0
 /// takes it away
 /// </summary>
-public sealed class SetDiscount(AppDbContext db, Writes writes, AppSettings settings, AccessCache accesses,
+public sealed class SetDiscount(AppDb db, Writes writes, AppSettings settings, AccessCache accesses,
     PlatformAuthenticator authenticator) : Endpoint<DiscountRequest, PlatformCompanyDetail>
 {
     public override void Configure()
@@ -466,7 +471,7 @@ public sealed class SetDiscount(AppDbContext db, Writes writes, AppSettings sett
                     }
                 }
                 s.Row.UpdatedAt = tx.Now;
-                await PlatformBilling.Repriced(tx, s.CompanyId, ct);
+                await PlatformBilling.Repriced(tx, s, ct);
                 return data;
             }, ct), ct);
     }
@@ -482,7 +487,7 @@ public sealed class CreditRequest
 /// POST /v1/platform/companies/{id}/credits: { amount, reason }, a credit taken from the next
 /// invoices (the open one at once)
 /// </summary>
-public sealed class GrantCredit(AppDbContext db, Writes writes, AppSettings settings, AccessCache accesses,
+public sealed class GrantCredit(AppDb db, Writes writes, AppSettings settings, AccessCache accesses,
     PlatformAuthenticator authenticator) : Endpoint<CreditRequest, PlatformCompanyDetail>
 {
     public override void Configure()
@@ -501,19 +506,19 @@ public sealed class GrantCredit(AppDbContext db, Writes writes, AppSettings sett
             Route<string>("id", isRequired: false), "credit.granted", async (tx, s) =>
             {
                 var reason = r.Reason!.Trim();
-                db.CompanyCredits.Add(new CompanyCredit
+                await db.Sql.Insert(new CompanyCredit
                 {
                     Id = Ids.New(), CompanyId = s.CompanyId, Amount = r.Amount!.Value, Reason = reason, AccountId = caller.AccountId,
                     CreatedAt = tx.Now,
-                });
-                await PlatformBilling.Repriced(tx, s.CompanyId, ct);
+                }, ct);
+                await PlatformBilling.Repriced(tx, s, ct);
                 return new Dictionary<string, object?> { ["amount"] = PlatformBilling.Money(r.Amount.Value), ["reason"] = reason };
             }, ct), ct);
     }
 }
 
 /// <summary>GET /v1/platform/invoices?q=&amp;status=&amp;companyId=: the newest first</summary>
-public sealed class ListPlatformInvoices(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<InvoiceView>>
+public sealed class ListPlatformInvoices(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<InvoiceView>>
 {
     public override void Configure()
     {
@@ -531,20 +536,21 @@ public sealed class ListPlatformInvoices(AppDbContext db, PlatformAuthenticator 
         var status = parameters.Get("status") ?? "";
         var company = parameters.Get("companyId") ?? "";
         var now = Clock.Now();
-        var query = db.Invoices.AsNoTracking().Where(i =>
-            (q == "" || EF.Functions.ILike(i.CompanyName, pattern) || i.CompanyId == upper || i.Number.ToString() == q)
-            && (status == "" || i.Status == status || (status == "overdue" && i.Status == "open" && i.DueAt < now))
-            && (company == "" || i.CompanyId == company));
-        var total = await query.LongCountAsync(ct);
-        var list = await query.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Number).Skip(page * size).Take(size)
-            .ToListAsync(ct);
+        FormattableString where = $"""
+            ({q} = '' or t.company_name ilike {pattern} or t.company_id = {upper} or t.number::text = {q})
+            and ({status} = '' or t.status = {status} or ({status} = 'overdue' and t.status = 'open' and t.due_at < {now}))
+            and ({company} = '' or t.company_id = {company})
+            """;
+        var total = await db.Sql.Count<Invoice>(where, ct);
+        var list = await db.Sql.List<Invoice>(db.Sql.From<Invoice>(where)
+            .Append($" order by t.created_at desc, t.number desc limit {size} offset {page * size}"), ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         await Send.OkAsync(await Billing.Invoices.Views(db, list, ct), ct);
     }
 }
 
 /// <summary>GET /v1/platform/invoices/{id}</summary>
-public sealed class GetPlatformInvoice(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<InvoiceDetail>
+public sealed class GetPlatformInvoice(AppDb db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<InvoiceDetail>
 {
     public override void Configure()
     {
@@ -571,7 +577,7 @@ public sealed class RefundRequest
 /// POST /v1/platform/invoices/{id}/refund: { amount (empty: all that is left), reason }; a
 /// payment of Mercado Pago is refunded there; a manual one was given back outside
 /// </summary>
-public sealed class RefundInvoice(AppDbContext db, Writes writes, AppSettings settings, AccessCache accesses,
+public sealed class RefundInvoice(AppDb db, Writes writes, AppSettings settings, AccessCache accesses,
     PlatformAuthenticator authenticator) : Endpoint<RefundRequest, InvoiceDetail>
 {
     public override void Configure()
@@ -616,7 +622,7 @@ public sealed class MarkPaidRequest
 }
 
 /// <summary>POST /v1/platform/invoices/{id}/mark-paid: { note }, the invoice paid outside Mercado Pago (manual)</summary>
-public sealed class MarkInvoicePaid(AppDbContext db, Writes writes, AppSettings settings, AccessCache accesses,
+public sealed class MarkInvoicePaid(AppDb db, Writes writes, AppSettings settings, AccessCache accesses,
     PlatformAuthenticator authenticator) : Endpoint<MarkPaidRequest, InvoiceDetail>
 {
     public override void Configure()
@@ -638,7 +644,7 @@ public sealed class MarkInvoicePaid(AppDbContext db, Writes writes, AppSettings 
                     throw PlatformBilling.NotOpen(inv);
                 }
                 var note = r.Note!.Trim();
-                await Billing.Invoices.MarkPaid(tx, inv, "manual", inv.Total, null, note, ct);
+                await Billing.Invoices.MarkPaid(tx, inv, "manual", inv.Total, null, note, s, ct);
                 await PlatformBilling.Settle(tx, s, ct);
                 return new Dictionary<string, object?> { ["note"] = note, ["total"] = PlatformBilling.Money(inv.Total) };
             }, ct), ct);
@@ -654,7 +660,7 @@ public sealed class DueDateRequest
 /// POST /v1/platform/invoices/{id}/due-date: { dueAt } in the future; a company read only or past
 /// due by it goes back to active (or trialing)
 /// </summary>
-public sealed class ChangeDueDate(AppDbContext db, Writes writes, AppSettings settings, AccessCache accesses,
+public sealed class ChangeDueDate(AppDb db, Writes writes, AppSettings settings, AccessCache accesses,
     PlatformAuthenticator authenticator) : Endpoint<DueDateRequest, InvoiceDetail>
 {
     public override void Configure()
@@ -686,6 +692,7 @@ public sealed class ChangeDueDate(AppDbContext db, Writes writes, AppSettings se
                 inv.OverdueSentAt = null;
                 inv.ReadOnlySentAt = null;
                 inv.UpdatedAt = tx.Now;
+                await tx.Db.Sql.Update(inv, ct);
                 await PlatformBilling.Settle(tx, s, ct);
                 return new Dictionary<string, object?> { ["from"] = JsonConventions.Instant(from), ["to"] = JsonConventions.Instant(due) };
             }, ct), ct);

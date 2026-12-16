@@ -7,7 +7,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Warehouses;
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Stores;
 
@@ -51,11 +50,11 @@ public sealed class StoreResource : CrudResource<Store, StoreRequest, StoreRespo
 
     public override object Snapshot(Store e) => Snap(e);
 
-    public override object FromHistory(JsonNode data) => View(data.Deserialize<StoreSnapshot>(JsonConventions.Options)!);
+    public override object FromHistory(JsonNode data) => View(data.Deserialize(JsonConventions.Info<StoreSnapshot>())!);
 
     public override StoreRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<StoreRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<StoreRequest>())!;
         request.RestoredImagePath = (string?)data["imagePath"];
         return request;
     }
@@ -99,8 +98,7 @@ public sealed class StoreResource : CrudResource<Store, StoreRequest, StoreRespo
         }
         if (record.IsHeadquarters)
         {
-            await context.Db.Stores.Where(s => s.IsHeadquarters && s.Id != record.Id)
-                .ExecuteUpdateAsync(u => u.SetProperty(s => s.IsHeadquarters, false));
+            await context.Sql.Execute($"update store set is_headquarters = false where tenant_id = {context.Sql.TenantId} and is_headquarters and id <> {record.Id}");
         }
     }
 
@@ -112,7 +110,7 @@ public sealed class StoreResource : CrudResource<Store, StoreRequest, StoreRespo
     {
         var db = context.Db;
         await Billing.Subscriptions.CheckStores(db, context.Caller.Company());
-        if (await db.Warehouses.AnyAsync(w => w.StoreId == store.Id))
+        if (await db.Sql.Exists<Warehouse>($"t.store_id = {store.Id}"))
         {
             return;
         }
@@ -121,8 +119,7 @@ public sealed class StoreResource : CrudResource<Store, StoreRequest, StoreRespo
             Id = Common.Ids.New(), StoreId = store.Id, Code = await WarehouseResource.NextCode(db), Name = "Principal",
             IsDefault = true, AllowSale = true, Active = true,
         };
-        db.Warehouses.Add(warehouse);
-        await db.SaveChangesAsync();
+        await db.Sql.Insert(warehouse);
         context.Trail.Record("Warehouse", warehouse.Id, RevType.Create, WarehouseResource.View(warehouse));
     }
 
@@ -130,11 +127,11 @@ public sealed class StoreResource : CrudResource<Store, StoreRequest, StoreRespo
     public override async Task BeforeDelete(CrudContext context, Store store)
     {
         var db = context.Db;
-        foreach (var warehouse in await db.Warehouses.Where(w => w.StoreId == store.Id).OrderBy(w => w.Id).ToListAsync())
+        var warehouses = await db.Sql.List<Warehouse>($"t.store_id = {store.Id}", "t.id");
+        foreach (var warehouse in warehouses)
         {
-            db.Warehouses.Remove(warehouse);
             context.Trail.Record("Warehouse", warehouse.Id, RevType.Delete, WarehouseResource.View(warehouse));
         }
-        await db.SaveChangesAsync();
+        await db.Sql.DeleteMany(warehouses);
     }
 }

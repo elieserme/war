@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
@@ -92,7 +94,10 @@ public sealed class ApiFixture : IAsyncLifetime
     /// instead of the in-process server: the protocols and TLS of the real one. Its client
     /// (Send) is the in-process one no longer; the test makes its own.
     /// </summary>
-    public async Task<TestApi> Start(bool kestrel, params string[] overrides)
+    public Task<TestApi> Start(bool kestrel, params string[] overrides) => Start(kestrel, null, overrides);
+
+    /// <summary>An API of its own, with <paramref name="services"/> added to the ones of Program</summary>
+    public async Task<TestApi> Start(bool kestrel, Action<IServiceCollection>? services, params string[] overrides)
     {
         var env = BaseEnvironment();
         for (var i = 0; i + 1 < overrides.Length; i += 2)
@@ -110,7 +115,9 @@ public sealed class ApiFixture : IAsyncLifetime
             }
             try
             {
-                var factory = new WebApplicationFactory<Program>();
+                var factory = services is null
+                    ? new WebApplicationFactory<Program>()
+                    : new WebApplicationFactory<Program>().WithWebHostBuilder(host => host.ConfigureServices(services));
                 if (kestrel)
                 {
                     factory.UseKestrel();

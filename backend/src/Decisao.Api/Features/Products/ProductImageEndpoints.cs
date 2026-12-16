@@ -7,7 +7,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Products;
 
@@ -19,16 +18,15 @@ internal static class Gallery
     public const string Entity = "ProductImage";
 
     /// <summary>The product of the path (404 for none, or one of another company); answers its id</summary>
-    public static async Task<Guid> Product(IEndpoint endpoint, Caller caller, AppDbContext db, CancellationToken ct)
+    public static async Task<Guid> Product(IEndpoint endpoint, Caller caller, AppDb db, CancellationToken ct)
     {
         var id = Ids.FromPath(endpoint.HttpContext.Request.RouteValues["recordId"] as string);
-        _ = await Crud.Find(Resource, db, caller, id, ct) ?? throw Problem.NotFound().ToException();
+        _ = await Crud.Find(Resource, db.Sql, caller, id, ct) ?? throw Problem.NotFound().ToException();
         return id;
     }
 
-    public static async Task<List<ProductImageResponse>> Of(AppDbContext db, Guid product, CancellationToken ct) =>
-        (await db.ProductImages.AsNoTracking().Where(i => i.ProductId == product).OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
-            .ToListAsync(ct)).Select(ProductImages.View).ToList();
+    public static async Task<List<ProductImageResponse>> Of(AppDb db, Guid product, CancellationToken ct) =>
+        (await db.Sql.List<ProductImage>($"t.product_id = {product}", "t.sort_order, t.id", ct)).Select(ProductImages.View).ToList();
 }
 
 /// <summary>PUT /v1/products/{id}/image (multipart, field file): the product with its image</summary>
@@ -64,7 +62,7 @@ public sealed class DeleteProductImage : EndpointWithoutRequest
 }
 
 /// <summary>GET /v1/products/{id}/images: the gallery, in order</summary>
-public sealed class ListProductImages(AppDbContext db) : EndpointWithoutRequest<List<ProductImageResponse>>
+public sealed class ListProductImages(AppDb db) : EndpointWithoutRequest<List<ProductImageResponse>>
 {
     public override void Configure()
     {
@@ -80,7 +78,7 @@ public sealed class ListProductImages(AppDbContext db) : EndpointWithoutRequest<
 }
 
 /// <summary>POST /v1/products/{id}/images (multipart: file, altText): an image at the end of the gallery (201)</summary>
-public sealed class AddProductImage(AppDbContext db, Writes writes, Images images, AuditTrail trail)
+public sealed class AddProductImage(AppDb db, Writes writes, Images images, AuditTrail trail)
     : EndpointWithoutRequest<ProductImageResponse>
 {
     public override void Configure()
@@ -104,11 +102,11 @@ public sealed class AddProductImage(AppDbContext db, Writes writes, Images image
         {
             await using var write = await writes.Begin(caller.CompanyId, caller.UserId, ct);
             await Locks.Row(db, "product", product, ct);
-            var last = await db.ProductImages.Where(i => i.ProductId == product).MaxAsync(i => (int?)i.SortOrder, ct);
+            var next = await db.Sql.Scalar<int>(
+                $"select coalesce(max(sort_order) + 1, 0) from product_image where tenant_id = {db.CurrentTenantId} and product_id = {product}", ct);
             image.Path = key;
-            image.SortOrder = last is { } n ? n + 1 : 0;
-            db.ProductImages.Add(image);
-            await db.SaveChangesAsync(ct);
+            image.SortOrder = next;
+            await db.Sql.Insert(image, ct);
             trail.Record(Gallery.Entity, image.Id, RevType.Create, ProductImages.Snapshot(image));
             await write.Commit(ct);
             return null;
@@ -125,7 +123,7 @@ public sealed class ImageOrderRequest
 }
 
 /// <summary>PUT /v1/products/{id}/images/order: the gallery in the order of the ids given (all of them)</summary>
-public sealed class OrderProductImages(AppDbContext db, Writes writes, AuditTrail trail)
+public sealed class OrderProductImages(AppDb db, Writes writes, AuditTrail trail)
     : Endpoint<ImageOrderRequest, List<ProductImageResponse>>
 {
     public override void Configure()
@@ -142,7 +140,8 @@ public sealed class OrderProductImages(AppDbContext db, Writes writes, AuditTrai
         await using (var write = await writes.Begin(caller.CompanyId, caller.UserId, ct))
         {
             await Locks.Row(db, "product", product, ct);
-            var gallery = await db.ProductImages.Where(i => i.ProductId == product).ToListAsync(ct);
+            var gallery = await db.Sql.List<ProductImage>($"t.product_id = {product}", ct: ct);
+            var changed = new List<ProductImage>();
             if (!gallery.Select(i => i.Id).Order().SequenceEqual(wanted.Order()))
             {
                 throw Problem.Invalid("imageIds", "Informe todas as imagens da galeria, uma vez cada.").ToException();
@@ -154,8 +153,10 @@ public sealed class OrderProductImages(AppDbContext db, Writes writes, AuditTrai
                 {
                     image.SortOrder = order;
                     trail.Record(Gallery.Entity, image.Id, RevType.Update, ProductImages.Snapshot(image));
+                    changed.Add(image);
                 }
             }
+            await db.Sql.UpdateMany(changed, ct);
             await write.Commit(ct);
         }
         await Send.OkAsync(await Gallery.Of(db, product, ct), ct);
@@ -163,7 +164,7 @@ public sealed class OrderProductImages(AppDbContext db, Writes writes, AuditTrai
 }
 
 /// <summary>DELETE /v1/products/{id}/images/{imageId} (204): the files go after the commit</summary>
-public sealed class RemoveProductImage(AppDbContext db, Writes writes, Images images, AuditTrail trail) : EndpointWithoutRequest
+public sealed class RemoveProductImage(AppDb db, Writes writes, Images images, AuditTrail trail) : EndpointWithoutRequest
 {
     public override void Configure()
     {
@@ -179,10 +180,9 @@ public sealed class RemoveProductImage(AppDbContext db, Writes writes, Images im
         {
             await using var write = await writes.Begin(caller.CompanyId, caller.UserId, ct);
             await Locks.Row(db, "product_image", imageId, ct);
-            var image = await db.ProductImages.FirstOrDefaultAsync(i => i.Id == imageId && i.ProductId == product, ct)
+            var image = await db.Sql.First<ProductImage>($"t.id = {imageId} and t.product_id = {product}", ct: ct)
                 ?? throw Problem.NotFound().ToException();
-            db.ProductImages.Remove(image);
-            await db.SaveChangesAsync(ct);
+            await db.Sql.Delete(image, ct);
             trail.Record(Gallery.Entity, image.Id, RevType.Delete, ProductImages.Snapshot(image));
             await write.Commit(ct);
             return image.Path;

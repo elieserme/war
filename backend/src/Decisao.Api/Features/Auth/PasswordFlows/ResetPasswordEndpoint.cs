@@ -1,16 +1,16 @@
+using Decisao.Api.Domain.Entities;
 using Decisao.Api.Common;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 using PasswordHasher = Decisao.Api.Common.Security.Passwords;
 
 namespace Decisao.Api.Features.Auth.PasswordFlows;
 
 /// <summary>POST /v1/auth/reset-password: every session ends, as whoever had the old password is signed out</summary>
-public sealed class ResetPasswordEndpoint(AppDbContext db, Writes writes, PasswordHasher passwords) : Endpoint<ResetPasswordRequest>
+public sealed class ResetPasswordEndpoint(AppDb db, Writes writes, PasswordHasher passwords) : Endpoint<ResetPasswordRequest>
 {
     public override void Configure()
     {
@@ -23,9 +23,9 @@ public sealed class ResetPasswordEndpoint(AppDbContext db, Writes writes, Passwo
         await using (var write = await writes.BeginGlobal(null, ct))
         {
             var now = Clock.Now();
-            var reset = await db.PasswordResetTokens
-                .FromSql($"select * from password_reset_token where token_hash = {hash} and used_at is null and expires_at > {now} for update")
-                .FirstOrDefaultAsync(ct) ?? throw Problem.Invalid("token", "Link inválido ou expirado.").ToException();
+            var reset = (await db.Sql.List<PasswordResetToken>(db.Sql.From<PasswordResetToken>(
+                    $"t.token_hash = {hash} and t.used_at is null and t.expires_at > {now}").Push(" for update"), ct)).FirstOrDefault()
+                ?? throw Problem.Invalid("token", "Link inválido ou expirado.").ToException();
             var user = await RefreshTokens.LockUser(db, reset.UserId, ct);
             RefreshTokens.CheckPolicy("newPassword", request.NewPassword!, user.Email);
             user.PasswordHash = await passwords.Hash(request.NewPassword!);
@@ -34,6 +34,8 @@ public sealed class ResetPasswordEndpoint(AppDbContext db, Writes writes, Passwo
             user.LockedUntil = null;
             user.UpdatedAt = now;
             reset.UsedAt = now;
+            await db.Sql.Update(user, ct);
+            await db.Sql.Update(reset, ct);
             await RefreshTokens.RevokeUser(db, user.Id, null, ct);
             await write.Commit(ct);
         }

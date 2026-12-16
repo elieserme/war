@@ -1,6 +1,6 @@
 using System.Collections;
-using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
 using Decisao.Api.Common.Problems;
 
@@ -63,8 +63,10 @@ public static partial class JsonBodyErrors
                 continue;
             }
             var name = m.Groups[2].Value.Trim('\'', '[', ']');
-            var property = Underlying(type).GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .FirstOrDefault(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name) == name);
+            // The properties as the JSON names them, from the metadata made at build (no reflection)
+            var property = JsonConventions.Options.TryGetTypeInfo(Underlying(type), out var info) && info.Kind == JsonTypeInfoKind.Object
+                ? info.Properties.FirstOrDefault(p => p.Name == name)
+                : null;
             if (property is null)
             {
                 return (null, shown);

@@ -1,6 +1,5 @@
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Infrastructure.Jobs;
 
@@ -37,16 +36,16 @@ public static class StorageCleanup
     private const int GuardMin = 20;
 
     /// <summary>Runs the cleanup; null when another replica holds the lock</summary>
-    public static async Task<OrphanReport?> Run(AppDbContext db, IObjectStorage storage, ILogger log, DateTime now, CancellationToken ct = default)
+    public static async Task<OrphanReport?> Run(AppDb db, IObjectStorage storage, ILogger log, DateTime now, CancellationToken ct = default)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        if (!await db.Database.SqlQuery<bool>($"select pg_try_advisory_xact_lock({StorageLock}) as \"Value\"").SingleAsync(ct))
+        await using var tx = await db.Sql.Begin(ct: ct);
+        if (!await db.Sql.Scalar<bool>($"select pg_try_advisory_xact_lock({StorageLock})", ct))
         {
             return null;
         }
         // The objects are listed before the references are read: an object written in between is
         // younger than OrphanAge, and one referenced in between is seen as referenced
-        var companies = (await db.Database.SqlQuery<string>($"select id as \"Value\" from company").ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+        var companies = (await db.Sql.Rows($"select id from company", r => r.GetString(0), ct)).ToHashSet(StringComparer.Ordinal);
         var groups = new Dictionary<string, List<(string Key, DateTime Modified)>>(StringComparer.Ordinal);
         int listed = 0, deleted = 0, held = 0, unknown = 0;
         await foreach (var o in storage.List("", ct))
@@ -75,21 +74,21 @@ public static class StorageCleanup
             }
         }
         // The global tables, then each company with files
-        Collect(await db.Database.SqlQuery<string>($"""
-            select k as "Value" from (
+        Collect(await db.Sql.Rows($"""
+            select k from (
                 select logo_path as k from company
                 union all select avatar_path from custom_user
                 union all select xml_path from platform_fiscal_document
                 union all select pdf_path from platform_fiscal_document
                 union all select storage_key from support_attachment
             ) refs where k is not null
-            """).ToListAsync(ct));
+            """, r => r.GetString(0), ct));
         foreach (var tenant in groups.Keys.Where(companies.Contains))
         {
             // Every key of the company's tables, then the texts with a slash of the snapshots of its
             // deleted records (the trash)
-            Collect(await db.Database.SqlQuery<string>($"""
-                select k as "Value" from (
+            Collect(await db.Sql.Rows($"""
+                select k from (
                     select path as k from attachment where tenant_id = {tenant}
                     union all select thumb_path from attachment where tenant_id = {tenant}
                     union all select xml_path from fiscal_document where tenant_id = {tenant}
@@ -105,7 +104,7 @@ public static class StorageCleanup
                     union all select v #>> array[]::text[] from audit_record r, jsonb_path_query(r.data, 'strict $.**') v
                         where r.tenant_id = {tenant} and r.rev_type = 2 and jsonb_typeof(v) = 'string' and (v #>> array[]::text[]) like '%/%'
                 ) refs where k is not null
-                """).ToListAsync(ct));
+                """, r => r.GetString(0), ct));
         }
         var cutoff = now - OrphanAge;
         foreach (var (owner, objects) in groups)
@@ -128,7 +127,7 @@ public static class StorageCleanup
         {
             log.LogInformation("Storage cleanup: {Listed} listed, {Deleted} deleted, {Held} held, {Unknown} unknown", listed, deleted, held, unknown);
         }
-        await tx.CommitAsync(ct);
+        await tx.Commit(ct);
         return new OrphanReport(listed, deleted, held, unknown);
     }
 }

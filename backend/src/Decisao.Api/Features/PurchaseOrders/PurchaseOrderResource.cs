@@ -9,7 +9,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Purchases;
 using Decisao.Api.Features.Stock;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.PurchaseOrders;
 
@@ -25,6 +24,9 @@ public sealed class PurchaseOrderResource : CrudResource<PurchaseOrder, Purchase
     /// <summary>A member restricted to some stores sees and writes the orders of those only</summary>
     public override System.Linq.Expressions.Expression<Func<PurchaseOrder, bool>>? Visible(Common.Security.Caller caller) =>
         caller.StoreScope() is { } stores ? o => stores.Contains(o.StoreId) : null;
+
+    public override Action<SqlText>? Scope(Common.Security.Caller caller) =>
+        caller.StoreScope() is { } stores ? where => where.And($"t.store_id = any({stores.ToArray()})") : null;
     public override bool SeesSnapshot(Common.Security.Caller caller, System.Text.Json.Nodes.JsonNode data) =>
         caller.StoreScope() is not { } stores || Holds(data, "storeId", stores);
     public override IReadOnlyList<string> Search => ["code", "notes"];
@@ -52,8 +54,17 @@ public sealed class PurchaseOrderResource : CrudResource<PurchaseOrder, Purchase
         ResourceField<PurchaseOrder>.Of("cancelReason", e => e.CancelReason),
     ];
 
-    public override IQueryable<PurchaseOrder> Query(AppDbContext db) =>
-        db.PurchaseOrders.Include(o => o.Items.OrderBy(i => i.Line).ThenBy(i => i.Id));
+
+    public override async Task Load(Sql sql, IReadOnlyList<PurchaseOrder> records, CancellationToken ct)
+    {
+        await sql.Children(records, e => e.Items, nameof(PurchaseOrderItem.PurchaseOrderId), c => c.PurchaseOrderId, "t.line, t.id", ct);
+    }
+
+    public override async Task SaveChildren(Sql sql, PurchaseOrder record, PurchaseOrder? stored, CancellationToken ct)
+    {
+        await sql.SaveChildren(stored?.Items, record.Items, c => c.PurchaseOrderId = record.Id, ct);
+    }
+
 
     public static PurchaseOrderResponse Snap(PurchaseOrder e) => new(e.Id, e.Number, e.Code, e.SupplierId, e.StoreId, e.WarehouseId,
         e.Status, e.IssueDate, e.ExpectedDate, e.PaymentTermId, e.Subtotal, e.DiscountAmount, e.FreightAmount, e.OtherCosts, e.Total,
@@ -65,7 +76,7 @@ public sealed class PurchaseOrderResource : CrudResource<PurchaseOrder, Purchase
 
     public override PurchaseOrderRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<PurchaseOrderRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<PurchaseOrderRequest>())!;
         request.RestoredNumber = (long?)data["number"];
         request.RestoredCode = (string?)data["code"];
         return request;
@@ -112,18 +123,17 @@ public sealed class PurchaseOrderResource : CrudResource<PurchaseOrder, Purchase
             record.CancelReason = null;
         }
         await PurchaseRules.RequireSupplier(db, record.SupplierId);
-        if (!await db.Stores.AnyAsync(s => s.Id == record.StoreId))
+        if (!await db.Sql.Exists<Domain.Entities.Store>($"t.id = {record.StoreId}"))
         {
             throw Problem.Invalid("storeId", "Loja não encontrada.").ToException();
         }
         if (record.WarehouseId == Guid.Empty)
         {
-            record.WarehouseId = await db.Warehouses.Where(w => w.StoreId == record.StoreId && w.IsDefault).OrderBy(w => w.Id)
-                .Select(w => (Guid?)w.Id).FirstOrDefaultAsync()
+            record.WarehouseId = (await db.Sql.First<Domain.Entities.Warehouse>($"t.store_id = {record.StoreId} and t.is_default", "t.id"))?.Id
                 ?? throw Problem.Invalid("warehouseId", "A loja não tem depósito padrão.").ToException();
         }
         await context.Services.GetRequiredService<StockService>().RequireWarehouse(record.WarehouseId, "warehouseId");
-        if (!await db.Warehouses.AnyAsync(w => w.Id == record.WarehouseId && w.StoreId == record.StoreId))
+        if (!await db.Sql.Exists<Domain.Entities.Warehouse>($"t.id = {record.WarehouseId} and t.store_id = {record.StoreId}"))
         {
             throw Problem.Invalid("warehouseId", "O depósito deve ser da loja do pedido.").ToException();
         }

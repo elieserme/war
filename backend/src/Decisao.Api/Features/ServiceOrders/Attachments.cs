@@ -9,7 +9,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.ServiceOrders;
 
@@ -23,7 +22,7 @@ namespace Decisao.Api.Features.ServiceOrders;
 public sealed record AttachmentView(Guid Id, string Kind, string FileName, string ContentType, int Size, string? Description, string Url,
     string? ThumbUrl, DateTime? CreatedAt, Guid? CreatedBy);
 
-public sealed class OrderAttachments(AppDbContext db, Writes writes, Images images, IObjectStorage storage, ImageUrls urls,
+public sealed class OrderAttachments(AppDb db, Writes writes, Images images, IObjectStorage storage, ImageUrls urls,
     ILogger<OrderAttachments> log)
 {
     public const string EntityType = "service_orders";
@@ -36,11 +35,16 @@ public sealed class OrderAttachments(AppDbContext db, Writes writes, Images imag
     public AttachmentView View(Attachment a) => new(a.Id, a.Kind, a.FileName, a.MimeType, a.SizeBytes, a.Description, urls.Presigned(a.Path),
         a.ThumbPath is null ? null : urls.Presigned(a.ThumbPath), a.CreatedAt, a.CreatedBy);
 
-    public IQueryable<Attachment> Of(Guid order) => db.Attachments.Where(a => a.EntityType == EntityType && a.EntityId == order);
+    /// <summary>The files of the order, the oldest first</summary>
+    public Task<List<Attachment>> Of(Guid order, CancellationToken ct) =>
+        db.Sql.List<Attachment>($"t.entity_type = {EntityType} and t.entity_id = {order}", "t.created_at, t.id", ct);
+
+    private Task<Attachment?> One(Guid order, Guid id, CancellationToken ct) =>
+        db.Sql.First<Attachment>($"t.entity_type = {EntityType} and t.entity_id = {order} and t.id = {id}", ct: ct);
 
     /// <summary>The order as the caller sees it: 404 otherwise</summary>
     public async Task<ServiceOrder> Order(Caller caller, Guid id, CancellationToken ct) =>
-        await Crud.Find(Resource, db, caller, id, ct) ?? throw Problem.NotFound().ToException();
+        await Crud.Find(Resource, db.Sql, caller, id, ct) ?? throw Problem.NotFound().ToException();
 
     /// <summary>The order locked for the transaction, as the caller sees it</summary>
     private async Task<ServiceOrder> Locked(Caller caller, Guid id, CancellationToken ct)
@@ -127,10 +131,10 @@ public sealed class OrderAttachments(AppDbContext db, Writes writes, Images imag
                 throw Problem.BadRequest("Chave de idempotência inválida: informe um UUID v7.").ToException();
             }
             clientId = true;
-            if (await db.ServiceOrders.AnyAsync(o => o.Id == order, ct))
+            if (await db.Sql.Exists<ServiceOrder>($"t.id = {order}", ct))
             {
                 await Order(caller, order, ct);
-                if (await Of(order).AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, ct) is { } kept)
+                if (await One(order, id, ct) is { } kept)
                 {
                     return (View(kept), false);
                 }
@@ -148,7 +152,7 @@ public sealed class OrderAttachments(AppDbContext db, Writes writes, Images imag
             {
                 throw DocumentNumbers.InvalidStatus("cancelled", "anexar");
             }
-            if (await Of(order).CountAsync(ct) >= Max)
+            if (await db.Sql.Count<Attachment>($"t.entity_type = {EntityType} and t.entity_id = {order}", ct) >= Max)
             {
                 throw Problem.Invalid("file", $"Uma OS tem no máximo {Max} anexos.").ToException();
             }
@@ -157,7 +161,7 @@ public sealed class OrderAttachments(AppDbContext db, Writes writes, Images imag
                 Id = id, EntityType = EntityType, EntityId = order, Kind = kind, Path = path, ThumbPath = thumb, FileName = name, MimeType = mime,
                 SizeBytes = data.Length, ChecksumSha256 = Convert.ToHexStringLower(SHA256.HashData(data)), Description = description,
             };
-            db.Attachments.Add(made);
+            await db.Sql.Insert(made, ct);
             await write.Commit(ct);
         }
 
@@ -194,11 +198,10 @@ public sealed class OrderAttachments(AppDbContext db, Writes writes, Images imag
                 }
             }
         }
-        catch (Exception e) when (clientId && e is DbUpdateException or ConflictException or Npgsql.PostgresException)
+        catch (Exception e) when (clientId && e is ConflictException or Npgsql.PostgresException)
         {
             // The same id sent twice at once: the other request kept it
-            db.ChangeTracker.Clear();
-            if (await Of(order).AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, ct) is { } kept)
+            if (await One(order, id, ct) is { } kept)
             {
                 return (View(kept), false);
             }
@@ -214,8 +217,8 @@ public sealed class OrderAttachments(AppDbContext db, Writes writes, Images imag
         await using (var write = await writes.Begin(caller.CompanyId, caller.UserId, ct))
         {
             await Locked(caller, order, ct);
-            attachment = await Of(order).FirstOrDefaultAsync(a => a.Id == id, ct) ?? throw Problem.NotFound().ToException();
-            db.Attachments.Remove(attachment);
+            attachment = await One(order, id, ct) ?? throw Problem.NotFound().ToException();
+            await db.Sql.Delete(attachment, ct);
             await write.Commit(ct);
         }
         await Remove(attachment.Path, attachment.ThumbPath is not null);
@@ -234,7 +237,7 @@ public sealed class ListOrderAttachments(OrderAttachments attachments) : Endpoin
     {
         var (caller, id) = await this.CallerAndId("service_orders.read", Route<string>("recordId", isRequired: false));
         await attachments.Order(caller, id, ct);
-        var list = await attachments.Of(id).AsNoTracking().OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).ToListAsync(ct);
+        var list = await attachments.Of(id, ct);
         await Send.OkAsync(list.Select(attachments.View).ToList(), ct);
     }
 }

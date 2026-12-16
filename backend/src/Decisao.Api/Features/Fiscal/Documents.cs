@@ -4,11 +4,11 @@ using System.Text.Json.Nodes;
 using Decisao.Api.Common;
 using Decisao.Api.Common.Crud;
 using Decisao.Api.Common.Documents;
+using Decisao.Api.Common.Json;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Validation;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Fiscal;
 
@@ -45,19 +45,22 @@ public sealed partial class FiscalService
 
     private static readonly string[] Statuses = [Pending, Authorized, Rejected, Failed, Cancelling, Cancelled, Denied];
 
-    private static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static readonly JsonSerializerOptions Plain = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, TypeInfoResolver = Common.Json.ApiJsonContext.Default,
+    };
 
     // The checks of a document, one at a time in this process, without a transaction held
     private static readonly SemaphoreSlim[] Stripes = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
     private static SemaphoreSlim Stripe(Guid id) => Stripes[(id.GetHashCode() & int.MaxValue) % Stripes.Length];
 
-    internal static List<AcbrMessage> Said(string json) => JsonSerializer.Deserialize<List<AcbrMessage>>(json, Plain) ?? [];
+    internal static List<AcbrMessage> Said(string json) => Common.Json.JsonConventions.Deserialize<List<AcbrMessage>>(json, Plain) ?? [];
 
-    internal static string Say(IEnumerable<AcbrMessage>? messages) => JsonSerializer.Serialize(messages ?? [], Plain);
+    internal static string Say(IEnumerable<AcbrMessage>? messages) => Common.Json.JsonConventions.Serialize<IEnumerable<AcbrMessage>>(messages ?? [], Plain);
 
     private static object[] MessagesView(string json) => Said(json)
-        .Select(m => (object)new { code = m.Code, description = m.Description, correction = string.IsNullOrEmpty(m.Correction) ? null : m.Correction })
+        .Select(m => (object)JsonConventions.Object( ("code", m.Code), ("description", m.Description), ("correction", string.IsNullOrEmpty(m.Correction) ? null : m.Correction) ))
         .ToArray();
 
     internal static string Money2(decimal d) => Round2(d).ToString("F2", CultureInfo.InvariantCulture);
@@ -75,14 +78,13 @@ public sealed partial class FiscalService
 
     public static JsonObject View(FiscalNote d)
     {
-        var o = Node(new
-        {
-            id = d.Id, kind = d.Kind, environment = d.Environment, sourceType = d.Source, sourceId = d.SourceRef, sourceCode = d.SourceLabel,
-            status = d.Status, series = d.Series, number = d.Number, accessKey = d.AccessKey, verificationCode = d.VerificationCode,
-            linkUrl = d.LinkUrl, qrCode = d.QrCode, consultUrl = d.ConsultUrl, contingency = d.Contingency is not null, customerName = d.CustomerName, amount = Money2(d.Amount), messages = MessagesView(d.Messages),
-            issuedAt = d.IssuedAt, authorizedAt = d.AuthorizedAt, cancelReason = d.CancelReason, cancelledAt = d.CancelledAt,
-            createdAt = d.Created,
-        }).AsObject();
+        var o = Node(JsonConventions.Object(
+            ("id", d.Id), ("kind", d.Kind), ("environment", d.Environment), ("sourceType", d.Source), ("sourceId", d.SourceRef), ("sourceCode", d.SourceLabel),
+            ("status", d.Status), ("series", d.Series), ("number", d.Number), ("accessKey", d.AccessKey), ("verificationCode", d.VerificationCode),
+            ("linkUrl", d.LinkUrl), ("qrCode", d.QrCode), ("consultUrl", d.ConsultUrl), ("contingency", d.Contingency is not null), ("customerName", d.CustomerName), ("amount", Money2(d.Amount)), ("messages", MessagesView(d.Messages)),
+            ("issuedAt", d.IssuedAt), ("authorizedAt", d.AuthorizedAt), ("cancelReason", d.CancelReason), ("cancelledAt", d.CancelledAt),
+            ("createdAt", d.Created)
+        )).AsObject();
         if (d.Platform)
         {
             o["companyId"] = d.Company;
@@ -92,8 +94,8 @@ public sealed partial class FiscalService
 
     /// <summary>The document (of the company, when one is given); null when there is none</summary>
     private async Task<FiscalNote?> Find(bool platform, string tenant, Guid id, CancellationToken ct) => platform
-        ? await db.PlatformFiscalDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id && (tenant == "" || d.CompanyId == tenant), ct)
-        : await db.FiscalDocuments.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(d => d.TenantId == tenant && d.Id == id, ct);
+        ? await db.Sql.FirstAll<PlatformFiscalDocument>($"t.id = {id} and ({tenant} = '' or t.company_id = {tenant})", ct: ct)
+        : await db.Sql.FirstOf<FiscalDocument>(tenant, $"t.id = {id}", ct: ct);
 
     /// <summary>A document of the company; 404 when it has none with the id</summary>
     public async Task<FiscalDocument> Document(string tenant, Guid id, CancellationToken ct) =>
@@ -103,13 +105,13 @@ public sealed partial class FiscalService
     public async Task<PlatformFiscalDocument> PlatformDocument(Guid id, CancellationToken ct) =>
         (PlatformFiscalDocument)(await Find(true, "", id, ct) ?? throw Problem.NotFound().ToException());
 
-    private void Detach(Guid id)
+    /// <summary>Writes the document as it is now</summary>
+    private Task Save(FiscalNote d, CancellationToken ct) => d switch
     {
-        foreach (var entry in db.ChangeTracker.Entries<FiscalNote>().Where(e => e.Entity.Id == id).ToList())
-        {
-            entry.State = EntityState.Detached;
-        }
-    }
+        FiscalDocument f => db.Sql.Update(f, ct),
+        PlatformFiscalDocument p => db.Sql.Update(p, ct),
+        _ => throw new InvalidOperationException(d.GetType().Name),
+    };
 
     /// <summary>
     /// Writes what changed of a document after an answer of the ACBr API. With before, the row is
@@ -121,10 +123,9 @@ public sealed partial class FiscalService
         if (before is not null)
         {
             var current = d.Platform
-                ? await db.Database.SqlQuery<string>($"select status as \"Value\" from platform_fiscal_document where id = {d.Id} for update")
-                    .ToListAsync(ct)
-                : await db.Database.SqlQuery<string>(
-                    $"select status as \"Value\" from fiscal_document where tenant_id = {d.Company} and id = {d.Id} for update").ToListAsync(ct);
+                ? await db.Sql.Rows($"select status from platform_fiscal_document where id = {d.Id} for update", r => r.GetString(0), ct)
+                : await db.Sql.Rows($"select status from fiscal_document where tenant_id = {d.Company} and id = {d.Id} for update",
+                    r => r.GetString(0), ct);
             if (current.Count == 0)
             {
                 throw Problem.NotFound().ToException();
@@ -134,13 +135,11 @@ public sealed partial class FiscalService
                 return (await Find(d.Platform, d.Company, d.Id, ct))!;
             }
         }
-        Detach(d.Id);
         d.NextCheckAt = Following(d, now);
         d.UpdatedAt = now;
         d.UpdatedBy = actor;
-        db.Update(d);
+        await Save(d, ct);
         await write.Commit(ct);
-        Detach(d.Id);
         return d;
     }
 
@@ -151,7 +150,8 @@ public sealed partial class FiscalService
     /// <summary>The customer of a nota: the partner and the address the notas go to</summary>
     private async Task<(Partner Partner, PartnerAddress? Address)> CustomerOf(Guid id, CancellationToken ct)
     {
-        var partner = await db.Partners.AsNoTracking().Include(p => p.Addresses).FirstAsync(p => p.Id == id, ct);
+        var partner = (await db.Sql.Find<Partner>(id, ct))!;
+        partner.Addresses = await db.Sql.List<PartnerAddress>($"t.partner_id = {id}", ct: ct);
         var address = partner.Addresses.Where(a => a.Country == "BR").OrderByDescending(a => a.IsDefault)
             .ThenByDescending(a => a.Kind == "billing").ThenByDescending(a => a.Kind == "main").ThenBy(a => a.CreatedAt).FirstOrDefault();
         return (partner, address);
@@ -325,17 +325,18 @@ public sealed partial class FiscalService
     }
 
     /// <summary>The write of a new document; another live one of the same source is 409</summary>
-    private static Task Insert(Write write, string exists, CancellationToken ct) =>
-        Insert(write, Problem.Conflict("fiscal_document_exists", exists), ct);
+    private static Task Insert(Write write, FiscalDocument doc, string exists, CancellationToken ct) =>
+        Insert(write, doc, Problem.Conflict("fiscal_document_exists", exists), ct);
 
     /// <summary>The write of a new document; a unique key it breaks is the conflict given</summary>
-    private static async Task Insert(Write write, Problem conflict, CancellationToken ct)
+    private static async Task Insert(Write write, FiscalDocument doc, Problem conflict, CancellationToken ct)
     {
         try
         {
+            await write.Db.Sql.Insert(doc, ct);
             await write.Commit(ct);
         }
-        catch (Exception e) when (e is ConflictException || e is DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: "23505" } })
+        catch (Exception e) when (e is ConflictException or Npgsql.PostgresException { SqlState: "23505" })
         {
             throw conflict.ToException();
         }
@@ -348,7 +349,7 @@ public sealed partial class FiscalService
     public async Task<JsonObject> IssueNfse(string tenant, Guid actor, Guid id, CancellationToken ct)
     {
         // The order of another company is not found, before anything else is said
-        if (!await db.ServiceOrders.AnyAsync(o => o.Id == id, ct))
+        if (!await db.Sql.Exists<ServiceOrder>($"t.id = {id}", ct))
         {
             throw Problem.NotFound().ToException();
         }
@@ -362,15 +363,16 @@ public sealed partial class FiscalService
         await using (var write = await writes.Begin(tenant, actor, ct))
         {
             var now = Clock.Now();
-            var order = await db.ServiceOrders.AsNoTracking().Include(o => o.Items).Include(o => o.Equipment).AsSplitQuery()
-                .FirstOrDefaultAsync(o => o.Id == id, ct) ?? throw Problem.NotFound().ToException();
+            var order = await db.Sql.Find<ServiceOrder>(id, ct) ?? throw Problem.NotFound().ToException();
+            order.Items = await db.Sql.List<ServiceOrderItem>($"t.service_order_id = {id}", ct: ct);
+            order.Equipment = await db.Sql.List<ServiceOrderEquipment>($"t.service_order_id = {id}", ct: ct);
             if (order.Status is not ("completed" or "delivered"))
             {
                 throw DocumentNumbers.InvalidStatus(order.Status, "emitir a NFS-e de");
             }
             var services = order.Items.Where(i => i.Kind == "service").OrderBy(i => i.Line).ToList();
             var products = services.Select(i => i.ProductId).ToList();
-            var codes = await db.Products.Where(p => products.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.ServiceCode, ct);
+            var codes = (await db.Sql.List<Product>($"t.id = any({products.ToArray()})", ct: ct)).ToDictionary(p => p.Id, p => p.ServiceCode);
             var lines = services.Select(i => new ServiceLine(i.Description, i.Quantity, Round2(i.Quantity * i.UnitPrice), i.DiscountAmount,
                 i.ServiceCode ?? codes.GetValueOrDefault(i.ProductId))).ToList();
             var code = ServiceCodeOf(lines, s);
@@ -400,14 +402,12 @@ public sealed partial class FiscalService
             }
             var body = Dps(doc, co.Id, co.CityIbgeCode ?? "", s, code, description, order.Code, gross, discount, Tomador(customer, address),
                 order.CompletedAt ?? now, now);
-            db.FiscalDocuments.Add(new FiscalDocument
+            await Insert(write, new FiscalDocument
             {
                 Id = doc, Kind = "nfse", Environment = s.NfseEnvironment, SourceType = "service_order", SourceId = id, SourceCode = order.Code,
                 Status = Pending, CustomerName = customer.Name, Amount = amount, Request = body.ToJsonString(Plain), NextCheckAt = now,
-            });
-            await Insert(write, "A OS já tem uma NFS-e emitida ou em processamento.", ct);
+            }, "A OS já tem uma NFS-e emitida ou em processamento.", ct);
         }
-        Detach(doc);
         return View(await Check(false, tenant, doc, actor, DateTime.UtcNow, ct));
     }
 
@@ -770,22 +770,20 @@ public sealed partial class FiscalService
             var (xml, pdf) = (d.XmlPath, d.PdfPath);
             if (d.Platform)
             {
-                await db.PlatformFiscalDocuments.Where(x => x.Id == d.Id)
-                    .ExecuteUpdateAsync(u => u.SetProperty(x => x.XmlPath, xml).SetProperty(x => x.PdfPath, pdf), ct);
+                await db.Sql.Execute($"update platform_fiscal_document set xml_path = {xml}, pdf_path = {pdf} where id = {d.Id}", ct);
             }
             else
             {
-                await db.FiscalDocuments.IgnoreQueryFilters().Where(x => x.TenantId == d.Company && x.Id == d.Id)
-                    .ExecuteUpdateAsync(u => u.SetProperty(x => x.XmlPath, xml).SetProperty(x => x.PdfPath, pdf), ct);
+                await db.Sql.Execute($"update fiscal_document set xml_path = {xml}, pdf_path = {pdf} where tenant_id = {d.Company} and id = {d.Id}", ct);
             }
         }
-        return Node(new { url = urls.Presigned(path), fileName = $"{d.Kind}-{d.Number ?? d.SourceLabel}.{kind}" });
+        return Node(JsonConventions.Object( ("url", urls.Presigned(path)), ("fileName", $"{d.Kind}-{d.Number ?? d.SourceLabel}.{kind}") ));
     }
 
     /// <summary>GET /v1/fiscal-documents: newest first, by kind, status, source and period</summary>
     public async Task<(List<JsonObject> Items, long Total)> Documents(string tenant, QueryParams q, int page, int size, CancellationToken ct)
     {
-        var query = db.FiscalDocuments.IgnoreQueryFilters().AsNoTracking().Where(d => d.TenantId == tenant);
+        var query = db.Sql.Of<FiscalDocument>(tenant);
         var e = new FieldErrors();
         string? Choice(string name, string[] values)
         {
@@ -802,33 +800,34 @@ public sealed partial class FiscalService
         }
         if (Choice("kind", ["nfe", "nfce", "nfse"]) is { } kind)
         {
-            query = query.Where(d => d.Kind == kind);
+            query.And($"t.kind = {kind}");
         }
         if (Choice("status", Statuses) is { } status)
         {
-            query = query.Where(d => d.Status == status);
+            query.And($"t.status = {status}");
         }
         if (Choice("sourceType", ["service_order", "sales_order"]) is { } source)
         {
-            query = query.Where(d => d.SourceType == source);
+            query.And($"t.source_type = {source}");
         }
         if (q.Uuid("sourceId") is { } sourceId)
         {
-            query = query.Where(d => d.SourceId == sourceId);
+            query.And($"t.source_id = {sourceId}");
         }
         if (q.Date("from") is { } from)
         {
             var start = Clock.StartOfDay(from);
-            query = query.Where(d => d.CreatedAt >= start);
+            query.And($"t.created_at >= {start}");
         }
         if (q.Date("to") is { } to)
         {
             var end = Clock.StartOfDay(to.AddDays(1));
-            query = query.Where(d => d.CreatedAt < end);
+            query.And($"t.created_at < {end}");
         }
         e.ThrowIfAny();
-        var total = await query.LongCountAsync(ct);
-        var rows = await query.OrderByDescending(d => d.CreatedAt).ThenByDescending(d => d.Id).Skip(page * size).Take(size).ToListAsync(ct);
+        var counted = new SqlText("select count(*) from (").Also(c => Common.Crud.Crud.Append(c, query)).Push(") n");
+        var total = await db.Sql.Scalar<long>(counted, ct);
+        var rows = await db.Sql.List<FiscalDocument>(query.Append($" order by t.created_at desc, t.id desc limit {size} offset {page * size}"), ct);
         return (rows.Select(x => View(x)).ToList(), total);
     }
 }

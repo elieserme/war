@@ -7,7 +7,6 @@ using Decisao.Api.Features.Auth.Mfa;
 using Decisao.Api.Features.Users.Shared;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Users.Members;
 
@@ -17,7 +16,7 @@ namespace Decisao.Api.Features.Users.Members;
 /// and it goes to the history of the membership. Only an owner; not on oneself (that is
 /// /auth/mfa/disable, with a code); 409 mfa_disabled when it is not on.
 /// </summary>
-public sealed class ResetMemberMfaEndpoint(AppDbContext db, Writes writes, Authenticator authenticator, AuditTrail trail,
+public sealed class ResetMemberMfaEndpoint(AppDb db, Writes writes, Authenticator authenticator, AuditTrail trail,
     AccessCache accesses, AppSettings settings) : EndpointWithoutRequest<MemberResponse>
 {
     public override void Configure()
@@ -47,19 +46,19 @@ public sealed class ResetMemberMfaEndpoint(AppDbContext db, Writes writes, Authe
                 throw Problem.Conflict("self", "Para desativar o seu segundo fator, use Minha conta > Segurança.").ToException();
             }
             var userId = member.Row.UserId;
-            if (await db.UserCompanies.AnyAsync(u => u.UserId == userId && u.CompanyId != tenant && u.Status == "active", ct))
+            if (await db.Sql.Scalar<bool>($"select exists (select 1 from user_company where user_id = {userId} and company_id <> {tenant} and status = 'active')", ct))
             {
                 throw Problem.Forbidden("multi_company_user",
                     "Este usuário pertence a mais de uma empresa; o segundo fator só pode ser redefinido pelo próprio usuário ou pelo suporte da plataforma.")
                     .ToException();
             }
             var user = await SecondFactor.Reset(db, userId, ct);
-            var snapshot = System.Text.Json.JsonSerializer.SerializeToNode(member.Snapshot(), Common.Json.JsonConventions.Options)!.AsObject();
-            snapshot["mfaResetAt"] = System.Text.Json.JsonSerializer.SerializeToNode(Clock.Now(), Common.Json.JsonConventions.Options);
+            var snapshot = Common.Json.JsonConventions.ToNode(member.Snapshot())!.AsObject();
+            snapshot["mfaResetAt"] = Common.Json.JsonConventions.ToNode(Clock.Now());
             trail.Record(Memberships.Entity, member.Row.Id, RevType.Update, snapshot);
-            var owner = await db.CustomUsers.Where(u => u.Id == caller.UserId).Select(u => u.Name).FirstAsync(ct);
-            var company = await db.Companies.Where(c => c.Id == tenant).Select(c => c.TradeName).FirstAsync(ct);
-            MailOutbox.Enqueue(db, tenant, user.Email, "mfa_disabled", new Dictionary<string, string>
+            var owner = await db.Sql.Scalar<string>($"select name from custom_user where id = {caller.UserId}", ct);
+            var company = await db.Sql.Scalar<string>($"select trade_name from company where id = {tenant}", ct);
+            await MailOutbox.Enqueue(db, tenant, user.Email, "mfa_disabled", new Dictionary<string, string>
             {
                 ["name"] = user.Name, ["by"] = owner + ", proprietário de " + company, ["link"] = settings.WebUrl + "/account/security",
             });

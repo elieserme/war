@@ -1,6 +1,5 @@
 using Decisao.Api.Common;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.SalesOrders;
 
@@ -13,10 +12,10 @@ public static class QuoteExpiry
     /// <summary>The advisory lock of the expiry of the quotes</summary>
     public const long ExpiryLock = 1101;
 
-    public static async Task<int> Run(AppDbContext db, CancellationToken ct = default)
+    public static async Task<int> Run(AppDb db, CancellationToken ct = default)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var locked = await db.Database.SqlQuery<bool>($"select pg_try_advisory_xact_lock({ExpiryLock}) as \"Value\"").SingleAsync(ct);
+        await using var tx = await db.Sql.Begin(ct: ct);
+        var locked = await db.Sql.Scalar<bool>($"select pg_try_advisory_xact_lock({ExpiryLock})", ct);
         if (!locked)
         {
             return 0;
@@ -24,18 +23,18 @@ public static class QuoteExpiry
         // As the day ends in São Paulo
         var today = Clock.Today();
         var now = Clock.Now();
-        var companies = await db.Database.SqlQuery<string>($"""
+        var companies = await db.Sql.Rows($"""
             -- all-tenants
             update sales_order set status = 'expired', updated_at = {now} where status = 'quote' and valid_until < {today}
             returning tenant_id
-            """).ToListAsync(ct);
+            """, r => r.GetString(0), ct);
         var expired = companies.Count;
         // The offline clients of each company hear of it
         foreach (var company in companies.Distinct())
         {
-            await Infrastructure.Sync.SyncedTables.Notify(db, company, ["sales_order"], ct);
+            await Infrastructure.Sync.SyncedTables.Notify(db.Sql, company, ["sales_order"], ct);
         }
-        await tx.CommitAsync(ct);
+        await tx.Commit(ct);
         return expired;
     }
 }

@@ -5,12 +5,11 @@ using Decisao.Api.Common.Security;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Users.Invitations;
 
 /// <summary>POST /v1/users/invitations/{id}/resend: a new link (pending or expired invitations only)</summary>
-public sealed class ResendInvitationEndpoint(AppDbContext db, Writes writes, Authenticator authenticator, AppSettings settings)
+public sealed class ResendInvitationEndpoint(AppDb db, Writes writes, Authenticator authenticator, AppSettings settings)
     : Endpoint<RecordPath, InvitationResponse>
 {
     public override void Configure()
@@ -38,6 +37,7 @@ public sealed class ResendInvitationEndpoint(AppDbContext db, Writes writes, Aut
                     throw Problem.Conflict("conflict", "Este convite já foi revogado.").ToException();
             }
             await InvitationMail.Send(db, settings, invitation, ct);
+            await db.Sql.Update(invitation, ct);
             // An expired invitation pending again counts once more
             if (expired)
             {
@@ -50,7 +50,7 @@ public sealed class ResendInvitationEndpoint(AppDbContext db, Writes writes, Aut
 }
 
 /// <summary>DELETE /v1/users/invitations/{id}: the link stops working (not for an accepted one)</summary>
-public sealed class RevokeInvitationEndpoint(AppDbContext db, Writes writes, Authenticator authenticator) : EndpointWithoutRequest
+public sealed class RevokeInvitationEndpoint(AppDb db, Writes writes, Authenticator authenticator) : EndpointWithoutRequest
 {
     public override void Configure()
     {
@@ -70,6 +70,7 @@ public sealed class RevokeInvitationEndpoint(AppDbContext db, Writes writes, Aut
                 throw Problem.Conflict("conflict", "Este convite já foi aceito.").ToException();
             }
             invitation.Status = "revoked";
+            await db.Sql.Update(invitation, ct);
             await write.Commit(ct);
         }
         await Send.NoContentAsync(ct);

@@ -1,10 +1,7 @@
 using System.Globalization;
-using System.Linq.Expressions;
-using System.Reflection;
 using Decisao.Api.Common.Json;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Common.Crud;
 
@@ -99,28 +96,21 @@ public sealed class QueryParams(IReadOnlyList<KeyValuePair<string, string>> pair
 }
 
 /// <summary>
-/// The filters, the search and the order of a list (docs/02-api.md §8.1) over an IQueryable:
-/// field[:op]=value with eq ne contains ncontains startswith endswith in null nnull gt gte lt
-/// lte, the text ones without case; q over the searched fields, without accents; sort=a,-b
-/// then the id
+/// The filters, the search and the order of a list (docs/02-api.md §8.1), as SQL on the table
+/// of the entity (alias t): field[:op]=value with eq ne contains ncontains startswith endswith
+/// in null nnull gt gte lt lte, the text ones without case; q over the searched fields, without
+/// accents; sort=a,-b then the id. The values are parameters of the statement.
 /// </summary>
 public static class ListQuery
 {
     private static readonly string[] Reserved = ["page", "size", "sort", "q", "format"];
 
-    private static readonly MethodInfo Like = typeof(DbFunctionsExtensions).GetMethod(nameof(DbFunctionsExtensions.Like),
-        [typeof(DbFunctions), typeof(string), typeof(string), typeof(string)])!;
-
-    private static readonly MethodInfo ToLower = typeof(string).GetMethod(nameof(string.ToLower), Type.EmptyTypes)!;
-
-    private static readonly MethodInfo SearchText = typeof(AppDbContext).GetMethod(nameof(AppDbContext.SearchText))!;
-
-    public static IQueryable<T> Filter<T>(IQueryable<T> query, IReadOnlyList<ResourceField<T>> fields, QueryParams query_,
-        IReadOnlyCollection<string> extra, IReadOnlyList<string> search)
+    /// <summary>The conditions of the query string, each as " and (...)"</summary>
+    public static void Filter<T>(SqlText sql, IReadOnlyList<ResourceField<T>> fields, QueryParams query,
+        IReadOnlyCollection<string> extra, IReadOnlyList<string> search) where T : class
     {
-        var parameter = Expression.Parameter(typeof(T), "e");
         var groups = new List<(string Key, List<string> Values)>();
-        foreach (var (key, value) in query_.Pairs)
+        foreach (var (key, value) in query.Pairs)
         {
             var index = groups.FindIndex(g => g.Key == key);
             if (index < 0)
@@ -140,37 +130,42 @@ public static class ListQuery
             var name = cut < 0 ? key : key[..cut];
             var op = cut < 0 ? "eq" : key[(cut + 1)..];
             var field = fields.FirstOrDefault(f => f.Name == name) ?? throw InvalidFilter(key);
-            var body = Body(field, parameter);
-            var condition = field.Kind == FieldKind.Text
-                ? TextFilter(body, op, values, key)
-                : ValueFilter(field, body, op, values, key);
-            query = query.Where(Expression.Lambda<Func<T, bool>>(condition, parameter));
+            sql.Push(" and (");
+            if (field.Kind == FieldKind.Text)
+            {
+                TextFilter(sql, "t." + field.Column, op, values, key);
+            }
+            else
+            {
+                ValueFilter(sql, field, "t." + field.Column, op, values, key);
+            }
+            sql.Push(")");
         }
-        var text = query_.Get("q")?.Trim();
+        var text = query.Get("q")?.Trim();
         if (!string.IsNullOrEmpty(text) && search.Count > 0)
         {
-            var pattern = Value("%" + EscapeLike(text) + "%");
-            Expression? any = null;
+            var pattern = sql.Param("%" + EscapeLike(text) + "%");
+            sql.Push(" and (");
+            var first = true;
             foreach (var name in search)
             {
-                var body = Body(fields.First(f => f.Name == name), parameter);
-                var like = Expression.Call(Like, Expression.Constant(EF.Functions),
-                    Expression.Call(SearchText, body), Expression.Call(SearchText, pattern), Expression.Constant("!"));
-                any = any is null ? like : Expression.OrElse(any, like);
+                sql.Push((first ? "" : " or ") + Searched("t." + fields.First(f => f.Name == name).Column, pattern));
+                first = false;
             }
-            query = query.Where(Expression.Lambda<Func<T, bool>>(any!, parameter));
+            sql.Push(")");
         }
-        return query;
     }
 
-    /// <summary>sort=a,-b: the fields asked, then the id</summary>
-    public static IQueryable<T> Order<T>(IQueryable<T> query, IReadOnlyList<ResourceField<T>> fields, QueryParams query_,
-        string id = "id")
+    /// <summary>The column, without case nor accents, like the pattern (also without them)</summary>
+    public static string Searched(string column, string pattern) =>
+        $"public.search_text({column}) like public.search_text({pattern}) escape '!'";
+
+    /// <summary>sort=a,-b: " order by " the fields asked, then the id</summary>
+    public static void Order<T>(SqlText sql, IReadOnlyList<ResourceField<T>> fields, QueryParams query, string id = "id")
+        where T : class
     {
-        var parameter = Expression.Parameter(typeof(T), "e");
-        var first = true;
-        var keys = new List<(ResourceField<T> Field, bool Descending)>();
-        foreach (var sort in query_.Values("sort"))
+        var keys = new List<string>();
+        foreach (var sort in query.Values("sort"))
         {
             foreach (var part in sort.Split(','))
             {
@@ -183,19 +178,11 @@ public static class ListQuery
                 name = name.TrimStart('-');
                 var field = fields.FirstOrDefault(f => f.Name == name)
                     ?? throw Problem.BadRequest($"Ordenação inválida: '{sort}'.").ToException();
-                keys.Add((field, descending));
+                keys.Add("t." + field.Column + (descending ? " desc" : ""));
             }
         }
-        keys.Add((fields.First(f => f.Name == id), false));
-        foreach (var (field, descending) in keys)
-        {
-            var body = Body(field, parameter);
-            var method = (first ? "OrderBy" : "ThenBy") + (descending ? "Descending" : "");
-            query = query.Provider.CreateQuery<T>(Expression.Call(typeof(Queryable), method, [typeof(T), body.Type],
-                query.Expression, Expression.Quote(Expression.Lambda(body, parameter))));
-            first = false;
-        }
-        return query;
+        keys.Add("t." + fields.First(f => f.Name == id).Column);
+        sql.Push(" order by " + string.Join(", ", keys));
     }
 
     public static string EscapeLike(string v) => v.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_");
@@ -205,72 +192,87 @@ public static class ListQuery
     private static ProblemException BadValue(string key, string value) =>
         Problem.BadRequest($"Valor inválido no filtro '{key}': '{value}'.").ToException();
 
-    private static Expression Body<T>(ResourceField<T> field, ParameterExpression parameter) =>
-        new Rebind(field.Selector.Parameters[0], parameter).Visit(field.Selector.Body);
-
-    /// <summary>A value as a parameter of the statement (not a literal)</summary>
-    private static Expression Value<TValue>(TValue value) =>
-        Expression.Property(Expression.Constant(new Box<TValue>(value)), nameof(Box<TValue>.Value));
-
-    private static Expression TextFilter(Expression column, string op, List<string> values, string key)
+    private static void TextFilter(SqlText sql, string column, string op, List<string> values, string key)
     {
-        var isNull = Expression.Equal(column, Expression.Constant(null, typeof(string)));
-        var lower = Expression.Call(column, ToLower);
+        var lower = "lower(" + column + ")";
         switch (op)
         {
             case "null":
-                return Expression.OrElse(isNull, Expression.Equal(column, Expression.Constant("")));
+                sql.Push($"{column} is null or {column} = ''");
+                return;
             case "nnull":
-                return Expression.AndAlso(Expression.Not(isNull), Expression.NotEqual(column, Expression.Constant("")));
+                sql.Push($"{column} is not null and {column} <> ''");
+                return;
             case "in":
-            {
-                var list = values.Select(v => v.ToLowerInvariant()).ToList();
-                return Expression.Call(typeof(Enumerable), nameof(Enumerable.Contains), [typeof(string)], Value(list), lower);
-            }
+                sql.Push(lower + " = any(").Value(values.Select(v => v.ToLowerInvariant()).ToArray()).Push(")");
+                return;
             case "eq" or "ne" or "contains" or "ncontains" or "startswith" or "endswith":
                 break;
             default:
                 throw InvalidFilter(key);
         }
-        Expression? all = null;
+        if (values.Count == 0)
+        {
+            sql.Push("true");
+            return;
+        }
+        var first = true;
         foreach (var value in values)
         {
             var v = value.ToLowerInvariant();
             var escaped = EscapeLike(v);
-            Expression LikeOf(string pattern) =>
-                Expression.Call(Like, Expression.Constant(EF.Functions), lower, Value(pattern), Expression.Constant("!"));
-            Expression condition = op switch
+            sql.Push(first ? "(" : " and (");
+            first = false;
+            switch (op)
             {
-                "eq" => Expression.Equal(lower, Value(v)),
-                "ne" => Expression.OrElse(isNull, Expression.NotEqual(lower, Value(v))),
-                "contains" => LikeOf("%" + escaped + "%"),
-                "ncontains" => Expression.OrElse(isNull, Expression.Not(LikeOf("%" + escaped + "%"))),
-                "startswith" => LikeOf(escaped + "%"),
-                _ => LikeOf("%" + escaped),
-            };
-            all = all is null ? condition : Expression.AndAlso(all, condition);
+                case "eq":
+                    sql.Push(lower + " = ").Value(v);
+                    break;
+                case "ne":
+                    sql.Push($"{column} is null or {lower} <> ").Value(v);
+                    break;
+                case "contains":
+                    sql.Push(lower + " like ").Value("%" + escaped + "%").Push(" escape '!'");
+                    break;
+                case "ncontains":
+                    sql.Push($"{column} is null or not ({lower} like ").Value("%" + escaped + "%").Push(" escape '!')");
+                    break;
+                case "startswith":
+                    sql.Push(lower + " like ").Value(escaped + "%").Push(" escape '!'");
+                    break;
+                default:
+                    sql.Push(lower + " like ").Value("%" + escaped).Push(" escape '!'");
+                    break;
+            }
+            sql.Push(")");
         }
-        return all ?? Expression.Constant(true);
     }
 
-    private static Expression ValueFilter<T>(ResourceField<T> field, Expression column, string op, List<string> values, string key)
+    private static void ValueFilter<T>(SqlText sql, ResourceField<T> field, string column, string op, List<string> values, string key)
+        where T : class
     {
         var ordered = field.Kind is not (FieldKind.Bool or FieldKind.Uuid);
         switch (op)
         {
             case "null":
-                return field.Nullable ? Expression.Equal(column, Expression.Constant(null, column.Type)) : Expression.Constant(false);
+                sql.Push(field.Nullable ? column + " is null" : "false");
+                return;
             case "nnull":
-                return field.Nullable ? Expression.NotEqual(column, Expression.Constant(null, column.Type)) : Expression.Constant(true);
+                sql.Push(field.Nullable ? column + " is not null" : "true");
+                return;
             case "in":
             {
-                Expression? any = null;
-                foreach (var v in values)
+                if (values.Count == 0)
                 {
-                    var eq = Expression.Equal(column, Parsed(field, column.Type, v, key));
-                    any = any is null ? eq : Expression.OrElse(any, eq);
+                    sql.Push("false");
+                    return;
                 }
-                return any ?? Expression.Constant(false);
+                var parsed = values.Select(v => Parsed(field, v, key)).ToList();
+                for (var i = 0; i < parsed.Count; i++)
+                {
+                    sql.Push((i == 0 ? "" : " or ") + column + " = ").Value(parsed[i]);
+                }
+                return;
             }
             case "eq" or "ne":
                 break;
@@ -279,27 +281,31 @@ public static class ListQuery
             default:
                 throw InvalidFilter(key);
         }
-        Expression? all = null;
+        if (values.Count == 0)
+        {
+            sql.Push("true");
+            return;
+        }
+        var first = true;
         foreach (var text in values)
         {
-            var value = Parsed(field, column.Type, text, key);
-            Expression condition = op switch
+            var value = Parsed(field, text, key);
+            sql.Push(first ? "(" : " and (");
+            first = false;
+            sql.Push(op switch
             {
-                "eq" => Expression.Equal(column, value),
-                "ne" when field.Nullable => Expression.OrElse(Expression.Equal(column, Expression.Constant(null, column.Type)),
-                    Expression.NotEqual(column, value)),
-                "ne" => Expression.NotEqual(column, value),
-                "gt" => Expression.GreaterThan(column, value),
-                "gte" => Expression.GreaterThanOrEqual(column, value),
-                "lt" => Expression.LessThan(column, value),
-                _ => Expression.LessThanOrEqual(column, value),
-            };
-            all = all is null ? condition : Expression.AndAlso(all, condition);
+                "eq" => column + " = ",
+                "ne" when field.Nullable => $"{column} is null or {column} <> ",
+                "ne" => column + " <> ",
+                "gt" => column + " > ",
+                "gte" => column + " >= ",
+                "lt" => column + " < ",
+                _ => column + " <= ",
+            }).Value(value).Push(")");
         }
-        return all ?? Expression.Constant(true);
     }
 
-    private static Expression Parsed<T>(ResourceField<T> field, Type type, string text, string key)
+    private static object Parsed<T>(ResourceField<T> field, string text, string key) where T : class
     {
         object? value = null;
         switch (field.Kind)
@@ -313,14 +319,9 @@ public static class ListQuery
             case FieldKind.Integer:
                 if (long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n))
                 {
-                    var target = Nullable.GetUnderlyingType(type) ?? type;
-                    try
-                    {
-                        value = Convert.ChangeType(n, target, CultureInfo.InvariantCulture);
-                    }
-                    catch (OverflowException)
-                    {
-                    }
+                    value = field.Type == typeof(short) ? n is >= short.MinValue and <= short.MaxValue ? (short)n : null
+                        : field.Type == typeof(int) ? n is >= int.MinValue and <= int.MaxValue ? (int)n : null
+                        : n;
                 }
                 break;
             case FieldKind.Decimal:
@@ -333,23 +334,6 @@ public static class ListQuery
                 value = text.EndsWith('Z') ? JsonConventions.ParseInstant(text) : null;
                 break;
         }
-        if (value is null)
-        {
-            throw BadValue(key, text);
-        }
-        var box = Activator.CreateInstance(typeof(Box<>).MakeGenericType(value.GetType()), value)!;
-        Expression parameter = Expression.Property(Expression.Constant(box), "Value");
-        return parameter.Type == type ? parameter : Expression.Convert(parameter, type);
+        return value ?? throw BadValue(key, text);
     }
-
-    private sealed class Rebind(ParameterExpression from, ParameterExpression to) : ExpressionVisitor
-    {
-        protected override Expression VisitParameter(ParameterExpression node) => node == from ? to : node;
-    }
-}
-
-/// <summary>A value EF reads as a parameter</summary>
-public sealed class Box<T>(T value)
-{
-    public T Value { get; } = value;
 }

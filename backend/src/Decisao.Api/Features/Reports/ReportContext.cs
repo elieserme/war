@@ -2,7 +2,6 @@ using Decisao.Api.Common;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Reports;
 
@@ -12,7 +11,7 @@ public sealed class ReportContext(SqlReader reader, Caller caller, Report report
     private readonly List<string> filters = [];
     private readonly Dictionary<Guid, string> names = [];
 
-    public AppDbContext Db => reader.Db;
+    public AppDb Db => reader.Db;
 
     public Caller Caller => caller;
 
@@ -97,7 +96,7 @@ public sealed class ReportContext(SqlReader reader, Caller caller, Report report
         }
         if (!names.TryGetValue(user, out var name))
         {
-            name = await Db.CustomUsers.Where(u => u.Id == user).Select(u => u.Name).FirstOrDefaultAsync(ct) ?? user.ToString("D");
+            name = await Db.Sql.Scalar<string>($"select name from custom_user where id = {user}", ct) ?? user.ToString("D");
             names[user] = name;
         }
         return name;

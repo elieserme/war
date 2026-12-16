@@ -2,8 +2,8 @@ namespace Decisao.Api.Infrastructure.Persistence;
 
 /// <summary>
 /// Who the request acts for: the company (tenant_id) and the user. Set once the caller is
-/// authenticated (or by a job, or by the signup of a new company); the global query filter
-/// and the interceptors of the context read it. Without a company, a query on a company
+/// authenticated (or by a job, or by the signup of a new company); the statements and
+/// writes of Sql read it. Without a company, a query on a company
 /// table finds nothing.
 /// </summary>
 public sealed class TenantContext

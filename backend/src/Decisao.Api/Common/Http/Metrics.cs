@@ -182,7 +182,9 @@ public sealed class Metrics
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://" + (addr.StartsWith(':') ? "0.0.0.0" + addr : addr));
         var metrics = builder.Build();
-        metrics.MapGet("/metrics", () => Results.Text(Process.Text(), "text/plain; version=0.0.4; charset=utf-8"));
+        // A RequestDelegate, not a lambda bound by reflection (Native AOT)
+        metrics.MapGet("/metrics", context =>
+            Results.Text(Process.Text(), "text/plain; version=0.0.4; charset=utf-8").ExecuteAsync(context));
         await metrics.StartAsync();
         log.LogInformation("Metrics addr={Addr}", addr);
         lifetime.ApplicationStopping.Register(() => metrics.StopAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult());

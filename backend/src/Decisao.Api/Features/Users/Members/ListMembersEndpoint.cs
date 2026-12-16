@@ -6,7 +6,7 @@ using FastEndpoints;
 namespace Decisao.Api.Features.Users.Members;
 
 /// <summary>GET /v1/users: the members of the company, by the date they joined</summary>
-public sealed class ListMembersEndpoint(AppDbContext db) : EndpointWithoutRequest<List<MemberResponse>>
+public sealed class ListMembersEndpoint(AppDb db) : EndpointWithoutRequest<List<MemberResponse>>
 {
     public override void Configure()
     {

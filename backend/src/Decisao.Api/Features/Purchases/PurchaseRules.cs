@@ -1,6 +1,5 @@
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Purchases;
 
@@ -64,9 +63,9 @@ public static class PurchaseRules
     /// <summary>The cost of each unit received: (item total + its share of freight and other costs) / quantity</summary>
     public static decimal EntryCost(decimal total, decimal apportioned, decimal quantity) => Round((total + apportioned) / quantity, 4);
 
-    public static async Task RequireSupplier(AppDbContext db, Guid? id)
+    public static async Task RequireSupplier(AppDb db, Guid? id)
     {
-        var found = id is null ? null : await db.Partners.Where(p => p.Id == id).Select(p => new { p.IsSupplier, p.Active }).FirstOrDefaultAsync();
+        var found = id is null ? null : await db.Sql.Find<Domain.Entities.Partner>(id.Value);
         if (found is null)
         {
             throw Problem.Invalid("supplierId", "Fornecedor não encontrado.").ToException();
@@ -78,13 +77,13 @@ public static class PurchaseRules
     }
 
     /// <summary>The name of the product of the item; 422 when there is none</summary>
-    public static async Task<string> ProductName(AppDbContext db, Guid product, int index) =>
-        await db.Products.Where(p => p.Id == product).Select(p => p.Name).FirstOrDefaultAsync()
+    public static async Task<string> ProductName(AppDb db, Guid product, int index) =>
+        (await db.Sql.Find<Domain.Entities.Product>(product))?.Name
         ?? throw Problem.Invalid($"items[{index}].productId", "Produto não encontrado.").ToException();
 
-    public static async Task RequireTerm(AppDbContext db, Guid? id)
+    public static async Task RequireTerm(AppDb db, Guid? id)
     {
-        if (id is { } term && !await db.PaymentTerms.AnyAsync(t => t.Id == term))
+        if (id is { } term && !await db.Sql.Exists<Domain.Entities.PaymentTerm>($"t.id = {term}"))
         {
             throw Problem.Invalid("paymentTermId", "Condição de pagamento não encontrada.").ToException();
         }

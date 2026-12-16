@@ -10,7 +10,6 @@ using Decisao.Api.Common.Security;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Stock;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.SalesOrders;
 
@@ -76,8 +75,19 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
         ResourceField<SalesOrder>.Of("lateEntry", e => e.LateEntry),
     ];
 
-    public override IQueryable<SalesOrder> Query(AppDbContext db) => db.SalesOrders
-        .Include(o => o.Items.OrderBy(i => i.Line).ThenBy(i => i.Id)).Include(o => o.Payments.OrderBy(p => p.Id));
+
+    public override async Task Load(Sql sql, IReadOnlyList<SalesOrder> records, CancellationToken ct)
+    {
+        await sql.Children(records, e => e.Items, nameof(SalesOrderItem.SalesOrderId), c => c.SalesOrderId, "t.line, t.id", ct);
+        await sql.Children(records, e => e.Payments, nameof(SalesOrderPayment.SalesOrderId), c => c.SalesOrderId, "t.id", ct);
+    }
+
+    public override async Task SaveChildren(Sql sql, SalesOrder record, SalesOrder? stored, CancellationToken ct)
+    {
+        await sql.SaveChildren(stored?.Items, record.Items, c => c.SalesOrderId = record.Id, ct);
+        await sql.SaveChildren(stored?.Payments, record.Payments, c => c.SalesOrderId = record.Id, ct);
+    }
+
 
     public override Expression<Func<SalesOrder, bool>>? Visible(Caller caller)
     {
@@ -90,22 +100,33 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
         return all ? o => stores.Contains(o.StoreId) : o => o.SellerId == user && stores.Contains(o.StoreId);
     }
 
+    public override Action<SqlText>? Scope(Caller caller)
+    {
+        var user = caller.UserId;
+        var all = caller.Can(ViewAll);
+        if (caller.StoreScope() is not { } stores)
+        {
+            return all ? null : where => where.And($"t.seller_id = {user}");
+        }
+        var ids = stores.ToArray();
+        return all ? where => where.And($"t.store_id = any({ids})") : where => where.And($"t.seller_id = {user} and t.store_id = any({ids})");
+    }
+
     public override bool SeesSnapshot(Caller caller, System.Text.Json.Nodes.JsonNode data) =>
         (caller.Can(ViewAll) || Holds(data, "sellerId", caller.UserId))
         && (caller.StoreScope() is not { } stores || Holds(data, "storeId", stores));
 
-    public override Task<IQueryable<SalesOrder>> FilterList(AppDbContext db, IQueryable<SalesOrder> query, QueryParams parameters,
-        Caller caller)
+    public override Task FilterList(Sql sql, SqlText where, QueryParams parameters, Caller caller)
     {
         if (parameters.Date("dateFrom") is { } from)
         {
-            query = query.Where(o => o.IssueDate >= from);
+            where.And($"t.issue_date >= {from}");
         }
         if (parameters.Date("dateTo") is { } to)
         {
-            query = query.Where(o => o.IssueDate <= to);
+            where.And($"t.issue_date <= {to}");
         }
-        return Task.FromResult(query);
+        return Task.CompletedTask;
     }
 
     public static SalesOrderResponse Snap(SalesOrder e) => new(e.Id, e.Number, e.Code, e.Channel, e.Status, e.CustomerId, e.CustomerName,
@@ -132,7 +153,7 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
 
     public override SalesOrderRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<SalesOrderRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<SalesOrderRequest>())!;
         request.RestoredNumber = (long?)data["number"];
         request.RestoredCode = (string?)data["code"];
         return request;
@@ -247,18 +268,17 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
         {
             item.UnitCost = 0.0000m;
         }
-        if (!await db.Stores.AnyAsync(s => s.Id == record.StoreId))
+        if (!await db.Sql.Exists<Domain.Entities.Store>($"t.id = {record.StoreId}"))
         {
             throw Problem.Invalid("storeId", "Loja não encontrada.").ToException();
         }
         if (record.WarehouseId == Guid.Empty)
         {
-            record.WarehouseId = await db.Warehouses.Where(w => w.StoreId == record.StoreId && w.IsDefault).OrderBy(w => w.Id)
-                .Select(w => (Guid?)w.Id).FirstOrDefaultAsync()
+            record.WarehouseId = (await db.Sql.First<Domain.Entities.Warehouse>($"t.store_id = {record.StoreId} and t.is_default", "t.id"))?.Id
                 ?? throw Problem.Invalid("warehouseId", "A loja não tem depósito padrão.").ToException();
         }
         await context.Services.GetRequiredService<StockService>().RequireWarehouse(record.WarehouseId, "warehouseId");
-        var warehouse = await db.Warehouses.Where(w => w.Id == record.WarehouseId).Select(w => new { w.StoreId, w.AllowSale }).FirstAsync();
+        var warehouse = (await db.Sql.Find<Domain.Entities.Warehouse>(record.WarehouseId))!;
         if (warehouse.StoreId != record.StoreId)
         {
             throw Problem.Invalid("warehouseId", "O depósito deve ser da loja da venda.").ToException();
@@ -272,8 +292,7 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
             i => i.Lots, (i, lots) => i.Lots = lots, false);
         if (record.CustomerId is { } customer)
         {
-            var partner = await db.Partners.Where(p => p.Id == customer)
-                .Select(p => new { p.Name, p.Document, p.IsCustomer, p.Active }).FirstOrDefaultAsync();
+            var partner = await db.Sql.Find<Domain.Entities.Partner>(customer);
             if (partner is not { IsCustomer: true, Active: true })
             {
                 throw Problem.Invalid("customerId", "O parceiro não é um cliente ativo.").ToException();
@@ -284,7 +303,7 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
             }
             record.CustomerDocument ??= partner.Document;
         }
-        if (record.PaymentTermId is { } term && !await db.PaymentTerms.AnyAsync(t => t.Id == term))
+        if (record.PaymentTermId is { } term && !await db.Sql.Exists<Domain.Entities.PaymentTerm>($"t.id = {term}"))
         {
             throw Problem.Invalid("paymentTermId", "Condição de pagamento não encontrada.").ToException();
         }
@@ -294,8 +313,10 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
             record.ValidUntil = record.IssueDate.AddDays(settings.QuoteValidityDays);
         }
         // The lowest unit price of each product in the sale before the edit
-        var previous = existing is null ? null : (await db.SalesOrderItems.AsNoTracking().Where(i => i.SalesOrderId == record.Id)
-            .GroupBy(i => i.ProductId).Select(g => new { g.Key, Price = g.Min(i => i.UnitPrice) }).ToListAsync())
+        var previous = existing is null ? null : (await db.Sql.Rows($"""
+                select product_id, min(unit_price) from sales_order_item where tenant_id = {db.CurrentTenantId} and sales_order_id = {record.Id}
+                group by product_id
+                """, r => (Key: r.GetGuid(0), Price: r.GetDecimal(1))))
             .ToDictionary(p => p.Key, p => p.Price);
         // Sold offline: the lowest price each product had since then (the device sold at the price it knew)
         if (record.OfflineAt is { } soldAt)
@@ -309,7 +330,7 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
         // A confirmed sale moves its reservation to the new items
         if (existing is { Status: "confirmed" })
         {
-            var stored = await db.SalesOrderItems.AsNoTracking().Where(i => i.SalesOrderId == record.Id).ToListAsync();
+            var stored = await db.Sql.List<SalesOrderItem>($"t.sales_order_id = {record.Id}", "t.line, t.id");
             await flows.Release(new SalesOrder { WarehouseId = existing.WarehouseId, Items = stored });
             await flows.Reserve(record);
         }

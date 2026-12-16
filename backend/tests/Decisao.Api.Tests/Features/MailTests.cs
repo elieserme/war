@@ -14,10 +14,10 @@ public sealed class MailTests(ApiFixture fixture)
 {
     private TestApi Api => fixture.Api;
 
-    private async Task<T> InScope<T>(Func<AppDbContext, Task<T>> job)
+    private async Task<T> InScope<T>(Func<AppDb, Task<T>> job)
     {
         await using var scope = Api.Services.CreateAsyncScope();
-        return await job(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+        return await job(scope.ServiceProvider.GetRequiredService<AppDb>());
     }
 
     /// <summary>The cleanup, waiting while another test holds its lock</summary>

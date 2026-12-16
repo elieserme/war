@@ -22,7 +22,7 @@ namespace Decisao.Api.Features.Sync;
 /// the access token expires (the client renews it and connects again) and when the replica
 /// shuts down.
 /// </summary>
-public sealed class SyncEvents(AppDbContext db, Authenticator authenticator, Changes changes) : EndpointWithoutRequest
+public sealed class SyncEvents(AppDb db, Authenticator authenticator, Changes changes) : EndpointWithoutRequest
 {
     /// <summary>How long the changes are gathered before they are sent; the tests shorten it</summary>
     public static TimeSpan Gather { get; set; } = TimeSpan.FromSeconds(1);
@@ -54,7 +54,7 @@ public sealed class SyncEvents(AppDbContext db, Authenticator authenticator, Cha
         var caller = await authenticator.Caller();
         var tenant = caller.Company();
         caller.Require("products.read");
-        await Devices.Check(db, caller, QueryParams.Of(HttpContext.Request), ct);
+        await Devices.Check(db.Sql, caller, QueryParams.Of(HttpContext.Request), ct);
         var readable = SyncFeed.Entities.Where(e => caller.Can(e.Permission)).Select(e => e.Name).ToList();
         using var subscription = changes.Subscribe(tenant);
         using var end = CancellationTokenSource.CreateLinkedTokenSource(ct, changes.Done);
@@ -100,7 +100,7 @@ public sealed class SyncEvents(AppDbContext db, Authenticator authenticator, Cha
                 else if (first == gather)
                 {
                     gather = null;
-                    var data = JsonSerializer.Serialize(new { entities = pending });
+                    var data = Common.Json.JsonConventions.Serialize(new ChangeEvent(pending), ChangeEvent.Json);
                     pending.Clear();
                     await response.WriteAsync($"event: change\ndata: {data}\n\n", end.Token);
                     await response.Body.FlushAsync(end.Token);
@@ -118,4 +118,10 @@ public sealed class SyncEvents(AppDbContext db, Authenticator authenticator, Cha
             // The client left, the token expired or the replica is shutting down
         }
     }
+}
+
+/// <summary>The data of an event "change" of the stream: {"entities":[...]}</summary>
+public sealed record ChangeEvent([property: System.Text.Json.Serialization.JsonPropertyName("entities")] IEnumerable<string> Entities)
+{
+    internal static readonly JsonSerializerOptions Json = Common.Json.JsonConventions.Defaults();
 }

@@ -9,7 +9,6 @@ using Decisao.Api.Features.Finance;
 using Decisao.Api.Features.FinancialTransactions;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.CashSessions;
 
@@ -33,21 +32,29 @@ public static class CashSessions
         }
     }
 
-    public static IQueryable<CashSession> Seen(AppDbContext db, Caller caller)
+    public static SqlText Seen(AppDb db, Caller caller, Guid id)
     {
-        var query = caller.Can(ReadAll) ? db.CashSessions : db.CashSessions.Where(s => s.OperatorId == caller.UserId);
-        return caller.StoreScope() is { } stores ? query.Where(s => stores.Contains(s.StoreId)) : query;
+        var query = db.Sql.From<CashSession>($"t.id = {id}");
+        if (!caller.Can(ReadAll))
+        {
+            query.Append($" and t.operator_id = {caller.UserId}");
+        }
+        if (caller.StoreScope() is { } stores)
+        {
+            query.Append($" and t.store_id = any({stores.ToArray()})");
+        }
+        return query;
     }
 
     /// <summary>The session, 404 when it is another operator's and the caller cannot see them all</summary>
-    public static async Task<CashSession> Find(AppDbContext db, Caller caller, Guid id, CancellationToken ct) =>
-        await Seen(db, caller).AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct) ?? throw Problem.NotFound().ToException();
+    public static async Task<CashSession> Find(AppDb db, Caller caller, Guid id, CancellationToken ct) =>
+        (await db.Sql.List<CashSession>(Seen(db, caller, id), ct)).FirstOrDefault() ?? throw Problem.NotFound().ToException();
 
     /// <summary>The user's own open session, locked (the operator closes their cash; read_all may close any)</summary>
-    public static async Task<CashSession> LockOwnOpen(AppDbContext db, Caller caller, Guid id)
+    public static async Task<CashSession> LockOwnOpen(AppDb db, Caller caller, Guid id)
     {
         await Locks.Row(db, "cash_session", id);
-        var session = await Seen(db, caller).FirstOrDefaultAsync(s => s.Id == id) ?? throw Problem.NotFound().ToException();
+        var session = (await db.Sql.List<CashSession>(Seen(db, caller, id))).FirstOrDefault() ?? throw Problem.NotFound().ToException();
         if (session.Status != "open")
         {
             throw Problem.Conflict("invalid_status", "O caixa já está fechado.").ToException();
@@ -59,10 +66,12 @@ public static class CashSessions
     /// expected = opening + cash sales + supplies − withdrawals (04 §11.6): the cash sales are
     /// posted net of the change, and their reversals count against them
     /// </summary>
-    public static async Task<CashSummary> SummaryOf(AppDbContext db, CashSession session)
+    public static async Task<CashSummary> SummaryOf(AppDb db, CashSession session)
     {
-        var entries = await db.FinancialTransactions.Where(t => t.CashSessionId == session.Id && t.AccountId == session.FinancialAccountId
-            && t.Kind != "cash_opening").Select(t => new { t.Kind, t.Direction, t.Amount }).ToListAsync();
+        var entries = await db.Sql.Rows($"""
+            select kind, direction, amount from financial_transaction where tenant_id = {db.CurrentTenantId} and cash_session_id = {session.Id}
+            and account_id = {session.FinancialAccountId} and kind <> 'cash_opening'
+            """, r => (Kind: r.GetString(0), Direction: r.GetString(1), Amount: r.GetDecimal(2)));
         decimal sales = 0, supplies = 0, withdrawals = 0;
         foreach (var t in entries)
         {
@@ -79,14 +88,13 @@ public static class CashSessions
                     break;
             }
         }
-        var methods = await (
-            from o in db.SalesOrders
-            where o.CashSessionId == session.Id && o.Status == "completed"
-            from p in o.Payments
-            join m in db.PaymentMethods on p.PaymentMethodId equals m.Id
-            group p.Amount by new { m.Id, m.Name, m.Kind, m.SortOrder } into g
-            orderby g.Key.SortOrder, g.Key.Name
-            select new { g.Key.Id, g.Key.Name, g.Key.Kind, Amount = g.Sum() }).ToListAsync();
+        var methods = await db.Sql.Rows($"""
+            select m.id, m.name, m.kind, sum(p.amount) from sales_order o
+            join sales_order_payment p on p.tenant_id = o.tenant_id and p.sales_order_id = o.id
+            join payment_method m on m.tenant_id = p.tenant_id and m.id = p.payment_method_id
+            where o.tenant_id = {db.CurrentTenantId} and o.cash_session_id = {session.Id} and o.status = 'completed'
+            group by m.id, m.name, m.kind, m.sort_order order by m.sort_order, m.name
+            """, r => (Id: r.GetGuid(0), Name: r.GetString(1), Kind: r.GetString(2), Amount: r.GetDecimal(3)));
         var expected = Ledger.Round(session.OpeningAmount + sales + supplies - withdrawals);
         return new CashSummary(session.Id, session.Status, session.OpeningAmount, Ledger.Round(sales), Ledger.Round(supplies),
             Ledger.Round(withdrawals), expected, methods.Select(m => new MethodTotal(m.Id, m.Name, m.Kind, Ledger.Round(m.Amount))).ToList());
@@ -94,7 +102,7 @@ public static class CashSessions
 }
 
 /// <summary>GET /v1/cash-sessions: the sessions, newest first</summary>
-public sealed class ListCashSessions(AppDbContext db) : EndpointWithoutRequest<List<CashSessionResponse>>
+public sealed class ListCashSessions(AppDb db) : EndpointWithoutRequest<List<CashSessionResponse>>
 {
     public override void Configure()
     {
@@ -108,29 +116,32 @@ public sealed class ListCashSessions(AppDbContext db) : EndpointWithoutRequest<L
         CashSessions.Active(caller);
         var parameters = QueryParams.Of(HttpContext.Request);
         var (page, size) = parameters.Paging();
-        var query = db.CashSessions.AsNoTracking();
+        var where = new SqlText("true");
         if (parameters.Uuid("storeId") is { } store)
         {
-            query = query.Where(s => s.StoreId == store);
+            where.Append($" and t.store_id = {store}");
         }
         if (parameters.Get("status") is { Length: > 0 } status)
         {
-            query = query.Where(s => s.Status == status);
+            where.Append($" and t.status = {status}");
         }
         var operatorId = caller.Can(CashSessions.ReadAll) ? parameters.Uuid("operatorId") : caller.UserId;
         if (operatorId is { } op)
         {
-            query = query.Where(s => s.OperatorId == op);
+            where.Append($" and t.operator_id = {op}");
         }
-        var total = await query.LongCountAsync(ct);
-        var list = await query.OrderByDescending(s => s.OpenedAt).ThenByDescending(s => s.Id).Skip(page * size).Take(size).ToListAsync(ct);
+        var sql = db.Sql;
+        var total = await sql.Scalar<long>(new SqlText("select count(*) from cash_session t where t.tenant_id = ").Value(sql.TenantId)
+            .Push(" and ").Also(x => Crud.Append(x, where)), ct);
+        var list = await sql.List<CashSession>(sql.From<CashSession>().Push(" and ").Also(x => Crud.Append(x, where))
+            .Push(" order by t.opened_at desc, t.id desc limit ").Value(size).Push(" offset ").Value(page * size), ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         await Send.OkAsync(list.Select(CashSessionResponse.Of).ToList(), ct);
     }
 }
 
 /// <summary>GET /v1/cash-sessions/current?storeId=: the open session of the user in the store</summary>
-public sealed class CurrentCashSession(AppDbContext db) : EndpointWithoutRequest<CashSessionResponse>
+public sealed class CurrentCashSession(AppDb db) : EndpointWithoutRequest<CashSessionResponse>
 {
     public override void Configure()
     {
@@ -145,14 +156,13 @@ public sealed class CurrentCashSession(AppDbContext db) : EndpointWithoutRequest
         var store = QueryParams.Of(HttpContext.Request).Uuid("storeId")
             ?? throw Problem.Invalid("storeId", "Informe a loja.").ToException();
         caller.RequireStore(store);
-        var session = await db.CashSessions.AsNoTracking()
-            .FirstOrDefaultAsync(s => s.StoreId == store && s.Status == "open" && s.OperatorId == caller.UserId, ct)
+        var session = await db.Sql.First<CashSession>($"t.store_id = {store} and t.status = 'open' and t.operator_id = {caller.UserId}", ct: ct)
             ?? throw Problem.NotFound().ToException();
         await Send.OkAsync(CashSessionResponse.Of(session), ct);
     }
 }
 
-public sealed class GetCashSession(AppDbContext db) : Endpoint<RecordPath, CashSessionResponse>
+public sealed class GetCashSession(AppDb db) : Endpoint<RecordPath, CashSessionResponse>
 {
     public override void Configure()
     {
@@ -170,7 +180,7 @@ public sealed class GetCashSession(AppDbContext db) : Endpoint<RecordPath, CashS
 }
 
 /// <summary>POST /v1/cash-sessions/open (201)</summary>
-public sealed class OpenCashSession(AppDbContext db, Writes writes, Ledger ledger, AuditTrail trail)
+public sealed class OpenCashSession(AppDb db, Writes writes, Ledger ledger, AuditTrail trail)
     : Endpoint<OpenRequest, CashSessionResponse>
 {
     public override void Configure()
@@ -186,17 +196,17 @@ public sealed class OpenCashSession(AppDbContext db, Writes writes, Ledger ledge
         {
             var store = r.StoreId!.Value;
             caller.RequireStore(store);
-            if (!await db.Stores.AnyAsync(s => s.Id == store, ct))
+            if (!await db.Sql.Exists<Store>($"t.id = {store}", ct))
             {
                 throw Problem.Invalid("storeId", "Loja não encontrada.").ToException();
             }
             await ledger.RequireAccount(r.FinancialAccountId, "financialAccountId");
             var account = r.FinancialAccountId!.Value;
-            if (await db.FinancialAccounts.Where(a => a.Id == account).Select(a => a.Kind).FirstAsync(ct) != "cash")
+            if ((await db.Sql.Find<FinancialAccount>(account, ct))!.Kind != "cash")
             {
                 throw Problem.Invalid("financialAccountId", "Informe uma conta do tipo caixa.").ToException();
             }
-            if (await db.CashSessions.AnyAsync(s => s.OperatorId == caller.UserId && s.StoreId == store && s.Status == "open", ct))
+            if (await db.Sql.Exists<CashSession>($"t.operator_id = {caller.UserId} and t.store_id = {store} and t.status = 'open'", ct))
             {
                 throw Problem.Conflict("cash_session_open", "Você já tem um caixa aberto nesta loja.").ToException();
             }
@@ -207,8 +217,7 @@ public sealed class OpenCashSession(AppDbContext db, Writes writes, Ledger ledge
             session.Status = "open";
             session.OpenedAt = Clock.Now();
             session.OpeningAmount = opening;
-            db.CashSessions.Add(session);
-            await db.SaveChangesAsync(ct);
+            await db.Sql.Insert(session, ct);
             trail.Record(CashSessionResponse.EntityName, session.Id, RevType.Create, CashSessionResponse.Of(session));
             if (r.FromAccountId is { } from && opening > 0)
             {
@@ -232,7 +241,7 @@ public sealed class OpenCashSession(AppDbContext db, Writes writes, Ledger ledge
 }
 
 /// <summary>A withdrawal (sangria) or a supply (suprimento) of the open session</summary>
-public abstract class MoveCash(AppDbContext db, Writes writes, Ledger ledger) : Endpoint<MoveRequest, TransactionResponse>
+public abstract class MoveCash(AppDb db, Writes writes, Ledger ledger) : Endpoint<MoveRequest, TransactionResponse>
 {
     protected abstract string Direction { get; }
     protected abstract string Kind { get; }
@@ -259,7 +268,7 @@ public abstract class MoveCash(AppDbContext db, Writes writes, Ledger ledger) : 
     }
 }
 
-public sealed class CashWithdrawal(AppDbContext db, Writes writes, Ledger ledger) : MoveCash(db, writes, ledger)
+public sealed class CashWithdrawal(AppDb db, Writes writes, Ledger ledger) : MoveCash(db, writes, ledger)
 {
     protected override string Direction => Ledger.Debit;
     protected override string Kind => "cash_withdrawal";
@@ -271,7 +280,7 @@ public sealed class CashWithdrawal(AppDbContext db, Writes writes, Ledger ledger
     }
 }
 
-public sealed class CashSupply(AppDbContext db, Writes writes, Ledger ledger) : MoveCash(db, writes, ledger)
+public sealed class CashSupply(AppDb db, Writes writes, Ledger ledger) : MoveCash(db, writes, ledger)
 {
     protected override string Direction => Ledger.Credit;
     protected override string Kind => "cash_supply";
@@ -284,7 +293,7 @@ public sealed class CashSupply(AppDbContext db, Writes writes, Ledger ledger) : 
 }
 
 /// <summary>GET /v1/cash-sessions/{id}/summary: the totals by payment method and the cash expected</summary>
-public sealed class CashSessionSummary(AppDbContext db) : Endpoint<RecordPath, CashSummary>
+public sealed class CashSessionSummary(AppDb db) : Endpoint<RecordPath, CashSummary>
 {
     public override void Configure()
     {
@@ -299,14 +308,14 @@ public sealed class CashSessionSummary(AppDbContext db) : Endpoint<RecordPath, C
         var session = await CashSessions.Find(db, checkedCaller, id, ct);
         var summary = await CashSessions.SummaryOf(db, session);
         // It does not stop the closing: a phone may be lost
-        var devices = await db.SyncDevices.AsNoTracking().Where(d => d.UserId == session.OperatorId && d.Pending > 0 && d.RevokedAt == null)
-            .OrderBy(d => d.Number).Select(d => new PendingDevice(d.Id, d.Number, d.Name, d.Platform, d.Pending, d.LastSeenAt)).ToListAsync(ct);
+        var devices = (await db.Sql.List<SyncDevice>($"t.user_id = {session.OperatorId} and t.pending > 0 and t.revoked_at is null", "t.number", ct))
+            .Select(d => new PendingDevice(d.Id, d.Number, d.Name, d.Platform, d.Pending, d.LastSeenAt)).ToList();
         await Send.OkAsync(summary with { PendingDevices = devices }, ct);
     }
 }
 
 /// <summary>POST /v1/cash-sessions/{id}/close: the difference to the expected amount is posted</summary>
-public sealed class CloseCashSession(AppDbContext db, Writes writes, Ledger ledger, AuditTrail trail)
+public sealed class CloseCashSession(AppDb db, Writes writes, Ledger ledger, AuditTrail trail)
     : Endpoint<CloseRequest, CashSessionResponse>
 {
     public override void Configure()
@@ -330,7 +339,7 @@ public sealed class CloseCashSession(AppDbContext db, Writes writes, Ledger ledg
             session.ClosingAmountExpected = summary.Expected;
             session.ClosingAmountDeclared = declared;
             session.Difference = difference;
-            session.ClosingSummary = JsonSerializer.Serialize(summary.Methods, JsonConventions.Options);
+            session.ClosingSummary = JsonConventions.Serialize(summary.Methods);
             session.Notes = r.Notes;
             if (difference != 0)
             {
@@ -341,7 +350,7 @@ public sealed class CloseCashSession(AppDbContext db, Writes writes, Ledger ledg
             }
             session.Status = "closed";
             session.ClosedAt = Clock.Now();
-            await db.SaveChangesAsync(ct);
+            await db.Sql.Update(session, ct);
             trail.Record(CashSessionResponse.EntityName, session.Id, RevType.Update, CashSessionResponse.Of(session));
             await write.Commit(ct);
         }

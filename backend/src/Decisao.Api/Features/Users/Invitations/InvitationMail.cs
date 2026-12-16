@@ -6,14 +6,13 @@ using Decisao.Api.Common.Security;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Users.Invitations;
 
 public static class InvitationMail
 {
     /// <summary>A new token and expiry for the invitation, and the e-mail with the link; the old link stops working</summary>
-    public static async Task Send(AppDbContext db, AppSettings settings, Invitation invitation, CancellationToken ct)
+    public static async Task Send(AppDb db, AppSettings settings, Invitation invitation, CancellationToken ct)
     {
         var token = OpaqueTokens.New();
         var hours = settings.InviteTtlHours;
@@ -21,8 +20,8 @@ public static class InvitationMail
         invitation.ExpiresAt = Clock.Now().AddHours(hours);
         invitation.Status = "pending";
         var company = db.Tenant.TenantId;
-        var tradeName = await db.Companies.Where(c => c.Id == company).Select(c => c.TradeName).FirstAsync(ct);
-        MailOutbox.Enqueue(db, company, invitation.Email, "invite", new Dictionary<string, string>
+        var tradeName = await db.Sql.Scalar<string>($"select trade_name from company where id = {company}", ct) ?? "";
+        await MailOutbox.Enqueue(db, company, invitation.Email, "invite", new Dictionary<string, string>
         {
             ["name"] = invitation.Name ?? "",
             ["company"] = tradeName,
@@ -32,10 +31,10 @@ public static class InvitationMail
     }
 
     /// <summary>The invitation of the company, locked: 404 for one of another company</summary>
-    public static async Task<Invitation> Find(AppDbContext db, Guid id, CancellationToken ct)
+    public static async Task<Invitation> Find(AppDb db, Guid id, CancellationToken ct)
     {
         var company = db.Tenant.TenantId;
-        return await db.Invitations.FromSql($"select * from invitation where company_id = {company} and id = {id} for update")
-            .FirstOrDefaultAsync(ct) ?? throw Problem.NotFound().ToException();
+        var rows = await db.Sql.List<Invitation>(db.Sql.From<Invitation>($"t.company_id = {company} and t.id = {id}").Push(" for update"), ct);
+        return rows.FirstOrDefault() ?? throw Problem.NotFound().ToException();
     }
 }

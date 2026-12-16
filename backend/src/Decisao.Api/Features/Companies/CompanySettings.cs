@@ -7,7 +7,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Companies;
 
@@ -30,6 +29,9 @@ public sealed record CompanySettings(
 {
     /// <summary>The values of a company that set nothing (the constants of before the settings)</summary>
     public static readonly CompanySettings Default = new(10m, 15, 90, false, true);
+
+    // A stored value read as System.Text.Json's defaults read it
+    private static readonly JsonSerializerOptions Plain = JsonConventions.Defaults();
 
     /// <summary>Reads the column over the defaults; what does not parse is ignored</summary>
     public static CompanySettings Parse(string? raw)
@@ -55,7 +57,7 @@ public sealed record CompanySettings(
                 return stored[key] is JsonValue v
                     ? v.GetValueKind() == JsonValueKind.String && typeof(T) == typeof(decimal)
                         ? (T)(object)decimal.Parse(v.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture)
-                        : v.Deserialize<T>()
+                        : v.Deserialize(JsonConventions.Info<T>(Plain))
                     : null;
             }
             catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException or OverflowException)
@@ -97,11 +99,11 @@ public sealed record CompanySettings(
     }.ToJsonString();
 
     /// <summary>The settings of the company (company is a global table, so it reads in any context)</summary>
-    public static async Task<CompanySettings> Load(AppDbContext db, string company, CancellationToken ct = default) =>
-        Parse(await db.Companies.AsNoTracking().Where(c => c.Id == company).Select(c => c.Settings).FirstOrDefaultAsync(ct));
+    public static async Task<CompanySettings> Load(AppDb db, string company, CancellationToken ct = default) =>
+        Parse((await db.Sql.FirstAll<Domain.Entities.Company>($"t.id = {company}", ct: ct))?.Settings);
 
     /// <summary>The settings of the company of the write under way</summary>
-    public static Task<CompanySettings> Load(AppDbContext db, CancellationToken ct = default) => Load(db, db.CurrentTenantId, ct);
+    public static Task<CompanySettings> Load(AppDb db, CancellationToken ct = default) => Load(db, db.CurrentTenantId, ct);
 }
 
 // The settings of the company (02 §11, 04 §3): read by any active member, since the clients
@@ -119,7 +121,7 @@ public sealed class CompanySettingsRequest
 }
 
 /// <summary>GET /v1/companies/current/settings</summary>
-public sealed class GetCompanySettings(AppDbContext db, Authenticator authenticator) : EndpointWithoutRequest<CompanySettings>
+public sealed class GetCompanySettings(AppDb db, Authenticator authenticator) : EndpointWithoutRequest<CompanySettings>
 {
     public override void Configure()
     {
@@ -139,7 +141,7 @@ public sealed class GetCompanySettings(AppDbContext db, Authenticator authentica
 }
 
 /// <summary>PUT /v1/companies/current/settings, answered as GET answers it</summary>
-public sealed class PutCompanySettings(AppDbContext db, Writes writes, Authenticator authenticator)
+public sealed class PutCompanySettings(AppDb db, Writes writes, Authenticator authenticator)
     : Endpoint<CompanySettingsRequest, CompanySettings>
 {
     public override void Configure()
@@ -172,7 +174,7 @@ public sealed class PutCompanySettings(AppDbContext db, Writes writes, Authentic
         CompanySettings settings;
         await using (var write = await writes.Begin(company, caller.UserId, ct))
         {
-            var row = await db.Companies.FromSql($"select * from company where id = {company} for update").FirstAsync(ct);
+            var row = (await db.Sql.List<Domain.Entities.Company>(db.Sql.From<Domain.Entities.Company>($"t.id = {company}").Push(" for update"), ct))[0];
             settings = CompanySettings.Parse(row.Settings);
             settings = settings with
             {
@@ -185,6 +187,7 @@ public sealed class PutCompanySettings(AppDbContext db, Writes writes, Authentic
             row.Settings = settings.Json();
             row.UpdatedAt = Clock.Now();
             row.UpdatedBy = caller.UserId;
+            await db.Sql.Update(row, ct);
             await write.Commit(ct);
         }
         await Send.OkAsync(settings, ct);

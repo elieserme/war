@@ -12,7 +12,6 @@ using Decisao.Api.Features.Billing;
 using Decisao.Api.Features.Utils;
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Fiscal;
 
@@ -25,12 +24,14 @@ namespace Decisao.Api.Features.Fiscal;
 public static class FiscalLimits
 {
     /// <summary>The notas of the company in the month of now</summary>
-    public static async Task<long> MonthDocuments(AppDbContext db, string company, DateTime now, CancellationToken ct = default)
+    public static async Task<long> MonthDocuments(AppDb db, string company, DateTime now, CancellationToken ct = default)
     {
         var local = Clock.Local(now);
         var start = new DateTime(local.Year, local.Month, 1, 0, 0, 0, DateTimeKind.Utc) - Clock.SaoPaulo;
-        return await db.FiscalDocuments.IgnoreQueryFilters().LongCountAsync(d => d.TenantId == company && d.CreatedAt >= start, ct)
-            + await db.FiscalEvents.IgnoreQueryFilters().LongCountAsync(e => e.TenantId == company && e.CreatedAt >= start, ct);
+        return await db.Sql.Scalar<long>($"""
+            select (select count(*) from fiscal_document where tenant_id = {company} and created_at >= {start})
+                + (select count(*) from fiscal_event where tenant_id = {company} and created_at >= {start})
+            """, ct);
     }
 
     /// <summary>
@@ -38,11 +39,10 @@ public static class FiscalLimits
     /// transaction that creates the nota, with the subscription locked, so two notas at once are
     /// counted one after the other. A company without a subscription has no limit.
     /// </summary>
-    public static async Task CheckPlan(AppDbContext db, string company, DateTime now, CancellationToken ct = default)
+    public static async Task CheckPlan(AppDb db, string company, DateTime now, CancellationToken ct = default)
     {
-        await db.Database.ExecuteSqlAsync($"select 1 from subscription where company_id = {company} for update", ct);
-        var plan = await db.Subscriptions.Where(s => s.CompanyId == company)
-            .Join(db.Plans, s => s.PlanId, p => p.Id, (s, p) => new { p.Name, p.MaxFiscalDocuments }).FirstOrDefaultAsync(ct);
+        await db.Sql.Execute($"select 1 from subscription where company_id = {company} for update", ct);
+        var plan = await db.Sql.FirstAll<Plan>($"t.id = (select s.plan_id from subscription s where s.company_id = {company})", ct: ct);
         if (plan?.MaxFiscalDocuments is not { } limit)
         {
             return;
@@ -121,7 +121,7 @@ public sealed class PrefectureInput
 /// its certificate A1 (kept at the ACBr API), its documents and their events, and the NFS-e of
 /// the subscriptions
 /// </summary>
-public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr acbr, Sealer sealer, IObjectStorage storage, ImageUrls urls,
+public sealed partial class FiscalService(AppDb db, Writes writes, Acbr acbr, Sealer sealer, IObjectStorage storage, ImageUrls urls,
     AppSettings settings, ILogger<FiscalService> log)
 {
     public const string Homologation = "homologacao";
@@ -259,28 +259,24 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
     }
 
     private async Task<Company> CompanyOf(string tenant, CancellationToken ct) =>
-        await db.Companies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == tenant, ct) ?? throw Problem.NotFound().ToException();
+        await db.Sql.FirstAll<Company>($"t.id = {tenant}", ct: ct) ?? throw Problem.NotFound().ToException();
 
     /// <summary>The settings of the company as they are (the defaults when it has none)</summary>
     private async Task<FiscalSettings> Load(string tenant, CancellationToken ct) =>
-        await db.FiscalSettings.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(s => s.TenantId == tenant, ct)
+        await db.Sql.FirstOf<FiscalSettings>(tenant, $"true", ct: ct)
         ?? new FiscalSettings { TenantId = tenant };
 
-    /// <summary>The row of the company made when missing, locked and tracked, in the write that changes it</summary>
+    /// <summary>The row of the company made when missing, locked, in the write that changes it (and writes it back)</summary>
     private async Task<FiscalSettings> Locked(string tenant, CancellationToken ct)
     {
         var now = Clock.Now();
         var actor = db.Tenant.ActorId;
-        await db.Database.ExecuteSqlAsync($"""
+        await db.Sql.Execute($"""
             insert into fiscal_settings (tenant_id, created_at, created_by, updated_at, updated_by)
             values ({tenant}, {now}, {actor}, {now}, {actor}) on conflict (tenant_id) do nothing
             """, ct);
-        await db.Database.ExecuteSqlAsync($"select 1 from fiscal_settings where tenant_id = {tenant} for update", ct);
-        foreach (var entry in db.ChangeTracker.Entries<FiscalSettings>().ToList())
-        {
-            entry.State = EntityState.Detached;
-        }
-        return await db.FiscalSettings.IgnoreQueryFilters().FirstAsync(s => s.TenantId == tenant, ct);
+        await db.Sql.Execute($"select 1 from fiscal_settings where tenant_id = {tenant} for update", ct);
+        return (await db.Sql.FirstOf<FiscalSettings>(tenant, $"true", ct: ct))!;
     }
 
     // ---- the views
@@ -290,44 +286,42 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
 
     private static object? CertificateView(ICertificateHolder s, DateTime now) => s.CertificateValidUntil is not { } until
         ? null
-        : new
-        {
-            subject = s.CertificateSubject, cnpj = s.CertificateCnpj, issuer = s.CertificateIssuer, serialNumber = s.CertificateSerial,
-            thumbprint = s.CertificateThumbprint, validFrom = s.CertificateValidFrom, validUntil = until, daysLeft = DaysLeft(until, now),
-            expired = now >= until, uploadedAt = s.CertificateUploadedAt,
-        };
+        : JsonConventions.Object(
+            ("subject", s.CertificateSubject), ("cnpj", s.CertificateCnpj), ("issuer", s.CertificateIssuer), ("serialNumber", s.CertificateSerial),
+            ("thumbprint", s.CertificateThumbprint), ("validFrom", s.CertificateValidFrom), ("validUntil", until), ("daysLeft", DaysLeft(until, now)),
+            ("expired", now >= until), ("uploadedAt", s.CertificateUploadedAt)
+        );
 
     internal static string? Rate(decimal? rate) => rate?.ToString("F2", CultureInfo.InvariantCulture);
 
-    internal static JsonNode Node(object value) => JsonSerializer.SerializeToNode(value, JsonConventions.Options)!;
+    // The credentials of the prefecture, sealed as System.Text.Json's defaults write them
+    private static readonly JsonSerializerOptions SealedJson = JsonConventions.Defaults();
+
+    internal static JsonNode Node(object value) => value as JsonNode ?? JsonConventions.ToNode(value)!;
 
     private JsonNode View(Company c, FiscalSettings s)
     {
         var now = Clock.Now();
-        return Node(new
-        {
-            available = acbr.Enabled,
-            nfe = new
-            {
-                enabled = s.NfeEnabled, environment = s.NfeEnvironment, series = s.NfeSeries, nextNumberHomologacao = s.NfeNextNumberHomologacao,
-                nextNumberProducao = s.NfeNextNumberProducao, operationNature = s.NfeOperationNature, cfopInternal = s.NfeCfopInternal,
-                cfopInterstate = s.NfeCfopInterstate, additionalInfo = s.NfeAdditionalInfo, crt = Crt(c.TaxRegime),
-            },
-            nfce = new
-            {
-                enabled = s.NfceEnabled, environment = s.NfceEnvironment, series = s.NfceSeries,
-                nextNumberHomologacao = s.NfceNextNumberHomologacao, nextNumberProducao = s.NfceNextNumberProducao,
-                cscId = s.NfceCscId, cscSet = s.NfceCscSealed is not null,
-            },
-            nfse = new
-            {
-                enabled = s.NfseEnabled, environment = s.NfseEnvironment, nationalCode = s.NfseNationalCode, municipalCode = s.NfseMunicipalCode,
-                issRate = Rate(s.NfseIssRate), specialRegime = s.NfseSpecialRegime, provider = s.NfseProvider,
-                cityEnvironments = s.NfseCityEnvironments, cityCredentials = s.NfseCityCredentials,
-                prefectureCredentialsSet = s.NfsePrefectureSealed is not null,
-            },
-            certificate = CertificateView(s, now), syncedAt = s.AcbrSyncedAt, missing = Missing(c, s, now),
-        });
+        return Node(JsonConventions.Object(
+            ("available", acbr.Enabled),
+            ("nfe", JsonConventions.Object(
+                ("enabled", s.NfeEnabled), ("environment", s.NfeEnvironment), ("series", s.NfeSeries), ("nextNumberHomologacao", s.NfeNextNumberHomologacao),
+                ("nextNumberProducao", s.NfeNextNumberProducao), ("operationNature", s.NfeOperationNature), ("cfopInternal", s.NfeCfopInternal),
+                ("cfopInterstate", s.NfeCfopInterstate), ("additionalInfo", s.NfeAdditionalInfo), ("crt", Crt(c.TaxRegime))
+            )),
+            ("nfce", JsonConventions.Object(
+                ("enabled", s.NfceEnabled), ("environment", s.NfceEnvironment), ("series", s.NfceSeries),
+                ("nextNumberHomologacao", s.NfceNextNumberHomologacao), ("nextNumberProducao", s.NfceNextNumberProducao),
+                ("cscId", s.NfceCscId), ("cscSet", s.NfceCscSealed is not null)
+            )),
+            ("nfse", JsonConventions.Object(
+                ("enabled", s.NfseEnabled), ("environment", s.NfseEnvironment), ("nationalCode", s.NfseNationalCode), ("municipalCode", s.NfseMunicipalCode),
+                ("issRate", Rate(s.NfseIssRate)), ("specialRegime", s.NfseSpecialRegime), ("provider", s.NfseProvider),
+                ("cityEnvironments", s.NfseCityEnvironments), ("cityCredentials", s.NfseCityCredentials),
+                ("prefectureCredentialsSet", s.NfsePrefectureSealed is not null)
+            )),
+            ("certificate", CertificateView(s, now)), ("syncedAt", s.AcbrSyncedAt), ("missing", Missing(c, s, now))
+        ));
     }
 
     /// <summary>GET /v1/fiscal/settings</summary>
@@ -583,8 +577,7 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
                 if (s.NfceSeries != before.NfceSeries)
                 {
                     var series = s.NfceSeries;
-                    var station = await db.NfceStations.IgnoreQueryFilters().AsNoTracking()
-                        .Where(t => t.TenantId == tenant && t.Series == series).Select(t => t.Name).FirstOrDefaultAsync(ct);
+                    var station = (await db.Sql.FirstOf<NfceStation>(tenant, $"t.series = {series}", ct: ct))?.Name;
                     if (station is not null)
                     {
                         e.Add("nfce.series", $"A série {series} é da contingência do PDV {station}.");
@@ -600,6 +593,7 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
             {
                 throw Problem.Invalid("confirmProduction", "Confirme a emissão em produção: as notas terão valor fiscal.").ToException();
             }
+            await db.Sql.Update(s, ct);
             await write.Commit(ct);
         }
         try
@@ -678,7 +672,7 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
             Prefecture? prefecture = null;
             if (s.NfsePrefectureSealed is not null)
             {
-                prefecture = JsonSerializer.Deserialize<Prefecture>(sealer.Open(s.NfsePrefectureSealed))
+                prefecture = JsonConventions.Deserialize<Prefecture>(sealer.Open(s.NfsePrefectureSealed), SealedJson)
                     ?? throw new InvalidOperationException("prefecture credentials");
             }
             await Ask(() => acbr.ConfigureNfse(tenant,
@@ -690,6 +684,7 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
         row.NfseProvider = city?.Provider;
         row.NfseCityEnvironments = city?.Environments ?? [];
         row.NfseCityCredentials = city?.Credentials ?? [];
+        await db.Sql.Update(row, ct);
         await write.Commit(ct);
     }
 
@@ -787,10 +782,11 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
     private async Task ClearCertificate(string tenant, Guid actor, CancellationToken ct)
     {
         await using var write = await writes.Begin(tenant, actor, ct);
-        if (await db.FiscalSettings.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.TenantId == tenant, ct) is { } row)
+        if (await db.Sql.FirstOf<FiscalSettings>(tenant, $"true", ct: ct) is { } row)
         {
             Clear(row);
             row.CertificateWarnedDays = null;
+            await db.Sql.Update(row, ct);
         }
         await write.Commit(ct);
     }
@@ -819,6 +815,7 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
             var row = await Locked(tenant, ct);
             Keep(row, certificate, owner, now, actor);
             row.CertificateWarnedDays = null;
+            await db.Sql.Update(row, ct);
             await write.Commit(ct);
         }
         return await Settings(tenant, ct);
@@ -852,12 +849,13 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
         }
         e.ThrowIfAny();
         acbr.Require();
-        var text = p.Login is null && p.Password is null && p.Token is null ? null : sealer.Seal(JsonSerializer.Serialize(p));
+        var text = p.Login is null && p.Password is null && p.Token is null ? null : sealer.Seal(JsonConventions.Serialize(p, SealedJson));
         await using (var write = await writes.Begin(tenant, actor, ct))
         {
             var row = await Locked(tenant, ct);
             row.NfsePrefectureSealed = text;
             row.AcbrSyncedAt = null;
+            await db.Sql.Update(row, ct);
             await write.Commit(ct);
         }
         await Synced(tenant, actor, ct);
@@ -873,10 +871,9 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
         }
         acbr.Require();
         var city = await CityOf(ibge, ct) ?? throw Problem.NotFoundBecause("A ACBr API não emite NFS-e neste município.").ToException();
-        return Node(new
-        {
-            ibgeCode = city.IbgeCode, state = city.State, name = city.Name, provider = city.Provider, environments = city.Environments,
-            credentials = city.Credentials,
-        });
+        return Node(JsonConventions.Object(
+            ("ibgeCode", city.IbgeCode), ("state", city.State), ("name", city.Name), ("provider", city.Provider), ("environments", city.Environments),
+            ("credentials", city.Credentials)
+        ));
     }
 }

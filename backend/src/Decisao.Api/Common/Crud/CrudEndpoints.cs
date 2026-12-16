@@ -7,7 +7,6 @@ using Decisao.Api.Domain.Common;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Common.Crud;
 
@@ -46,27 +45,49 @@ public static class Crud
     public static CrudContext Context(this IEndpoint endpoint, Caller caller)
     {
         var services = endpoint.HttpContext.RequestServices;
-        return new CrudContext(services.GetRequiredService<AppDbContext>(), services.GetRequiredService<AuditTrail>(), caller, services);
+        return new CrudContext(services.GetRequiredService<AppDb>(), services.GetRequiredService<AuditTrail>(), caller, services);
     }
 
-    public static string Json(object value) => JsonSerializer.Serialize(value, value.GetType(), JsonConventions.Options);
+    public static string Json(object value) => JsonConventions.SerializeAs(value);
 
-    public static Task<List<RevisionResponse>> Revisions<TEntity, TRequest, TResponse>(AppDbContext db,
-        CrudResource<TEntity, TRequest, TResponse> resource, Caller caller, IQueryable<AuditRecord> records, CancellationToken ct)
+    public static Task<List<RevisionResponse>> Revisions<TEntity, TRequest, TResponse>(Sql sql,
+        CrudResource<TEntity, TRequest, TResponse> resource, Caller caller, SqlText records, CancellationToken ct)
         where TEntity : AuditedEntity, new() where TRequest : class, IHasId where TResponse : class =>
-        Revisions(db, data => resource.PresentHistory(data, caller), records, ct);
+        Revisions(sql, data => resource.PresentHistory(data, caller), records, ct);
 
-    /// <summary>The revisions of the records, with their data as <paramref name="data"/> reads it</summary>
-    public static async Task<List<RevisionResponse>> Revisions(AppDbContext db, Func<JsonNode, object> data,
-        IQueryable<AuditRecord> records, CancellationToken ct)
+    /// <summary>
+    /// The revisions of the records the statement selects (select ... from audit_record r where
+    /// ..., see <see cref="History"/>), with their data as <paramref name="data"/> reads it
+    /// </summary>
+    public static async Task<List<RevisionResponse>> Revisions(Sql sql, Func<JsonNode, object> data, SqlText records,
+        CancellationToken ct)
     {
-        var rows = await records
-            .Join(db.AuditRevisions, r => r.RevisionId, v => v.Id, (r, v) => new { r.RevisionId, v.Timestamp, v.UserId, r.RevType, r.Data })
-            .ToListAsync(ct);
-        return rows.Select(r => new RevisionResponse(r.RevisionId, DateTimeOffset.FromUnixTimeMilliseconds(r.Timestamp).UtcDateTime,
-            r.UserId, r.RevType switch { 0 => "create", 1 => "update", _ => "delete" },
+        var rows = await sql.Rows(records, r => (Revision: r.GetInt64(0), At: r.GetInt64(1), User: r.IsDBNull(2) ? (Guid?)null : r.GetGuid(2),
+            Type: r.GetInt16(3), Data: r.GetString(4)), ct);
+        return rows.Select(r => new RevisionResponse(r.Revision, DateTimeOffset.FromUnixTimeMilliseconds(r.At).UtcDateTime,
+            r.User, r.Type switch { 0 => "create", 1 => "update", _ => "delete" },
             data(JsonNode.Parse(r.Data)!))).ToList();
     }
+
+    /// <summary>
+    /// The audit records of the entity with their revision (revision_id, timestamp, user_id,
+    /// rev_type, data), of the company, where the condition holds (on r)
+    /// </summary>
+    public static SqlText History(Sql sql, string entity, FormattableString? where = null)
+    {
+        var text = new SqlText("select r.revision_id, v.timestamp, v.user_id, r.rev_type, r.data from audit_record r"
+            + " join audit_revision v on v.tenant_id = r.tenant_id and v.id = r.revision_id where r.tenant_id = ")
+            .Value(sql.TenantId).Push(" and r.entity_type = ").Value(entity);
+        if (where is not null)
+        {
+            text.Push(" and (").Append(where).Push(")");
+        }
+        return text;
+    }
+
+    /// <summary>The condition (on r) of the records whose last revision is a delete</summary>
+    public const string IsDeleted = "r.rev_type = 2 and r.revision_id = (select max(x.revision_id) from audit_record x"
+        + " where x.tenant_id = r.tenant_id and x.entity_type = r.entity_type and x.entity_id = r.entity_id)";
 
     /// <summary>
     /// Whether the caller sees the record of a snapshot of the history (their own, of their
@@ -76,25 +97,49 @@ public static class Crud
         where TEntity : AuditedEntity, new() where TRequest : class, IHasId where TResponse : class =>
         resource.Visible(caller) is null || resource.SeesSnapshot(caller, JsonNode.Parse(data)!);
 
-    /// <summary>The records whose last revision is a delete</summary>
-    public static IQueryable<AuditRecord> Deleted(AppDbContext db, string entity) =>
-        db.AuditRecords.Where(r => r.EntityType == entity && r.RevType == 2
-            && r.RevisionId == db.AuditRecords.Where(x => x.EntityType == r.EntityType && x.EntityId == r.EntityId).Max(x => x.RevisionId));
-
-    /// <summary>The query of the resource limited to the records the caller may see (in SQL, not compiled per request)</summary>
-    public static IQueryable<TEntity> Seen<TEntity, TRequest, TResponse>(CrudResource<TEntity, TRequest, TResponse> resource,
-        AppDbContext db, Caller caller)
+    /// <summary>The records of the resource the caller may see: select ... from the table t where ...</summary>
+    public static SqlText Seen<TEntity, TRequest, TResponse>(CrudResource<TEntity, TRequest, TResponse> resource, Sql sql,
+        Caller caller)
         where TEntity : AuditedEntity, new() where TRequest : class, IHasId where TResponse : class
     {
-        var query = resource.Query(db);
-        return resource.Visible(caller) is { } visible ? query.Where(visible) : query;
+        var text = sql.From<TEntity>();
+        resource.Scope(caller)?.Invoke(text);
+        return text;
     }
 
-    /// <summary>The record, or null when it does not exist or the caller may not see it</summary>
-    public static Task<TEntity?> Find<TEntity, TRequest, TResponse>(CrudResource<TEntity, TRequest, TResponse> resource,
-        AppDbContext db, Caller caller, Guid id, CancellationToken ct)
+    /// <summary>The records of the statement, with the children the answer shows</summary>
+    public static async Task<List<TEntity>> Read<TEntity, TRequest, TResponse>(CrudResource<TEntity, TRequest, TResponse> resource,
+        Sql sql, SqlText text, CancellationToken ct)
+        where TEntity : AuditedEntity, new() where TRequest : class, IHasId where TResponse : class
+    {
+        var records = await sql.List<TEntity>(text, ct);
+        await resource.Load(sql, records, ct);
+        return records;
+    }
+
+    /// <summary>The record (with its children), or null when it does not exist or the caller may not see it</summary>
+    public static async Task<TEntity?> Find<TEntity, TRequest, TResponse>(CrudResource<TEntity, TRequest, TResponse> resource,
+        Sql sql, Caller caller, Guid id, CancellationToken ct)
+        where TEntity : AuditedEntity, new() where TRequest : class, IHasId where TResponse : class
+    {
+        var text = Seen(resource, sql, caller).And($"t.id = {id}");
+        return (await Read(resource, sql, text, ct)) is [var record] ? record : null;
+    }
+
+    /// <summary>The record (with its children) as stored, whoever sees it</summary>
+    public static async Task<TEntity> Stored<TEntity, TRequest, TResponse>(CrudResource<TEntity, TRequest, TResponse> resource,
+        Sql sql, Guid id, CancellationToken ct)
         where TEntity : AuditedEntity, new() where TRequest : class, IHasId where TResponse : class =>
-        Seen(resource, db, caller).FirstOrDefaultAsync(e => e.Id == id, ct);
+        (await Read(resource, sql, sql.From<TEntity>($"t.id = {id}"), ct)).Single();
+
+    /// <summary>The conditions of <paramref name="where"/> after those of <paramref name="text"/>, its parameters renumbered</summary>
+    public static void Append(SqlText text, SqlText where)
+    {
+        var offset = text.Args.Count;
+        text.Push(System.Text.RegularExpressions.Regex.Replace(where.ToString(), @"\$(\d+)",
+            m => "$" + (int.Parse(m.Groups[1].Value) + offset)));
+        text.Args.AddRange(where.Args);
+    }
 
     public static void CheckV7(Guid? id)
     {
@@ -112,8 +157,9 @@ public static class Crud
         var record = new TEntity { Id = id };
         resource.Apply(request, record, context);
         await resource.Validate(context, request, record, null);
-        context.Db.Set<TEntity>().Add(record);
-        await context.Db.SaveChangesAsync();
+        var sql = context.Sql;
+        await sql.Insert(record);
+        await resource.SaveChildren(sql, record, null, default);
         await resource.AfterCreate(context, record);
         context.Trail.Record(resource.Entity, id, RevType.Create, resource.Snapshot(record));
         return record;
@@ -126,6 +172,9 @@ public abstract class ListEndpoint<TResource, TEntity, TRequest, TResponse> : En
 {
     protected static readonly TResource Resource = new();
 
+    /// <summary>The conditions of a statement after those of another (renumbered after its parameters)</summary>
+    internal static void Append(SqlText text, SqlText where) => Crud.Append(text, where);
+
     public override void Configure()
     {
         Get(Resource.Route);
@@ -136,18 +185,32 @@ public abstract class ListEndpoint<TResource, TEntity, TRequest, TResponse> : En
         var caller = await this.Caller(Resource.Action("read"));
         var parameters = QueryParams.Of(HttpContext.Request);
         var (page, size) = parameters.Paging();
-        var db = Resolve<AppDbContext>();
-        // One query for the page with its children (EF pages the roots before joining them), and
-        // the count, which leaves the includes out
-        var query = Crud.Seen(Resource, db, caller).AsNoTracking();
-        query = ListQuery.Filter(query, Resource.FieldsFor(caller), parameters, Resource.Extra, Resource.Search);
-        query = await Resource.FilterList(db, query, parameters, caller);
-        var records = await ListQuery.Order(query, Resource.FieldsFor(caller), parameters).Skip(page * size).Take(size).ToListAsync(ct);
+        var sql = Resolve<Sql>();
+        // The page of the records, then their children (one statement for each kind), and the
+        // count of the same conditions
+        var where = new SqlText();
+        Resource.Scope(caller)?.Invoke(where);
+        ListQuery.Filter(where, Resource.FieldsFor(caller), parameters, Resource.Extra, Resource.Search);
+        await Resource.FilterList(sql, where, parameters, caller);
+        var text = sql.From<TEntity>();
+        Append(text, where);
+        ListQuery.Order(text, Resource.FieldsFor(caller), parameters);
+        text.Push(" limit ").Value(size).Push(" offset ").Value(page * size);
+        var records = await Crud.Read(Resource, sql, text, ct);
         // A page that came short is the last one: the total is known without counting (most
         // lists of a company fit in one page). An empty page past the first still counts
-        long total = records.Count < size && (page == 0 || records.Count > 0)
-            ? (long)page * size + records.Count
-            : await query.LongCountAsync(ct);
+        long total;
+        if (records.Count < size && (page == 0 || records.Count > 0))
+        {
+            total = (long)page * size + records.Count;
+        }
+        else
+        {
+            var count = new SqlText("select count(*) from " + Table<TEntity>.Map.Name + " t where ");
+            sql.Scope(count, Table<TEntity>.Map);
+            Append(count, where);
+            total = await sql.Scalar<long>(count, ct);
+        }
         Origin.Page(HttpContext, parameters, page, size, total);
         await Send.OkAsync(records.Select(e => Resource.Present(e, caller)).ToList(), ct);
     }
@@ -180,12 +243,14 @@ public abstract class ExportEndpoint<TResource, TEntity, TRequest, TResponse> : 
         {
             throw Problem.Invalid("format", "Use format=csv.").ToException();
         }
-        var db = Resolve<AppDbContext>();
+        var sql = Resolve<Sql>();
         var limit = Resolve<Settings.AppSettings>().ReportMaxRows;
-        var query = Crud.Seen(Resource, db, caller).AsNoTracking();
-        query = ListQuery.Filter(query, Resource.FieldsFor(caller), parameters, Resource.Extra, Resource.Search);
-        query = await Resource.FilterList(db, query, parameters, caller);
-        var records = await ListQuery.Order(query, Resource.FieldsFor(caller), parameters).Take(limit + 1).ToListAsync(ct);
+        var query = Crud.Seen(Resource, sql, caller);
+        ListQuery.Filter(query, Resource.FieldsFor(caller), parameters, Resource.Extra, Resource.Search);
+        await Resource.FilterList(sql, query, parameters, caller);
+        ListQuery.Order(query, Resource.FieldsFor(caller), parameters);
+        query.Push(" limit ").Value(limit + 1);
+        var records = await Crud.Read(Resource, sql, query, ct);
         if (records.Count > limit)
         {
             throw new Problem(422, "too_many_rows", "Muitas linhas",
@@ -195,7 +260,7 @@ public abstract class ExportEndpoint<TResource, TEntity, TRequest, TResponse> : 
         List<string>? keys = null;
         foreach (var record in records)
         {
-            var item = System.Text.Json.JsonSerializer.SerializeToNode(Resource.Present(record, caller), Json.JsonConventions.Options)!
+            var item = JsonConventions.ToNode(Resource.Present(record, caller))!
                 .AsObject();
             if (keys is null)
             {
@@ -225,9 +290,11 @@ public static class Exports
     /// <summary>The fields of an answer, as its JSON names them: the decimal ones and the ones that are not lists nor objects</summary>
     public static class Decimals<T>
     {
-        private static readonly System.Reflection.PropertyInfo[] Properties = typeof(T).GetProperties();
+        // The properties as the JSON of the API writes them, from the metadata made at build (no reflection)
+        private static readonly IList<System.Text.Json.Serialization.Metadata.JsonPropertyInfo> Properties =
+            Json.JsonConventions.Info<T>().Properties;
 
-        private static string Name(System.Reflection.PropertyInfo p) => System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(p.Name);
+        private static string Name(System.Text.Json.Serialization.Metadata.JsonPropertyInfo p) => p.Name;
 
         public static readonly HashSet<string> Keys = Properties
             .Where(p => (Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType) == typeof(decimal)).Select(Name).ToHashSet();
@@ -291,12 +358,11 @@ public abstract class CountEndpoint<TResource, TEntity, TRequest, TResponse> : E
     {
         var caller = await this.Caller(Resource.Action("read"));
         // Only what the caller sees (their own records, the stores of their membership)
-        var query = Resolve<AppDbContext>().Set<TEntity>().AsQueryable();
-        if (Resource.Visible(caller) is { } visible)
-        {
-            query = query.Where(visible);
-        }
-        await Send.OkAsync(await query.LongCountAsync(ct), ct);
+        var sql = Resolve<Sql>();
+        var text = new SqlText("select count(*) from " + Table<TEntity>.Map.Name + " t where ");
+        sql.Scope(text, Table<TEntity>.Map);
+        Resource.Scope(caller)?.Invoke(text);
+        await Send.OkAsync(await sql.Scalar<long>(text, ct), ct);
     }
 }
 
@@ -316,24 +382,29 @@ public abstract class TrashEndpoint<TResource, TEntity, TRequest, TResponse> : E
         var caller = await this.Caller(Resource.Trash);
         var parameters = QueryParams.Of(HttpContext.Request);
         var (page, size) = parameters.Paging();
-        var db = Resolve<AppDbContext>();
-        var deleted = Crud.Deleted(db, Resource.Entity);
+        var sql = Resolve<Sql>();
         long total;
         List<RevisionResponse> list;
-        if (Resource.Visible(caller) is null)
+        if (Resource.Scope(caller) is null)
         {
-            total = await deleted.LongCountAsync(ct);
-            list = await Crud.Revisions(db, Resource, caller, deleted.OrderByDescending(r => r.RevisionId).Skip(page * size).Take(size), ct);
+            var count = new SqlText("select count(*) from audit_record r where r.tenant_id = ").Value(sql.TenantId)
+                .Push(" and r.entity_type = ").Value(Resource.Entity).Push(" and " + Crud.IsDeleted);
+            total = await sql.Scalar<long>(count, ct);
+            var page_ = Crud.History(sql, Resource.Entity, $"{new Raw(Crud.IsDeleted)}")
+                .Push(" order by r.revision_id desc limit ").Value(size).Push(" offset ").Value(page * size);
+            list = await Crud.Revisions(sql, Resource, caller, page_, ct);
         }
         else
         {
             // A caller who sees part of the records: the deleted ones are told apart by their snapshot
-            var seen = (await deleted.Select(r => new { r.RevisionId, r.Data }).ToListAsync(ct))
-                .Where(r => Crud.Sees(Resource, caller, r.Data)).Select(r => r.RevisionId).OrderByDescending(r => r).ToList();
+            var deleted = new SqlText("select r.revision_id, r.data from audit_record r where r.tenant_id = ").Value(sql.TenantId)
+                .Push(" and r.entity_type = ").Value(Resource.Entity).Push(" and " + Crud.IsDeleted);
+            var seen = (await sql.Rows(deleted, r => (Revision: r.GetInt64(0), Data: r.GetString(1)), ct))
+                .Where(r => Crud.Sees(Resource, caller, r.Data)).Select(r => r.Revision).OrderByDescending(r => r).ToList();
             total = seen.Count;
-            var shown = seen.Skip(page * size).Take(size).ToList();
-            list = await Crud.Revisions(db, Resource, caller,
-                db.AuditRecords.Where(r => r.EntityType == Resource.Entity && r.RevType == 2 && shown.Contains(r.RevisionId)), ct);
+            var shown = seen.Skip(page * size).Take(size).ToArray();
+            list = await Crud.Revisions(sql, Resource, caller,
+                Crud.History(sql, Resource.Entity, $"r.rev_type = 2 and r.revision_id = any({shown})"), ct);
         }
         Origin.Page(HttpContext, parameters, page, size, total);
         await Send.OkAsync(list.OrderByDescending(r => r.Revision).ToList(), ct);
@@ -354,7 +425,7 @@ public abstract class GetEndpoint<TResource, TEntity, TRequest, TResponse> : End
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
     {
         var (caller, id) = await this.CallerAndId(Resource.Action("read"), path.RecordId);
-        var record = await Crud.Find(Resource, Resolve<AppDbContext>(), caller, id, ct) ?? throw Problem.NotFound().ToException();
+        var record = await Crud.Find(Resource, Resolve<Sql>(), caller, id, ct) ?? throw Problem.NotFound().ToException();
         await Send.OkAsync(Resource.Present(record, caller), ct);
     }
 }
@@ -376,10 +447,11 @@ public abstract class CreateEndpoint<TResource, TEntity, TRequest, TResponse> : 
         Crud.CheckV7(request.Id);
         var caller = await this.Caller(Resource.Action("create"));
         var context = this.Context(caller);
-        if (Resource.ClientIds && request.Id is { } sent && await context.Db.Set<TEntity>().AnyAsync(e => e.Id == sent, ct))
+        var sql = context.Sql;
+        if (Resource.ClientIds && request.Id is { } sent && await sql.Exists<TEntity>($"t.id = {sent}", ct))
         {
             // Sent again: what was created the first time, as it is now
-            var stored = await Crud.Find(Resource, context.Db, caller, sent, ct) ?? throw Problem.NotFound().ToException();
+            var stored = await Crud.Find(Resource, sql, caller, sent, ct) ?? throw Problem.NotFound().ToException();
             await Send.OkAsync(Resource.Present(stored, caller), ct);
             return;
         }
@@ -390,7 +462,7 @@ public abstract class CreateEndpoint<TResource, TEntity, TRequest, TResponse> : 
             await write.Commit(ct);
         }
         Resource.AfterWrite(HttpContext.RequestServices);
-        var answer = await Resource.Query(context.Db).AsNoTracking().FirstAsync(e => e.Id == record.Id, ct);
+        var answer = await Crud.Stored(Resource, sql, record.Id, ct);
         HttpContext.Response.Headers.Location = Origin.Url(HttpContext.Request).TrimEnd('/') + "/" + record.Id;
         await Send.ResponseAsync(Resource.Present(answer, caller), 201, ct);
     }
@@ -417,13 +489,13 @@ public abstract class PutEndpoint<TResource, TEntity, TRequest, TResponse> : End
         }
         caller.Company();
         var context = this.Context(caller);
-        var db = context.Db;
+        var sql = context.Sql;
         var created = false;
         await using (var write = await Resolve<Writes>().Begin(caller.CompanyId, caller.UserId, ct))
         {
-            var existing = await Crud.Find(Resource, db, caller, id, ct);
+            var existing = await Crud.Find(Resource, sql, caller, id, ct);
             // Not seen: a new record, unless it exists and the caller may not see it (404)
-            if (existing is null && Resource.Visible(caller) is not null && await db.Set<TEntity>().AnyAsync(e => e.Id == id, ct))
+            if (existing is null && Resource.Scope(caller) is not null && await sql.Exists<TEntity>($"t.id = {id}", ct))
             {
                 caller.Require(Resource.Action("update"));
                 throw Problem.NotFound().ToException();
@@ -437,11 +509,14 @@ public abstract class PutEndpoint<TResource, TEntity, TRequest, TResponse> : End
             else
             {
                 caller.Require(Resource.Action("update"));
-                var before = Crud.Json(Resource.Snapshot(existing));
-                var original = (TEntity)db.Entry(existing).OriginalValues.ToObject();
+                // The record as stored, apart from the one the request changes
+                var original = await Crud.Stored(Resource, sql, id, ct);
+                var before = Crud.Json(Resource.Snapshot(original));
                 Resource.Apply(request, existing, context);
                 await Resource.Validate(context, request, existing, original);
                 var snapshot = Resource.Snapshot(existing);
+                await sql.Save(existing, original, ct);
+                await Resource.SaveChildren(sql, existing, original, ct);
                 if (Crud.Json(snapshot) != before)
                 {
                     context.Trail.Record(Resource.Entity, id, RevType.Update, snapshot);
@@ -455,7 +530,7 @@ public abstract class PutEndpoint<TResource, TEntity, TRequest, TResponse> : End
             await Send.NoContentAsync(ct);
             return;
         }
-        var answer = await Resource.Query(db).AsNoTracking().FirstAsync(e => e.Id == id, ct);
+        var answer = await Crud.Stored(Resource, sql, id, ct);
         HttpContext.Response.Headers.Location = Origin.Url(HttpContext.Request);
         await Send.ResponseAsync(Resource.Present(answer, caller), 201, ct);
     }
@@ -478,10 +553,10 @@ public abstract class DeleteEndpoint<TResource, TEntity, TRequest, TResponse> : 
         var context = this.Context(caller);
         await using (var write = await Resolve<Writes>().Begin(caller.CompanyId, caller.UserId, ct))
         {
-            var record = await Crud.Find(Resource, context.Db, caller, id, ct) ?? throw Problem.NotFound().ToException();
+            var record = await Crud.Find(Resource, context.Sql, caller, id, ct) ?? throw Problem.NotFound().ToException();
             await Resource.BeforeDelete(context, record);
             var snapshot = Resource.Snapshot(record);
-            context.Db.Set<TEntity>().Remove(record);
+            await context.Sql.Delete(record, ct);
             context.Trail.Record(Resource.Entity, id, RevType.Delete, snapshot);
             await write.Commit(ct);
         }
@@ -504,15 +579,15 @@ public abstract class RevisionsEndpoint<TResource, TEntity, TRequest, TResponse>
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
     {
         var (caller, id) = await this.CallerAndId(Resource.Action("audit"), path.RecordId);
-        var db = Resolve<AppDbContext>();
-        var history = db.AuditRecords.Where(r => r.EntityType == Resource.Entity && r.EntityId == id);
+        var sql = Resolve<Sql>();
         // The history of a record the caller does not see is not theirs to read
-        var latest = await history.OrderByDescending(r => r.RevisionId).Select(r => r.Data).FirstOrDefaultAsync(ct);
-        if (latest is null ? await Crud.Find(Resource, db, caller, id, ct) is null : !Crud.Sees(Resource, caller, latest))
+        var latest = await sql.Scalar<string>($"select r.data from audit_record r where r.tenant_id = {sql.TenantId} and r.entity_type = {Resource.Entity} and r.entity_id = {id} order by r.revision_id desc limit 1", ct);
+        if (latest is null ? await Crud.Find(Resource, sql, caller, id, ct) is null : !Crud.Sees(Resource, caller, latest))
         {
             throw Problem.NotFound().ToException();
         }
-        var list = await Crud.Revisions(db, Resource, caller, history.OrderBy(r => r.RevisionId), ct);
+        var list = await Crud.Revisions(sql, Resource, caller,
+            Crud.History(sql, Resource.Entity, $"r.entity_id = {id}").Push(" order by r.revision_id"), ct);
         await Send.OkAsync(list.OrderBy(r => r.Revision).ToList(), ct);
     }
 }
@@ -534,12 +609,13 @@ public abstract class RestoreEndpoint<TResource, TEntity, TRequest, TResponse> :
         var context = this.Context(caller);
         await using (var write = await Resolve<Writes>().Begin(caller.CompanyId, caller.UserId, ct))
         {
-            if (await context.Db.Set<TEntity>().AnyAsync(e => e.Id == id, ct))
+            var sql = context.Sql;
+            if (await sql.Exists<TEntity>($"t.id = {id}", ct))
             {
                 throw new ConflictException();
             }
-            var data = await Crud.Deleted(context.Db, Resource.Entity).Where(r => r.EntityId == id).Select(r => r.Data)
-                .FirstOrDefaultAsync(ct) ?? throw Problem.NotFound().ToException();
+            var data = await sql.Scalar<string>($"select r.data from audit_record r where r.tenant_id = {sql.TenantId} and r.entity_type = {Resource.Entity} and r.entity_id = {id} and {new Raw(Crud.IsDeleted)} limit 1", ct)
+                ?? throw Problem.NotFound().ToException();
             if (!Crud.Sees(Resource, caller, data))
             {
                 throw Problem.NotFound().ToException();
@@ -548,7 +624,7 @@ public abstract class RestoreEndpoint<TResource, TEntity, TRequest, TResponse> :
             await write.Commit(ct);
         }
         Resource.AfterWrite(HttpContext.RequestServices);
-        var answer = await Resource.Query(context.Db).AsNoTracking().FirstAsync(e => e.Id == id, ct);
+        var answer = await Crud.Stored(Resource, context.Sql, id, ct);
         await Send.OkAsync(Resource.Present(answer, caller), ct);
     }
 }

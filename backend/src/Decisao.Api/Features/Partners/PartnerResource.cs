@@ -3,7 +3,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Validation;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Partners;
 
@@ -38,8 +37,19 @@ public sealed class PartnerResource : CrudResource<Partner, PartnerRequest, Part
         ResourceField<Partner>.Of("active", e => e.Active),
     ];
 
-    public override IQueryable<Partner> Query(AppDbContext db) =>
-        db.Partners.Include(p => p.Addresses.OrderBy(a => a.Id)).Include(p => p.Contacts.OrderBy(c => c.Id));
+
+    public override async Task Load(Sql sql, IReadOnlyList<Partner> records, CancellationToken ct)
+    {
+        await sql.Children(records, e => e.Addresses, nameof(PartnerAddress.PartnerId), c => c.PartnerId, "t.id", ct);
+        await sql.Children(records, e => e.Contacts, nameof(PartnerContact.PartnerId), c => c.PartnerId, "t.id", ct);
+    }
+
+    public override async Task SaveChildren(Sql sql, Partner record, Partner? stored, CancellationToken ct)
+    {
+        await sql.SaveChildren(stored?.Addresses, record.Addresses, c => c.PartnerId = record.Id, ct);
+        await sql.SaveChildren(stored?.Contacts, record.Contacts, c => c.PartnerId = record.Id, ct);
+    }
+
 
     /// <summary>The children by id, the default address first</summary>
     public override PartnerResponse ToResponse(Partner e) => new(e.Id, e.Code, e.PersonType, e.Document, e.Name, e.TradeName,
@@ -113,7 +123,7 @@ public sealed class PartnerResource : CrudResource<Partner, PartnerRequest, Part
                 throw Problem.Invalid("document", "CNPJ inválido.").ToException();
             }
         }
-        if (record.DefaultPaymentTermId is { } term && !await context.Db.PaymentTerms.AnyAsync(t => t.Id == term))
+        if (record.DefaultPaymentTermId is { } term && !await context.Db.Sql.Exists<Domain.Entities.PaymentTerm>($"t.id = {term}"))
         {
             throw Problem.Invalid("defaultPaymentTermId", "Condição de pagamento não encontrada.").ToException();
         }

@@ -5,12 +5,11 @@ using Decisao.Api.Features.Finance;
 using Decisao.Api.Features.Sales;
 using Decisao.Api.Features.Stock;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.SalesOrders;
 
 /// <summary>What a sale does to the stock and the money (04 §11.1, §11.3)</summary>
-public sealed class SaleFlows(AppDbContext db, StockService stock, Charges charges)
+public sealed class SaleFlows(AppDb db, StockService stock, Charges charges)
 {
     public const int CancelWindowDays = 7;
 
@@ -39,16 +38,16 @@ public sealed class SaleFlows(AppDbContext db, StockService stock, Charges charg
     public async Task<Dictionary<Guid, decimal>> LowestSince(DateTime at, IReadOnlyList<Guid> products)
     {
         var since = new DateTimeOffset(at.ToUniversalTime()).ToUnixTimeMilliseconds();
-        var rows = await db.Database.SqlQuery<LowestPrice>($"""
-            select r.entity_id as "Id", min(least((r.data->>'salePrice')::numeric,
-                coalesce((r.data->>'promoPrice')::numeric, (r.data->>'salePrice')::numeric))) as "Price"
+        var rows = await db.Sql.Rows($"""
+            select r.entity_id, min(least((r.data->>'salePrice')::numeric,
+                coalesce((r.data->>'promoPrice')::numeric, (r.data->>'salePrice')::numeric)))
             from audit_record r join audit_revision v on v.tenant_id = r.tenant_id and v.id = r.revision_id
             where r.tenant_id = {db.CurrentTenantId} and r.entity_type = 'Product' and r.entity_id = any({products.ToArray()}) and r.rev_type <> 2
               and (v.timestamp >= {since} or r.revision_id = (select max(r2.revision_id) from audit_record r2
                   join audit_revision v2 on v2.tenant_id = r2.tenant_id and v2.id = r2.revision_id
                   where r2.tenant_id = {db.CurrentTenantId} and r2.entity_type = 'Product' and r2.entity_id = r.entity_id and v2.timestamp < {since}))
             group by r.entity_id
-            """).ToListAsync();
+            """, r => new LowestPrice(r.GetGuid(0), r.IsDBNull(1) ? null : r.GetDecimal(1)));
         return rows.Where(r => r.Price is not null).ToDictionary(r => r.Id, r => r.Price!.Value);
     }
 
@@ -87,15 +86,14 @@ public sealed class SaleFlows(AppDbContext db, StockService stock, Charges charg
         if (offline)
         {
             var products = order.Items.Select(i => i.ProductId).ToList();
-            await db.SaveChangesAsync();
-            order.StockReview = await db.StockBalances.AnyAsync(b => b.WarehouseId == order.WarehouseId && products.Contains(b.ProductId)
-                && b.Quantity - b.ReservedQuantity < 0);
+            order.StockReview = await db.Sql.Exists<StockBalance>(
+                $"t.warehouse_id = {order.WarehouseId} and t.product_id = any({products.ToArray()}) and t.quantity - t.reserved_quantity < 0");
         }
         decimal totalCost = 0;
         for (var i = 0; i < rows.Count; i++)
         {
             var unitCost = moved[i]?.UnitCost
-                ?? await db.Products.Where(p => p.Id == rows[i].ProductId).Select(p => p.AverageCost).FirstOrDefaultAsync();
+                ?? (await db.Sql.Find<Product>(rows[i].ProductId))?.AverageCost ?? 0;
             totalCost += rows[i].Quantity * unitCost;
             rows[i].UnitCost = Round(unitCost, 4);
         }
@@ -152,12 +150,17 @@ public sealed class SaleFlows(AppDbContext db, StockService stock, Charges charg
         {
             var field = $"items[{i}]";
             var row = order.Items[i];
-            var p = await db.Products.Where(x => x.Id == row.ProductId)
-                .Select(x => new
+            var p = (await db.Sql.Rows($"""
+                    select p.sku, p.name, p.active, p.allow_fraction, p.sale_price, p.promo_price, p.promo_starts_at, p.promo_ends_at, u.code
+                    from product p left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
+                    where p.tenant_id = {db.CurrentTenantId} and p.id = {row.ProductId}
+                    """, r => new
                 {
-                    x.Sku, x.Name, x.Active, x.AllowFraction, x.SalePrice, x.PromoPrice, x.PromoStartsAt, x.PromoEndsAt,
-                    Unit = db.Units.Where(u => u.Id == x.UnitId).Select(u => u.Code).FirstOrDefault(),
-                }).FirstOrDefaultAsync()
+                    Sku = r.GetString(0), Name = r.GetString(1), Active = r.GetBoolean(2), AllowFraction = r.GetBoolean(3),
+                    SalePrice = r.GetDecimal(4), PromoPrice = r.IsDBNull(5) ? (decimal?)null : r.GetDecimal(5),
+                    PromoStartsAt = r.IsDBNull(6) ? (DateTime?)null : r.GetFieldValue<DateTime>(6),
+                    PromoEndsAt = r.IsDBNull(7) ? (DateTime?)null : r.GetFieldValue<DateTime>(7), Unit = r.IsDBNull(8) ? null : r.GetString(8),
+                })).FirstOrDefault()
                 ?? throw Problem.Invalid(field + ".productId", "Produto não encontrado.").ToException();
             if (!p.Active)
             {

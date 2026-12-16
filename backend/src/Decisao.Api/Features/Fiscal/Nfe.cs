@@ -6,7 +6,6 @@ using Decisao.Api.Common.Documents;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Stock;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Fiscal;
 
@@ -60,9 +59,9 @@ public sealed partial class FiscalService
     private sealed record ProductFacts(string Sku, string Kind, string? Barcode, string? Ncm, string? Cest, string? Cfop, string? Csosn,
         short Origin, Guid UnitId, string Tracking);
 
-    private Task<Dictionary<Guid, ProductFacts>> Products(List<Guid> ids, CancellationToken ct) => db.Products.Where(p => ids.Contains(p.Id))
-        .ToDictionaryAsync(p => p.Id, p => new ProductFacts(p.Sku, p.Kind, p.Barcode, p.Ncm, p.Cest, p.CfopDefault, p.CstCsosn, p.Origin, p.UnitId,
-            p.Tracking), ct);
+    private async Task<Dictionary<Guid, ProductFacts>> Products(List<Guid> ids, CancellationToken ct) =>
+        (await db.Sql.List<Product>($"t.id = any({ids.ToArray()})", ct: ct)).ToDictionary(p => p.Id, p => new ProductFacts(p.Sku, p.Kind,
+            p.Barcode, p.Ncm, p.Cest, p.CfopDefault, p.CstCsosn, p.Origin, p.UnitId, p.Tracking));
 
     private static GoodsLine Line(ProductFacts p, string description, string? unit, decimal quantity, decimal price, decimal discount) => new()
     {
@@ -84,7 +83,7 @@ public sealed partial class FiscalService
             return;
         }
         var products = items.Select(x => x.Product).Distinct().ToList();
-        var known = (await db.StockLots.AsNoTracking().Where(l => products.Contains(l.ProductId) && codes.Contains(l.Code)).ToListAsync(ct))
+        var known = (await db.Sql.List<StockLot>($"t.product_id = any({products.ToArray()}) and t.code = any({codes.ToArray()})", ct: ct))
             .ToDictionary(l => (l.ProductId, l.Code));
         static DateOnly? Day(string? text) =>
             DateOnly.TryParseExact(text?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
@@ -119,7 +118,7 @@ public sealed partial class FiscalService
             }
             else if (lot is { Expiration: { } expiration, Manufacturing: { } manufacturing } && lot.Code.Length <= 20 && rastro.Count < 500)
             {
-                rastro.Add(new JsonObject
+                rastro.Add((JsonNode)new JsonObject
                 {
                     ["nLote"] = lot.Code, ["qLote"] = JsonValue.Create(Math.Round(lot.Quantity, 3, MidpointRounding.AwayFromZero) + 0.000m),
                     ["dFab"] = manufacturing.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
@@ -150,12 +149,13 @@ public sealed partial class FiscalService
 
     private async Task<Sale?> LoadSale(Guid id, CancellationToken ct)
     {
-        var o = await db.SalesOrders.AsNoTracking().Include(x => x.Items).Include(x => x.Payments).AsSplitQuery()
-            .FirstOrDefaultAsync(x => x.Id == id, ct);
+        var o = await db.Sql.Find<SalesOrder>(id, ct);
         if (o is null)
         {
             return null;
         }
+        o.Items = await db.Sql.List<SalesOrderItem>($"t.sales_order_id = {id}", ct: ct);
+        o.Payments = await db.Sql.List<SalesOrderPayment>($"t.sales_order_id = {id}", ct: ct);
         var sale = new Sale
         {
             Source = "sales_order", Code = o.Code, Status = o.Status, Channel = o.Channel, Freight = o.FreightAmount, Other = o.OtherAmount,
@@ -167,7 +167,7 @@ public sealed partial class FiscalService
         await WithLots(items, ct);
         sale.Lines = items.Select(x => x.Item1).ToList();
         var ids = o.Payments.Select(p => p.PaymentMethodId).ToList();
-        var methods = await db.PaymentMethods.Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id, ct);
+        var methods = (await db.Sql.List<PaymentMethod>($"t.id = any({ids.ToArray()})", ct: ct)).ToDictionary(m => m.Id);
         sale.Payments = o.Payments.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).Select(p => new SalePayment(methods[p.PaymentMethodId].Kind,
             methods[p.PaymentMethodId].Name, p.Amount, p.ReceivedAmount, p.Installments, p.AuthorizationCode, p.CardBrand)).ToList();
         if (o.CustomerId is { } customer)
@@ -184,11 +184,18 @@ public sealed partial class FiscalService
     /// </summary>
     private async Task<Sale?> LoadOrder(Guid id, CancellationToken ct)
     {
-        var o = await db.ServiceOrders.AsNoTracking().Include(x => x.Items).Include(x => x.Payments).ThenInclude(p => p.Method).AsSplitQuery()
-            .FirstOrDefaultAsync(x => x.Id == id, ct);
+        var o = await db.Sql.Find<ServiceOrder>(id, ct);
         if (o is null)
         {
             return null;
+        }
+        o.Items = await db.Sql.List<ServiceOrderItem>($"t.service_order_id = {id}", ct: ct);
+        o.Payments = await db.Sql.List<ServiceOrderPayment>($"t.service_order_id = {id}", ct: ct);
+        var paidWith = o.Payments.Select(p => p.PaymentMethodId).Distinct().ToArray();
+        var paymentMethods = (await db.Sql.List<PaymentMethod>($"t.id = any({paidWith})", ct: ct)).ToDictionary(m => m.Id);
+        foreach (var p in o.Payments)
+        {
+            p.Method = paymentMethods.GetValueOrDefault(p.PaymentMethodId);
         }
         decimal PartsShare(decimal amount)
         {
@@ -203,7 +210,7 @@ public sealed partial class FiscalService
         var parts = o.Items.Where(i => i.Kind == "product").OrderBy(i => i.Line).ToList();
         var products = await Products(parts.Select(i => i.ProductId).ToList(), ct);
         var unitIds = products.Values.Select(p => p.UnitId).Distinct().ToList();
-        var units = await db.Units.Where(u => unitIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Code, ct);
+        var units = (await db.Sql.List<Unit>($"t.id = any({unitIds.ToArray()})", ct: ct)).ToDictionary(u => u.Id, u => u.Code);
         var items = parts.Select(i => (Line(products[i.ProductId], i.Description, units.GetValueOrDefault(products[i.ProductId].UnitId),
             i.Quantity, i.UnitPrice, i.DiscountAmount), i.ProductId, i.Lots)).ToList();
         await WithLots(items, ct);
@@ -335,7 +342,7 @@ public sealed partial class FiscalService
                 }
                 pay["card"] = card;
             }
-            list.Add(pay);
+            list.Add((JsonNode)pay);
         }
         return (list, change);
     }
@@ -575,7 +582,7 @@ public sealed partial class FiscalService
             {
                 item["infAdProd"] = Limit(extra, 500);
             }
-            det.Add(item);
+            det.Add((JsonNode)item);
             gross += l.Gross;
             discount += l.Discount;
         }
@@ -654,8 +661,8 @@ public sealed partial class FiscalService
         var (model, environment) = nfce ? ((short)ModelNfce, s.NfceEnvironment) : ((short)ModelNfe, s.NfeEnvironment);
         var series = (nfce ? s.NfceSeries : s.NfeSeries).ToString(CultureInfo.InvariantCulture);
         var timeout = "[{\"codigo\": \"timeout\"}]";
-        var free = await db.Database.SqlQuery<int>($"""
-            select d.number::int as "Value" from fiscal_document d
+        var free = await db.Sql.Rows($"""
+            select d.number::int from fiscal_document d
             where d.tenant_id = {tenant} and d.kind = {kind} and d.environment = {environment} and d.series = {series}
             and (d.status = 'rejected' or (d.status = 'error' and d.acbr_id is null and not d.messages @> {timeout}::jsonb))
             and not exists (select 1 from fiscal_document o where o.tenant_id = d.tenant_id and o.kind = d.kind
@@ -665,7 +672,7 @@ public sealed partial class FiscalService
                 and e.model = {model} and e.environment = d.environment and e.series::text = d.series
                 and e.status in ('pending', 'registered') and d.number::int between e.number_start and e.number_end)
             order by d.number::int limit 1
-            """).ToListAsync(ct);
+            """, r => r.GetInt32(0), ct);
         if (free.Count > 0)
         {
             return free[0];
@@ -718,7 +725,7 @@ public sealed partial class FiscalService
         var nfce = kind == "nfce";
         var (noun, model, stops) = nfce ? ("NFC-e", ModelNfce, NfceMissing) : ("NF-e", ModelNfe, NfeMissing);
         // The sale or the order of another company is not found, before anything else is said
-        if (!(order ? await db.ServiceOrders.AnyAsync(o => o.Id == id, ct) : await db.SalesOrders.AnyAsync(o => o.Id == id, ct)))
+        if (!(order ? await db.Sql.Exists<ServiceOrder>($"t.id = {id}", ct) : await db.Sql.Exists<SalesOrder>($"t.id = {id}", ct)))
         {
             throw Problem.NotFound().ToException();
         }
@@ -745,8 +752,7 @@ public sealed partial class FiscalService
                     "A NFC-e é da venda com o consumidor presente (balcão, PDV ou fora da loja): emita a NF-e desta venda.");
             }
             // One nota of goods per sale: an NF-e or an NFC-e
-            var live = await db.FiscalDocuments.Where(d => d.SourceType == source && d.SourceId == id && (d.Kind == "nfe" || d.Kind == "nfce")
-                && (d.Status == Pending || d.Status == Authorized || d.Status == Cancelling)).Select(d => d.Kind).FirstOrDefaultAsync(ct);
+            var live = (await db.Sql.First<FiscalDocument>($"t.source_type = {source} and t.source_id = {id} and t.kind in ('nfe', 'nfce') and t.status in ({Pending}, {Authorized}, {Cancelling})", ct: ct))?.Kind;
             if (live == "nfe" || (live is not null && !nfce))
             {
                 throw Problem.Conflict("fiscal_document_exists", exists).ToException();
@@ -773,9 +779,10 @@ public sealed partial class FiscalService
             if (cont is not null)
             {
                 var (contSeries, contNumber) = (cont.Series, cont.Number);
-                var inutilized = await db.FiscalEvents.IgnoreQueryFilters().AnyAsync(e => e.TenantId == tenant && e.Kind == "inutilization"
-                    && e.Model == ModelNfce && e.Environment == environment && e.Series == contSeries
-                    && (e.Status == "pending" || e.Status == "registered") && e.NumberStart <= contNumber && contNumber <= e.NumberEnd, ct);
+                var inutilized = await db.Sql.Exists<FiscalEvent>($"""
+                    t.kind = 'inutilization' and t.model = {(short)ModelNfce} and t.environment = {environment} and t.series = {contSeries}
+                    and t.status in ('pending', 'registered') and t.number_start <= {contNumber} and {contNumber} <= t.number_end
+                    """, ct);
                 if (inutilized)
                 {
                     throw Unprocessable("fiscal_number_inutilized", "Número inutilizado", $"O número {cont.Number} da série {cont.Series} foi inutilizado.");
@@ -796,24 +803,25 @@ public sealed partial class FiscalService
             {
                 InContingency(body, cont);
             }
-            db.FiscalDocuments.Add(new FiscalDocument
+            // The next number taken (or not) by ReserveNumber
+            await db.Sql.Update(s, ct);
+            var note = new FiscalDocument
             {
                 Id = doc, Kind = kind, Environment = environment, SourceType = source, SourceId = id, SourceCode = sale.Code,
                 Status = Pending, Series = series.ToString(CultureInfo.InvariantCulture),
                 Number = number.ToString(CultureInfo.InvariantCulture), CustomerName = sale.Customer?.Name, Amount = amount,
                 Request = body.ToJsonString(Plain), NextCheckAt = now, AccessKey = cont?.AccessKey,
-                Contingency = cont is null ? null : JsonSerializer.Serialize(cont, Plain),
-            });
+                Contingency = cont is null ? null : Common.Json.JsonConventions.Serialize(cont, Plain),
+            };
             if (cont is not null)
             {
-                await Insert(write, Problem.Conflict("fiscal_number_used", $"O número {cont.Number} da série {cont.Series} já tem outra NFC-e."), ct);
+                await Insert(write, note, Problem.Conflict("fiscal_number_used", $"O número {cont.Number} da série {cont.Series} já tem outra NFC-e."), ct);
             }
             else
             {
-                await Insert(write, exists, ct);
+                await Insert(write, note, exists, ct);
             }
         }
-        Detach(doc);
         return View(await Check(false, tenant, doc, actor, DateTime.UtcNow, ct));
     }
 

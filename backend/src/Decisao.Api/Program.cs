@@ -4,13 +4,10 @@ using Decisao.Api.Common.Security;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Demo;
 using Decisao.Api.Infrastructure.Persistence;
-using Decisao.Api.Infrastructure.Persistence.Interceptors;
 using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Infrastructure.Storage;
 using FastEndpoints;
-using FastEndpoints.Swagger;
 using Scalar.AspNetCore;
-using Microsoft.EntityFrameworkCore;
 
 // seed-demo [options]: the demonstration company, made through this API on the loopback
 var seedDemo = args.Length > 0 && args[0] == DemoCommand.Name;
@@ -42,7 +39,6 @@ builder.Logging.SetMinimumLevel(settings.LogLevel switch
     _ => LogLevel.Information,
 });
 builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
-builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
 
 builder.WebHost.ConfigureKestrel(kestrel =>
 {
@@ -76,6 +72,7 @@ builder.Services.AddScoped<TenantContext>();
 builder.Services.AddScoped<AuditTrail>();
 builder.Services.AddScoped<Authenticator>();
 builder.Services.AddScoped<Writes>();
+builder.Services.AddScoped<Sql>();
 builder.Services.AddScoped<Decisao.Api.Infrastructure.Jobs.Retention>();
 builder.Services.AddSingleton<ImageUrls>();
 builder.Services.AddSingleton<Images>();
@@ -117,27 +114,14 @@ else
 {
     builder.Services.AddSingleton<IObjectStorage, S3Storage>();
 }
-builder.Services.AddSingleton<TenantStampInterceptor>();
-builder.Services.AddSingleton<AuditInterceptor>();
-builder.Services.AddSingleton<TenantSqlGuard>();
-builder.Services.AddSingleton<Decisao.Api.Infrastructure.Sync.ChangeNotes>();
 builder.Services.AddSingleton<Decisao.Api.Infrastructure.Sync.Changes>();
 builder.Services.AddHostedService<Decisao.Api.Infrastructure.Sync.ChangeListener>();
 builder.Services.AddHostedService<Decisao.Api.Infrastructure.Sync.PushService>();
-// A pool of contexts with options built once (singleton interceptors): building the options
-// and a new context per request was over a tenth of the CPU of a simple GET
+// One pool of connections: each scope (a request, a job) holds one only while a statement, a
+// transaction or an Open of its Sql needs it
 var connectionString = settings.ConnectionString();
-builder.Services.AddPooledDbContextFactory<AppDbContext>((services, options) =>
-{
-    DesignTimeDbContextFactory.Configure(options, connectionString);
-    options.AddInterceptors(services.GetRequiredService<TenantStampInterceptor>(), services.GetRequiredService<AuditInterceptor>(),
-        services.GetRequiredService<Decisao.Api.Infrastructure.Sync.ChangeNotes>());
-    if (settings.TenantSqlCheck)
-    {
-        options.AddInterceptors(services.GetRequiredService<TenantSqlGuard>());
-    }
-});
-builder.Services.AddScoped(AppDbContext.Rent);
+builder.Services.AddSingleton(_ => Npgsql.NpgsqlDataSource.Create(connectionString));
+builder.Services.AddScoped<AppDb>();
 if (settings.CorsEnabled)
 {
     builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy
@@ -148,23 +132,8 @@ if (settings.CorsEnabled)
         .WithExposedHeaders("Link", "X-Total-Count", "X-Request-Id", "Content-Disposition", "Retry-After")));
 }
 builder.Services.AddCompression();
-builder.Services.AddFastEndpoints();
-// The OpenAPI document is generated from the endpoints: /openapi/v1.json, read by Scalar at /docs
-builder.Services.SwaggerDocument(openApi =>
-{
-    openApi.ShortSchemaNames = true;
-    openApi.EnableJWTBearerAuth = false;
-    openApi.AutoTagPathSegmentIndex = 2;
-    openApi.SerializerSettings = options => JsonConventions.Configure(options);
-    openApi.DocumentSettings = document =>
-    {
-        document.DocumentName = "v1";
-        document.Title = "decisao.net API";
-        document.Version = "v1";
-        OpenApiConventions.MapJsonNodes(document.SchemaSettings);
-        document.DocumentProcessors.Add(new OpenApiConventions());
-    };
-});
+// The endpoints and validators found at build by FastEndpoints.Generator, not by a scan of the assembly
+builder.Services.AddFastEndpoints(Decisao.Api.DiscoveredTypes.All);
 
 var app = builder.Build();
 SecurityLog.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Decisao.Api.Security");
@@ -174,12 +143,11 @@ app.Services.GetRequiredService<Decisao.Api.Common.Mail.IMailer>();
 
 if (settings.MigrateAtStart)
 {
-    await using var scope = app.Services.CreateAsyncScope();
-    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+    await SchemaMigrations.Migrate(app.Services.GetRequiredService<Npgsql.NpgsqlDataSource>());
 }
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    await PermissionSync.Run(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    await PermissionSync.Run(scope.ServiceProvider.GetRequiredService<AppDb>());
 }
 if (platformOperator)
 {
@@ -231,6 +199,8 @@ app.UseMiddleware<JsonBodies>();
 app.UseFastEndpoints(config =>
 {
     JsonConventions.Configure(config.Serializer.Options);
+    // How each request binds, made at build (FastEndpoints.Generator), not by reflection
+    Decisao.Api.GeneratedReflection.AddFromDecisaoApi(config.Binding.ReflectionCache);
     config.Errors.StatusCode = 422;
     config.Errors.ContentType = "application/problem+json";
     config.Errors.ResponseBuilder = ValidationProblems.Build;
@@ -240,7 +210,8 @@ app.UseFastEndpoints(config =>
     // (Authenticator, PlatformAuthenticator) and answers 401 or 403 itself
     config.Endpoints.Configurator = endpoint => endpoint.AllowAnonymous();
 });
-app.MapGet("/openapi/v1.json", OpenApiConventions.Serve).ExcludeFromDescription();
+// The OpenAPI document, a file of the build (OpenApiFile), read by Scalar at /docs
+app.MapGet("/openapi/v1.json", OpenApiFile.Serve).ExcludeFromDescription();
 app.MapScalarApiReference("/docs", scalar => scalar
     .WithTitle("decisao.net API")
     .WithOpenApiRoutePattern("/openapi/{documentName}.json"));

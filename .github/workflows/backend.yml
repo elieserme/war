@@ -51,14 +51,6 @@ jobs:
         run: dotnet restore Decisao.slnx
       - name: Build
         run: dotnet build Decisao.slnx --no-restore -c Release
-      # A migration for every change of the model: a model changed without its migration fails here
-      - name: The migrations are up to date
-        env:
-          # Only read to build the model: nothing connects
-          DATABASE_URL: postgres://decisao:decisao@localhost:5432/decisao
-        run: |
-          dotnet tool restore
-          dotnet ef migrations has-pending-model-changes --project src/Decisao.Api --no-build --configuration Release
       # Known vulnerabilities in the packages, the transitive ones too
       - name: Vulnerabilities
         run: |

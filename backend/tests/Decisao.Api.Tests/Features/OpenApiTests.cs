@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Decisao.Api.Tests.Infrastructure;
+using Decisao.Api.Tests.OpenApi;
 
 namespace Decisao.Api.Tests.Features;
 
@@ -65,6 +66,40 @@ public sealed partial class OpenApiTests(ApiFixture fixture)
         Assert.Contains("openapi/v1.json", page.Text);
         // Scalar is served by the API itself, no CDN
         Assert.Equal(200, (await Api.Get("/docs/scalar.js")).Status);
+    }
+
+    /// <summary>
+    /// The document the API serves (Common/Http/openapi.json, a file of the build) is the one
+    /// FastEndpoints.Swagger makes from the endpoints, with OpenApiConventions. After a change of
+    /// the endpoints: OPENAPI_WRITE=1 dotnet test --filter OpenApiTests writes it again.
+    /// </summary>
+    [Fact]
+    public async Task TheServedDocumentIsTheOneOfTheEndpoints()
+    {
+        await using var api = await fixture.Start(false, OpenApiConventions.Register);
+        var generated = await OpenApiConventions.Generate(api.Services);
+        var served = (await api.Get("/openapi/v1.json")).Text;
+        if (generated != served && Environment.GetEnvironmentVariable("OPENAPI_WRITE") is { Length: > 0 })
+        {
+            var file = Path.Combine(Source(), "src", "Decisao.Api", "Common", "Http", "openapi.json");
+            await File.WriteAllTextAsync(file, generated);
+            Assert.Fail($"Wrote {file}: build and run the tests again.");
+        }
+        Assert.True(generated == served,
+            "Common/Http/openapi.json is not the document of the endpoints: OPENAPI_WRITE=1 dotnet test --filter OpenApiTests");
+    }
+
+    /// <summary>backend/, from the folder of the tests' build</summary>
+    private static string Source()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "Decisao.slnx")))
+            {
+                return dir.FullName;
+            }
+        }
+        throw new InvalidOperationException("Decisao.slnx not found above " + AppContext.BaseDirectory);
     }
 
     /// <summary>

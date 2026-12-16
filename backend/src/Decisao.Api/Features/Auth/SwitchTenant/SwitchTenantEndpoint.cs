@@ -1,3 +1,4 @@
+using Decisao.Api.Domain.Entities;
 using Decisao.Api.Common;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Security;
@@ -5,12 +6,11 @@ using Decisao.Api.Common.Validation;
 using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Auth.SwitchTenant;
 
 /// <summary>POST /v1/auth/switch-tenant: a new session in another company of the user; the current one ends</summary>
-public sealed class SwitchTenantEndpoint(AppDbContext db, Writes writes, Authenticator authenticator, TokenIssuer issuer)
+public sealed class SwitchTenantEndpoint(AppDb db, Writes writes, Authenticator authenticator, TokenIssuer issuer)
     : Endpoint<SwitchTenantRequest, AuthResponse>
 {
     public override void Configure()
@@ -36,12 +36,11 @@ public sealed class SwitchTenantEndpoint(AppDbContext db, Writes writes, Authent
             {
                 throw Problem.Unauthorized("token_invalid", "Sessão inválida.").ToException();
             }
-            if (!await db.RefreshTokens.AnyAsync(t => t.UserId == caller.UserId && t.FamilyId == family && t.RevokedAt == null
-                    && t.ExpiresAt > now, ct))
+            if (!await db.Sql.Exists<RefreshToken>($"t.user_id = {caller.UserId} and t.family_id = {family} and t.revoked_at is null and t.expires_at > {now}", ct))
             {
                 throw Problem.Unauthorized("token_invalid", "Sessão encerrada.").ToException();
             }
-            var user = await db.CustomUsers.FirstAsync(u => u.Id == caller.UserId, ct);
+            var user = (await db.Sql.Find<CustomUser>(caller.UserId, ct))!;
             (response, _) = await issuer.Issue(db, user, tenant, null, ClientInfo.Of(HttpContext), ct);
             if (caller.SessionId is { } session)
             {
