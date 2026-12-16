@@ -5,7 +5,6 @@ using Decisao.Api.Common.Security;
 using Decisao.Api.Features.Users.Shared;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Users.Members;
 
@@ -26,8 +25,8 @@ public sealed class MemberRevisionsEndpoint(AppDbContext db, Authenticator authe
         await authenticator.Caller();
         var id = Ids.FromPath(Route<string>("id", isRequired: false));
         await this.Caller("users.audit");
-        var list = await Crud.Revisions(db, data => data,
-            db.AuditRecords.Where(r => r.EntityType == Memberships.Entity && r.EntityId == id).OrderBy(r => r.RevisionId), ct);
+        var list = await Crud.Revisions(db.Sql, data => data,
+            Crud.History(db.Sql, Memberships.Entity, $"r.entity_id = {id}").Push(" order by r.revision_id"), ct);
         if (list.Count == 0)
         {
             throw Problem.NotFound().ToException();

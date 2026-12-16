@@ -5,7 +5,6 @@ using Decisao.Api.Common.Security;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Users.Invitations;
 
@@ -38,6 +37,7 @@ public sealed class ResendInvitationEndpoint(AppDbContext db, Writes writes, Aut
                     throw Problem.Conflict("conflict", "Este convite já foi revogado.").ToException();
             }
             await InvitationMail.Send(db, settings, invitation, ct);
+            await db.Sql.Update(invitation, ct);
             // An expired invitation pending again counts once more
             if (expired)
             {
@@ -70,6 +70,7 @@ public sealed class RevokeInvitationEndpoint(AppDbContext db, Writes writes, Aut
                 throw Problem.Conflict("conflict", "Este convite já foi aceito.").ToException();
             }
             invitation.Status = "revoked";
+            await db.Sql.Update(invitation, ct);
             await write.Commit(ct);
         }
         await Send.NoContentAsync(ct);

@@ -81,7 +81,7 @@ public sealed class AcceptInvitationEndpoint(AppDbContext db, Writes writes, Aut
             var roles = (await sql.List<Role>($"t.id = any({invitation.RoleIds.ToArray()})", ct: ct))
                 .Select(r => new RoleRef(r.Id, r.Code, r.Name)).ToList();
             var stores = (await sql.List<Store>($"t.id = any({invitation.StoreIds.ToArray()})", ct: ct)).Select(s => s.Id).ToList();
-            Memberships.Create(db, trail, userId, roles, stores, owner: false);
+            await Memberships.Create(db, trail, userId, roles, stores, owner: false);
             // The invitation counted already; a plan changed since may no longer fit it
             await Billing.Subscriptions.CheckUsers(db, invitation.CompanyId, ct);
             await write.Commit(ct);

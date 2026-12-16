@@ -6,7 +6,6 @@ using Decisao.Api.Common.Security;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Users.Invitations;
 
@@ -21,7 +20,7 @@ public static class InvitationMail
         invitation.ExpiresAt = Clock.Now().AddHours(hours);
         invitation.Status = "pending";
         var company = db.Tenant.TenantId;
-        var tradeName = await db.Companies.Where(c => c.Id == company).Select(c => c.TradeName).FirstAsync(ct);
+        var tradeName = await db.Sql.Scalar<string>($"select trade_name from company where id = {company}", ct) ?? "";
         await MailOutbox.Enqueue(db, company, invitation.Email, "invite", new Dictionary<string, string>
         {
             ["name"] = invitation.Name ?? "",
@@ -35,7 +34,7 @@ public static class InvitationMail
     public static async Task<Invitation> Find(AppDbContext db, Guid id, CancellationToken ct)
     {
         var company = db.Tenant.TenantId;
-        return await db.Invitations.FromSql($"select * from invitation where company_id = {company} and id = {id} for update")
-            .FirstOrDefaultAsync(ct) ?? throw Problem.NotFound().ToException();
+        var rows = await db.Sql.List<Invitation>(db.Sql.From<Invitation>($"t.company_id = {company} and t.id = {id}").Push(" for update"), ct);
+        return rows.FirstOrDefault() ?? throw Problem.NotFound().ToException();
     }
 }

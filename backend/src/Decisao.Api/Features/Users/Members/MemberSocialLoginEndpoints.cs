@@ -8,7 +8,6 @@ using Decisao.Api.Features.Auth.Social;
 using Decisao.Api.Features.Users.Shared;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Users.Members;
 
@@ -41,7 +40,7 @@ public static class MemberSocialLogin
             CustomUser user;
             if (enable)
             {
-                if (await db.UserCompanies.AnyAsync(u => u.UserId == userId && u.CompanyId != tenant && u.Status == "active", ct))
+                if (await db.Sql.Scalar<bool>($"select exists (select 1 from user_company where user_id = {userId} and company_id <> {tenant} and status = 'active')", ct))
                 {
                     throw Problem.Forbidden("multi_company_user",
                         "Este usuário pertence a mais de uma empresa; o login com Google e Apple só pode ser reativado pelo suporte da plataforma.")
@@ -58,8 +57,8 @@ public static class MemberSocialLogin
             snapshot[enable ? "socialLoginEnabledAt" : "socialLoginDisabledAt"] =
                 Common.Json.JsonConventions.ToNode(Clock.Now());
             services.GetRequiredService<AuditTrail>().Record(Memberships.Entity, member.Row.Id, RevType.Update, snapshot);
-            var owner = await db.CustomUsers.Where(u => u.Id == caller.UserId).Select(u => u.Name).FirstAsync(ct);
-            var company = await db.Companies.Where(c => c.Id == tenant).Select(c => c.TradeName).FirstAsync(ct);
+            var owner = await db.Sql.Scalar<string>($"select name from custom_user where id = {caller.UserId}", ct);
+            var company = await db.Sql.Scalar<string>($"select trade_name from company where id = {tenant}", ct);
             await MailOutbox.Enqueue(db, tenant, user.Email, enable ? "social_login_enabled" : "social_login_disabled", new Dictionary<string, string>
             {
                 ["name"] = user.Name, ["by"] = owner + ", proprietário de " + company,

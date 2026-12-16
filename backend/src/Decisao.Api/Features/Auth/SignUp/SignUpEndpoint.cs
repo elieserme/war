@@ -86,7 +86,7 @@ public sealed class SignUpEndpoint(AppDbContext db, Writes writes, AuditTrail tr
             await Billing.Subscriptions.Start(db, cnpj, settings.BillingTrialDays, now, ct);
             await Billing.Commissions.Refer(db, cnpj, request.ReferralCode, now, ct);
             var owner = await TenantSeeder.Seed(db, cnpj);
-            Memberships.Create(db, trail, userId, [new RoleRef(owner.Id, owner.Code, owner.Name)], [], owner: true);
+            await Memberships.Create(db, trail, userId, [new RoleRef(owner.Id, owner.Code, owner.Name)], [], owner: true);
             await MailOutbox.Enqueue(db, cnpj, email, "welcome", new Dictionary<string, string>
             {
                 ["name"] = u.Name!, ["company"] = company.TradeName!, ["link"] = settings.WebUrl,

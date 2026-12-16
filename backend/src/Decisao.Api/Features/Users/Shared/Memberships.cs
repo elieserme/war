@@ -5,7 +5,6 @@ using Decisao.Api.Common.Json;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Users.Shared;
 
@@ -45,7 +44,7 @@ public static class Memberships
 {
     public const string Entity = "Membership";
 
-    public static Membership Create(AppDbContext db, AuditTrail trail, Guid user, IEnumerable<RoleRef> roles,
+    public static async Task<Membership> Create(AppDbContext db, AuditTrail trail, Guid user, IEnumerable<RoleRef> roles,
         IEnumerable<Guid> stores, bool owner)
     {
         var m = new Membership
@@ -53,12 +52,12 @@ public static class Memberships
             Id = Ids.New(), UserId = user, Status = "active", IsOwner = owner, CommissionPercent = 0.0000m,
             JoinedAt = Clock.Now(),
         };
-        Insert(db, trail, new Member(m, roles.ToList(), stores.ToList()));
+        await Insert(db, trail, new Member(m, roles.ToList(), stores.ToList()));
         return m;
     }
 
-    /// <summary>Adds the membership with its links, index and history</summary>
-    public static void Insert(AppDbContext db, AuditTrail trail, Member member)
+    /// <summary>The membership, its roles and stores, and its row of user_company</summary>
+    public static async Task Insert(AppDbContext db, AuditTrail trail, Member member)
     {
         var m = member.Row;
         member.Roles.Sort((a, b) => string.CompareOrdinal(a.Code, b.Code));
@@ -67,26 +66,20 @@ public static class Memberships
         member.Stores.AddRange(stores);
         m.Roles.AddRange(member.Roles.Select(r => new MembershipRole { MembershipId = m.Id, RoleId = r.Id }));
         m.Stores.AddRange(stores.Select(s => new MembershipStore { MembershipId = m.Id, StoreId = s }));
-        db.Memberships.Add(m);
-        Index(db, m, member.Roles.Select(r => r.Code).ToList());
+        var sql = db.Sql;
+        await sql.Insert(m);
+        await sql.InsertMany(m.Roles);
+        await sql.InsertMany(m.Stores);
+        await Index(db, m, member.Roles.Select(r => r.Code).ToList());
         trail.Record(Entity, m.Id, RevType.Create, member.Snapshot());
     }
 
-    /// <summary>The global index of the membership: its status and the codes of its roles</summary>
-    public static void Index(AppDbContext db, Membership m, List<string> roleCodes)
-    {
-        var row = db.UserCompanies.Local.FirstOrDefault(u => u.MembershipId == m.Id) ?? db.UserCompanies.Find(m.Id);
-        if (row is null)
-        {
-            db.UserCompanies.Add(new UserCompany
-            {
-                MembershipId = m.Id, UserId = m.UserId, CompanyId = db.Tenant.TenantId, Status = m.Status, Roles = roleCodes,
-            });
-            return;
-        }
-        row.Status = m.Status;
-        row.Roles = roleCodes;
-    }
+    /// <summary>The row of user_company of the membership (the companies of a user, read without a company)</summary>
+    public static Task Index(AppDbContext db, Membership m, List<string> roleCodes) => db.Sql.Execute($"""
+        insert into user_company (membership_id, user_id, company_id, status, roles)
+        values ({m.Id}, {m.UserId}, {db.Tenant.TenantId}, {m.Status}, {roleCodes.ToArray()})
+        on conflict (membership_id) do update set status = excluded.status, roles = excluded.roles
+        """);
 
     public static MembershipSnapshot Snapshot(Membership m, IReadOnlyList<RoleRef> roles, IReadOnlyList<Guid> stores) =>
         new(m.Id, m.UserId, m.Status, m.IsOwner, m.JobTitle, m.CommissionPercent, m.DefaultStoreId, m.JoinedAt, roles,
@@ -95,57 +88,60 @@ public static class Memberships
     /// <summary>The membership of the company, or null; tracked (and locked) when <paramref name="lockRow"/></summary>
     public static async Task<Member?> Find(AppDbContext db, Guid id, bool lockRow, CancellationToken ct)
     {
-        var row = lockRow
-            ? await db.Memberships.FromSql($"select * from membership where id = {id} for update")
-                .Where(m => m.TenantId == db.CurrentTenantId)
-                .Include(m => m.Roles).Include(m => m.Stores).FirstOrDefaultAsync(ct)
-            : await db.Memberships.AsNoTracking().Include(m => m.Roles).Include(m => m.Stores).FirstOrDefaultAsync(m => m.Id == id, ct);
-        return row is null ? null : (await Fill(db, [row], ct))[0];
+        var sql = db.Sql;
+        var text = sql.From<Membership>($"t.id = {id}");
+        if (lockRow)
+        {
+            text.Push(" for update");
+        }
+        var rows = await sql.List<Membership>(text, ct);
+        return rows.Count == 0 ? null : (await Fill(db, rows, ct))[0];
     }
 
-    /// <summary>A page of the memberships, by the date they joined</summary>
     public static async Task<(List<Member> Page, long Total)> Page(AppDbContext db, int page, int size, CancellationToken ct)
     {
-        var rows = await db.Memberships.AsNoTracking().Include(m => m.Roles).Include(m => m.Stores)
-            .OrderBy(m => m.JoinedAt).ThenBy(m => m.Id).Skip(page * size).Take(size).ToListAsync(ct);
-        return (await Fill(db, rows, ct), await db.Memberships.LongCountAsync(ct));
+        var sql = db.Sql;
+        var rows = await sql.List<Membership>(sql.From<Membership>().Push(" order by t.joined_at, t.id limit ").Value(size)
+            .Push(" offset ").Value(page * size), ct);
+        return (await Fill(db, rows, ct), await sql.Count<Membership>(ct: ct));
     }
 
+    /// <summary>The roles and stores of the memberships</summary>
     private static async Task<List<Member>> Fill(AppDbContext db, List<Membership> rows, CancellationToken ct)
     {
-        var roleIds = rows.SelectMany(m => m.Roles.Select(r => r.RoleId)).Distinct().ToList();
-        var roles = await db.Roles.AsNoTracking().Where(r => roleIds.Contains(r.Id))
-            .Select(r => new RoleRef(r.Id, r.Code, r.Name)).ToDictionaryAsync(r => r.Id, ct);
+        var sql = db.Sql;
+        var ids = rows.Select(m => m.Id).ToArray();
+        var links = await sql.List<MembershipRole>($"t.membership_id = any({ids})", ct: ct);
+        var shops = await sql.List<MembershipStore>($"t.membership_id = any({ids})", ct: ct);
+        foreach (var m in rows)
+        {
+            m.Roles.Clear();
+            m.Roles.AddRange(links.Where(l => l.MembershipId == m.Id));
+            m.Stores.Clear();
+            m.Stores.AddRange(shops.Where(l => l.MembershipId == m.Id));
+        }
+        var roleIds = links.Select(r => r.RoleId).Distinct().ToArray();
+        var roles = (await sql.List<Role>($"t.id = any({roleIds})", ct: ct)).ToDictionary(r => r.Id, r => new RoleRef(r.Id, r.Code, r.Name));
         return rows.Select(m => new Member(m,
             m.Roles.Where(r => roles.ContainsKey(r.RoleId)).Select(r => roles[r.RoleId])
                 .OrderBy(r => r.Code, StringComparer.Ordinal).ToList(),
             m.Stores.Select(s => s.StoreId).Order().ToList())).ToList();
     }
 
-    /// <summary>The roles of the ids that still exist, by code</summary>
-    public static Task<List<RoleRef>> ExistingRoles(AppDbContext db, IEnumerable<Guid> ids, CancellationToken ct)
-    {
-        var list = ids.Distinct().ToList();
-        return db.Roles.AsNoTracking().Where(r => list.Contains(r.Id)).OrderBy(r => r.Code)
-            .Select(r => new RoleRef(r.Id, r.Code, r.Name)).ToListAsync(ct);
-    }
+    public static async Task<List<RoleRef>> ExistingRoles(AppDbContext db, IEnumerable<Guid> ids, CancellationToken ct) =>
+        (await db.Sql.List<Role>($"t.id = any({ids.Distinct().ToArray()})", "t.code", ct)).Select(r => new RoleRef(r.Id, r.Code, r.Name)).ToList();
 
-    public static Task<List<Guid>> ExistingStores(AppDbContext db, IEnumerable<Guid> ids, CancellationToken ct)
-    {
-        var list = ids.Distinct().ToList();
-        return db.Stores.AsNoTracking().Where(s => list.Contains(s.Id)).OrderBy(s => s.Id).Select(s => s.Id).ToListAsync(ct);
-    }
+    public static async Task<List<Guid>> ExistingStores(AppDbContext db, IEnumerable<Guid> ids, CancellationToken ct) =>
+        (await db.Sql.List<Store>($"t.id = any({ids.Distinct().ToArray()})", "t.id", ct)).Select(s => s.Id).ToList();
 
-    /// <summary>The roles of the ids, each of the company, or 422 invalid_reference</summary>
-    /// <summary>Who is not an owner gives only roles whose permissions they hold</summary>
     public static async Task RequireRoleSubset(AppDbContext db, Decisao.Api.Common.Security.Caller caller, IReadOnlyCollection<RoleRef> roles, CancellationToken ct)
     {
         if (caller.Access.Owner || roles.Count == 0)
         {
             return;
         }
-        var ids = roles.Select(r => r.Id).ToList();
-        var codes = await db.Roles.Where(r => ids.Contains(r.Id)).Select(r => r.PermissionCodes).ToListAsync(ct);
+        var ids = roles.Select(r => r.Id).ToArray();
+        var codes = (await db.Sql.List<Role>($"t.id = any({ids})", ct: ct)).Select(r => r.PermissionCodes).ToList();
         if (codes.SelectMany(c => c).Any(c => !caller.Can(c)))
         {
             throw Problem.Forbidden("forbidden", "Você não pode atribuir perfis com permissões que não possui.").ToException();
@@ -165,18 +161,20 @@ public static class Memberships
     }
 
     /// <summary>Stores the changed membership (its links replaced), its index, and its history when it changed</summary>
-    public static void Update(AppDbContext db, AuditTrail trail, MembershipSnapshot before, Member after)
+    /// <summary>Writes the membership (read locked) with its roles and stores, as <paramref name="after"/> has them</summary>
+    public static async Task Update(AppDbContext db, AuditTrail trail, MembershipSnapshot before, Member after)
     {
         var m = after.Row;
-        var roleIds = after.Roles.Select(r => r.Id).ToHashSet();
-        m.Roles.RemoveAll(r => !roleIds.Contains(r.RoleId));
-        m.Roles.AddRange(roleIds.Where(id => m.Roles.All(r => r.RoleId != id))
-            .Select(id => new MembershipRole { MembershipId = m.Id, RoleId = id }));
-        var storeIds = after.Stores.ToHashSet();
-        m.Stores.RemoveAll(s => !storeIds.Contains(s.StoreId));
-        m.Stores.AddRange(storeIds.Where(id => m.Stores.All(s => s.StoreId != id))
-            .Select(id => new MembershipStore { MembershipId = m.Id, StoreId = id }));
-        Index(db, m, after.Roles.Select(r => r.Code).ToList());
+        var sql = db.Sql;
+        var tenant = sql.TenantId;
+        var roleIds = after.Roles.Select(r => r.Id).Distinct().ToArray();
+        var storeIds = after.Stores.Distinct().ToArray();
+        await sql.Update(m);
+        await sql.Execute($"delete from membership_role where tenant_id = {tenant} and membership_id = {m.Id} and role_id <> all({roleIds})");
+        await sql.Execute($"insert into membership_role (tenant_id, membership_id, role_id) select {tenant}, {m.Id}, unnest({roleIds}) on conflict do nothing");
+        await sql.Execute($"delete from membership_store where tenant_id = {tenant} and membership_id = {m.Id} and store_id <> all({storeIds})");
+        await sql.Execute($"insert into membership_store (tenant_id, membership_id, store_id) select {tenant}, {m.Id}, unnest({storeIds}) on conflict do nothing");
+        await Index(db, m, after.Roles.Select(r => r.Code).ToList());
         var snapshot = after.Snapshot();
         if (Crud.Json(snapshot) != Crud.Json(before))
         {
@@ -187,8 +185,10 @@ public static class Memberships
     /// <summary>409 last_owner unless another active owner remains</summary>
     public static async Task RequireOtherOwner(AppDbContext db, CancellationToken ct)
     {
-        var owner = await db.Roles.Where(r => r.Code == Common.Security.Access.OwnerRole).Select(r => r.Id).ToListAsync(ct);
-        var owners = await db.Memberships.CountAsync(m => m.Status == "active" && m.Roles.Any(r => owner.Contains(r.RoleId)), ct);
+        var owners = await db.Sql.Count<Membership>($"""
+            t.status = 'active' and exists (select 1 from membership_role mr join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
+            where mr.tenant_id = t.tenant_id and mr.membership_id = t.id and r.code = {Common.Security.Access.OwnerRole})
+            """, ct);
         if (owners <= 1)
         {
             throw Problem.Conflict("last_owner", "A empresa precisa de ao menos um proprietário ativo.").ToException();
@@ -200,18 +200,18 @@ public static class Memberships
     {
         var now = Clock.Now();
         var company = db.Tenant.TenantId;
-        return db.RefreshTokens.Where(t => t.UserId == user && t.CompanyId == company && t.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), ct);
+        return db.Sql.Execute($"update refresh_token set revoked_at = {now} where user_id = {user} and company_id = {company} and revoked_at is null", ct);
     }
 
     /// <summary>Deletes the membership (to the trash), its index and its sessions in the company; the global user stays</summary>
     public static async Task Remove(AppDbContext db, AuditTrail trail, Member member, CancellationToken ct)
     {
-        db.Memberships.Remove(member.Row);
-        if (await db.UserCompanies.FindAsync([member.Row.Id], ct) is { } index)
-        {
-            db.UserCompanies.Remove(index);
-        }
+        var sql = db.Sql;
+        var id = member.Row.Id;
+        await sql.Execute($"delete from membership_role where tenant_id = {sql.TenantId} and membership_id = {id}", ct);
+        await sql.Execute($"delete from membership_store where tenant_id = {sql.TenantId} and membership_id = {id}", ct);
+        await sql.Execute($"delete from user_company where membership_id = {id}", ct);
+        await sql.Delete(member.Row, ct);
         await RevokeUserInCompany(db, member.Row.UserId, ct);
         trail.Record(Entity, member.Row.Id, RevType.Delete, member.Snapshot());
     }

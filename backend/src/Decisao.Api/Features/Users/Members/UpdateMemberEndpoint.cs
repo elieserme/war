@@ -56,7 +56,7 @@ public sealed class UpdateMemberEndpoint(AppDbContext db, Writes writes, Authent
             row.JobTitle = request.JobTitle;
             row.DefaultStoreId = request.DefaultStoreId;
             row.CommissionPercent = Math.Round(request.CommissionPercent ?? 0m, 4, MidpointRounding.ToEven);
-            Memberships.Update(db, trail, before, member with { Roles = roles, Stores = stores });
+            await Memberships.Update(db, trail, before, member with { Roles = roles, Stores = stores });
             if (status != "active")
             {
                 await Memberships.RevokeUserInCompany(db, row.UserId, ct);
