@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Infrastructure.Sync;
 
@@ -116,17 +115,17 @@ public sealed class Pusher(IServiceScopeFactory scopes, Changes changes, HttpCli
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var seconds = PushEvery.TotalSeconds;
-        var targets = await db.Database.SqlQuery<Target>($"""
+        var targets = await db.Sql.Rows($"""
             update sync_device set pushed_at = now() where tenant_id = {tenant} and push_token is not null and revoked_at is null
                 and (pushed_at is null or pushed_at <= now() - make_interval(secs => {seconds}))
-            returning id as "Id", push_token as "Token"
-            """).ToListAsync(ct);
+            returning id, push_token
+            """, r => new Target(r.GetGuid(0), r.GetString(1)), ct);
         foreach (var batch in targets.Chunk(Batch))
         {
             foreach (var gone in await Send(batch, ct))
             {
                 // Expo no longer knows the token (the app was removed, the token changed)
-                await db.Database.ExecuteSqlAsync(
+                await db.Sql.Execute(
                     $"update sync_device set push_token = null where tenant_id = {tenant} and id = {gone.Id} and push_token = {gone.Token}", ct);
             }
         }

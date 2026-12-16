@@ -54,7 +54,7 @@ public sealed class SyncEvents(AppDbContext db, Authenticator authenticator, Cha
         var caller = await authenticator.Caller();
         var tenant = caller.Company();
         caller.Require("products.read");
-        await Devices.Check(db, caller, QueryParams.Of(HttpContext.Request), ct);
+        await Devices.Check(db.Sql, caller, QueryParams.Of(HttpContext.Request), ct);
         var readable = SyncFeed.Entities.Where(e => caller.Can(e.Permission)).Select(e => e.Name).ToList();
         using var subscription = changes.Subscribe(tenant);
         using var end = CancellationTokenSource.CreateLinkedTokenSource(ct, changes.Done);

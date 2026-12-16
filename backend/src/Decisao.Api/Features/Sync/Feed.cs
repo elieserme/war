@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text;
@@ -26,7 +27,6 @@ using Decisao.Api.Features.Units;
 using Decisao.Api.Features.Warehouses;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Sync;
 
@@ -139,23 +139,30 @@ public abstract class SyncEntity(string name, string permission)
         public Guid Id { get; init; }
     }
 
-    protected static async Task<List<Position>> Positions<T>(IQueryable<T> query, Expression<Func<T, Row>> position, Position? after,
-        DateTime horizon, int take, CancellationToken ct) where T : class
+    /// <summary>The positions (updated_at, id) of the rows of the table t of the company where the condition holds</summary>
+    protected static async Task<List<Position>> Positions(Sql sql, string table, SqlText where, Position? after, DateTime horizon,
+        int take, CancellationToken ct)
     {
+        var text = new SqlText("select t.updated_at, t.id from " + table + " t where t.tenant_id = ").Value(sql.TenantId)
+            .Push(" and ").Also(x => Crud.Append(x, where)).Append($" and t.updated_at <= {horizon}");
         // (updated_at, id) > (t, i), as the index of the sync reads it
-        var rows = query.Select(position).Where(p => p.At <= horizon);
         if (after is { } last)
         {
-            var (at, id) = (last.At, last.Id);
-            rows = rows.Where(p => p.At > at || (p.At == at && p.Id > id));
+            text.Append($" and (t.updated_at, t.id) > ({last.At}, {last.Id})");
         }
-        return (await rows.OrderBy(p => p.At).ThenBy(p => p.Id).Take(take).ToListAsync(ct)).Select(p => new Position(p.At, p.Id)).ToList();
+        text.Push(" order by t.updated_at, t.id limit ").Value(take);
+        return await sql.Rows(text, r => new Position(r.GetFieldValue<DateTime>(0), r.GetGuid(1)), ct);
     }
+
+    /// <summary>Which of the ids are rows of the table of the company</summary>
+    protected static Task<List<Guid>> Ids(Sql sql, string table, IReadOnlyList<Guid> ids, CancellationToken ct) =>
+        sql.Rows(new SqlText("select id from " + table + " where tenant_id = ").Value(sql.TenantId).Append($" and id = any({ids.ToArray()})"),
+            r => r.GetGuid(0), ct);
 }
 
 /// <summary>An entity of a resource: its rows as the GET of the resource presents them</summary>
 public sealed class ResourceEntity<TResource, TEntity, TRequest, TResponse>(string name,
-    Func<SyncSession, IQueryable<TEntity>, IQueryable<TEntity>>? scope = null)
+    Action<SyncSession, SqlText>? scope = null)
     : SyncEntity(name, new TResource().Action("read"))
     where TResource : CrudResource<TEntity, TRequest, TResponse>, new()
     where TEntity : AuditedEntity, new() where TRequest : class, IHasId where TResponse : class
@@ -166,18 +173,19 @@ public sealed class ResourceEntity<TResource, TEntity, TRequest, TResponse>(stri
 
     public override Task<List<Position>> Page(SyncSession s, Position? after, DateTime horizon, int take, CancellationToken ct)
     {
-        var query = s.Db.Set<TEntity>().AsNoTracking().Where(e => e.UpdatedAt != null);
-        return Positions(scope is null ? query : scope(s, query), e => new Row { At = e.UpdatedAt!.Value, Id = e.Id }, after, horizon, take, ct);
+        var where = new SqlText("t.updated_at is not null");
+        scope?.Invoke(s, where);
+        return Positions(s.Db.Sql, Table<TEntity>.Map.Name, where, after, horizon, take, ct);
     }
 
     public override async Task<Dictionary<Guid, JsonNode?>> Present(SyncSession s, IReadOnlyList<Guid> ids, CancellationToken ct)
     {
-        var records = await Resource.Query(s.Db).AsNoTracking().Where(e => ids.Contains(e.Id)).ToListAsync(ct);
+        var records = await Crud.Read(Resource, s.Db.Sql, s.Db.Sql.From<TEntity>($"t.id = any({ids.ToArray()})"), ct);
         return records.ToDictionary(r => r.Id, r => JsonConventions.ToNode(Resource.Present(r, s.Caller)));
     }
 
     public override Task<List<Guid>> Alive(SyncSession s, IReadOnlyList<Guid> ids, CancellationToken ct) =>
-        s.Db.Set<TEntity>().Where(e => ids.Contains(e.Id)).Select(e => e.Id).ToListAsync(ct);
+        Ids(s.Db.Sql, Table<TEntity>.Map.Name, ids, ct);
 }
 
 /// <summary>A stock balance as GET /v1/stock/balances lists it, with its id</summary>
@@ -185,22 +193,27 @@ public sealed class BalanceEntity() : SyncEntity("stock_balance", "stock.read")
 {
     public override Task<List<Position>> Page(SyncSession s, Position? after, DateTime horizon, int take, CancellationToken ct)
     {
-        var query = s.Db.StockBalances.AsNoTracking();
+        var where = new SqlText("true");
         if (s.Stores.Count > 0)
         {
-            query = query.Where(b => s.Db.Warehouses.Any(w => w.Id == b.WarehouseId && s.Stores.Contains(w.StoreId)));
+            where.Append($" and exists (select 1 from warehouse w where w.tenant_id = t.tenant_id and w.id = t.warehouse_id and w.store_id = any({s.Stores.ToArray()}))");
         }
-        return Positions(query, b => new Row { At = b.UpdatedAt, Id = b.Id }, after, horizon, take, ct);
+        return Positions(s.Db.Sql, "stock_balance", where, after, horizon, take, ct);
     }
 
     public override async Task<Dictionary<Guid, JsonNode?>> Present(SyncSession s, IReadOnlyList<Guid> ids, CancellationToken ct)
     {
         var cost = s.Caller.Can(SalesOrderResource.ViewCost);
-        var rows = await (from b in s.Db.StockBalances.AsNoTracking()
-            join w in s.Db.Warehouses on b.WarehouseId equals w.Id
-            where ids.Contains(b.Id)
-            select new { b.Id, b.ProductId, b.WarehouseId, w.StoreId, b.Quantity, b.ReservedQuantity, b.AverageCost, b.LastMovementAt })
-            .ToListAsync(ct);
+        var rows = await s.Db.Sql.Rows($"""
+            select b.id, b.product_id, b.warehouse_id, w.store_id, b.quantity, b.reserved_quantity, b.average_cost, b.last_movement_at
+            from stock_balance b join warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id
+            where b.tenant_id = {s.Db.CurrentTenantId} and b.id = any({ids.ToArray()})
+            """, r => new
+            {
+                Id = r.GetGuid(0), ProductId = r.GetGuid(1), WarehouseId = r.GetGuid(2), StoreId = r.GetGuid(3), Quantity = r.GetDecimal(4),
+                ReservedQuantity = r.GetDecimal(5), AverageCost = r.GetDecimal(6),
+                LastMovementAt = r.IsDBNull(7) ? (DateTime?)null : r.GetFieldValue<DateTime>(7),
+            }, ct);
         return rows.ToDictionary(b => b.Id, b => (JsonNode?)new JsonObject
         {
             ["id"] = b.Id, ["productId"] = b.ProductId, ["warehouseId"] = b.WarehouseId, ["storeId"] = b.StoreId,
@@ -220,22 +233,29 @@ public sealed class CashSessionEntity() : SyncEntity("cash_session", "cash_sessi
     public override Task<List<Position>> Page(SyncSession s, Position? after, DateTime horizon, int take, CancellationToken ct)
     {
         var user = s.Caller.UserId;
-        var query = s.Db.CashSessions.AsNoTracking().Where(c => c.UpdatedAt != null && c.OperatorId == user);
+        var where = new SqlText("t.updated_at is not null").Append($" and t.operator_id = {user}");
         if (s.Stores.Count > 0)
         {
-            query = query.Where(c => s.Stores.Contains(c.StoreId));
+            where.Append($" and t.store_id = any({s.Stores.ToArray()})");
         }
         var since = Clock.Now().AddDays(-SyncFeed.Window);
-        query = s.Mobile ? query.Where(c => c.Status == "open") : query.Where(c => c.Status == "open" || c.OpenedAt >= since);
-        return Positions(query, c => new Row { At = c.UpdatedAt!.Value, Id = c.Id }, after, horizon, take, ct);
+        if (s.Mobile)
+        {
+            where.Push(" and t.status = 'open'");
+        }
+        else
+        {
+            where.Append($" and (t.status = 'open' or t.opened_at >= {since})");
+        }
+        return Positions(s.Db.Sql, "cash_session", where, after, horizon, take, ct);
     }
 
     public override async Task<Dictionary<Guid, JsonNode?>> Present(SyncSession s, IReadOnlyList<Guid> ids, CancellationToken ct) =>
-        (await s.Db.CashSessions.AsNoTracking().Where(c => ids.Contains(c.Id)).ToListAsync(ct))
+        (await s.Db.Sql.List<CashSession>($"t.id = any({ids.ToArray()})", ct: ct))
         .ToDictionary(c => c.Id, c => JsonConventions.ToNode(CashSessionResponse.Of(c)));
 
     public override Task<List<Guid>> Alive(SyncSession s, IReadOnlyList<Guid> ids, CancellationToken ct) =>
-        s.Db.CashSessions.Where(c => ids.Contains(c.Id)).Select(c => c.Id).ToListAsync(ct);
+        Ids(s.Db.Sql, "cash_session", ids, ct);
 }
 
 public static class SyncFeed
@@ -263,8 +283,6 @@ public static class SyncFeed
     private static readonly SalesOrderResource Sales = new();
     private static readonly ServiceOrderResource Orders = new();
 
-    private static IQueryable<T> Seen<T>(IQueryable<T> query, Expression<Func<T, bool>>? visible) =>
-        visible is null ? query : query.Where(visible);
 
     /// <summary>
     /// The order is the one of the references: a store before its warehouses, a product before
@@ -273,9 +291,9 @@ public static class SyncFeed
     public static readonly IReadOnlyList<SyncEntity> Entities =
     [
         new ResourceEntity<StoreResource, Store, StoreRequest, StoreResponse>("store",
-            (s, q) => s.Stores.Count > 0 ? q.Where(e => s.Stores.Contains(e.Id)) : q),
+            (s, q) => q.Also(_ => { if (s.Stores.Count > 0) { q.Append($" and t.id = any({s.Stores.ToArray()})"); } })),
         new ResourceEntity<WarehouseResource, Warehouse, WarehouseRequest, WarehouseResponse>("warehouse",
-            (s, q) => s.Stores.Count > 0 ? q.Where(e => s.Stores.Contains(e.StoreId)) : q),
+            (s, q) => q.Also(_ => { if (s.Stores.Count > 0) { q.Append($" and t.store_id = any({s.Stores.ToArray()})"); } })),
         new ResourceEntity<ProductCategoryResource, ProductCategory, ProductCategoryRequest, ProductCategoryResponse>("category"),
         new ResourceEntity<UnitResource, Unit, UnitRequest, UnitResponse>("unit"),
         new ResourceEntity<BrandResource, Brand, BrandRequest, BrandResponse>("brand"),
@@ -286,29 +304,43 @@ public static class SyncFeed
         new ResourceEntity<ServiceOrderQuestionResource, ServiceOrderQuestion, ServiceOrderQuestionRequest, ServiceOrderQuestionResponse>(
             "service_order_question"),
         new BalanceEntity(),
-        new ResourceEntity<PartnerResource, Partner, PartnerRequest, PartnerResponse>("partner", (_, q) => q.Where(p => p.IsCustomer)),
+        new ResourceEntity<PartnerResource, Partner, PartnerRequest, PartnerResponse>("partner", (_, q) => q.Push(" and t.is_customer")),
         new CashSessionEntity(),
         new ResourceEntity<SalesOrderResource, SalesOrder, SalesOrderRequest, SalesOrderResponse>("sales_order", (s, q) =>
         {
             var user = s.Caller.UserId;
             if (s.Stores.Count > 0)
             {
-                q = q.Where(o => s.Stores.Contains(o.StoreId));
+                q.Append($" and t.store_id = any({s.Stores.ToArray()})");
             }
             var since = Clock.Today().AddDays(-(s.Mobile ? MobileWindow : Window));
-            q = s.Mobile ? q.Where(o => o.SellerId == user) : Seen(q, Sales.Visible(s.Caller));
-            return q.Where(o => o.IssueDate >= since);
+            if (s.Mobile)
+            {
+                q.Append($" and t.seller_id = {user}");
+            }
+            else
+            {
+                Sales.Scope(s.Caller)?.Invoke(q);
+            }
+            q.Append($" and t.issue_date >= {since}");
         }),
         new ResourceEntity<ServiceOrderResource, ServiceOrder, ServiceOrderRequest, ServiceOrderResponse>("service_order", (s, q) =>
         {
             var user = s.Caller.UserId;
             if (s.Stores.Count > 0)
             {
-                q = q.Where(o => s.Stores.Contains(o.StoreId));
+                q.Append($" and t.store_id = any({s.Stores.ToArray()})");
             }
             var since = Clock.Now().AddDays(-(s.Mobile ? MobileWindow : Window));
-            q = s.Mobile ? q.Where(o => o.TechnicianId == user || o.AttendantId == user) : Seen(q, Orders.Visible(s.Caller));
-            return q.Where(o => (o.Status != "delivered" && o.Status != "cancelled") || o.OpenedAt >= since);
+            if (s.Mobile)
+            {
+                q.Append($" and (t.technician_id = {user} or t.attendant_id = {user})");
+            }
+            else
+            {
+                Orders.Scope(s.Caller)?.Invoke(q);
+            }
+            q.Append($" and (t.status not in ('delivered', 'cancelled') or t.opened_at >= {since})");
         }),
     ];
 
@@ -367,11 +399,12 @@ public static class SyncFeed
             .ToDictionary(e => e.AuditType!);
         var kinds = byType.Keys.ToList();
         var after = cursor.Deletes;
-        var rows = await (from r in s.Db.AuditRecords.AsNoTracking()
-            join v in s.Db.AuditRevisions on r.RevisionId equals v.Id
-            where r.RevType == 2 && r.RevisionId > after && kinds.Contains(r.EntityType)
-            orderby r.RevisionId
-            select new { r.RevisionId, r.EntityType, r.EntityId, v.Timestamp }).Take(limit + 1).ToListAsync(ct);
+        var rows = await s.Db.Sql.Rows($"""
+            select r.revision_id, r.entity_type, r.entity_id, v.timestamp from audit_record r
+            join audit_revision v on v.tenant_id = r.tenant_id and v.id = r.revision_id
+            where r.tenant_id = {s.Db.CurrentTenantId} and r.rev_type = 2 and r.revision_id > {after} and r.entity_type = any({kinds.ToArray()})
+            order by r.revision_id limit {limit + 1}
+            """, r => new { RevisionId = r.GetInt64(0), EntityType = r.GetString(1), EntityId = r.GetGuid(2), Timestamp = r.GetInt64(3) }, ct);
         var until = new DateTimeOffset(horizon).ToUnixTimeMilliseconds();
         // Not yet: the ones after it wait as well, in the order of the history
         var found = rows.TakeWhile(r => r.Timestamp <= until).ToList();
@@ -414,7 +447,7 @@ public sealed class SyncChanges(AppDbContext db, Authenticator authenticator) : 
         caller.Company();
         caller.Require("products.read");
         var query = QueryParams.Of(HttpContext.Request);
-        await Devices.Check(db, caller, query, ct);
+        await Devices.Check(db.Sql, caller, query, ct);
         var mobile = query.Get("profile") switch
         {
             null or "desktop" => false,
