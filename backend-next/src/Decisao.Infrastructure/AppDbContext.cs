@@ -1,0 +1,41 @@
+using Decisao.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+
+namespace Decisao.Infrastructure;
+
+// Populated by an authenticated application boundary, never from an HTTP request body.
+public sealed record CompanyScope(Guid TenantId, Guid CompanyId, Guid ActorId, Guid CorrelationId);
+
+public sealed class AppDbContext : DbContext
+{
+    internal CompanyScope Scope { get; }
+    internal AppDbContext(DbContextOptions<AppDbContext> options, CompanyScope scope) : base(options)
+        => Scope = scope;
+
+    public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<Company> Companies => Set<Company>();
+    public DbSet<Store> Stores => Set<Store>();
+    public DbSet<Warehouse> Warehouses => Set<Warehouse>();
+
+    protected override void OnConfiguring(DbContextOptionsBuilder options) =>
+        options.AddInterceptors(new ScopeAuditInterceptor());
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        model.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+        model.Entity<Tenant>().HasQueryFilter(x => x.Id == Scope.TenantId);
+        model.Entity<Company>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.Id == Scope.CompanyId);
+        model.Entity<Store>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);
+        model.Entity<Warehouse>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);
+        model.Entity<Revision>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);
+    }
+}
+
+public sealed class DesignFactory : IDesignTimeDbContextFactory<AppDbContext>
+{
+    public AppDbContext CreateDbContext(string[] args) =>
+        new(new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(Environment.GetEnvironmentVariable("DECISAO_MIGRATIONS"))
+            .Options, new(Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty));
+}

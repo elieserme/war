@@ -1,0 +1,222 @@
+using Decisao.Domain;
+using Decisao.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Xunit;
+
+namespace Decisao.Tests;
+
+public sealed class IdTests
+{
+    [Fact]
+    public void GeneratesMonotonicV7()
+    {
+        var previous = Guid.Empty;
+        for (int i = 0; i < 5000; ++i)
+        {
+            var next = Ids.New();
+            Assert.True(Ids.IsV7(next) && next.CompareTo(previous) > 0);
+            previous = next;
+        }
+    }
+}
+
+// Use only a dedicated disposable PostgreSQL instance. Each fixture owns a random DB and login.
+public sealed class Database : IAsyncLifetime
+{
+    private readonly string name = "foundation_" + Guid.NewGuid().ToString("N");
+    private NpgsqlConnection admin = null!;
+    public NpgsqlDataSource Source { get; private set; } = null!;
+    public CompanySession Session => new(Source);
+    public Guid TenantId { get; } = Ids.New();
+    public Guid SecondTenantId { get; } = Ids.New();
+    public CompanyScope Scope(Guid tenant) => new(tenant, Ids.New(), Ids.New(), Ids.New());
+
+    public async Task InitializeAsync()
+    {
+        var config = Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN")
+            ?? throw new InvalidOperationException("Set DECISAO_TEST_ADMIN to a disposable PostgreSQL cluster.");
+        var cs = new NpgsqlConnectionStringBuilder(config) { Pooling = false };
+        admin = new NpgsqlConnection(cs.ConnectionString);
+        await admin.OpenAsync();
+        var password = Guid.NewGuid().ToString("N");
+        await Execute(admin, $"CREATE ROLE {name} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '{password}'");
+        await Execute(admin, $"CREATE DATABASE {name}");
+        cs.Database = name;
+        await using var owner = new NpgsqlConnection(cs.ConnectionString);
+        await owner.OpenAsync();
+        await using var context = new DesignFactory().CreateDbContext([]);
+        context.Database.SetDbConnection(owner);
+        await context.Database.MigrateAsync();
+        await context.Database.MigrateAsync();
+        Assert.False(context.Database.HasPendingModelChanges());
+        await Execute(owner, $"""
+            GRANT USAGE ON SCHEMA saas, organization, inventory, audit TO {name};
+            GRANT SELECT ON saas.tenant TO {name};
+            GRANT SELECT, INSERT, UPDATE ON organization.company, organization.store, inventory.warehouse TO {name};
+            GRANT SELECT, INSERT ON audit.revision TO {name};
+            """);
+        foreach (var tenant in new[] { TenantId, SecondTenantId })
+        {
+            await using var tx = await owner.BeginTransactionAsync();
+            await Execute(owner, $"SELECT set_config('app.tenant_id','{tenant}',true)");
+            await Execute(owner, $"INSERT INTO saas.tenant (id,name) VALUES ('{tenant}','Demo')");
+            await tx.CommitAsync();
+        }
+        cs.Username = name;
+        cs.Password = password;
+        cs.Pooling = true;
+        cs.MaxPoolSize = 1;
+        Source = NpgsqlDataSource.Create(cs.ConnectionString);
+    }
+
+    private static async Task Execute(NpgsqlConnection conn, string sql)
+    {
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        if (Source != null) await Source.DisposeAsync();
+        if (admin?.State != System.Data.ConnectionState.Open) return;
+        try
+        {
+            await Execute(admin, $"DROP DATABASE IF EXISTS {name}");
+            await Execute(admin, $"DROP ROLE IF EXISTS {name}");
+        }
+        finally { await admin.DisposeAsync(); }
+    }
+}
+
+public sealed class FoundationTests(Database db) : IClassFixture<Database>
+{
+    private Task<Guid> Seed(CompanyScope s, string document) =>
+        db.Session.RunAsync(s, (ctx, _) =>
+        {
+            ctx.Add(new Company(s.TenantId, s.CompanyId, document, "Demo"));
+            var store = new Store(s.TenantId, s.CompanyId, "Matriz");
+            ctx.Add(store);
+            ctx.Add(new Warehouse(s.TenantId, s.CompanyId, store.Id, "Principal"));
+            return Task.FromResult(store.Id);
+        });
+
+    [Fact]
+    public async Task RestrictsQueriesIncludingRawSqlAndReusedConnections()
+    {
+        var a = db.Scope(db.TenantId);
+        var b = db.Scope(db.TenantId);
+        var c = db.Scope(db.SecondTenantId);
+        var ids = new[] { await Seed(a, "00000000001"), await Seed(b, "00000000002"), await Seed(c, "00000000003") };
+        foreach (int i in new[] { 0, 1, 2, 0 })
+        {
+            var scope = new[] { a, b, c }[i];
+            await db.Session.RunAsync(scope, async (ctx, ct) =>
+            {
+                Assert.Equal(scope.TenantId, (await ctx.Tenants.IgnoreQueryFilters().SingleAsync(ct)).Id);
+                Assert.Equal(scope.CompanyId, (await ctx.Companies.IgnoreQueryFilters().SingleAsync(ct)).Id);
+                Assert.Equal(ids[i], (await ctx.Stores.SingleAsync(ct)).Id);
+                Assert.Equal(ids[i], (await ctx.Stores.IgnoreQueryFilters().SingleAsync(ct)).Id);
+                Assert.Equal(ids[i], (await ctx.Warehouses.IgnoreQueryFilters().SingleAsync(ct)).StoreId);
+                Assert.Equal(ids[i], await ctx.Database.SqlQuery<Guid>(
+                    $"SELECT id AS \"Value\" FROM organization.store").SingleAsync(ct));
+                return true;
+            });
+        }
+        await using var cmd = db.Source.CreateCommand("SELECT count(*) FROM organization.store");
+        Assert.Equal(0L, await cmd.ExecuteScalarAsync());
+    }
+
+    [Fact]
+    public async Task WritesOneRevisionPerCommitAndRollsBackBoth()
+    {
+        var s = db.Scope(db.TenantId);
+        await Seed(s, "00000000004");
+        await Assert.ThrowsAsync<OperationCanceledException>(() => db.Session.RunAsync<int>(s, async (ctx, ct) =>
+        {
+            (await ctx.Stores.SingleAsync(ct)).Rename("Rollback");
+            await ctx.SaveChangesAsync(ct);
+            throw new OperationCanceledException();
+        }));
+        await db.Session.RunAsync(s, async (ctx, ct) =>
+        {
+            var store = await ctx.Stores.SingleAsync(ct);
+            Assert.Equal("Matriz", store.Name);
+            store.Rename("Filial");
+            return true;
+        });
+        await db.Session.RunAsync(s, async (ctx, ct) =>
+        {
+            var rows = await ctx.Database.SqlQuery<int>(
+                $"SELECT jsonb_array_length(changes) AS \"Value\" FROM audit.revision").ToListAsync(ct);
+            Assert.Equal(new[] { 1, 3 }, rows.Order());
+            Assert.Equal("Filial", (await ctx.Stores.SingleAsync(ct)).Name);
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task RejectsForeignCompanyAtInterceptorAndAtDatabase()
+    {
+        var a = db.Scope(db.TenantId);
+        var b = db.Scope(db.TenantId);
+        var id = await Seed(b, "00000000005");
+        await Seed(a, "00000000006");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.Session.RunAsync(a, (ctx, _) =>
+        {
+            ctx.Add(new Store(b.TenantId, b.CompanyId, "Other"));
+            return Task.FromResult(true);
+        }));
+        var denied = await Assert.ThrowsAsync<PostgresException>(() => db.Session.RunAsync(a, (ctx, ct) =>
+            ctx.Database.ExecuteSqlAsync($"""
+                INSERT INTO organization.store (tenant_id,company_id,id,name)
+                VALUES ({b.TenantId},{b.CompanyId},{Ids.New()},'Other')
+                """, ct)));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, denied.SqlState);
+        var fk = await Assert.ThrowsAsync<DbUpdateException>(() => db.Session.RunAsync(a, (ctx, _) =>
+        {
+            ctx.Add(new Warehouse(a.TenantId, a.CompanyId, id, "Invalid"));
+            return Task.FromResult(true);
+        }));
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, ((PostgresException)fk.InnerException!).SqlState);
+    }
+
+    [Fact]
+    public async Task MissingScopeCannotReadOrWrite()
+    {
+        var scope = db.Scope(db.TenantId);
+        await Seed(scope, "00000000007");
+        await Assert.ThrowsAsync<ArgumentException>(() => db.Session.RunAsync(
+            scope with { CompanyId = Guid.Empty }, (_, _) => Task.FromResult(0)));
+        await using var read = db.Source.CreateCommand("""
+            SELECT (SELECT count(*) FROM saas.tenant) +
+                   (SELECT count(*) FROM organization.company) +
+                   (SELECT count(*) FROM organization.store) +
+                   (SELECT count(*) FROM inventory.warehouse) +
+                   (SELECT count(*) FROM audit.revision)
+            """);
+        Assert.Equal(0L, await read.ExecuteScalarAsync());
+        await using var write = db.Source.CreateCommand("""
+            INSERT INTO organization.store(tenant_id, company_id, id, name) VALUES ($1, $2, $3, 'Invalid')
+            """);
+        write.Parameters.Add(new NpgsqlParameter<Guid> { TypedValue = scope.TenantId });
+        write.Parameters.Add(new NpgsqlParameter<Guid> { TypedValue = scope.CompanyId });
+        write.Parameters.Add(new NpgsqlParameter<Guid> { TypedValue = Ids.New() });
+        var denied = await Assert.ThrowsAsync<PostgresException>(() => write.ExecuteNonQueryAsync());
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, denied.SqlState);
+    }
+
+    [Fact]
+    public async Task AllFoundationTablesEnforceRls()
+    {
+        await using var cmd = db.Source.CreateCommand("""
+            SELECT count(*), bool_and(c.relrowsecurity AND c.relforcerowsecurity)
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname IN ('saas','organization','inventory','audit') AND c.relkind = 'r'
+            """);
+        await using var rows = await cmd.ExecuteReaderAsync();
+        Assert.True(await rows.ReadAsync());
+        Assert.Equal(5L, rows.GetInt64(0));
+        Assert.True(rows.GetBoolean(1));
+    }
+}

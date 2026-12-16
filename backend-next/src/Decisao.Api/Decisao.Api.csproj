@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="FastEndpoints" />
+    <ProjectReference Include="../Decisao.Infrastructure/Decisao.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

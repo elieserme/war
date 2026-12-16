@@ -1,0 +1,60 @@
+using System.Text.Json;
+using Decisao.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+
+namespace Decisao.Infrastructure;
+
+internal sealed record Revision(Guid TenantId, Guid CompanyId, Guid Id, Guid ActorId,
+    Guid CorrelationId, DateTime CreatedAt, string Changes);
+
+internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
+{
+    private bool saved;
+
+    private void Prepare(AppDbContext db)
+    {
+        var s = db.Scope;
+        var entries = db.ChangeTracker.Entries()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .ToArray();
+        if (entries.Length == 0) return;
+        if (saved || db.Database.CurrentTransaction is null || s.ActorId == Guid.Empty)
+            throw new InvalidOperationException("Expected one audited write per transaction.");
+
+        var changes = new List<object>();
+        foreach (var e in entries)
+        {
+            if (e.State == EntityState.Deleted)
+                throw new InvalidOperationException("Physical deletion is not supported.");
+
+            // Explicit allowlist. Never serialize navigation graphs or sensitive fields.
+            object snapshot = e.Entity switch
+            {
+                Tenant t when t.Id == s.TenantId => new { t.Id, t.Name },
+                Company c when c.TenantId == s.TenantId && c.Id == s.CompanyId => new { c.Id, c.LegalName },
+                Store x when InScope(x, s) => new { x.Id, x.Name },
+                Warehouse w when InScope(w, s) => new { w.Id, w.StoreId, w.Name },
+                _ => throw new InvalidOperationException("Entity outside the authorized scope.")
+            };
+            changes.Add(new { entity = e.Metadata.ClrType.Name, action = e.State.ToString(), snapshot });
+        }
+
+        saved = true;
+        db.Add(new Revision(s.TenantId, s.CompanyId, Ids.New(), s.ActorId,
+            s.CorrelationId, DateTime.UtcNow, JsonSerializer.Serialize(changes)));
+    }
+
+    private static bool InScope(ICompanyRow row, CompanyScope s) =>
+        row.TenantId == s.TenantId && row.CompanyId == s.CompanyId;
+
+    public override InterceptionResult<int> SavingChanges(DbContextEventData data, InterceptionResult<int> result)
+    {
+        Prepare((AppDbContext)data.Context!);
+        return result;
+    }
+
+    public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+        DbContextEventData data, InterceptionResult<int> result, CancellationToken ct = default)
+        => ValueTask.FromResult(SavingChanges(data, result));
+}
