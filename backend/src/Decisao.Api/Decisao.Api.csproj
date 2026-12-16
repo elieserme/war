@@ -12,7 +12,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- Two types of one name in ApiJsonContext: the source generator would keep only the first -->
-    <WarningsAsErrors>$(WarningsAsErrors);SYSLIB1031</WarningsAsErrors>
+    <WarningsAsErrors>$(WarningsAsErrors);SYSLIB1031;CS4014</WarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>

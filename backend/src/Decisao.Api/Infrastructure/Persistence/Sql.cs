@@ -95,6 +95,13 @@ public sealed class SqlText
         return this;
     }
 
+    /// <summary>Runs the action on the text (to chain a helper)</summary>
+    public SqlText Also(Action<SqlText> action)
+    {
+        action(this);
+        return this;
+    }
+
     /// <summary>" and " + the condition (when there is one already)</summary>
     public SqlText And(FormattableString condition)
     {
@@ -310,6 +317,45 @@ public sealed class Sql(AppDbContext db, AppSettings settings)
         }
     }
 
+    /// <summary>select ... for update of the row of the company (nothing when there is none), until the commit</summary>
+    public Task Lock<T>(Guid id, CancellationToken ct = default) where T : class
+    {
+        var map = Table<T>.Map;
+        return Execute(new SqlText("select 1 from " + map.Name + " t where ").Also(s => Scope(s, map)).And($"t.id = {id} for update"), ct);
+    }
+
+    /// <summary>
+    /// The rows of every company (the jobs, the platform): the statement carries the comment
+    /// -- all-tenants of the guard
+    /// </summary>
+    public Task<List<T>> ListAll<T>(FormattableString? where = null, string? order = null, CancellationToken ct = default) where T : class
+    {
+        var map = Table<T>.Map;
+        var sql = new SqlText("select " + map.Select("t") + " from " + map.Name + " t where true");
+        if (where is not null)
+        {
+            sql.Push(" and (").Append(where).Push(")");
+        }
+        if (order is not null)
+        {
+            sql.Push(" order by " + order);
+        }
+        sql.Push(" -- all-tenants");
+        return List<T>(sql, ct);
+    }
+
+    public async Task<T?> FirstAll<T>(FormattableString where, string? order = null, CancellationToken ct = default) where T : class
+    {
+        var map = Table<T>.Map;
+        var sql = new SqlText("select " + map.Select("t") + " from " + map.Name + " t where (").Append(where).Push(")");
+        if (order is not null)
+        {
+            sql.Push(" order by " + order);
+        }
+        sql.Push(" limit 1 -- all-tenants");
+        return (await List<T>(sql, ct)) is [var first] ? first : null;
+    }
+
     // The writes
 
     private void Stamp<T>(T entity, bool insert, DateTime now) where T : class
@@ -423,6 +469,9 @@ public sealed class Sql(AppDbContext db, AppSettings settings)
     }
 
     public Task Delete<T>(T entity, CancellationToken ct = default) where T : class => DeleteMany<T>([entity], ct);
+
+    /// <summary>A copy of the record as it is now, for <see cref="Save{T}"/></summary>
+    public T Copy<T>(T entity) where T : class => Table<T>.Map.Copy(entity);
 
     /// <summary>
     /// Writes a record that was read before (<paramref name="stored"/>, as it was): nothing when

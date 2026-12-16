@@ -371,7 +371,7 @@ public static class Invoices
         var grace = tx.Settings.BillingGraceDays;
         foreach (var o in owners)
         {
-            MailOutbox.Enqueue(db, inv.CompanyId, o.Email, template, new Dictionary<string, string>
+            await MailOutbox.Enqueue(db, inv.CompanyId, o.Email, template, new Dictionary<string, string>
             {
                 ["name"] = o.Name, ["company"] = inv.CompanyName, ["number"] = inv.Number.ToString(CultureInfo.InvariantCulture),
                 ["total"] = Brl(total), ["plan"] = plan, ["period"] = Day(inv.PeriodStart) + " a " + Day(inv.PeriodEnd),

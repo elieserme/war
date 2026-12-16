@@ -46,6 +46,9 @@ public abstract class Table<T> where T : class
 
     public abstract void BindKey(NpgsqlParameterCollection parameters, T entity);
 
+    /// <summary>A copy of the row (its columns; the lists copied too), to tell later what changed</summary>
+    public abstract T Copy(T entity);
+
     /// <summary>Whether the two rows have the same values, but for the stamps (nothing to update)</summary>
     public abstract bool Same(T a, T b);
 

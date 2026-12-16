@@ -1,10 +1,10 @@
+using Decisao.Api.Domain.Entities;
 using Decisao.Api.Common;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Auth.Sessions;
 
@@ -22,7 +22,7 @@ public sealed class EndSessionEndpoint(AppDbContext db, Writes writes, Authentic
         var family = Ids.FromPath(Route<string>("familyId", isRequired: false));
         await using (var write = await writes.BeginGlobal(caller.UserId, ct))
         {
-            if (!await db.RefreshTokens.AnyAsync(t => t.UserId == caller.UserId && t.FamilyId == family && t.RevokedAt == null, ct))
+            if (!await db.Sql.Exists<RefreshToken>($"t.user_id = {caller.UserId} and t.family_id = {family} and t.revoked_at is null", ct))
             {
                 throw Problem.NotFound().ToException();
             }

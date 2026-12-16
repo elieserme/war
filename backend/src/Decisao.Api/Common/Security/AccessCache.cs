@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
-using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Common.Security;
 
@@ -44,28 +42,29 @@ public sealed class AccessCache(IServiceScopeFactory scopes)
 
     public static async Task<Access> ReadAccess(AppDbContext db, string company, Guid membership)
     {
-        var state = await db.Memberships.AsNoTracking()
-            .Where(m => m.Id == membership)
-            .Select(m => new
-            {
-                // The membership, its company (not blocked by the platform) and its user (not blocked)
-                Active = m.Status == "active" && db.Companies.Any(c => c.Id == company && c.Status == "active")
-                    && db.CustomUsers.Any(u => u.Id == m.UserId && u.BlockedAt == null),
-                ReadOnly = db.Subscriptions.Any(s => s.CompanyId == company && s.Status == "read_only"),
-                Roles = db.MembershipRoles.Where(r => r.MembershipId == m.Id)
-                    .Join(db.Roles, r => r.RoleId, r => r.Id, (_, r) => new { r.Code, r.PermissionCodes }).ToList(),
-                Stores = m.Stores.OrderBy(s => s.StoreId).Select(s => s.StoreId).ToList(),
-            })
-            .FirstOrDefaultAsync();
-        if (state is null)
+        var sql = db.Sql;
+        // The membership, its company (not blocked by the platform) and its user (not blocked)
+        var states = await sql.Rows($"""
+            select m.status = 'active' and exists (select 1 from company c where c.id = {company} and c.status = 'active')
+                   and exists (select 1 from custom_user u where u.id = m.user_id and u.blocked_at is null),
+                   exists (select 1 from subscription s where s.company_id = {company} and s.status = 'read_only'),
+                   array(select s.store_id from membership_store s where s.tenant_id = m.tenant_id and s.membership_id = m.id order by s.store_id)
+            from membership m where m.tenant_id = {company} and m.id = {membership}
+            """, r => (Active: r.GetBoolean(0), ReadOnly: r.GetBoolean(1), Stores: r.GetFieldValue<Guid[]>(2)));
+        if (states is not [var state])
         {
             return Access.None;
         }
-        var roles = state.Roles.Select(r => r.Code).Order(StringComparer.Ordinal).ToList();
+        var granted = await sql.Rows($"""
+            select r.code, r.permission_codes from membership_role mr
+            join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
+            where mr.tenant_id = {company} and mr.membership_id = {membership}
+            """, r => (Code: r.GetString(0), Permissions: r.GetFieldValue<string[]>(1)));
+        var roles = granted.Select(r => r.Code).Order(StringComparer.Ordinal).ToList();
         var owner = roles.Contains(Access.OwnerRole);
         var permissions = owner
-            ? (await db.Set<Permission>().AsNoTracking().Select(p => p.Code).ToListAsync()).ToHashSet(StringComparer.Ordinal)
-            : state.Roles.SelectMany(r => r.PermissionCodes).ToHashSet(StringComparer.Ordinal);
-        return new Access(state.Active, owner, roles, permissions, state.Stores, state.ReadOnly);
+            ? (await sql.Rows($"select code from permission", r => r.GetString(0))).ToHashSet(StringComparer.Ordinal)
+            : granted.SelectMany(r => r.Permissions).ToHashSet(StringComparer.Ordinal);
+        return new Access(state.Active, owner, roles, permissions, state.Stores.ToList(), state.ReadOnly);
     }
 }

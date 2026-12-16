@@ -105,7 +105,7 @@ public sealed class Retention(AppDbContext db, AppSettings settings, IObjectStor
             select new { u.Name, u.Email }).ToListAsync(ct);
         foreach (var owner in owners)
         {
-            MailOutbox.Enqueue(db, company, owner.Email, "company_inactive", new Dictionary<string, string>
+            await MailOutbox.Enqueue(db, company, owner.Email, "company_inactive", new Dictionary<string, string>
             {
                 ["name"] = owner.Name,
                 ["company"] = tradeName,

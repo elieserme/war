@@ -25,12 +25,16 @@ public sealed partial class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public TenantContext Tenant { get; private set; } = new();
 
+    /// <summary>The SQL of the request, on the connection and transaction of the context</summary>
+    public Sql Sql { get; private set; } = null!;
+
     /// <summary>A context of the pool for the scope (the request), with its tenant and audit</summary>
     public static AppDbContext Rent(IServiceProvider services)
     {
         var db = services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContext();
         db.Tenant = services.GetRequiredService<TenantContext>();
         db.Audit = services.GetRequiredService<AuditTrail>();
+        db.Sql = new Sql(db, services.GetRequiredService<Common.Settings.AppSettings>());
         return db;
     }
 

@@ -1,7 +1,6 @@
 using System.Globalization;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Common.Documents;
 
@@ -11,13 +10,11 @@ public static class DocumentNumbers
     /// <summary>The next number of the sequence and its code; the row stays locked until the commit</summary>
     public static async Task<(long Number, string Code)> Next(AppDbContext db, string key)
     {
-        var sequence = await db.DocumentSequences
-            .FromSql($"select * from document_sequence where tenant_id = {db.CurrentTenantId} and key = {key} for update")
-            .FirstOrDefaultAsync() ?? throw new InvalidOperationException("no document sequence " + key);
-        var number = sequence.NextValue;
-        sequence.NextValue = number + 1;
-        await db.SaveChangesAsync();
-        return (number, sequence.Prefix + number.ToString(CultureInfo.InvariantCulture).PadLeft(Math.Max((int)sequence.Padding, 0), '0'));
+        // One statement: the row is locked until the commit, and the number taken is the one before
+        var rows = await db.Sql.Rows($"update document_sequence set next_value = next_value + 1 where tenant_id = {db.CurrentTenantId} and key = {key} returning next_value - 1, prefix, padding",
+            r => (Number: r.GetInt64(0), Prefix: r.GetString(1), Padding: (int)r.GetFieldValue<short>(2)));
+        var (number, prefix, padding) = rows is [var row] ? row : throw new InvalidOperationException("no document sequence " + key);
+        return (number, prefix + number.ToString(CultureInfo.InvariantCulture).PadLeft(Math.Max(padding, 0), '0'));
     }
 
     public static ProblemException InvalidStatus(string status, string action) =>

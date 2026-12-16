@@ -3,7 +3,6 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Auth.Invitations;
 
@@ -14,8 +13,7 @@ public static class PendingInvitations
     {
         var hash = OpaqueTokens.Hash(token ?? "");
         var now = Clock.Now();
-        return await db.Invitations.AsNoTracking()
-            .FirstOrDefaultAsync(i => i.TokenHash == hash && i.Status == "pending" && i.ExpiresAt > now, ct)
+        return await db.Sql.First<Invitation>($"t.token_hash = {hash} and t.status = 'pending' and t.expires_at > {now}", ct: ct)
             ?? throw Problem.NotFound().ToException();
     }
 }

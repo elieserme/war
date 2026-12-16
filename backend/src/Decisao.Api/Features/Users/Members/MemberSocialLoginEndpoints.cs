@@ -60,7 +60,7 @@ public static class MemberSocialLogin
             services.GetRequiredService<AuditTrail>().Record(Memberships.Entity, member.Row.Id, RevType.Update, snapshot);
             var owner = await db.CustomUsers.Where(u => u.Id == caller.UserId).Select(u => u.Name).FirstAsync(ct);
             var company = await db.Companies.Where(c => c.Id == tenant).Select(c => c.TradeName).FirstAsync(ct);
-            MailOutbox.Enqueue(db, tenant, user.Email, enable ? "social_login_enabled" : "social_login_disabled", new Dictionary<string, string>
+            await MailOutbox.Enqueue(db, tenant, user.Email, enable ? "social_login_enabled" : "social_login_disabled", new Dictionary<string, string>
             {
                 ["name"] = user.Name, ["by"] = owner + ", proprietário de " + company,
                 ["link"] = services.GetRequiredService<AppSettings>().WebUrl + "/account/security",

@@ -22,7 +22,7 @@ public static class InvitationMail
         invitation.Status = "pending";
         var company = db.Tenant.TenantId;
         var tradeName = await db.Companies.Where(c => c.Id == company).Select(c => c.TradeName).FirstAsync(ct);
-        MailOutbox.Enqueue(db, company, invitation.Email, "invite", new Dictionary<string, string>
+        await MailOutbox.Enqueue(db, company, invitation.Email, "invite", new Dictionary<string, string>
         {
             ["name"] = invitation.Name ?? "",
             ["company"] = tradeName,

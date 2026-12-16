@@ -10,7 +10,6 @@ using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
 using FluentValidation;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Auth.Social;
 
@@ -89,23 +88,21 @@ public static class SocialLogin
     }
 
     /// <summary>Links the account of the provider to the user and tells them by e-mail</summary>
-    public static void Link(AppDbContext db, AppSettings settings, string? company, CustomUser user, SocialIdentity id, DateTime now)
+    public static async Task Link(AppDbContext db, AppSettings settings, string? company, CustomUser user, SocialIdentity id, DateTime now)
     {
-        db.UserIdentities.Add(new UserIdentity
+        await db.Sql.Insert(new UserIdentity
         {
             Id = Ids.New(), UserId = user.Id, Provider = id.Provider, Subject = id.Subject,
             Email = id.Email.Length > 0 ? id.Email : null, CreatedAt = now, LastUsedAt = now,
         });
-        SecondFactor.Notify(db, settings, company, user, "social_login_linked", ("provider", Names[id.Provider]));
+        await SecondFactor.Notify(db, settings, company, user, "social_login_linked", ("provider", Names[id.Provider]));
     }
 
     /// <summary>The sign in with the providers of the user: on or off, the providers configured and the accounts linked</summary>
     public static async Task<SocialStatus> Status(AppDbContext db, SocialVerifier verifier, Guid userId, CancellationToken ct)
     {
-        var user = await db.CustomUsers.AsNoTracking().Where(u => u.Id == userId)
-            .Select(u => new { u.SocialLoginDisabledAt, u.SocialLoginDisabledBy }).FirstOrDefaultAsync(ct)
-            ?? throw Problem.NotFound().ToException();
-        var identities = (await db.UserIdentities.AsNoTracking().Where(i => i.UserId == userId).ToListAsync(ct))
+        var user = await db.Sql.Find<CustomUser>(userId, ct) ?? throw Problem.NotFound().ToException();
+        var identities = (await db.Sql.List<UserIdentity>($"t.user_id = {userId}", ct: ct))
             .OrderBy(i => SocialVerifier.Providers.ToList().IndexOf(i.Provider))
             .Select(i => new SocialIdentityView(i.Provider, i.Email, i.CreatedAt, i.LastUsedAt)).ToList();
         return new SocialStatus(user.SocialLoginDisabledAt is null, user.SocialLoginDisabledAt, user.SocialLoginDisabledBy,
@@ -120,8 +117,7 @@ public static class SocialLogin
     /// </summary>
     public static async Task<CustomUser> Disable(AppDbContext db, Guid userId, string by, Guid? kept, CancellationToken ct)
     {
-        var user = await db.CustomUsers.FromSql($"select * from custom_user where id = {userId} for update").FirstOrDefaultAsync(ct)
-            ?? throw Problem.NotFound().ToException();
+        var user = await LockUser(db, userId, ct);
         if (user.SocialLoginDisabledAt is not null)
         {
             throw Problem.Conflict("social_login_disabled", "O login com Google e Apple deste usuário já está desativado.").ToException();
@@ -129,8 +125,8 @@ public static class SocialLogin
         var now = Clock.Now();
         user.SocialLoginDisabledAt = now;
         user.SocialLoginDisabledBy = by;
-        user.UpdatedAt = now;
-        await db.UserIdentities.Where(i => i.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Sql.Update(user, ct);
+        await db.Sql.Execute($"delete from user_identity where user_id = {userId}", ct);
         await RefreshTokens.RevokeUser(db, userId, kept, ct);
         return user;
     }
@@ -141,8 +137,7 @@ public static class SocialLogin
     /// </summary>
     public static async Task<CustomUser> Enable(AppDbContext db, Guid userId, bool byPlatform, CancellationToken ct)
     {
-        var user = await db.CustomUsers.FromSql($"select * from custom_user where id = {userId} for update").FirstOrDefaultAsync(ct)
-            ?? throw Problem.NotFound().ToException();
+        var user = await LockUser(db, userId, ct);
         if (user.SocialLoginDisabledAt is null)
         {
             throw Problem.Conflict("social_login_enabled", "O login com Google e Apple já está ativo para este usuário.").ToException();
@@ -154,9 +149,13 @@ public static class SocialLogin
         }
         user.SocialLoginDisabledAt = null;
         user.SocialLoginDisabledBy = null;
-        user.UpdatedAt = Clock.Now();
+        await db.Sql.Update(user, ct);
         return user;
     }
+
+    private static async Task<CustomUser> LockUser(AppDbContext db, Guid id, CancellationToken ct) =>
+        (await db.Sql.List<CustomUser>(db.Sql.From<CustomUser>($"t.id = {id}").Push(" for update"), ct)).FirstOrDefault()
+        ?? throw Problem.NotFound().ToException();
 }
 
 /// <summary>
@@ -177,12 +176,11 @@ public sealed class SocialSignInEndpoint(AppDbContext db, Writes writes, TokenIs
     {
         var id = await SocialLogin.Identity(verifier, HttpContext, request, ct);
         var name = SocialLogin.Names[id.Provider];
-        Guid? userId = await db.UserIdentities.AsNoTracking().Where(i => i.Provider == id.Provider && i.Subject == id.Subject)
-            .Select(i => (Guid?)i.UserId).FirstOrDefaultAsync(ct);
+        Guid? userId = (await db.Sql.First<UserIdentity>($"t.provider = {id.Provider} and t.subject = {id.Subject}", ct: ct))?.UserId;
         var linked = userId is not null;
         if (!linked && id.Email.Length > 0 && id.EmailVerified)
         {
-            userId = await db.CustomUsers.AsNoTracking().Where(u => u.Email == id.Email).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
+            userId = (await db.Sql.First<CustomUser>($"t.email = {id.Email}", ct: ct))?.Id;
         }
         if (userId is not { } found)
         {
@@ -194,6 +192,7 @@ public sealed class SocialSignInEndpoint(AppDbContext db, Writes writes, TokenIs
         {
             var now = Clock.Now();
             var user = await RefreshTokens.LockUser(db, found, ct);
+            var stored = db.Sql.Copy(user);
             if (user.LockedUntil > now)
             {
                 throw SecondFactor.Locked();
@@ -208,12 +207,11 @@ public sealed class SocialSignInEndpoint(AppDbContext db, Writes writes, TokenIs
             }
             if (linked)
             {
-                await db.UserIdentities.Where(i => i.Provider == id.Provider && i.Subject == id.Subject)
-                    .ExecuteUpdateAsync(s => s.SetProperty(i => i.LastUsedAt, now), ct);
+                await db.Sql.Execute($"update user_identity set last_used_at = {now} where provider = {id.Provider} and subject = {id.Subject}", ct);
             }
             else
             {
-                if (await db.UserIdentities.AnyAsync(i => i.UserId == user.Id && i.Provider == id.Provider, ct))
+                if (await db.Sql.Exists<UserIdentity>($"t.user_id = {user.Id} and t.provider = {id.Provider}", ct))
                 {
                     // Another account of the provider is linked to the user: this one is not taken over
                     throw Problem.Unauthorized("social_account_not_found",
@@ -229,7 +227,7 @@ public sealed class SocialSignInEndpoint(AppDbContext db, Writes writes, TokenIs
                 {
                     // No company: the e-mail goes without one
                 }
-                SocialLogin.Link(db, settings, company, user, id, now);
+                await SocialLogin.Link(db, settings, company, user, id, now);
                 SecurityLog.Event(HttpContext, "social_linked", "userId", user.Id);
             }
             // With the second factor, the provider gives a challenge, as the password does
@@ -243,6 +241,7 @@ public sealed class SocialSignInEndpoint(AppDbContext db, Writes writes, TokenIs
             user.LockedUntil = null;
             user.LastLoginAt = now;
             var chosen = await SignIn.SignInEndpoint.ChooseCompany(db, user, request.TenantId, ct);
+            await db.Sql.Save(user, stored, ct);
             (response, _) = await issuer.Issue(db, user, chosen, null, ClientInfo.Of(HttpContext), ct);
             await write.Commit(ct);
         }
@@ -291,20 +290,19 @@ public sealed class SocialLinkEndpoint(AppDbContext db, Writes writes, Authentic
             {
                 throw SocialLogin.Disabled();
             }
-            var owner = await db.UserIdentities.Where(i => i.Provider == id.Provider && i.Subject == id.Subject)
-                .Select(i => (Guid?)i.UserId).FirstOrDefaultAsync(ct);
+            var owner = (await db.Sql.First<UserIdentity>($"t.provider = {id.Provider} and t.subject = {id.Subject}", ct: ct))?.UserId;
             if (owner is not null && owner != caller.UserId)
             {
                 throw Problem.Conflict("social_identity_taken", $"Esta conta {name} já está conectada a outro usuário.").ToException();
             }
             if (owner is null)
             {
-                if (await db.UserIdentities.AnyAsync(i => i.UserId == caller.UserId && i.Provider == id.Provider, ct))
+                if (await db.Sql.Exists<UserIdentity>($"t.user_id = {caller.UserId} and t.provider = {id.Provider}", ct))
                 {
                     throw Problem.Conflict("social_identity_exists",
                         $"Já há uma conta {name} conectada. Desconecte-a antes de conectar outra.").ToException();
                 }
-                SocialLogin.Link(db, settings, caller.CompanyId, user, id, Clock.Now());
+                await SocialLogin.Link(db, settings, caller.CompanyId, user, id, Clock.Now());
                 SecurityLog.Event(HttpContext, "social_linked", "userId", user.Id);
             }
             await write.Commit(ct);
@@ -332,7 +330,7 @@ public sealed class SocialUnlinkEndpoint(AppDbContext db, Writes writes, Authent
         }
         await using (var write = await writes.BeginGlobal(caller.UserId, ct))
         {
-            if (await db.UserIdentities.Where(i => i.UserId == caller.UserId && i.Provider == provider).ExecuteDeleteAsync(ct) == 0)
+            if (await db.Sql.Execute($"delete from user_identity where user_id = {caller.UserId} and provider = {provider}", ct) == 0)
             {
                 throw Problem.NotFound().ToException();
             }

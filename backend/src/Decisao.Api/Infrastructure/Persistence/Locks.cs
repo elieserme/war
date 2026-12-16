@@ -1,5 +1,3 @@
-using Microsoft.EntityFrameworkCore;
-
 namespace Decisao.Api.Infrastructure.Persistence;
 
 /// <summary>Row locks of the company tables, held until the commit of the write</summary>
@@ -13,9 +11,7 @@ public static class Locks
         {
             throw new ArgumentException($"not a company table: {table}", nameof(table));
         }
-#pragma warning disable EF1002 // the table is checked above; the values are parameters
-        return db.Database.ExecuteSqlRawAsync($"select 1 from {table} where tenant_id = {{0}} and id = {{1}} for update",
-            [db.CurrentTenantId, id], ct);
-#pragma warning restore EF1002
+        return db.Sql.Execute(new SqlText("select 1 from " + table + " where tenant_id = ").Value(db.CurrentTenantId)
+            .Push(" and id = ").Value(id).Push(" for update"), ct);
     }
 }

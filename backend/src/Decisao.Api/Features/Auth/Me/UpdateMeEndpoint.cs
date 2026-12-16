@@ -1,7 +1,7 @@
+using Decisao.Api.Domain.Entities;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Auth.Me;
 
@@ -19,11 +19,11 @@ public sealed class UpdateMeEndpoint(AppDbContext db, Writes writes, Authenticat
         var caller = await authenticator.Caller();
         await using (var write = await writes.BeginGlobal(caller.UserId, ct))
         {
-            var user = await db.CustomUsers.FirstAsync(u => u.Id == caller.UserId, ct);
+            var user = (await db.Sql.Find<CustomUser>(caller.UserId, ct))!;
             user.Name = request.Name!;
             user.Phone = request.Phone;
             user.Locale = request.Locale ?? user.Locale;
-            user.UpdatedAt = Common.Clock.Now();
+            await db.Sql.Update(user, ct);
             await write.Commit(ct);
         }
         await Send.OkAsync(await profiles.Of(caller, ct), ct);

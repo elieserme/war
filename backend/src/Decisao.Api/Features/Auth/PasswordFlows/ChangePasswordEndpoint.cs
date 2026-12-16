@@ -1,3 +1,4 @@
+using Decisao.Api.Domain.Entities;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Features.Auth.Shared;
@@ -31,6 +32,7 @@ public sealed class ChangePasswordEndpoint(AppDbContext db, Writes writes, Authe
             user.PasswordHash = await passwords.Hash(request.NewPassword!);
             user.PasswordChangedAt = now;
             user.UpdatedAt = now;
+            await db.Sql.Update(user, ct);
             await RefreshTokens.RevokeUser(db, user.Id, caller.SessionId, ct);
             await write.Commit(ct);
         }

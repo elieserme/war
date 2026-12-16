@@ -59,7 +59,7 @@ public sealed class ResetMemberMfaEndpoint(AppDbContext db, Writes writes, Authe
             trail.Record(Memberships.Entity, member.Row.Id, RevType.Update, snapshot);
             var owner = await db.CustomUsers.Where(u => u.Id == caller.UserId).Select(u => u.Name).FirstAsync(ct);
             var company = await db.Companies.Where(c => c.Id == tenant).Select(c => c.TradeName).FirstAsync(ct);
-            MailOutbox.Enqueue(db, tenant, user.Email, "mfa_disabled", new Dictionary<string, string>
+            await MailOutbox.Enqueue(db, tenant, user.Email, "mfa_disabled", new Dictionary<string, string>
             {
                 ["name"] = user.Name, ["by"] = owner + ", proprietário de " + company, ["link"] = settings.WebUrl + "/account/security",
             });

@@ -1,9 +1,9 @@
+using Decisao.Api.Domain.Entities;
 using Decisao.Api.Common.Http;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Auth.Me;
 
@@ -14,9 +14,10 @@ public static class Avatars
         images.Replace($"users/{user}/avatar", data, async key =>
         {
             await using var write = await writes.BeginGlobal(user, ct);
-            var row = await db.CustomUsers.FromSql($"select * from custom_user where id = {user} for update").FirstAsync(ct);
+            var row = await Features.Auth.Shared.RefreshTokens.LockUser(db, user, ct);
             var previous = row.AvatarPath;
             row.AvatarPath = key;
+            await db.Sql.Update(row, ct);
             await write.Commit(ct);
             return previous;
         }, ct);

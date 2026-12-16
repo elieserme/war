@@ -92,7 +92,7 @@ public sealed class TablesTests
                 is Npgsql.EntityFrameworkCore.PostgreSQL.Metadata.NpgsqlValueGenerationStrategy.IdentityAlwaysColumn
                 or Npgsql.EntityFrameworkCore.PostgreSQL.Metadata.NpgsqlValueGenerationStrategy.IdentityByDefaultColumn
                 or Npgsql.EntityFrameworkCore.PostgreSQL.Metadata.NpgsqlValueGenerationStrategy.SerialColumn,
-            p.GetDefaultValueSql(table))).ToList();
+            DefaultOf(p, table))).ToList();
         var keys = columns.Take(key.Count).ToList();
         var name = entity.ClrType.Name;
         var tenant = keys.Any(c => c.Name == "tenant_id");
@@ -100,14 +100,15 @@ public sealed class TablesTests
         var updated = written.Where(c => !keys.Contains(c) && c.Name is not ("created_at" or "created_by")).ToList();
         var identities = columns.Where(c => c.Identity).ToList();
 
-        string Value(Column c, int n) => c.Default is not null && !c.Property.ClrType.IsValueType ? $"coalesce(${n}, {c.Default})" : "$" + n;
+        // As EF: a column with a default takes it when the value is the default of its type (null, 0, false)
+        string Value(Column c, int n) => c.Default is not null ? $"coalesce(${n}, {c.Default})" : "$" + n;
 
         var insert = $"insert into {table.Name} ({string.Join(", ", written.Select(c => c.Name))}) values ("
             + string.Join(", ", written.Select((c, i) => Value(c, i + 1))) + ")"
             + (identities.Count > 0 ? " returning " + string.Join(", ", identities.Select(c => c.Name)) : "");
         var where = string.Join(" and ", keys.Select((c, i) => $"{c.Name} = ${i + 1}"));
         var update = updated.Count == 0 ? "" : $"update {table.Name} set "
-            + string.Join(", ", updated.Select((c, i) => $"{c.Name} = {Value(c, keys.Count + i + 1)}")) + " where " + where;
+            + string.Join(", ", updated.Select((c, i) => $"{c.Name} = ${keys.Count + i + 1}")) + " where " + where;
         var delete = $"delete from {table.Name} where {where}";
 
         text.Append($"internal sealed class {name}Table : Table<{name}>\n{{\n");
@@ -137,7 +138,7 @@ public sealed class TablesTests
         text.Append($"\n    public override void BindInsert(NpgsqlParameterCollection p, {name} e)\n    {{\n");
         foreach (var c in written)
         {
-            text.Append($"        {Binder(c)}\n");
+            text.Append($"        {Binder(c, insert: true)}\n");
         }
         text.Append("    }\n");
         text.Append($"\n    public override void BindUpdate(NpgsqlParameterCollection p, {name} e)\n    {{\n");
@@ -152,6 +153,16 @@ public sealed class TablesTests
             text.Append($"        {Binder(c)}\n");
         }
         text.Append("    }\n");
+        text.Append($"\n    public override {name} Copy({name} e) => new()\n    {{\n");
+        foreach (var c in columns)
+        {
+            var type = c.Property.ClrType;
+            var copy = type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>) ? $"[.. e.{c.Property.Name}]"
+                : type.IsArray && type != typeof(byte[]) ? $"e.{c.Property.Name} is null ? null! : [.. e.{c.Property.Name}]"
+                : $"e.{c.Property.Name}";
+            text.Append($"        {c.Property.Name} = {copy},\n");
+        }
+        text.Append("    };\n");
         text.Append($"\n    public override bool Same({name} a, {name} b) =>\n        ");
         text.Append(string.Join("\n        && ", written.Where(c => c.Name is not ("created_at" or "created_by" or "updated_at" or "updated_by"))
             .Select(c => Equal(c))));
@@ -225,11 +236,33 @@ public sealed class TablesTests
         property.PropertyInfo is { } info && new System.Reflection.NullabilityInfoContext().Create(info).ReadState
             == System.Reflection.NullabilityState.Nullable;
 
-    private static string Binder(Column c)
+    private static string? DefaultOf(IProperty property, StoreObjectIdentifier table)
+    {
+        if (property.GetDefaultValueSql(table) is { } sql)
+        {
+            return sql;
+        }
+        if (property.FindAnnotation(Microsoft.EntityFrameworkCore.Metadata.RelationalAnnotationNames.DefaultValue) is null)
+        {
+            return null;
+        }
+        return property.GetDefaultValue(table) switch
+        {
+            null => null,
+            string v => "'" + v.Replace("'", "''") + "'",
+            bool v => v ? "true" : "false",
+            var v => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture),
+        };
+    }
+
+    private static string Binder(Column c, bool insert = false)
     {
         var type = DbType(c.Type);
-        var value = c.Property.ClrType.IsValueType && Nullable.GetUnderlyingType(c.Property.ClrType) is null
-            ? $"e.{c.Property.Name}"
+        var clr = c.Property.ClrType;
+        var plain = clr.IsValueType && Nullable.GetUnderlyingType(clr) is null;
+        var value = plain && insert && c.Default is not null
+            ? $"e.{c.Property.Name} == default({TypeName(clr)}) ? DBNull.Value : e.{c.Property.Name}"
+            : plain ? $"e.{c.Property.Name}"
             : $"(object?)e.{c.Property.Name} ?? DBNull.Value";
         return $"p.Add(new NpgsqlParameter {{ NpgsqlDbType = {type}, Value = {value} }});";
     }

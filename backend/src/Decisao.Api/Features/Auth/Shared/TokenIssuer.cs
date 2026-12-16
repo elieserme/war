@@ -4,7 +4,6 @@ using Decisao.Api.Common.Settings;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Auth.Shared;
 
@@ -18,11 +17,10 @@ public sealed class TokenIssuer(AppSettings settings, JwtTokens jwt, ImageUrls i
     public async Task<(AuthResponse Response, Guid RefreshId)> Issue(AppDbContext db, CustomUser user, string company,
         Guid? family, ClientInfo client, CancellationToken ct)
     {
-        var membership = await db.UserCompanies.AsNoTracking()
-            .Where(u => u.UserId == user.Id && u.CompanyId == company && u.Status == "active")
-            .Select(u => (Guid?)u.MembershipId).FirstOrDefaultAsync(ct)
-            ?? throw AuthProblems.Inactive();
-        var row = await db.Companies.FirstOrDefaultAsync(c => c.Id == company, ct);
+        var sql = db.Sql;
+        var membership = (await sql.First<UserCompany>($"t.user_id = {user.Id} and t.company_id = {company} and t.status = 'active'", ct: ct))
+            ?.MembershipId ?? throw AuthProblems.Inactive();
+        var row = await sql.First<Company>($"t.id = {company}", ct: ct);
         if (row is null || row.Status == "cancelled")
         {
             throw AuthProblems.Inactive();
@@ -48,7 +46,7 @@ public sealed class TokenIssuer(AppSettings settings, JwtTokens jwt, ImageUrls i
         var refreshId = Ids.New();
         var session = family ?? Ids.New();
         var refreshExpires = now.AddDays(settings.RefreshTokenTtlDays);
-        db.RefreshTokens.Add(new RefreshToken
+        await sql.Insert(new RefreshToken
         {
             Id = refreshId,
             UserId = user.Id,
@@ -59,11 +57,12 @@ public sealed class TokenIssuer(AppSettings settings, JwtTokens jwt, ImageUrls i
             UserAgent = client.UserAgent,
             Ip = client.Ip,
             CreatedAt = now,
-        });
+        }, ct);
         user.LastTenantId = company;
         row.LastAccessAt = now;
         row.InactivityWarnings = 0;
-        await db.SaveChangesAsync(ct);
+        await sql.Execute($"update custom_user set last_tenant_id = {company} where id = {user.Id}", ct);
+        await sql.Execute($"update company set last_access_at = {now}, inactivity_warnings = 0 where id = {company}", ct);
         var accessExpires = now.AddSeconds(settings.AccessTokenTtlSeconds);
         var token = jwt.Issue(user.Id, user.Email, access.Roles, company, membership, session, now, accessExpires);
         var companies = await ActiveCompanies(db, user.Id, ct);
@@ -82,12 +81,9 @@ public sealed class TokenIssuer(AppSettings settings, JwtTokens jwt, ImageUrls i
     /// <summary>The active memberships of active companies, by trade name</summary>
     public static async Task<List<CompanyChoice>> ActiveCompanies(AppDbContext db, Guid user, CancellationToken ct)
     {
-        var rows = await db.UserCompanies.AsNoTracking()
-            .Where(u => u.UserId == user && u.Status == "active")
-            .Join(db.Companies.Where(c => c.Status == "active"), u => u.CompanyId, c => c.Id,
-                (u, c) => new { c.Id, c.TradeName, u.Roles })
-            .OrderBy(c => c.TradeName).ThenBy(c => c.Id)
-            .ToListAsync(ct);
-        return rows.Select(r => new CompanyChoice(r.Id, r.Id, r.TradeName, r.Roles)).ToList();
+        return await db.Sql.Rows($"""
+            select c.id, c.trade_name, u.roles from user_company u join company c on c.id = u.company_id
+            where u.user_id = {user} and u.status = 'active' and c.status = 'active' order by c.trade_name, c.id
+            """, r => new CompanyChoice(r.GetString(0), r.GetString(0), r.GetString(1), r.GetFieldValue<List<string>>(2)), ct);
     }
 }

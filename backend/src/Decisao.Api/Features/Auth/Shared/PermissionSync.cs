@@ -9,15 +9,14 @@ public static class PermissionSync
     public static async Task Run(AppDbContext db)
     {
         await using var tx = await db.Database.BeginTransactionAsync();
-        foreach (var p in Catalog.Permissions)
-        {
-            await db.Database.ExecuteSqlAsync($"""
-                insert into permission (code, module, description) values ({p.Code}, {p.Module}, {p.Description})
-                on conflict (code) do update set module = excluded.module, description = excluded.description
-                """);
-        }
         var codes = Catalog.Permissions.Select(p => p.Code).ToArray();
-        await db.Database.ExecuteSqlAsync($"delete from permission where code <> all({codes})");
+        // One statement for the catalog (unnest of the three columns), then the codes that left
+        await db.Sql.Execute($"""
+            insert into permission (code, module, description)
+            select * from unnest({codes}, {Catalog.Permissions.Select(p => p.Module).ToArray()}, {Catalog.Permissions.Select(p => p.Description).ToArray()})
+            on conflict (code) do update set module = excluded.module, description = excluded.description
+            """);
+        await db.Sql.Execute($"delete from permission where code <> all({codes})");
         await tx.CommitAsync();
     }
 }

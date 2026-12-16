@@ -349,7 +349,7 @@ public sealed partial class Tickets(AppDbContext db, IObjectStorage storage, Ima
     }
 
     /// <summary>E-mails the user of the ticket, when it still has one</summary>
-    public void ToUser(TicketView t, string template, string body)
+    public async Task ToUser(TicketView t, string template, string body)
     {
         if (t.User?.Email is not { } email)
         {
@@ -357,11 +357,11 @@ public sealed partial class Tickets(AppDbContext db, IObjectStorage storage, Ima
         }
         var payload = Payload(t, body, $"{settings.WebUrl}/support/{t.Id}");
         payload["name"] = t.User.Name ?? "";
-        MailOutbox.Enqueue(db, t.CompanyId, email, template, payload);
+        await MailOutbox.Enqueue(db, t.CompanyId, email, template, payload);
     }
 
     /// <summary>E-mails the support team (SUPPORT_EMAIL), when there is one</summary>
-    public void ToTeam(TicketView t, string template, string author, string body)
+    public async Task ToTeam(TicketView t, string template, string author, string body)
     {
         if (settings.SupportEmail.Length == 0)
         {
@@ -369,7 +369,7 @@ public sealed partial class Tickets(AppDbContext db, IObjectStorage storage, Ima
         }
         var payload = Payload(t, body, $"{settings.AdminUrl}/support/{t.Id}");
         payload["author"] = author;
-        MailOutbox.Enqueue(db, t.CompanyId, settings.SupportEmail, template, payload);
+        await MailOutbox.Enqueue(db, t.CompanyId, settings.SupportEmail, template, payload);
     }
 
     /// <summary>The kind of a file by its content (not by the name or the header): an image or a PDF, else null</summary>

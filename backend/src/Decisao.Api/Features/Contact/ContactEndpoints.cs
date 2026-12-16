@@ -180,7 +180,7 @@ public sealed class SubmitContact(AppDbContext db, Writes writes, AppSettings se
             await write.Save(ct);
             if (settings.SupportEmail.Length > 0)
             {
-                MailOutbox.Enqueue(db, null, settings.SupportEmail, "contact_received", new Dictionary<string, string>
+                await MailOutbox.Enqueue(db, null, settings.SupportEmail, "contact_received", new Dictionary<string, string>
                 {
                     ["number"] = entry.Number.ToString(CultureInfo.InvariantCulture), ["sender"] = entry.Name, ["email"] = entry.Email,
                     ["phone"] = entry.Phone ?? "", ["subject"] = entry.Subject, ["excerpt"] = Contacts.Excerpt(entry.Message),
@@ -275,7 +275,7 @@ public sealed class ReplyContact(AppDbContext db, AppSettings settings, Platform
                 Id = Ids.New(), ContactId = m.Id, AccountId = caller.AccountId, AuthorName = name, Body = body, CreatedAt = now,
             });
             (m.Status, m.RepliedAt, m.LastActivityAt, m.ClosedAt, m.ClosedBy, m.UpdatedAt) = ("replied", now, now, null, null, now);
-            MailOutbox.Enqueue(db, null, m.Email, "contact_reply", new Dictionary<string, string>
+            await MailOutbox.Enqueue(db, null, m.Email, "contact_reply", new Dictionary<string, string>
             {
                 ["number"] = m.Number.ToString(CultureInfo.InvariantCulture), ["name"] = m.Name, ["subject"] = m.Subject, ["author"] = name,
                 ["reply"] = body, ["replyEmail"] = Contacts.ReplyMail(settings),

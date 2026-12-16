@@ -198,7 +198,7 @@ public sealed class ResetPlatformUserMfa(AppDbContext db, Writes writes, AccessC
         await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
         {
             var user = await Features.Auth.Mfa.SecondFactor.Reset(db, id, ct);
-            Common.Mail.MailOutbox.Enqueue(db, null, user.Email, "mfa_disabled", new Dictionary<string, string>
+            await Common.Mail.MailOutbox.Enqueue(db, null, user.Email, "mfa_disabled", new Dictionary<string, string>
             {
                 ["name"] = user.Name, ["by"] = "o suporte da plataforma", ["link"] = settings.WebUrl + "/account/security",
             });
@@ -289,7 +289,7 @@ public static class PlatformUserSocialLogin
             var user = enable
                 ? await Features.Auth.Social.SocialLogin.Enable(db, id, true, ct)
                 : await Features.Auth.Social.SocialLogin.Disable(db, id, "platform", null, ct);
-            Common.Mail.MailOutbox.Enqueue(db, null, user.Email, enable ? "social_login_enabled" : "social_login_disabled",
+            await Common.Mail.MailOutbox.Enqueue(db, null, user.Email, enable ? "social_login_enabled" : "social_login_disabled",
                 new Dictionary<string, string>
                 {
                     ["name"] = user.Name, ["by"] = "o suporte da plataforma", ["link"] = settings.WebUrl + "/account/security",

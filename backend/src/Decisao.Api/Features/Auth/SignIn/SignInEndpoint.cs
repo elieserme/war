@@ -6,7 +6,6 @@ using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Auth.SignIn;
 
@@ -30,26 +29,26 @@ public sealed class SignInEndpoint(AppDbContext db, Writes writes, Passwords pas
         var password = request.Password!;
         var email = RuleExtensions.NormalizeEmail(request.Email!);
         var now = Clock.Now();
-        var found = await db.CustomUsers.AsNoTracking()
-            .Where(u => u.Email == email)
-            .Select(u => new { u.Id, u.PasswordHash, u.LockedUntil })
-            .FirstOrDefaultAsync(ct);
-        if (found is null)
+        var sql = db.Sql;
+        var found = (await sql.Rows($"select id, password_hash, locked_until from custom_user where email = {email}",
+            r => (Id: r.GetGuid(0), PasswordHash: r.GetString(1), LockedUntil: r.IsDBNull(2) ? (DateTime?)null : r.GetDateTime(2)), ct))
+            .Cast<(Guid Id, string PasswordHash, DateTime? LockedUntil)?>().FirstOrDefault();
+        if (found is not { } f)
         {
             await passwords.MatchDummy(password);
             throw AuthProblems.InvalidCredentials();
         }
-        if (found.LockedUntil > now)
+        if (f.LockedUntil > now)
         {
             throw Problem.Unauthorized("account_locked",
                 "Conta bloqueada por excesso de tentativas. Tente de novo em alguns minutos.").ToException();
         }
-        var matches = await passwords.Matches(password, found.PasswordHash);
+        var matches = await passwords.Matches(password, f.PasswordHash);
         AuthResponse response;
-        await using (var write = await writes.BeginGlobal(found.Id, ct))
+        await using (var write = await writes.BeginGlobal(f.Id, ct))
         {
-            var user = await db.CustomUsers.FromSql($"select * from custom_user where id = {found.Id} for update")
-                .FirstAsync(ct);
+            var user = await RefreshTokens.LockUser(sql, f.Id, ct);
+            var stored = sql.Copy(user);
             // Again, now with the row locked: a burst of parallel requests all read "not locked"
             // above, and one of them locked the account while the others waited for the hash
             if (user.LockedUntil > now)
@@ -67,6 +66,7 @@ public sealed class SignInEndpoint(AppDbContext db, Writes writes, Passwords pas
                     SecurityLog.Event(HttpContext, "account_locked", "userId", user.Id);
                 }
                 // The count survives the 401
+                await sql.Save(user, stored, ct);
                 await write.Commit(ct);
                 throw AuthProblems.InvalidCredentials();
             }
@@ -82,6 +82,7 @@ public sealed class SignInEndpoint(AppDbContext db, Writes writes, Passwords pas
                 {
                     throw AuthProblems.AccountBlocked();
                 }
+                await sql.Save(user, stored, ct);
                 await write.Commit(ct);
                 await Send.ResultAsync(Common.Json.JsonConventions.Result(Mfa.SecondFactor.Challenge(jwt, user.Id, request.TenantId)));
                 return;
@@ -95,6 +96,7 @@ public sealed class SignInEndpoint(AppDbContext db, Writes writes, Passwords pas
                 throw AuthProblems.AccountBlocked();
             }
             var company = await ChooseCompany(db, user, request.TenantId, ct);
+            await sql.Save(user, stored, ct);
             (response, _) = await issuer.Issue(db, user, company, null, ClientInfo.Of(HttpContext), ct);
             await write.Commit(ct);
         }
@@ -107,8 +109,7 @@ public sealed class SignInEndpoint(AppDbContext db, Writes writes, Passwords pas
         if (ids.Count == 0)
         {
             // A member of companies blocked by the platform is told so
-            if (await db.UserCompanies.AnyAsync(u => u.UserId == user.Id && u.Status == "active"
-                    && db.Companies.Any(c => c.Id == u.CompanyId && c.Status == "suspended"), ct))
+            if (await db.Sql.Exists<UserCompany>($"t.user_id = {user.Id} and t.status = 'active' and exists (select 1 from company c where c.id = t.company_id and c.status = 'suspended')", ct))
             {
                 throw AuthProblems.CompanyBlocked();
             }

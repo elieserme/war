@@ -115,7 +115,7 @@ public sealed class OpenTicket(AppDbContext db, Writes writes, Tickets tickets, 
             });
             tickets.AddMessage(id, "user", caller.UserId, null, name, m.Body, files);
             await write.Save(ct);
-            tickets.ToTeam((await tickets.Find(id, company, ct))!, "support_opened", name, m.Body);
+            await tickets.ToTeam((await tickets.Find(id, company, ct))!, "support_opened", name, m.Body);
             await write.Commit(ct);
         }
         catch
@@ -164,7 +164,7 @@ public sealed class ReplyTicket(AppDbContext db, Writes writes, Tickets tickets,
             var name = await db.CustomUsers.Where(u => u.Id == caller.UserId).Select(u => u.Name).FirstAsync(ct);
             (ticket.Status, ticket.ClosedAt, ticket.ClosedBy, ticket.LastMessageAt, ticket.UpdatedAt) = ("waiting_support", null, null, now, now);
             tickets.AddMessage(id, "user", caller.UserId, null, name, m.Body, files);
-            tickets.ToTeam(before, "support_user_reply", name, m.Body);
+            await tickets.ToTeam(before, "support_user_reply", name, m.Body);
             await write.Commit(ct);
         }
         catch
@@ -273,7 +273,7 @@ public sealed class OpenPlatformTicket(AppDbContext db, Writes writes, Tickets t
             tickets.AddMessage(id, "operator", null, caller.AccountId, name, m.Body, files);
             await write.Save(ct);
             var t = (await tickets.Find(id, "", ct))!;
-            tickets.ToUser(t, "support_created", m.Body);
+            await tickets.ToUser(t, "support_created", m.Body);
             PlatformAuditLog.Add(db, caller, "support.ticket_opened", "support_ticket", id.ToString(),
                 new Dictionary<string, object?> { ["number"] = t.Number, ["company"] = t.CompanyId, ["subject"] = t.Subject });
             await write.Commit(ct);
@@ -338,7 +338,7 @@ public sealed class ReplyPlatformTicket(AppDbContext db, Tickets tickets, Platfo
             var name = await db.PlatformAccounts.Where(a => a.Id == caller.AccountId).Select(a => a.Name).FirstAsync(ct);
             (ticket.Status, ticket.ClosedAt, ticket.ClosedBy, ticket.LastMessageAt, ticket.UpdatedAt) = ("waiting_user", null, null, now, now);
             tickets.AddMessage(ticket.Id, "operator", null, caller.AccountId, name, m.Body, files);
-            tickets.ToUser(before, "support_reply", m.Body);
+            await tickets.ToUser(before, "support_reply", m.Body);
         }, ct);
         await this.Created(view, OpenPlatformTicket.Location, ct);
     }
@@ -358,15 +358,14 @@ public sealed class ClosePlatformTicket(Tickets tickets, PlatformAuthenticator a
     public override async Task HandleAsync(CancellationToken ct)
     {
         var caller = await authenticator.Operator();
-        await Send.OkAsync(await this.Change(caller, "support.ticket_closed", [], (ticket, before, _, now) =>
+        await Send.OkAsync(await this.Change(caller, "support.ticket_closed", [], async (ticket, before, _, now) =>
         {
             if (ticket.Status == "closed")
             {
                 throw Problem.Conflict("ticket_closed", "O chamado já está encerrado.").ToException();
             }
             (ticket.Status, ticket.ClosedAt, ticket.ClosedBy, ticket.UpdatedAt) = ("closed", now, caller.AccountId, now);
-            tickets.ToUser(before, "support_closed", "");
-            return Task.CompletedTask;
+            await tickets.ToUser(before, "support_closed", "");
         }, ct), ct);
     }
 }

@@ -133,7 +133,7 @@ public static class FiscalJobs
                     select new { u.Name, u.Email }).ToListAsync(ct);
                 foreach (var o in owners)
                 {
-                    MailOutbox.Enqueue(db, d.TenantId, o.Email, level == 0 ? "certificate_expired" : "certificate_expiring",
+                    await MailOutbox.Enqueue(db, d.TenantId, o.Email, level == 0 ? "certificate_expired" : "certificate_expiring",
                         new Dictionary<string, string>
                         {
                             ["name"] = o.Name, ["company"] = d.TradeName, ["days"] = Math.Max(left, 0).ToString(CultureInfo.InvariantCulture),

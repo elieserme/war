@@ -1,8 +1,8 @@
+using Decisao.Api.Domain.Entities;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Auth.SignOut;
 
@@ -29,8 +29,7 @@ public sealed class SignOutEndpoint(AppDbContext db, Writes writes, Authenticato
                 if (request.RefreshToken is { } refresh)
                 {
                     var hash = OpaqueTokens.Hash(refresh);
-                    var found = await db.RefreshTokens.Where(t => t.TokenHash == hash)
-                        .Select(t => new { t.UserId, t.FamilyId }).FirstOrDefaultAsync(ct);
+                    var found = await db.Sql.First<RefreshToken>($"t.token_hash = {hash}", ct: ct);
                     if (found is not null && found.UserId == caller.UserId)
                     {
                         family = found.FamilyId;

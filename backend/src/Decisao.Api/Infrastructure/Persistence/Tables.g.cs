@@ -120,7 +120,7 @@ internal sealed class AcbrTokenTable : Table<AcbrToken>
         ["UpdatedAt"] = "updated_at",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> {  };
-    public override string Insert => "insert into acbr_token (id, access_token, expires_at, updated_at) values ($1, $2, $3, $4)";
+    public override string Insert => "insert into acbr_token (id, access_token, expires_at, updated_at) values (coalesce($1, 1), $2, $3, $4)";
     public override string Update => "update acbr_token set access_token = $2, expires_at = $3, updated_at = $4 where id = $1";
     public override string Delete => "delete from acbr_token where id = $1";
 
@@ -134,7 +134,7 @@ internal sealed class AcbrTokenTable : Table<AcbrToken>
 
     public override void BindInsert(NpgsqlParameterCollection p, AcbrToken e)
     {
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.Id });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.Id == default(short) ? DBNull.Value : e.Id });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)e.AccessToken ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = e.ExpiresAt });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = e.UpdatedAt });
@@ -152,6 +152,14 @@ internal sealed class AcbrTokenTable : Table<AcbrToken>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.Id });
     }
+
+    public override AcbrToken Copy(AcbrToken e) => new()
+    {
+        Id = e.Id,
+        AccessToken = e.AccessToken,
+        ExpiresAt = e.ExpiresAt,
+        UpdatedAt = e.UpdatedAt,
+    };
 
     public override bool Same(AcbrToken a, AcbrToken b) =>
         a.Id == b.Id
@@ -184,7 +192,7 @@ internal sealed class AttachmentTable : Table<Attachment>
         ["UpdatedBy"] = "updated_by",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "CreatedAt", "CreatedBy", "Description", "ThumbPath", "UpdatedAt", "UpdatedBy" };
-    public override string Insert => "insert into attachment (tenant_id, id, checksum_sha256, created_at, created_by, description, entity_id, entity_type, file_name, kind, mime_type, path, size_bytes, thumb_path, updated_at, updated_by) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)";
+    public override string Insert => "insert into attachment (tenant_id, id, checksum_sha256, created_at, created_by, description, entity_id, entity_type, file_name, kind, mime_type, path, size_bytes, thumb_path, updated_at, updated_by) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce($10, 'document'), $11, $12, $13, $14, $15, $16)";
     public override string Update => "update attachment set checksum_sha256 = $3, description = $4, entity_id = $5, entity_type = $6, file_name = $7, kind = $8, mime_type = $9, path = $10, size_bytes = $11, thumb_path = $12, updated_at = $13, updated_by = $14 where tenant_id = $1 and id = $2";
     public override string Delete => "delete from attachment where tenant_id = $1 and id = $2";
 
@@ -251,6 +259,26 @@ internal sealed class AttachmentTable : Table<Attachment>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override Attachment Copy(Attachment e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        ChecksumSha256 = e.ChecksumSha256,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Description = e.Description,
+        EntityId = e.EntityId,
+        EntityType = e.EntityType,
+        FileName = e.FileName,
+        Kind = e.Kind,
+        MimeType = e.MimeType,
+        Path = e.Path,
+        SizeBytes = e.SizeBytes,
+        ThumbPath = e.ThumbPath,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
 
     public override bool Same(Attachment a, Attachment b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -324,6 +352,16 @@ internal sealed class AuditRecordTable : Table<AuditRecord>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.EntityId });
     }
 
+    public override AuditRecord Copy(AuditRecord e) => new()
+    {
+        TenantId = e.TenantId,
+        RevisionId = e.RevisionId,
+        EntityType = e.EntityType,
+        EntityId = e.EntityId,
+        Data = e.Data,
+        RevType = e.RevType,
+    };
+
     public override bool Same(AuditRecord a, AuditRecord b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.RevisionId == b.RevisionId
@@ -378,6 +416,14 @@ internal sealed class AuditRevisionTable : Table<AuditRevision>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Bigint, Value = e.Id });
     }
+
+    public override AuditRevision Copy(AuditRevision e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Timestamp = e.Timestamp,
+        UserId = e.UserId,
+    };
 
     public override bool Same(AuditRevision a, AuditRevision b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -447,6 +493,17 @@ internal sealed class BrandTable : Table<Brand>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override Brand Copy(Brand e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Name = e.Name,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(Brand a, Brand b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -514,6 +571,18 @@ internal sealed class BrandModelTable : Table<BrandModel>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override BrandModel Copy(BrandModel e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        BrandId = e.BrandId,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Name = e.Name,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(BrandModel a, BrandModel b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -549,7 +618,7 @@ internal sealed class CashSessionTable : Table<CashSession>
         ["UpdatedBy"] = "updated_by",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "ClosedAt", "ClosingAmountDeclared", "ClosingAmountExpected", "ClosingSummary", "CreatedAt", "CreatedBy", "Difference", "Notes", "UpdatedAt", "UpdatedBy" };
-    public override string Insert => "insert into cash_session (tenant_id, id, closed_at, closing_amount_declared, closing_amount_expected, closing_summary, created_at, created_by, difference, financial_account_id, late_cash, notes, opened_at, opening_amount, operator_id, status, store_id, updated_at, updated_by) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)";
+    public override string Insert => "insert into cash_session (tenant_id, id, closed_at, closing_amount_declared, closing_amount_expected, closing_summary, created_at, created_by, difference, financial_account_id, late_cash, notes, opened_at, opening_amount, operator_id, status, store_id, updated_at, updated_by) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, coalesce($11, 0), $12, $13, $14, $15, $16, $17, $18, $19)";
     public override string Update => "update cash_session set closed_at = $3, closing_amount_declared = $4, closing_amount_expected = $5, closing_summary = $6, difference = $7, financial_account_id = $8, late_cash = $9, notes = $10, opened_at = $11, opening_amount = $12, operator_id = $13, status = $14, store_id = $15, updated_at = $16, updated_by = $17 where tenant_id = $1 and id = $2";
     public override string Delete => "delete from cash_session where tenant_id = $1 and id = $2";
 
@@ -588,7 +657,7 @@ internal sealed class CashSessionTable : Table<CashSession>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)e.CreatedBy ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Numeric, Value = (object?)e.Difference ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.FinancialAccountId });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Numeric, Value = e.LateCash });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Numeric, Value = e.LateCash == default(decimal) ? DBNull.Value : e.LateCash });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Notes ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = e.OpenedAt });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Numeric, Value = e.OpeningAmount });
@@ -625,6 +694,29 @@ internal sealed class CashSessionTable : Table<CashSession>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override CashSession Copy(CashSession e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        ClosedAt = e.ClosedAt,
+        ClosingAmountDeclared = e.ClosingAmountDeclared,
+        ClosingAmountExpected = e.ClosingAmountExpected,
+        ClosingSummary = e.ClosingSummary,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Difference = e.Difference,
+        FinancialAccountId = e.FinancialAccountId,
+        LateCash = e.LateCash,
+        Notes = e.Notes,
+        OpenedAt = e.OpenedAt,
+        OpeningAmount = e.OpeningAmount,
+        OperatorId = e.OperatorId,
+        Status = e.Status,
+        StoreId = e.StoreId,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
 
     public override bool Same(CashSession a, CashSession b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -705,6 +797,18 @@ internal sealed class ColorTable : Table<Color>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override Color Copy(Color e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Name = e.Name,
+        Rgb = e.Rgb,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(Color a, Color b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -753,7 +857,7 @@ internal sealed class CompanyTable : Table<Company>
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "BlockedAt", "BlockedReason", "City", "CityIbgeCode", "Cnae", "Complement", "CreatedAt", "CreatedBy", "District", "Email", "InactivityWarnedAt", "LastAccessAt", "LogoPath", "MunicipalRegistration", "Number", "Phone", "State", "StateRegistration", "Street", "TermsVersion", "UpdatedAt", "UpdatedBy", "Website", "ZipCode" };
     public override string Insert => "insert into company (id, blocked_at, blocked_reason, city, city_ibge_code, cnae, complement, created_at, created_by, district, email, inactivity_warned_at, inactivity_warnings, last_access_at, legal_name, logo_path, municipal_registration, number, phone, settings, state, state_registration, status, street, tax_regime, terms_version, trade_name, updated_at, updated_by, website, zip_code) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, coalesce($20, '{}'), $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31)";
-    public override string Update => "update company set blocked_at = $2, blocked_reason = $3, city = $4, city_ibge_code = $5, cnae = $6, complement = $7, district = $8, email = $9, inactivity_warned_at = $10, inactivity_warnings = $11, last_access_at = $12, legal_name = $13, logo_path = $14, municipal_registration = $15, number = $16, phone = $17, settings = coalesce($18, '{}'), state = $19, state_registration = $20, status = $21, street = $22, tax_regime = $23, terms_version = $24, trade_name = $25, updated_at = $26, updated_by = $27, website = $28, zip_code = $29 where id = $1";
+    public override string Update => "update company set blocked_at = $2, blocked_reason = $3, city = $4, city_ibge_code = $5, cnae = $6, complement = $7, district = $8, email = $9, inactivity_warned_at = $10, inactivity_warnings = $11, last_access_at = $12, legal_name = $13, logo_path = $14, municipal_registration = $15, number = $16, phone = $17, settings = $18, state = $19, state_registration = $20, status = $21, street = $22, tax_regime = $23, terms_version = $24, trade_name = $25, updated_at = $26, updated_by = $27, website = $28, zip_code = $29 where id = $1";
     public override string Delete => "delete from company where id = $1";
 
     public override Company Read(DbDataReader r, int i) => new()
@@ -864,6 +968,41 @@ internal sealed class CompanyTable : Table<Company>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Id ?? DBNull.Value });
     }
 
+    public override Company Copy(Company e) => new()
+    {
+        Id = e.Id,
+        BlockedAt = e.BlockedAt,
+        BlockedReason = e.BlockedReason,
+        City = e.City,
+        CityIbgeCode = e.CityIbgeCode,
+        Cnae = e.Cnae,
+        Complement = e.Complement,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        District = e.District,
+        Email = e.Email,
+        InactivityWarnedAt = e.InactivityWarnedAt,
+        InactivityWarnings = e.InactivityWarnings,
+        LastAccessAt = e.LastAccessAt,
+        LegalName = e.LegalName,
+        LogoPath = e.LogoPath,
+        MunicipalRegistration = e.MunicipalRegistration,
+        Number = e.Number,
+        Phone = e.Phone,
+        Settings = e.Settings,
+        State = e.State,
+        StateRegistration = e.StateRegistration,
+        Status = e.Status,
+        Street = e.Street,
+        TaxRegime = e.TaxRegime,
+        TermsVersion = e.TermsVersion,
+        TradeName = e.TradeName,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+        Website = e.Website,
+        ZipCode = e.ZipCode,
+    };
+
     public override bool Same(Company a, Company b) =>
         string.Equals(a.Id, b.Id, StringComparison.Ordinal)
         && a.BlockedAt == b.BlockedAt
@@ -951,6 +1090,17 @@ internal sealed class CompanyCreditTable : Table<CompanyCredit>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override CompanyCredit Copy(CompanyCredit e) => new()
+    {
+        Id = e.Id,
+        AccountId = e.AccountId,
+        Amount = e.Amount,
+        CompanyId = e.CompanyId,
+        CreatedAt = e.CreatedAt,
+        InvoiceId = e.InvoiceId,
+        Reason = e.Reason,
+    };
+
     public override bool Same(CompanyCredit a, CompanyCredit b) =>
         a.Id == b.Id
         && a.AccountId == b.AccountId
@@ -1015,6 +1165,16 @@ internal sealed class CompanyDeletionTable : Table<CompanyDeletion>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = e.DeletedAt });
     }
 
+    public override CompanyDeletion Copy(CompanyDeletion e) => new()
+    {
+        CompanyId = e.CompanyId,
+        DeletedAt = e.DeletedAt,
+        FilesDeleted = e.FilesDeleted,
+        LastAccessAt = e.LastAccessAt,
+        TradeName = e.TradeName,
+        UsersLeft = e.UsersLeft,
+    };
+
     public override bool Same(CompanyDeletion a, CompanyDeletion b) =>
         string.Equals(a.CompanyId, b.CompanyId, StringComparison.Ordinal)
         && a.DeletedAt == b.DeletedAt
@@ -1049,7 +1209,7 @@ internal sealed class ContactMessageTable : Table<ContactMessage>
         ["UpdatedAt"] = "updated_at",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "ClosedAt", "ClosedBy", "Ip", "Phone", "RepliedAt", "UpdatedAt" };
-    public override string Insert => "insert into contact_message (id, closed_at, closed_by, created_at, email, ip, last_activity_at, locale, message, name, phone, replied_at, status, subject, updated_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) returning number";
+    public override string Insert => "insert into contact_message (id, closed_at, closed_by, created_at, email, ip, last_activity_at, locale, message, name, phone, replied_at, status, subject, updated_at) values ($1, $2, $3, $4, $5, $6, $7, coalesce($8, 'pt-br'), $9, $10, $11, $12, coalesce($13, 'open'), $14, $15) returning number";
     public override string Update => "update contact_message set closed_at = $2, closed_by = $3, email = $4, ip = $5, last_activity_at = $6, locale = $7, message = $8, name = $9, phone = $10, replied_at = $11, status = $12, subject = $13, updated_at = $14 where id = $1";
     public override string Delete => "delete from contact_message where id = $1";
 
@@ -1114,6 +1274,26 @@ internal sealed class ContactMessageTable : Table<ContactMessage>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override ContactMessage Copy(ContactMessage e) => new()
+    {
+        Id = e.Id,
+        ClosedAt = e.ClosedAt,
+        ClosedBy = e.ClosedBy,
+        CreatedAt = e.CreatedAt,
+        Email = e.Email,
+        Ip = e.Ip,
+        LastActivityAt = e.LastActivityAt,
+        Locale = e.Locale,
+        Message = e.Message,
+        Name = e.Name,
+        Number = e.Number,
+        Phone = e.Phone,
+        RepliedAt = e.RepliedAt,
+        Status = e.Status,
+        Subject = e.Subject,
+        UpdatedAt = e.UpdatedAt,
+    };
 
     public override bool Same(ContactMessage a, ContactMessage b) =>
         a.Id == b.Id
@@ -1189,6 +1369,16 @@ internal sealed class ContactReplyTable : Table<ContactReply>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override ContactReply Copy(ContactReply e) => new()
+    {
+        Id = e.Id,
+        AccountId = e.AccountId,
+        AuthorName = e.AuthorName,
+        Body = e.Body,
+        ContactId = e.ContactId,
+        CreatedAt = e.CreatedAt,
+    };
+
     public override bool Same(ContactReply a, ContactReply b) =>
         a.Id == b.Id
         && a.AccountId == b.AccountId
@@ -1261,6 +1451,19 @@ internal sealed class ContractTemplateTable : Table<ContractTemplate>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override ContractTemplate Copy(ContractTemplate e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Body = e.Body,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Kind = e.Kind,
+        Name = e.Name,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
 
     public override bool Same(ContractTemplate a, ContractTemplate b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -1335,6 +1538,19 @@ internal sealed class CostCenterTable : Table<CostCenter>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override CostCenter Copy(CostCenter e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Active = e.Active,
+        Code = e.Code,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Name = e.Name,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(CostCenter a, CostCenter b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -1377,8 +1593,8 @@ internal sealed class CustomUserTable : Table<CustomUser>
         ["UpdatedBy"] = "updated_by",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "AvatarPath", "BlockedAt", "BlockedReason", "CreatedAt", "CreatedBy", "LastLoginAt", "LastTenantId", "LockedUntil", "PasswordChangedAt", "Phone", "SocialLoginDisabledAt", "SocialLoginDisabledBy", "TermsAcceptedAt", "TotpEnabledAt", "TotpSecret", "UpdatedAt", "UpdatedBy" };
-    public override string Insert => "insert into custom_user (id, avatar_path, blocked_at, blocked_reason, created_at, created_by, email, failed_login_count, last_login_at, last_tenant_id, locale, locked_until, name, password_changed_at, password_hash, phone, social_login_disabled_at, social_login_disabled_by, terms_accepted_at, totp_enabled_at, totp_last_step, totp_recovery_codes, totp_secret, updated_at, updated_by) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, coalesce($22, '{}'), $23, $24, $25)";
-    public override string Update => "update custom_user set avatar_path = $2, blocked_at = $3, blocked_reason = $4, email = $5, failed_login_count = $6, last_login_at = $7, last_tenant_id = $8, locale = $9, locked_until = $10, name = $11, password_changed_at = $12, password_hash = $13, phone = $14, social_login_disabled_at = $15, social_login_disabled_by = $16, terms_accepted_at = $17, totp_enabled_at = $18, totp_last_step = $19, totp_recovery_codes = coalesce($20, '{}'), totp_secret = $21, updated_at = $22, updated_by = $23 where id = $1";
+    public override string Insert => "insert into custom_user (id, avatar_path, blocked_at, blocked_reason, created_at, created_by, email, failed_login_count, last_login_at, last_tenant_id, locale, locked_until, name, password_changed_at, password_hash, phone, social_login_disabled_at, social_login_disabled_by, terms_accepted_at, totp_enabled_at, totp_last_step, totp_recovery_codes, totp_secret, updated_at, updated_by) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, coalesce($21, 0), coalesce($22, '{}'), $23, $24, $25)";
+    public override string Update => "update custom_user set avatar_path = $2, blocked_at = $3, blocked_reason = $4, email = $5, failed_login_count = $6, last_login_at = $7, last_tenant_id = $8, locale = $9, locked_until = $10, name = $11, password_changed_at = $12, password_hash = $13, phone = $14, social_login_disabled_at = $15, social_login_disabled_by = $16, terms_accepted_at = $17, totp_enabled_at = $18, totp_last_step = $19, totp_recovery_codes = $20, totp_secret = $21, updated_at = $22, updated_by = $23 where id = $1";
     public override string Delete => "delete from custom_user where id = $1";
 
     public override CustomUser Read(DbDataReader r, int i) => new()
@@ -1432,7 +1648,7 @@ internal sealed class CustomUserTable : Table<CustomUser>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.SocialLoginDisabledBy ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = (object?)e.TermsAcceptedAt ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = (object?)e.TotpEnabledAt ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Bigint, Value = e.TotpLastStep });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Bigint, Value = e.TotpLastStep == default(long) ? DBNull.Value : e.TotpLastStep });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text, Value = (object?)e.TotpRecoveryCodes ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TotpSecret ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = (object?)e.UpdatedAt ?? DBNull.Value });
@@ -1470,6 +1686,35 @@ internal sealed class CustomUserTable : Table<CustomUser>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override CustomUser Copy(CustomUser e) => new()
+    {
+        Id = e.Id,
+        AvatarPath = e.AvatarPath,
+        BlockedAt = e.BlockedAt,
+        BlockedReason = e.BlockedReason,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Email = e.Email,
+        FailedLoginCount = e.FailedLoginCount,
+        LastLoginAt = e.LastLoginAt,
+        LastTenantId = e.LastTenantId,
+        Locale = e.Locale,
+        LockedUntil = e.LockedUntil,
+        Name = e.Name,
+        PasswordChangedAt = e.PasswordChangedAt,
+        PasswordHash = e.PasswordHash,
+        Phone = e.Phone,
+        SocialLoginDisabledAt = e.SocialLoginDisabledAt,
+        SocialLoginDisabledBy = e.SocialLoginDisabledBy,
+        TermsAcceptedAt = e.TermsAcceptedAt,
+        TotpEnabledAt = e.TotpEnabledAt,
+        TotpLastStep = e.TotpLastStep,
+        TotpRecoveryCodes = [.. e.TotpRecoveryCodes],
+        TotpSecret = e.TotpSecret,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
 
     public override bool Same(CustomUser a, CustomUser b) =>
         a.Id == b.Id
@@ -1545,6 +1790,15 @@ internal sealed class DocumentSequenceTable : Table<DocumentSequence>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Key ?? DBNull.Value });
     }
+
+    public override DocumentSequence Copy(DocumentSequence e) => new()
+    {
+        TenantId = e.TenantId,
+        Key = e.Key,
+        NextValue = e.NextValue,
+        Padding = e.Padding,
+        Prefix = e.Prefix,
+    };
 
     public override bool Same(DocumentSequence a, DocumentSequence b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -1626,6 +1880,21 @@ internal sealed class EmailOutboxTable : Table<EmailOutbox>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override EmailOutbox Copy(EmailOutbox e) => new()
+    {
+        Id = e.Id,
+        Attempts = e.Attempts,
+        CompanyId = e.CompanyId,
+        CreatedAt = e.CreatedAt,
+        LastError = e.LastError,
+        Payload = e.Payload,
+        SendAfter = e.SendAfter,
+        SentAt = e.SentAt,
+        Status = e.Status,
+        Template = e.Template,
+        ToEmail = e.ToEmail,
+    };
 
     public override bool Same(EmailOutbox a, EmailOutbox b) =>
         a.Id == b.Id
@@ -1745,6 +2014,29 @@ internal sealed class FinancialAccountTable : Table<FinancialAccount>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override FinancialAccount Copy(FinancialAccount e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        AccountNumber = e.AccountNumber,
+        Active = e.Active,
+        Agency = e.Agency,
+        BankCode = e.BankCode,
+        BankName = e.BankName,
+        Color = e.Color,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        CurrentBalance = e.CurrentBalance,
+        Kind = e.Kind,
+        Name = e.Name,
+        OpeningBalance = e.OpeningBalance,
+        OpeningDate = e.OpeningDate,
+        PixKey = e.PixKey,
+        StoreId = e.StoreId,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(FinancialAccount a, FinancialAccount b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -1843,6 +2135,23 @@ internal sealed class FinancialCategoryTable : Table<FinancialCategory>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override FinancialCategory Copy(FinancialCategory e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Active = e.Active,
+        Code = e.Code,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        DreGroup = e.DreGroup,
+        IsSystem = e.IsSystem,
+        Kind = e.Kind,
+        Name = e.Name,
+        ParentId = e.ParentId,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
 
     public override bool Same(FinancialCategory a, FinancialCategory b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -1968,6 +2277,31 @@ internal sealed class FinancialInstallmentTable : Table<FinancialInstallment>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override FinancialInstallment Copy(FinancialInstallment e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Amount = e.Amount,
+        BarCode = e.BarCode,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        DiscountAmount = e.DiscountAmount,
+        DueDate = e.DueDate,
+        FeeAmount = e.FeeAmount,
+        FineAmount = e.FineAmount,
+        InstallmentNumber = e.InstallmentNumber,
+        InstallmentsCount = e.InstallmentsCount,
+        InterestAmount = e.InterestAmount,
+        PaidAmount = e.PaidAmount,
+        PaidAt = e.PaidAt,
+        PaymentMethodId = e.PaymentMethodId,
+        PixCopyPaste = e.PixCopyPaste,
+        Status = e.Status,
+        TitleId = e.TitleId,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
 
     public override bool Same(FinancialInstallment a, FinancialInstallment b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -2122,6 +2456,36 @@ internal sealed class FinancialTitleTable : Table<FinancialTitle>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override FinancialTitle Copy(FinancialTitle e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        CancelReason = e.CancelReason,
+        CancelledAt = e.CancelledAt,
+        CategoryId = e.CategoryId,
+        Code = e.Code,
+        CompetenceDate = e.CompetenceDate,
+        CostCenterId = e.CostCenterId,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Description = e.Description,
+        DocumentNumber = e.DocumentNumber,
+        IssueDate = e.IssueDate,
+        Kind = e.Kind,
+        Notes = e.Notes,
+        Number = e.Number,
+        PaidAmount = e.PaidAmount,
+        PartnerId = e.PartnerId,
+        Recurrence = e.Recurrence,
+        SourceId = e.SourceId,
+        SourceType = e.SourceType,
+        Status = e.Status,
+        StoreId = e.StoreId,
+        TotalAmount = e.TotalAmount,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(FinancialTitle a, FinancialTitle b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -2272,6 +2636,34 @@ internal sealed class FinancialTransactionTable : Table<FinancialTransaction>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override FinancialTransaction Copy(FinancialTransaction e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        AccountId = e.AccountId,
+        Amount = e.Amount,
+        BalanceAfter = e.BalanceAfter,
+        CashSessionId = e.CashSessionId,
+        CategoryId = e.CategoryId,
+        CostCenterId = e.CostCenterId,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Description = e.Description,
+        Direction = e.Direction,
+        DiscountAmount = e.DiscountAmount,
+        FineAmount = e.FineAmount,
+        InstallmentId = e.InstallmentId,
+        InterestAmount = e.InterestAmount,
+        Kind = e.Kind,
+        PartnerId = e.PartnerId,
+        PrincipalAmount = e.PrincipalAmount,
+        Reconciled = e.Reconciled,
+        ReversalOf = e.ReversalOf,
+        ReversedAt = e.ReversedAt,
+        TransactionDate = e.TransactionDate,
+        TransferId = e.TransferId,
+    };
+
     public override bool Same(FinancialTransaction a, FinancialTransaction b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -2370,6 +2762,21 @@ internal sealed class FinancialTransferTable : Table<FinancialTransfer>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override FinancialTransfer Copy(FinancialTransfer e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Amount = e.Amount,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Description = e.Description,
+        FromAccountId = e.FromAccountId,
+        ToAccountId = e.ToAccountId,
+        TransferDate = e.TransferDate,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(FinancialTransfer a, FinancialTransfer b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -2422,8 +2829,8 @@ internal sealed class FiscalDocumentTable : Table<FiscalDocument>
         ["XmlPath"] = "xml_path",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "AcbrId", "AccessKey", "AuthorizedAt", "CancelReason", "CancelRequestedAt", "CancelledAt", "ConsultUrl", "Contingency", "CreatedAt", "CreatedBy", "CustomerName", "IssuedAt", "LinkUrl", "NextCheckAt", "Number", "PdfPath", "QrCode", "Series", "UpdatedAt", "UpdatedBy", "VerificationCode", "XmlPath" };
-    public override string Insert => "insert into fiscal_document (tenant_id, id, acbr_id, access_key, amount, authorized_at, cancel_reason, cancel_requested_at, cancelled_at, consult_url, contingency, created_at, created_by, customer_name, environment, issued_at, kind, link_url, messages, next_check_at, number, pdf_path, qr_code, request, series, source_code, source_id, source_type, status, updated_at, updated_by, verification_code, xml_path) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, coalesce($19, '[]'), $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)";
-    public override string Update => "update fiscal_document set acbr_id = $3, access_key = $4, amount = $5, authorized_at = $6, cancel_reason = $7, cancel_requested_at = $8, cancelled_at = $9, consult_url = $10, contingency = $11, customer_name = $12, environment = $13, issued_at = $14, kind = $15, link_url = $16, messages = coalesce($17, '[]'), next_check_at = $18, number = $19, pdf_path = $20, qr_code = $21, request = $22, series = $23, source_code = $24, source_id = $25, source_type = $26, status = $27, updated_at = $28, updated_by = $29, verification_code = $30, xml_path = $31 where tenant_id = $1 and id = $2";
+    public override string Insert => "insert into fiscal_document (tenant_id, id, acbr_id, access_key, amount, authorized_at, cancel_reason, cancel_requested_at, cancelled_at, consult_url, contingency, created_at, created_by, customer_name, environment, issued_at, kind, link_url, messages, next_check_at, number, pdf_path, qr_code, request, series, source_code, source_id, source_type, status, updated_at, updated_by, verification_code, xml_path) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, coalesce($19, '[]'), $20, $21, $22, $23, $24, $25, $26, $27, $28, coalesce($29, 'pending'), $30, $31, $32, $33)";
+    public override string Update => "update fiscal_document set acbr_id = $3, access_key = $4, amount = $5, authorized_at = $6, cancel_reason = $7, cancel_requested_at = $8, cancelled_at = $9, consult_url = $10, contingency = $11, customer_name = $12, environment = $13, issued_at = $14, kind = $15, link_url = $16, messages = $17, next_check_at = $18, number = $19, pdf_path = $20, qr_code = $21, request = $22, series = $23, source_code = $24, source_id = $25, source_type = $26, status = $27, updated_at = $28, updated_by = $29, verification_code = $30, xml_path = $31 where tenant_id = $1 and id = $2";
     public override string Delete => "delete from fiscal_document where tenant_id = $1 and id = $2";
 
     public override FiscalDocument Read(DbDataReader r, int i) => new()
@@ -2541,6 +2948,43 @@ internal sealed class FiscalDocumentTable : Table<FiscalDocument>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override FiscalDocument Copy(FiscalDocument e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        AcbrId = e.AcbrId,
+        AccessKey = e.AccessKey,
+        Amount = e.Amount,
+        AuthorizedAt = e.AuthorizedAt,
+        CancelReason = e.CancelReason,
+        CancelRequestedAt = e.CancelRequestedAt,
+        CancelledAt = e.CancelledAt,
+        ConsultUrl = e.ConsultUrl,
+        Contingency = e.Contingency,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        CustomerName = e.CustomerName,
+        Environment = e.Environment,
+        IssuedAt = e.IssuedAt,
+        Kind = e.Kind,
+        LinkUrl = e.LinkUrl,
+        Messages = e.Messages,
+        NextCheckAt = e.NextCheckAt,
+        Number = e.Number,
+        PdfPath = e.PdfPath,
+        QrCode = e.QrCode,
+        Request = e.Request,
+        Series = e.Series,
+        SourceCode = e.SourceCode,
+        SourceId = e.SourceId,
+        SourceType = e.SourceType,
+        Status = e.Status,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+        VerificationCode = e.VerificationCode,
+        XmlPath = e.XmlPath,
+    };
+
     public override bool Same(FiscalDocument a, FiscalDocument b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -2605,8 +3049,8 @@ internal sealed class FiscalEventTable : Table<FiscalEvent>
         ["Year"] = "year",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "AcbrId", "CreatedBy", "DocumentId", "NextCheckAt", "NumberEnd", "NumberStart", "PdfPath", "Protocol", "Sequence", "Series", "UpdatedAt", "UpdatedBy", "XmlPath", "Year" };
-    public override string Insert => "insert into fiscal_event (tenant_id, id, acbr_id, created_at, created_by, document_id, environment, kind, messages, model, next_check_at, number_end, number_start, pdf_path, protocol, sequence, series, status, text, updated_at, updated_by, xml_path, year) values ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9, '[]'), $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)";
-    public override string Update => "update fiscal_event set acbr_id = $3, document_id = $4, environment = $5, kind = $6, messages = coalesce($7, '[]'), model = $8, next_check_at = $9, number_end = $10, number_start = $11, pdf_path = $12, protocol = $13, sequence = $14, series = $15, status = $16, text = $17, updated_at = $18, updated_by = $19, xml_path = $20, year = $21 where tenant_id = $1 and id = $2";
+    public override string Insert => "insert into fiscal_event (tenant_id, id, acbr_id, created_at, created_by, document_id, environment, kind, messages, model, next_check_at, number_end, number_start, pdf_path, protocol, sequence, series, status, text, updated_at, updated_by, xml_path, year) values ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9, '[]'), coalesce($10, 55), $11, $12, $13, $14, $15, $16, $17, coalesce($18, 'pending'), $19, $20, $21, $22, $23)";
+    public override string Update => "update fiscal_event set acbr_id = $3, document_id = $4, environment = $5, kind = $6, messages = $7, model = $8, next_check_at = $9, number_end = $10, number_start = $11, pdf_path = $12, protocol = $13, sequence = $14, series = $15, status = $16, text = $17, updated_at = $18, updated_by = $19, xml_path = $20, year = $21 where tenant_id = $1 and id = $2";
     public override string Delete => "delete from fiscal_event where tenant_id = $1 and id = $2";
 
     public override FiscalEvent Read(DbDataReader r, int i) => new()
@@ -2647,7 +3091,7 @@ internal sealed class FiscalEventTable : Table<FiscalEvent>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Environment ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Kind ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = (object?)e.Messages ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.Model });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.Model == default(short) ? DBNull.Value : e.Model });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = (object?)e.NextCheckAt ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = (object?)e.NumberEnd ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = (object?)e.NumberStart ?? DBNull.Value });
@@ -2693,6 +3137,33 @@ internal sealed class FiscalEventTable : Table<FiscalEvent>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override FiscalEvent Copy(FiscalEvent e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        AcbrId = e.AcbrId,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        DocumentId = e.DocumentId,
+        Environment = e.Environment,
+        Kind = e.Kind,
+        Messages = e.Messages,
+        Model = e.Model,
+        NextCheckAt = e.NextCheckAt,
+        NumberEnd = e.NumberEnd,
+        NumberStart = e.NumberStart,
+        PdfPath = e.PdfPath,
+        Protocol = e.Protocol,
+        Sequence = e.Sequence,
+        Series = e.Series,
+        Status = e.Status,
+        Text = e.Text,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+        XmlPath = e.XmlPath,
+        Year = e.Year,
+    };
 
     public override bool Same(FiscalEvent a, FiscalEvent b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -2767,8 +3238,8 @@ internal sealed class FiscalSettingsTable : Table<FiscalSettings>
         ["UpdatedBy"] = "updated_by",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "AcbrSyncedAt", "CertificateCnpj", "CertificateIssuer", "CertificateSerial", "CertificateSubject", "CertificateThumbprint", "CertificateUploadedAt", "CertificateUploadedBy", "CertificateValidFrom", "CertificateValidUntil", "CertificateWarnedDays", "CreatedAt", "CreatedBy", "NfceCscId", "NfceCscSealed", "NfeAdditionalInfo", "NfseIssRate", "NfseMunicipalCode", "NfseNationalCode", "NfsePrefectureSealed", "NfseProvider", "UpdatedAt", "UpdatedBy" };
-    public override string Insert => "insert into fiscal_settings (tenant_id, acbr_synced_at, certificate_cnpj, certificate_issuer, certificate_serial, certificate_subject, certificate_thumbprint, certificate_uploaded_at, certificate_uploaded_by, certificate_valid_from, certificate_valid_until, certificate_warned_days, created_at, created_by, nfce_csc_id, nfce_csc_sealed, nfce_enabled, nfce_environment, nfce_next_number_homologacao, nfce_next_number_producao, nfce_series, nfe_additional_info, nfe_cfop_internal, nfe_cfop_interstate, nfe_enabled, nfe_environment, nfe_next_number_homologacao, nfe_next_number_producao, nfe_operation_nature, nfe_series, nfse_city_credentials, nfse_city_environments, nfse_enabled, nfse_environment, nfse_iss_rate, nfse_municipal_code, nfse_national_code, nfse_prefecture_sealed, nfse_provider, nfse_special_regime, updated_at, updated_by) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, coalesce($31, '{}'), coalesce($32, '{}'), $33, $34, $35, $36, $37, $38, $39, $40, $41, $42)";
-    public override string Update => "update fiscal_settings set acbr_synced_at = $2, certificate_cnpj = $3, certificate_issuer = $4, certificate_serial = $5, certificate_subject = $6, certificate_thumbprint = $7, certificate_uploaded_at = $8, certificate_uploaded_by = $9, certificate_valid_from = $10, certificate_valid_until = $11, certificate_warned_days = $12, nfce_csc_id = $13, nfce_csc_sealed = $14, nfce_enabled = $15, nfce_environment = $16, nfce_next_number_homologacao = $17, nfce_next_number_producao = $18, nfce_series = $19, nfe_additional_info = $20, nfe_cfop_internal = $21, nfe_cfop_interstate = $22, nfe_enabled = $23, nfe_environment = $24, nfe_next_number_homologacao = $25, nfe_next_number_producao = $26, nfe_operation_nature = $27, nfe_series = $28, nfse_city_credentials = coalesce($29, '{}'), nfse_city_environments = coalesce($30, '{}'), nfse_enabled = $31, nfse_environment = $32, nfse_iss_rate = $33, nfse_municipal_code = $34, nfse_national_code = $35, nfse_prefecture_sealed = $36, nfse_provider = $37, nfse_special_regime = $38, updated_at = $39, updated_by = $40 where tenant_id = $1";
+    public override string Insert => "insert into fiscal_settings (tenant_id, acbr_synced_at, certificate_cnpj, certificate_issuer, certificate_serial, certificate_subject, certificate_thumbprint, certificate_uploaded_at, certificate_uploaded_by, certificate_valid_from, certificate_valid_until, certificate_warned_days, created_at, created_by, nfce_csc_id, nfce_csc_sealed, nfce_enabled, nfce_environment, nfce_next_number_homologacao, nfce_next_number_producao, nfce_series, nfe_additional_info, nfe_cfop_internal, nfe_cfop_interstate, nfe_enabled, nfe_environment, nfe_next_number_homologacao, nfe_next_number_producao, nfe_operation_nature, nfe_series, nfse_city_credentials, nfse_city_environments, nfse_enabled, nfse_environment, nfse_iss_rate, nfse_municipal_code, nfse_national_code, nfse_prefecture_sealed, nfse_provider, nfse_special_regime, updated_at, updated_by) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, coalesce($17, false), coalesce($18, 'homologacao'), coalesce($19, 1), coalesce($20, 1), coalesce($21, 1), $22, coalesce($23, '5102'), coalesce($24, '6102'), coalesce($25, false), coalesce($26, 'homologacao'), coalesce($27, 1), coalesce($28, 1), coalesce($29, 'Venda de mercadoria'), coalesce($30, 1), coalesce($31, '{}'), coalesce($32, '{}'), coalesce($33, false), coalesce($34, 'homologacao'), $35, $36, $37, $38, $39, coalesce($40, 0), $41, $42)";
+    public override string Update => "update fiscal_settings set acbr_synced_at = $2, certificate_cnpj = $3, certificate_issuer = $4, certificate_serial = $5, certificate_subject = $6, certificate_thumbprint = $7, certificate_uploaded_at = $8, certificate_uploaded_by = $9, certificate_valid_from = $10, certificate_valid_until = $11, certificate_warned_days = $12, nfce_csc_id = $13, nfce_csc_sealed = $14, nfce_enabled = $15, nfce_environment = $16, nfce_next_number_homologacao = $17, nfce_next_number_producao = $18, nfce_series = $19, nfe_additional_info = $20, nfe_cfop_internal = $21, nfe_cfop_interstate = $22, nfe_enabled = $23, nfe_environment = $24, nfe_next_number_homologacao = $25, nfe_next_number_producao = $26, nfe_operation_nature = $27, nfe_series = $28, nfse_city_credentials = $29, nfse_city_environments = $30, nfse_enabled = $31, nfse_environment = $32, nfse_iss_rate = $33, nfse_municipal_code = $34, nfse_national_code = $35, nfse_prefecture_sealed = $36, nfse_provider = $37, nfse_special_regime = $38, updated_at = $39, updated_by = $40 where tenant_id = $1";
     public override string Delete => "delete from fiscal_settings where tenant_id = $1";
 
     public override FiscalSettings Read(DbDataReader r, int i) => new()
@@ -2835,30 +3306,30 @@ internal sealed class FiscalSettingsTable : Table<FiscalSettings>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)e.CreatedBy ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = (object?)e.NfceCscId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)e.NfceCscSealed ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.NfceEnabled });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.NfceEnabled == default(bool) ? DBNull.Value : e.NfceEnabled });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.NfceEnvironment ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = e.NfceNextNumberHomologacao });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = e.NfceNextNumberProducao });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.NfceSeries });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = e.NfceNextNumberHomologacao == default(int) ? DBNull.Value : e.NfceNextNumberHomologacao });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = e.NfceNextNumberProducao == default(int) ? DBNull.Value : e.NfceNextNumberProducao });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.NfceSeries == default(short) ? DBNull.Value : e.NfceSeries });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.NfeAdditionalInfo ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.NfeCfopInternal ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.NfeCfopInterstate ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.NfeEnabled });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.NfeEnabled == default(bool) ? DBNull.Value : e.NfeEnabled });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.NfeEnvironment ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = e.NfeNextNumberHomologacao });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = e.NfeNextNumberProducao });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = e.NfeNextNumberHomologacao == default(int) ? DBNull.Value : e.NfeNextNumberHomologacao });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = e.NfeNextNumberProducao == default(int) ? DBNull.Value : e.NfeNextNumberProducao });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.NfeOperationNature ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.NfeSeries });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.NfeSeries == default(short) ? DBNull.Value : e.NfeSeries });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Varchar, Value = (object?)e.NfseCityCredentials ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Varchar, Value = (object?)e.NfseCityEnvironments ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.NfseEnabled });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.NfseEnabled == default(bool) ? DBNull.Value : e.NfseEnabled });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.NfseEnvironment ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Numeric, Value = (object?)e.NfseIssRate ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.NfseMunicipalCode ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.NfseNationalCode ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)e.NfsePrefectureSealed ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.NfseProvider ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.NfseSpecialRegime });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.NfseSpecialRegime == default(short) ? DBNull.Value : e.NfseSpecialRegime });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = (object?)e.UpdatedAt ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)e.UpdatedBy ?? DBNull.Value });
     }
@@ -2911,6 +3382,52 @@ internal sealed class FiscalSettingsTable : Table<FiscalSettings>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
     }
+
+    public override FiscalSettings Copy(FiscalSettings e) => new()
+    {
+        TenantId = e.TenantId,
+        AcbrSyncedAt = e.AcbrSyncedAt,
+        CertificateCnpj = e.CertificateCnpj,
+        CertificateIssuer = e.CertificateIssuer,
+        CertificateSerial = e.CertificateSerial,
+        CertificateSubject = e.CertificateSubject,
+        CertificateThumbprint = e.CertificateThumbprint,
+        CertificateUploadedAt = e.CertificateUploadedAt,
+        CertificateUploadedBy = e.CertificateUploadedBy,
+        CertificateValidFrom = e.CertificateValidFrom,
+        CertificateValidUntil = e.CertificateValidUntil,
+        CertificateWarnedDays = e.CertificateWarnedDays,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        NfceCscId = e.NfceCscId,
+        NfceCscSealed = e.NfceCscSealed,
+        NfceEnabled = e.NfceEnabled,
+        NfceEnvironment = e.NfceEnvironment,
+        NfceNextNumberHomologacao = e.NfceNextNumberHomologacao,
+        NfceNextNumberProducao = e.NfceNextNumberProducao,
+        NfceSeries = e.NfceSeries,
+        NfeAdditionalInfo = e.NfeAdditionalInfo,
+        NfeCfopInternal = e.NfeCfopInternal,
+        NfeCfopInterstate = e.NfeCfopInterstate,
+        NfeEnabled = e.NfeEnabled,
+        NfeEnvironment = e.NfeEnvironment,
+        NfeNextNumberHomologacao = e.NfeNextNumberHomologacao,
+        NfeNextNumberProducao = e.NfeNextNumberProducao,
+        NfeOperationNature = e.NfeOperationNature,
+        NfeSeries = e.NfeSeries,
+        NfseCityCredentials = [.. e.NfseCityCredentials],
+        NfseCityEnvironments = [.. e.NfseCityEnvironments],
+        NfseEnabled = e.NfseEnabled,
+        NfseEnvironment = e.NfseEnvironment,
+        NfseIssRate = e.NfseIssRate,
+        NfseMunicipalCode = e.NfseMunicipalCode,
+        NfseNationalCode = e.NfseNationalCode,
+        NfsePrefectureSealed = e.NfsePrefectureSealed,
+        NfseProvider = e.NfseProvider,
+        NfseSpecialRegime = e.NfseSpecialRegime,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
 
     public override bool Same(FiscalSettings a, FiscalSettings b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -3042,6 +3559,25 @@ internal sealed class InventoryCountTable : Table<InventoryCount>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override InventoryCount Copy(InventoryCount e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        CategoryId = e.CategoryId,
+        ClosedAt = e.ClosedAt,
+        Code = e.Code,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Notes = e.Notes,
+        Number = e.Number,
+        Scope = e.Scope,
+        StartedAt = e.StartedAt,
+        Status = e.Status,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+        WarehouseId = e.WarehouseId,
+    };
+
     public override bool Same(InventoryCount a, InventoryCount b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -3133,6 +3669,22 @@ internal sealed class InventoryCountItemTable : Table<InventoryCountItem>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override InventoryCountItem Copy(InventoryCountItem e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        CountedAt = e.CountedAt,
+        CountedBy = e.CountedBy,
+        CountedQuantity = e.CountedQuantity,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        ExpectedQuantity = e.ExpectedQuantity,
+        InventoryCountId = e.InventoryCountId,
+        ProductId = e.ProductId,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(InventoryCountItem a, InventoryCountItem b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -3223,6 +3775,23 @@ internal sealed class InvitationTable : Table<Invitation>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override Invitation Copy(Invitation e) => new()
+    {
+        Id = e.Id,
+        AcceptedAt = e.AcceptedAt,
+        AcceptedUserId = e.AcceptedUserId,
+        CompanyId = e.CompanyId,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Email = e.Email,
+        ExpiresAt = e.ExpiresAt,
+        Name = e.Name,
+        RoleIds = [.. e.RoleIds],
+        Status = e.Status,
+        StoreIds = [.. e.StoreIds],
+        TokenHash = e.TokenHash,
+    };
 
     public override bool Same(Invitation a, Invitation b) =>
         a.Id == b.Id
@@ -3365,6 +3934,35 @@ internal sealed class InvoiceTable : Table<Invoice>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override Invoice Copy(Invoice e) => new()
+    {
+        Id = e.Id,
+        Amount = e.Amount,
+        CompanyId = e.CompanyId,
+        CompanyName = e.CompanyName,
+        CreatedAt = e.CreatedAt,
+        CreditApplied = e.CreditApplied,
+        Discount = e.Discount,
+        DueAt = e.DueAt,
+        DueSoonSentAt = e.DueSoonSentAt,
+        MpPaymentId = e.MpPaymentId,
+        Note = e.Note,
+        Number = e.Number,
+        OverdueSentAt = e.OverdueSentAt,
+        PaidAmount = e.PaidAmount,
+        PaidAt = e.PaidAt,
+        PaymentMethod = e.PaymentMethod,
+        PendingPaymentId = e.PendingPaymentId,
+        PeriodEnd = e.PeriodEnd,
+        PeriodStart = e.PeriodStart,
+        PlanId = e.PlanId,
+        ReadOnlySentAt = e.ReadOnlySentAt,
+        Refunded = e.Refunded,
+        Status = e.Status,
+        Total = e.Total,
+        UpdatedAt = e.UpdatedAt,
+    };
+
     public override bool Same(Invoice a, Invoice b) =>
         a.Id == b.Id
         && a.Amount == b.Amount
@@ -3451,6 +4049,17 @@ internal sealed class InvoiceRefundTable : Table<InvoiceRefund>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override InvoiceRefund Copy(InvoiceRefund e) => new()
+    {
+        Id = e.Id,
+        AccountId = e.AccountId,
+        Amount = e.Amount,
+        CreatedAt = e.CreatedAt,
+        InvoiceId = e.InvoiceId,
+        MpRefundId = e.MpRefundId,
+        Reason = e.Reason,
+    };
 
     public override bool Same(InvoiceRefund a, InvoiceRefund b) =>
         a.Id == b.Id
@@ -3542,6 +4151,23 @@ internal sealed class MembershipTable : Table<Membership>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override Membership Copy(Membership e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        CommissionPercent = e.CommissionPercent,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        DefaultStoreId = e.DefaultStoreId,
+        IsOwner = e.IsOwner,
+        JobTitle = e.JobTitle,
+        JoinedAt = e.JoinedAt,
+        Status = e.Status,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+        UserId = e.UserId,
+    };
+
     public override bool Same(Membership a, Membership b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -3598,6 +4224,13 @@ internal sealed class MembershipRoleTable : Table<MembershipRole>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.RoleId });
     }
 
+    public override MembershipRole Copy(MembershipRole e) => new()
+    {
+        TenantId = e.TenantId,
+        MembershipId = e.MembershipId,
+        RoleId = e.RoleId,
+    };
+
     public override bool Same(MembershipRole a, MembershipRole b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.MembershipId == b.MembershipId
@@ -3647,6 +4280,13 @@ internal sealed class MembershipStoreTable : Table<MembershipStore>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.MembershipId });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.StoreId });
     }
+
+    public override MembershipStore Copy(MembershipStore e) => new()
+    {
+        TenantId = e.TenantId,
+        MembershipId = e.MembershipId,
+        StoreId = e.StoreId,
+    };
 
     public override bool Same(MembershipStore a, MembershipStore b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -3710,6 +4350,17 @@ internal sealed class NfceStationTable : Table<NfceStation>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override NfceStation Copy(NfceStation e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Name = e.Name,
+        SeenAt = e.SeenAt,
+        Series = e.Series,
+    };
 
     public override bool Same(NfceStation a, NfceStation b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -3852,6 +4503,36 @@ internal sealed class PartnerTable : Table<Partner>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override Partner Copy(Partner e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Active = e.Active,
+        BirthDate = e.BirthDate,
+        Code = e.Code,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        CreditLimit = e.CreditLimit,
+        DefaultPaymentTermId = e.DefaultPaymentTermId,
+        Document = e.Document,
+        Email = e.Email,
+        IeIndicator = e.IeIndicator,
+        IsCustomer = e.IsCustomer,
+        IsSupplier = e.IsSupplier,
+        Mobile = e.Mobile,
+        MunicipalRegistration = e.MunicipalRegistration,
+        Name = e.Name,
+        Notes = e.Notes,
+        PersonType = e.PersonType,
+        Phone = e.Phone,
+        StateRegistration = e.StateRegistration,
+        Tags = [.. e.Tags],
+        TradeName = e.TradeName,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+        Whatsapp = e.Whatsapp,
+    };
+
     public override bool Same(Partner a, Partner b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -3978,6 +4659,28 @@ internal sealed class PartnerAddressTable : Table<PartnerAddress>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override PartnerAddress Copy(PartnerAddress e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        City = e.City,
+        CityIbgeCode = e.CityIbgeCode,
+        Complement = e.Complement,
+        Country = e.Country,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        District = e.District,
+        IsDefault = e.IsDefault,
+        Kind = e.Kind,
+        Number = e.Number,
+        PartnerId = e.PartnerId,
+        State = e.State,
+        Street = e.Street,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+        ZipCode = e.ZipCode,
+    };
+
     public override bool Same(PartnerAddress a, PartnerAddress b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -4063,6 +4766,20 @@ internal sealed class PartnerCommissionTable : Table<PartnerCommission>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override PartnerCommission Copy(PartnerCommission e) => new()
+    {
+        Id = e.Id,
+        Amount = e.Amount,
+        Base = e.Base,
+        CompanyId = e.CompanyId,
+        CompanyName = e.CompanyName,
+        CreatedAt = e.CreatedAt,
+        InvoiceId = e.InvoiceId,
+        PartnerId = e.PartnerId,
+        PayoutId = e.PayoutId,
+        Percent = e.Percent,
+    };
 
     public override bool Same(PartnerCommission a, PartnerCommission b) =>
         a.Id == b.Id
@@ -4153,6 +4870,22 @@ internal sealed class PartnerContactTable : Table<PartnerContact>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override PartnerContact Copy(PartnerContact e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Email = e.Email,
+        Name = e.Name,
+        Notes = e.Notes,
+        PartnerId = e.PartnerId,
+        Phone = e.Phone,
+        Role = e.Role,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(PartnerContact a, PartnerContact b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -4225,6 +4958,18 @@ internal sealed class PartnerPayoutTable : Table<PartnerPayout>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override PartnerPayout Copy(PartnerPayout e) => new()
+    {
+        Id = e.Id,
+        AccountId = e.AccountId,
+        Amount = e.Amount,
+        CreatedAt = e.CreatedAt,
+        Method = e.Method,
+        PaidAt = e.PaidAt,
+        PartnerId = e.PartnerId,
+        Reference = e.Reference,
+    };
+
     public override bool Same(PartnerPayout a, PartnerPayout b) =>
         a.Id == b.Id
         && a.AccountId == b.AccountId
@@ -4291,6 +5036,17 @@ internal sealed class PasswordResetTokenTable : Table<PasswordResetToken>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override PasswordResetToken Copy(PasswordResetToken e) => new()
+    {
+        Id = e.Id,
+        CreatedAt = e.CreatedAt,
+        ExpiresAt = e.ExpiresAt,
+        Ip = e.Ip,
+        TokenHash = e.TokenHash,
+        UsedAt = e.UsedAt,
+        UserId = e.UserId,
+    };
 
     public override bool Same(PasswordResetToken a, PasswordResetToken b) =>
         a.Id == b.Id
@@ -4366,6 +5122,19 @@ internal sealed class PaymentEventTable : Table<PaymentEvent>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override PaymentEvent Copy(PaymentEvent e) => new()
+    {
+        Id = e.Id,
+        Error = e.Error,
+        ExternalId = e.ExternalId,
+        Payload = e.Payload,
+        ProcessedAt = e.ProcessedAt,
+        Provider = e.Provider,
+        ReceivedAt = e.ReceivedAt,
+        ResourceId = e.ResourceId,
+        Topic = e.Topic,
+    };
 
     public override bool Same(PaymentEvent a, PaymentEvent b) =>
         a.Id == b.Id
@@ -4476,6 +5245,27 @@ internal sealed class PaymentMethodTable : Table<PaymentMethod>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override PaymentMethod Copy(PaymentMethod e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Active = e.Active,
+        AllowsChange = e.AllowsChange,
+        AvailableInPos = e.AvailableInPos,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        DaysToSettle = e.DaysToSettle,
+        FeePercent = e.FeePercent,
+        FinancialAccountId = e.FinancialAccountId,
+        GeneratesReceivable = e.GeneratesReceivable,
+        Kind = e.Kind,
+        MaxInstallments = e.MaxInstallments,
+        Name = e.Name,
+        SortOrder = e.SortOrder,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(PaymentMethod a, PaymentMethod b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -4557,6 +5347,19 @@ internal sealed class PaymentTermTable : Table<PaymentTerm>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override PaymentTerm Copy(PaymentTerm e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Active = e.Active,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Installments = e.Installments,
+        Name = e.Name,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(PaymentTerm a, PaymentTerm b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -4606,6 +5409,13 @@ internal sealed class PermissionTable : Table<Permission>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Code ?? DBNull.Value });
     }
+
+    public override Permission Copy(Permission e) => new()
+    {
+        Code = e.Code,
+        Description = e.Description,
+        Module = e.Module,
+    };
 
     public override bool Same(Permission a, Permission b) =>
         string.Equals(a.Code, b.Code, StringComparison.Ordinal)
@@ -4697,6 +5507,24 @@ internal sealed class PlanTable : Table<Plan>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override Plan Copy(Plan e) => new()
+    {
+        Id = e.Id,
+        Active = e.Active,
+        Code = e.Code,
+        CreatedAt = e.CreatedAt,
+        Description = e.Description,
+        IsDefault = e.IsDefault,
+        MaxFiscalDocuments = e.MaxFiscalDocuments,
+        MaxStores = e.MaxStores,
+        MaxUsers = e.MaxUsers,
+        Name = e.Name,
+        Price = e.Price,
+        Public = e.Public,
+        SortOrder = e.SortOrder,
+        UpdatedAt = e.UpdatedAt,
+    };
 
     public override bool Same(Plan a, Plan b) =>
         a.Id == b.Id
@@ -4805,6 +5633,26 @@ internal sealed class PlatformAccountTable : Table<PlatformAccount>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override PlatformAccount Copy(PlatformAccount e) => new()
+    {
+        Id = e.Id,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Email = e.Email,
+        FailedLoginCount = e.FailedLoginCount,
+        LastLoginAt = e.LastLoginAt,
+        LockedUntil = e.LockedUntil,
+        Name = e.Name,
+        PartnerId = e.PartnerId,
+        PasswordHash = e.PasswordHash,
+        Role = e.Role,
+        Status = e.Status,
+        TotpEnabledAt = e.TotpEnabledAt,
+        TotpLastStep = e.TotpLastStep,
+        TotpSecret = e.TotpSecret,
+        UpdatedAt = e.UpdatedAt,
+    };
+
     public override bool Same(PlatformAccount a, PlatformAccount b) =>
         a.Id == b.Id
         && string.Equals(a.Email, b.Email, StringComparison.Ordinal)
@@ -4882,6 +5730,18 @@ internal sealed class PlatformAuditTable : Table<PlatformAudit>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override PlatformAudit Copy(PlatformAudit e) => new()
+    {
+        Id = e.Id,
+        AccountId = e.AccountId,
+        Action = e.Action,
+        CreatedAt = e.CreatedAt,
+        Data = e.Data,
+        Ip = e.Ip,
+        TargetId = e.TargetId,
+        TargetType = e.TargetType,
+    };
+
     public override bool Same(PlatformAudit a, PlatformAudit b) =>
         a.Id == b.Id
         && a.AccountId == b.AccountId
@@ -4930,8 +5790,8 @@ internal sealed class PlatformFiscalDocumentTable : Table<PlatformFiscalDocument
         ["XmlPath"] = "xml_path",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "AcbrId", "AccessKey", "AuthorizedAt", "CancelReason", "CancelRequestedAt", "CancelledAt", "CreatedBy", "CustomerName", "IssuedAt", "LinkUrl", "NextCheckAt", "Number", "PdfPath", "Series", "UpdatedAt", "UpdatedBy", "VerificationCode", "XmlPath" };
-    public override string Insert => "insert into platform_fiscal_document (id, acbr_id, access_key, amount, authorized_at, cancel_reason, cancel_requested_at, cancelled_at, company_id, created_at, created_by, customer_name, environment, invoice_id, invoice_number, issued_at, kind, link_url, messages, next_check_at, number, pdf_path, request, series, status, updated_at, updated_by, verification_code, xml_path) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, coalesce($19, '[]'), $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)";
-    public override string Update => "update platform_fiscal_document set acbr_id = $2, access_key = $3, amount = $4, authorized_at = $5, cancel_reason = $6, cancel_requested_at = $7, cancelled_at = $8, company_id = $9, customer_name = $10, environment = $11, invoice_id = $12, invoice_number = $13, issued_at = $14, kind = $15, link_url = $16, messages = coalesce($17, '[]'), next_check_at = $18, number = $19, pdf_path = $20, request = $21, series = $22, status = $23, updated_at = $24, updated_by = $25, verification_code = $26, xml_path = $27 where id = $1";
+    public override string Insert => "insert into platform_fiscal_document (id, acbr_id, access_key, amount, authorized_at, cancel_reason, cancel_requested_at, cancelled_at, company_id, created_at, created_by, customer_name, environment, invoice_id, invoice_number, issued_at, kind, link_url, messages, next_check_at, number, pdf_path, request, series, status, updated_at, updated_by, verification_code, xml_path) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, coalesce($17, 'nfse'), $18, coalesce($19, '[]'), $20, $21, $22, $23, $24, coalesce($25, 'pending'), $26, $27, $28, $29)";
+    public override string Update => "update platform_fiscal_document set acbr_id = $2, access_key = $3, amount = $4, authorized_at = $5, cancel_reason = $6, cancel_requested_at = $7, cancelled_at = $8, company_id = $9, customer_name = $10, environment = $11, invoice_id = $12, invoice_number = $13, issued_at = $14, kind = $15, link_url = $16, messages = $17, next_check_at = $18, number = $19, pdf_path = $20, request = $21, series = $22, status = $23, updated_at = $24, updated_by = $25, verification_code = $26, xml_path = $27 where id = $1";
     public override string Delete => "delete from platform_fiscal_document where id = $1";
 
     public override PlatformFiscalDocument Read(DbDataReader r, int i) => new()
@@ -5036,6 +5896,39 @@ internal sealed class PlatformFiscalDocumentTable : Table<PlatformFiscalDocument
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override PlatformFiscalDocument Copy(PlatformFiscalDocument e) => new()
+    {
+        Id = e.Id,
+        AcbrId = e.AcbrId,
+        AccessKey = e.AccessKey,
+        Amount = e.Amount,
+        AuthorizedAt = e.AuthorizedAt,
+        CancelReason = e.CancelReason,
+        CancelRequestedAt = e.CancelRequestedAt,
+        CancelledAt = e.CancelledAt,
+        CompanyId = e.CompanyId,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        CustomerName = e.CustomerName,
+        Environment = e.Environment,
+        InvoiceId = e.InvoiceId,
+        InvoiceNumber = e.InvoiceNumber,
+        IssuedAt = e.IssuedAt,
+        Kind = e.Kind,
+        LinkUrl = e.LinkUrl,
+        Messages = e.Messages,
+        NextCheckAt = e.NextCheckAt,
+        Number = e.Number,
+        PdfPath = e.PdfPath,
+        Request = e.Request,
+        Series = e.Series,
+        Status = e.Status,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+        VerificationCode = e.VerificationCode,
+        XmlPath = e.XmlPath,
+    };
+
     public override bool Same(PlatformFiscalDocument a, PlatformFiscalDocument b) =>
         a.Id == b.Id
         && string.Equals(a.AcbrId, b.AcbrId, StringComparison.Ordinal)
@@ -5111,8 +6004,8 @@ internal sealed class PlatformFiscalSettingsTable : Table<PlatformFiscalSettings
         ["ZipCode"] = "zip_code",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "AcbrSyncedAt", "CertificateCnpj", "CertificateIssuer", "CertificateSerial", "CertificateSubject", "CertificateThumbprint", "CertificateUploadedAt", "CertificateUploadedBy", "CertificateValidFrom", "CertificateValidUntil", "City", "CityIbgeCode", "Cnpj", "Complement", "District", "Email", "LegalName", "MunicipalRegistration", "NfseDescription", "NfseIssRate", "NfseMunicipalCode", "NfseNationalCode", "NfseProvider", "Number", "Phone", "State", "Street", "TradeName", "UpdatedAt", "UpdatedBy", "ZipCode" };
-    public override string Insert => "insert into platform_fiscal_settings (id, acbr_synced_at, certificate_cnpj, certificate_issuer, certificate_serial, certificate_subject, certificate_thumbprint, certificate_uploaded_at, certificate_uploaded_by, certificate_valid_from, certificate_valid_until, city, city_ibge_code, cnpj, complement, district, email, legal_name, municipal_registration, nfse_city_credentials, nfse_city_environments, nfse_description, nfse_enabled, nfse_environment, nfse_iss_rate, nfse_municipal_code, nfse_national_code, nfse_provider, nfse_special_regime, number, phone, state, street, tax_regime, trade_name, updated_at, updated_by, zip_code) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, coalesce($20, '{}'), coalesce($21, '{}'), $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38)";
-    public override string Update => "update platform_fiscal_settings set acbr_synced_at = $2, certificate_cnpj = $3, certificate_issuer = $4, certificate_serial = $5, certificate_subject = $6, certificate_thumbprint = $7, certificate_uploaded_at = $8, certificate_uploaded_by = $9, certificate_valid_from = $10, certificate_valid_until = $11, city = $12, city_ibge_code = $13, cnpj = $14, complement = $15, district = $16, email = $17, legal_name = $18, municipal_registration = $19, nfse_city_credentials = coalesce($20, '{}'), nfse_city_environments = coalesce($21, '{}'), nfse_description = $22, nfse_enabled = $23, nfse_environment = $24, nfse_iss_rate = $25, nfse_municipal_code = $26, nfse_national_code = $27, nfse_provider = $28, nfse_special_regime = $29, number = $30, phone = $31, state = $32, street = $33, tax_regime = $34, trade_name = $35, updated_at = $36, updated_by = $37, zip_code = $38 where id = $1";
+    public override string Insert => "insert into platform_fiscal_settings (id, acbr_synced_at, certificate_cnpj, certificate_issuer, certificate_serial, certificate_subject, certificate_thumbprint, certificate_uploaded_at, certificate_uploaded_by, certificate_valid_from, certificate_valid_until, city, city_ibge_code, cnpj, complement, district, email, legal_name, municipal_registration, nfse_city_credentials, nfse_city_environments, nfse_description, nfse_enabled, nfse_environment, nfse_iss_rate, nfse_municipal_code, nfse_national_code, nfse_provider, nfse_special_regime, number, phone, state, street, tax_regime, trade_name, updated_at, updated_by, zip_code) values (coalesce($1, 1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, coalesce($20, '{}'), coalesce($21, '{}'), $22, coalesce($23, false), coalesce($24, 'homologacao'), $25, $26, $27, $28, coalesce($29, 0), $30, $31, $32, $33, coalesce($34, 'simples_nacional'), $35, $36, $37, $38)";
+    public override string Update => "update platform_fiscal_settings set acbr_synced_at = $2, certificate_cnpj = $3, certificate_issuer = $4, certificate_serial = $5, certificate_subject = $6, certificate_thumbprint = $7, certificate_uploaded_at = $8, certificate_uploaded_by = $9, certificate_valid_from = $10, certificate_valid_until = $11, city = $12, city_ibge_code = $13, cnpj = $14, complement = $15, district = $16, email = $17, legal_name = $18, municipal_registration = $19, nfse_city_credentials = $20, nfse_city_environments = $21, nfse_description = $22, nfse_enabled = $23, nfse_environment = $24, nfse_iss_rate = $25, nfse_municipal_code = $26, nfse_national_code = $27, nfse_provider = $28, nfse_special_regime = $29, number = $30, phone = $31, state = $32, street = $33, tax_regime = $34, trade_name = $35, updated_at = $36, updated_by = $37, zip_code = $38 where id = $1";
     public override string Delete => "delete from platform_fiscal_settings where id = $1";
 
     public override PlatformFiscalSettings Read(DbDataReader r, int i) => new()
@@ -5159,7 +6052,7 @@ internal sealed class PlatformFiscalSettingsTable : Table<PlatformFiscalSettings
 
     public override void BindInsert(NpgsqlParameterCollection p, PlatformFiscalSettings e)
     {
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.Id });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.Id == default(short) ? DBNull.Value : e.Id });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = (object?)e.AcbrSyncedAt ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.CertificateCnpj ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.CertificateIssuer ?? DBNull.Value });
@@ -5181,13 +6074,13 @@ internal sealed class PlatformFiscalSettingsTable : Table<PlatformFiscalSettings
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Varchar, Value = (object?)e.NfseCityCredentials ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Varchar, Value = (object?)e.NfseCityEnvironments ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.NfseDescription ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.NfseEnabled });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.NfseEnabled == default(bool) ? DBNull.Value : e.NfseEnabled });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.NfseEnvironment ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Numeric, Value = (object?)e.NfseIssRate ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.NfseMunicipalCode ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.NfseNationalCode ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.NfseProvider ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.NfseSpecialRegime });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.NfseSpecialRegime == default(short) ? DBNull.Value : e.NfseSpecialRegime });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Number ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Phone ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.State ?? DBNull.Value });
@@ -5245,6 +6138,48 @@ internal sealed class PlatformFiscalSettingsTable : Table<PlatformFiscalSettings
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.Id });
     }
+
+    public override PlatformFiscalSettings Copy(PlatformFiscalSettings e) => new()
+    {
+        Id = e.Id,
+        AcbrSyncedAt = e.AcbrSyncedAt,
+        CertificateCnpj = e.CertificateCnpj,
+        CertificateIssuer = e.CertificateIssuer,
+        CertificateSerial = e.CertificateSerial,
+        CertificateSubject = e.CertificateSubject,
+        CertificateThumbprint = e.CertificateThumbprint,
+        CertificateUploadedAt = e.CertificateUploadedAt,
+        CertificateUploadedBy = e.CertificateUploadedBy,
+        CertificateValidFrom = e.CertificateValidFrom,
+        CertificateValidUntil = e.CertificateValidUntil,
+        City = e.City,
+        CityIbgeCode = e.CityIbgeCode,
+        Cnpj = e.Cnpj,
+        Complement = e.Complement,
+        District = e.District,
+        Email = e.Email,
+        LegalName = e.LegalName,
+        MunicipalRegistration = e.MunicipalRegistration,
+        NfseCityCredentials = [.. e.NfseCityCredentials],
+        NfseCityEnvironments = [.. e.NfseCityEnvironments],
+        NfseDescription = e.NfseDescription,
+        NfseEnabled = e.NfseEnabled,
+        NfseEnvironment = e.NfseEnvironment,
+        NfseIssRate = e.NfseIssRate,
+        NfseMunicipalCode = e.NfseMunicipalCode,
+        NfseNationalCode = e.NfseNationalCode,
+        NfseProvider = e.NfseProvider,
+        NfseSpecialRegime = e.NfseSpecialRegime,
+        Number = e.Number,
+        Phone = e.Phone,
+        State = e.State,
+        Street = e.Street,
+        TaxRegime = e.TaxRegime,
+        TradeName = e.TradeName,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+        ZipCode = e.ZipCode,
+    };
 
     public override bool Same(PlatformFiscalSettings a, PlatformFiscalSettings b) =>
         a.Id == b.Id
@@ -5309,7 +6244,7 @@ internal sealed class PlatformPartnerTable : Table<PlatformPartner>
         ["UpdatedAt"] = "updated_at",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "CommissionMonths", "CreatedBy", "Document", "Email", "Notes", "Phone", "PixKey", "UpdatedAt" };
-    public override string Insert => "insert into platform_partner (id, commission_months, commission_percent, created_at, created_by, document, email, kind, name, notes, phone, pix_key, referral_code, status, updated_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)";
+    public override string Insert => "insert into platform_partner (id, commission_months, commission_percent, created_at, created_by, document, email, kind, name, notes, phone, pix_key, referral_code, status, updated_at) values ($1, $2, coalesce($3, 0), $4, $5, $6, $7, coalesce($8, 'other'), $9, $10, $11, $12, $13, coalesce($14, 'active'), $15)";
     public override string Update => "update platform_partner set commission_months = $2, commission_percent = $3, document = $4, email = $5, kind = $6, name = $7, notes = $8, phone = $9, pix_key = $10, referral_code = $11, status = $12, updated_at = $13 where id = $1";
     public override string Delete => "delete from platform_partner where id = $1";
 
@@ -5336,7 +6271,7 @@ internal sealed class PlatformPartnerTable : Table<PlatformPartner>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = (object?)e.CommissionMonths ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Numeric, Value = e.CommissionPercent });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Numeric, Value = e.CommissionPercent == default(decimal) ? DBNull.Value : e.CommissionPercent });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = e.CreatedAt });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)e.CreatedBy ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Document ?? DBNull.Value });
@@ -5372,6 +6307,25 @@ internal sealed class PlatformPartnerTable : Table<PlatformPartner>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override PlatformPartner Copy(PlatformPartner e) => new()
+    {
+        Id = e.Id,
+        CommissionMonths = e.CommissionMonths,
+        CommissionPercent = e.CommissionPercent,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Document = e.Document,
+        Email = e.Email,
+        Kind = e.Kind,
+        Name = e.Name,
+        Notes = e.Notes,
+        Phone = e.Phone,
+        PixKey = e.PixKey,
+        ReferralCode = e.ReferralCode,
+        Status = e.Status,
+        UpdatedAt = e.UpdatedAt,
+    };
 
     public override bool Same(PlatformPartner a, PlatformPartner b) =>
         a.Id == b.Id
@@ -5453,6 +6407,19 @@ internal sealed class PlatformSessionTable : Table<PlatformSession>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override PlatformSession Copy(PlatformSession e) => new()
+    {
+        Id = e.Id,
+        AccountId = e.AccountId,
+        CreatedAt = e.CreatedAt,
+        ExpiresAt = e.ExpiresAt,
+        FamilyId = e.FamilyId,
+        Ip = e.Ip,
+        RevokedAt = e.RevokedAt,
+        TokenHash = e.TokenHash,
+        UserAgent = e.UserAgent,
+    };
+
     public override bool Same(PlatformSession a, PlatformSession b) =>
         a.Id == b.Id
         && a.AccountId == b.AccountId
@@ -5514,7 +6481,7 @@ internal sealed class ProductTable : Table<Product>
         ["WidthCm"] = "width_cm",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "Barcode", "BrandId", "CategoryId", "Cest", "CfopDefault", "CreatedAt", "CreatedBy", "CstCsosn", "DepthCm", "Description", "HeightCm", "ImagePath", "Location", "MarkupPercent", "MaxStock", "Ncm", "PromoEndsAt", "PromoPrice", "PromoStartsAt", "ServiceCode", "UpdatedAt", "UpdatedBy", "WarrantyDays", "WeightKg", "WidthCm" };
-    public override string Insert => "insert into product (tenant_id, id, active, allow_fraction, average_cost, barcode, brand_id, category_id, cest, cfop_default, controls_stock, cost_price, created_at, created_by, cst_csosn, depth_cm, description, height_cm, image_path, kind, location, markup_percent, max_stock, min_stock, name, ncm, origin, promo_ends_at, promo_price, promo_starts_at, sale_price, service_code, sku, tags, tracking, unit_id, updated_at, updated_by, warranty_days, weight_kg, width_cm) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41)";
+    public override string Insert => "insert into product (tenant_id, id, active, allow_fraction, average_cost, barcode, brand_id, category_id, cest, cfop_default, controls_stock, cost_price, created_at, created_by, cst_csosn, depth_cm, description, height_cm, image_path, kind, location, markup_percent, max_stock, min_stock, name, ncm, origin, promo_ends_at, promo_price, promo_starts_at, sale_price, service_code, sku, tags, tracking, unit_id, updated_at, updated_by, warranty_days, weight_kg, width_cm) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, coalesce($35, 'none'), $36, $37, $38, $39, $40, $41)";
     public override string Update => "update product set active = $3, allow_fraction = $4, average_cost = $5, barcode = $6, brand_id = $7, category_id = $8, cest = $9, cfop_default = $10, controls_stock = $11, cost_price = $12, cst_csosn = $13, depth_cm = $14, description = $15, height_cm = $16, image_path = $17, kind = $18, location = $19, markup_percent = $20, max_stock = $21, min_stock = $22, name = $23, ncm = $24, origin = $25, promo_ends_at = $26, promo_price = $27, promo_starts_at = $28, sale_price = $29, service_code = $30, sku = $31, tags = $32, tracking = $33, unit_id = $34, updated_at = $35, updated_by = $36, warranty_days = $37, weight_kg = $38, width_cm = $39 where tenant_id = $1 and id = $2";
     public override string Delete => "delete from product where tenant_id = $1 and id = $2";
 
@@ -5657,6 +6624,51 @@ internal sealed class ProductTable : Table<Product>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override Product Copy(Product e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Active = e.Active,
+        AllowFraction = e.AllowFraction,
+        AverageCost = e.AverageCost,
+        Barcode = e.Barcode,
+        BrandId = e.BrandId,
+        CategoryId = e.CategoryId,
+        Cest = e.Cest,
+        CfopDefault = e.CfopDefault,
+        ControlsStock = e.ControlsStock,
+        CostPrice = e.CostPrice,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        CstCsosn = e.CstCsosn,
+        DepthCm = e.DepthCm,
+        Description = e.Description,
+        HeightCm = e.HeightCm,
+        ImagePath = e.ImagePath,
+        Kind = e.Kind,
+        Location = e.Location,
+        MarkupPercent = e.MarkupPercent,
+        MaxStock = e.MaxStock,
+        MinStock = e.MinStock,
+        Name = e.Name,
+        Ncm = e.Ncm,
+        Origin = e.Origin,
+        PromoEndsAt = e.PromoEndsAt,
+        PromoPrice = e.PromoPrice,
+        PromoStartsAt = e.PromoStartsAt,
+        SalePrice = e.SalePrice,
+        ServiceCode = e.ServiceCode,
+        Sku = e.Sku,
+        Tags = [.. e.Tags],
+        Tracking = e.Tracking,
+        UnitId = e.UnitId,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+        WarrantyDays = e.WarrantyDays,
+        WeightKg = e.WeightKg,
+        WidthCm = e.WidthCm,
+    };
+
     public override bool Same(Product a, Product b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -5778,6 +6790,23 @@ internal sealed class ProductCategoryTable : Table<ProductCategory>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override ProductCategory Copy(ProductCategory e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Active = e.Active,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Description = e.Description,
+        ImagePath = e.ImagePath,
+        Name = e.Name,
+        ParentId = e.ParentId,
+        Slug = e.Slug,
+        SortOrder = e.SortOrder,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(ProductCategory a, ProductCategory b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -5858,6 +6887,20 @@ internal sealed class ProductImageTable : Table<ProductImage>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override ProductImage Copy(ProductImage e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        AltText = e.AltText,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Path = e.Path,
+        ProductId = e.ProductId,
+        SortOrder = e.SortOrder,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
 
     public override bool Same(ProductImage a, ProductImage b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -5997,6 +7040,35 @@ internal sealed class PurchaseOrderTable : Table<PurchaseOrder>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override PurchaseOrder Copy(PurchaseOrder e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        CancelReason = e.CancelReason,
+        CancelledAt = e.CancelledAt,
+        Code = e.Code,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        DiscountAmount = e.DiscountAmount,
+        ExpectedDate = e.ExpectedDate,
+        FreightAmount = e.FreightAmount,
+        InternalNotes = e.InternalNotes,
+        IssueDate = e.IssueDate,
+        Notes = e.Notes,
+        Number = e.Number,
+        OtherCosts = e.OtherCosts,
+        PaymentTermId = e.PaymentTermId,
+        SentAt = e.SentAt,
+        Status = e.Status,
+        StoreId = e.StoreId,
+        Subtotal = e.Subtotal,
+        SupplierId = e.SupplierId,
+        Total = e.Total,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+        WarehouseId = e.WarehouseId,
+    };
+
     public override bool Same(PurchaseOrder a, PurchaseOrder b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -6113,6 +7185,26 @@ internal sealed class PurchaseOrderItemTable : Table<PurchaseOrderItem>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override PurchaseOrderItem Copy(PurchaseOrderItem e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Description = e.Description,
+        DiscountAmount = e.DiscountAmount,
+        Line = e.Line,
+        ProductId = e.ProductId,
+        PurchaseOrderId = e.PurchaseOrderId,
+        Quantity = e.Quantity,
+        ReceivedQuantity = e.ReceivedQuantity,
+        SupplierSku = e.SupplierSku,
+        Total = e.Total,
+        UnitCost = e.UnitCost,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
 
     public override bool Same(PurchaseOrderItem a, PurchaseOrderItem b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -6262,6 +7354,36 @@ internal sealed class PurchaseReceiptTable : Table<PurchaseReceipt>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override PurchaseReceipt Copy(PurchaseReceipt e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Code = e.Code,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        DiscountAmount = e.DiscountAmount,
+        FinancialCategoryId = e.FinancialCategoryId,
+        FreightAmount = e.FreightAmount,
+        GeneratePayable = e.GeneratePayable,
+        InvoiceDate = e.InvoiceDate,
+        InvoiceKey = e.InvoiceKey,
+        InvoiceNumber = e.InvoiceNumber,
+        InvoiceSeries = e.InvoiceSeries,
+        Notes = e.Notes,
+        Number = e.Number,
+        OtherCosts = e.OtherCosts,
+        PaymentTermId = e.PaymentTermId,
+        PurchaseOrderId = e.PurchaseOrderId,
+        ReceivedAt = e.ReceivedAt,
+        Status = e.Status,
+        Subtotal = e.Subtotal,
+        SupplierId = e.SupplierId,
+        Total = e.Total,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+        WarehouseId = e.WarehouseId,
+    };
+
     public override bool Same(PurchaseReceipt a, PurchaseReceipt b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -6315,7 +7437,7 @@ internal sealed class PurchaseReceiptItemTable : Table<PurchaseReceiptItem>
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "CreatedAt", "CreatedBy", "NewSalePrice", "PurchaseOrderItemId", "UpdatedAt", "UpdatedBy" };
     public override string Insert => "insert into purchase_receipt_item (tenant_id, id, apportioned_costs, created_at, created_by, description, discount_amount, lots, new_sale_price, product_id, purchase_order_item_id, quantity, receipt_id, total, unit_cost, update_sale_price, updated_at, updated_by) values ($1, $2, $3, $4, $5, $6, $7, coalesce($8, '[]'), $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)";
-    public override string Update => "update purchase_receipt_item set apportioned_costs = $3, description = $4, discount_amount = $5, lots = coalesce($6, '[]'), new_sale_price = $7, product_id = $8, purchase_order_item_id = $9, quantity = $10, receipt_id = $11, total = $12, unit_cost = $13, update_sale_price = $14, updated_at = $15, updated_by = $16 where tenant_id = $1 and id = $2";
+    public override string Update => "update purchase_receipt_item set apportioned_costs = $3, description = $4, discount_amount = $5, lots = $6, new_sale_price = $7, product_id = $8, purchase_order_item_id = $9, quantity = $10, receipt_id = $11, total = $12, unit_cost = $13, update_sale_price = $14, updated_at = $15, updated_by = $16 where tenant_id = $1 and id = $2";
     public override string Delete => "delete from purchase_receipt_item where tenant_id = $1 and id = $2";
 
     public override PurchaseReceiptItem Read(DbDataReader r, int i) => new()
@@ -6387,6 +7509,28 @@ internal sealed class PurchaseReceiptItemTable : Table<PurchaseReceiptItem>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override PurchaseReceiptItem Copy(PurchaseReceiptItem e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        ApportionedCosts = e.ApportionedCosts,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Description = e.Description,
+        DiscountAmount = e.DiscountAmount,
+        Lots = e.Lots,
+        NewSalePrice = e.NewSalePrice,
+        ProductId = e.ProductId,
+        PurchaseOrderItemId = e.PurchaseOrderItemId,
+        Quantity = e.Quantity,
+        ReceiptId = e.ReceiptId,
+        Total = e.Total,
+        UnitCost = e.UnitCost,
+        UpdateSalePrice = e.UpdateSalePrice,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
 
     public override bool Same(PurchaseReceiptItem a, PurchaseReceiptItem b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -6478,6 +7622,21 @@ internal sealed class RefreshTokenTable : Table<RefreshToken>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override RefreshToken Copy(RefreshToken e) => new()
+    {
+        Id = e.Id,
+        CompanyId = e.CompanyId,
+        CreatedAt = e.CreatedAt,
+        ExpiresAt = e.ExpiresAt,
+        FamilyId = e.FamilyId,
+        Ip = e.Ip,
+        ReplacedBy = e.ReplacedBy,
+        RevokedAt = e.RevokedAt,
+        TokenHash = e.TokenHash,
+        UserAgent = e.UserAgent,
+        UserId = e.UserId,
+    };
+
     public override bool Same(RefreshToken a, RefreshToken b) =>
         a.Id == b.Id
         && string.Equals(a.CompanyId, b.CompanyId, StringComparison.Ordinal)
@@ -6564,6 +7723,21 @@ internal sealed class RoleTable : Table<Role>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override Role Copy(Role e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Code = e.Code,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Description = e.Description,
+        IsSystem = e.IsSystem,
+        Name = e.Name,
+        PermissionCodes = [.. e.PermissionCodes],
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(Role a, Role b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -6626,7 +7800,7 @@ internal sealed class SalesOrderTable : Table<SalesOrder>
         ["WarehouseId"] = "warehouse_id",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "ApprovedDiscountBy", "CancelReason", "CancelledAt", "CashSessionId", "CompletedAt", "ConfirmedAt", "CreatedAt", "CreatedBy", "CustomerDocument", "CustomerId", "CustomerName", "DeliveryDate", "InternalNotes", "Notes", "OfflineAt", "PaymentTermId", "SellerId", "ServiceOrderId", "ShippingAddress", "UpdatedAt", "UpdatedBy", "ValidUntil" };
-    public override string Insert => "insert into sales_order (tenant_id, id, approved_discount_by, cancel_reason, cancelled_at, cash_session_id, change_amount, channel, code, completed_at, confirmed_at, created_at, created_by, customer_document, customer_id, customer_name, delivery_date, discount_amount, discount_percent, freight_amount, general_discount_amount, internal_notes, issue_date, late_entry, notes, number, offline_at, other_amount, paid_amount, payment_term_id, seller_id, service_order_id, shipping_address, status, stock_review, store_id, subtotal, total, total_cost, updated_at, updated_by, valid_until, warehouse_id) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43)";
+    public override string Insert => "insert into sales_order (tenant_id, id, approved_discount_by, cancel_reason, cancelled_at, cash_session_id, change_amount, channel, code, completed_at, confirmed_at, created_at, created_by, customer_document, customer_id, customer_name, delivery_date, discount_amount, discount_percent, freight_amount, general_discount_amount, internal_notes, issue_date, late_entry, notes, number, offline_at, other_amount, paid_amount, payment_term_id, seller_id, service_order_id, shipping_address, status, stock_review, store_id, subtotal, total, total_cost, updated_at, updated_by, valid_until, warehouse_id) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, coalesce($24, false), $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, coalesce($35, false), $36, $37, $38, $39, $40, $41, $42, $43)";
     public override string Update => "update sales_order set approved_discount_by = $3, cancel_reason = $4, cancelled_at = $5, cash_session_id = $6, change_amount = $7, channel = $8, code = $9, completed_at = $10, confirmed_at = $11, customer_document = $12, customer_id = $13, customer_name = $14, delivery_date = $15, discount_amount = $16, discount_percent = $17, freight_amount = $18, general_discount_amount = $19, internal_notes = $20, issue_date = $21, late_entry = $22, notes = $23, number = $24, offline_at = $25, other_amount = $26, paid_amount = $27, payment_term_id = $28, seller_id = $29, service_order_id = $30, shipping_address = $31, status = $32, stock_review = $33, store_id = $34, subtotal = $35, total = $36, total_cost = $37, updated_at = $38, updated_by = $39, valid_until = $40, warehouse_id = $41 where tenant_id = $1 and id = $2";
     public override string Delete => "delete from sales_order where tenant_id = $1 and id = $2";
 
@@ -6702,7 +7876,7 @@ internal sealed class SalesOrderTable : Table<SalesOrder>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Numeric, Value = e.GeneralDiscountAmount });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.InternalNotes ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Date, Value = e.IssueDate });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.LateEntry });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.LateEntry == default(bool) ? DBNull.Value : e.LateEntry });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Notes ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Bigint, Value = e.Number });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = (object?)e.OfflineAt ?? DBNull.Value });
@@ -6713,7 +7887,7 @@ internal sealed class SalesOrderTable : Table<SalesOrder>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)e.ServiceOrderId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = (object?)e.ShippingAddress ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Status ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.StockReview });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.StockReview == default(bool) ? DBNull.Value : e.StockReview });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.StoreId });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Numeric, Value = e.Subtotal });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Numeric, Value = e.Total });
@@ -6774,6 +7948,53 @@ internal sealed class SalesOrderTable : Table<SalesOrder>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override SalesOrder Copy(SalesOrder e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        ApprovedDiscountBy = e.ApprovedDiscountBy,
+        CancelReason = e.CancelReason,
+        CancelledAt = e.CancelledAt,
+        CashSessionId = e.CashSessionId,
+        ChangeAmount = e.ChangeAmount,
+        Channel = e.Channel,
+        Code = e.Code,
+        CompletedAt = e.CompletedAt,
+        ConfirmedAt = e.ConfirmedAt,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        CustomerDocument = e.CustomerDocument,
+        CustomerId = e.CustomerId,
+        CustomerName = e.CustomerName,
+        DeliveryDate = e.DeliveryDate,
+        DiscountAmount = e.DiscountAmount,
+        DiscountPercent = e.DiscountPercent,
+        FreightAmount = e.FreightAmount,
+        GeneralDiscountAmount = e.GeneralDiscountAmount,
+        InternalNotes = e.InternalNotes,
+        IssueDate = e.IssueDate,
+        LateEntry = e.LateEntry,
+        Notes = e.Notes,
+        Number = e.Number,
+        OfflineAt = e.OfflineAt,
+        OtherAmount = e.OtherAmount,
+        PaidAmount = e.PaidAmount,
+        PaymentTermId = e.PaymentTermId,
+        SellerId = e.SellerId,
+        ServiceOrderId = e.ServiceOrderId,
+        ShippingAddress = e.ShippingAddress,
+        Status = e.Status,
+        StockReview = e.StockReview,
+        StoreId = e.StoreId,
+        Subtotal = e.Subtotal,
+        Total = e.Total,
+        TotalCost = e.TotalCost,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+        ValidUntil = e.ValidUntil,
+        WarehouseId = e.WarehouseId,
+    };
 
     public override bool Same(SalesOrder a, SalesOrder b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -6848,7 +8069,7 @@ internal sealed class SalesOrderItemTable : Table<SalesOrderItem>
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "CreatedAt", "CreatedBy", "Notes", "UnitCode", "UpdatedAt", "UpdatedBy" };
     public override string Insert => "insert into sales_order_item (tenant_id, id, apportioned_discount, commission_percent, created_at, created_by, description, discount_amount, discount_percent, line, lots, notes, product_id, quantity, sales_order_id, total, unit_code, unit_cost, unit_price, updated_at, updated_by) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, coalesce($11, '[]'), $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)";
-    public override string Update => "update sales_order_item set apportioned_discount = $3, commission_percent = $4, description = $5, discount_amount = $6, discount_percent = $7, line = $8, lots = coalesce($9, '[]'), notes = $10, product_id = $11, quantity = $12, sales_order_id = $13, total = $14, unit_code = $15, unit_cost = $16, unit_price = $17, updated_at = $18, updated_by = $19 where tenant_id = $1 and id = $2";
+    public override string Update => "update sales_order_item set apportioned_discount = $3, commission_percent = $4, description = $5, discount_amount = $6, discount_percent = $7, line = $8, lots = $9, notes = $10, product_id = $11, quantity = $12, sales_order_id = $13, total = $14, unit_code = $15, unit_cost = $16, unit_price = $17, updated_at = $18, updated_by = $19 where tenant_id = $1 and id = $2";
     public override string Delete => "delete from sales_order_item where tenant_id = $1 and id = $2";
 
     public override SalesOrderItem Read(DbDataReader r, int i) => new()
@@ -6929,6 +8150,31 @@ internal sealed class SalesOrderItemTable : Table<SalesOrderItem>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override SalesOrderItem Copy(SalesOrderItem e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        ApportionedDiscount = e.ApportionedDiscount,
+        CommissionPercent = e.CommissionPercent,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Description = e.Description,
+        DiscountAmount = e.DiscountAmount,
+        DiscountPercent = e.DiscountPercent,
+        Line = e.Line,
+        Lots = e.Lots,
+        Notes = e.Notes,
+        ProductId = e.ProductId,
+        Quantity = e.Quantity,
+        SalesOrderId = e.SalesOrderId,
+        Total = e.Total,
+        UnitCode = e.UnitCode,
+        UnitCost = e.UnitCost,
+        UnitPrice = e.UnitPrice,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
 
     public override bool Same(SalesOrderItem a, SalesOrderItem b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -7042,6 +8288,26 @@ internal sealed class SalesOrderPaymentTable : Table<SalesOrderPayment>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override SalesOrderPayment Copy(SalesOrderPayment e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Amount = e.Amount,
+        AuthorizationCode = e.AuthorizationCode,
+        CardBrand = e.CardBrand,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        FirstDueDate = e.FirstDueDate,
+        Installments = e.Installments,
+        Notes = e.Notes,
+        PaymentMethodId = e.PaymentMethodId,
+        PixTxid = e.PixTxid,
+        ReceivedAmount = e.ReceivedAmount,
+        SalesOrderId = e.SalesOrderId,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
 
     public override bool Same(SalesOrderPayment a, SalesOrderPayment b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -7283,6 +8549,59 @@ internal sealed class ServiceOrderTable : Table<ServiceOrder>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override ServiceOrder Copy(ServiceOrder e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        ApprovalChannel = e.ApprovalChannel,
+        ApprovalStatus = e.ApprovalStatus,
+        ApprovedAt = e.ApprovedAt,
+        ApprovedByName = e.ApprovedByName,
+        AttendantId = e.AttendantId,
+        CancelReason = e.CancelReason,
+        CancelledAt = e.CancelledAt,
+        Code = e.Code,
+        CompletedAt = e.CompletedAt,
+        ContactName = e.ContactName,
+        ContactPhone = e.ContactPhone,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        CustomerId = e.CustomerId,
+        CustomerNotes = e.CustomerNotes,
+        CustomerSignaturePath = e.CustomerSignaturePath,
+        DeliveredAt = e.DeliveredAt,
+        Diagnosis = e.Diagnosis,
+        DiscountAmount = e.DiscountAmount,
+        InternalNotes = e.InternalNotes,
+        Number = e.Number,
+        OfflineAt = e.OfflineAt,
+        OpenedAt = e.OpenedAt,
+        OtherAmount = e.OtherAmount,
+        PaidAmount = e.PaidAmount,
+        PaymentTermId = e.PaymentTermId,
+        Priority = e.Priority,
+        PromisedAt = e.PromisedAt,
+        ReportedIssue = e.ReportedIssue,
+        SalesOrderId = e.SalesOrderId,
+        ServiceAddress = e.ServiceAddress,
+        ServiceLocation = e.ServiceLocation,
+        Solution = e.Solution,
+        StartedAt = e.StartedAt,
+        Status = e.Status,
+        StockReserved = e.StockReserved,
+        StoreId = e.StoreId,
+        SubtotalProducts = e.SubtotalProducts,
+        SubtotalServices = e.SubtotalServices,
+        TechnicianId = e.TechnicianId,
+        TechnicianSignaturePath = e.TechnicianSignaturePath,
+        Total = e.Total,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+        WarehouseId = e.WarehouseId,
+        WarrantyDays = e.WarrantyDays,
+        WarrantyUntil = e.WarrantyUntil,
+    };
+
     public override bool Same(ServiceOrder a, ServiceOrder b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -7408,6 +8727,22 @@ internal sealed class ServiceOrderAnswerTable : Table<ServiceOrderAnswer>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override ServiceOrderAnswer Copy(ServiceOrderAnswer e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Answer = e.Answer,
+        AnswerType = e.AnswerType,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Line = e.Line,
+        Question = e.Question,
+        QuestionId = e.QuestionId,
+        ServiceOrderId = e.ServiceOrderId,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(ServiceOrderAnswer a, ServiceOrderAnswer b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -7512,6 +8847,26 @@ internal sealed class ServiceOrderEquipmentTable : Table<ServiceOrderEquipment>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override ServiceOrderEquipment Copy(ServiceOrderEquipment e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Accessories = e.Accessories,
+        Brand = e.Brand,
+        Condition = e.Condition,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        EquipmentType = e.EquipmentType,
+        Imei = e.Imei,
+        Model = e.Model,
+        Notes = e.Notes,
+        PasswordHint = e.PasswordHint,
+        SerialNumber = e.SerialNumber,
+        ServiceOrderId = e.ServiceOrderId,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(ServiceOrderEquipment a, ServiceOrderEquipment b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -7557,7 +8912,7 @@ internal sealed class ServiceOrderItemTable : Table<ServiceOrderItem>
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "CreatedAt", "CreatedBy", "ServiceCode", "TechnicianId", "UpdatedAt", "UpdatedBy" };
     public override string Insert => "insert into service_order_item (tenant_id, id, created_at, created_by, description, discount_amount, kind, line, lots, product_id, quantity, service_code, service_order_id, stock_applied, technician_id, total, unit_cost, unit_price, updated_at, updated_by) values ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9, '[]'), $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)";
-    public override string Update => "update service_order_item set description = $3, discount_amount = $4, kind = $5, line = $6, lots = coalesce($7, '[]'), product_id = $8, quantity = $9, service_code = $10, service_order_id = $11, stock_applied = $12, technician_id = $13, total = $14, unit_cost = $15, unit_price = $16, updated_at = $17, updated_by = $18 where tenant_id = $1 and id = $2";
+    public override string Update => "update service_order_item set description = $3, discount_amount = $4, kind = $5, line = $6, lots = $7, product_id = $8, quantity = $9, service_code = $10, service_order_id = $11, stock_applied = $12, technician_id = $13, total = $14, unit_cost = $15, unit_price = $16, updated_at = $17, updated_by = $18 where tenant_id = $1 and id = $2";
     public override string Delete => "delete from service_order_item where tenant_id = $1 and id = $2";
 
     public override ServiceOrderItem Read(DbDataReader r, int i) => new()
@@ -7636,6 +8991,30 @@ internal sealed class ServiceOrderItemTable : Table<ServiceOrderItem>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override ServiceOrderItem Copy(ServiceOrderItem e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Description = e.Description,
+        DiscountAmount = e.DiscountAmount,
+        Kind = e.Kind,
+        Line = e.Line,
+        Lots = e.Lots,
+        ProductId = e.ProductId,
+        Quantity = e.Quantity,
+        ServiceCode = e.ServiceCode,
+        ServiceOrderId = e.ServiceOrderId,
+        StockApplied = e.StockApplied,
+        TechnicianId = e.TechnicianId,
+        Total = e.Total,
+        UnitCost = e.UnitCost,
+        UnitPrice = e.UnitPrice,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(ServiceOrderItem a, ServiceOrderItem b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -7680,7 +9059,7 @@ internal sealed class ServiceOrderPaymentTable : Table<ServiceOrderPayment>
         ["UpdatedBy"] = "updated_by",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "AuthorizationCode", "CardBrand", "CreatedAt", "CreatedBy", "FirstDueDate", "Notes", "PixTxid", "ReceivedAmount", "UpdatedAt", "UpdatedBy" };
-    public override string Insert => "insert into service_order_payment (tenant_id, id, amount, authorization_code, card_brand, created_at, created_by, first_due_date, installments, notes, payment_method_id, pix_txid, received_amount, service_order_id, updated_at, updated_by) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)";
+    public override string Insert => "insert into service_order_payment (tenant_id, id, amount, authorization_code, card_brand, created_at, created_by, first_due_date, installments, notes, payment_method_id, pix_txid, received_amount, service_order_id, updated_at, updated_by) values ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9, 1), $10, $11, $12, $13, $14, $15, $16)";
     public override string Update => "update service_order_payment set amount = $3, authorization_code = $4, card_brand = $5, first_due_date = $6, installments = $7, notes = $8, payment_method_id = $9, pix_txid = $10, received_amount = $11, service_order_id = $12, updated_at = $13, updated_by = $14 where tenant_id = $1 and id = $2";
     public override string Delete => "delete from service_order_payment where tenant_id = $1 and id = $2";
 
@@ -7714,7 +9093,7 @@ internal sealed class ServiceOrderPaymentTable : Table<ServiceOrderPayment>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = (object?)e.CreatedAt ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)e.CreatedBy ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Date, Value = (object?)e.FirstDueDate ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.Installments });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.Installments == default(short) ? DBNull.Value : e.Installments });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Notes ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.PaymentMethodId });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.PixTxid ?? DBNull.Value });
@@ -7747,6 +9126,26 @@ internal sealed class ServiceOrderPaymentTable : Table<ServiceOrderPayment>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override ServiceOrderPayment Copy(ServiceOrderPayment e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Amount = e.Amount,
+        AuthorizationCode = e.AuthorizationCode,
+        CardBrand = e.CardBrand,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        FirstDueDate = e.FirstDueDate,
+        Installments = e.Installments,
+        Notes = e.Notes,
+        PaymentMethodId = e.PaymentMethodId,
+        PixTxid = e.PixTxid,
+        ReceivedAmount = e.ReceivedAmount,
+        ServiceOrderId = e.ServiceOrderId,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
 
     public override bool Same(ServiceOrderPayment a, ServiceOrderPayment b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -7784,8 +9183,8 @@ internal sealed class ServiceOrderQuestionTable : Table<ServiceOrderQuestion>
         ["UpdatedBy"] = "updated_by",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "CreatedAt", "CreatedBy", "UpdatedAt", "UpdatedBy" };
-    public override string Insert => "insert into service_order_question (tenant_id, id, active, answer_type, created_at, created_by, options, position, question, required, updated_at, updated_by) values ($1, $2, $3, $4, $5, $6, coalesce($7, '{}'), $8, $9, $10, $11, $12)";
-    public override string Update => "update service_order_question set active = $3, answer_type = $4, options = coalesce($5, '{}'), position = $6, question = $7, required = $8, updated_at = $9, updated_by = $10 where tenant_id = $1 and id = $2";
+    public override string Insert => "insert into service_order_question (tenant_id, id, active, answer_type, created_at, created_by, options, position, question, required, updated_at, updated_by) values ($1, $2, coalesce($3, true), coalesce($4, 'text'), $5, $6, coalesce($7, '{}'), coalesce($8, 0), $9, coalesce($10, false), $11, $12)";
+    public override string Update => "update service_order_question set active = $3, answer_type = $4, options = $5, position = $6, question = $7, required = $8, updated_at = $9, updated_by = $10 where tenant_id = $1 and id = $2";
     public override string Delete => "delete from service_order_question where tenant_id = $1 and id = $2";
 
     public override ServiceOrderQuestion Read(DbDataReader r, int i) => new()
@@ -7808,14 +9207,14 @@ internal sealed class ServiceOrderQuestionTable : Table<ServiceOrderQuestion>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.Active });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.Active == default(bool) ? DBNull.Value : e.Active });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.AnswerType ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = (object?)e.CreatedAt ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)e.CreatedBy ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text, Value = (object?)e.Options ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.Position });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Smallint, Value = e.Position == default(short) ? DBNull.Value : e.Position });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Question ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.Required });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.Required == default(bool) ? DBNull.Value : e.Required });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = (object?)e.UpdatedAt ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)e.UpdatedBy ?? DBNull.Value });
     }
@@ -7839,6 +9238,22 @@ internal sealed class ServiceOrderQuestionTable : Table<ServiceOrderQuestion>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override ServiceOrderQuestion Copy(ServiceOrderQuestion e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Active = e.Active,
+        AnswerType = e.AnswerType,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Options = [.. e.Options],
+        Position = e.Position,
+        Question = e.Question,
+        Required = e.Required,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
 
     public override bool Same(ServiceOrderQuestion a, ServiceOrderQuestion b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -7916,6 +9331,19 @@ internal sealed class ServiceOrderStatusHistoryTable : Table<ServiceOrderStatusH
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override ServiceOrderStatusHistory Copy(ServiceOrderStatusHistory e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        ChangedAt = e.ChangedAt,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        FromStatus = e.FromStatus,
+        Notes = e.Notes,
+        ServiceOrderId = e.ServiceOrderId,
+        ToStatus = e.ToStatus,
+    };
+
     public override bool Same(ServiceOrderStatusHistory a, ServiceOrderStatusHistory b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -7992,6 +9420,19 @@ internal sealed class StockBalanceTable : Table<StockBalance>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override StockBalance Copy(StockBalance e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        AverageCost = e.AverageCost,
+        LastMovementAt = e.LastMovementAt,
+        ProductId = e.ProductId,
+        Quantity = e.Quantity,
+        ReservedQuantity = e.ReservedQuantity,
+        UpdatedAt = e.UpdatedAt,
+        WarehouseId = e.WarehouseId,
+    };
 
     public override bool Same(StockBalance a, StockBalance b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -8073,6 +9514,20 @@ internal sealed class StockLotTable : Table<StockLot>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override StockLot Copy(StockLot e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Code = e.Code,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        ExpirationDate = e.ExpirationDate,
+        Kind = e.Kind,
+        ManufacturingDate = e.ManufacturingDate,
+        ProductId = e.ProductId,
+        UpdatedAt = e.UpdatedAt,
+    };
+
     public override bool Same(StockLot a, StockLot b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -8141,6 +9596,17 @@ internal sealed class StockLotBalanceTable : Table<StockLotBalance>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override StockLotBalance Copy(StockLotBalance e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        LotId = e.LotId,
+        ProductId = e.ProductId,
+        Quantity = e.Quantity,
+        UpdatedAt = e.UpdatedAt,
+        WarehouseId = e.WarehouseId,
+    };
 
     public override bool Same(StockLotBalance a, StockLotBalance b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -8252,6 +9718,28 @@ internal sealed class StockMovementTable : Table<StockMovement>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override StockMovement Copy(StockMovement e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        AverageCostAfter = e.AverageCostAfter,
+        BalanceAfter = e.BalanceAfter,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Direction = e.Direction,
+        Notes = e.Notes,
+        OccurredAt = e.OccurredAt,
+        ProductId = e.ProductId,
+        Quantity = e.Quantity,
+        Reason = e.Reason,
+        ReversalOf = e.ReversalOf,
+        SourceId = e.SourceId,
+        SourceType = e.SourceType,
+        TotalCost = e.TotalCost,
+        UnitCost = e.UnitCost,
+        WarehouseId = e.WarehouseId,
+    };
+
     public override bool Same(StockMovement a, StockMovement b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -8321,6 +9809,15 @@ internal sealed class StockMovementLotTable : Table<StockMovementLot>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override StockMovementLot Copy(StockMovementLot e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        LotId = e.LotId,
+        MovementId = e.MovementId,
+        Quantity = e.Quantity,
+    };
 
     public override bool Same(StockMovementLot a, StockMovementLot b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -8411,6 +9908,23 @@ internal sealed class StockTransferTable : Table<StockTransfer>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override StockTransfer Copy(StockTransfer e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Code = e.Code,
+        CompletedAt = e.CompletedAt,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        FromWarehouseId = e.FromWarehouseId,
+        Notes = e.Notes,
+        Number = e.Number,
+        Status = e.Status,
+        ToWarehouseId = e.ToWarehouseId,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(StockTransfer a, StockTransfer b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -8443,7 +9957,7 @@ internal sealed class StockTransferItemTable : Table<StockTransferItem>
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "CreatedAt", "CreatedBy", "UpdatedAt", "UpdatedBy" };
     public override string Insert => "insert into stock_transfer_item (tenant_id, id, created_at, created_by, lots, product_id, quantity, transfer_id, updated_at, updated_by) values ($1, $2, $3, $4, coalesce($5, '[]'), $6, $7, $8, $9, $10)";
-    public override string Update => "update stock_transfer_item set lots = coalesce($3, '[]'), product_id = $4, quantity = $5, transfer_id = $6, updated_at = $7, updated_by = $8 where tenant_id = $1 and id = $2";
+    public override string Update => "update stock_transfer_item set lots = $3, product_id = $4, quantity = $5, transfer_id = $6, updated_at = $7, updated_by = $8 where tenant_id = $1 and id = $2";
     public override string Delete => "delete from stock_transfer_item where tenant_id = $1 and id = $2";
 
     public override StockTransferItem Read(DbDataReader r, int i) => new()
@@ -8492,6 +10006,20 @@ internal sealed class StockTransferItemTable : Table<StockTransferItem>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override StockTransferItem Copy(StockTransferItem e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Lots = e.Lots,
+        ProductId = e.ProductId,
+        Quantity = e.Quantity,
+        TransferId = e.TransferId,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(StockTransferItem a, StockTransferItem b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -8532,7 +10060,7 @@ internal sealed class StoreTable : Table<Store>
         ["ZipCode"] = "zip_code",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "City", "CityIbgeCode", "Cnpj", "Complement", "CreatedAt", "CreatedBy", "District", "Email", "ImagePath", "Number", "OpeningHours", "Phone", "State", "StateRegistration", "Street", "UpdatedAt", "UpdatedBy", "ZipCode" };
-    public override string Insert => "insert into store (tenant_id, id, city, city_ibge_code, cnpj, complement, created_at, created_by, district, email, image_path, is_headquarters, name, number, opening_hours, phone, state, state_registration, street, updated_at, updated_by, zip_code) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)";
+    public override string Insert => "insert into store (tenant_id, id, city, city_ibge_code, cnpj, complement, created_at, created_by, district, email, image_path, is_headquarters, name, number, opening_hours, phone, state, state_registration, street, updated_at, updated_by, zip_code) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, coalesce($12, false), $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)";
     public override string Update => "update store set city = $3, city_ibge_code = $4, cnpj = $5, complement = $6, district = $7, email = $8, image_path = $9, is_headquarters = $10, name = $11, number = $12, opening_hours = $13, phone = $14, state = $15, state_registration = $16, street = $17, updated_at = $18, updated_by = $19, zip_code = $20 where tenant_id = $1 and id = $2";
     public override string Delete => "delete from store where tenant_id = $1 and id = $2";
 
@@ -8575,7 +10103,7 @@ internal sealed class StoreTable : Table<Store>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.District ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Email ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.ImagePath ?? DBNull.Value });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.IsHeadquarters });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Boolean, Value = e.IsHeadquarters == default(bool) ? DBNull.Value : e.IsHeadquarters });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Name ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Number ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.OpeningHours ?? DBNull.Value });
@@ -8617,6 +10145,32 @@ internal sealed class StoreTable : Table<Store>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override Store Copy(Store e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        City = e.City,
+        CityIbgeCode = e.CityIbgeCode,
+        Cnpj = e.Cnpj,
+        Complement = e.Complement,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        District = e.District,
+        Email = e.Email,
+        ImagePath = e.ImagePath,
+        IsHeadquarters = e.IsHeadquarters,
+        Name = e.Name,
+        Number = e.Number,
+        OpeningHours = e.OpeningHours,
+        Phone = e.Phone,
+        State = e.State,
+        StateRegistration = e.StateRegistration,
+        Street = e.Street,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+        ZipCode = e.ZipCode,
+    };
 
     public override bool Same(Store a, Store b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -8724,6 +10278,24 @@ internal sealed class SubscriptionTable : Table<Subscription>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.CompanyId ?? DBNull.Value });
     }
 
+    public override Subscription Copy(Subscription e) => new()
+    {
+        CompanyId = e.CompanyId,
+        CreatedAt = e.CreatedAt,
+        DiscountPercent = e.DiscountPercent,
+        DiscountUntil = e.DiscountUntil,
+        LastPaidAt = e.LastPaidAt,
+        NextPlanId = e.NextPlanId,
+        PartnerId = e.PartnerId,
+        PartnerSince = e.PartnerSince,
+        PeriodEnd = e.PeriodEnd,
+        PeriodStart = e.PeriodStart,
+        PlanId = e.PlanId,
+        Status = e.Status,
+        TrialEndsAt = e.TrialEndsAt,
+        UpdatedAt = e.UpdatedAt,
+    };
+
     public override bool Same(Subscription a, Subscription b) =>
         string.Equals(a.CompanyId, b.CompanyId, StringComparison.Ordinal)
         && a.DiscountPercent == b.DiscountPercent
@@ -8796,6 +10368,17 @@ internal sealed class SupportAttachmentTable : Table<SupportAttachment>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override SupportAttachment Copy(SupportAttachment e) => new()
+    {
+        Id = e.Id,
+        ContentType = e.ContentType,
+        CreatedAt = e.CreatedAt,
+        FileName = e.FileName,
+        MessageId = e.MessageId,
+        SizeBytes = e.SizeBytes,
+        StorageKey = e.StorageKey,
+    };
+
     public override bool Same(SupportAttachment a, SupportAttachment b) =>
         a.Id == b.Id
         && string.Equals(a.ContentType, b.ContentType, StringComparison.Ordinal)
@@ -8865,6 +10448,18 @@ internal sealed class SupportMessageTable : Table<SupportMessage>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override SupportMessage Copy(SupportMessage e) => new()
+    {
+        Id = e.Id,
+        AccountId = e.AccountId,
+        Author = e.Author,
+        AuthorName = e.AuthorName,
+        Body = e.Body,
+        CreatedAt = e.CreatedAt,
+        TicketId = e.TicketId,
+        UserId = e.UserId,
+    };
 
     public override bool Same(SupportMessage a, SupportMessage b) =>
         a.Id == b.Id
@@ -8959,6 +10554,24 @@ internal sealed class SupportTicketTable : Table<SupportTicket>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override SupportTicket Copy(SupportTicket e) => new()
+    {
+        Id = e.Id,
+        AccountId = e.AccountId,
+        Category = e.Category,
+        ClosedAt = e.ClosedAt,
+        ClosedBy = e.ClosedBy,
+        CompanyId = e.CompanyId,
+        CreatedAt = e.CreatedAt,
+        LastMessageAt = e.LastMessageAt,
+        Number = e.Number,
+        OpenedBy = e.OpenedBy,
+        Status = e.Status,
+        Subject = e.Subject,
+        UpdatedAt = e.UpdatedAt,
+        UserId = e.UserId,
+    };
+
     public override bool Same(SupportTicket a, SupportTicket b) =>
         a.Id == b.Id
         && a.AccountId == b.AccountId
@@ -9000,7 +10613,7 @@ internal sealed class SyncDeviceTable : Table<SyncDevice>
         ["UserId"] = "user_id",
     };
     public override IReadOnlySet<string> Nullable { get; } = new HashSet<string> { "AppVersion", "Name", "PushToken", "PushedAt", "RevokedAt" };
-    public override string Insert => "insert into sync_device (tenant_id, id, app_version, created_at, last_seen_at, name, number, pending, platform, push_token, pushed_at, revoked_at, user_id) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)";
+    public override string Insert => "insert into sync_device (tenant_id, id, app_version, created_at, last_seen_at, name, number, pending, platform, push_token, pushed_at, revoked_at, user_id) values ($1, $2, $3, $4, $5, $6, $7, coalesce($8, 0), $9, $10, $11, $12, $13)";
     public override string Update => "update sync_device set app_version = $3, last_seen_at = $4, name = $5, number = $6, pending = $7, platform = $8, push_token = $9, pushed_at = $10, revoked_at = $11, user_id = $12 where tenant_id = $1 and id = $2";
     public override string Delete => "delete from sync_device where tenant_id = $1 and id = $2";
 
@@ -9030,7 +10643,7 @@ internal sealed class SyncDeviceTable : Table<SyncDevice>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = e.LastSeenAt });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Name ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = e.Number });
-        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = e.Pending });
+        p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = e.Pending == default(int) ? DBNull.Value : e.Pending });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.Platform ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.PushToken ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = (object?)e.PushedAt ?? DBNull.Value });
@@ -9059,6 +10672,23 @@ internal sealed class SyncDeviceTable : Table<SyncDevice>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override SyncDevice Copy(SyncDevice e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        AppVersion = e.AppVersion,
+        CreatedAt = e.CreatedAt,
+        LastSeenAt = e.LastSeenAt,
+        Name = e.Name,
+        Number = e.Number,
+        Pending = e.Pending,
+        Platform = e.Platform,
+        PushToken = e.PushToken,
+        PushedAt = e.PushedAt,
+        RevokedAt = e.RevokedAt,
+        UserId = e.UserId,
+    };
 
     public override bool Same(SyncDevice a, SyncDevice b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
@@ -9140,6 +10770,19 @@ internal sealed class UnitTable : Table<Unit>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
 
+    public override Unit Copy(Unit e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Code = e.Code,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        Decimals = e.Decimals,
+        Description = e.Description,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
+
     public override bool Same(Unit a, Unit b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)
         && a.Id == b.Id
@@ -9197,6 +10840,15 @@ internal sealed class UserCompanyTable : Table<UserCompany>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.MembershipId });
     }
+
+    public override UserCompany Copy(UserCompany e) => new()
+    {
+        MembershipId = e.MembershipId,
+        CompanyId = e.CompanyId,
+        Roles = [.. e.Roles],
+        Status = e.Status,
+        UserId = e.UserId,
+    };
 
     public override bool Same(UserCompany a, UserCompany b) =>
         a.MembershipId == b.MembershipId
@@ -9262,6 +10914,17 @@ internal sealed class UserIdentityTable : Table<UserIdentity>
     {
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override UserIdentity Copy(UserIdentity e) => new()
+    {
+        Id = e.Id,
+        CreatedAt = e.CreatedAt,
+        Email = e.Email,
+        LastUsedAt = e.LastUsedAt,
+        Provider = e.Provider,
+        Subject = e.Subject,
+        UserId = e.UserId,
+    };
 
     public override bool Same(UserIdentity a, UserIdentity b) =>
         a.Id == b.Id
@@ -9348,6 +11011,22 @@ internal sealed class WarehouseTable : Table<Warehouse>
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)e.TenantId ?? DBNull.Value });
         p.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = e.Id });
     }
+
+    public override Warehouse Copy(Warehouse e) => new()
+    {
+        TenantId = e.TenantId,
+        Id = e.Id,
+        Active = e.Active,
+        AllowSale = e.AllowSale,
+        Code = e.Code,
+        CreatedAt = e.CreatedAt,
+        CreatedBy = e.CreatedBy,
+        IsDefault = e.IsDefault,
+        Name = e.Name,
+        StoreId = e.StoreId,
+        UpdatedAt = e.UpdatedAt,
+        UpdatedBy = e.UpdatedBy,
+    };
 
     public override bool Same(Warehouse a, Warehouse b) =>
         string.Equals(a.TenantId, b.TenantId, StringComparison.Ordinal)

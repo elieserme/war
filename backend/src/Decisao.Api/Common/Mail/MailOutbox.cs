@@ -14,10 +14,10 @@ public static class MailOutbox
     /// <summary>While set (by seed-demo), the e-mails wait a century, so a worker does not send them</summary>
     public static volatile bool Held;
 
-    public static void Enqueue(AppDbContext db, string? company, string to, string template, IReadOnlyDictionary<string, string> payload)
+    public static Task Enqueue(AppDbContext db, string? company, string to, string template, IReadOnlyDictionary<string, string> payload)
     {
         var now = Clock.Now();
-        db.EmailOutboxs.Add(new EmailOutbox
+        return db.Sql.Insert(new EmailOutbox
         {
             Id = Ids.New(),
             CompanyId = string.IsNullOrEmpty(company) ? null : company,

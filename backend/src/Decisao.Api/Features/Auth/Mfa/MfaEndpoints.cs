@@ -11,7 +11,6 @@ using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
 using FluentValidation;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Auth.Mfa;
 
@@ -108,6 +107,7 @@ public static class SecondFactor
             user.LockedUntil = now.AddMinutes(15);
             SecurityLog.Event("account_locked", "userId", user.Id);
         }
+        await write.Db.Sql.Update(user, ct);
         await write.Commit(ct);
         return error;
     }
@@ -128,7 +128,7 @@ public static class SecondFactor
     /// </summary>
     public static async Task<CustomUser> Reset(AppDbContext db, Guid id, CancellationToken ct)
     {
-        var user = await db.CustomUsers.FromSql($"select * from custom_user where id = {id} for update").FirstOrDefaultAsync(ct)
+        var user = (await db.Sql.List<CustomUser>(db.Sql.From<CustomUser>($"t.id = {id}").Push(" for update"), ct)).FirstOrDefault()
             ?? throw Problem.NotFound().ToException();
         if (user.TotpEnabledAt is null)
         {
@@ -136,8 +136,8 @@ public static class SecondFactor
         }
         var now = Clock.Now();
         Off(user, now);
-        await db.RefreshTokens.Where(t => t.UserId == id && t.RevokedAt == null)
-            .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAt, now), ct);
+        await db.Sql.Update(user, ct);
+        await db.Sql.Execute($"update refresh_token set revoked_at = {now} where user_id = {id} and revoked_at is null", ct);
         return user;
     }
 
@@ -167,6 +167,7 @@ public static class SecondFactor
             throw await Fail(write, user, now, InvalidCode(), ct);
         }
         var result = await apply(db, user, caller, now);
+        await db.Sql.Update(user, ct);
         await write.Commit(ct);
         return result;
     }
@@ -179,7 +180,7 @@ public static class SecondFactor
         }
     }
 
-    public static void Notify(AppDbContext db, AppSettings settings, string? company, CustomUser user, string template,
+    public static async Task Notify(AppDbContext db, AppSettings settings, string? company, CustomUser user, string template,
         params (string Key, string Value)[] payload)
     {
         var values = new Dictionary<string, string> { ["name"] = user.Name, ["link"] = settings.WebUrl + "/account/security" };
@@ -187,7 +188,7 @@ public static class SecondFactor
         {
             values[key] = value;
         }
-        MailOutbox.Enqueue(db, string.IsNullOrEmpty(company) ? null : company, user.Email, template, values);
+        await MailOutbox.Enqueue(db, string.IsNullOrEmpty(company) ? null : company, user.Email, template, values);
     }
 }
 
@@ -215,7 +216,7 @@ public sealed class MfaVerifyEndpoint(AppDbContext db, Writes writes, JwtTokens 
         await using (var write = await writes.BeginGlobal(id, ct))
         {
             var now = Clock.Now();
-            var user = await db.CustomUsers.FromSql($"select * from custom_user where id = {id} for update").FirstOrDefaultAsync(ct)
+            var user = (await db.Sql.List<CustomUser>(db.Sql.From<CustomUser>($"t.id = {id}").Push(" for update"), ct)).FirstOrDefault()
                 ?? throw Problem.Unauthorized("token_invalid", "O desafio não vale mais. Entre de novo com a senha.").ToException();
             if (user.LockedUntil > now)
             {
@@ -240,10 +241,11 @@ public sealed class MfaVerifyEndpoint(AppDbContext db, Writes writes, JwtTokens 
                 throw AuthProblems.AccountBlocked();
             }
             var company = await SignIn.SignInEndpoint.ChooseCompany(db, user, tenant.Length > 0 ? tenant : null, ct);
+            await db.Sql.Update(user, ct);
             (response, _) = await issuer.Issue(db, user, company, null, ClientInfo.Of(HttpContext), ct);
             if (recovery)
             {
-                SecondFactor.Notify(db, settings, company, user, "mfa_recovery_used",
+                await SecondFactor.Notify(db, settings, company, user, "mfa_recovery_used",
                     ("left", user.TotpRecoveryCodes.Count.ToString(CultureInfo.InvariantCulture)));
             }
             await write.Commit(ct);
@@ -263,8 +265,7 @@ public sealed class MfaStatusEndpoint(AppDbContext db, Authenticator authenticat
     public override async Task HandleAsync(CancellationToken ct)
     {
         var caller = await authenticator.Caller();
-        var user = await db.CustomUsers.AsNoTracking().Where(u => u.Id == caller.UserId)
-            .Select(u => new { u.TotpEnabledAt, u.TotpRecoveryCodes }).FirstAsync(ct);
+        var user = (await db.Sql.Find<CustomUser>(caller.UserId, ct))!;
         await Send.OkAsync(new MfaStatus(user.TotpEnabledAt is not null, user.TotpEnabledAt,
             user.TotpEnabledAt is null ? 0 : user.TotpRecoveryCodes.Count), ct);
     }
@@ -295,6 +296,7 @@ public sealed class MfaSetupEndpoint(AppDbContext db, Writes writes, Authenticat
             }
             user.TotpSecret = sealer.Seal(secret);
             user.TotpLastStep = 0;
+            await db.Sql.Update(user, ct);
             await write.Commit(ct);
         }
         await Send.OkAsync(new MfaSetup(secret, Totp.Url(SecondFactor.Issuer, caller.Email, secret)), ct);
@@ -329,10 +331,9 @@ public sealed class MfaEnableEndpoint(AppSettings settings) : Endpoint<MfaCodeRe
             var (shown, hashes) = RecoveryCodes.New();
             user.TotpEnabledAt = now;
             user.TotpRecoveryCodes = hashes;
-            user.UpdatedAt = now;
-            await db.SaveChangesAsync(ct);
+            await db.Sql.Update(user, ct);
             await RefreshTokens.RevokeUser(db, user.Id, caller.SessionId, ct);
-            SecondFactor.Notify(db, settings, caller.CompanyId, user, "mfa_enabled");
+            await SecondFactor.Notify(db, settings, caller.CompanyId, user, "mfa_enabled");
             return new MfaRecoveryCodes(shown);
         }, ct);
         await Send.OkAsync(codes!, ct);
@@ -350,11 +351,11 @@ public sealed class MfaDisableEndpoint(AppSettings settings) : Endpoint<MfaCodeR
     public override async Task HandleAsync(MfaCodeRequest request, CancellationToken ct)
     {
         await SecondFactor.Change<object>(HttpContext.RequestServices, request.Code!, app: false, SecondFactor.RequireEnabled,
-            (db, user, caller, now) =>
+            async (db, user, caller, now) =>
             {
                 SecondFactor.Off(user, now);
-                SecondFactor.Notify(db, settings, caller.CompanyId, user, "mfa_disabled", ("by", "você mesmo"));
-                return Task.FromResult<object?>(null);
+                await SecondFactor.Notify(db, settings, caller.CompanyId, user, "mfa_disabled", ("by", "você mesmo"));
+                return null;
             }, ct);
         await Send.NoContentAsync(ct);
     }
