@@ -1,14 +1,19 @@
 using System.Text.Json.Nodes;
+using Decisao.Api.Common.Json;
+using FastEndpoints.Swagger;
+using Microsoft.Extensions.DependencyInjection;
 using NJsonSchema;
 using NJsonSchema.Generation.TypeMappers;
 using NSwag;
 using NSwag.Generation.Processors;
 using NSwag.Generation.Processors.Contexts;
 
-namespace Decisao.Api.Common.Http;
+namespace Decisao.Api.Tests.OpenApi;
 
 /// <summary>
-/// The touches on the generated OpenAPI document that the endpoints cannot say themselves:
+/// The generation of the OpenAPI document of the API, here in the tests so that NSwag (all
+/// reflection) is not in the API, which serves the file it writes (Native AOT); and the
+/// touches on the generated OpenAPI document that the endpoints cannot say themselves:
 /// they all authenticate in code (Authenticator), so the bearer token is the rule and the
 /// public routes are listed; the errors are the Problem of the API; the uploads are forms
 /// with a file; a record id is {id}, as in the contract of the Go API.
@@ -76,46 +81,57 @@ public sealed class OpenApiConventions : IDocumentProcessor
         return problem;
     }
 
-    private static readonly SemaphoreSlim Generating = new(1);
-    private static Precompressed? served;
+    /// <summary>
+    /// Registers the generator of the document, as the API did before it served the file:
+    /// FastEndpoints.Swagger (NSwag) over the endpoints, with these conventions
+    /// </summary>
+    public static void Register(IServiceCollection services) =>
+        services.SwaggerDocument(openApi =>
+        {
+            openApi.ShortSchemaNames = true;
+            openApi.EnableJWTBearerAuth = false;
+            openApi.AutoTagPathSegmentIndex = 2;
+            // Reflection here, in the tests: the names and converters of the API, not its ApiJsonContext
+            openApi.SerializerSettings = options =>
+            {
+                JsonConventions.Configure(options);
+                options.TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
+                {
+                    Modifiers = { JsonConventions.ApplyScales },
+                };
+            };
+            openApi.DocumentSettings = document =>
+            {
+                document.DocumentName = "v1";
+                document.Title = "decisao.net API";
+                document.Version = "v1";
+                MapJsonNodes(document.SchemaSettings);
+                document.DocumentProcessors.Add(new OpenApiConventions());
+            };
+        });
 
     /// <summary>
-    /// GET /openapi/v1.json: generated and compressed once. NSwag leaves out an empty security, so the public
-    /// routes get their "security": [] here; and the servers are relative ("/").
+    /// The document of the endpoints, as the API serves it (Common/Http/openapi.json). NSwag
+    /// leaves out an empty security, so the public routes get their "security": [] here; and the
+    /// servers are relative ("/").
     /// </summary>
-    public static async Task<IResult> Serve(NSwag.Generation.IOpenApiDocumentGenerator generator, HttpContext context)
+    public static async Task<string> Generate(IServiceProvider services)
     {
-        if (served is null)
+        var document = await services.GetRequiredService<NSwag.Generation.IOpenApiDocumentGenerator>().GenerateAsync("v1");
+        document.Servers.Clear();
+        document.Servers.Add(new OpenApiServer { Url = "/" });
+        var json = JsonNode.Parse(document.ToJson())!;
+        foreach (var (path, item) in json["paths"]!.AsObject())
         {
-            await Generating.WaitAsync();
-            try
+            foreach (var (method, operation) in item!.AsObject())
             {
-                if (served is null)
+                if (Public.Contains(method + " " + path))
                 {
-                    var document = await generator.GenerateAsync("v1");
-                    document.Servers.Clear();
-                    document.Servers.Add(new OpenApiServer { Url = "/" });
-                    var json = JsonNode.Parse(document.ToJson())!;
-                    foreach (var (path, item) in json["paths"]!.AsObject())
-                    {
-                        foreach (var (method, operation) in item!.AsObject())
-                        {
-                            if (Public.Contains(method + " " + path))
-                            {
-                                operation!["security"] = new JsonArray();
-                            }
-                        }
-                    }
-                    served = new Precompressed("application/json", System.Text.Encoding.UTF8.GetBytes(
-                        json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true })));
+                    operation!["security"] = new JsonArray();
                 }
             }
-            finally
-            {
-                Generating.Release();
-            }
         }
-        return served.Result(context);
+        return json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) + "\n";
     }
 
     public void Process(DocumentProcessorContext context)

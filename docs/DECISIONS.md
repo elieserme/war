@@ -5,6 +5,33 @@ Cada item cita a seção afetada. Só entra aqui o que vale para o código em us
 abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core, frontend Metronic, PgBouncer, app desktop Lazarus) estão em
 [DEPRECATED.md](DEPRECATED.md).
 
+## API ASP.NET Core rumo ao Native AOT: JSON, OpenAPI e FastEndpoints (2026-12-16; 02)
+
+Primeira parte da preparação da `backend/` para o Native AOT. A troca do EF Core pelo Dapper.AOT
+fica para a próxima etapa. Nada muda no contrato `/v1`: os 278 testes passam, e o documento OpenAPI
+é o mesmo de antes (só trocou a numeração de três nomes repetidos, como `PartnerRequest2`).
+
+- **JSON só por metadados gerados no build.** `Common/Json/ApiJsonContext.cs` (gerador do
+  System.Text.Json) é o único resolver das opções da API, sem fallback por reflection: um tipo que
+  falta lá dá `NotSupportedException`. `JsonMetadataTests` lista os pedidos e as respostas dos
+  endpoints que faltam no contexto, e `SYSLIB1031` (dois tipos com o mesmo nome) é erro no build. As
+  chamadas usam `JsonConventions.Serialize`, `Deserialize`, `ToNode` e `Result` (por `JsonTypeInfo`).
+  As views fiscais, que eram objetos anônimos, usam `JsonConventions.Object(("chave", valor), ...)`.
+- **O OpenAPI é um arquivo do build** (`Common/Http/openapi.json`, embutido e servido
+  pré-comprimido por `OpenApiFile`). O FastEndpoints.Swagger (NSwag) e o `OpenApiConventions` saíram
+  da API e ficaram nos testes: `OpenApiTests` gera o documento a partir dos endpoints e reprova se o
+  arquivo estiver diferente. Depois de mudar um endpoint: `OPENAPI_WRITE=1 dotnet test --filter
+  OpenApiTests`.
+- **FastEndpoints sem varredura do assembly**: o `FastEndpoints.Generator` gera o `DiscoveredTypes`
+  e os dados do binding dos pedidos (`AddFastEndpoints(DiscoveredTypes.All)`). O
+  `GenerateSerializerContexts` do FastEndpoints 9.0.0 não foi usado porque gera código que não
+  compila neste projeto (nomes sem namespace e `List<TResponse>` aberto).
+- **O que ainda impede o AOT é o EF Core**: os 273 avisos do `dotnet publish -p:PublishAot=true` vêm
+  do EF ou das árvores de expressão LINQ para o EF (o `ListQuery` incluído), e o binário nativo para
+  na subida com "Model building is not supported when publishing with NativeAOT". Sem o banco, o
+  binário nativo já serve health, OpenAPI, Scalar, as validações e os erros, e sobe em ~0,2 s
+  (contra ~0,9 s com o JIT), com a mesma memória. A imagem Docker segue com o JIT até a troca do EF.
+
 ## Contingência off-line da NFC-e no PDV do desktop e do mobile (2026-12-15; 11 §14.6, 12 §4.5, 13 §4.6)
 
 - **O certificado A1 também no caixa**, guardado selado pelo próprio app desktop (como a sessão),

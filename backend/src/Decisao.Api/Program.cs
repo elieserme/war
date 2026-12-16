@@ -8,7 +8,6 @@ using Decisao.Api.Infrastructure.Persistence.Interceptors;
 using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Infrastructure.Storage;
 using FastEndpoints;
-using FastEndpoints.Swagger;
 using Scalar.AspNetCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -148,23 +147,8 @@ if (settings.CorsEnabled)
         .WithExposedHeaders("Link", "X-Total-Count", "X-Request-Id", "Content-Disposition", "Retry-After")));
 }
 builder.Services.AddCompression();
-builder.Services.AddFastEndpoints();
-// The OpenAPI document is generated from the endpoints: /openapi/v1.json, read by Scalar at /docs
-builder.Services.SwaggerDocument(openApi =>
-{
-    openApi.ShortSchemaNames = true;
-    openApi.EnableJWTBearerAuth = false;
-    openApi.AutoTagPathSegmentIndex = 2;
-    openApi.SerializerSettings = options => JsonConventions.Configure(options);
-    openApi.DocumentSettings = document =>
-    {
-        document.DocumentName = "v1";
-        document.Title = "decisao.net API";
-        document.Version = "v1";
-        OpenApiConventions.MapJsonNodes(document.SchemaSettings);
-        document.DocumentProcessors.Add(new OpenApiConventions());
-    };
-});
+// The endpoints and validators found at build by FastEndpoints.Generator, not by a scan of the assembly
+builder.Services.AddFastEndpoints(Decisao.Api.DiscoveredTypes.All);
 
 var app = builder.Build();
 SecurityLog.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Decisao.Api.Security");
@@ -231,6 +215,8 @@ app.UseMiddleware<JsonBodies>();
 app.UseFastEndpoints(config =>
 {
     JsonConventions.Configure(config.Serializer.Options);
+    // How each request binds, made at build (FastEndpoints.Generator), not by reflection
+    Decisao.Api.GeneratedReflection.AddFromDecisaoApi(config.Binding.ReflectionCache);
     config.Errors.StatusCode = 422;
     config.Errors.ContentType = "application/problem+json";
     config.Errors.ResponseBuilder = ValidationProblems.Build;
@@ -240,7 +226,8 @@ app.UseFastEndpoints(config =>
     // (Authenticator, PlatformAuthenticator) and answers 401 or 403 itself
     config.Endpoints.Configurator = endpoint => endpoint.AllowAnonymous();
 });
-app.MapGet("/openapi/v1.json", OpenApiConventions.Serve).ExcludeFromDescription();
+// The OpenAPI document, a file of the build (OpenApiFile), read by Scalar at /docs
+app.MapGet("/openapi/v1.json", OpenApiFile.Serve).ExcludeFromDescription();
 app.MapScalarApiReference("/docs", scalar => scalar
     .WithTitle("decisao.net API")
     .WithOpenApiRoutePattern("/openapi/{documentName}.json"));

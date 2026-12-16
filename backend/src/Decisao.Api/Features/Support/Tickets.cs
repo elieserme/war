@@ -60,7 +60,7 @@ public sealed class TicketMessage
     public string Body { get; set; } = "";
     public List<SentFile> Files { get; } = [];
 
-    private sealed class Json
+    public sealed class Json
     {
         public string? CompanyId { get; init; }
         public Guid? UserId { get; init; }
@@ -94,7 +94,7 @@ public sealed class TicketMessage
             }
             try
             {
-                var r = JsonSerializer.Deserialize<Json>(text, JsonConventions.Options)!;
+                var r = JsonConventions.Deserialize<Json>(text)!;
                 message.CompanyId = (r.CompanyId ?? "").Trim().ToUpperInvariant();
                 message.UserId = r.UserId;
                 (message.Subject, message.Category, message.Body) = (r.Subject ?? "", r.Category ?? "", r.Body ?? "");

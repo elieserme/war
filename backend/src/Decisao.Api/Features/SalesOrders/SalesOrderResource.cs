@@ -132,7 +132,7 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
 
     public override SalesOrderRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<SalesOrderRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<SalesOrderRequest>())!;
         request.RestoredNumber = (long?)data["number"];
         request.RestoredCode = (string?)data["code"];
         return request;

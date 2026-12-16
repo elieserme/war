@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="10.1.1" />
+    <!-- The OpenAPI document of the API is generated here (OpenApi/OpenApiConventions.cs) -->
+    <PackageReference Include="FastEndpoints.Swagger" Version="9.0.0" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="PdfPig" Version="0.1.16" />

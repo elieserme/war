@@ -49,7 +49,7 @@ public static class Crud
         return new CrudContext(services.GetRequiredService<AppDbContext>(), services.GetRequiredService<AuditTrail>(), caller, services);
     }
 
-    public static string Json(object value) => JsonSerializer.Serialize(value, value.GetType(), JsonConventions.Options);
+    public static string Json(object value) => JsonConventions.SerializeAs(value);
 
     public static Task<List<RevisionResponse>> Revisions<TEntity, TRequest, TResponse>(AppDbContext db,
         CrudResource<TEntity, TRequest, TResponse> resource, Caller caller, IQueryable<AuditRecord> records, CancellationToken ct)
@@ -195,7 +195,7 @@ public abstract class ExportEndpoint<TResource, TEntity, TRequest, TResponse> : 
         List<string>? keys = null;
         foreach (var record in records)
         {
-            var item = System.Text.Json.JsonSerializer.SerializeToNode(Resource.Present(record, caller), Json.JsonConventions.Options)!
+            var item = JsonConventions.ToNode(Resource.Present(record, caller))!
                 .AsObject();
             if (keys is null)
             {
@@ -225,9 +225,11 @@ public static class Exports
     /// <summary>The fields of an answer, as its JSON names them: the decimal ones and the ones that are not lists nor objects</summary>
     public static class Decimals<T>
     {
-        private static readonly System.Reflection.PropertyInfo[] Properties = typeof(T).GetProperties();
+        // The properties as the JSON of the API writes them, from the metadata made at build (no reflection)
+        private static readonly IList<System.Text.Json.Serialization.Metadata.JsonPropertyInfo> Properties =
+            Json.JsonConventions.Info<T>().Properties;
 
-        private static string Name(System.Reflection.PropertyInfo p) => System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(p.Name);
+        private static string Name(System.Text.Json.Serialization.Metadata.JsonPropertyInfo p) => p.Name;
 
         public static readonly HashSet<string> Keys = Properties
             .Where(p => (Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType) == typeof(decimal)).Select(Name).ToHashSet();

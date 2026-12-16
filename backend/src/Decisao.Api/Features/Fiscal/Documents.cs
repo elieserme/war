@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Decisao.Api.Common;
 using Decisao.Api.Common.Crud;
 using Decisao.Api.Common.Documents;
+using Decisao.Api.Common.Json;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Validation;
 using Decisao.Api.Domain.Entities;
@@ -45,19 +46,22 @@ public sealed partial class FiscalService
 
     private static readonly string[] Statuses = [Pending, Authorized, Rejected, Failed, Cancelling, Cancelled, Denied];
 
-    private static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static readonly JsonSerializerOptions Plain = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, TypeInfoResolver = Common.Json.ApiJsonContext.Default,
+    };
 
     // The checks of a document, one at a time in this process, without a transaction held
     private static readonly SemaphoreSlim[] Stripes = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
     private static SemaphoreSlim Stripe(Guid id) => Stripes[(id.GetHashCode() & int.MaxValue) % Stripes.Length];
 
-    internal static List<AcbrMessage> Said(string json) => JsonSerializer.Deserialize<List<AcbrMessage>>(json, Plain) ?? [];
+    internal static List<AcbrMessage> Said(string json) => Common.Json.JsonConventions.Deserialize<List<AcbrMessage>>(json, Plain) ?? [];
 
-    internal static string Say(IEnumerable<AcbrMessage>? messages) => JsonSerializer.Serialize(messages ?? [], Plain);
+    internal static string Say(IEnumerable<AcbrMessage>? messages) => Common.Json.JsonConventions.Serialize<IEnumerable<AcbrMessage>>(messages ?? [], Plain);
 
     private static object[] MessagesView(string json) => Said(json)
-        .Select(m => (object)new { code = m.Code, description = m.Description, correction = string.IsNullOrEmpty(m.Correction) ? null : m.Correction })
+        .Select(m => (object)JsonConventions.Object( ("code", m.Code), ("description", m.Description), ("correction", string.IsNullOrEmpty(m.Correction) ? null : m.Correction) ))
         .ToArray();
 
     internal static string Money2(decimal d) => Round2(d).ToString("F2", CultureInfo.InvariantCulture);
@@ -75,14 +79,13 @@ public sealed partial class FiscalService
 
     public static JsonObject View(FiscalNote d)
     {
-        var o = Node(new
-        {
-            id = d.Id, kind = d.Kind, environment = d.Environment, sourceType = d.Source, sourceId = d.SourceRef, sourceCode = d.SourceLabel,
-            status = d.Status, series = d.Series, number = d.Number, accessKey = d.AccessKey, verificationCode = d.VerificationCode,
-            linkUrl = d.LinkUrl, qrCode = d.QrCode, consultUrl = d.ConsultUrl, contingency = d.Contingency is not null, customerName = d.CustomerName, amount = Money2(d.Amount), messages = MessagesView(d.Messages),
-            issuedAt = d.IssuedAt, authorizedAt = d.AuthorizedAt, cancelReason = d.CancelReason, cancelledAt = d.CancelledAt,
-            createdAt = d.Created,
-        }).AsObject();
+        var o = Node(JsonConventions.Object(
+            ("id", d.Id), ("kind", d.Kind), ("environment", d.Environment), ("sourceType", d.Source), ("sourceId", d.SourceRef), ("sourceCode", d.SourceLabel),
+            ("status", d.Status), ("series", d.Series), ("number", d.Number), ("accessKey", d.AccessKey), ("verificationCode", d.VerificationCode),
+            ("linkUrl", d.LinkUrl), ("qrCode", d.QrCode), ("consultUrl", d.ConsultUrl), ("contingency", d.Contingency is not null), ("customerName", d.CustomerName), ("amount", Money2(d.Amount)), ("messages", MessagesView(d.Messages)),
+            ("issuedAt", d.IssuedAt), ("authorizedAt", d.AuthorizedAt), ("cancelReason", d.CancelReason), ("cancelledAt", d.CancelledAt),
+            ("createdAt", d.Created)
+        )).AsObject();
         if (d.Platform)
         {
             o["companyId"] = d.Company;
@@ -779,7 +782,7 @@ public sealed partial class FiscalService
                     .ExecuteUpdateAsync(u => u.SetProperty(x => x.XmlPath, xml).SetProperty(x => x.PdfPath, pdf), ct);
             }
         }
-        return Node(new { url = urls.Presigned(path), fileName = $"{d.Kind}-{d.Number ?? d.SourceLabel}.{kind}" });
+        return Node(JsonConventions.Object( ("url", urls.Presigned(path)), ("fileName", $"{d.Kind}-{d.Number ?? d.SourceLabel}.{kind}") ));
     }
 
     /// <summary>GET /v1/fiscal-documents: newest first, by kind, status, source and period</summary>

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Decisao.Api.Common;
 using Decisao.Api.Common.Crud;
+using Decisao.Api.Common.Json;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Common.Validation;
@@ -239,24 +240,21 @@ public sealed partial class FiscalService
     private JsonNode View(PlatformFiscalSettings p)
     {
         var now = Clock.Now();
-        return Node(new
-        {
-            available = acbr.Enabled, cnpj = p.Cnpj, legalName = p.LegalName, tradeName = p.TradeName,
-            municipalRegistration = p.MunicipalRegistration, taxRegime = p.TaxRegime, email = p.Email, phone = p.Phone,
-            address = new
-            {
-                zipCode = p.ZipCode, street = p.Street, number = p.Number, complement = p.Complement, district = p.District, city = p.City,
-                cityIbgeCode = p.CityIbgeCode, state = p.State,
-            },
-            nfse = new
-            {
-                enabled = p.NfseEnabled, environment = p.NfseEnvironment, nationalCode = p.NfseNationalCode, municipalCode = p.NfseMunicipalCode,
-                issRate = Rate(p.NfseIssRate), specialRegime = p.NfseSpecialRegime,
-                description = string.IsNullOrEmpty(p.NfseDescription) ? PlatformFiscal.DefaultDescription : p.NfseDescription,
-                provider = p.NfseProvider, cityEnvironments = p.NfseCityEnvironments, cityCredentials = p.NfseCityCredentials,
-            },
-            certificate = CertificateView(p, now), syncedAt = p.AcbrSyncedAt, missing = PlatformFiscal.Missing(p, now),
-        });
+        return Node(JsonConventions.Object(
+            ("available", acbr.Enabled), ("cnpj", p.Cnpj), ("legalName", p.LegalName), ("tradeName", p.TradeName),
+            ("municipalRegistration", p.MunicipalRegistration), ("taxRegime", p.TaxRegime), ("email", p.Email), ("phone", p.Phone),
+            ("address", JsonConventions.Object(
+                ("zipCode", p.ZipCode), ("street", p.Street), ("number", p.Number), ("complement", p.Complement), ("district", p.District), ("city", p.City),
+                ("cityIbgeCode", p.CityIbgeCode), ("state", p.State)
+            )),
+            ("nfse", JsonConventions.Object(
+                ("enabled", p.NfseEnabled), ("environment", p.NfseEnvironment), ("nationalCode", p.NfseNationalCode), ("municipalCode", p.NfseMunicipalCode),
+                ("issRate", Rate(p.NfseIssRate)), ("specialRegime", p.NfseSpecialRegime),
+                ("description", string.IsNullOrEmpty(p.NfseDescription) ? PlatformFiscal.DefaultDescription : p.NfseDescription),
+                ("provider", p.NfseProvider), ("cityEnvironments", p.NfseCityEnvironments), ("cityCredentials", p.NfseCityCredentials)
+            )),
+            ("certificate", CertificateView(p, now)), ("syncedAt", p.AcbrSyncedAt), ("missing", PlatformFiscal.Missing(p, now))
+        ));
     }
 
     /// <summary>GET /v1/platform/fiscal/settings</summary>

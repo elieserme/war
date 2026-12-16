@@ -65,7 +65,7 @@ public sealed class PurchaseOrderResource : CrudResource<PurchaseOrder, Purchase
 
     public override PurchaseOrderRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<PurchaseOrderRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<PurchaseOrderRequest>())!;
         request.RestoredNumber = (long?)data["number"];
         request.RestoredCode = (string?)data["code"];
         return request;

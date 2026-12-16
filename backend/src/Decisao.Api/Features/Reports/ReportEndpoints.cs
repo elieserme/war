@@ -39,7 +39,7 @@ public sealed class ReportSlots(AppSettings settings)
 public sealed class ListReports : EndpointWithoutRequest<JsonArray>
 {
     private static readonly (Report Report, byte[] Json)[] Entries = ReportCatalog.All
-        .Select(report => (report, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(Entry(report), JsonConventions.Options)))
+        .Select(report => (report, JsonConventions.SerializeToUtf8Bytes(Entry(report))))
         .ToArray();
 
     public override void Configure()

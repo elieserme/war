@@ -31,6 +31,9 @@ public sealed record CompanySettings(
     /// <summary>The values of a company that set nothing (the constants of before the settings)</summary>
     public static readonly CompanySettings Default = new(10m, 15, 90, false, true);
 
+    // A stored value read as System.Text.Json's defaults read it
+    private static readonly JsonSerializerOptions Plain = JsonConventions.Defaults();
+
     /// <summary>Reads the column over the defaults; what does not parse is ignored</summary>
     public static CompanySettings Parse(string? raw)
     {
@@ -55,7 +58,7 @@ public sealed record CompanySettings(
                 return stored[key] is JsonValue v
                     ? v.GetValueKind() == JsonValueKind.String && typeof(T) == typeof(decimal)
                         ? (T)(object)decimal.Parse(v.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture)
-                        : v.Deserialize<T>()
+                        : v.Deserialize(JsonConventions.Info<T>(Plain))
                     : null;
             }
             catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException or OverflowException)

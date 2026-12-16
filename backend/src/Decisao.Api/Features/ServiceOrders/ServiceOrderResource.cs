@@ -189,7 +189,7 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
 
     public override ServiceOrderRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<ServiceOrderRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<ServiceOrderRequest>())!;
         request.RestoredNumber = (long?)data["number"];
         request.RestoredCode = (string?)data["code"];
         return request;

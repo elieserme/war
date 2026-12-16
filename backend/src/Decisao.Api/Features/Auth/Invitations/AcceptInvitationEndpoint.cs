@@ -92,8 +92,7 @@ public sealed class AcceptInvitationEndpoint(AppDbContext db, Writes writes, Aut
         // Accepted with the password by a user with the second factor: the code comes next
         if (existing is not null && caller?.UserId != existing.Id && existing.TotpEnabledAt is not null)
         {
-            await Send.ResultAsync(TypedResults.Json(Mfa.SecondFactor.Challenge(jwt, userId, invitation.CompanyId),
-                Common.Json.JsonConventions.Options));
+            await Send.ResultAsync(Common.Json.JsonConventions.Result(Mfa.SecondFactor.Challenge(jwt, userId, invitation.CompanyId)));
             return;
         }
         AuthResponse response;

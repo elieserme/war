@@ -39,11 +39,11 @@ public sealed class ProductCategoryResource : CrudResource<ProductCategory, Prod
 
     public override object Snapshot(ProductCategory e) => Snap(e);
 
-    public override object FromHistory(JsonNode data) => View(data.Deserialize<ProductCategorySnapshot>(JsonConventions.Options)!);
+    public override object FromHistory(JsonNode data) => View(data.Deserialize(JsonConventions.Info<ProductCategorySnapshot>())!);
 
     public override ProductCategoryRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<ProductCategoryRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<ProductCategoryRequest>())!;
         request.RestoredImagePath = (string?)data["imagePath"];
         return request;
     }

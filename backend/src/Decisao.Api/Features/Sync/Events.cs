@@ -100,7 +100,7 @@ public sealed class SyncEvents(AppDbContext db, Authenticator authenticator, Cha
                 else if (first == gather)
                 {
                     gather = null;
-                    var data = JsonSerializer.Serialize(new { entities = pending });
+                    var data = Common.Json.JsonConventions.Serialize(new ChangeEvent(pending), ChangeEvent.Json);
                     pending.Clear();
                     await response.WriteAsync($"event: change\ndata: {data}\n\n", end.Token);
                     await response.Body.FlushAsync(end.Token);
@@ -118,4 +118,10 @@ public sealed class SyncEvents(AppDbContext db, Authenticator authenticator, Cha
             // The client left, the token expired or the replica is shutting down
         }
     }
+}
+
+/// <summary>The data of an event "change" of the stream: {"entities":[...]}</summary>
+public sealed record ChangeEvent([property: System.Text.Json.Serialization.JsonPropertyName("entities")] IEnumerable<string> Entities)
+{
+    internal static readonly JsonSerializerOptions Json = Common.Json.JsonConventions.Defaults();
 }

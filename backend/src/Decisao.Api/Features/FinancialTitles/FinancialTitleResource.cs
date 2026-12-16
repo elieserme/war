@@ -76,7 +76,7 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
     public override FinancialTitleResponse ToResponse(FinancialTitle e) => Snap(e);
 
     private static TitleRecurrence? RecurrenceOf(FinancialTitle e) =>
-        e.Recurrence is null ? null : JsonSerializer.Deserialize<TitleRecurrence>(e.Recurrence, JsonConventions.Options);
+        e.Recurrence is null ? null : JsonConventions.Deserialize<TitleRecurrence>(e.Recurrence);
 
     /// <summary>The body's repeat of a new manual title, checked</summary>
     private static (string Frequency, int Count)? RepeatOf(FinancialTitleRequest request)
@@ -104,7 +104,7 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
 
     public override FinancialTitleRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<FinancialTitleRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<FinancialTitleRequest>())!;
         request.RestoredNumber = (long?)data["number"];
         request.RestoredCode = (string?)data["code"];
         return request;
@@ -168,7 +168,7 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
             record.CancelledAt = null;
             record.CancelReason = null;
             record.Recurrence = RepeatOf(request) is { } repeat
-                ? JsonSerializer.Serialize(new TitleRecurrence(repeat.Frequency, repeat.Count, 1, record.Id), JsonConventions.Options)
+                ? JsonConventions.Serialize(new TitleRecurrence(repeat.Frequency, repeat.Count, 1, record.Id))
                 : null;
         }
         record.PaidAmount = 0;
@@ -244,7 +244,7 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
                 StoreId = record.StoreId, IssueDate = plan.Shift(record.IssueDate, n),
                 CompetenceDate = plan.Shift(record.CompetenceDate, n), TotalAmount = record.TotalAmount, PaidAmount = 0,
                 Status = "open", DocumentNumber = record.DocumentNumber, SourceType = "manual", Notes = record.Notes,
-                Recurrence = JsonSerializer.Serialize(plan with { Number = n + 1 }, JsonConventions.Options),
+                Recurrence = JsonConventions.Serialize(plan with { Number = n + 1 }),
             };
             next.Installments.AddRange(record.Installments.Select(i => new FinancialInstallment
             {

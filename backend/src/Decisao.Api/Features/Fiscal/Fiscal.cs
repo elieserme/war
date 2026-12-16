@@ -290,44 +290,42 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
 
     private static object? CertificateView(ICertificateHolder s, DateTime now) => s.CertificateValidUntil is not { } until
         ? null
-        : new
-        {
-            subject = s.CertificateSubject, cnpj = s.CertificateCnpj, issuer = s.CertificateIssuer, serialNumber = s.CertificateSerial,
-            thumbprint = s.CertificateThumbprint, validFrom = s.CertificateValidFrom, validUntil = until, daysLeft = DaysLeft(until, now),
-            expired = now >= until, uploadedAt = s.CertificateUploadedAt,
-        };
+        : JsonConventions.Object(
+            ("subject", s.CertificateSubject), ("cnpj", s.CertificateCnpj), ("issuer", s.CertificateIssuer), ("serialNumber", s.CertificateSerial),
+            ("thumbprint", s.CertificateThumbprint), ("validFrom", s.CertificateValidFrom), ("validUntil", until), ("daysLeft", DaysLeft(until, now)),
+            ("expired", now >= until), ("uploadedAt", s.CertificateUploadedAt)
+        );
 
     internal static string? Rate(decimal? rate) => rate?.ToString("F2", CultureInfo.InvariantCulture);
 
-    internal static JsonNode Node(object value) => JsonSerializer.SerializeToNode(value, JsonConventions.Options)!;
+    // The credentials of the prefecture, sealed as System.Text.Json's defaults write them
+    private static readonly JsonSerializerOptions SealedJson = JsonConventions.Defaults();
+
+    internal static JsonNode Node(object value) => value as JsonNode ?? JsonConventions.ToNode(value)!;
 
     private JsonNode View(Company c, FiscalSettings s)
     {
         var now = Clock.Now();
-        return Node(new
-        {
-            available = acbr.Enabled,
-            nfe = new
-            {
-                enabled = s.NfeEnabled, environment = s.NfeEnvironment, series = s.NfeSeries, nextNumberHomologacao = s.NfeNextNumberHomologacao,
-                nextNumberProducao = s.NfeNextNumberProducao, operationNature = s.NfeOperationNature, cfopInternal = s.NfeCfopInternal,
-                cfopInterstate = s.NfeCfopInterstate, additionalInfo = s.NfeAdditionalInfo, crt = Crt(c.TaxRegime),
-            },
-            nfce = new
-            {
-                enabled = s.NfceEnabled, environment = s.NfceEnvironment, series = s.NfceSeries,
-                nextNumberHomologacao = s.NfceNextNumberHomologacao, nextNumberProducao = s.NfceNextNumberProducao,
-                cscId = s.NfceCscId, cscSet = s.NfceCscSealed is not null,
-            },
-            nfse = new
-            {
-                enabled = s.NfseEnabled, environment = s.NfseEnvironment, nationalCode = s.NfseNationalCode, municipalCode = s.NfseMunicipalCode,
-                issRate = Rate(s.NfseIssRate), specialRegime = s.NfseSpecialRegime, provider = s.NfseProvider,
-                cityEnvironments = s.NfseCityEnvironments, cityCredentials = s.NfseCityCredentials,
-                prefectureCredentialsSet = s.NfsePrefectureSealed is not null,
-            },
-            certificate = CertificateView(s, now), syncedAt = s.AcbrSyncedAt, missing = Missing(c, s, now),
-        });
+        return Node(JsonConventions.Object(
+            ("available", acbr.Enabled),
+            ("nfe", JsonConventions.Object(
+                ("enabled", s.NfeEnabled), ("environment", s.NfeEnvironment), ("series", s.NfeSeries), ("nextNumberHomologacao", s.NfeNextNumberHomologacao),
+                ("nextNumberProducao", s.NfeNextNumberProducao), ("operationNature", s.NfeOperationNature), ("cfopInternal", s.NfeCfopInternal),
+                ("cfopInterstate", s.NfeCfopInterstate), ("additionalInfo", s.NfeAdditionalInfo), ("crt", Crt(c.TaxRegime))
+            )),
+            ("nfce", JsonConventions.Object(
+                ("enabled", s.NfceEnabled), ("environment", s.NfceEnvironment), ("series", s.NfceSeries),
+                ("nextNumberHomologacao", s.NfceNextNumberHomologacao), ("nextNumberProducao", s.NfceNextNumberProducao),
+                ("cscId", s.NfceCscId), ("cscSet", s.NfceCscSealed is not null)
+            )),
+            ("nfse", JsonConventions.Object(
+                ("enabled", s.NfseEnabled), ("environment", s.NfseEnvironment), ("nationalCode", s.NfseNationalCode), ("municipalCode", s.NfseMunicipalCode),
+                ("issRate", Rate(s.NfseIssRate)), ("specialRegime", s.NfseSpecialRegime), ("provider", s.NfseProvider),
+                ("cityEnvironments", s.NfseCityEnvironments), ("cityCredentials", s.NfseCityCredentials),
+                ("prefectureCredentialsSet", s.NfsePrefectureSealed is not null)
+            )),
+            ("certificate", CertificateView(s, now)), ("syncedAt", s.AcbrSyncedAt), ("missing", Missing(c, s, now))
+        ));
     }
 
     /// <summary>GET /v1/fiscal/settings</summary>
@@ -678,7 +676,7 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
             Prefecture? prefecture = null;
             if (s.NfsePrefectureSealed is not null)
             {
-                prefecture = JsonSerializer.Deserialize<Prefecture>(sealer.Open(s.NfsePrefectureSealed))
+                prefecture = JsonConventions.Deserialize<Prefecture>(sealer.Open(s.NfsePrefectureSealed), SealedJson)
                     ?? throw new InvalidOperationException("prefecture credentials");
             }
             await Ask(() => acbr.ConfigureNfse(tenant,
@@ -852,7 +850,7 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
         }
         e.ThrowIfAny();
         acbr.Require();
-        var text = p.Login is null && p.Password is null && p.Token is null ? null : sealer.Seal(JsonSerializer.Serialize(p));
+        var text = p.Login is null && p.Password is null && p.Token is null ? null : sealer.Seal(JsonConventions.Serialize(p, SealedJson));
         await using (var write = await writes.Begin(tenant, actor, ct))
         {
             var row = await Locked(tenant, ct);
@@ -873,10 +871,9 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
         }
         acbr.Require();
         var city = await CityOf(ibge, ct) ?? throw Problem.NotFoundBecause("A ACBr API não emite NFS-e neste município.").ToException();
-        return Node(new
-        {
-            ibgeCode = city.IbgeCode, state = city.State, name = city.Name, provider = city.Provider, environments = city.Environments,
-            credentials = city.Credentials,
-        });
+        return Node(JsonConventions.Object(
+            ("ibgeCode", city.IbgeCode), ("state", city.State), ("name", city.Name), ("provider", city.Provider), ("environments", city.Environments),
+            ("credentials", city.Credentials)
+        ));
     }
 }

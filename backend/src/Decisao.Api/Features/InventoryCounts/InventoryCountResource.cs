@@ -43,7 +43,7 @@ public sealed class InventoryCountResource : CrudResource<InventoryCount, Invent
 
     public override InventoryCountRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<InventoryCountRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<InventoryCountRequest>())!;
         request.RestoredNumber = (long?)data["number"];
         request.RestoredCode = (string?)data["code"];
         return request;

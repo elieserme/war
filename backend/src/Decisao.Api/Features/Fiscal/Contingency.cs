@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Decisao.Api.Common;
 using Decisao.Api.Common.Http;
+using Decisao.Api.Common.Json;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Validation;
 using Decisao.Api.Domain.Entities;
@@ -106,7 +107,7 @@ public sealed partial class FiscalService
     };
 
     private static ContingencyNote? ContingencyOf(string? json) =>
-        string.IsNullOrEmpty(json) ? null : JsonSerializer.Deserialize<ContingencyNote>(json, Plain);
+        string.IsNullOrEmpty(json) ? null : Common.Json.JsonConventions.Deserialize<ContingencyNote>(json, Plain);
 
     /// <summary>
     /// The chave de acesso of an NF-e/NFC-e (44): cUF, AAMM of the issue, the CNPJ (it may have
@@ -191,12 +192,11 @@ public sealed partial class FiscalService
         {
             reason = "Emita uma NFC-e online neste ambiente primeiro: dela vem o endereço do QR code do estado.";
         }
-        return Node(new
-        {
-            id = st.Id, name = st.Name, series = st.Series, environment = s.NfceEnvironment, nextNumber = next, cnpj = co.Id, ufCode = uf,
-            qrCodeUrl = qr.Length == 0 ? null : qr, consultUrl = consult.Length == 0 ? null : consult, available = reason is null, reason,
-            seenAt = st.SeenAt, createdAt = st.CreatedAt,
-        }).AsObject();
+        return Node(JsonConventions.Object(
+            ("id", st.Id), ("name", st.Name), ("series", st.Series), ("environment", s.NfceEnvironment), ("nextNumber", next), ("cnpj", co.Id), ("ufCode", uf),
+            ("qrCodeUrl", qr.Length == 0 ? null : qr), ("consultUrl", consult.Length == 0 ? null : consult), ("available", reason is null), ("reason", reason),
+            ("seenAt", st.SeenAt), ("createdAt", st.CreatedAt)
+        )).AsObject();
     }
 
     /// <summary>

@@ -51,11 +51,11 @@ public sealed class StoreResource : CrudResource<Store, StoreRequest, StoreRespo
 
     public override object Snapshot(Store e) => Snap(e);
 
-    public override object FromHistory(JsonNode data) => View(data.Deserialize<StoreSnapshot>(JsonConventions.Options)!);
+    public override object FromHistory(JsonNode data) => View(data.Deserialize(JsonConventions.Info<StoreSnapshot>())!);
 
     public override StoreRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<StoreRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<StoreRequest>())!;
         request.RestoredImagePath = (string?)data["imagePath"];
         return request;
     }

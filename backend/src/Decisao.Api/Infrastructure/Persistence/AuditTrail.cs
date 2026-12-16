@@ -33,7 +33,7 @@ public sealed class AuditTrail
     {
         if (Enabled)
         {
-            pending.Add((entity, id, type, JsonSerializer.Serialize(snapshot, snapshot.GetType(), JsonConventions.Options)));
+            pending.Add((entity, id, type, JsonConventions.SerializeAs(snapshot)));
         }
     }
 

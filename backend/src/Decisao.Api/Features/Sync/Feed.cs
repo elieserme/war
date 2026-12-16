@@ -54,6 +54,9 @@ public sealed record Position([property: JsonPropertyName("t")] DateTime At, [pr
 
 public sealed class Cursor
 {
+    // Written with the defaults of System.Text.Json (the names are its [JsonPropertyName])
+    private static readonly JsonSerializerOptions Json = JsonConventions.Defaults();
+
     /// <summary>The version of the cursor: another one answers 410</summary>
     public const int Current = 1;
 
@@ -70,7 +73,7 @@ public sealed class Cursor
     [JsonPropertyName("d")]
     public long Deletes { get; set; }
 
-    public string Encode() => Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(this)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    public string Encode() => Convert.ToBase64String(JsonConventions.SerializeToUtf8Bytes(this, Json)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     public static Exception Reset() => new Problem(410, "sync_reset", "Recarregue os dados",
         "Os dados guardados mudaram de escopo ou estão velhos demais: carregue tudo de novo.").ToException();
@@ -85,7 +88,7 @@ public sealed class Cursor
         try
         {
             var padded = text.Replace('-', '+').Replace('_', '/');
-            read = JsonSerializer.Deserialize<Cursor>(Convert.FromBase64String(padded + new string('=', (4 - padded.Length % 4) % 4)));
+            read = JsonConventions.Deserialize<Cursor>(Convert.FromBase64String(padded + new string('=', (4 - padded.Length % 4) % 4)), Json);
         }
         catch (Exception e) when (e is FormatException or JsonException)
         {
@@ -170,7 +173,7 @@ public sealed class ResourceEntity<TResource, TEntity, TRequest, TResponse>(stri
     public override async Task<Dictionary<Guid, JsonNode?>> Present(SyncSession s, IReadOnlyList<Guid> ids, CancellationToken ct)
     {
         var records = await Resource.Query(s.Db).AsNoTracking().Where(e => ids.Contains(e.Id)).ToListAsync(ct);
-        return records.ToDictionary(r => r.Id, r => JsonSerializer.SerializeToNode(Resource.Present(r, s.Caller), JsonConventions.Options));
+        return records.ToDictionary(r => r.Id, r => JsonConventions.ToNode(Resource.Present(r, s.Caller)));
     }
 
     public override Task<List<Guid>> Alive(SyncSession s, IReadOnlyList<Guid> ids, CancellationToken ct) =>
@@ -204,7 +207,7 @@ public sealed class BalanceEntity() : SyncEntity("stock_balance", "stock.read")
             ["quantity"] = JsonConventions.Scaled(b.Quantity, 4), ["reserved"] = JsonConventions.Scaled(b.ReservedQuantity, 4),
             ["available"] = JsonConventions.Scaled(b.Quantity - b.ReservedQuantity, 4),
             ["averageCost"] = cost ? JsonConventions.Scaled(b.AverageCost, 4) : null,
-            ["lastMovementAt"] = JsonSerializer.SerializeToNode(b.LastMovementAt, JsonConventions.Options),
+            ["lastMovementAt"] = JsonConventions.ToNode(b.LastMovementAt),
         });
     }
 }
@@ -229,7 +232,7 @@ public sealed class CashSessionEntity() : SyncEntity("cash_session", "cash_sessi
 
     public override async Task<Dictionary<Guid, JsonNode?>> Present(SyncSession s, IReadOnlyList<Guid> ids, CancellationToken ct) =>
         (await s.Db.CashSessions.AsNoTracking().Where(c => ids.Contains(c.Id)).ToListAsync(ct))
-        .ToDictionary(c => c.Id, c => JsonSerializer.SerializeToNode(CashSessionResponse.Of(c), JsonConventions.Options));
+        .ToDictionary(c => c.Id, c => JsonConventions.ToNode(CashSessionResponse.Of(c)));
 
     public override Task<List<Guid>> Alive(SyncSession s, IReadOnlyList<Guid> ids, CancellationToken ct) =>
         s.Db.CashSessions.Where(c => ids.Contains(c.Id)).Select(c => c.Id).ToListAsync(ct);
@@ -442,7 +445,7 @@ public sealed class SyncChanges(AppDbContext db, Authenticator authenticator) : 
                     break;
                 }
                 var (rows, full) = await SyncFeed.Upserts(session, entity, cursor, horizon, remaining, ct);
-                rows.ForEach(r => changes.Add(r));
+                rows.ForEach(r => changes.Add((JsonNode)r));
                 remaining -= rows.Count;
                 more |= full;
             }
@@ -453,7 +456,7 @@ public sealed class SyncChanges(AppDbContext db, Authenticator authenticator) : 
             else
             {
                 var (rows, full) = await SyncFeed.Deletes(session, cursor, horizon, remaining, ct);
-                rows.ForEach(r => changes.Add(r));
+                rows.ForEach(r => changes.Add((JsonNode)r));
                 more |= full;
             }
             await read.CommitAsync(ct);

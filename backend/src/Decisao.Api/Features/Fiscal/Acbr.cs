@@ -216,6 +216,7 @@ public sealed partial class Acbr(AppSettings settings, IServiceScopeFactory scop
     private static readonly JsonSerializerOptions Json = new()
     {
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, PropertyNameCaseInsensitive = false,
+        TypeInfoResolver = Common.Json.ApiJsonContext.Default,
     };
 
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -423,7 +424,7 @@ public sealed partial class Acbr(AppSettings settings, IServiceScopeFactory scop
     /// </summary>
     private async Task<byte[]> Send(HttpMethod method, string path, object? body, bool raw, CancellationToken ct)
     {
-        var payload = body is null ? null : body as byte[] ?? JsonSerializer.SerializeToUtf8Bytes(body, Json);
+        var payload = body is null ? null : body as byte[] ?? JsonSerializer.SerializeToUtf8Bytes(body, Json.GetTypeInfo(body.GetType()));
         var stale = "";
         for (var attempt = 0; ; attempt++)
         {
@@ -465,7 +466,7 @@ public sealed partial class Acbr(AppSettings settings, IServiceScopeFactory scop
     private async Task<T> Call<T>(HttpMethod method, string path, object? body, CancellationToken ct) where T : new()
     {
         var data = await Send(method, path, body, false, ct);
-        return data.AsSpan().Trim(" \t\r\n"u8).Length == 0 ? new T() : JsonSerializer.Deserialize<T>(data, Json) ?? new T();
+        return data.AsSpan().Trim(" \t\r\n"u8).Length == 0 ? new T() : Common.Json.JsonConventions.Deserialize<T>(data.AsSpan(), Json) ?? new T();
     }
 
     private static string Escape(string id) => Uri.EscapeDataString(id);

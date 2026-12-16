@@ -236,8 +236,7 @@ public sealed class SocialSignInEndpoint(AppDbContext db, Writes writes, TokenIs
             if (user.TotpEnabledAt is not null)
             {
                 await write.Commit(ct);
-                await Send.ResultAsync(TypedResults.Json(SecondFactor.Challenge(jwt, user.Id, request.TenantId),
-                    Common.Json.JsonConventions.Options));
+                await Send.ResultAsync(Common.Json.JsonConventions.Result(SecondFactor.Challenge(jwt, user.Id, request.TenantId)));
                 return;
             }
             user.FailedLoginCount = 0;

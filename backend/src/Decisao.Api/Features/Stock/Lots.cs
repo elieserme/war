@@ -119,16 +119,16 @@ public static class Lots
 
     /// <summary>The lots kept in an item (jsonb), as given or as Of read them</summary>
     public static List<LotInput?> Inputs(string? json) =>
-        string.IsNullOrWhiteSpace(json) ? [] : JsonSerializer.Deserialize<List<LotInput?>>(json, JsonConventions.Options) ?? [];
+        string.IsNullOrWhiteSpace(json) ? [] : JsonConventions.Deserialize<List<LotInput?>>(json) ?? [];
 
     /// <summary>The lots of the body kept as they came, until the document checks them</summary>
-    public static string Raw(IReadOnlyList<LotInput?>? list) => JsonSerializer.Serialize(list ?? [], JsonConventions.Options);
+    public static string Raw(IReadOnlyList<LotInput?>? list) => JsonConventions.Serialize(list ?? []);
 
     /// <summary>The lots kept in an item, read (what Json wrote is always well formed)</summary>
     public static List<LotQty> Stored(string? json) => Of(Inputs(json), "lots");
 
     /// <summary>The JSON kept in the item: the lots as Of read them</summary>
-    public static string Json(IEnumerable<LotQty> lots) => JsonSerializer.Serialize(Views(lots), JsonConventions.Options);
+    public static string Json(IEnumerable<LotQty> lots) => JsonConventions.Serialize(Views(lots));
 
     public static List<LotView> Views(IEnumerable<LotQty> lots) =>
         lots.Select(l => new LotView(l.Code, l.Quantity, l.Expiration, l.Manufacturing)).ToList();

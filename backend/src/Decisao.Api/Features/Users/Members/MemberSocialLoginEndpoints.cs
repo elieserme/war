@@ -54,9 +54,9 @@ public static class MemberSocialLogin
                 // On oneself, the owner's own session is kept
                 user = await SocialLogin.Disable(db, userId, "owner", userId == caller.UserId ? caller.SessionId : null, ct);
             }
-            var snapshot = System.Text.Json.JsonSerializer.SerializeToNode(member.Snapshot(), Common.Json.JsonConventions.Options)!.AsObject();
+            var snapshot = Common.Json.JsonConventions.ToNode(member.Snapshot())!.AsObject();
             snapshot[enable ? "socialLoginEnabledAt" : "socialLoginDisabledAt"] =
-                System.Text.Json.JsonSerializer.SerializeToNode(Clock.Now(), Common.Json.JsonConventions.Options);
+                Common.Json.JsonConventions.ToNode(Clock.Now());
             services.GetRequiredService<AuditTrail>().Record(Memberships.Entity, member.Row.Id, RevType.Update, snapshot);
             var owner = await db.CustomUsers.Where(u => u.Id == caller.UserId).Select(u => u.Name).FirstAsync(ct);
             var company = await db.Companies.Where(c => c.Id == tenant).Select(c => c.TradeName).FirstAsync(ct);

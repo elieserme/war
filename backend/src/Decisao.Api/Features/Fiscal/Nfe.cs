@@ -119,7 +119,7 @@ public sealed partial class FiscalService
             }
             else if (lot is { Expiration: { } expiration, Manufacturing: { } manufacturing } && lot.Code.Length <= 20 && rastro.Count < 500)
             {
-                rastro.Add(new JsonObject
+                rastro.Add((JsonNode)new JsonObject
                 {
                     ["nLote"] = lot.Code, ["qLote"] = JsonValue.Create(Math.Round(lot.Quantity, 3, MidpointRounding.AwayFromZero) + 0.000m),
                     ["dFab"] = manufacturing.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
@@ -335,7 +335,7 @@ public sealed partial class FiscalService
                 }
                 pay["card"] = card;
             }
-            list.Add(pay);
+            list.Add((JsonNode)pay);
         }
         return (list, change);
     }
@@ -575,7 +575,7 @@ public sealed partial class FiscalService
             {
                 item["infAdProd"] = Limit(extra, 500);
             }
-            det.Add(item);
+            det.Add((JsonNode)item);
             gross += l.Gross;
             discount += l.Discount;
         }
@@ -802,7 +802,7 @@ public sealed partial class FiscalService
                 Status = Pending, Series = series.ToString(CultureInfo.InvariantCulture),
                 Number = number.ToString(CultureInfo.InvariantCulture), CustomerName = sale.Customer?.Name, Amount = amount,
                 Request = body.ToJsonString(Plain), NextCheckAt = now, AccessKey = cont?.AccessKey,
-                Contingency = cont is null ? null : JsonSerializer.Serialize(cont, Plain),
+                Contingency = cont is null ? null : Common.Json.JsonConventions.Serialize(cont, Plain),
             });
             if (cont is not null)
             {

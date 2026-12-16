@@ -83,8 +83,7 @@ public sealed class SignInEndpoint(AppDbContext db, Writes writes, Passwords pas
                     throw AuthProblems.AccountBlocked();
                 }
                 await write.Commit(ct);
-                await Send.ResultAsync(TypedResults.Json(Mfa.SecondFactor.Challenge(jwt, user.Id, request.TenantId),
-                    Common.Json.JsonConventions.Options));
+                await Send.ResultAsync(Common.Json.JsonConventions.Result(Mfa.SecondFactor.Challenge(jwt, user.Id, request.TenantId)));
                 return;
             }
             user.FailedLoginCount = 0;

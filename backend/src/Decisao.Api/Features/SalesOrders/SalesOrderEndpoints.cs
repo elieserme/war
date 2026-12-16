@@ -97,7 +97,7 @@ public sealed class CompleteSalesOrder : EndpointWithoutRequest<SalesOrderRespon
         {
             // Not an object: as a body without payments
             request = JsonNode.Parse(text) is JsonObject body
-                ? body.Deserialize<CompleteRequest>(JsonConventions.Options) ?? new CompleteRequest()
+                ? body.Deserialize(JsonConventions.Info<CompleteRequest>()) ?? new CompleteRequest()
                 : new CompleteRequest();
         }
         catch (JsonException error)

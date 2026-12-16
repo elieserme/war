@@ -38,7 +38,7 @@ public sealed class StockTransferResource : CrudResource<StockTransfer, StockTra
 
     public override StockTransferRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<StockTransferRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<StockTransferRequest>())!;
         request.RestoredNumber = (long?)data["number"];
         request.RestoredCode = (string?)data["code"];
         return request;

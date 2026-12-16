@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Common/Http/NotFound.html" LogicalName="Decisao.Api.Common.Http.NotFound.html" />
+    <!-- Written by the tests from the endpoints (OpenApiTests, OPENAPI_WRITE=1); served by OpenApiFile -->
+    <EmbeddedResource Include="Common/Http/openapi.json" LogicalName="Decisao.Api.Common.Http.openapi.json" />
     <EmbeddedResource Include="Features/Utils/servicecodes.json" LogicalName="Decisao.Api.Features.Utils.servicecodes.json" />
   </ItemGroup>
 
@@ -9,6 +11,8 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Two types of one name in ApiJsonContext: the source generator would keep only the first -->
+    <WarningsAsErrors>$(WarningsAsErrors);SYSLIB1031</WarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,7 +20,8 @@
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
     <PackageReference Include="EFCore.NamingConventions" Version="11.0.0" />
     <PackageReference Include="FastEndpoints" Version="9.0.0" />
-    <PackageReference Include="FastEndpoints.Swagger" Version="9.0.0" />
+    <!-- DiscoveredTypes and the binding data of the requests, made at build: no scan by reflection at start (Native AOT) -->
+    <PackageReference Include="FastEndpoints.Generator" Version="9.0.0" PrivateAssets="all" />
     <PackageReference Include="FluentValidation" Version="12.2.0" />
     <PackageReference Include="MailKit" Version="5.1.0" />
     <!-- Direct, above the 10.0.2 that Microsoft.IdentityModel.Tokens asks for (GHSA-jhxf-6qff-p2jg) -->

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Decisao.Api.Common;
 using Decisao.Api.Common.Documents;
+using Decisao.Api.Common.Json;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -37,11 +38,10 @@ public sealed partial class FiscalService
 
     public static JsonObject View(FiscalEvent e)
     {
-        var o = Node(new
-        {
-            id = e.Id, kind = e.Kind, environment = e.Environment, status = e.Status, text = e.Text, protocol = e.Protocol,
-            messages = MessagesView(e.Messages), createdAt = e.CreatedAt,
-        }).AsObject();
+        var o = Node(JsonConventions.Object(
+            ("id", e.Id), ("kind", e.Kind), ("environment", e.Environment), ("status", e.Status), ("text", e.Text), ("protocol", e.Protocol),
+            ("messages", MessagesView(e.Messages)), ("createdAt", e.CreatedAt)
+        )).AsObject();
         if (e.Kind == "correction")
         {
             o["documentId"] = e.DocumentId?.ToString();
@@ -401,6 +401,6 @@ public sealed partial class FiscalService
         var name = e.Kind == "correction" && e.Sequence is { } sequence ? $"cce-{sequence}"
             : e.Kind == "inutilization" ? $"inutilizacao-{e.NumberStart}-{e.NumberEnd}"
             : "cce-" + e.Id.ToString()[..8];
-        return Node(new { url = urls.Presigned(path), fileName = $"{name}.{kind}" });
+        return Node(JsonConventions.Object( ("url", urls.Presigned(path)), ("fileName", $"{name}.{kind}") ));
     }
 }

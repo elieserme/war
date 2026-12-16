@@ -144,7 +144,7 @@ public sealed class SubmitContact(AppDbContext db, Writes writes, AppSettings se
     {
         if (!string.IsNullOrWhiteSpace(r.Website))
         {
-            await Send.ResultAsync(TypedResults.Json(new ContactReceipt(Ids.New(), 0), statusCode: StatusCodes.Status201Created));
+            await Send.ResultAsync(Common.Json.JsonConventions.Result(new ContactReceipt(Ids.New(), 0), StatusCodes.Status201Created));
             return;
         }
         var errors = new Dictionary<string, List<string>>();
@@ -189,7 +189,7 @@ public sealed class SubmitContact(AppDbContext db, Writes writes, AppSettings se
             }
             await write.Commit(ct);
         }
-        await Send.ResultAsync(TypedResults.Json(new ContactReceipt(entry.Id, entry.Number), statusCode: StatusCodes.Status201Created));
+        await Send.ResultAsync(Common.Json.JsonConventions.Result(new ContactReceipt(entry.Id, entry.Number), StatusCodes.Status201Created));
     }
 }
 
@@ -282,7 +282,7 @@ public sealed class ReplyContact(AppDbContext db, AppSettings settings, Platform
             });
         }, ct);
         HttpContext.Response.Headers.Location = Contacts.Location + view.Id;
-        await Send.ResultAsync(TypedResults.Json(view, Common.Json.JsonConventions.Options, statusCode: StatusCodes.Status201Created));
+        await Send.ResultAsync(Common.Json.JsonConventions.Result(view, StatusCodes.Status201Created));
     }
 }
 

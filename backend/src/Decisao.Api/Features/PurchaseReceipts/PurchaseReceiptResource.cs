@@ -63,7 +63,7 @@ public sealed class PurchaseReceiptResource : CrudResource<PurchaseReceipt, Purc
 
     public override PurchaseReceiptRequest FromSnapshot(JsonNode data)
     {
-        var request = data.Deserialize<PurchaseReceiptRequest>(JsonConventions.Options)!;
+        var request = data.Deserialize(JsonConventions.Info<PurchaseReceiptRequest>())!;
         request.RestoredNumber = (long?)data["number"];
         request.RestoredCode = (string?)data["code"];
         return request;

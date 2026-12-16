@@ -330,7 +330,7 @@ public sealed class CloseCashSession(AppDbContext db, Writes writes, Ledger ledg
             session.ClosingAmountExpected = summary.Expected;
             session.ClosingAmountDeclared = declared;
             session.Difference = difference;
-            session.ClosingSummary = JsonSerializer.Serialize(summary.Methods, JsonConventions.Options);
+            session.ClosingSummary = JsonConventions.Serialize(summary.Methods);
             session.Notes = r.Notes;
             if (difference != 0)
             {

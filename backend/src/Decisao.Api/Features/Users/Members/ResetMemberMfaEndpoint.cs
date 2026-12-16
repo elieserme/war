@@ -54,8 +54,8 @@ public sealed class ResetMemberMfaEndpoint(AppDbContext db, Writes writes, Authe
                     .ToException();
             }
             var user = await SecondFactor.Reset(db, userId, ct);
-            var snapshot = System.Text.Json.JsonSerializer.SerializeToNode(member.Snapshot(), Common.Json.JsonConventions.Options)!.AsObject();
-            snapshot["mfaResetAt"] = System.Text.Json.JsonSerializer.SerializeToNode(Clock.Now(), Common.Json.JsonConventions.Options);
+            var snapshot = Common.Json.JsonConventions.ToNode(member.Snapshot())!.AsObject();
+            snapshot["mfaResetAt"] = Common.Json.JsonConventions.ToNode(Clock.Now());
             trail.Record(Memberships.Entity, member.Row.Id, RevType.Update, snapshot);
             var owner = await db.CustomUsers.Where(u => u.Id == caller.UserId).Select(u => u.Name).FirstAsync(ct);
             var company = await db.Companies.Where(c => c.Id == tenant).Select(c => c.TradeName).FirstAsync(ct);

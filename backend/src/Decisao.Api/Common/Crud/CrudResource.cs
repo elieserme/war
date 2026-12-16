@@ -98,7 +98,7 @@ public abstract class CrudResource<TEntity, TRequest, TResponse>
         Guid.TryParse((string?)data[field], out var id) && ids.Contains(id);
 
     /// <summary>The answer of a revision of the history</summary>
-    public virtual object FromHistory(JsonNode data) => data.Deserialize<TResponse>(JsonConventions.Options)!;
+    public virtual object FromHistory(JsonNode data) => data.Deserialize(JsonConventions.Info<TResponse>())!;
 
     /// <summary>The view of a record for the caller (a resource may hide fields without a permission)</summary>
     public virtual TResponse Present(TEntity entity, Caller caller) => ToResponse(entity);
@@ -107,7 +107,7 @@ public abstract class CrudResource<TEntity, TRequest, TResponse>
     public virtual object PresentHistory(JsonNode data, Caller caller) => FromHistory(data);
 
     /// <summary>The request a deleted record is added back from</summary>
-    public virtual TRequest FromSnapshot(JsonNode data) => data.Deserialize<TRequest>(JsonConventions.Options)!;
+    public virtual TRequest FromSnapshot(JsonNode data) => data.Deserialize(JsonConventions.Info<TRequest>())!;
 
     /// <summary>Writes the request onto the entity (new or stored): the fields the client sets and the children</summary>
     public abstract void Apply(TRequest request, TEntity entity, CrudContext context);

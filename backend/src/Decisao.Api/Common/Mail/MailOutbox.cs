@@ -23,7 +23,7 @@ public static class MailOutbox
             CompanyId = string.IsNullOrEmpty(company) ? null : company,
             ToEmail = to,
             Template = template,
-            Payload = JsonSerializer.Serialize(payload, JsonConventions.Options),
+            Payload = JsonConventions.Serialize(payload),
             Status = "pending",
             Attempts = 0,
             SendAfter = Held ? now.AddYears(100) : now,

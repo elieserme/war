@@ -79,7 +79,10 @@ public sealed class PlatformAuthenticator(IHttpContextAccessor http, JwtTokens t
 
 public static class PlatformAuditLog
 {
-    private static readonly JsonSerializerOptions Options = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, TypeInfoResolver = Common.Json.ApiJsonContext.Default,
+    };
 
     /// <summary>Records an action of a platform account, in the transaction of the change (saved with it)</summary>
     public static void Add(AppDbContext db, PlatformCaller? caller, string action, string targetType, string targetId,
@@ -87,7 +90,7 @@ public static class PlatformAuditLog
         db.PlatformAudits.Add(new PlatformAudit
         {
             Id = Ids.New(), AccountId = caller?.AccountId, Action = action, TargetType = targetType.Length == 0 ? null : targetType,
-            TargetId = targetId.Length == 0 ? null : targetId, Data = JsonSerializer.Serialize(data ?? new Dictionary<string, object?>(), Options),
+            TargetId = targetId.Length == 0 ? null : targetId, Data = Common.Json.JsonConventions.Serialize(data ?? new Dictionary<string, object?>(), Options),
             Ip = caller?.Ip, CreatedAt = Clock.Now(),
         });
 }

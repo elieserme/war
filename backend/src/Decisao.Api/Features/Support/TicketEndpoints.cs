@@ -33,7 +33,7 @@ public static class TicketCallers
         var http = endpoint.HttpContext;
         http.Response.Headers.Location = location + view.Id;
         http.Response.StatusCode = StatusCodes.Status201Created;
-        return http.Response.WriteAsJsonAsync(view, Common.Json.JsonConventions.Options, ct);
+        return http.Response.WriteAsJsonAsync(view, Common.Json.JsonConventions.Info<TicketView>(), cancellationToken: ct);
     }
 }
 

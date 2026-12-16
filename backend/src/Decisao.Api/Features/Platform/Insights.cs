@@ -367,7 +367,7 @@ public sealed class PlatformReport(AppDbContext db, PlatformAuthenticator authen
                         row[columns[i].Key] = n;
                         break;
                     default:
-                        row[columns[i].Key] = value is null ? null : JsonSerializer.SerializeToNode(value, JsonConventions.Options);
+                        row[columns[i].Key] = value is null ? null : JsonConventions.ToNode(value);
                         break;
                 }
             }
