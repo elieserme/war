@@ -26,11 +26,16 @@ public static partial class HttpPipelineExtensions
 
     public static void UseCoreApiMiddlewares(this WebApplication app, bool hasTls)
     {
+        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Decisao.Core.Http");
+
         // 1. Request ID + Security Headers + Timing + Problem+JSON error handling
         app.Use(async (context, next) =>
         {
-            var start = Stopwatch.GetTimestamp();
-            var incomingId = context.Request.Headers["X-Request-Id"].FirstOrDefault();
+            var debugLog = logger.IsEnabled(LogLevel.Debug);
+            var start = debugLog ? Stopwatch.GetTimestamp() : 0L;
+            var incomingId = context.Request.Headers.TryGetValue("X-Request-Id", out var idVals) && idVals.Count > 0
+                ? idVals[0]
+                : null;
             var requestId = !string.IsNullOrEmpty(incomingId) && SafeRequestIdRegex().IsMatch(incomingId)
                 ? incomingId
                 : Guid.NewGuid().ToString();
@@ -52,8 +57,6 @@ public static partial class HttpPipelineExtensions
             {
                 context.Response.Headers["Cache-Control"] = "no-store";
             }
-
-            var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Decisao.Core.Http");
 
             try
             {
@@ -103,8 +106,11 @@ public static partial class HttpPipelineExtensions
             }
             finally
             {
-                var elapsedMs = (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-                ApiLog.RequestCompleted(logger, context.Request.Method, path, context.Response.StatusCode, elapsedMs, requestId);
+                if (debugLog)
+                {
+                    var elapsedMs = (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                    ApiLog.RequestCompleted(logger, context.Request.Method, path, context.Response.StatusCode, elapsedMs, requestId);
+                }
             }
         });
     }

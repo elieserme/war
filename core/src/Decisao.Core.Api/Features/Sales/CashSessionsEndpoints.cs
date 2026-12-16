@@ -101,22 +101,29 @@ public static class CashSessionsEndpoints
             if (operatorId.HasValue) where.Push(" and operator_id = ").Bind(operatorId.Value);
             if (caller.HasStoreRestriction) where.Push(" and store_id = any(").Bind(caller.Access.StoreIds).Push(")");
 
-            await using var countCmd = new NpgsqlCommand($"select count(*) from cash_session {where.Sql}", conn);
-            foreach (var p in where.Parameters) countCmd.Parameters.AddWithValue(p ?? DBNull.Value);
-            var count = (long)(await countCmd.ExecuteScalarAsync(token))!;
+            var whereSql = where.Sql;
+            await using var batch = new NpgsqlBatch(conn);
 
-            await using var sel = new NpgsqlCommand($"""
+            var countCmd = new NpgsqlBatchCommand($"select count(*) from cash_session {whereSql}");
+            for (var i = 0; i < where.Parameters.Count; i++) countCmd.Parameters.AddWithValue(where.Parameters[i] ?? DBNull.Value);
+            batch.BatchCommands.Add(countCmd);
+
+            var sel = new NpgsqlBatchCommand($"""
                 select id, store_id, financial_account_id, operator_id, status, opened_at, opening_amount,
                        closed_at, closing_amount_declared, closing_amount_expected, difference, notes, late_cash
                 from cash_session
-                {where.Sql}
+                {whereSql}
                 order by opened_at desc, id desc
                 offset {paging.Offset} limit {paging.Size}
-                """, conn);
-            foreach (var p in where.Parameters) sel.Parameters.AddWithValue(p ?? DBNull.Value);
+                """);
+            for (var i = 0; i < where.Parameters.Count; i++) sel.Parameters.AddWithValue(where.Parameters[i] ?? DBNull.Value);
+            batch.BatchCommands.Add(sel);
 
-            var list = new List<CashSessionResponse>();
-            await using var r = await sel.ExecuteReaderAsync(token);
+            await using var r = await batch.ExecuteReaderAsync(token);
+            var count = await r.ReadAsync(token) ? r.GetInt64(0) : 0L;
+            await r.NextResultAsync(token);
+
+            var list = new List<CashSessionResponse>((int)Math.Min(paging.Size, 64));
             while (await r.ReadAsync(token)) list.Add(ReadSession(r));
             return (list.ToArray(), count);
         }, ct);

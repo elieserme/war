@@ -1,7 +1,7 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
-using Konscious.Security.Cryptography;
 
 namespace Decisao.Core.Api.Infrastructure.Security;
 
@@ -31,7 +31,7 @@ public sealed class PasswordHasher : IDisposable
         await _permits.WaitAsync(ct);
         try
         {
-            return HashPassword(password);
+            return await Task.Run(() => HashPassword(password), ct);
         }
         finally
         {
@@ -44,7 +44,7 @@ public sealed class PasswordHasher : IDisposable
         await _permits.WaitAsync(ct);
         try
         {
-            return VerifyPassword(password, hash);
+            return await Task.Run(() => VerifyPassword(password, hash), ct);
         }
         finally
         {
@@ -102,10 +102,10 @@ public sealed class PasswordHasher : IDisposable
             }
         }
 
-        if (memory <= 0 || iterations <= 0 || parallelism <= 0 || parallelism > 255)
+        if (memory <= 0 || iterations <= 0 || parallelism != Parallelism)
             return false;
 
-        if (!TryFromBase64Raw(parts[4], out var salt) || !TryFromBase64Raw(parts[5], out var expected) || expected.Length == 0)
+        if (!TryFromBase64Raw(parts[4], out var salt) || salt.Length != 16 || !TryFromBase64Raw(parts[5], out var expected) || expected.Length == 0)
             return false;
 
         var actual = ComputeArgon2Id(password, salt, iterations, memory, parallelism, expected.Length);
@@ -150,14 +150,18 @@ public sealed class PasswordHasher : IDisposable
 
     private static byte[] ComputeArgon2Id(string password, byte[] salt, int iterations, int memoryKiB, int parallelism, int length)
     {
-        using var argon2 = new Argon2id(Encoding.UTF8.GetBytes(password))
+        if (parallelism != Parallelism)
+            throw new InvalidOperationException("argon2id: parallelism must be 1");
+
+        NativeSodium.EnsureInitialized();
+        var output = new byte[length];
+        var pwd = Encoding.UTF8.GetBytes(password);
+        if (NativeSodium.CryptoPwHash(output, (ulong)length, pwd, (ulong)pwd.Length, salt,
+                (ulong)iterations, (nuint)memoryKiB * 1024, NativeSodium.Argon2id13) != 0)
         {
-            Salt = salt,
-            Iterations = iterations,
-            MemorySize = memoryKiB,
-            DegreeOfParallelism = parallelism
-        };
-        return argon2.GetBytes(length);
+            throw new InvalidOperationException("libsodium crypto_pwhash failed");
+        }
+        return output;
     }
 
     private static string ToBase64Raw(byte[] data) =>
@@ -184,4 +188,39 @@ public sealed class PasswordHasher : IDisposable
     }
 
     public void Dispose() => _permits.Dispose();
+}
+
+internal static partial class NativeSodium
+{
+    public const int Argon2id13 = 2;
+    private static int _initialized;
+
+    public static void EnsureInitialized()
+    {
+        if (Interlocked.CompareExchange(ref _initialized, 1, 0) == 0)
+        {
+            if (sodium_init() < 0)
+            {
+                Volatile.Write(ref _initialized, 0);
+                throw new InvalidOperationException("libsodium: sodium_init failed");
+            }
+        }
+    }
+
+    [LibraryImport("libsodium")]
+    [UnmanagedCallConv(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+    private static partial int sodium_init();
+
+    [LibraryImport("libsodium")]
+    [UnmanagedCallConv(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+    private static partial int crypto_pwhash(
+        byte[] output, ulong outputLength,
+        byte[] password, ulong passwordLength,
+        byte[] salt, ulong opsLimit, nuint memLimit, int alg);
+
+    public static int CryptoPwHash(
+        byte[] output, ulong outputLength,
+        byte[] password, ulong passwordLength,
+        byte[] salt, ulong opsLimit, nuint memLimit, int alg) =>
+        crypto_pwhash(output, outputLength, password, passwordLength, salt, opsLimit, memLimit, alg);
 }

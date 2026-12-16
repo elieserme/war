@@ -1,0 +1,36 @@
+true  200/200 items=20  bytes=15793  total="170" /v1/products
+true  200/200 items=5   bytes=3932   total="170" /v1/products?size=5&page=3
+true  200/200 items=0   bytes=2      total="4" /v1/products?q=pro&size=7&page=1
+true  200/200 items=20  bytes=15689  total="170" /v1/products?sort=name&size=20&page=2
+true  200/200 items=0   bytes=2      total="170" /v1/products?page=1000
+true  200/200 items=5   bytes=978    total="12" /v1/product-categories?size=5&page=1
+true  200/200 items=10  bytes=6708   total="38" /v1/partners?size=10&page=2
+true  200/200 items=10  bytes=19909  total="200" /v1/sales-orders?size=10&page=3
+true  200/200 items=10  bytes=9250   total="247" /v1/financial-titles?size=10&page=1
+true  200/200 items=5   bytes=10998  total="40" /v1/service-orders?size=5&page=2
+true  200/200 items=20  bytes=8869   total="156" /v1/cash-sessions
+true  200/200 items=7   bytes=3102   total="156" /v1/cash-sessions?size=7&page=4
+true  200/200 items=5   bytes=2220   total="156" /v1/cash-sessions?status=closed&size=5&page=1
+true  200/200 items=20  bytes=8614   total="252" /v1/financial-installments
+true  200/200 items=9   bytes=3980   total="252" /v1/financial-installments?size=9&page=2
+true  200/200 items=0   bytes=2      total="5" /v1/financial-installments?overdue=true&size=5&page=1
+true  200/200 items=20  bytes=11490  total="250" /v1/financial-transactions
+true  200/200 items=11  bytes=6283   total="250" /v1/financial-transactions?size=11&page=3
+true  200/200 items=0   bytes=2      total="0" /v1/financial-transactions?direction=in&size=5&page=2
+true  200/200 items=20  bytes=8073   total="256" /v1/stock/balances
+true  200/200 items=6   bytes=2413   total="256" /v1/stock/balances?size=6&page=2
+true  200/200 items=0   bytes=2      total="4" /v1/stock/balances?q=pro&size=5&page=1
+true  200/200 items=20  bytes=11592  total="811" /v1/stock/movements
+true  200/200 items=8   bytes=4632   total="811" /v1/stock/movements?size=8&page=5
+true  500/500 items=0   bytes=223    total="" /v1/stock/lots
+true  500/500 items=0   bytes=223    total="" /v1/stock/lots?size=5&page=1
+true  500/500 items=0   bytes=223    total="" /v1/stock/lots?warehouseId=01a28021-645e-7721-ba41-3b6589ee30c1&size=5&page=1
+true  200/200 items=1   bytes=400    total="" /v1/products/01a28021-67a1-7063-a2e3-4ba73640746c/stock
+true  200/200 items=5   bytes=2887   total="5" /v1/products/01a28021-67a1-7063-a2e3-4ba73640746c/movements
+true  200/200 items=2   bytes=1146   total="5" /v1/products/01a28021-67a1-7063-a2e3-4ba73640746c/movements?size=3&page=1
+true  200/200 items=0   bytes=206    total="" /health
+true  200/200 items=0   bytes=85     total="" /health/ready
+false 200/200 items=0   bytes=1824   total="" /v1/dashboard/summary
+   A: {"dateFrom":"2026-11-17","dateTo":"2026-12-16","sales":{"current":{"count":69,"total":"59464.69","averageTicket":"861.81"},"previous":{"count":54,"total":"75583.22","averageTicket":"1399.69"}},"serviceOrders":{"completed":3,"in_progress":3,"awaiting_parts":2,"diagnosing":3},"finance":{"receivableDue |  
+   B: {"dateFrom":"2026-11-17","dateTo":"2026-12-16","sales":{"current":{"count":69,"total":"59464.69","averageTicket":"861.81"},"previous":{"count":54,"total":"75583.22","averageTicket":"1399.69"}},"serviceOrders":{"awaiting_parts":2,"diagnosing":3,"completed":3,"in_progress":3},"finance":{"receivableDue |  
+DIFFERENT: 1

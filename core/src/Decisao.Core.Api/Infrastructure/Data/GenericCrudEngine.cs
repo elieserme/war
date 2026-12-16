@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -38,6 +39,9 @@ public sealed record FieldSpec(
     string? ReadPermission = null)
 {
     private Regex? _compiledPattern;
+    private JsonEncodedText? _encodedJsonName;
+
+    public JsonEncodedText EncodedJsonName => _encodedJsonName ??= JsonEncodedText.Encode(JsonName);
 
     public bool MatchesPattern(string value)
     {
@@ -52,7 +56,29 @@ public sealed record ChildSpec(
     string Table,
     string ParentColumn,
     string OrderBySql,
-    IReadOnlyList<FieldSpec> Fields);
+    IReadOnlyList<FieldSpec> Fields)
+{
+    private JsonEncodedText? _encodedJsonName;
+    private string? _selectManySql;
+    private string? _selectSingleSql;
+
+    public JsonEncodedText EncodedJsonName => _encodedJsonName ??= JsonEncodedText.Encode(JsonName);
+
+    public string SelectManySql => _selectManySql ??= BuildSelectSql($"and {ParentColumn} = any($2)");
+    public string SelectSingleSql => _selectSingleSql ??= BuildSelectSql($"and {ParentColumn} = $2");
+
+    private string BuildSelectSql(string parentPredicate)
+    {
+        var sb = new StringBuilder("select id, ").Append(ParentColumn);
+        for (var i = 0; i < Fields.Count; i++)
+            sb.Append(", ").Append(Fields[i].SqlColumn);
+        sb.Append(" from ").Append(Table)
+          .Append(" where tenant_id = $1 ")
+          .Append(parentPredicate)
+          .Append(" order by ").Append(OrderBySql);
+        return sb.ToString();
+    }
+}
 
 public sealed class CrudRecord
 {
@@ -60,15 +86,23 @@ public sealed class CrudRecord
     public Guid? Id { get; set; }
     public object?[] Values { get; }
     public List<ChildRow>[] Children { get; }
-    public HashSet<string> ProvidedFields { get; } = new(StringComparer.Ordinal);
+    private HashSet<string>? _providedFields;
+    public HashSet<string> ProvidedFields => _providedFields ??= new(StringComparer.Ordinal);
 
     public CrudRecord(ResourceSpec spec)
     {
         Spec = spec;
         Values = new object?[spec.Fields.Count];
-        Children = new List<ChildRow>[spec.Children.Count];
-        for (var i = 0; i < Children.Length; i++)
-            Children[i] = [];
+        if (spec.Children.Count == 0)
+        {
+            Children = [];
+        }
+        else
+        {
+            Children = new List<ChildRow>[spec.Children.Count];
+            for (var i = 0; i < Children.Length; i++)
+                Children[i] = [];
+        }
     }
 
     public object? Get(string jsonName)
@@ -139,6 +173,8 @@ public interface IResourceHooks
     void Filter(IQueryCollection query, SqlQueryBuilder where, string tenantId) { }
     void Present(CallerContext caller, CrudRecord record, JsonObject view) { }
     void Present(CallerContext caller, CrudRecord record, JsonObject view, IServiceProvider services) => Present(caller, record, view);
+    void WriteExtraProperties(CallerContext caller, CrudRecord record, Utf8JsonWriter writer, IServiceProvider? services) { }
+    void WriteChildExtraProperties(ChildSpec child, ChildRow row, Utf8JsonWriter writer) { }
 }
 
 public sealed class NoResourceHooks : IResourceHooks
@@ -162,6 +198,22 @@ public sealed class ResourceSpec
     public IResourceHooks Hooks { get; init; } = NoResourceHooks.Instance;
 
     private Dictionary<string, int>? _index;
+    private string? _selectColumns;
+    private IReadOnlyList<string>? _searchSqlColumns;
+    private IReadOnlyList<FilterColumn>? _allFilterColumns;
+    private bool? _hasRestrictedFields;
+
+    public string SelectColumnList
+    {
+        get
+        {
+            if (_selectColumns is not null) return _selectColumns;
+            var sb = new StringBuilder("id");
+            for (var i = 0; i < Fields.Count; i++)
+                sb.Append(", ").Append(Fields[i].SqlColumn);
+            return _selectColumns = sb.ToString();
+        }
+    }
 
     public int FieldIndex(string jsonName)
     {
@@ -181,12 +233,34 @@ public sealed class ResourceSpec
 
     public IReadOnlyList<FilterColumn> FilterColumnsFor(CallerContext caller)
     {
+        _hasRestrictedFields ??= Fields.Any(f => !string.IsNullOrEmpty(f.ReadPermission));
+        if (caller.Access.Owner || !_hasRestrictedFields.Value)
+        {
+            if (_allFilterColumns is not null) return _allFilterColumns;
+            var all = new List<FilterColumn>(Fields.Count + 5)
+            {
+                new("id", "id", ColumnKind.Uuid, Nullable: false)
+            };
+            for (var i = 0; i < Fields.Count; i++)
+            {
+                var f = Fields[i];
+                if (f.Mode == FieldMode.Hidden) continue;
+                all.Add(new FilterColumn(f.JsonName, f.SqlColumn, f.Kind, Nullable: !f.Required, Exact: f.ExactFilter));
+            }
+            all.Add(new("createdAt", "created_at", ColumnKind.Instant, Nullable: true));
+            all.Add(new("createdBy", "created_by", ColumnKind.Uuid, Nullable: true));
+            all.Add(new("updatedAt", "updated_at", ColumnKind.Instant, Nullable: true));
+            all.Add(new("updatedBy", "updated_by", ColumnKind.Uuid, Nullable: true));
+            return _allFilterColumns = all;
+        }
+
         var cols = new List<FilterColumn>(Fields.Count + 5)
         {
             new("id", "id", ColumnKind.Uuid, Nullable: false)
         };
-        foreach (var f in Fields)
+        for (var i = 0; i < Fields.Count; i++)
         {
+            var f = Fields[i];
             if (f.Mode == FieldMode.Hidden) continue;
             if (!string.IsNullOrEmpty(f.ReadPermission) && !caller.Can(f.ReadPermission)) continue;
             cols.Add(new FilterColumn(f.JsonName, f.SqlColumn, f.Kind, Nullable: !f.Required, Exact: f.ExactFilter));
@@ -199,7 +273,7 @@ public sealed class ResourceSpec
     }
 
     public IReadOnlyList<string> SearchSqlColumns() =>
-        SearchJsonFields
+        _searchSqlColumns ??= SearchJsonFields
             .Select(name =>
             {
                 var idx = FieldIndex(name);
@@ -232,30 +306,97 @@ public static class GenericCrudEngine
 
             var (records, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
             {
-                var countSql = new SqlQueryBuilder($"select count(*) from {spec.Table}").Push(where.Sql);
-                await using var countCmd = new NpgsqlCommand(countSql.Sql, conn);
-                foreach (var p in where.Parameters) countCmd.Parameters.AddWithValue(p ?? DBNull.Value);
-                var count = (long)(await countCmd.ExecuteScalarAsync(token))!;
+                var selectCols = spec.SelectColumnList;
+                var whereSql = where.Sql;
+                var pageSql = $"select {selectCols} from {spec.Table}{whereSql}{orderBy} offset {paging.Offset} limit {paging.Size}";
 
-                var selectCols = BuildSelectColumnList(spec);
-                var pageSql = new SqlQueryBuilder($"select {selectCols} from {spec.Table}")
-                    .Push(where.Sql)
-                    .Push(orderBy)
-                    .Push($" offset {paging.Offset} limit {paging.Size}");
-                await using var pageCmd = new NpgsqlCommand(pageSql.Sql, conn);
-                foreach (var p in where.Parameters) pageCmd.Parameters.AddWithValue(p ?? DBNull.Value);
+                if (spec.Children.Count == 0)
+                {
+                    await using var batch = new NpgsqlBatch(conn);
+                    var countBatchCmd = new NpgsqlBatchCommand($"select count(*) from {spec.Table}{whereSql}");
+                    var pageBatchCmd = new NpgsqlBatchCommand(pageSql);
+                    for (var i = 0; i < where.Parameters.Count; i++)
+                    {
+                        var v = where.Parameters[i] ?? DBNull.Value;
+                        countBatchCmd.Parameters.AddWithValue(v);
+                        pageBatchCmd.Parameters.AddWithValue(v);
+                    }
+                    batch.BatchCommands.Add(countBatchCmd);
+                    batch.BatchCommands.Add(pageBatchCmd);
+
+                    await using var reader = await batch.ExecuteReaderAsync(token);
+                    var count = await reader.ReadAsync(token) ? reader.GetInt64(0) : 0L;
+                    await reader.NextResultAsync(token);
+
+                    var list = new List<CrudRecord>((int)Math.Min(paging.Size, 64));
+                    while (await reader.ReadAsync(token))
+                        list.Add(ReadRecordRow(reader, spec));
+                    return (list, count);
+                }
+
+                await using var pageCmd = new NpgsqlCommand(pageSql, conn);
+                for (var i = 0; i < where.Parameters.Count; i++)
+                    pageCmd.Parameters.AddWithValue(where.Parameters[i] ?? DBNull.Value);
 
                 var rows = await ReadRecordsAsync(pageCmd, spec, token);
+
+                var needCount = rows.Count == paging.Size || (rows.Count == 0 && paging.Offset > 0);
+                var needChildren = rows.Count > 0;
+
+                if (!needCount && !needChildren)
+                    return (rows, (long)paging.Offset + rows.Count);
+
+                if (needCount && needChildren)
+                {
+                    await using var batch = new NpgsqlBatch(conn);
+                    var countCmd = new NpgsqlBatchCommand($"select count(*) from {spec.Table}{whereSql}");
+                    for (var i = 0; i < where.Parameters.Count; i++)
+                        countCmd.Parameters.AddWithValue(where.Parameters[i] ?? DBNull.Value);
+                    batch.BatchCommands.Add(countCmd);
+
+                    var ids = new Guid[rows.Count];
+                    var byId = new Dictionary<Guid, CrudRecord>(rows.Count);
+                    for (var i = 0; i < rows.Count; i++)
+                    {
+                        var id = rows[i].Id!.Value;
+                        ids[i] = id;
+                        byId[id] = rows[i];
+                    }
+
+                    for (var c = 0; c < spec.Children.Count; c++)
+                    {
+                        var childCmd = new NpgsqlBatchCommand(spec.Children[c].SelectManySql);
+                        childCmd.Parameters.AddWithValue(caller.CompanyId);
+                        childCmd.Parameters.AddWithValue(ids);
+                        batch.BatchCommands.Add(childCmd);
+                    }
+
+                    await using var reader = await batch.ExecuteReaderAsync(token);
+                    var count = await reader.ReadAsync(token) ? reader.GetInt64(0) : 0L;
+
+                    for (var c = 0; c < spec.Children.Count; c++)
+                    {
+                        await reader.NextResultAsync(token);
+                        await ReadChildrenFromReaderAsync(reader, spec.Children[c], c, byId, token);
+                    }
+                    return (rows, count);
+                }
+
+                if (needCount)
+                {
+                    await using var countCmd = new NpgsqlCommand($"select count(*) from {spec.Table}{whereSql}", conn);
+                    for (var i = 0; i < where.Parameters.Count; i++)
+                        countCmd.Parameters.AddWithValue(where.Parameters[i] ?? DBNull.Value);
+                    var count = (long)(await countCmd.ExecuteScalarAsync(token))!;
+                    return (rows, count);
+                }
+
                 await LoadChildrenAsync(conn, caller.CompanyId, rows, token);
-                return (rows, count);
+                return (rows, (long)paging.Offset + rows.Count);
             }, ct);
 
             PaginationHeaders.Apply(ctx, paging, total);
-            var array = new JsonArray();
-            foreach (var r in records)
-                array.Add((JsonNode)PresentRecord(caller, r, ctx.RequestServices));
-
-            return Results.Text(array.ToJsonString(), "application/json");
+            return WriteRecordsResult(caller, records, ctx.RequestServices);
         }).WithSummary($"List {spec.Entity}");
 
         group.MapGet("/count", async (HttpContext ctx, DbSession db, CancellationToken ct) =>
@@ -272,6 +413,80 @@ public static class GenericCrudEngine
 
             return Results.Text(total.ToString(CultureInfo.InvariantCulture), "application/json");
         }).WithSummary($"Count {spec.Entity}");
+
+        group.MapGet("/export", async (HttpContext ctx, DbSession db, CancellationToken ct) =>
+        {
+            var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, spec.ActionPermission("read"), ct);
+            var queryParams = ExtractQueryParams(ctx.Request.Query);
+            var filterCols = spec.FilterColumnsFor(caller);
+
+            var where = new SqlQueryBuilder(" where tenant_id = ").Bind(caller.CompanyId);
+            ApplyStoreScope(caller, spec, where);
+            where.ApplyFilters(filterCols, queryParams, spec.SearchSqlColumns(), spec.ExtraFilterParams);
+            spec.Hooks.Filter(ctx.Request.Query, where, caller.CompanyId);
+            var orderBy = SqlQueryBuilder.BuildOrderBy(filterCols, queryParams, "id");
+
+            var records = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
+            {
+                var sql = $"select {spec.SelectColumnList} from {spec.Table}{where.Sql}{orderBy} limit 10000";
+                await using var cmd = new NpgsqlCommand(sql, conn);
+                for (var i = 0; i < where.Parameters.Count; i++)
+                    cmd.Parameters.AddWithValue(where.Parameters[i] ?? DBNull.Value);
+                return await ReadRecordsAsync(cmd, spec, token);
+            }, ct);
+
+            var format = (ctx.Request.Query["format"].FirstOrDefault() ?? "csv").Trim().ToLowerInvariant();
+            if (format == "json")
+            {
+                ctx.Response.Headers["Content-Disposition"] = $"attachment; filename=\"{spec.Table}.json\"";
+                return WriteRecordsResult(caller, records, ctx.RequestServices);
+            }
+
+            var sb = new StringBuilder(Math.Max(512, records.Count * 128));
+            var visibleFields = new List<(int Index, FieldSpec Field)>(spec.Fields.Count);
+            sb.Append("id");
+            for (var i = 0; i < spec.Fields.Count; i++)
+            {
+                var f = spec.Fields[i];
+                if (f.Mode == FieldMode.Hidden) continue;
+                if (!caller.Access.Owner && !string.IsNullOrEmpty(f.ReadPermission) && !caller.Can(f.ReadPermission)) continue;
+                visibleFields.Add((i, f));
+                sb.Append(';').Append(f.JsonName);
+            }
+            sb.Append("\r\n");
+
+            static string CsvEscape(string? raw)
+            {
+                if (string.IsNullOrEmpty(raw)) return string.Empty;
+                if (raw.IndexOfAny([';', '"', '\r', '\n']) < 0) return raw;
+                return "\"" + raw.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+            }
+
+            foreach (var r in records)
+            {
+                sb.Append(r.Id?.ToString() ?? string.Empty);
+                foreach (var (fi, f) in visibleFields)
+                {
+                    sb.Append(';');
+                    var val = r.Values[fi];
+                    if (val is null) continue;
+                    var str = f.Kind switch
+                    {
+                        ColumnKind.Date => ((DateOnly)val).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        ColumnKind.Instant => ((DateTimeOffset)val).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
+                        ColumnKind.Decimal => Math.Round((decimal)val, f.DecimalScale, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture),
+                        ColumnKind.Bool => (bool)val ? "true" : "false",
+                        ColumnKind.TextList => string.Join(",", (string[])val),
+                        _ => Convert.ToString(val, CultureInfo.InvariantCulture)
+                    };
+                    sb.Append(CsvEscape(str));
+                }
+                sb.Append("\r\n");
+            }
+
+            var payload = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
+            return Results.File(payload, "text/csv; charset=utf-8", $"{spec.Table}.csv");
+        }).WithSummary($"Export {spec.Entity} as CSV or JSON");
 
         group.MapGet("/trash", async (HttpContext ctx, DbSession db, CancellationToken ct) =>
         {
@@ -336,7 +551,7 @@ public static class GenericCrudEngine
                 throw ProblemException.NotFound();
 
             EnforceRecordStoreScope(caller, spec, record);
-            return Results.Text(PresentRecord(caller, record, ctx.RequestServices).ToJsonString(), "application/json");
+            return WriteRecordResult(caller, record, ctx.RequestServices);
         }).WithSummary($"Get {spec.Entity} by id");
 
         group.MapGet("/{id}/revisions", async (HttpContext ctx, string id, DbSession db, CancellationToken ct) =>
@@ -557,8 +772,45 @@ public static class GenericCrudEngine
         bool forUpdate,
         CancellationToken ct)
     {
-        var cols = BuildSelectColumnList(spec);
+        var cols = spec.SelectColumnList;
         var sql = $"select {cols} from {spec.Table} where tenant_id = $1 and id = $2" + (forUpdate ? " for update" : string.Empty);
+
+        if (!forUpdate && spec.Children.Count > 0)
+        {
+            await using var batch = new NpgsqlBatch(conn, tx);
+            var parentCmd = new NpgsqlBatchCommand(sql);
+            parentCmd.Parameters.AddWithValue(tenantId);
+            parentCmd.Parameters.AddWithValue(id);
+            batch.BatchCommands.Add(parentCmd);
+
+            for (var c = 0; c < spec.Children.Count; c++)
+            {
+                var childCmd = new NpgsqlBatchCommand(spec.Children[c].SelectSingleSql);
+                childCmd.Parameters.AddWithValue(tenantId);
+                childCmd.Parameters.AddWithValue(id);
+                batch.BatchCommands.Add(childCmd);
+            }
+
+            await using var reader = await batch.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct))
+                return null;
+
+            var rec = ReadRecordRow(reader, spec);
+            for (var c = 0; c < spec.Children.Count; c++)
+            {
+                await reader.NextResultAsync(ct);
+                var child = spec.Children[c];
+                while (await reader.ReadAsync(ct))
+                {
+                    var row = new ChildRow(child.Fields.Count) { Id = reader.GetGuid(0) };
+                    for (var i = 0; i < child.Fields.Count; i++)
+                        row.Values[i] = ReadTypedValue(reader, i + 2, child.Fields[i]);
+                    rec.Children[c].Add(row);
+                }
+            }
+            return rec;
+        }
+
         await using var cmd = new NpgsqlCommand(sql, conn, tx);
         cmd.Parameters.AddWithValue(tenantId);
         cmd.Parameters.AddWithValue(id);
@@ -739,18 +991,40 @@ public static class GenericCrudEngine
             await InsertChildrenAsync(tx, child, parentId, toInsert, ct);
     }
 
+    private static CrudRecord ReadRecordRow(NpgsqlDataReader reader, ResourceSpec spec)
+    {
+        var rec = new CrudRecord(spec) { Id = reader.GetGuid(0) };
+        for (var i = 0; i < spec.Fields.Count; i++)
+            rec.Values[i] = ReadTypedValue(reader, i + 1, spec.Fields[i]);
+        return rec;
+    }
+
     public static async Task<List<CrudRecord>> ReadRecordsAsync(NpgsqlCommand cmd, ResourceSpec spec, CancellationToken ct)
     {
-        var list = new List<CrudRecord>();
+        var list = new List<CrudRecord>(20);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
-        {
-            var rec = new CrudRecord(spec) { Id = reader.GetGuid(0) };
-            for (var i = 0; i < spec.Fields.Count; i++)
-                rec.Values[i] = ReadTypedValue(reader, i + 1, spec.Fields[i]);
-            list.Add(rec);
-        }
+            list.Add(ReadRecordRow(reader, spec));
         return list;
+    }
+
+    private static async Task ReadChildrenFromReaderAsync(
+        NpgsqlDataReader reader,
+        ChildSpec child,
+        int childIndex,
+        Dictionary<Guid, CrudRecord> byId,
+        CancellationToken ct)
+    {
+        while (await reader.ReadAsync(ct))
+        {
+            var row = new ChildRow(child.Fields.Count) { Id = reader.GetGuid(0) };
+            var parentId = reader.GetGuid(1);
+            for (var i = 0; i < child.Fields.Count; i++)
+                row.Values[i] = ReadTypedValue(reader, i + 2, child.Fields[i]);
+
+            if (byId.TryGetValue(parentId, out var parent))
+                parent.Children[childIndex].Add(row);
+        }
     }
 
     public static async Task LoadChildrenAsync(NpgsqlConnection conn, string tenantId, List<CrudRecord> records, CancellationToken ct, NpgsqlTransaction? tx = null)
@@ -759,32 +1033,192 @@ public static class GenericCrudEngine
         var spec = records[0].Spec;
         if (spec.Children.Count == 0) return;
 
-        var ids = records.Select(r => r.Id!.Value).ToArray();
-        var byId = records.ToDictionary(r => r.Id!.Value);
+        var ids = new Guid[records.Count];
+        var byId = new Dictionary<Guid, CrudRecord>(records.Count);
+        for (var i = 0; i < records.Count; i++)
+        {
+            var id = records[i].Id!.Value;
+            ids[i] = id;
+            byId[id] = records[i];
+        }
+
+        if (spec.Children.Count == 1)
+        {
+            var child = spec.Children[0];
+            await using var cmd = new NpgsqlCommand(child.SelectManySql, conn, tx);
+            cmd.Parameters.AddWithValue(tenantId);
+            cmd.Parameters.AddWithValue(ids);
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            await ReadChildrenFromReaderAsync(reader, child, 0, byId, ct);
+            return;
+        }
+
+        await using var batch = new NpgsqlBatch(conn, tx);
+        for (var c = 0; c < spec.Children.Count; c++)
+        {
+            var cmd = new NpgsqlBatchCommand(spec.Children[c].SelectManySql);
+            cmd.Parameters.AddWithValue(tenantId);
+            cmd.Parameters.AddWithValue(ids);
+            batch.BatchCommands.Add(cmd);
+        }
+
+        await using var batchReader = await batch.ExecuteReaderAsync(ct);
+        for (var c = 0; c < spec.Children.Count; c++)
+        {
+            if (c > 0) await batchReader.NextResultAsync(ct);
+            await ReadChildrenFromReaderAsync(batchReader, spec.Children[c], c, byId, ct);
+        }
+    }
+
+    private static readonly JsonEncodedText IdPropertyName = JsonEncodedText.Encode("id");
+
+    public static IResult WriteRecordsResult(CallerContext caller, List<CrudRecord> records, IServiceProvider? services = null)
+    {
+        var buffer = new ArrayBufferWriter<byte>(Math.Max(256, records.Count * 512));
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartArray();
+            for (var i = 0; i < records.Count; i++)
+                WriteRecordJson(writer, caller, records[i], services);
+            writer.WriteEndArray();
+        }
+        return Results.Bytes(buffer.WrittenMemory, "application/json; charset=utf-8");
+    }
+
+    public static IResult WriteRecordResult(CallerContext caller, CrudRecord record, IServiceProvider? services = null, int statusCode = StatusCodes.Status200OK)
+    {
+        var buffer = new ArrayBufferWriter<byte>(1024);
+        using (var writer = new Utf8JsonWriter(buffer))
+            WriteRecordJson(writer, caller, record, services);
+        return statusCode == StatusCodes.Status200OK
+            ? Results.Bytes(buffer.WrittenMemory, "application/json; charset=utf-8")
+            : new RawJsonResult(buffer.WrittenMemory, statusCode);
+    }
+
+    private sealed class RawJsonResult(ReadOnlyMemory<byte> payload, int statusCode) : IResult
+    {
+        public Task ExecuteAsync(HttpContext httpContext)
+        {
+            httpContext.Response.StatusCode = statusCode;
+            httpContext.Response.ContentType = "application/json; charset=utf-8";
+            httpContext.Response.ContentLength = payload.Length;
+            return httpContext.Response.Body.WriteAsync(payload, httpContext.RequestAborted).AsTask();
+        }
+    }
+
+    public static void WriteRecordJson(Utf8JsonWriter writer, CallerContext caller, CrudRecord record, IServiceProvider? services = null)
+    {
+        writer.WriteStartObject();
+        if (record.Id.HasValue)
+            writer.WriteString(IdPropertyName, record.Id.Value);
+        else
+            writer.WriteNull(IdPropertyName);
+
+        var spec = record.Spec;
+        var isOwner = caller.Access.Owner;
+        for (var i = 0; i < spec.Fields.Count; i++)
+        {
+            var f = spec.Fields[i];
+            if (f.Mode == FieldMode.Hidden) continue;
+            if (!isOwner && !string.IsNullOrEmpty(f.ReadPermission) && !caller.Can(f.ReadPermission))
+            {
+                writer.WriteNull(f.EncodedJsonName);
+                continue;
+            }
+            WriteTypedProperty(writer, f, record.Values[i]);
+        }
 
         for (var c = 0; c < spec.Children.Count; c++)
         {
             var child = spec.Children[c];
-            var cols = new List<string>(child.Fields.Count + 2) { "id", child.ParentColumn };
-            foreach (var f in child.Fields) cols.Add(f.SqlColumn);
-
-            await using var cmd = new NpgsqlCommand(
-                $"select {string.Join(", ", cols)} from {child.Table} where tenant_id = $1 and {child.ParentColumn} = any($2) order by {child.OrderBySql}",
-                conn, tx);
-            cmd.Parameters.AddWithValue(tenantId);
-            cmd.Parameters.AddWithValue(ids);
-
-            await using var reader = await cmd.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct))
+            writer.WriteStartArray(child.EncodedJsonName);
+            var childRows = record.Children[c];
+            for (var r = 0; r < childRows.Count; r++)
             {
-                var row = new ChildRow(child.Fields.Count) { Id = reader.GetGuid(0) };
-                var parentId = reader.GetGuid(1);
-                for (var i = 0; i < child.Fields.Count; i++)
-                    row.Values[i] = ReadTypedValue(reader, i + 2, child.Fields[i]);
+                var row = childRows[r];
+                writer.WriteStartObject();
+                if (row.Id.HasValue)
+                    writer.WriteString(IdPropertyName, row.Id.Value);
+                else
+                    writer.WriteNull(IdPropertyName);
 
-                if (byId.TryGetValue(parentId, out var parent))
-                    parent.Children[c].Add(row);
+                for (var i = 0; i < child.Fields.Count; i++)
+                {
+                    var cf = child.Fields[i];
+                    if (cf.Mode == FieldMode.Hidden) continue;
+                    WriteTypedProperty(writer, cf, row.Values[i]);
+                }
+                spec.Hooks.WriteChildExtraProperties(child, row, writer);
+                writer.WriteEndObject();
             }
+            writer.WriteEndArray();
+        }
+
+        spec.Hooks.WriteExtraProperties(caller, record, writer, services);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteTypedProperty(Utf8JsonWriter writer, FieldSpec f, object? value)
+    {
+        if (value is null)
+        {
+            writer.WriteNull(f.EncodedJsonName);
+            return;
+        }
+
+        switch (f.Kind)
+        {
+            case ColumnKind.Text:
+                writer.WriteString(f.EncodedJsonName, (string)value);
+                break;
+            case ColumnKind.Bool:
+                writer.WriteBoolean(f.EncodedJsonName, (bool)value);
+                break;
+            case ColumnKind.Uuid:
+                writer.WriteString(f.EncodedJsonName, (Guid)value);
+                break;
+            case ColumnKind.SmallInt:
+                writer.WriteNumber(f.EncodedJsonName, (short)value);
+                break;
+            case ColumnKind.Int:
+                writer.WriteNumber(f.EncodedJsonName, (int)value);
+                break;
+            case ColumnKind.BigInt:
+                writer.WriteNumber(f.EncodedJsonName, (long)value);
+                break;
+            case ColumnKind.Decimal:
+                writer.WriteNumber(f.EncodedJsonName, Math.Round((decimal)value, f.DecimalScale, MidpointRounding.AwayFromZero));
+                break;
+            case ColumnKind.Date:
+            {
+                Span<char> buf = stackalloc char[10];
+                ((DateOnly)value).TryFormat(buf, out var written, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                writer.WriteString(f.EncodedJsonName, buf[..written]);
+                break;
+            }
+            case ColumnKind.Instant:
+            {
+                Span<char> buf = stackalloc char[24];
+                ((DateTimeOffset)value).UtcDateTime.TryFormat(buf, out var written, "yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+                writer.WriteString(f.EncodedJsonName, buf[..written]);
+                break;
+            }
+            case ColumnKind.Json:
+                writer.WritePropertyName(f.EncodedJsonName);
+                writer.WriteRawValue((string)value, skipInputValidation: true);
+                break;
+            case ColumnKind.TextList:
+            {
+                var items = (string[])value;
+                writer.WriteStartArray(f.EncodedJsonName);
+                for (var i = 0; i < items.Length; i++)
+                    writer.WriteStringValue(items[i]);
+                writer.WriteEndArray();
+                break;
+            }
+            default:
+                writer.WriteString(f.EncodedJsonName, value.ToString());
+                break;
         }
     }
 

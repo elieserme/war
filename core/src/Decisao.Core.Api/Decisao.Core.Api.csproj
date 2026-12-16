@@ -3,6 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PublishAot>true</PublishAot>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <InvariantGlobalization>false</InvariantGlobalization>
     <OptimizationPreference>Speed</OptimizationPreference>
     <StripSymbols>true</StripSymbols>
@@ -15,7 +16,8 @@
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.1" />
     <PackageReference Include="Dapper" Version="2.1.100" />
     <PackageReference Include="Dapper.AOT" Version="1.1.0" />
-    <PackageReference Include="Konscious.Security.Cryptography.Argon2" Version="1.3.1" />
+    <PackageReference Include="MailKit" Version="5.1.0" />
+    <PackageReference Include="Sodium.Core" Version="1.4.1" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="11.1.0" />
     <PackageReference Include="Npgsql" Version="11.0.0" />
@@ -30,6 +32,7 @@
     <EmbeddedResource Include="../../../api/db/prelude.sql" LogicalName="Decisao.Core.Api.Db.prelude.sql" />
     <EmbeddedResource Include="../../../api/db/migrations/*.sql" LogicalName="Decisao.Core.Api.Db.migrations.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../../api/db/migrations/atlas.sum" LogicalName="Decisao.Core.Api.Db.migrations.atlas.sum" />
+    <EmbeddedResource Include="Features/Util/servicecodes.json" LogicalName="Decisao.Core.Api.Features.Util.servicecodes.json" />
   </ItemGroup>
 
 </Project>

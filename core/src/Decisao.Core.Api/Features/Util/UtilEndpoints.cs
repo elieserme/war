@@ -27,6 +27,11 @@ public sealed record BankLookupResponse(
     [property: JsonPropertyName("code")] string Code,
     [property: JsonPropertyName("name")] string Name);
 
+public sealed record ServiceCodeItem(
+    [property: JsonPropertyName("code")] string Code,
+    [property: JsonPropertyName("description")] string Description,
+    [property: JsonPropertyName("item")] string Item);
+
 /// <summary>
 /// Port of api/internal/util: resilient public/authenticated lookups (ViaCEP, BrasilAPI, IBGE) and pt-BR enum catalog.
 /// </summary>
@@ -39,6 +44,15 @@ public static class UtilEndpoints
 
     private static readonly ConcurrentDictionary<string, IbgeCityResponse[]> CitiesCache = new(StringComparer.Ordinal);
     private static BankLookupResponse[]? _banksCache;
+    private static readonly Lazy<ServiceCodeItem[]> ServiceCodesCache = new(LoadServiceCodes);
+
+    private static ServiceCodeItem[] LoadServiceCodes()
+    {
+        var asm = typeof(UtilEndpoints).Assembly;
+        using var stream = asm.GetManifestResourceStream("Decisao.Core.Api.Features.Util.servicecodes.json");
+        if (stream is null) return [];
+        return JsonSerializer.Deserialize(stream, Infrastructure.Serialization.AppJsonContext.Default.ServiceCodeItemArray) ?? [];
+    }
 
     public static readonly Dictionary<string, EnumOption[]> EnumCatalog = new(StringComparer.Ordinal)
     {
@@ -110,12 +124,41 @@ public static class UtilEndpoints
         utils.MapGet("/cnpj/{cnpj}", LookupCnpjAsync).WithSummary("Lookup Brazilian company (CNPJ) via BrasilAPI");
         utils.MapGet("/ibge/cities", LookupIbgeCitiesAsync).WithSummary("List IBGE municipalities for a Brazilian state (UF)");
         utils.MapGet("/banks", LookupBanksAsync).WithSummary("List Brazilian banks (COMPE code and name)");
+        utils.MapGet("/service-codes", ListServiceCodesAsync).WithSummary("List LC 116/2003 municipal service codes");
+        utils.MapGet("/service-codes/{code}", GetServiceCodeAsync).WithSummary("Get an LC 116/2003 service code by code");
 
         routes.MapGet("/v1/enums", async (HttpContext ctx, CancellationToken ct) =>
         {
             await AuthHelpers.AuthenticateAsync(ctx, ct);
             return Results.Ok(EnumCatalog);
         }).WithTags("Utils").WithSummary("Get pt-BR enum catalog");
+    }
+
+    private static async Task<IResult> ListServiceCodesAsync(HttpContext ctx, CancellationToken ct)
+    {
+        await AuthHelpers.AuthenticateAsync(ctx, ct);
+        var q = ctx.Request.Query["q"].FirstOrDefault()?.Trim();
+        var all = ServiceCodesCache.Value;
+        if (string.IsNullOrEmpty(q))
+            return Results.Ok(all);
+
+        var filtered = all.Where(s =>
+            s.Code.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            s.Description.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            s.Item.Contains(q, StringComparison.OrdinalIgnoreCase)).ToArray();
+        return Results.Ok(filtered);
+    }
+
+    private static async Task<IResult> GetServiceCodeAsync(HttpContext ctx, string code, CancellationToken ct)
+    {
+        await AuthHelpers.AuthenticateAsync(ctx, ct);
+        var normalized = code.Trim().Replace(".", string.Empty, StringComparison.Ordinal);
+        var found = ServiceCodesCache.Value.FirstOrDefault(s =>
+            string.Equals(s.Code, code.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(s.Code, normalized, StringComparison.OrdinalIgnoreCase));
+        if (found is null)
+            throw ProblemException.NotFound("Código de serviço");
+        return Results.Ok(found);
     }
 
     private static async Task<IResult> LookupCepAsync(string cep, IHttpClientFactory httpFactory, CancellationToken ct)

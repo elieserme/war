@@ -1,0 +1,97 @@
+=== health go requests=12830
+1.01 | 0.003 | 0.003 | 1 | select $1
+=== health core requests=5311
+1.02 | 0.003 | 0.003 | 1 | select $1
+=== products go requests=4712
+1.02 | 0.068 | 0.069 | 20 | select id, kind, sku, barcode, name, description, category_id, brand_id, unit_id, image_path, cost_price, average_cost, sale_price, promo_price, promo_starts_at, promo_ends_at, markup_percent, controls_stock, min_stock, max_stock, weight_kg, width_cm, height_c
+1.02 | 0.036 | 0.037 | 1 | select count(*) from product where tenant_id = $1
+=== products core requests=4065
+1.02 | 0.065 | 0.067 | 20 | select id, kind, sku, barcode, name, description, category_id, brand_id, unit_id, image_path, cost_price, average_cost, sale_price, promo_price, promo_starts_at, promo_ends_at, markup_percent, controls_stock, min_stock, max_stock, weight_kg, width_cm, height_c
+1.02 | 0.035 | 0.035 | 1 | select count(*) from product where tenant_id = $1
+=== search go requests=4364
+1.02 | 0.169 | 0.172 | 1 | select count(*) from product where tenant_id = $1 and (public.search_text(name) like public.search_text($2) escape '!' or public.search_text(sku) like public.search_text($3) escape '!' or public.search_text(barcode) like public.search_text($4) escape '!')
+1.02 | 0.145 | 0.148 | 4 | select id, kind, sku, barcode, name, description, category_id, brand_id, unit_id, image_path, cost_price, average_cost, sale_price, promo_price, promo_starts_at, promo_ends_at, markup_percent, controls_stock, min_stock, max_stock, weight_kg, width_cm, height_c
+22.40 | 0.002 | 0.048 | 1 | select lower(public.unaccent('public.unaccent'::regdictionary, value))
+=== search core requests=2964
+1.03 | 0.111 | 0.114 | 4 | select id, kind, sku, barcode, name, description, category_id, brand_id, unit_id, image_path, cost_price, average_cost, sale_price, promo_price, promo_starts_at, promo_ends_at, markup_percent, controls_stock, min_stock, max_stock, weight_kg, width_cm, height_c
+1.03 | 0.086 | 0.088 | 1 | select count(*) from product where tenant_id = $1 and (public.search_text(name) like public.search_text($2) escape $5 or public.search_text(sku) like public.search_text($3) escape $6 or public.search_text(barcode) like public.search_text($4) escape $7)
+14.38 | 0.003 | 0.039 | 1 | select lower(public.unaccent('public.unaccent'::regdictionary, value))
+=== product go requests=8737
+1.01 | 0.027 | 0.027 | 1 | select id, kind, sku, barcode, name, description, category_id, brand_id, unit_id, image_path, cost_price, average_cost, sale_price, promo_price, promo_starts_at, promo_ends_at, markup_percent, controls_stock, min_stock, max_stock, weight_kg, width_cm, height_c
+=== product core requests=5148
+1.02 | 0.028 | 0.029 | 1 | select id, kind, sku, barcode, name, description, category_id, brand_id, unit_id, image_path, cost_price, average_cost, sale_price, promo_price, promo_starts_at, promo_ends_at, markup_percent, controls_stock, min_stock, max_stock, weight_kg, width_cm, height_c
+=== categories go requests=6821
+1.01 | 0.022 | 0.022 | 12 | select id, parent_id, name, slug, description, image_path, sort_order, active from product_category where tenant_id = $1 order by id limit $2 offset $3
+1.01 | 0.021 | 0.021 | 1 | select count(*) from product_category where tenant_id = $1
+=== categories core requests=4780
+1.02 | 0.042 | 0.043 | 12 | select id, parent_id, name, slug, description, image_path, sort_order, active from product_category where tenant_id = $1 order by id offset $2 limit $3
+1.02 | 0.023 | 0.023 | 1 | select count(*) from product_category where tenant_id = $1
+=== partners go requests=3201
+1.02 | 0.070 | 0.071 | 20 | select id, partner_id, kind, zip_code, street, number, complement, district, city, city_ibge_code, state, country, is_default from partner_address where tenant_id = $1 and partner_id = any($2) order by id
+1.02 | 0.048 | 0.049 | 20 | select id, code, person_type, document, name, trade_name, state_registration, ie_indicator, municipal_registration, birth_date, email, phone, mobile, whatsapp, is_customer, is_supplier, credit_limit, default_payment_term_id, notes, tags, active from partner wh
+1.02 | 0.027 | 0.027 | 1 | select count(*) from partner where tenant_id = $1
+1.02 | 0.011 | 0.012 | 0 | select id, partner_id, name, role, email, phone, notes from partner_contact where tenant_id = $1 and partner_id = any($2) order by id
+=== partners core requests=2505
+1.03 | 0.137 | 0.141 | 20 | select id, code, person_type, document, name, trade_name, state_registration, ie_indicator, municipal_registration, birth_date, email, phone, mobile, whatsapp, is_customer, is_supplier, credit_limit, default_payment_term_id, notes, tags, active from partner wh
+1.03 | 0.072 | 0.075 | 20 | select id, partner_id, kind, zip_code, street, number, complement, district, city, city_ibge_code, state, country, is_default from partner_address where tenant_id = $1 and partner_id = any($2) order by is_default desc, id
+1.03 | 0.023 | 0.024 | 1 | select count(*) from partner where tenant_id = $1
+1.03 | 0.006 | 0.006 | 0 | select id, partner_id, name, role, email, phone, notes from partner_contact where tenant_id = $1 and partner_id = any($2) order by id
+=== sales go requests=1648
+1.05 | 0.172 | 0.180 | 36 | select id, sales_order_id, line, product_id, description, unit_code, quantity, unit_price, discount_percent, discount_amount, apportioned_discount, total, unit_cost, commission_percent, notes, lots from sales_order_item where tenant_id = $1 and sales_order_id 
+1.05 | 0.110 | 0.115 | 20 | select id, number, code, channel, status, customer_id, customer_name, customer_document, store_id, warehouse_id, seller_id, cash_session_id, service_order_id, issue_date, valid_until, delivery_date, payment_term_id, subtotal, discount_percent, general_discount
+1.05 | 0.071 | 0.074 | 17 | select id, sales_order_id, payment_method_id, amount, installments, received_amount, authorization_code, card_brand, pix_txid, first_due_date, notes from sales_order_payment where tenant_id = $1 and sales_order_id = any($2) order by id
+1.05 | 0.052 | 0.055 | 1 | select count(*) from sales_order where tenant_id = $1
+=== sales core requests=1614
+1.05 | 0.253 | 0.266 | 36 | select id, sales_order_id, line, product_id, description, unit_code, quantity, unit_price, discount_percent, discount_amount, apportioned_discount, total, unit_cost, commission_percent, notes, lots from sales_order_item where tenant_id = $1 and sales_order_id 
+1.05 | 0.207 | 0.217 | 20 | select id, number, code, channel, status, customer_id, customer_name, customer_document, store_id, warehouse_id, seller_id, cash_session_id, service_order_id, issue_date, valid_until, delivery_date, payment_term_id, subtotal, discount_percent, general_discount
+1.05 | 0.071 | 0.074 | 17 | select id, sales_order_id, payment_method_id, amount, installments, received_amount, authorization_code, card_brand, pix_txid, first_due_date, notes from sales_order_payment where tenant_id = $1 and sales_order_id = any($2) order by id
+1.05 | 0.048 | 0.051 | 1 | select count(*) from sales_order where tenant_id = $1
+=== titles go requests=2490
+1.03 | 0.106 | 0.110 | 20 | select id, title_id, installment_number, installments_count, due_date, amount, paid_amount, interest_amount, fine_amount, discount_amount, fee_amount, status, payment_method_id, paid_at, bar_code, pix_copy_paste from financial_installment where tenant_id = $1 
+1.03 | 0.081 | 0.084 | 20 | select id, number, code, kind, partner_id, description, category_id, cost_center_id, store_id, issue_date, competence_date, total_amount, paid_amount, status, document_number, source_type, source_id, notes, cancelled_at, cancel_reason, recurrence from financia
+1.03 | 0.058 | 0.060 | 1 | select count(*) from financial_title where tenant_id = $1
+=== titles core requests=2184
+1.04 | 0.097 | 0.101 | 20 | select id, title_id, installment_number, installments_count, due_date, amount, paid_amount, interest_amount, fine_amount, discount_amount, fee_amount, status, payment_method_id, paid_at, bar_code, pix_copy_paste from financial_installment where tenant_id = $1 
+1.04 | 0.082 | 0.085 | 20 | select id, number, code, kind, partner_id, description, category_id, cost_center_id, store_id, issue_date, competence_date, total_amount, paid_amount, status, document_number, source_type, source_id, notes, cancelled_at, cancel_reason from financial_title wher
+1.04 | 0.048 | 0.050 | 1 | select count(*) from financial_title where tenant_id = $1
+=== cash go requests=2752
+1.03 | 0.288 | 0.296 | 20 | select id, store_id, financial_account_id, operator_id, status, opened_at, opening_amount, closed_at, closing_amount_declared, closing_amount_expected, difference, closing_summary, notes, late_cash from cash_session where tenant_id = $1 order by opened_at desc
+1.03 | 0.047 | 0.048 | 1 | select count(*) from cash_session where tenant_id = $1
+=== cash core requests=3211
+1.02 | 0.214 | 0.219 | 20 | select id, store_id, financial_account_id, operator_id, status, opened_at, opening_amount, closed_at, closing_amount_declared, closing_amount_expected, difference, notes, late_cash from cash_session where tenant_id = $1 order by opened_at desc, id desc offset 
+1.02 | 0.040 | 0.041 | 1 | select count(*) from cash_session where tenant_id = $1
+=== dashboard go requests=1904
+1.04 | 1.942 | 2.024 | 1 | select count(*) from product p where p.tenant_id = $1 and p.active and p.controls_stock and p.kind = 'product' and p.min_stock > 0 and p.min_stock > coalesce((select sum(b.quantity - b.reserved_quantity) from stock_balance b join warehouse w on w.tenant_id = b
+2.08 | 0.083 | 0.173 | 1 | select coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date = $2), 0), coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date < $2), 0) from financial_title t join financial_installment i on i.tenant_id = t.tenant_id and i.title_id = t.id w
+1.04 | 0.075 | 0.078 | 2 | select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount) from sales_order o join sales_order_item i on i.tenant_id = o.tenant_id and i.sales_order_id = o.id join product p on p.tenant_id = i.tenant_id and p.id = i.product_id where o.t
+2.08 | 0.024 | 0.050 | 1 | select count(*), coalesce(sum(o.total), 0) from sales_order o where o.tenant_id = $1 and o.status = 'completed' and o.completed_at >= $2 and o.completed_at < $3
+1.04 | 0.041 | 0.043 | 4 | select status, count(*) from service_order where tenant_id = $1 and status = any($2) group by status
+1.04 | 0.027 | 0.028 | 3 | select id, name, kind, current_balance from financial_account where tenant_id = $1 and active order by name
+1.04 | 0.008 | 0.008 | 1 | select count(*) from sales_order o where o.tenant_id = $1 and o.stock_review and o.status <> 'cancelled'
+=== dashboard core requests=1029
+1.08 | 1.133 | 1.221 | 1 | select count(*) from product p where p.tenant_id = $1 and p.active and p.controls_stock and p.min_stock > $2 and coalesce((select sum(b.quantity) from stock_balance b where b.tenant_id = p.tenant_id and b.product_id = p.id), $3) < p.min_stock
+1.08 | 0.717 | 0.772 | 10 | select i.product_id, p.sku, p.name, sum(i.quantity), sum(i.total) from sales_order_item i join sales_order o on o.tenant_id = i.tenant_id and o.id = i.sales_order_id join product p on p.tenant_id = i.tenant_id and p.id = i.product_id where o.tenant_id = $1 and
+2.16 | 0.092 | 0.198 | 1 | select count(*), coalesce(sum(o.total), $4) from sales_order o where o.tenant_id = $1 and o.status = $5 and o.completed_at >= $2 and o.completed_at < $3
+1.08 | 0.172 | 0.185 | 1 | select coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = $1 and i.due_date = $2), $3), coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = $4 and i.due_date < $5), $6), coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = $7 and 
+1.08 | 0.047 | 0.050 | 4 | select status, count(*) from service_order where tenant_id = $1 and status = any($2) group by status
+1.08 | 0.022 | 0.024 | 1 | select coalesce(sum(current_balance), $2) from financial_account where tenant_id = $1 and active
+=== chart go requests=5217
+1.02 | 0.168 | 0.171 | 26 | select ((o.completed_at at time zone 'UTC') - interval '3 hours')::date, count(*), sum(o.total) from sales_order o where o.tenant_id = $1 and o.status = 'completed' and o.completed_at >= $2 and o.completed_at < $3 group by 1
+=== chart core requests=3523
+1.02 | 0.178 | 0.182 | 26 | select ((o.completed_at at time zone $4) - interval $5)::date, count(*), sum(o.total) from sales_order o where o.tenant_id = $1 and o.status = $6 and o.completed_at >= $2 and o.completed_at < $3 group by 1
+=== reports go requests=11734
+=== reports core requests=9168
+=== service-orders go requests=946
+1.08 | 0.358 | 0.388 | 135 | select id, created_at, created_by, service_order_id, from_status, to_status, notes, changed_at from service_order_status_history where tenant_id = $2 and service_order_id = any($1) order by service_order_id, changed_at, id
+1.08 | 0.192 | 0.209 | 20 | select id, number, code, status, priority, customer_id, contact_name, contact_phone, store_id, warehouse_id, technician_id, attendant_id, service_location, service_address, opened_at, promised_at, started_at, completed_at, delivered_at, cancelled_at, cancel_re
+1.08 | 0.162 | 0.176 | 36 | select id, service_order_id, line, kind, product_id, description, service_code, quantity, unit_price, discount_amount, total, unit_cost, technician_id, stock_applied, lots from service_order_item where tenant_id = $1 and service_order_id = any($2) order by lin
+1.08 | 0.137 | 0.149 | 19 | select p.id, p.service_order_id, p.payment_method_id, m.name, m.kind, p.amount, p.installments, p.received_amount, p.authorization_code, p.card_brand, p.pix_txid, p.first_due_date, p.notes from service_order_payment p join payment_method m on m.tenant_id = p.t
+1.08 | 0.074 | 0.080 | 20 | select id, service_order_id, equipment_type, brand, model, serial_number, imei, accessories, condition, password_hint, notes from service_order_equipment where tenant_id = $1 and service_order_id = any($2) order by id
+1.08 | 0.033 | 0.036 | 1 | select count(*) from service_order where tenant_id = $1
+1.08 | 0.014 | 0.015 | 0 | select id, service_order_id, line, question_id, question, answer_type, answer from service_order_answer where tenant_id = $1 and service_order_id = any($2) order by line, id
+=== service-orders core requests=1420
+1.06 | 0.375 | 0.396 | 20 | select id, number, code, status, priority, customer_id, contact_name, contact_phone, store_id, warehouse_id, technician_id, attendant_id, service_location, service_address, opened_at, promised_at, started_at, completed_at, delivered_at, cancelled_at, cancel_re
+1.06 | 0.248 | 0.262 | 36 | select id, service_order_id, line, kind, product_id, description, service_code, quantity, unit_price, discount_amount, total, unit_cost, technician_id, stock_applied, lots from service_order_item where tenant_id = $1 and service_order_id = any($2) order by lin
+1.06 | 0.070 | 0.074 | 20 | select id, service_order_id, equipment_type, brand, model, serial_number, imei, accessories, condition, password_hint, notes from service_order_equipment where tenant_id = $1 and service_order_id = any($2) order by id
+1.06 | 0.029 | 0.030 | 1 | select count(*) from service_order where tenant_id = $1
+1.06 | 0.009 | 0.010 | 0 | select id, service_order_id, line, question_id, question, answer_type, answer from service_order_answer where tenant_id = $1 and service_order_id = any($2) order by line, id

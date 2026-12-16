@@ -65,6 +65,14 @@ public sealed class SqlQueryBuilder
         return cmd;
     }
 
+    public NpgsqlBatchCommand BuildBatchCommand()
+    {
+        var cmd = new NpgsqlBatchCommand(_sql.ToString());
+        foreach (var p in _parameters)
+            cmd.Parameters.AddWithValue(p ?? DBNull.Value);
+        return cmd;
+    }
+
     public static string EscapeLike(string value) =>
         value.Replace("!", "!!", StringComparison.Ordinal)
              .Replace("%", "!%", StringComparison.Ordinal)
@@ -78,18 +86,24 @@ public sealed class SqlQueryBuilder
         IReadOnlyList<string> searchSqlColumns,
         IReadOnlySet<string>? extraAllowed = null)
     {
-        var grouped = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        var order = new List<string>();
+        if (queryParams.Count == 0)
+            return;
+
+        Dictionary<string, List<string>>? grouped = null;
+        List<string>? order = null;
         string? searchText = null;
 
-        foreach (var (k, v) in queryParams)
+        for (var idx = 0; idx < queryParams.Count; idx++)
         {
+            var (k, v) = queryParams[idx];
             if (k == "q" && searchText is null && !string.IsNullOrWhiteSpace(v))
                 searchText = v;
 
             if (ReservedParams.Contains(k) || (extraAllowed is not null && extraAllowed.Contains(k)))
                 continue;
 
+            grouped ??= new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            order ??= new List<string>(4);
             if (!grouped.TryGetValue(k, out var list))
             {
                 list = [];
@@ -99,21 +113,33 @@ public sealed class SqlQueryBuilder
             list.Add(v);
         }
 
-        foreach (var key in order)
+        if (order is not null && grouped is not null)
         {
-            var colon = key.IndexOf(':');
-            var name = colon >= 0 ? key[..colon] : key;
-            var op = colon >= 0 ? key[(colon + 1)..] : "eq";
+            foreach (var key in order)
+            {
+                var colon = key.IndexOf(':');
+                var name = colon >= 0 ? key[..colon] : key;
+                var op = colon >= 0 ? key[(colon + 1)..] : "eq";
 
-            var col = columns.FirstOrDefault(c => c.JsonName == name && c.Kind is not (ColumnKind.Json or ColumnKind.TextList));
-            if (col is null)
-                throw ProblemException.BadRequest($"Filtro inválido: '{key}'.");
+                FilterColumn? col = null;
+                for (var ci = 0; ci < columns.Count; ci++)
+                {
+                    var c = columns[ci];
+                    if (c.JsonName == name && c.Kind is not (ColumnKind.Json or ColumnKind.TextList))
+                    {
+                        col = c;
+                        break;
+                    }
+                }
+                if (col is null)
+                    throw ProblemException.BadRequest($"Filtro inválido: '{key}'.");
 
-            var values = grouped[key];
-            if (col.Kind == ColumnKind.Text)
-                ApplyTextFilter(col, op, values, key);
-            else
-                ApplyValueFilter(col, op, values, key);
+                var values = grouped[key];
+                if (col.Kind == ColumnKind.Text)
+                    ApplyTextFilter(col, op, values, key);
+                else
+                    ApplyValueFilter(col, op, values, key);
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(searchText) && searchSqlColumns.Count > 0)
@@ -134,15 +160,22 @@ public sealed class SqlQueryBuilder
         IReadOnlyList<(string Key, string Value)> queryParams,
         string fallbackSql = "id")
     {
-        var sortValues = queryParams
-            .Where(p => p.Key == "sort" && !string.IsNullOrWhiteSpace(p.Value))
-            .SelectMany(p => p.Value.Split(',', StringSplitOptions.RemoveEmptyEntries))
-            .Select(s => s.Trim())
-            .Where(s => s.Length > 0)
-            .ToList();
+        List<string>? sortValues = null;
+        for (var idx = 0; idx < queryParams.Count; idx++)
+        {
+            var (k, v) = queryParams[idx];
+            if (k != "sort" || string.IsNullOrWhiteSpace(v)) continue;
+            sortValues ??= new List<string>(2);
+            foreach (var part in v.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var trimmed = part.Trim();
+                if (trimmed.Length > 0)
+                    sortValues.Add(trimmed);
+            }
+        }
 
-        if (sortValues.Count == 0)
-            return $" order by {fallbackSql}";
+        if (sortValues is null || sortValues.Count == 0)
+            return fallbackSql == "id" ? " order by id" : $" order by {fallbackSql}";
 
         var parts = new List<string>(sortValues.Count + 1);
         var hasId = false;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Json;
 using Decisao.Core.Api.Infrastructure.Configuration;
 using Decisao.Core.Api.Infrastructure.Http;
@@ -9,31 +10,71 @@ namespace Decisao.Core.Api.Features.Fiscal;
 /// <summary>
 /// Resilient HTTP client (Polly v8 via Microsoft.Extensions.Http.Resilience) talking to the
 /// local isolated JIT worker (Decisao.Core.FiscalWorker + Unimake.DFe) for NF-e / NFC-e operations.
+/// Health pings use a dedicated fast no-retry HttpClient with a short 5s cache so /health never blocks.
 /// </summary>
 public sealed class FiscalWorkerClient
 {
+    public const string HealthClientName = "FiscalWorkerHealth";
+    private static readonly TimeSpan HealthCacheTtl = TimeSpan.FromSeconds(5);
+
     private readonly HttpClient _http;
+    private readonly IHttpClientFactory _httpClientFactory;
     private readonly AppSettings _settings;
     private readonly ILogger<FiscalWorkerClient> _logger;
+    // Static: a typed HttpClient is created again for each request, so a cache in instance fields
+    // never hit and every /health called the worker.
+    private static readonly SemaphoreSlim _pingGate = new(1, 1);
+    private static long _lastPingTimestamp;
+    private static int _lastPingOk;
 
-    public FiscalWorkerClient(HttpClient http, AppSettings settings, ILogger<FiscalWorkerClient> logger)
+    public FiscalWorkerClient(
+        HttpClient http,
+        IHttpClientFactory httpClientFactory,
+        AppSettings settings,
+        ILogger<FiscalWorkerClient> logger)
     {
         _http = http;
+        _httpClientFactory = httpClientFactory;
         _settings = settings;
         _logger = logger;
     }
 
     public async Task<bool> PingAsync(CancellationToken ct = default)
     {
+        if (string.IsNullOrEmpty(_settings.FiscalWorkerUrl))
+            return false;
+
+        var lastTs = Volatile.Read(ref _lastPingTimestamp);
+        if (lastTs != 0 && Stopwatch.GetElapsedTime(lastTs) < HealthCacheTtl)
+            return Volatile.Read(ref _lastPingOk) == 1;
+
+        await _pingGate.WaitAsync(ct);
         try
         {
-            using var req = CreateRequest(HttpMethod.Get, "/internal/health");
-            using var resp = await _http.SendAsync(req, ct);
-            return resp.IsSuccessStatusCode;
+            lastTs = Volatile.Read(ref _lastPingTimestamp);
+            if (lastTs != 0 && Stopwatch.GetElapsedTime(lastTs) < HealthCacheTtl)
+                return Volatile.Read(ref _lastPingOk) == 1;
+
+            var ok = false;
+            try
+            {
+                var healthClient = _httpClientFactory.CreateClient(HealthClientName);
+                using var req = CreateRequest(HttpMethod.Get, "/internal/health");
+                using var resp = await healthClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+                ok = resp.IsSuccessStatusCode;
+            }
+            catch
+            {
+                ok = false;
+            }
+
+            Volatile.Write(ref _lastPingOk, ok ? 1 : 0);
+            Volatile.Write(ref _lastPingTimestamp, Stopwatch.GetTimestamp());
+            return ok;
         }
-        catch
+        finally
         {
-            return false;
+            _pingGate.Release();
         }
     }
 

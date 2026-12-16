@@ -96,21 +96,33 @@ public static class DashboardEndpoints
 
         var result = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            DashboardSalesSection? salesSection = null;
-            var topProducts = Array.Empty<TopProductItem>();
+            var canSales = caller.Can("sales.read");
+            var canOs = caller.Can("service_orders.read");
+            var canTitles = caller.Can("financial_titles.read");
+            var canAccounts = caller.Can("financial_accounts.read");
+            var canStock = caller.Can("stock.read");
 
-            if (caller.Can("sales.read"))
+            await using var batch = new NpgsqlBatch(conn);
+
+            if (canSales)
             {
-                var curr = await QuerySalesFigureAsync(conn, caller, from, to, storeId, token);
-                var prev = await QuerySalesFigureAsync(conn, caller, prevFrom, prevTo, storeId, token);
-                salesSection = new DashboardSalesSection(curr, prev);
-                topProducts = await QueryTopProductsAsync(conn, caller, from, to, storeId, token);
+                batch.BatchCommands.Add(BuildSalesWhere(
+                    "select count(*), coalesce(sum(o.total), 0) from sales_order o", caller, from, to, storeId).BuildBatchCommand());
+                batch.BatchCommands.Add(BuildSalesWhere(
+                    "select count(*), coalesce(sum(o.total), 0) from sales_order o", caller, prevFrom, prevTo, storeId).BuildBatchCommand());
+
+                var topQb = BuildSalesWhere("""
+                    select i.product_id, p.sku, p.name, sum(i.quantity), sum(i.total)
+                    from sales_order_item i
+                    join sales_order o on o.tenant_id = i.tenant_id and o.id = i.sales_order_id
+                    join product p on p.tenant_id = i.tenant_id and p.id = i.product_id
+                    """, caller, from, to, storeId);
+                topQb.Push(" group by i.product_id, p.sku, p.name order by sum(i.total) desc limit 10");
+                batch.BatchCommands.Add(topQb.BuildBatchCommand());
             }
 
-            Dictionary<string, long>? osCounts = null;
-            if (caller.Can("service_orders.read"))
+            if (canOs)
             {
-                osCounts = new Dictionary<string, long>(StringComparer.Ordinal);
                 var qb = new SqlQueryBuilder("select status, count(*) from service_order where tenant_id = ")
                     .Bind(caller.CompanyId).Push(" and status = any(").Bind(OpenServiceOrderStatuses).Push(")");
                 if (storeId.HasValue) qb.Push(" and store_id = ").Bind(storeId.Value);
@@ -118,51 +130,33 @@ public static class DashboardEndpoints
                 if (!caller.Can("service_orders.view_all"))
                     qb.Push(" and (technician_id = ").Bind(caller.UserId).Push(" or attendant_id = ").Bind(caller.UserId).Push(")");
                 qb.Push(" group by status");
-
-                await using var cmd = qb.BuildCommand(conn);
-                await using var r = await cmd.ExecuteReaderAsync(token);
-                while (await r.ReadAsync(token)) osCounts[r.GetString(0)] = r.GetInt64(1);
+                batch.BatchCommands.Add(qb.BuildBatchCommand());
             }
 
-            DashboardFinanceSummary? finSection = null;
-            if (caller.Can("financial_titles.read") || caller.Can("financial_accounts.read"))
+            if (canTitles)
             {
-                decimal recToday = 0m, recOverdue = 0m, payToday = 0m, payOverdue = 0m, totalBal = 0m;
-                if (caller.Can("financial_titles.read"))
-                {
-                    await using var fCmd = new NpgsqlCommand("""
-                        select coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable' and i.due_date = $2), 0),
-                               coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable' and i.due_date < $2), 0),
-                               coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'payable' and i.due_date = $2), 0),
-                               coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'payable' and i.due_date < $2), 0)
-                        from financial_installment i
-                        join financial_title t on t.tenant_id = i.tenant_id and t.id = i.title_id
-                        where i.tenant_id = $1 and i.status in ('open', 'partial')
-                        """, conn);
-                    fCmd.Parameters.AddWithValue(caller.CompanyId);
-                    fCmd.Parameters.AddWithValue(today);
-                    await using var r = await fCmd.ExecuteReaderAsync(token);
-                    if (await r.ReadAsync(token))
-                    {
-                        recToday = r.GetDecimal(0);
-                        recOverdue = r.GetDecimal(1);
-                        payToday = r.GetDecimal(2);
-                        payOverdue = r.GetDecimal(3);
-                    }
-                }
-
-                if (caller.Can("financial_accounts.read"))
-                {
-                    await using var bCmd = new NpgsqlCommand("select coalesce(sum(current_balance), 0) from financial_account where tenant_id = $1 and active", conn);
-                    bCmd.Parameters.AddWithValue(caller.CompanyId);
-                    totalBal = (decimal)(await bCmd.ExecuteScalarAsync(token))!;
-                }
-
-                finSection = new DashboardFinanceSummary(Money(recToday), Money(recOverdue), Money(payToday), Money(payOverdue), Money(totalBal));
+                var fCmd = new NpgsqlBatchCommand("""
+                    select coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable' and i.due_date = $2), 0),
+                           coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable' and i.due_date < $2), 0),
+                           coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'payable' and i.due_date = $2), 0),
+                           coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'payable' and i.due_date < $2), 0)
+                    from financial_installment i
+                    join financial_title t on t.tenant_id = i.tenant_id and t.id = i.title_id
+                    where i.tenant_id = $1 and i.status in ('open', 'partial')
+                    """);
+                fCmd.Parameters.AddWithValue(caller.CompanyId);
+                fCmd.Parameters.AddWithValue(today);
+                batch.BatchCommands.Add(fCmd);
             }
 
-            long? lowStock = null;
-            if (caller.Can("stock.read"))
+            if (canAccounts)
+            {
+                var bCmd = new NpgsqlBatchCommand("select coalesce(sum(current_balance), 0) from financial_account where tenant_id = $1 and active");
+                bCmd.Parameters.AddWithValue(caller.CompanyId);
+                batch.BatchCommands.Add(bCmd);
+            }
+
+            if (canStock)
             {
                 var qb = new SqlQueryBuilder("""
                     select count(*) from product p
@@ -172,9 +166,84 @@ public static class DashboardEndpoints
                 if (storeId.HasValue)
                     qb.Push(" and b.warehouse_id in (select w.id from warehouse w where w.tenant_id = p.tenant_id and w.store_id = ").Bind(storeId.Value).Push(")");
                 qb.Push("), 0) < p.min_stock");
+                batch.BatchCommands.Add(qb.BuildBatchCommand());
+            }
 
-                await using var cmd = qb.BuildCommand(conn);
-                lowStock = (long)(await cmd.ExecuteScalarAsync(token))!;
+            DashboardSalesSection? salesSection = null;
+            var topProducts = Array.Empty<TopProductItem>();
+            Dictionary<string, long>? osCounts = null;
+            DashboardFinanceSummary? finSection = null;
+            long? lowStock = null;
+
+            if (batch.BatchCommands.Count > 0)
+            {
+                await using var r = await batch.ExecuteReaderAsync(token);
+                var first = true;
+
+                async Task AdvanceAsync()
+                {
+                    if (first) first = false;
+                    else await r.NextResultAsync(token);
+                }
+
+                if (canSales)
+                {
+                    await AdvanceAsync();
+                    var curr = await ReadSalesFigureAsync(r, token);
+
+                    await AdvanceAsync();
+                    var prev = await ReadSalesFigureAsync(r, token);
+                    salesSection = new DashboardSalesSection(curr, prev);
+
+                    await AdvanceAsync();
+                    var list = new List<TopProductItem>(10);
+                    while (await r.ReadAsync(token))
+                    {
+                        list.Add(new TopProductItem(
+                            r.GetGuid(0), r.GetString(1), r.GetString(2),
+                            Math.Round(r.GetDecimal(3), 4, MidpointRounding.AwayFromZero).ToString("F4", CultureInfo.InvariantCulture),
+                            Money(r.GetDecimal(4))));
+                    }
+                    topProducts = list.Count == 0 ? [] : [.. list];
+                }
+
+                if (canOs)
+                {
+                    await AdvanceAsync();
+                    osCounts = new Dictionary<string, long>(StringComparer.Ordinal);
+                    while (await r.ReadAsync(token)) osCounts[r.GetString(0)] = r.GetInt64(1);
+                }
+
+                if (canTitles || canAccounts)
+                {
+                    decimal recToday = 0m, recOverdue = 0m, payToday = 0m, payOverdue = 0m, totalBal = 0m;
+                    if (canTitles)
+                    {
+                        await AdvanceAsync();
+                        if (await r.ReadAsync(token))
+                        {
+                            recToday = r.GetDecimal(0);
+                            recOverdue = r.GetDecimal(1);
+                            payToday = r.GetDecimal(2);
+                            payOverdue = r.GetDecimal(3);
+                        }
+                    }
+
+                    if (canAccounts)
+                    {
+                        await AdvanceAsync();
+                        if (await r.ReadAsync(token))
+                            totalBal = r.GetDecimal(0);
+                    }
+
+                    finSection = new DashboardFinanceSummary(Money(recToday), Money(recOverdue), Money(payToday), Money(payOverdue), Money(totalBal));
+                }
+
+                if (canStock)
+                {
+                    await AdvanceAsync();
+                    lowStock = await r.ReadAsync(token) ? r.GetInt64(0) : 0L;
+                }
             }
 
             return new DashboardSummaryResponse(
@@ -238,12 +307,8 @@ public static class DashboardEndpoints
         return Results.Ok(points);
     }
 
-    private static async Task<SalesPeriodFigure> QuerySalesFigureAsync(
-        NpgsqlConnection conn, CallerContext caller, DateOnly from, DateOnly to, Guid? storeId, CancellationToken ct)
+    private static async Task<SalesPeriodFigure> ReadSalesFigureAsync(NpgsqlDataReader r, CancellationToken ct)
     {
-        var qb = BuildSalesWhere("select count(*), coalesce(sum(o.total), 0) from sales_order o", caller, from, to, storeId);
-        await using var cmd = qb.BuildCommand(conn);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
         long count = 0;
         decimal total = 0m;
         if (await r.ReadAsync(ct))
@@ -253,30 +318,6 @@ public static class DashboardEndpoints
         }
         var avg = count > 0 ? FinanceLedgerService.Scale2(total / count) : 0m;
         return new SalesPeriodFigure(count, Money(total), Money(avg));
-    }
-
-    private static async Task<TopProductItem[]> QueryTopProductsAsync(
-        NpgsqlConnection conn, CallerContext caller, DateOnly from, DateOnly to, Guid? storeId, CancellationToken ct)
-    {
-        var qb = BuildSalesWhere("""
-            select i.product_id, p.sku, p.name, sum(i.quantity), sum(i.total)
-            from sales_order_item i
-            join sales_order o on o.tenant_id = i.tenant_id and o.id = i.sales_order_id
-            join product p on p.tenant_id = i.tenant_id and p.id = i.product_id
-            """, caller, from, to, storeId);
-        qb.Push(" group by i.product_id, p.sku, p.name order by sum(i.total) desc limit 10");
-
-        await using var cmd = qb.BuildCommand(conn);
-        var list = new List<TopProductItem>();
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        while (await r.ReadAsync(ct))
-        {
-            list.Add(new TopProductItem(
-                r.GetGuid(0), r.GetString(1), r.GetString(2),
-                Math.Round(r.GetDecimal(3), 4, MidpointRounding.AwayFromZero).ToString("F4", CultureInfo.InvariantCulture),
-                Money(r.GetDecimal(4))));
-        }
-        return [.. list];
     }
 
     private static SqlQueryBuilder BuildSalesWhere(string selectFrom, CallerContext caller, DateOnly from, DateOnly to, Guid? storeId)

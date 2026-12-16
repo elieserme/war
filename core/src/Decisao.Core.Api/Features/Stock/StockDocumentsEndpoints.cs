@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Decisao.Core.Api.Features.Registers;
 using Decisao.Core.Api.Infrastructure.Data;
@@ -508,6 +509,20 @@ public static class StockDocumentsEndpoints
                 {
                     item["difference"] = null;
                 }
+            }
+        }
+
+        public void WriteChildExtraProperties(ChildSpec child, ChildRow row, Utf8JsonWriter writer)
+        {
+            if (child.JsonName != "items") return;
+            if (row.Get(child, "countedQuantity") is decimal counted &&
+                row.Get(child, "expectedQuantity") is decimal expected)
+            {
+                writer.WriteNumber("difference", Math.Round(counted - expected, 4, MidpointRounding.AwayFromZero));
+            }
+            else
+            {
+                writer.WriteNull("difference");
             }
         }
     }

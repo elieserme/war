@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
@@ -242,13 +243,21 @@ public static class RegistersEndpoints
         routes.MapCrudResource("/v1/colors", ColorSpec, "Colors");
         routes.MapCrudResource("/v1/units", UnitSpec, "Units");
         routes.MapCrudResource("/v1/brands", BrandSpec, "Brands");
+        routes.MapPut("/v1/stores/{id:guid}/image", UploadStoreImageAsync)
+            .WithTags("Stores").WithSummary("Upload or replace store image");
+        routes.MapDelete("/v1/stores/{id:guid}/image", DeleteStoreImageAsync)
+            .WithTags("Stores").WithSummary("Remove store image");
         routes.MapCrudResource("/v1/stores", StoreSpec, "Stores");
         routes.MapCrudResource("/v1/warehouses", WarehouseSpec, "Warehouses");
 
-        // Product Categories + /tree
+        // Product Categories + /tree + image
         routes.MapGet("/v1/product-categories/tree", GetCategoryTreeAsync)
             .WithTags("ProductCategories")
             .WithSummary("Get hierarchical product category tree");
+        routes.MapPut("/v1/product-categories/{id:guid}/image", UploadCategoryImageAsync)
+            .WithTags("ProductCategories").WithSummary("Upload or replace product category image");
+        routes.MapDelete("/v1/product-categories/{id:guid}/image", DeleteCategoryImageAsync)
+            .WithTags("ProductCategories").WithSummary("Remove product category image");
         routes.MapCrudResource("/v1/product-categories", ProductCategorySpec, "ProductCategories");
 
         routes.MapCrudResource("/v1/payment-methods", PaymentMethodSpec, "PaymentMethods");
@@ -308,6 +317,73 @@ public static class RegistersEndpoints
         return Results.Text(Build(roots).ToJsonString(), "application/json");
     }
 
+    private static Task<IResult> UploadStoreImageAsync(HttpContext ctx, Guid id, DbSession db, ImageService images, CancellationToken ct) =>
+        UploadEntityImageAsync(ctx, id, StoreSpec, "stores", db, images, ct);
+
+    private static Task<IResult> DeleteStoreImageAsync(HttpContext ctx, Guid id, DbSession db, ImageService images, CancellationToken ct) =>
+        DeleteEntityImageAsync(ctx, id, StoreSpec, db, images, ct);
+
+    private static Task<IResult> UploadCategoryImageAsync(HttpContext ctx, Guid id, DbSession db, ImageService images, CancellationToken ct) =>
+        UploadEntityImageAsync(ctx, id, ProductCategorySpec, "categories", db, images, ct);
+
+    private static Task<IResult> DeleteCategoryImageAsync(HttpContext ctx, Guid id, DbSession db, ImageService images, CancellationToken ct) =>
+        DeleteEntityImageAsync(ctx, id, ProductCategorySpec, db, images, ct);
+
+    private static async Task<IResult> UploadEntityImageAsync(
+        HttpContext ctx,
+        Guid id,
+        ResourceSpec spec,
+        string folder,
+        DbSession db,
+        ImageService images,
+        CancellationToken ct)
+    {
+        var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, spec.ActionPermission("update"), ct);
+        var key = await images.UploadAsync(ctx.Request, caller.CompanyId, folder, id, ct);
+
+        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, spec, id, forUpdate: true, ct)
+            ?? throw ProblemException.NotFound();
+
+        var oldPath = existing.GetString("imagePath");
+        var updated = existing.Clone();
+        updated.Set("imagePath", key);
+        await GenericCrudEngine.UpdateRecordAsync(tx, existing, updated, ct);
+        await tx.CommitAsync(ct);
+
+        if (!string.IsNullOrEmpty(oldPath) && oldPath != key)
+            await images.Storage.DeleteAsync(oldPath, ct);
+
+        return GenericCrudEngine.WriteRecordResult(caller, updated, ctx.RequestServices);
+    }
+
+    private static async Task<IResult> DeleteEntityImageAsync(
+        HttpContext ctx,
+        Guid id,
+        ResourceSpec spec,
+        DbSession db,
+        ImageService images,
+        CancellationToken ct)
+    {
+        var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, spec.ActionPermission("update"), ct);
+
+        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, spec, id, forUpdate: true, ct)
+            ?? throw ProblemException.NotFound();
+
+        var oldPath = existing.GetString("imagePath");
+        if (!string.IsNullOrEmpty(oldPath))
+        {
+            var updated = existing.Clone();
+            updated.Set("imagePath", null);
+            await GenericCrudEngine.UpdateRecordAsync(tx, existing, updated, ct);
+            await tx.CommitAsync(ct);
+            await images.Storage.DeleteAsync(oldPath, ct);
+        }
+
+        return Results.NoContent();
+    }
+
     private sealed class StoreHooks : IResourceHooks
     {
         public async Task ValidateAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CrudRecord? existing, CancellationToken ct)
@@ -365,6 +441,18 @@ public static class RegistersEndpoints
             var path = record.GetString("imagePath");
             view["imageUrl"] = images?.UrlOf(path);
             view["imageThumbUrl"] = images?.ThumbUrlOf(path);
+        }
+
+        public void WriteExtraProperties(CallerContext caller, CrudRecord record, Utf8JsonWriter writer, IServiceProvider? services)
+        {
+            var images = services?.GetService<ImageService>();
+            var path = record.GetString("imagePath");
+            var url = images?.UrlOf(path);
+            var thumb = images?.ThumbUrlOf(path);
+            if (url is not null) writer.WriteString("imageUrl", url);
+            else writer.WriteNull("imageUrl");
+            if (thumb is not null) writer.WriteString("imageThumbUrl", thumb);
+            else writer.WriteNull("imageThumbUrl");
         }
     }
 
@@ -432,6 +520,18 @@ public static class RegistersEndpoints
             var path = record.GetString("imagePath");
             view["imageUrl"] = images?.UrlOf(path);
             view["imageThumbUrl"] = images?.ThumbUrlOf(path);
+        }
+
+        public void WriteExtraProperties(CallerContext caller, CrudRecord record, Utf8JsonWriter writer, IServiceProvider? services)
+        {
+            var images = services?.GetService<ImageService>();
+            var path = record.GetString("imagePath");
+            var url = images?.UrlOf(path);
+            var thumb = images?.ThumbUrlOf(path);
+            if (url is not null) writer.WriteString("imageUrl", url);
+            else writer.WriteNull("imageUrl");
+            if (thumb is not null) writer.WriteString("imageThumbUrl", thumb);
+            else writer.WriteNull("imageThumbUrl");
         }
     }
 

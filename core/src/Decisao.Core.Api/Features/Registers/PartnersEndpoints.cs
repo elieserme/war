@@ -79,7 +79,7 @@ public static class PartnersEndpoints
         ],
         Children =
         [
-            new("addresses", "partner_address", "partner_id", "id",
+            new("addresses", "partner_address", "partner_id", "is_default desc, id",
             [
                 new("kind", "kind", ColumnKind.Text, Required: true, Pattern: "main|billing|shipping|other", DefaultValue: "main"),
                 new("zipCode", "zip_code", ColumnKind.Text, Pattern: "[0-9]{8}", PatternMessage: "CEP deve ter 8 dígitos.", Transform: DigitsOrNull),

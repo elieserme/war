@@ -125,6 +125,12 @@ public static class SyncEndpoints
         group.MapPost("/devices", RegisterDeviceAsync)
             .WithSummary("Register or heartbeat a mobile/desktop sync device");
 
+        group.MapGet("/devices/{id:guid}", GetDeviceAsync)
+            .WithSummary("Get a registered sync device by id");
+
+        group.MapPut("/devices/{id:guid}", UpsertDeviceByIdAsync)
+            .WithSummary("Register or update a sync device by id");
+
         group.MapDelete("/devices/{id:guid}", RevokeDeviceAsync)
             .WithSummary("Revoke a registered sync device");
     }
@@ -334,6 +340,35 @@ public static class SyncEndpoints
         await tx.CommitAsync(ct);
         return Results.Json(result, AppJsonContext.Default.SyncDeviceResponse);
     }
+
+    private static async Task<IResult> GetDeviceAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
+    {
+        var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
+        var device = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
+        {
+            await using var cmd = new NpgsqlCommand("""
+                select id, user_id, number, platform, name, app_version, pending, last_seen_at, revoked_at, created_at
+                from sync_device
+                where tenant_id = $1 and id = $2
+                """, conn);
+            cmd.Parameters.AddWithValue(caller.CompanyId);
+            cmd.Parameters.AddWithValue(id);
+            await using var r = await cmd.ExecuteReaderAsync(token);
+            return await r.ReadAsync(token) ? ReadDevice(r) : null;
+        }, ct);
+
+        if (device is null)
+            throw ProblemException.NotFound("Dispositivo");
+        return Results.Json(device, AppJsonContext.Default.SyncDeviceResponse);
+    }
+
+    private static Task<IResult> UpsertDeviceByIdAsync(
+        HttpContext ctx,
+        Guid id,
+        RegisterSyncDeviceRequest req,
+        DbSession db,
+        CancellationToken ct) =>
+        RegisterDeviceAsync(ctx, req with { Id = id }, db, ct);
 
     private static async Task<IResult> RevokeDeviceAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {

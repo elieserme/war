@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Decisao.Core.Api.Infrastructure.Data;
@@ -485,6 +486,18 @@ public static class ProductsEndpoints
             var path = record.GetString("imagePath");
             view["imageUrl"] = images?.UrlOf(path);
             view["imageThumbUrl"] = images?.ThumbUrlOf(path);
+        }
+
+        public void WriteExtraProperties(CallerContext caller, CrudRecord record, Utf8JsonWriter writer, IServiceProvider? services)
+        {
+            var images = services?.GetService<ImageService>();
+            var path = record.GetString("imagePath");
+            var url = images?.UrlOf(path);
+            var thumb = images?.ThumbUrlOf(path);
+            if (url is not null) writer.WriteString("imageUrl", url);
+            else writer.WriteNull("imageUrl");
+            if (thumb is not null) writer.WriteString("imageThumbUrl", thumb);
+            else writer.WriteNull("imageThumbUrl");
         }
     }
 }

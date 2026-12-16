@@ -1,0 +1,26 @@
+--- a/core/src/Decisao.Core.Api/Infrastructure/Configuration/AppSettings.cs	2026-12-16 11:23:48.100296548 -0300
++++ b/core/src/Decisao.Core.Api/Infrastructure/Configuration/AppSettings.cs	2026-12-16 14:54:18.454967770 -0300
+@@ -240,6 +240,8 @@
+             MaxPoolSize = Math.Max(DatabaseMaxConnections, 1),
+             Timeout = Math.Max((int)Math.Ceiling(DatabaseAcquisitionTimeout.TotalSeconds), 1),
+             NoResetOnClose = true,
++            MaxAutoPrepare = 256,
++            AutoPrepareMinUsages = 2,
+             IncludeErrorDetail = false
+         };
+ 
+--- core/src/Decisao.Core.Api/Features/Fiscal/FiscalWorkerClient.cs	2026-12-16 10:57:23.652141272 -0300
++++ core/src/Decisao.Core.Api/Features/Fiscal/FiscalWorkerClient.cs	2026-12-16 14:54:18.457065586 -0300
+@@ -21,9 +21,9 @@
+     private readonly IHttpClientFactory _httpClientFactory;
+     private readonly AppSettings _settings;
+     private readonly ILogger<FiscalWorkerClient> _logger;
+-    private readonly SemaphoreSlim _pingGate = new(1, 1);
+-    private long _lastPingTimestamp;
+-    private int _lastPingOk;
++    private static readonly SemaphoreSlim _pingGate = new(1, 1);
++    private static long _lastPingTimestamp;
++    private static int _lastPingOk;
+ 
+     public FiscalWorkerClient(
+         HttpClient http,

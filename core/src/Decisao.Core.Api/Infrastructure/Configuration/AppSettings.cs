@@ -35,6 +35,8 @@ public sealed class AppSettings
     public bool TenantRetentionEnabled { get; init; } = true;
 
     public int Port { get; init; } = 8080;
+    public string LogLevel { get; init; } = "info";
+    public string MetricsAddr { get; init; } = string.Empty;
     public string TlsCertFile { get; init; } = string.Empty;
     public string TlsKeyFile { get; init; } = string.Empty;
     public string TlsClientCaFile { get; init; } = string.Empty;
@@ -43,6 +45,25 @@ public sealed class AppSettings
     public int BillingTrialDays { get; init; } = 14;
     public int BillingInvoiceDaysBefore { get; init; } = 5;
     public int BillingGraceDays { get; init; } = 7;
+
+    // Mail (SMTP or mock)
+    public bool MailMock { get; init; } = true;
+    public string MailFrom { get; init; } = "decisao.net <nao-responda@decisao.net>";
+    public string SupportEmail { get; init; } = string.Empty;
+    public string SmtpHost { get; init; } = string.Empty;
+    public int SmtpPort { get; init; } = 587;
+    public string SmtpUsername { get; init; } = string.Empty;
+    public string SmtpPassword { get; init; } = string.Empty;
+    public bool SmtpTls { get; init; } = true;
+
+    // Mercado Pago + Expo Push + Social OAuth
+    public string MercadoPagoAccessToken { get; init; } = string.Empty;
+    public string MercadoPagoPublicKey { get; init; } = string.Empty;
+    public string MercadoPagoWebhookSecret { get; init; } = string.Empty;
+    public string MercadoPagoNotificationUrl { get; init; } = string.Empty;
+    public string ExpoPushAccessToken { get; init; } = string.Empty;
+    public string GoogleClientId { get; init; } = string.Empty;
+    public string AppleClientId { get; init; } = string.Empty;
 
     // Local Fiscal Worker (JIT isolated process for NF-e / NFC-e via Unimake.DFe)
     public string FiscalWorkerUrl { get; init; } = "http://127.0.0.1:8085";
@@ -130,6 +151,8 @@ public sealed class AppSettings
             TenantRetentionEnabled = Flag("TENANT_RETENTION_ENABLED", true),
 
             Port = (int)Number("PORT", 8080),
+            LogLevel = Text("LOG_LEVEL", "info").Trim().ToLowerInvariant(),
+            MetricsAddr = (get("METRICS_ADDR") ?? string.Empty).Trim(),
             TlsCertFile = (get("TLS_CERT_FILE") ?? string.Empty).Trim(),
             TlsKeyFile = (get("TLS_KEY_FILE") ?? string.Empty).Trim(),
             TlsClientCaFile = (get("TLS_CLIENT_CA_FILE") ?? string.Empty).Trim(),
@@ -138,6 +161,23 @@ public sealed class AppSettings
             BillingTrialDays = AtLeastOne("BILLING_TRIAL_DAYS", 14),
             BillingInvoiceDaysBefore = AtLeastOne("BILLING_INVOICE_DAYS_BEFORE", 5),
             BillingGraceDays = AtLeastOne("BILLING_GRACE_DAYS", 7),
+
+            MailMock = Flag("MAIL_MOCK", true),
+            MailFrom = Text("MAIL_FROM", "decisao.net <nao-responda@decisao.net>"),
+            SupportEmail = (get("SUPPORT_EMAIL") ?? string.Empty).Trim(),
+            SmtpHost = (get("SMTP_HOST") ?? string.Empty).Trim(),
+            SmtpPort = (int)Number("SMTP_PORT", 587),
+            SmtpUsername = (get("SMTP_USERNAME") ?? string.Empty).Trim(),
+            SmtpPassword = get("SMTP_PASSWORD") ?? string.Empty,
+            SmtpTls = Flag("SMTP_TLS", true),
+
+            MercadoPagoAccessToken = (get("MERCADOPAGO_ACCESS_TOKEN") ?? string.Empty).Trim(),
+            MercadoPagoPublicKey = (get("MERCADOPAGO_PUBLIC_KEY") ?? string.Empty).Trim(),
+            MercadoPagoWebhookSecret = (get("MERCADOPAGO_WEBHOOK_SECRET") ?? string.Empty).Trim(),
+            MercadoPagoNotificationUrl = (get("MERCADOPAGO_NOTIFICATION_URL") ?? string.Empty).Trim(),
+            ExpoPushAccessToken = (get("EXPO_PUSH_ACCESS_TOKEN") ?? string.Empty).Trim(),
+            GoogleClientId = (get("GOOGLE_CLIENT_ID") ?? string.Empty).Trim(),
+            AppleClientId = (get("APPLE_CLIENT_ID") ?? string.Empty).Trim(),
 
             FiscalWorkerUrl = Text("FISCAL_WORKER_URL", "http://127.0.0.1:8085").TrimEnd('/'),
             FiscalWorkerSecret = (get("FISCAL_WORKER_SECRET") ?? string.Empty).Trim(),
@@ -199,6 +239,13 @@ public sealed class AppSettings
             Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty,
             MaxPoolSize = Math.Max(DatabaseMaxConnections, 1),
             Timeout = Math.Max((int)Math.Ceiling(DatabaseAcquisitionTimeout.TotalSeconds), 1),
+            NoResetOnClose = true,
+            // Prepare a statement on a connection from its second use, as pgx does by default: without
+            // it PostgreSQL plans every statement on every request (up to half the time of the dashboard).
+            // Keep offset/limit as literals in the text: PostgreSQL never caches a generic plan for a
+            // parameter offset, and a page seen once is never prepared (min usages 2), so they do not churn it.
+            MaxAutoPrepare = 256,
+            AutoPrepareMinUsages = 2,
             IncludeErrorDetail = false
         };
 
