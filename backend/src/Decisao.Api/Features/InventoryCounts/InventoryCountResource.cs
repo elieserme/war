@@ -90,7 +90,7 @@ public sealed class InventoryCountResource : CrudResource<InventoryCount, Invent
         }
         await stock.RequireWarehouse(record.WarehouseId, "warehouseId");
         if (record.Scope == "category"
-            && !(record.CategoryId is { } category && await db.ProductCategories.AnyAsync(c => c.Id == category)))
+            && !(record.CategoryId is { } category && await db.Sql.Exists<ProductCategory>($"t.id = {category}")))
         {
             throw Problem.Invalid("categoryId", "Informe uma categoria existente.").ToException();
         }
@@ -110,6 +110,7 @@ public sealed class InventoryCountResource : CrudResource<InventoryCount, Invent
     }
 
     /// <summary>The quantity of each product in the warehouse</summary>
-    public static Task<Dictionary<Guid, decimal>> Balances(AppDbContext db, Guid warehouse) =>
-        db.StockBalances.Where(b => b.WarehouseId == warehouse).ToDictionaryAsync(b => b.ProductId, b => b.Quantity);
+    public static async Task<Dictionary<Guid, decimal>> Balances(AppDbContext db, Guid warehouse) =>
+        (await db.Sql.Rows($"select product_id, quantity from stock_balance where tenant_id = {db.CurrentTenantId} and warehouse_id = {warehouse}",
+            r => (Product: r.GetGuid(0), Quantity: r.GetDecimal(1)))).ToDictionary(b => b.Product, b => b.Quantity);
 }

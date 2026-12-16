@@ -108,6 +108,8 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
         await sql.SaveChildren(stored?.Equipment, record.Equipment, c => c.ServiceOrderId = record.Id, ct);
         await sql.SaveChildren(stored?.Items, record.Items, c => c.ServiceOrderId = record.Id, ct);
         await sql.SaveChildren(stored?.Answers, record.Answers, c => c.ServiceOrderId = record.Id, ct);
+        await sql.SaveChildren(stored?.StatusHistory, record.StatusHistory, h => h.Id, c => c.ServiceOrderId = record.Id, ct);
+        await sql.SaveChildren(stored?.Payments, record.Payments, c => c.ServiceOrderId = record.Id, ct);
     }
 
 

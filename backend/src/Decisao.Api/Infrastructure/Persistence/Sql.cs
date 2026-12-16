@@ -485,19 +485,23 @@ public sealed class Sql(AppDbContext db, AppSettings settings)
     /// there leave, the changed ones are updated, the new ones (with the id of the parent set by
     /// <paramref name="adopt"/>) are inserted
     /// </summary>
-    public async Task SaveChildren<T>(IReadOnlyList<T>? stored, IReadOnlyList<T> children, Action<T> adopt,
-        CancellationToken ct = default) where T : AuditedEntity
+    public Task SaveChildren<T>(IReadOnlyList<T>? stored, IReadOnlyList<T> children, Action<T> adopt,
+        CancellationToken ct = default) where T : AuditedEntity => SaveChildren(stored, children, c => c.Id, adopt, ct);
+
+    /// <summary>SaveChildren of rows that are not audited entities, by their id</summary>
+    public async Task SaveChildren<T>(IReadOnlyList<T>? stored, IReadOnlyList<T> children, Func<T, Guid> id, Action<T> adopt,
+        CancellationToken ct = default) where T : class
     {
         var map = Table<T>.Map;
-        var before = (stored ?? []).ToDictionary(c => c.Id);
-        var kept = children.Select(c => c.Id).ToHashSet();
-        await DeleteMany(before.Values.Where(c => !kept.Contains(c.Id)).ToList(), ct);
+        var before = (stored ?? []).ToDictionary(id);
+        var kept = children.Select(id).ToHashSet();
+        await DeleteMany(before.Values.Where(c => !kept.Contains(id(c))).ToList(), ct);
         var changed = new List<T>();
         var added = new List<T>();
         foreach (var child in children)
         {
             adopt(child);
-            if (!before.TryGetValue(child.Id, out var old))
+            if (!before.TryGetValue(id(child), out var old))
             {
                 added.Add(child);
             }
