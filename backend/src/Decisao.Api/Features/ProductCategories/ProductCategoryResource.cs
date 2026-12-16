@@ -5,7 +5,6 @@ using Decisao.Api.Common.Json;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Infrastructure.Storage;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.ProductCategories;
 
@@ -69,8 +68,8 @@ public sealed class ProductCategoryResource : CrudResource<ProductCategory, Prod
         {
             return;
         }
-        var parents = await context.Db.ProductCategories.AsNoTracking()
-            .Select(c => new { c.Id, c.ParentId }).ToDictionaryAsync(c => c.Id, c => c.ParentId);
+        var parents = (await context.Sql.Rows($"select id, parent_id from product_category where tenant_id = {context.Sql.TenantId}",
+            r => (Id: r.GetGuid(0), ParentId: r.IsDBNull(1) ? (Guid?)null : r.GetGuid(1)))).ToDictionary(c => c.Id, c => c.ParentId);
         if (!parents.ContainsKey(parent))
         {
             throw Problem.Invalid("parentId", "Categoria pai não encontrada.").ToException();

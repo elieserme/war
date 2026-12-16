@@ -182,7 +182,7 @@ public sealed class ServiceOrderFlows(AppDbContext db, StockService stock, Charg
             order.Total, category);
         if (payments.Count == 0 && order.Total > 0)
         {
-            if (term is not { } t || !await db.PaymentTerms.AnyAsync(x => x.Id == t))
+            if (term is not { } t || !await db.Sql.Exists<Domain.Entities.PaymentTerm>($"t.id = {t}"))
             {
                 throw Problem.Invalid("payments", "Informe os pagamentos ou a condição de pagamento.").ToException();
             }

@@ -143,15 +143,16 @@ public sealed class PurchaseReceiptResource : CrudResource<PurchaseReceipt, Purc
         await context.Services.GetRequiredService<StockService>().RequireWarehouse(record.WarehouseId, "warehouseId");
         await PurchaseRules.RequireTerm(db, record.PaymentTermId);
         if (record.FinancialCategoryId is { } category
-            && await db.FinancialCategories.Where(c => c.Id == category).Select(c => c.Kind).FirstOrDefaultAsync() != "expense")
+            && (await db.Sql.Find<FinancialCategory>(category))?.Kind != "expense")
         {
             throw Problem.Invalid("financialCategoryId", "Informe uma categoria de despesa.").ToException();
         }
         PurchaseOrder? order = null;
         if (record.PurchaseOrderId is { } orderId)
         {
-            order = await db.PurchaseOrders.AsNoTracking().Include(o => o.Items).FirstOrDefaultAsync(o => o.Id == orderId)
+            order = await db.Sql.Find<PurchaseOrder>(orderId)
                 ?? throw Problem.Invalid("purchaseOrderId", "Pedido de compra não encontrado.").ToException();
+            await db.Sql.Children([order], o => o.Items, nameof(PurchaseOrderItem.PurchaseOrderId), c => c.PurchaseOrderId, "t.line, t.id");
             if (order.SupplierId != record.SupplierId)
             {
                 throw Problem.Invalid("supplierId", "O fornecedor deve ser o do pedido.").ToException();

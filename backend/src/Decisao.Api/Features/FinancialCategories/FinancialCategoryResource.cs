@@ -45,8 +45,8 @@ public sealed class FinancialCategoryResource : CrudResource<FinancialCategory, 
         {
             return;
         }
-        var parents = await context.Db.FinancialCategories.AsNoTracking()
-            .Select(c => new { c.Id, c.ParentId, c.Kind }).ToDictionaryAsync(c => c.Id);
+        var parents = (await context.Sql.Rows($"select id, parent_id, kind from financial_category where tenant_id = {context.Sql.TenantId}",
+            r => (Id: r.GetGuid(0), ParentId: r.IsDBNull(1) ? (Guid?)null : r.GetGuid(1), Kind: r.GetString(2)))).ToDictionary(c => c.Id);
         if (!parents.TryGetValue(parent, out var found))
         {
             throw Problem.Invalid("parentId", "Categoria pai não encontrada.").ToException();

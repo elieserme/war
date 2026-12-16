@@ -126,7 +126,7 @@ public sealed class PartnerResource : CrudResource<Partner, PartnerRequest, Part
                 throw Problem.Invalid("document", "CNPJ inválido.").ToException();
             }
         }
-        if (record.DefaultPaymentTermId is { } term && !await context.Db.PaymentTerms.AnyAsync(t => t.Id == term))
+        if (record.DefaultPaymentTermId is { } term && !await context.Db.Sql.Exists<Domain.Entities.PaymentTerm>($"t.id = {term}"))
         {
             throw Problem.Invalid("defaultPaymentTermId", "Condição de pagamento não encontrada.").ToException();
         }

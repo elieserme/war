@@ -148,7 +148,7 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
         $"O título {title.Code} é de um documento ({title.SourceType}): mude o documento.").ToException();
 
     private static Task<bool> HasSettlements(AppDbContext db, Guid title) =>
-        db.FinancialInstallments.AsNoTracking().AnyAsync(i => i.TitleId == title && i.PaidAmount > 0);
+        db.Sql.Exists<FinancialInstallment>($"t.title_id = {title} and t.paid_amount > 0");
 
     public override async Task Validate(CrudContext context, FinancialTitleRequest request, FinancialTitle record,
         FinancialTitle? existing)
@@ -190,15 +190,15 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
             row.PaidAt = null;
         }
         await ledger.RequireCategory(record.CategoryId, record.Kind == "receivable" ? "income" : "expense", "categoryId");
-        if (record.PartnerId is { } partner && !await db.Partners.AnyAsync(p => p.Id == partner))
+        if (record.PartnerId is { } partner && !await db.Sql.Exists<Domain.Entities.Partner>($"t.id = {partner}"))
         {
             throw Problem.Invalid("partnerId", "Parceiro não encontrado.").ToException();
         }
-        if (record.CostCenterId is { } center && !await db.CostCenters.AnyAsync(c => c.Id == center))
+        if (record.CostCenterId is { } center && !await db.Sql.Exists<Domain.Entities.CostCenter>($"t.id = {center}"))
         {
             throw Problem.Invalid("costCenterId", "Centro de custo não encontrado.").ToException();
         }
-        if (record.StoreId is { } store && !await db.Stores.AnyAsync(s => s.Id == store))
+        if (record.StoreId is { } store && !await db.Sql.Exists<Domain.Entities.Store>($"t.id = {store}"))
         {
             throw Problem.Invalid("storeId", "Loja não encontrada.").ToException();
         }
@@ -209,7 +209,7 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
         var first = request.FirstDueDate ?? record.IssueDate;
         if (request.PaymentTermId is { } term)
         {
-            var installments = await db.PaymentTerms.Where(t => t.Id == term).Select(t => t.Installments).FirstOrDefaultAsync()
+            var installments = (await db.Sql.Find<PaymentTerm>(term))?.Installments
                 ?? throw Problem.Invalid("paymentTermId", "Condição de pagamento não encontrada.").ToException();
             var dues = Ledger.Split(record.TotalAmount, TermInstallment.Of(JsonNode.Parse(installments) as JsonArray), first);
             record.Installments.Clear();
@@ -263,8 +263,8 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
                 DueDate = plan.Shift(i.DueDate, n), Amount = i.Amount, Status = "open", PaymentMethodId = i.PaymentMethodId,
                 BarCode = i.BarCode, PixCopyPaste = i.PixCopyPaste,
             }));
-            db.FinancialTitles.Add(next);
-            await db.SaveChangesAsync();
+            await db.Sql.Insert(next);
+            await db.Sql.InsertMany(next.Installments.Select(i => { i.TitleId = next.Id; return i; }).ToList());
             context.Trail.Record(EntityName, next.Id, RevType.Create, Snap(next));
         }
     }

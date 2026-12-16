@@ -43,7 +43,7 @@ public static class Installments
         var locked = await ledger.FindTitleOf(id) ?? throw (field.Length == 0
             ? Problem.NotFound()
             : Problem.Invalid(field + "installmentId", "Parcela não encontrada.")).ToException();
-        if (s.PaymentMethod is { } method && !await db.PaymentMethods.AnyAsync(m => m.Id == method))
+        if (s.PaymentMethod is { } method && !await db.Sql.Exists<Domain.Entities.PaymentMethod>($"t.id = {method}"))
         {
             throw Problem.Invalid(field + "paymentMethodId", "Forma de pagamento não encontrada.").ToException();
         }

@@ -84,7 +84,7 @@ public static class PurchaseRules
 
     public static async Task RequireTerm(AppDbContext db, Guid? id)
     {
-        if (id is { } term && !await db.PaymentTerms.AnyAsync(t => t.Id == term))
+        if (id is { } term && !await db.Sql.Exists<Domain.Entities.PaymentTerm>($"t.id = {term}"))
         {
             throw Problem.Invalid("paymentTermId", "Condição de pagamento não encontrada.").ToException();
         }

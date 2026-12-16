@@ -71,9 +71,8 @@ public sealed class FinancialTransferResource : CrudResource<FinancialTransfer, 
     public override async Task BeforeDelete(CrudContext context, FinancialTransfer record)
     {
         var ledger = context.Services.GetRequiredService<Ledger>();
-        var ids = await context.Db.FinancialTransactions
-            .Where(t => t.TransferId == record.Id && t.Kind == "transfer" && t.ReversedAt == null)
-            .OrderBy(t => t.Id).Select(t => t.Id).ToListAsync();
+        var ids = (await context.Sql.List<FinancialTransaction>($"t.transfer_id = {record.Id} and t.kind = 'transfer' and t.reversed_at is null",
+            "t.id")).Select(t => t.Id).ToList();
         foreach (var id in ids)
         {
             if (await ledger.LockTransaction(id) is { } original)

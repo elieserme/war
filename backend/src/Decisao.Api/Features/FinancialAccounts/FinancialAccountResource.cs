@@ -54,7 +54,7 @@ public sealed class FinancialAccountResource : CrudResource<FinancialAccount, Fi
     public override async Task Validate(CrudContext context, FinancialAccount record, FinancialAccount? existing)
     {
         var db = context.Db;
-        if (record.StoreId is { } store && !await db.Stores.AnyAsync(s => s.Id == store))
+        if (record.StoreId is { } store && !await db.Sql.Exists<Domain.Entities.Store>($"t.id = {store}"))
         {
             throw Problem.Invalid("storeId", "Loja não encontrada.").ToException();
         }
@@ -64,7 +64,7 @@ public sealed class FinancialAccountResource : CrudResource<FinancialAccount, Fi
             return;
         }
         if (record.OpeningBalance != existing.OpeningBalance
-            && await db.FinancialTransactions.AnyAsync(t => t.AccountId == existing.Id))
+            && await db.Sql.Exists<FinancialTransaction>($"t.account_id = {existing.Id}"))
         {
             throw Problem.Invalid("openingBalance", "A conta já tem lançamentos: o saldo inicial não pode mais mudar.").ToException();
         }

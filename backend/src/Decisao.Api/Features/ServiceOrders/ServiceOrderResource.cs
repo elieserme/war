@@ -344,7 +344,7 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
             item.UnitCost = 0.0000m;
             item.StockApplied = false;
         }
-        var customer = await db.Partners.Where(p => p.Id == record.CustomerId).Select(p => new { p.Name, p.Active }).FirstOrDefaultAsync();
+        var customer = await db.Sql.Find<Partner>(record.CustomerId);
         if (customer is not { Active: true })
         {
             throw Problem.Invalid("customerId", "Cliente não encontrado.").ToException();
@@ -353,18 +353,17 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
         {
             record.ContactName = customer.Name;
         }
-        if (!await db.Stores.AnyAsync(s => s.Id == record.StoreId))
+        if (!await db.Sql.Exists<Domain.Entities.Store>($"t.id = {record.StoreId}"))
         {
             throw Problem.Invalid("storeId", "Loja não encontrada.").ToException();
         }
         if (record.WarehouseId == Guid.Empty)
         {
-            record.WarehouseId = await db.Warehouses.Where(w => w.StoreId == record.StoreId && w.IsDefault).OrderBy(w => w.Id)
-                .Select(w => (Guid?)w.Id).FirstOrDefaultAsync()
+            record.WarehouseId = (await db.Sql.First<Domain.Entities.Warehouse>($"t.store_id = {record.StoreId} and t.is_default", "t.id"))?.Id
                 ?? throw Problem.Invalid("warehouseId", "A loja não tem depósito padrão.").ToException();
         }
         await context.Services.GetRequiredService<StockService>().RequireWarehouse(record.WarehouseId, "warehouseId");
-        if (!await db.Warehouses.AnyAsync(w => w.Id == record.WarehouseId && w.StoreId == record.StoreId))
+        if (!await db.Sql.Exists<Domain.Entities.Warehouse>($"t.id = {record.WarehouseId} and t.store_id = {record.StoreId}"))
         {
             throw Problem.Invalid("warehouseId", "O depósito deve ser da loja da OS.").ToException();
         }
@@ -372,7 +371,7 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
         {
             await flows.RequireMember(technician, "technicianId");
         }
-        if (record.PaymentTermId is { } term && !await db.PaymentTerms.AnyAsync(t => t.Id == term))
+        if (record.PaymentTermId is { } term && !await db.Sql.Exists<Domain.Entities.PaymentTerm>($"t.id = {term}"))
         {
             throw Problem.Invalid("paymentTermId", "Condição de pagamento não encontrada.").ToException();
         }
@@ -381,7 +380,7 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
         // While the work is on, the reservation follows the parts
         if (existing is { StockReserved: true })
         {
-            var stored = await db.ServiceOrderItems.AsNoTracking().Where(i => i.ServiceOrderId == record.Id).ToListAsync();
+            var stored = await db.Sql.List<ServiceOrderItem>($"t.service_order_id = {record.Id}", "t.line, t.id");
             await flows.Release(existing.WarehouseId, stored);
             await flows.Reserve(record);
         }

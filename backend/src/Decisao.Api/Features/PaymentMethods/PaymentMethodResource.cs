@@ -47,7 +47,7 @@ public sealed class PaymentMethodResource : CrudResource<PaymentMethod, PaymentM
 
     public override async Task Validate(CrudContext context, PaymentMethod record, PaymentMethod? existing)
     {
-        if (record.FinancialAccountId is { } account && !await context.Db.FinancialAccounts.AnyAsync(a => a.Id == account))
+        if (record.FinancialAccountId is { } account && !await context.Db.Sql.Exists<Domain.Entities.FinancialAccount>($"t.id = {account}"))
         {
             throw Problem.Invalid("financialAccountId", "Conta financeira não encontrada.").ToException();
         }

@@ -148,15 +148,15 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
         {
             throw Problem.Invalid("barcode", "Código de barras (GTIN) inválido.").ToException();
         }
-        if (!await db.Units.AnyAsync(u => u.Id == record.UnitId))
+        if (!await db.Sql.Exists<Domain.Entities.Unit>($"t.id = {record.UnitId}"))
         {
             throw Problem.Invalid("unitId", "Unidade não encontrada.").ToException();
         }
-        if (record.CategoryId is { } category && !await db.ProductCategories.AnyAsync(c => c.Id == category))
+        if (record.CategoryId is { } category && !await db.Sql.Exists<Domain.Entities.ProductCategory>($"t.id = {category}"))
         {
             throw Problem.Invalid("categoryId", "Categoria não encontrada.").ToException();
         }
-        if (record.BrandId is { } brand && !await db.Brands.AnyAsync(b => b.Id == brand))
+        if (record.BrandId is { } brand && !await db.Sql.Exists<Domain.Entities.Brand>($"t.id = {brand}"))
         {
             throw Problem.Invalid("brandId", "Marca não encontrada.").ToException();
         }
@@ -191,8 +191,8 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
             return;
         }
         var id = existing.Id;
-        if (await db.StockBalances.AnyAsync(b => b.ProductId == id && (b.Quantity != 0 || b.ReservedQuantity != 0))
-            || await db.StockLotBalances.AnyAsync(b => b.ProductId == id && b.Quantity != 0))
+        if (await db.Sql.Exists<StockBalance>($"t.product_id = {id} and (t.quantity <> 0 or t.reserved_quantity <> 0)")
+            || await db.Sql.Exists<StockLotBalance>($"t.product_id = {id} and t.quantity <> 0"))
         {
             throw Problem.Invalid("tracking", "O rastreamento só muda com o estoque do produto zerado em todos os depósitos.").ToException();
         }
@@ -201,12 +201,12 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
     /// <summary>The gallery goes with the product; its files stay for a restore (02 §9.5)</summary>
     public override async Task BeforeDelete(CrudContext context, Product product)
     {
-        foreach (var image in await context.Db.ProductImages.Where(i => i.ProductId == product.Id).OrderBy(i => i.Id).ToListAsync())
+        var images = await context.Sql.List<ProductImage>($"t.product_id = {product.Id}", "t.id");
+        foreach (var image in images)
         {
-            context.Db.ProductImages.Remove(image);
             context.Trail.Record("ProductImage", image.Id, RevType.Delete, ProductImages.Snapshot(image));
         }
-        await context.Db.SaveChangesAsync();
+        await context.Sql.DeleteMany(images);
     }
 
     public override async Task FilterList(Sql sql, SqlText where, QueryParams parameters, Caller caller)

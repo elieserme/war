@@ -126,18 +126,17 @@ public sealed class PurchaseOrderResource : CrudResource<PurchaseOrder, Purchase
             record.CancelReason = null;
         }
         await PurchaseRules.RequireSupplier(db, record.SupplierId);
-        if (!await db.Stores.AnyAsync(s => s.Id == record.StoreId))
+        if (!await db.Sql.Exists<Domain.Entities.Store>($"t.id = {record.StoreId}"))
         {
             throw Problem.Invalid("storeId", "Loja não encontrada.").ToException();
         }
         if (record.WarehouseId == Guid.Empty)
         {
-            record.WarehouseId = await db.Warehouses.Where(w => w.StoreId == record.StoreId && w.IsDefault).OrderBy(w => w.Id)
-                .Select(w => (Guid?)w.Id).FirstOrDefaultAsync()
+            record.WarehouseId = (await db.Sql.First<Domain.Entities.Warehouse>($"t.store_id = {record.StoreId} and t.is_default", "t.id"))?.Id
                 ?? throw Problem.Invalid("warehouseId", "A loja não tem depósito padrão.").ToException();
         }
         await context.Services.GetRequiredService<StockService>().RequireWarehouse(record.WarehouseId, "warehouseId");
-        if (!await db.Warehouses.AnyAsync(w => w.Id == record.WarehouseId && w.StoreId == record.StoreId))
+        if (!await db.Sql.Exists<Domain.Entities.Warehouse>($"t.id = {record.WarehouseId} and t.store_id = {record.StoreId}"))
         {
             throw Problem.Invalid("warehouseId", "O depósito deve ser da loja do pedido.").ToException();
         }

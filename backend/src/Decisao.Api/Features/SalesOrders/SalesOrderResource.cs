@@ -271,18 +271,17 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
         {
             item.UnitCost = 0.0000m;
         }
-        if (!await db.Stores.AnyAsync(s => s.Id == record.StoreId))
+        if (!await db.Sql.Exists<Domain.Entities.Store>($"t.id = {record.StoreId}"))
         {
             throw Problem.Invalid("storeId", "Loja não encontrada.").ToException();
         }
         if (record.WarehouseId == Guid.Empty)
         {
-            record.WarehouseId = await db.Warehouses.Where(w => w.StoreId == record.StoreId && w.IsDefault).OrderBy(w => w.Id)
-                .Select(w => (Guid?)w.Id).FirstOrDefaultAsync()
+            record.WarehouseId = (await db.Sql.First<Domain.Entities.Warehouse>($"t.store_id = {record.StoreId} and t.is_default", "t.id"))?.Id
                 ?? throw Problem.Invalid("warehouseId", "A loja não tem depósito padrão.").ToException();
         }
         await context.Services.GetRequiredService<StockService>().RequireWarehouse(record.WarehouseId, "warehouseId");
-        var warehouse = await db.Warehouses.Where(w => w.Id == record.WarehouseId).Select(w => new { w.StoreId, w.AllowSale }).FirstAsync();
+        var warehouse = (await db.Sql.Find<Domain.Entities.Warehouse>(record.WarehouseId))!;
         if (warehouse.StoreId != record.StoreId)
         {
             throw Problem.Invalid("warehouseId", "O depósito deve ser da loja da venda.").ToException();
@@ -296,8 +295,7 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
             i => i.Lots, (i, lots) => i.Lots = lots, false);
         if (record.CustomerId is { } customer)
         {
-            var partner = await db.Partners.Where(p => p.Id == customer)
-                .Select(p => new { p.Name, p.Document, p.IsCustomer, p.Active }).FirstOrDefaultAsync();
+            var partner = await db.Sql.Find<Domain.Entities.Partner>(customer);
             if (partner is not { IsCustomer: true, Active: true })
             {
                 throw Problem.Invalid("customerId", "O parceiro não é um cliente ativo.").ToException();
@@ -308,7 +306,7 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
             }
             record.CustomerDocument ??= partner.Document;
         }
-        if (record.PaymentTermId is { } term && !await db.PaymentTerms.AnyAsync(t => t.Id == term))
+        if (record.PaymentTermId is { } term && !await db.Sql.Exists<Domain.Entities.PaymentTerm>($"t.id = {term}"))
         {
             throw Problem.Invalid("paymentTermId", "Condição de pagamento não encontrada.").ToException();
         }
@@ -318,8 +316,10 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
             record.ValidUntil = record.IssueDate.AddDays(settings.QuoteValidityDays);
         }
         // The lowest unit price of each product in the sale before the edit
-        var previous = existing is null ? null : (await db.SalesOrderItems.AsNoTracking().Where(i => i.SalesOrderId == record.Id)
-            .GroupBy(i => i.ProductId).Select(g => new { g.Key, Price = g.Min(i => i.UnitPrice) }).ToListAsync())
+        var previous = existing is null ? null : (await db.Sql.Rows($"""
+                select product_id, min(unit_price) from sales_order_item where tenant_id = {db.CurrentTenantId} and sales_order_id = {record.Id}
+                group by product_id
+                """, r => (Key: r.GetGuid(0), Price: r.GetDecimal(1))))
             .ToDictionary(p => p.Key, p => p.Price);
         // Sold offline: the lowest price each product had since then (the device sold at the price it knew)
         if (record.OfflineAt is { } soldAt)
@@ -333,7 +333,7 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
         // A confirmed sale moves its reservation to the new items
         if (existing is { Status: "confirmed" })
         {
-            var stored = await db.SalesOrderItems.AsNoTracking().Where(i => i.SalesOrderId == record.Id).ToListAsync();
+            var stored = await db.Sql.List<SalesOrderItem>($"t.sales_order_id = {record.Id}", "t.line, t.id");
             await flows.Release(new SalesOrder { WarehouseId = existing.WarehouseId, Items = stored });
             await flows.Reserve(record);
         }
