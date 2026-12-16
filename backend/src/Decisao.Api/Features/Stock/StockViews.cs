@@ -4,7 +4,6 @@ using Decisao.Api.Common.Json;
 using Decisao.Api.Domain.Entities;
 using Decisao.Api.Features.ProductCategories;
 using Decisao.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Stock;
 
@@ -74,12 +73,8 @@ public sealed class MovementFilter
 /// <summary>The balances and movements as the lists answer them</summary>
 public static class StockViews
 {
-    public sealed class BalanceRow
-    {
-        public required StockBalance B { get; init; }
-        public required Product P { get; init; }
-        public required Warehouse W { get; init; }
-    }
+    public sealed record BalanceRow(Guid ProductId, string Sku, string Name, Guid WarehouseId, string WarehouseCode, string WarehouseName,
+        Guid StoreId, decimal Quantity, decimal Reserved, decimal AverageCost, decimal MinStock, DateTime? LastMovementAt);
 
     public sealed class MovementRow
     {
@@ -89,96 +84,115 @@ public static class StockViews
         public required string WarehouseCode { get; init; }
     }
 
-    public static async Task<IQueryable<BalanceRow>> Balances(AppDbContext db, BalanceFilter f)
+    /// <summary>The balances of the filter, by product name, and how many there are (page null: all of them)</summary>
+    public static async Task<(List<BalanceRow> Rows, long Total)> Balances(Sql sql, BalanceFilter f, int? page = null, int? size = null,
+        CancellationToken ct = default)
     {
-        var query = from b in db.StockBalances.AsNoTracking()
-                    join p in db.Products.AsNoTracking() on b.ProductId equals p.Id
-                    join w in db.Warehouses.AsNoTracking() on b.WarehouseId equals w.Id
-                    select new BalanceRow { B = b, P = p, W = w };
+        var where = new SqlText(" from stock_balance b join product p on p.tenant_id = b.tenant_id and p.id = b.product_id"
+            + " join warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id where b.tenant_id = ").Value(sql.TenantId);
         if (f.Warehouse is { } warehouse)
         {
-            query = query.Where(r => r.B.WarehouseId == warehouse);
+            where.Append($" and b.warehouse_id = {warehouse}");
         }
         if (f.Store is { } store)
         {
-            query = query.Where(r => r.W.StoreId == store);
+            where.Append($" and w.store_id = {store}");
         }
         if (f.Product is { } product)
         {
-            query = query.Where(r => r.B.ProductId == product);
+            where.Append($" and b.product_id = {product}");
         }
         if (f.Category is { } category)
         {
-            var tree = await ProductCategoryResource.Subtree(db, category);
-            query = query.Where(r => r.P.CategoryId != null && tree.Contains(r.P.CategoryId.Value));
+            var tree = (await ProductCategoryResource.Subtree(sql.Db, category)).ToArray();
+            where.Append($" and p.category_id = any({tree})");
         }
         if (f.Q?.Trim() is { Length: > 0 } text)
         {
-            var pattern = "%" + ListQuery.EscapeLike(text) + "%";
-            query = query.Where(r => EF.Functions.Like(AppDbContext.SearchText(r.P.Name), AppDbContext.SearchText(pattern), "!")
-                || EF.Functions.Like(AppDbContext.SearchText(r.P.Sku), AppDbContext.SearchText(pattern), "!")
-                || EF.Functions.Like(AppDbContext.SearchText(r.P.Barcode), AppDbContext.SearchText(pattern), "!"));
+            var pattern = where.Param("%" + ListQuery.EscapeLike(text) + "%");
+            where.Push(" and (" + ListQuery.Searched("p.name", pattern) + " or " + ListQuery.Searched("p.sku", pattern)
+                + " or " + ListQuery.Searched("p.barcode", pattern) + ")");
         }
         if (f.BelowMin)
         {
-            query = query.Where(r => r.B.Quantity < r.P.MinStock);
+            where.Push(" and b.quantity < p.min_stock");
         }
         if (f.NonZero)
         {
-            query = query.Where(r => r.B.Quantity != 0);
+            where.Push(" and b.quantity <> 0");
         }
-        return query.OrderBy(r => r.P.Name).ThenBy(r => r.W.Code).ThenBy(r => r.B.Id);
+        var total = page is null ? -1 : await sql.Scalar<long>(new SqlText("select count(*)").Also(t => Crud.Append(t, where)), ct);
+        var list = new SqlText("select b.product_id, p.sku, p.name, b.warehouse_id, w.code, w.name, w.store_id, b.quantity, b.reserved_quantity,"
+            + " b.average_cost, p.min_stock, b.last_movement_at").Also(t => Crud.Append(t, where)).Push(" order by p.name, w.code, b.id");
+        if (page is { } n && size is { } s)
+        {
+            list.Push(" limit ").Value(s).Push(" offset ").Value(n * s);
+        }
+        var rows = await sql.Rows(list, r => new BalanceRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetGuid(3), r.GetString(4),
+            r.GetString(5), r.GetGuid(6), r.GetDecimal(7), r.GetDecimal(8), r.GetDecimal(9), r.GetDecimal(10),
+            r.IsDBNull(11) ? null : r.GetFieldValue<DateTime>(11)), ct);
+        return (rows, total < 0 ? rows.Count : total);
     }
 
-    public static BalanceResponse View(BalanceRow r, bool withCost) => new(r.B.ProductId, r.P.Sku, r.P.Name, r.B.WarehouseId,
-        r.W.Code, r.W.Name, r.W.StoreId, r.B.Quantity, r.B.ReservedQuantity, r.B.Quantity - r.B.ReservedQuantity,
-        withCost ? r.B.AverageCost : null, r.P.MinStock, r.B.LastMovementAt);
+    public static BalanceResponse View(BalanceRow r, bool withCost) => new(r.ProductId, r.Sku, r.Name, r.WarehouseId,
+        r.WarehouseCode, r.WarehouseName, r.StoreId, r.Quantity, r.Reserved, r.Quantity - r.Reserved,
+        withCost ? r.AverageCost : null, r.MinStock, r.LastMovementAt);
 
-    public static IQueryable<MovementRow> Movements(AppDbContext db, MovementFilter f)
+    /// <summary>The movements of the filter, newest first, and how many there are (page null: all of them)</summary>
+    public static async Task<(List<MovementRow> Rows, long Total)> Movements(Sql sql, MovementFilter f, int? page = null, int? size = null,
+        CancellationToken ct = default)
     {
-        var query = from m in db.StockMovements.AsNoTracking()
-                    join p in db.Products.AsNoTracking() on m.ProductId equals p.Id
-                    join w in db.Warehouses.AsNoTracking() on m.WarehouseId equals w.Id
-                    select new MovementRow { M = m, Sku = p.Sku, Name = p.Name, WarehouseCode = w.Code };
+        var where = new SqlText(" from stock_movement t join product p on p.tenant_id = t.tenant_id and p.id = t.product_id"
+            + " join warehouse w on w.tenant_id = t.tenant_id and w.id = t.warehouse_id where t.tenant_id = ").Value(sql.TenantId);
         if (f.Product is { } product)
         {
-            query = query.Where(r => r.M.ProductId == product);
+            where.Append($" and t.product_id = {product}");
         }
         if (f.Warehouse is { } warehouse)
         {
-            query = query.Where(r => r.M.WarehouseId == warehouse);
+            where.Append($" and t.warehouse_id = {warehouse}");
         }
         if (f.Reason is { } reason)
         {
-            query = query.Where(r => r.M.Reason == reason);
+            where.Append($" and t.reason = {reason}");
         }
         if (f.Direction is { } direction)
         {
-            query = query.Where(r => r.M.Direction == direction);
+            where.Append($" and t.direction = {direction}");
         }
         if (f.SourceType is { } sourceType)
         {
-            query = query.Where(r => r.M.SourceType == sourceType);
+            where.Append($" and t.source_type = {sourceType}");
         }
         if (f.Source is { } source)
         {
-            query = query.Where(r => r.M.SourceId == source);
+            where.Append($" and t.source_id = {source}");
         }
         if (f.From is { } from)
         {
-            var start = Clock.StartOfDay(from);
-            query = query.Where(r => r.M.OccurredAt >= start);
+            where.Append($" and t.occurred_at >= {Clock.StartOfDay(from)}");
         }
         if (f.To is { } to)
         {
-            var end = Clock.StartOfDay(to.AddDays(1));
-            query = query.Where(r => r.M.OccurredAt < end);
+            where.Append($" and t.occurred_at < {Clock.StartOfDay(to.AddDays(1))}");
         }
         if (f.Ids is { } ids)
         {
-            query = query.Where(r => ids.Contains(r.M.Id));
+            where.Append($" and t.id = any({ids.ToArray()})");
         }
-        return query.OrderByDescending(r => r.M.OccurredAt).ThenByDescending(r => r.M.Id);
+        var total = page is null ? -1 : await sql.Scalar<long>(new SqlText("select count(*)").Also(t => Crud.Append(t, where)), ct);
+        var map = Table<StockMovement>.Map;
+        var list = new SqlText("select p.sku, p.name, w.code, " + map.Select("t")).Also(t => Crud.Append(t, where))
+            .Push(" order by t.occurred_at desc, t.id desc");
+        if (page is { } n && size is { } s)
+        {
+            list.Push(" limit ").Value(s).Push(" offset ").Value(n * s);
+        }
+        var rows = await sql.Rows(list, r => new MovementRow
+        {
+            Sku = r.GetString(0), Name = r.GetString(1), WarehouseCode = r.GetString(2), M = map.Read(r, 3),
+        }, ct);
+        return (rows, total < 0 ? rows.Count : total);
     }
 
     public static MovementResponse View(MovementRow r, bool withCost, IReadOnlyList<MovementLotResponse>? lots = null) => new(r.M.Id, r.M.ProductId, r.Sku, r.Name, r.M.WarehouseId,
@@ -187,30 +201,31 @@ public static class StockViews
         r.M.OccurredAt, r.M.CreatedBy, lots ?? []);
 
     /// <summary>The movements with the lots each one moved</summary>
-    public static async Task<List<MovementResponse>> Views(AppDbContext db, IReadOnlyList<MovementRow> rows, bool withCost,
+    public static async Task<List<MovementResponse>> Views(Sql sql, IReadOnlyList<MovementRow> rows, bool withCost,
         CancellationToken ct)
     {
-        var ids = rows.Select(r => r.M.Id).ToList();
-        var lots = ids.Count == 0
+        var ids = rows.Select(r => r.M.Id).ToArray();
+        var lots = ids.Length == 0
             ? []
-            : (await (from ml in db.StockMovementLots.AsNoTracking()
-                      join l in db.StockLots.AsNoTracking() on ml.LotId equals l.Id
-                      where ids.Contains(ml.MovementId)
-                      orderby ml.MovementId, l.Code
-                      select new { ml.MovementId, ml.LotId, l.Code, ml.Quantity }).ToListAsync(ct))
+            : (await sql.Rows($"""
+                select ml.movement_id, ml.lot_id, l.code, ml.quantity from stock_movement_lot ml
+                join stock_lot l on l.tenant_id = ml.tenant_id and l.id = ml.lot_id
+                where ml.tenant_id = {sql.TenantId} and ml.movement_id = any({ids})
+                order by ml.movement_id, l.code
+                """, r => (MovementId: r.GetGuid(0), LotId: r.GetGuid(1), Code: r.GetString(2), Quantity: r.GetDecimal(3)), ct))
                 .GroupBy(x => x.MovementId)
                 .ToDictionary(g => g.Key, g => (IReadOnlyList<MovementLotResponse>)g.Select(x => new MovementLotResponse(x.LotId, x.Code, x.Quantity)).ToList());
         return rows.Select(r => View(r, withCost, lots.GetValueOrDefault(r.M.Id))).ToList();
     }
 
     /// <summary>The given movements, in the given order</summary>
-    public static async Task<List<MovementResponse>> Of(AppDbContext db, IReadOnlyList<Guid> ids, bool withCost, CancellationToken ct)
+    public static async Task<List<MovementResponse>> Of(Sql sql, IReadOnlyList<Guid> ids, bool withCost, CancellationToken ct)
     {
         if (ids.Count == 0)
         {
             return [];
         }
-        var rows = await Movements(db, new MovementFilter { Ids = ids }).ToListAsync(ct);
-        return await Views(db, ids.SelectMany(id => rows.Where(r => r.M.Id == id)).ToList(), withCost, ct);
+        var (rows, _) = await Movements(sql, new MovementFilter { Ids = ids }, ct: ct);
+        return await Views(sql, ids.SelectMany(id => rows.Where(r => r.M.Id == id)).ToList(), withCost, ct);
     }
 }

@@ -97,7 +97,8 @@ public sealed class ProductCategoryResource : CrudResource<ProductCategory, Prod
     /// <summary>The ids of the category and of every category below it</summary>
     public static async Task<HashSet<Guid>> Subtree(Infrastructure.Persistence.AppDbContext db, Guid category)
     {
-        var parents = await db.ProductCategories.AsNoTracking().Select(c => new { c.Id, c.ParentId }).ToListAsync();
+        var parents = await db.Sql.Rows($"select id, parent_id from product_category where tenant_id = {db.CurrentTenantId}",
+            r => (Id: r.GetGuid(0), ParentId: r.IsDBNull(1) ? (Guid?)null : r.GetGuid(1)));
         var tree = new HashSet<Guid> { category };
         for (var grew = true; grew;)
         {
