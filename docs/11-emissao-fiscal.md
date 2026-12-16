@@ -329,5 +329,12 @@ assina o QR code e imprime; a API manda a nota quando a conexão volta.
 - **O documento** diz `contingency: true`, e o cupom (`print`, `nfce.contingency`) imprime
   "EMITIDA EM CONTINGÊNCIA" no DANFE NFC-e (web, mobile e desktop). Configurações › Fiscal lista os
   PDVs com a série, o próximo número e a última vez em que falaram com a API.
-- **O QR code** é o da versão 3 off-line (NT 2025.001), montado e assinado no caixa (12 §4.5) ou no celular (13 §4.6). Uma
-  nota descartada no caixa deixa o número para inutilizar (`model` `nfce`, a série do PDV).
+- **O QR code** é o da versão 3 off-line (NT 2025.001), montado e assinado no caixa (12 §4.5) ou no celular (13 §4.6). 
+- **O número descartado é inutilizado sozinho** (2026-12-16): a venda (ou o pedido da nota) descartada
+  no caixa ou no celular sem chegar à API põe na fila `POST /fiscal/nfce-stations/{id}/discards`
+  (`fiscal.issue`) com `environment` (o da nota impressa) e `number`. A API inutiliza o número na
+  SEFAZ na hora, na série do PDV, pelo mesmo caminho de `POST /fiscal/inutilizations` (o motivo
+  "NFC-e descartada no PDV {nome} sem enviar a venda"; conta no limite de notas): `201` com a
+  inutilização; já inutilizado, `200` com ela; de uma nota que a API tem (a resposta ao caixa se
+  perdeu), `409 fiscal_number_used` e nada é inutilizado; PDV de outra empresa, `404`. A recusa da
+  SEFAZ é `422 fiscal_rejected` e o pedido fica recusado na fila do aparelho.

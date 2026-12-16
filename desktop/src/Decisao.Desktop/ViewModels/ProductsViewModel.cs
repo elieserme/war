@@ -148,6 +148,7 @@ public sealed record QueueRowView(OutboxItem Item)
         "service_order" => "Ordem de serviço",
         "partner" => "Cliente",
         "nfce" => "NFC-e da venda",
+        "nfce_discard" => "Inutilizar NFC-e descartada",
         _ => Item.Kind,
     };
     public string CreatedAt => Json.Local(Item.CreatedAt, "dd/MM HH:mm");

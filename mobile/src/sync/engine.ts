@@ -22,7 +22,7 @@ import {ApiError, NetworkError} from '../api/errors';
 import type {Db} from '../db/types';
 import {getMeta, setMeta} from '../db/schema';
 import {clearMirrors, knows, remove, upsert} from './mirror';
-import {dropContingency, refreshStation} from './contingency';
+import {discardItem, dropContingency, NFCE_DISCARD_KIND, refreshStation} from './contingency';
 import {keepNfce, NFCE_KIND} from './nfce';
 import {uuid7} from './uuid7';
 
@@ -320,8 +320,13 @@ export class SyncEngine {
         answer = await this.send(item);
       } catch (error) {
         if (error instanceof NetworkError) throw error;
-        // Issued already: the answer of an earlier try was lost; the API has it
-        if (item.kind === NFCE_KIND && error instanceof ApiError && error.code === 'fiscal_document_exists') {
+        // Issued already: the answer of an earlier try was lost; the API has it. A number discarded
+        // here that is of a nota at the API (the sale arrived, its answer was lost) is not inutilized.
+        if (
+          error instanceof ApiError &&
+          ((item.kind === NFCE_KIND && error.code === 'fiscal_document_exists') ||
+            (item.kind === NFCE_DISCARD_KIND && error.code === 'fiscal_number_used'))
+        ) {
           await this.db.run("update outbox set status = 'sent', sent_at = ?, error = null, next_try_at = null where id = ?", [
             now.toISOString(),
             item.id,
@@ -410,8 +415,12 @@ export class SyncEngine {
       if (item.kind === 'sales_order') {
         await tx.run("delete from outbox where kind = ? and entity_id = ? and status <> 'sent'", [NFCE_KIND, item.entity_id]);
       }
-      // The NFC-e printed off-line goes with it: its number is inutilized at the API (11 §14.6)
-      if (item.kind === 'sales_order' || item.kind === NFCE_KIND) await dropContingency(tx, item.entity_id);
+      // The NFC-e printed off-line goes with it: its number is inutilized at the API (11 §14.6),
+      // by an item of its own in the queue
+      if (item.kind === 'sales_order' || item.kind === NFCE_KIND) {
+        const note = await dropContingency(tx, item.entity_id);
+        if (note) await this.enqueue(discardItem(note), tx);
+      }
       const others = await tx.first<{n: number}>("select count(*) as n from outbox where entity_id = ? and status <> 'sent'", [
         item.entity_id,
       ]);
@@ -421,10 +430,29 @@ export class SyncEngine {
     return true;
   }
 
-  /** Signing out anyway (13 §4.4): everything that did not arrive is dropped */
+  /**
+   * Signing out anyway (13 §4.4): everything that did not arrive is dropped, but the numbers of the
+   * NFC-e printed off-line, which go to the API to be inutilized (releaseNumbers)
+   */
   async discardAll(): Promise<void> {
-    for (const item of await this.db.all<OutboxItem>("select * from outbox where status <> 'sent'")) {
+    for (const item of await this.db.all<OutboxItem>("select * from outbox where status <> 'sent' and kind <> ?", [
+      NFCE_DISCARD_KIND,
+    ])) {
       await this.discard(item.id);
+    }
+  }
+
+  /**
+   * Before the database is erased: the queue dropped (discardAll) and the numbers of the NFC-e
+   * printed off-line sent to be inutilized, as far as the connection lets (a failure is ignored:
+   * the numbers are inutilized by hand in Configurações › Fiscal)
+   */
+  async releaseNumbers(): Promise<void> {
+    await this.discardAll();
+    try {
+      await this.push();
+    } catch {
+      // offline, or the API refused: nothing else to do before erasing
     }
   }
 

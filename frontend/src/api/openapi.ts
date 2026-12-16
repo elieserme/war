@@ -12918,6 +12918,124 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/fiscal/nfce-stations/{id}/discards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inutiliza um número da NFC-e que o PDV descartou (fiscal.issue)
+         * @description O app desktop e o mobile chamam pela fila quando uma venda com a NFC-e emitida em contingência é descartada sem chegar à API (11 §14.6): o número da série do PDV, no ambiente em que foi numerado, é inutilizado na SEFAZ na hora, como POST /v1/fiscal/inutilizations, com a justificativa "NFC-e descartada no PDV {nome} sem enviar a venda".
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description O id do PDV */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NFCeDiscardInput"];
+                };
+            };
+            responses: {
+                /** @description Já inutilizado: a inutilização que já existe */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FiscalEvent"];
+                    };
+                };
+                /** @description Inutilizado: enviado à SEFAZ pela ACBr API */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FiscalEvent"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description PDV não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description O número é de uma NFC-e que a API tem (fiscal_number_used): nada é inutilizado */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Dados inválidos, emissão incompleta (fiscal_not_ready) ou inutilização recusada pela SEFAZ (fiscal_rejected) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a ACBr API configurada */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/fiscal/prefecture-credentials": {
         parameters: {
             query?: never;
@@ -40356,6 +40474,16 @@ export interface components {
              * @description O PDV (PUT /v1/fiscal/nfce-stations/{id}), que dá a série
              */
             station: string;
+        };
+        /** @description Um número que o PDV usou sem internet e descartou com a venda */
+        NFCeDiscardInput: {
+            /**
+             * @description O ambiente em que o PDV numerou a nota
+             * @enum {string}
+             */
+            environment: "homologacao" | "producao";
+            /** @description O número, na série do PDV */
+            number: number;
         };
         /** @description Sem contingency, a nota online com a numeração da API; a NFC-e em contingência rejeitada é emitida de novo com o mesmo número e chave */
         NFCeIssueRequest: {

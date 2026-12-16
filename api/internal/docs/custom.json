@@ -19573,6 +19573,119 @@
           }
         ]
       }
+    },
+    "/v1/fiscal/nfce-stations/{id}/discards": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "O id do PDV"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NFCeDiscardInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Já inutilizado: a inutilização que já existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalEvent"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Inutilizado: enviado à SEFAZ pela ACBr API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalEvent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "PDV não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O número é de uma NFC-e que a API tem (fiscal_number_used): nada é inutilizado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos, emissão incompleta (fiscal_not_ready) ou inutilização recusada pela SEFAZ (fiscal_rejected)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sem a ACBr API configurada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Inutiliza um número da NFC-e que o PDV descartou (fiscal.issue)",
+        "description": "O app desktop e o mobile chamam pela fila quando uma venda com a NFC-e emitida em contingência é descartada sem chegar à API (11 §14.6): o número da série do PDV, no ambiente em que foi numerado, é inutilizado na SEFAZ na hora, como POST /v1/fiscal/inutilizations, com a justificativa \"NFC-e descartada no PDV {nome} sem enviar a venda\"."
+      }
     }
   },
   "components": {
@@ -29378,6 +29491,31 @@
           "seenAt",
           "createdAt"
         ]
+      },
+      "NFCeDiscardInput": {
+        "type": "object",
+        "description": "Um número que o PDV usou sem internet e descartou com a venda",
+        "required": [
+          "environment",
+          "number"
+        ],
+        "properties": {
+          "environment": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "description": "O ambiente em que o PDV numerou a nota"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999999999,
+            "description": "O número, na série do PDV"
+          }
+        },
+        "additionalProperties": false
       }
     }
   }

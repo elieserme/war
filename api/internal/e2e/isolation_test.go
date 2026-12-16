@@ -152,6 +152,8 @@ func bodyFor(method, path string) any {
 		return M{"accountId": uuidV7()}
 	case "messages":
 		return M{"body": "Isolamento"}
+	case "discards":
+		return M{"environment": "homologacao", "number": 1}
 	case "complete", "deliver":
 		return M{"solution": "Isolamento", "payments": A{}}
 	}

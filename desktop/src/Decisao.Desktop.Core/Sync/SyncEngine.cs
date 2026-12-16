@@ -36,6 +36,7 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
         "service_order" => "/service-orders",
         "partner" => "/partners",
         Nfce.Kind => Nfce.IssuePath(entityId),
+        NfceContingency.DiscardKind => NfceContingency.DiscardPath(entityId),
         _ => throw new ArgumentException($"Tipo de envio desconhecido: {kind}"),
     };
 
@@ -141,6 +142,10 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
             if (answer is JsonObject document)
                 Nfce.Keep(db, document);
         }
+        else if (item.Kind == NfceContingency.DiscardKind)
+        {
+            // The inutilização at the API: nothing kept here
+        }
         else if (answer is JsonObject record)
             new MirrorWriter(db).Upsert(item.Kind, record);
         db.Execute("UPDATE outbox SET status = 'sent', sent_at = $at, error = NULL, attempts = attempts + 1 WHERE id = $id",
@@ -218,6 +223,13 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
                     sent++;
                     continue;
                 }
+                // A number discarded here that is of a nota at the API (the sale arrived, its answer was lost): not inutilized
+                if (item.Kind == NfceContingency.DiscardKind && e.Code == "fiscal_number_used")
+                {
+                    MarkSent(item, null);
+                    sent++;
+                    continue;
+                }
                 // A 401 goes up: nothing goes until the operator signs in again
                 if (e.Status is >= 500 or 408 or 429)
                 {
@@ -253,11 +265,13 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
         {
             // Never sent: the record exists only here (an NFC-e asked is only the request; a sale
             // discarded takes its NFC-e along)
-            if (found[0].Kind != Nfce.Kind)
+            if (found[0].Kind is not (Nfce.Kind or NfceContingency.DiscardKind))
                 db.Execute($"DELETE FROM {Mirrors.Of(found[0].Kind).Entity} WHERE id = $id", "id", found[0].EntityId);
             if (found[0].Kind is "sales_order" or Nfce.Kind)
             {
-                // A nota printed off-line goes too: its number is inutilized (docs/12 §4.5)
+                // A nota printed off-line goes too: its number goes in the queue to be inutilized
+                // at the SEFAZ by the API (docs/12 §4.5)
+                NfceContingency.EnqueueDiscard(db, found[0].EntityId);
                 if (found[0].Kind == "sales_order")
                     db.Execute("DELETE FROM outbox WHERE kind = $kind AND entity_id = $e AND status <> 'sent'",
                         "kind", Nfce.Kind, "e", found[0].EntityId);

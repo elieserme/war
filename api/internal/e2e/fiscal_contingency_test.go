@@ -155,3 +155,53 @@ func TestAnNFCeInContingencyRejectedKeepsItsKey(t *testing.T) {
 	eq(t, s(t, acbr.lastDPS(), "infNFe.Id"), "NFe"+key)
 	eqJSON(t, at(acbr.lastDPS(), "infNFe.ide.tpEmis"), `9`)
 }
+
+func TestANumberThePDVDiscardedIsInutilized(t *testing.T) {
+	api, acbr := fiscalAPI(t)
+	o := api.signup("Loja A")
+	openCash(api, o, "0")
+	api.nfeCompany(o)
+	api.put("/v1/fiscal/settings", M{"nfce": M{"enabled": true}}, o).Expect(200)
+	pdv := uuid.NewString()
+	api.put("/v1/fiscal/nfce-stations/"+pdv, M{"name": "Caixa 1"}, o).Expect(201)
+	discard := "/v1/fiscal/nfce-stations/" + pdv + "/discards"
+	api.post(discard, M{"environment": "teste", "number": 3}, o).Invalid("environment")
+	api.post(discard, M{"environment": "homologacao", "number": 0}, o).Invalid("number")
+	api.post("/v1/fiscal/nfce-stations/"+uuid.NewString()+"/discards", M{"environment": "homologacao", "number": 3}, o).
+		Problem(404, "not_found")
+
+	// The sale with the nota 3 was discarded on the PDV: the number is inutilized at once
+	ev := api.post(discard, M{"environment": "homologacao", "number": 3}, o).Expect(201)
+	eq(t, s(t, ev, "status"), "pending")
+	eqJSON(t, acbr.lastDPS(), `{"ambiente": "homologacao", "cnpj": "`+o.CompanyID+`", "ano": `+
+		fmt.Sprint(time.Now().Year()%100)+`, "serie": 2, "numero_inicial": 3, "numero_final": 3,
+		"justificativa": "NFC-e descartada no PDV Caixa 1 sem enviar a venda"}`)
+	// Asked again (the answer lost): the same inutilização
+	again := api.post(discard, M{"environment": "homologacao", "number": 3}, o).Expect(200)
+	eq(t, s(t, again, "id"), s(t, ev, "id"))
+	if _, err := fiscal.Poll(t.Context(), api.app, time.Now().Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	list := api.get("/v1/fiscal/inutilizations", o).Expect(200)
+	eq(t, size(t, list), 1)
+	eq(t, s(t, list, "[0].status"), "registered")
+	eq(t, s(t, list, "[0].model"), "nfce")
+	eqJSON(t, at(list, "[0].series"), `2`)
+	// The PDV goes on after it
+	eqJSON(t, at(api.put("/v1/fiscal/nfce-stations/"+pdv, M{"name": "Caixa 1"}, o).Expect(200), "nextNumber"), `4`)
+
+	// A number of a nota the API has (the sale arrived, the answer to the PDV was lost): kept
+	product := fiscalProduct(api, o, "CABO", "19.90", "85444200")
+	sale := counterSale(api, o, product, "desktop", nil)
+	issued := time.Now().Add(-time.Hour).Truncate(time.Second)
+	key := contingencyKey(o.CompanyID, issued, 2, 5, "12345678")
+	api.post("/v1/sales-orders/"+sale+"/nfce", M{"contingency": M{"station": pdv, "number": 5, "code": "12345678",
+		"issuedAt": issued.Format(time.RFC3339), "enteredAt": issued.Format(time.RFC3339),
+		"reason": "Sem conexão com a internet no caixa", "accessKey": key,
+		"qrCode": "https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p=" + key + "|3|2|01|19.90|||assinatura"}}, o).Expect(202)
+	api.post(discard, M{"environment": "homologacao", "number": 5}, o).Problem(409, "fiscal_number_used")
+	eq(t, size(t, api.get("/v1/fiscal/inutilizations", o).Expect(200)), 1)
+	// Of another company: not found
+	b := api.signup("Loja B")
+	api.post(discard, M{"environment": "homologacao", "number": 4}, b).Problem(404, "not_found")
+}

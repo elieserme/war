@@ -17,8 +17,9 @@ import type {OutboxError, OutboxItem} from '../sync/engine';
 /** What the item is: the code of the record made here, when it has one */
 function titleOf(item: OutboxItem, kind: string): string {
   try {
-    const body = item.body ? (JSON.parse(item.body) as {code?: string; name?: string}) : {};
-    const label = body.code ?? body.name;
+    const body = item.body ? (JSON.parse(item.body) as {code?: string; name?: string; number?: number}) : {};
+    // The number of an NFC-e discarded (nfce_discard)
+    const label = body.code ?? body.name ?? (body.number ? `nº ${body.number}` : undefined);
     return label ? `${kind} ${label}` : kind;
   } catch {
     return kind;

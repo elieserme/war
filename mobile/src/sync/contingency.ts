@@ -275,10 +275,33 @@ export async function contingencyNote(db: Db, saleId: string): Promise<Contingen
 /** The nota made here and not yet at the API (the card says "emitida em contingência") */
 export const nfceOffline = (doc: FiscalDocument) => (doc.status as string) === OFFLINE;
 
-/** The nota of a sale that never reached the API goes with it (its number is inutilized at the API, 11 §14.6) */
-export async function dropContingency(tx: Db, saleId: string): Promise<void> {
+/** The kind of the outbox item that asks the API to inutilize a number discarded here */
+export const NFCE_DISCARD_KIND = 'nfce_discard';
+
+/**
+ * The nota of a sale that never reached the API goes with it (in the transaction of the discard);
+ * the note dropped, whose number the caller asks the API to inutilize (discardItem), or null
+ */
+export async function dropContingency(tx: Db, saleId: string): Promise<ContingencyNote | null> {
+  const note = await contingencyNote(tx, saleId);
   await tx.run('delete from meta where key = ?', [noteKey(saleId)]);
   await tx.run("delete from meta where key = ? and json_extract(value, '$.status') = ?", [`nfce:${saleId}`, OFFLINE]);
+  return note;
+}
+
+/**
+ * The outbox item of a number discarded: POST /fiscal/nfce-stations/{station}/discards, which
+ * inutilizes it at the SEFAZ (11 §14.6). Its entity is the number in the series of the PDV, not the
+ * sale (the sale is gone).
+ */
+export function discardItem(note: ContingencyNote) {
+  return {
+    kind: NFCE_DISCARD_KIND,
+    entityId: `${note.station}:${note.environment}:${note.number}`,
+    method: 'POST' as const,
+    path: `/fiscal/nfce-stations/${note.station}/discards`,
+    body: {environment: note.environment, number: note.number},
+  };
 }
 
 /** The DANFE in contingency until the API's receipt has the NFC-e authorized: the nota printed here */

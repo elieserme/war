@@ -10,6 +10,7 @@ package fiscal
 //	PUT /v1/fiscal/nfce-stations/{id}   the PDV (the install of the app): its series and what it needs off-line
 //	GET /v1/fiscal/nfce-stations        the PDVs of the company
 //	GET /v1/fiscal/nfce-stations/{id}   one
+//	POST /v1/fiscal/nfce-stations/{id}/discards   a number the PDV printed and discarded: inutilized
 
 import (
 	"context"
@@ -66,6 +67,82 @@ func stationRoutes(h *handlers, g *core.Router) {
 	g.PUT("/nfce-stations/:id", h.putStation)
 	g.GET("/nfce-stations", h.listStations)
 	g.GET("/nfce-stations/:id", h.getStation)
+	g.POST("/nfce-stations/:id/discards", h.discardNumber)
+}
+
+// discardNumber is POST /v1/fiscal/nfce-stations/{id}/discards (fiscal.issue): a number of the
+// series of the PDV that it used off-line for a sale it discarded (the sale never reached the API).
+// The number is inutilized at the SEFAZ at once, as POST /fiscal/inutilizations (201 with the
+// event); already inutilized, 200 with that one; of a nota the API has (the answer to the PDV was
+// lost), 409 fiscal_number_used and nothing is done.
+func (h *handlers) discardNumber(c fiber.Ctx) error {
+	ctx := c.Context()
+	caller, tenant, id, err := h.app.StartWithID(c, "fiscal.issue", "id")
+	if err != nil {
+		return err
+	}
+	body, err := core.ReadBody(c)
+	if err != nil {
+		return err
+	}
+	var r struct {
+		Environment *string `json:"environment"`
+		Number      *int64  `json:"number"`
+	}
+	if err := body.Parse("discard", &r); err != nil {
+		return err
+	}
+	var errs core.Errors
+	if r.Environment == nil || (*r.Environment != Homologation && *r.Environment != Production) {
+		errs.Add("environment", "Use homologacao ou producao.")
+	}
+	if r.Number == nil || *r.Number < 1 || *r.Number > 999_999_999 {
+		errs.Add("number", "O número vai de 1 a 999999999.")
+	}
+	if err := errs.Check(); err != nil {
+		return err
+	}
+	environment, number := *r.Environment, int32(*r.Number)
+	var st station
+	var kept *event
+	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+		err := st.scan(q.QueryRow(ctx, "select "+stationColumns+" from nfce_station where tenant_id = $1 and id = $2", tenant, id))
+		if core.IsNoRows(err) {
+			return core.NotFound()
+		}
+		if err != nil {
+			return core.DBErr(err)
+		}
+		var used bool
+		if err := q.QueryRow(ctx, `select exists (select 1 from fiscal_document where tenant_id = $1 and kind = 'nfce'
+			and environment = $2 and series = $3::int::text and number = $4::int::text)`,
+			tenant, environment, int(st.Series), number).Scan(&used); err != nil {
+			return core.DBErr(err)
+		}
+		if used {
+			return core.NewProblem(http.StatusConflict, "fiscal_number_used", "Número usado",
+				fmt.Sprintf("O número %d da série %d já é de uma NFC-e: não é inutilizado.", number, st.Series))
+		}
+		row := q.QueryRow(ctx, "select "+eventColumns+` from fiscal_event where tenant_id = $1 and kind = 'inutilization'
+			and model = 65 and environment = $2 and series = $3 and status in ('pending', 'registered')
+			and number_start <= $4 and number_end >= $4 order by created_at limit 1`, tenant, environment, st.Series, number)
+		if kept, err = scanEvent(row); core.IsNoRows(err) {
+			kept, err = nil, nil
+		}
+		return core.DBErr(err)
+	})
+	if err != nil {
+		return err
+	}
+	if kept != nil {
+		return core.OK(c, kept.view())
+	}
+	ev, err := h.inutilizeNumbers(ctx, tenant, caller.UserID, inutilization{kind: "nfce", environment: environment,
+		series: &st.Series, start: number, end: number, reason: "NFC-e descartada no PDV " + st.Name + " sem enviar a venda"})
+	if err != nil {
+		return err
+	}
+	return core.Created(c, ev.view(), "/v1/fiscal-events/"+ev.ID.String())
 }
 
 type station struct {

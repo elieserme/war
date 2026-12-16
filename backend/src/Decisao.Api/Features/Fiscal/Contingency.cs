@@ -22,12 +22,21 @@ namespace Decisao.Api.Features.Fiscal;
 //	PUT /v1/fiscal/nfce-stations/{id}   the PDV (the install of the app): its series and what it needs off-line
 //	GET /v1/fiscal/nfce-stations        the PDVs of the company
 //	GET /v1/fiscal/nfce-stations/{id}   one
+//	POST /v1/fiscal/nfce-stations/{id}/discards   a number the PDV printed and discarded: inutilized
 
 /// <summary>The body of PUT /v1/fiscal/nfce-stations/{id}</summary>
 [BodyName("station")]
 public sealed class NfceStationInput
 {
     public string? Name { get; set; }
+}
+
+/// <summary>The body of POST /v1/fiscal/nfce-stations/{id}/discards</summary>
+[BodyName("discard")]
+public sealed class NfceDiscardInput
+{
+    public string? Environment { get; set; }
+    public long? Number { get; set; }
 }
 
 /// <summary>The contingency of POST /v1/sales-orders/{id}/nfce: the nota the PDV issued off-line</summary>
@@ -269,6 +278,51 @@ public sealed partial class FiscalService
         var s = await Load(tenant, ct);
         var st = await db.NfceStations.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct) ?? throw Problem.NotFound().ToException();
         return await StationView(tenant, st, co, s, ct);
+    }
+
+    /// <summary>
+    /// POST /v1/fiscal/nfce-stations/{id}/discards: a number of the series of the PDV that it used
+    /// off-line for a sale it discarded (the sale never reached the API). The number is inutilized
+    /// at the SEFAZ at once, as POST /fiscal/inutilizations (Created with the event); already
+    /// inutilized, that one (not Created); of a nota the API has (the answer to the PDV was lost),
+    /// 409 fiscal_number_used and nothing is done.
+    /// </summary>
+    public async Task<(JsonObject View, bool Created)> DiscardNumber(string tenant, Guid actor, Guid id, NfceDiscardInput r, CancellationToken ct)
+    {
+        var e = new FieldErrors();
+        if (r.Environment is not (Homologation or Production))
+        {
+            e.Add("environment", "Use homologacao ou producao.");
+        }
+        if (r.Number is not (>= 1 and <= 999_999_999))
+        {
+            e.Add("number", "O número vai de 1 a 999999999.");
+        }
+        e.ThrowIfAny();
+        var (environment, number) = (r.Environment!, (int)r.Number!.Value);
+        var st = await db.NfceStations.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.TenantId == tenant && t.Id == id, ct)
+            ?? throw Problem.NotFound().ToException();
+        int series = st.Series;
+        var used = await db.Database.SqlQuery<bool>($"""
+            select exists (select 1 from fiscal_document where tenant_id = {tenant} and kind = 'nfce'
+                and environment = {environment} and series = {series}::int::text and number = {number}::int::text) as "Value"
+            """).ToListAsync(ct);
+        if (used[0])
+        {
+            throw new Problem(409, "fiscal_number_used", "Número usado",
+                $"O número {number} da série {series} já é de uma NFC-e: não é inutilizado.").ToException();
+        }
+        var kept = await db.FiscalEvents.IgnoreQueryFilters().AsNoTracking()
+            .Where(v => v.TenantId == tenant && v.Kind == "inutilization" && v.Model == ModelNfce && v.Environment == environment
+                && v.Series == st.Series && (v.Status == Pending || v.Status == Registered) && v.NumberStart <= number && v.NumberEnd >= number)
+            .OrderBy(v => v.CreatedAt).FirstOrDefaultAsync(ct);
+        if (kept is not null)
+        {
+            return (View(kept), false);
+        }
+        var ev = await InutilizeNumbers(tenant, actor, new Inutilization("nfce", environment, st.Series, number, number,
+            "NFC-e descartada no PDV " + st.Name + " sem enviar a venda"), ct);
+        return (View(ev), true);
     }
 
     private static DateTime? Instant3339(string text) =>
