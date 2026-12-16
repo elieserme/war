@@ -57,6 +57,17 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
     public override IQueryable<FinancialTitle> Query(AppDbContext db) =>
         db.FinancialTitles.Include(t => t.Installments.OrderBy(i => i.InstallmentNumber).ThenBy(i => i.Id));
 
+    public override async Task Load(Sql sql, IReadOnlyList<FinancialTitle> records, CancellationToken ct)
+    {
+        await sql.Children(records, e => e.Installments, nameof(FinancialInstallment.TitleId), c => c.TitleId, "t.installment_number, t.id", ct);
+    }
+
+    public override async Task SaveChildren(Sql sql, FinancialTitle record, FinancialTitle? stored, CancellationToken ct)
+    {
+        await sql.SaveChildren(stored?.Installments, record.Installments, c => c.TitleId = record.Id, ct);
+    }
+
+
     private static bool IsOpen(string status) => status is "open" or "partial";
 
     private static FinancialInstallmentResponse View(FinancialInstallment i, DateOnly today) => new(i.Id, i.InstallmentNumber,
@@ -271,30 +282,30 @@ public sealed class FinancialTitleResource : CrudResource<FinancialTitle, Financ
         }
     }
 
-    public override Task<IQueryable<FinancialTitle>> FilterList(AppDbContext db, IQueryable<FinancialTitle> query,
-        QueryParams parameters, Caller caller)
+    public override Task FilterList(Sql sql, SqlText where, QueryParams parameters, Caller caller)
     {
         var from = parameters.Date("dueFrom");
         var to = parameters.Date("dueTo");
         var overdue = parameters.Flag("overdue");
         if (from is null && to is null && !overdue)
         {
-            return Task.FromResult(query);
+            return Task.CompletedTask;
         }
-        var installments = db.FinancialInstallments.AsQueryable();
+        // A title with an installment due in the period (overdue: open and before today)
+        where.Push(" and exists (select 1 from financial_installment i where i.tenant_id = t.tenant_id and i.title_id = t.id");
         if (from is { } f)
         {
-            installments = installments.Where(i => i.DueDate >= f);
+            where.And($"i.due_date >= {f}");
         }
-        if (to is { } t)
+        if (to is { } u)
         {
-            installments = installments.Where(i => i.DueDate <= t);
+            where.And($"i.due_date <= {u}");
         }
         if (overdue)
         {
-            var today = Clock.Today();
-            installments = installments.Where(i => i.DueDate < today && (i.Status == "open" || i.Status == "partial"));
+            where.And($"i.due_date < {Clock.Today()} and i.status in ('open', 'partial')");
         }
-        return Task.FromResult(query.Where(title => installments.Any(i => i.TitleId == title.Id)));
+        where.Push(")");
+        return Task.CompletedTask;
     }
 }

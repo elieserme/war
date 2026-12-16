@@ -79,6 +79,19 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
     public override IQueryable<SalesOrder> Query(AppDbContext db) => db.SalesOrders
         .Include(o => o.Items.OrderBy(i => i.Line).ThenBy(i => i.Id)).Include(o => o.Payments.OrderBy(p => p.Id));
 
+    public override async Task Load(Sql sql, IReadOnlyList<SalesOrder> records, CancellationToken ct)
+    {
+        await sql.Children(records, e => e.Items, nameof(SalesOrderItem.SalesOrderId), c => c.SalesOrderId, "t.line, t.id", ct);
+        await sql.Children(records, e => e.Payments, nameof(SalesOrderPayment.SalesOrderId), c => c.SalesOrderId, "t.id", ct);
+    }
+
+    public override async Task SaveChildren(Sql sql, SalesOrder record, SalesOrder? stored, CancellationToken ct)
+    {
+        await sql.SaveChildren(stored?.Items, record.Items, c => c.SalesOrderId = record.Id, ct);
+        await sql.SaveChildren(stored?.Payments, record.Payments, c => c.SalesOrderId = record.Id, ct);
+    }
+
+
     public override Expression<Func<SalesOrder, bool>>? Visible(Caller caller)
     {
         var user = caller.UserId;
@@ -90,22 +103,33 @@ public sealed class SalesOrderResource : CrudResource<SalesOrder, SalesOrderRequ
         return all ? o => stores.Contains(o.StoreId) : o => o.SellerId == user && stores.Contains(o.StoreId);
     }
 
+    public override Action<SqlText>? Scope(Caller caller)
+    {
+        var user = caller.UserId;
+        var all = caller.Can(ViewAll);
+        if (caller.StoreScope() is not { } stores)
+        {
+            return all ? null : where => where.And($"t.seller_id = {user}");
+        }
+        var ids = stores.ToArray();
+        return all ? where => where.And($"t.store_id = any({ids})") : where => where.And($"t.seller_id = {user} and t.store_id = any({ids})");
+    }
+
     public override bool SeesSnapshot(Caller caller, System.Text.Json.Nodes.JsonNode data) =>
         (caller.Can(ViewAll) || Holds(data, "sellerId", caller.UserId))
         && (caller.StoreScope() is not { } stores || Holds(data, "storeId", stores));
 
-    public override Task<IQueryable<SalesOrder>> FilterList(AppDbContext db, IQueryable<SalesOrder> query, QueryParams parameters,
-        Caller caller)
+    public override Task FilterList(Sql sql, SqlText where, QueryParams parameters, Caller caller)
     {
         if (parameters.Date("dateFrom") is { } from)
         {
-            query = query.Where(o => o.IssueDate >= from);
+            where.And($"t.issue_date >= {from}");
         }
         if (parameters.Date("dateTo") is { } to)
         {
-            query = query.Where(o => o.IssueDate <= to);
+            where.And($"t.issue_date <= {to}");
         }
-        return Task.FromResult(query);
+        return Task.CompletedTask;
     }
 
     public static SalesOrderResponse Snap(SalesOrder e) => new(e.Id, e.Number, e.Code, e.Channel, e.Status, e.CustomerId, e.CustomerName,

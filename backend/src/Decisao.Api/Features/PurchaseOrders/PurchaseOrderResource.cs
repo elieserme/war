@@ -25,6 +25,9 @@ public sealed class PurchaseOrderResource : CrudResource<PurchaseOrder, Purchase
     /// <summary>A member restricted to some stores sees and writes the orders of those only</summary>
     public override System.Linq.Expressions.Expression<Func<PurchaseOrder, bool>>? Visible(Common.Security.Caller caller) =>
         caller.StoreScope() is { } stores ? o => stores.Contains(o.StoreId) : null;
+
+    public override Action<SqlText>? Scope(Common.Security.Caller caller) =>
+        caller.StoreScope() is { } stores ? where => where.And($"t.store_id = any({stores.ToArray()})") : null;
     public override bool SeesSnapshot(Common.Security.Caller caller, System.Text.Json.Nodes.JsonNode data) =>
         caller.StoreScope() is not { } stores || Holds(data, "storeId", stores);
     public override IReadOnlyList<string> Search => ["code", "notes"];
@@ -54,6 +57,17 @@ public sealed class PurchaseOrderResource : CrudResource<PurchaseOrder, Purchase
 
     public override IQueryable<PurchaseOrder> Query(AppDbContext db) =>
         db.PurchaseOrders.Include(o => o.Items.OrderBy(i => i.Line).ThenBy(i => i.Id));
+
+    public override async Task Load(Sql sql, IReadOnlyList<PurchaseOrder> records, CancellationToken ct)
+    {
+        await sql.Children(records, e => e.Items, nameof(PurchaseOrderItem.PurchaseOrderId), c => c.PurchaseOrderId, "t.line, t.id", ct);
+    }
+
+    public override async Task SaveChildren(Sql sql, PurchaseOrder record, PurchaseOrder? stored, CancellationToken ct)
+    {
+        await sql.SaveChildren(stored?.Items, record.Items, c => c.PurchaseOrderId = record.Id, ct);
+    }
+
 
     public static PurchaseOrderResponse Snap(PurchaseOrder e) => new(e.Id, e.Number, e.Code, e.SupplierId, e.StoreId, e.WarehouseId,
         e.Status, e.IssueDate, e.ExpectedDate, e.PaymentTermId, e.Subtotal, e.DiscountAmount, e.FreightAmount, e.OtherCosts, e.Total,

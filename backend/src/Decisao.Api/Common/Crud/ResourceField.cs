@@ -1,5 +1,5 @@
 using System.Linq.Expressions;
-using System.Reflection;
+using Decisao.Api.Infrastructure.Persistence;
 
 namespace Decisao.Api.Common.Crud;
 
@@ -18,13 +18,17 @@ public enum FieldKind
 /// A field of a resource that lists filter (?name:op=value) and sort (?sort=-name) on: its
 /// name in the API, its kind (from the type of the property) and the property of the entity
 /// </summary>
-public sealed class ResourceField<TEntity>
+public sealed class ResourceField<TEntity> where TEntity : class
 {
-    private static readonly NullabilityInfoContext Nullability = new();
-
     public string Name { get; }
     public FieldKind Kind { get; }
-    public LambdaExpression Selector { get; }
+
+    /// <summary>The column of the property, in the table of the entity</summary>
+    public string Column { get; }
+
+    /// <summary>The type of the property (an int, a long... for the integers)</summary>
+    public Type Type { get; }
+
     public bool Nullable { get; }
 
     /// <summary>The permission the field needs to filter or sort on (a cost); without it, the field is not there</summary>
@@ -36,11 +40,12 @@ public sealed class ResourceField<TEntity>
         return this;
     }
 
-    private ResourceField(string name, FieldKind kind, LambdaExpression selector, bool nullable)
+    private ResourceField(string name, FieldKind kind, string column, Type type, bool nullable)
     {
         Name = name;
         Kind = kind;
-        Selector = selector;
+        Column = column;
+        Type = type;
         Nullable = nullable;
     }
 
@@ -48,11 +53,10 @@ public sealed class ResourceField<TEntity>
     {
         var type = typeof(TProperty);
         var underlying = System.Nullable.GetUnderlyingType(type);
-        var nullable = underlying is not null;
-        if (type == typeof(string) && selector.Body is MemberExpression { Member: PropertyInfo property })
-        {
-            nullable = Nullability.Create(property).ReadState == NullabilityState.Nullable;
-        }
+        var member = selector.Body is MemberExpression { Member: var property } ? property.Name
+            : throw new ArgumentException($"{name}: the field is a property of the entity");
+        var map = Table<TEntity>.Map;
+        var nullable = underlying is not null || type == typeof(string) && map.Nullable.Contains(member);
         var t = underlying ?? type;
         var kind = t == typeof(string) ? FieldKind.Text
             : t == typeof(Guid) ? FieldKind.Uuid
@@ -62,6 +66,6 @@ public sealed class ResourceField<TEntity>
             : t == typeof(DateOnly) ? FieldKind.Date
             : t == typeof(DateTime) ? FieldKind.Instant
             : throw new ArgumentException($"{name}: a field of type {t.Name} is not filtered");
-        return new ResourceField<TEntity>(name, kind, selector, nullable);
+        return new ResourceField<TEntity>(name, kind, map.Column(member), t, nullable);
     }
 }

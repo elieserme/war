@@ -5,6 +5,39 @@ Cada item cita a seção afetada. Só entra aqui o que vale para o código em us
 abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core, frontend Metronic, PgBouncer, app desktop Lazarus) estão em
 [DEPRECATED.md](DEPRECATED.md).
 
+## API ASP.NET Core rumo ao Native AOT: SQL sem EF, começando pelo CRUD genérico (2026-12-16; 02)
+
+Segunda parte da preparação para o Native AOT: a troca do EF Core começa pelo CRUD genérico. Nada
+muda no contrato `/v1` (279 testes passam).
+
+- **Npgsql direto, com mapeadores gerados, e não o Dapper.AOT.** O Dapper.AOT 1.1.0 gera os
+  interceptadores no .NET 11, mas lê uma coluna `date` em `DateOnly` por `Convert.ChangeType` e
+  quebra, porque o Npgsql informa `DateTime` como tipo da coluna. O `[TypeHandler]` que deveria
+  resolver isso é ignorado pelo código gerado. O princípio é o mesmo, código gerado sem reflection,
+  com controle total de `DateOnly`, arrays e jsonb.
+- **O mapa das tabelas é gerado** (`Infrastructure/Persistence/Tables.g.cs`, `Table<T>.Map`). Cada
+  entidade tem suas colunas (a chave primeiro), o `insert`, o `update` e o `delete` com parâmetros
+  posicionais, o leitor da linha (`GetFieldValue<T>` por coluna), os binders com o `NpgsqlDbType` da
+  coluna e a comparação das linhas (`Same`, para não gravar o que não mudou). `TablesTests` escreve o
+  mapa a partir do modelo (`TABLES_WRITE=1`) e reprova se ele estiver diferente. Quando o EF sair,
+  a fonte passa a ser o esquema do banco.
+- **A camada `Sql`** (scoped) usa a conexão e a transação do contexto do EF, então os dois convivem
+  na mesma transação durante a troca. Os valores interpolados num `FormattableString` viram
+  parâmetros, nunca texto do SQL (`Raw` marca um fragmento feito pela API). As leituras pelo mapa
+  (`List`, `First`, `Find`, `Exists`, `Count`, `Children`) põem o `tenant_id` da requisição. As
+  gravações (`Insert`, `Update`, `Delete`, `Save`, `SaveChildren`, em lote numa ida ao banco) põem a
+  empresa e os carimbos, como os interceptors faziam, e recusam a linha de outra empresa. Todo
+  comando passa pelo guard do `TENANT_SQL_CHECK` e marca as tabelas sincronizadas que grava.
+- **O CRUD genérico é SQL.** `ListQuery` gera o `WHERE` e o `ORDER BY` com os mesmos operadores, sem
+  árvores de expressão. Os recursos declaram os filhos em `Load` (uma consulta por tipo de filho,
+  na ordem de antes) e `SaveChildren`, a visibilidade em `Scope`, e os filtros extras em
+  `FilterList`, os quatro em SQL. Lixeira, revisões e restauração leem a auditoria por SQL. O PUT
+  relê o registro como estava para comparar e gravar só o que mudou. O que os hooks gravam pelo
+  contexto vai antes do SQL do motor.
+- **Transição:** os hooks (`Validate`, `AfterCreate`, `BeforeDelete`) e as features continuam no EF,
+  assim como `Query`/`Visible`, que só as features usam. Eles saem quando as features passarem
+  para a `Sql`.
+
 ## API ASP.NET Core rumo ao Native AOT: JSON, OpenAPI e FastEndpoints (2026-12-16; 02)
 
 Primeira parte da preparação da `backend/` para o Native AOT. A troca do EF Core pelo Dapper.AOT

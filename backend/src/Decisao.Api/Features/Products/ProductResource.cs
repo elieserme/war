@@ -209,24 +209,23 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
         await context.Db.SaveChangesAsync();
     }
 
-    public override async Task<IQueryable<Product>> FilterList(AppDbContext db, IQueryable<Product> query, QueryParams parameters,
-        Caller caller)
+    public override async Task FilterList(Sql sql, SqlText where, QueryParams parameters, Caller caller)
     {
         if (parameters.Uuid("categoryId") is { } category)
         {
-            var tree = await ProductCategoryResource.Subtree(db, category);
-            query = query.Where(p => p.CategoryId != null && tree.Contains(p.CategoryId.Value));
+            var tree = (await ProductCategoryResource.Subtree(sql.Db, category)).ToArray();
+            where.And($"t.category_id = any({tree})");
         }
         if (parameters.Flag("lowStock"))
         {
-            var balances = db.StockBalances.AsQueryable();
+            // The stock of the product (in the warehouses of the store, if one is asked) below its minimum
+            where.Push(" and t.controls_stock and coalesce((select sum(b.quantity) from stock_balance b where b.tenant_id = t.tenant_id"
+                + " and b.product_id = t.id");
             if (parameters.Uuid("storeId") is { } store)
             {
-                balances = balances.Where(b => db.Warehouses.Any(w => w.Id == b.WarehouseId && w.StoreId == store));
+                where.And($"exists (select 1 from warehouse w where w.tenant_id = b.tenant_id and w.id = b.warehouse_id and w.store_id = {store})");
             }
-            query = query.Where(p => p.ControlsStock
-                && (balances.Where(b => b.ProductId == p.Id).Sum(b => (decimal?)b.Quantity) ?? 0m) < p.MinStock);
+            where.Push("), 0) < t.min_stock");
         }
-        return query;
     }
 }

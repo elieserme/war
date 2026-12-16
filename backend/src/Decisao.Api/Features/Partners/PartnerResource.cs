@@ -41,6 +41,19 @@ public sealed class PartnerResource : CrudResource<Partner, PartnerRequest, Part
     public override IQueryable<Partner> Query(AppDbContext db) =>
         db.Partners.Include(p => p.Addresses.OrderBy(a => a.Id)).Include(p => p.Contacts.OrderBy(c => c.Id));
 
+    public override async Task Load(Sql sql, IReadOnlyList<Partner> records, CancellationToken ct)
+    {
+        await sql.Children(records, e => e.Addresses, nameof(PartnerAddress.PartnerId), c => c.PartnerId, "t.id", ct);
+        await sql.Children(records, e => e.Contacts, nameof(PartnerContact.PartnerId), c => c.PartnerId, "t.id", ct);
+    }
+
+    public override async Task SaveChildren(Sql sql, Partner record, Partner? stored, CancellationToken ct)
+    {
+        await sql.SaveChildren(stored?.Addresses, record.Addresses, c => c.PartnerId = record.Id, ct);
+        await sql.SaveChildren(stored?.Contacts, record.Contacts, c => c.PartnerId = record.Id, ct);
+    }
+
+
     /// <summary>The children by id, the default address first</summary>
     public override PartnerResponse ToResponse(Partner e) => new(e.Id, e.Code, e.PersonType, e.Document, e.Name, e.TradeName,
         e.StateRegistration, e.IeIndicator, e.MunicipalRegistration, e.BirthDate, e.Email, e.Phone, e.Mobile, e.Whatsapp,

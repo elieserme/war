@@ -33,6 +33,12 @@ public sealed class StockTransferResource : CrudResource<StockTransfer, StockTra
 
     public override IQueryable<StockTransfer> Query(AppDbContext db) => db.StockTransfers.Include(t => t.Items.OrderBy(i => i.Id));
 
+    public override Task Load(Sql sql, IReadOnlyList<StockTransfer> records, CancellationToken ct) =>
+        sql.Children(records, e => e.Items, nameof(StockTransferItem.TransferId), c => c.TransferId, "t.id", ct);
+
+    public override Task SaveChildren(Sql sql, StockTransfer record, StockTransfer? stored, CancellationToken ct) =>
+        sql.SaveChildren(stored?.Items, record.Items, c => c.TransferId = record.Id, ct);
+
     public override StockTransferResponse ToResponse(StockTransfer e) => new(e.Id, e.Number, e.Code, e.FromWarehouseId, e.ToWarehouseId,
         e.Status, e.CompletedAt, e.Notes, e.Items.OrderBy(i => i.Id).Select(i => new StockTransferItemResponse(i.Id, i.ProductId, i.Quantity, Lots.Views(i.Lots))).ToList());
 

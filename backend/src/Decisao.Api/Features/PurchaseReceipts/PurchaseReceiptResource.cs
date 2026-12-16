@@ -52,6 +52,17 @@ public sealed class PurchaseReceiptResource : CrudResource<PurchaseReceipt, Purc
 
     public override IQueryable<PurchaseReceipt> Query(AppDbContext db) => db.PurchaseReceipts.Include(r => r.Items.OrderBy(i => i.Id));
 
+    public override async Task Load(Sql sql, IReadOnlyList<PurchaseReceipt> records, CancellationToken ct)
+    {
+        await sql.Children(records, e => e.Items, nameof(PurchaseReceiptItem.ReceiptId), c => c.ReceiptId, "t.id", ct);
+    }
+
+    public override async Task SaveChildren(Sql sql, PurchaseReceipt record, PurchaseReceipt? stored, CancellationToken ct)
+    {
+        await sql.SaveChildren(stored?.Items, record.Items, c => c.ReceiptId = record.Id, ct);
+    }
+
+
     public static PurchaseReceiptResponse Snap(PurchaseReceipt e) => new(e.Id, e.Number, e.Code, e.PurchaseOrderId, e.SupplierId,
         e.WarehouseId, e.Status, e.InvoiceNumber, e.InvoiceSeries, e.InvoiceKey, e.InvoiceDate, e.ReceivedAt, e.Subtotal, e.DiscountAmount,
         e.FreightAmount, e.OtherCosts, e.Total, e.GeneratePayable, e.PaymentTermId, e.FinancialCategoryId, e.Notes,
