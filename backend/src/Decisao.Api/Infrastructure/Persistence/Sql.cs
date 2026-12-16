@@ -3,9 +3,6 @@ using System.Text;
 using Decisao.Api.Common;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Domain.Common;
-using Decisao.Api.Infrastructure.Persistence.Interceptors;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace Decisao.Api.Infrastructure.Persistence;
@@ -114,26 +111,122 @@ public sealed class SqlText
 public readonly record struct Raw(string Sql);
 
 /// <summary>
-/// The SQL of a request, on the connection and in the transaction of its context (so it sees
-/// and is seen by what the context writes). A read of a company table through the maps
+/// The SQL of a scope (a request, a job): its connection, taken from the pool only while a
+/// statement, a transaction or an Open needs it, and its transaction (the write). A read of a company table through the maps
 /// (<see cref="List{T}"/>, <see cref="First{T}"/>...) is always of the company of the request,
-/// and the writes set the company and the stamps of the rows, as the interceptors of the context
-/// do. Every statement goes through the guard of TENANT_SQL_CHECK and marks the synced tables
+/// and the writes set the company and the stamps of the rows. Every statement goes through the guard of TENANT_SQL_CHECK and marks the synced tables
 /// it writes.
 /// </summary>
-public sealed class Sql(AppDbContext db, AppSettings settings)
+public sealed class Sql(TenantContext tenant, AppSettings settings, NpgsqlDataSource source) : IAsyncDisposable, IDisposable
 {
-    public string TenantId => db.CurrentTenantId;
+    private NpgsqlConnection? connection;
+    private int holds;
 
-    public TenantContext Tenant => db.Tenant;
+    public string TenantId => tenant.TenantId;
 
-    public AppDbContext Db => db;
+    public TenantContext Tenant => tenant;
 
-    private async ValueTask<NpgsqlCommand> Command(string text, IReadOnlyList<object?> args, CancellationToken ct)
+    /// <summary>The transaction of the scope (of the write), if one is open</summary>
+    public NpgsqlTransaction? Transaction { get; private set; }
+
+    /// <summary>
+    /// The connection of the scope, open while something holds it: a statement, a transaction,
+    /// an <see cref="Open"/> (a job that keeps its session). Out of those it goes back to the pool.
+    /// </summary>
+    private async ValueTask<Hold> Use(CancellationToken ct)
     {
-        Check(text);
-        var connection = await Connection(ct);
-        var command = new NpgsqlCommand(text, connection, Transaction);
+        connection ??= source.CreateConnection();
+        if (holds == 0 && connection.State != System.Data.ConnectionState.Open)
+        {
+            await connection.OpenAsync(ct);
+        }
+        holds++;
+        return new Hold(this, connection);
+    }
+
+    private async ValueTask Done()
+    {
+        if (--holds == 0 && connection is not null)
+        {
+            await connection.CloseAsync();
+        }
+    }
+
+    /// <summary>The connection held until the hold is disposed</summary>
+    public readonly struct Hold(Sql sql, NpgsqlConnection connection) : IAsyncDisposable
+    {
+        public NpgsqlConnection Connection => connection;
+
+        public ValueTask DisposeAsync() => sql.Done();
+    }
+
+    /// <summary>Keeps the connection (and its session) until <see cref="Close"/></summary>
+    public async Task Open(CancellationToken ct = default) => await Use(ct);
+
+    public ValueTask Close() => Done();
+
+    /// <summary>The connection, held until the hold is disposed (a command of its own: a batch, a copy)</summary>
+    public ValueTask<Hold> Connection(CancellationToken ct = default) => Use(ct);
+
+    /// <summary>A transaction of the scope; the statements of the scope run in it until it ends</summary>
+    public async Task<SqlTransaction> Begin(System.Data.IsolationLevel level = System.Data.IsolationLevel.ReadCommitted,
+        CancellationToken ct = default)
+    {
+        if (Transaction is not null)
+        {
+            throw new InvalidOperationException("a transaction is already open");
+        }
+        var hold = await Use(ct);
+        try
+        {
+            Transaction = await hold.Connection.BeginTransactionAsync(level, ct);
+        }
+        catch
+        {
+            await hold.DisposeAsync();
+            throw;
+        }
+        return new SqlTransaction(this, Transaction);
+    }
+
+    internal async ValueTask Ended(NpgsqlTransaction tx)
+    {
+        if (Transaction == tx)
+        {
+            Transaction = null;
+            await tx.DisposeAsync();
+            await Done();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Transaction is { } tx)
+        {
+            Transaction = null;
+            await tx.DisposeAsync();
+        }
+        holds = 0;
+        if (connection is not null)
+        {
+            await connection.DisposeAsync();
+            connection = null;
+        }
+    }
+
+    /// <summary>For a scope disposed synchronously (the DI of a scope without async)</summary>
+    public void Dispose()
+    {
+        Transaction?.Dispose();
+        Transaction = null;
+        holds = 0;
+        connection?.Dispose();
+        connection = null;
+    }
+
+    private static NpgsqlCommand Command(Hold hold, string text, IReadOnlyList<object?> args, NpgsqlTransaction? tx)
+    {
+        var command = new NpgsqlCommand(text, hold.Connection, tx);
         foreach (var arg in args)
         {
             command.Parameters.Add(Parameter(arg));
@@ -149,30 +242,18 @@ public sealed class Sql(AppDbContext db, AppSettings settings)
         {
             TenantSqlGuard.Verify(text);
         }
-        if (db.CurrentTenantId.Length > 0 && db.Database.CurrentTransaction is not null)
+        if (tenant.HasTenant && Transaction is not null)
         {
-            Sync.SyncedTables.Note(text, db.Tenant.Touched);
+            Sync.SyncedTables.Note(text, tenant.Touched);
         }
     }
-
-    /// <summary>The connection of the context, opened</summary>
-    public async ValueTask<NpgsqlConnection> Connection(CancellationToken ct = default)
-    {
-        var connection = (NpgsqlConnection)db.Database.GetDbConnection();
-        if (connection.State != System.Data.ConnectionState.Open)
-        {
-            await db.Database.OpenConnectionAsync(ct);
-        }
-        return connection;
-    }
-
-    /// <summary>The transaction of the context (of the write), if one is open</summary>
-    public NpgsqlTransaction? Transaction => (NpgsqlTransaction?)db.Database.CurrentTransaction?.GetDbTransaction();
 
     /// <summary>The rows of a statement, each read by <paramref name="read"/></summary>
     public async Task<List<TRow>> Rows<TRow>(SqlText sql, Func<DbDataReader, TRow> read, CancellationToken ct = default)
     {
-        await using var command = await Command(sql.ToString(), sql.Args, ct);
+        Check(sql.ToString());
+        await using var hold = await Use(ct);
+        await using var command = Command(hold, sql.ToString(), sql.Args, Transaction);
         await using var reader = await command.ExecuteReaderAsync(ct);
         var rows = new List<TRow>();
         while (await reader.ReadAsync(ct))
@@ -188,7 +269,9 @@ public sealed class Sql(AppDbContext db, AppSettings settings)
     /// <summary>The first column of the first row; default without a row or with null</summary>
     public async Task<TValue?> Scalar<TValue>(SqlText sql, CancellationToken ct = default)
     {
-        await using var command = await Command(sql.ToString(), sql.Args, ct);
+        Check(sql.ToString());
+        await using var hold = await Use(ct);
+        await using var command = Command(hold, sql.ToString(), sql.Args, Transaction);
         await using var reader = await command.ExecuteReaderAsync(ct);
         return await reader.ReadAsync(ct) && !reader.IsDBNull(0) ? reader.GetFieldValue<TValue>(0) : default;
     }
@@ -198,7 +281,9 @@ public sealed class Sql(AppDbContext db, AppSettings settings)
     /// <summary>A statement that answers no rows; the number of rows it changed</summary>
     public async Task<int> Execute(SqlText sql, CancellationToken ct = default)
     {
-        await using var command = await Command(sql.ToString(), sql.Args, ct);
+        Check(sql.ToString());
+        await using var hold = await Use(ct);
+        await using var command = Command(hold, sql.ToString(), sql.Args, Transaction);
         return await command.ExecuteNonQueryAsync(ct);
     }
 
@@ -274,7 +359,7 @@ public sealed class Sql(AppDbContext db, AppSettings settings)
     }
 
     private string Company() =>
-        db.CurrentTenantId.Length > 0 ? db.CurrentTenantId : throw new InvalidOperationException("a company table read without a company");
+        tenant.TenantId.Length > 0 ? tenant.TenantId : throw new InvalidOperationException("a company table read without a company");
 
     /// <summary>The rows of the table (of the company) read by its map</summary>
     public Task<List<T>> List<T>(SqlText sql, CancellationToken ct = default) where T : class
@@ -404,11 +489,11 @@ public sealed class Sql(AppDbContext db, AppSettings settings)
         {
             if (insert && row.TenantId.Length == 0)
             {
-                row.TenantId = db.CurrentTenantId;
+                row.TenantId = tenant.TenantId;
             }
-            if (row.TenantId.Length == 0 || row.TenantId != db.CurrentTenantId)
+            if (row.TenantId.Length == 0 || row.TenantId != tenant.TenantId)
             {
-                throw new InvalidOperationException($"{typeof(T).Name} of company '{row.TenantId}' saved for '{db.CurrentTenantId}'");
+                throw new InvalidOperationException($"{typeof(T).Name} of company '{row.TenantId}' saved for '{tenant.TenantId}'");
             }
         }
         if (entity is IAuditable stamped)
@@ -416,10 +501,10 @@ public sealed class Sql(AppDbContext db, AppSettings settings)
             if (insert)
             {
                 stamped.CreatedAt = now;
-                stamped.CreatedBy = db.Tenant.ActorId;
+                stamped.CreatedBy = tenant.ActorId;
             }
             stamped.UpdatedAt = now;
-            stamped.UpdatedBy = db.Tenant.ActorId;
+            stamped.UpdatedBy = tenant.ActorId;
         }
     }
 
@@ -437,7 +522,8 @@ public sealed class Sql(AppDbContext db, AppSettings settings)
             Stamp(entity, true, now);
         }
         Check(map.Insert);
-        await using var batch = new NpgsqlBatch(await Connection(ct), Transaction);
+        await using var hold = await Use(ct);
+        await using var batch = new NpgsqlBatch(hold.Connection, Transaction);
         foreach (var entity in entities)
         {
             var command = new NpgsqlBatchCommand(map.Insert);
@@ -474,7 +560,8 @@ public sealed class Sql(AppDbContext db, AppSettings settings)
             Stamp(entity, false, now);
         }
         Check(map.Update);
-        await using var batch = new NpgsqlBatch(await Connection(ct), Transaction);
+        await using var hold = await Use(ct);
+        await using var batch = new NpgsqlBatch(hold.Connection, Transaction);
         foreach (var entity in entities)
         {
             var command = new NpgsqlBatchCommand(map.Update);
@@ -498,7 +585,8 @@ public sealed class Sql(AppDbContext db, AppSettings settings)
             Stamp(entity, false, Clock.Now());
         }
         Check(map.Delete);
-        await using var batch = new NpgsqlBatch(await Connection(ct), Transaction);
+        await using var hold = await Use(ct);
+        await using var batch = new NpgsqlBatch(hold.Connection, Transaction);
         foreach (var entity in entities)
         {
             var command = new NpgsqlBatchCommand(map.Delete);
@@ -553,4 +641,22 @@ public sealed class Sql(AppDbContext db, AppSettings settings)
         await UpdateMany(changed, ct);
         await InsertMany(added, ct);
     }
+}
+
+/// <summary>A transaction of the scope: rolled back when disposed without a commit</summary>
+public sealed class SqlTransaction(Sql sql, NpgsqlTransaction tx) : IAsyncDisposable
+{
+    public async Task Commit(CancellationToken ct = default)
+    {
+        await tx.CommitAsync(ct);
+        await sql.Ended(tx);
+    }
+
+    public async Task Rollback(CancellationToken ct = default)
+    {
+        await tx.RollbackAsync(ct);
+        await sql.Ended(tx);
+    }
+
+    public ValueTask DisposeAsync() => sql.Ended(tx);
 }

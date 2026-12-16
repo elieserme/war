@@ -104,7 +104,7 @@ public static class StockViews
         }
         if (f.Category is { } category)
         {
-            var tree = (await ProductCategoryResource.Subtree(sql.Db, category)).ToArray();
+            var tree = (await ProductCategoryResource.Subtree(sql, category)).ToArray();
             where.Append($" and p.category_id = any({tree})");
         }
         if (f.Q?.Trim() is { Length: > 0 } text)

@@ -17,7 +17,7 @@ namespace Decisao.Api.Infrastructure.Persistence;
 /// </remarks>
 public sealed partial class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
-    /// <summary>The audit of the request, written by the AuditInterceptor in the save</summary>
+    /// <summary>The audit of the request, written by the commit of the write (Write.Commit)</summary>
     public AuditTrail Audit { get; private set; } = new();
 
     /// <summary>The company of the request, read by the query filters at each query</summary>
@@ -25,7 +25,7 @@ public sealed partial class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public TenantContext Tenant { get; private set; } = new();
 
-    /// <summary>The SQL of the request, on the connection and transaction of the context</summary>
+    /// <summary>The SQL of the request: its connection and transaction</summary>
     public Sql Sql { get; private set; } = null!;
 
     /// <summary>A context of the pool for the scope (the request), with its tenant and audit</summary>
@@ -34,7 +34,7 @@ public sealed partial class AppDbContext(DbContextOptions<AppDbContext> options)
         var db = services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContext();
         db.Tenant = services.GetRequiredService<TenantContext>();
         db.Audit = services.GetRequiredService<AuditTrail>();
-        db.Sql = new Sql(db, services.GetRequiredService<Common.Settings.AppSettings>());
+        db.Sql = services.GetRequiredService<Sql>();
         return db;
     }
 

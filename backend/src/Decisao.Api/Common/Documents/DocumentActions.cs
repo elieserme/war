@@ -31,8 +31,6 @@ public static class DocumentActions
             var stored = await CrudHelpers.Stored(resource, sql, id, ct);
             var before = CrudHelpers.Json(resource.Snapshot(record));
             await change(context, record);
-            // What the change left in the EF context goes first
-            await db.SaveChangesAsync(ct);
             await sql.Save(record, stored, ct);
             await resource.SaveChildren(sql, record, stored, ct);
             var snapshot = resource.Snapshot(record);

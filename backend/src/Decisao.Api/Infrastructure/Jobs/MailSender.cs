@@ -21,7 +21,7 @@ public static class MailSender
     /// <summary>Sends a batch; answers how many were tried (0 when none is due, or another replica holds the lock)</summary>
     public static async Task<int> SendPending(AppDbContext db, IMailer mailer, ILogger log, CancellationToken ct = default)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await using var tx = await db.Sql.Begin(ct: ct);
         if (!await db.Sql.Scalar<bool>($"select pg_try_advisory_xact_lock({SendLock})", ct))
         {
             return 0;
@@ -49,7 +49,7 @@ public static class MailSender
             }
         }
         await db.Sql.UpdateMany(list, ct);
-        await tx.CommitAsync(ct);
+        await tx.Commit(ct);
         return list.Count;
     }
 

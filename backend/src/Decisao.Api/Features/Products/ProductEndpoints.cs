@@ -69,7 +69,7 @@ public sealed class BulkPrice(AppDbContext db, Writes writes, Authenticator auth
         int updated;
         await using (var write = await writes.Begin(caller.Company(), caller.UserId, ct))
         {
-            var ids = byIds ? request.ProductIds!.ToArray() : (await ProductCategoryResource.Subtree(db, request.CategoryId!.Value)).ToArray();
+            var ids = byIds ? request.ProductIds!.ToArray() : (await ProductCategoryResource.Subtree(db.Sql, request.CategoryId!.Value)).ToArray();
             var list = byIds
                 ? await db.Sql.List<Product>($"t.id = any({ids})", "t.sku", ct)
                 : await db.Sql.List<Product>($"t.category_id = any({ids})", "t.sku", ct);

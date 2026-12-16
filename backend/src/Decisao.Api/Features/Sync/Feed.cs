@@ -468,7 +468,7 @@ public sealed class SyncChanges(AppDbContext db, Authenticator authenticator) : 
         var changes = new JsonArray();
         var (more, remaining) = (false, limit);
         // One snapshot for every entity: a sale and its stock come together
-        await using (var read = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct))
+        await using (var read = await db.Sql.Begin(System.Data.IsolationLevel.RepeatableRead, ct))
         {
             foreach (var entity in SyncFeed.Entities.Where(e => caller.Can(e.Permission)))
             {
@@ -492,7 +492,7 @@ public sealed class SyncChanges(AppDbContext db, Authenticator authenticator) : 
                 rows.ForEach(r => changes.Add((JsonNode)r));
                 more |= full;
             }
-            await read.CommitAsync(ct);
+            await read.Commit(ct);
         }
         await Send.OkAsync(new JsonObject { ["cursor"] = cursor.Encode(), ["more"] = more, ["scope"] = scope, ["changes"] = changes }, ct);
     }

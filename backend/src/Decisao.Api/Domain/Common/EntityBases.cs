@@ -3,14 +3,14 @@ namespace Decisao.Api.Domain.Common;
 /// <summary>
 /// A row of a company: tenant_id (the CNPJ of the company) leads its keys. The global query
 /// filter of the context keeps every query inside the company of the request, and the tenant
-/// interceptor stamps it on new rows.
+/// writes of Sql stamp it on new rows.
 /// </summary>
 public interface ITenantEntity
 {
     string TenantId { get; set; }
 }
 
-/// <summary>A row with the four stamps (created_at/by, updated_at/by), set by the interceptor</summary>
+/// <summary>A row with the four stamps (created_at/by, updated_at/by), set by the writes of Sql</summary>
 public interface IAuditable
 {
     DateTime? CreatedAt { get; set; }

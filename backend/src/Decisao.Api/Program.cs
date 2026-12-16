@@ -4,7 +4,6 @@ using Decisao.Api.Common.Security;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Demo;
 using Decisao.Api.Infrastructure.Persistence;
-using Decisao.Api.Infrastructure.Persistence.Interceptors;
 using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Infrastructure.Storage;
 using FastEndpoints;
@@ -75,7 +74,7 @@ builder.Services.AddScoped<TenantContext>();
 builder.Services.AddScoped<AuditTrail>();
 builder.Services.AddScoped<Authenticator>();
 builder.Services.AddScoped<Writes>();
-builder.Services.AddScoped(services => services.GetRequiredService<AppDbContext>().Sql);
+builder.Services.AddScoped<Sql>();
 builder.Services.AddScoped<Decisao.Api.Infrastructure.Jobs.Retention>();
 builder.Services.AddSingleton<ImageUrls>();
 builder.Services.AddSingleton<Images>();
@@ -117,26 +116,19 @@ else
 {
     builder.Services.AddSingleton<IObjectStorage, S3Storage>();
 }
-builder.Services.AddSingleton<TenantStampInterceptor>();
-builder.Services.AddSingleton<AuditInterceptor>();
-builder.Services.AddSingleton<TenantSqlGuard>();
-builder.Services.AddSingleton<Decisao.Api.Infrastructure.Sync.ChangeNotes>();
 builder.Services.AddSingleton<Decisao.Api.Infrastructure.Sync.Changes>();
 builder.Services.AddHostedService<Decisao.Api.Infrastructure.Sync.ChangeListener>();
 builder.Services.AddHostedService<Decisao.Api.Infrastructure.Sync.PushService>();
-// A pool of contexts with options built once (singleton interceptors): building the options
+// A pool of contexts with options built once (the migrations still use the context): building the options
 // and a new context per request was over a tenth of the CPU of a simple GET
 var connectionString = settings.ConnectionString();
 builder.Services.AddPooledDbContextFactory<AppDbContext>((services, options) =>
 {
     DesignTimeDbContextFactory.Configure(options, connectionString);
-    options.AddInterceptors(services.GetRequiredService<TenantStampInterceptor>(), services.GetRequiredService<AuditInterceptor>(),
-        services.GetRequiredService<Decisao.Api.Infrastructure.Sync.ChangeNotes>());
-    if (settings.TenantSqlCheck)
-    {
-        options.AddInterceptors(services.GetRequiredService<TenantSqlGuard>());
-    }
 });
+// One pool of connections: each scope (a request, a job) holds one only while a statement, a
+// transaction or an Open of its Sql needs it
+builder.Services.AddSingleton(_ => Npgsql.NpgsqlDataSource.Create(connectionString));
 builder.Services.AddScoped(AppDbContext.Rent);
 if (settings.CorsEnabled)
 {

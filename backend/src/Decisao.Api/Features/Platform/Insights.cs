@@ -7,8 +7,6 @@ using Decisao.Api.Common.Json;
 using Decisao.Api.Common.Problems;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace Decisao.Api.Features.Platform;
@@ -69,33 +67,24 @@ public static class Insights
     /// <summary>The rows of a query of the global tables; $1.. are the arguments</summary>
     public static async Task<List<object?[]>> Rows(AppDbContext db, string sql, CancellationToken ct, params object[] args)
     {
-        await db.Database.OpenConnectionAsync(ct);
-        try
+        await using var hold = await db.Sql.Connection(ct);
+        await using var command = new NpgsqlCommand(sql, hold.Connection, db.Sql.Transaction);
+        foreach (var arg in args)
         {
-            await using var command = (NpgsqlCommand)db.Database.GetDbConnection().CreateCommand();
-            command.CommandText = sql;
-            command.Transaction = (NpgsqlTransaction?)db.Database.CurrentTransaction?.GetDbTransaction();
-            foreach (var arg in args)
-            {
-                command.Parameters.Add(new NpgsqlParameter { Value = arg });
-            }
-            var rows = new List<object?[]>();
-            await using var reader = await command.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct))
-            {
-                var row = new object?[reader.FieldCount];
-                for (var i = 0; i < row.Length; i++)
-                {
-                    row[i] = await reader.IsDBNullAsync(i, ct) ? null : reader.GetValue(i);
-                }
-                rows.Add(row);
-            }
-            return rows;
+            command.Parameters.Add(new NpgsqlParameter { Value = arg });
         }
-        finally
+        var rows = new List<object?[]>();
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
         {
-            await db.Database.CloseConnectionAsync();
+            var row = new object?[reader.FieldCount];
+            for (var i = 0; i < row.Length; i++)
+            {
+                row[i] = await reader.IsDBNullAsync(i, ct) ? null : reader.GetValue(i);
+            }
+            rows.Add(row);
         }
+        return rows;
     }
 
     public static decimal Decimal(object? v) => Convert.ToDecimal(v ?? 0m, CultureInfo.InvariantCulture);

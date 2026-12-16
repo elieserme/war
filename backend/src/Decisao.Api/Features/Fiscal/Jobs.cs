@@ -24,7 +24,7 @@ public static class FiscalJobs
     /// <summary>Runs the work holding the session lock of the job; null when another replica holds it</summary>
     private static async Task<T?> Locked<T>(AppDbContext db, long key, Func<Task<T>> work, CancellationToken ct) where T : struct
     {
-        await db.Database.OpenConnectionAsync(ct);
+        await db.Sql.Open(ct);
         try
         {
             if (!await db.Sql.Scalar<bool>($"select pg_try_advisory_lock({key})", ct))
@@ -42,7 +42,7 @@ public static class FiscalJobs
         }
         finally
         {
-            await db.Database.CloseConnectionAsync();
+            await db.Sql.Close();
         }
     }
 
@@ -124,7 +124,7 @@ public static class FiscalJobs
                 {
                     continue;
                 }
-                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                await using var tx = await db.Sql.Begin(ct: ct);
                 await db.Sql.Execute($"update fiscal_settings set certificate_warned_days = {(short)level} where tenant_id = {d.TenantId}", ct);
                 var owners = await db.Sql.Rows($"""
                     select u.name, u.email from user_company uc join custom_user u on u.id = uc.user_id
@@ -141,7 +141,7 @@ public static class FiscalJobs
                             ["link"] = settings.WebUrl + "/settings/fiscal",
                         });
                 }
-                await tx.CommitAsync(ct);
+                await tx.Commit(ct);
                 sent += owners.Count;
             }
             return sent;

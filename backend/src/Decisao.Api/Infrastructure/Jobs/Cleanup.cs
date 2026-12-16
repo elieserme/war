@@ -11,7 +11,7 @@ public static class Cleanup
     /// <summary>false when another replica holds the lock</summary>
     public static async Task<bool> Run(AppDbContext db, CancellationToken ct = default)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await using var tx = await db.Sql.Begin(ct: ct);
         if (!await db.Sql.Scalar<bool>($"select pg_try_advisory_xact_lock({CleanupLock})", ct))
         {
             return false;
@@ -52,7 +52,7 @@ public static class Cleanup
             where a.target_type = 'contact_message' and a.data ? 'email'
                 and not exists (select 1 from contact_message c where c.id::text = a.target_id)
             """, ct);
-        await tx.CommitAsync(ct);
+        await tx.Commit(ct);
         return true;
     }
 }

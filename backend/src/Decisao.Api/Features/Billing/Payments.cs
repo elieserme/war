@@ -32,7 +32,7 @@ public sealed class Payments(AppDbContext db, AppSettings settings, AccessCache 
         var duplicate = false;
         var note = "";
         Invoice inv;
-        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        await using (var transaction = await db.Sql.Begin(ct: ct))
         {
             var tx = new BillingTx(db, settings, Clock.Now());
             // The subscription first, then the invoice (the order of every change of the billing)
@@ -66,7 +66,7 @@ public sealed class Payments(AppDbContext db, AppSettings settings, AccessCache 
                     await Invoices.RecordRefund(tx, inv, Invoices.Refundable(inv), reason, null, null, ct);
                     break;
             }
-            await transaction.CommitAsync(ct);
+            await transaction.Commit(ct);
         }
         if (changed)
         {

@@ -93,7 +93,6 @@ public sealed class SignUpEndpoint(AppDbContext db, Writes writes, AuditTrail tr
             await write.Commit(ct);
         }
 
-        db.ChangeTracker.Clear();
         AuthResponse response;
         await using (var write = await writes.BeginGlobal(userId, ct))
         {

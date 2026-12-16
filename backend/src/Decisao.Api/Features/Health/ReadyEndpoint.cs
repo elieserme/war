@@ -1,7 +1,6 @@
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Storage;
 using FastEndpoints;
-using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Features.Health;
 
@@ -18,7 +17,7 @@ public static class Checks
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
-            await db.Database.ExecuteSqlRawAsync("select 1", timeout.Token);
+            await db.Sql.Execute($"select 1", timeout.Token);
             return "UP";
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)

@@ -5,6 +5,25 @@ Cada item cita a seção afetada. Só entra aqui o que vale para o código em us
 abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core, frontend Metronic, PgBouncer, app desktop Lazarus) estão em
 [DEPRECATED.md](DEPRECATED.md).
 
+## API ASP.NET Core rumo ao Native AOT: transação, auditoria e sync fora do EF (2026-12-16; 02)
+
+Terceira parte: todas as features já liam e gravavam pela `Sql`; agora a infraestrutura também sai
+do EF. Nada muda no contrato `/v1` (279 testes passam). O EF continua só para as migrações.
+
+- **A `Sql` tem a própria conexão**, de um `NpgsqlDataSource` único (singleton). A conexão sai do
+  pool só enquanto algo a segura: um comando, uma transação (`Sql.Begin`, com o nível de
+  isolamento) ou um `Open`/`Close` de job que precisa da sessão (os advisory locks). Fora disso ela
+  volta ao pool, como o EF fazia. Assim uma requisição que chama a ACBr ou o Mercado Pago entre
+  duas consultas não prende uma conexão.
+- **`Write.Commit` grava a auditoria**: a `audit_revision` na primeira gravação da requisição e os
+  `audit_record` (inseridos ou, se a raiz já foi gravada, atualizados com o último snapshot), depois
+  o `pg_notify` das tabelas sincronizadas e o commit. Saem o `AuditInterceptor`, o
+  `TenantStampInterceptor` (a `Sql` carimba) e o `ChangeNotes` (a `Sql` marca as tabelas
+  sincronizadas). O `TenantSqlGuard` vira só a verificação estática que a `Sql` e os relatórios
+  chamam.
+- **Relatórios, insights e health** usam a conexão da `Sql` (`Connection()` devolve um *hold*), sem
+  `GetDbConnection`.
+
 ## API ASP.NET Core rumo ao Native AOT: SQL sem EF, começando pelo CRUD genérico (2026-12-16; 02)
 
 Segunda parte da preparação para o Native AOT: a troca do EF Core começa pelo CRUD genérico. Nada
@@ -21,22 +40,17 @@ muda no contrato `/v1` (279 testes passam).
   coluna e a comparação das linhas (`Same`, para não gravar o que não mudou). `TablesTests` escreve o
   mapa a partir do modelo (`TABLES_WRITE=1`) e reprova se ele estiver diferente. Quando o EF sair,
   a fonte passa a ser o esquema do banco.
-- **A camada `Sql`** (scoped) usa a conexão e a transação do contexto do EF, então os dois convivem
-  na mesma transação durante a troca. Os valores interpolados num `FormattableString` viram
-  parâmetros, nunca texto do SQL (`Raw` marca um fragmento feito pela API). As leituras pelo mapa
-  (`List`, `First`, `Find`, `Exists`, `Count`, `Children`) põem o `tenant_id` da requisição. As
-  gravações (`Insert`, `Update`, `Delete`, `Save`, `SaveChildren`, em lote numa ida ao banco) põem a
-  empresa e os carimbos, como os interceptors faziam, e recusam a linha de outra empresa. Todo
+- **A camada `Sql`** (scoped) tem a conexão e a transação da requisição. Os valores interpolados
+  num `FormattableString` viram parâmetros, nunca texto do SQL (`Raw` marca um fragmento feito pela
+  API). As leituras pelo mapa (`List`, `First`, `Find`, `Exists`, `Count`, `Children`) põem o
+  `tenant_id` da requisição. As gravações (`Insert`, `Update`, `Delete`, `Save`, `SaveChildren`, em
+  lote numa ida ao banco) põem a empresa e os carimbos e recusam a linha de outra empresa. Todo
   comando passa pelo guard do `TENANT_SQL_CHECK` e marca as tabelas sincronizadas que grava.
 - **O CRUD genérico é SQL.** `ListQuery` gera o `WHERE` e o `ORDER BY` com os mesmos operadores, sem
   árvores de expressão. Os recursos declaram os filhos em `Load` (uma consulta por tipo de filho,
   na ordem de antes) e `SaveChildren`, a visibilidade em `Scope`, e os filtros extras em
   `FilterList`, os quatro em SQL. Lixeira, revisões e restauração leem a auditoria por SQL. O PUT
-  relê o registro como estava para comparar e gravar só o que mudou. O que os hooks gravam pelo
-  contexto vai antes do SQL do motor.
-- **Transição:** os hooks (`Validate`, `AfterCreate`, `BeforeDelete`) e as features continuam no EF,
-  assim como `Query`/`Visible`, que só as features usam. Eles saem quando as features passarem
-  para a `Sql`.
+  relê o registro como estava para comparar e gravar só o que mudou.
 
 ## API ASP.NET Core rumo ao Native AOT: JSON, OpenAPI e FastEndpoints (2026-12-16; 02)
 

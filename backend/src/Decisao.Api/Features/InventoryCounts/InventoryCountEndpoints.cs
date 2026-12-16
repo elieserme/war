@@ -51,7 +51,7 @@ public sealed class StartInventoryCount : EndpointWithoutRequest<InventoryCountR
                     .Append($" and controls_stock and active and tracking = {Stock.Tracking.None}");
                 if (count.Scope == "category")
                 {
-                    var tree = (await ProductCategoryResource.Subtree(db, count.CategoryId!.Value)).ToArray();
+                    var tree = (await ProductCategoryResource.Subtree(db.Sql, count.CategoryId!.Value)).ToArray();
                     query.Append($" and category_id = any({tree})");
                 }
                 products = await db.Sql.Rows(query.Push(" order by name"), r => r.GetGuid(0));

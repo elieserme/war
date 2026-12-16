@@ -29,7 +29,7 @@ public sealed class Retention(AppDbContext db, AppSettings settings, IObjectStor
     public async Task<(int Warned, int Deleted)> Run(DateTime now, CancellationToken ct = default)
     {
         var days = settings.TenantInactiveDays;
-        await db.Database.OpenConnectionAsync(ct);
+        await db.Sql.Open(ct);
         try
         {
             if (!await db.Sql.Scalar<bool>($"select pg_try_advisory_lock({RetentionLock})", ct))
@@ -74,14 +74,14 @@ public sealed class Retention(AppDbContext db, AppSettings settings, IObjectStor
         }
         finally
         {
-            await db.Database.CloseConnectionAsync();
+            await db.Sql.Close();
         }
     }
 
     /// <summary>E-mails the active owners of the company, unless it was used meanwhile</summary>
     private async Task<bool> Warn(string company, string tradeName, DateTime seen, short seenWarnings, DateTime now, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await using var tx = await db.Sql.Begin(ct: ct);
         await db.Sql.Execute($"select 1 from company where id = {company} for update", ct);
         var row = await db.Sql.FirstAll<Company>($"t.id = {company}", ct: ct);
         if (row is null || row.LastAccessAt != seen || row.InactivityWarnings != seenWarnings)
@@ -117,7 +117,7 @@ public sealed class Retention(AppDbContext db, AppSettings settings, IObjectStor
         row.InactivityWarnings++;
         row.InactivityWarnedAt = now;
         await db.Sql.Update(row, ct);
-        await tx.CommitAsync(ct);
+        await tx.Commit(ct);
         log.LogInformation("Warned the {Owners} owners of the inactive company {Company} (warning {Warning}), deletion on {DeleteOn:yyyy-MM-dd}",
             owners.Count, company, row.InactivityWarnings, deleteAt);
         return true;
@@ -130,7 +130,7 @@ public sealed class Retention(AppDbContext db, AppSettings settings, IObjectStor
     /// </summary>
     public async Task<bool> Delete(string company, DateTime now, CancellationToken ct = default)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await using var tx = await db.Sql.Begin(ct: ct);
         await db.Sql.Execute($"select 1 from company where id = {company} for update", ct);
         var row = await db.Sql.FirstAll<Company>($"t.id = {company}", ct: ct);
         if (row is null || row.InactivityWarnings < 2 || row.LastAccessAt is { } seen && now - seen < settings.TenantInactiveDays * Day)
@@ -156,7 +156,7 @@ public sealed class Retention(AppDbContext db, AppSettings settings, IObjectStor
         {
             CompanyId = company, TradeName = row.TradeName, LastAccessAt = row.LastAccessAt, DeletedAt = now, UsersLeft = usersLeft,
         }, ct);
-        await tx.CommitAsync(ct);
+        await tx.Commit(ct);
         accesses.Invalidate();
         // The files go after the commit: a failure leaves orphans behind, never the company
         var files = 0;

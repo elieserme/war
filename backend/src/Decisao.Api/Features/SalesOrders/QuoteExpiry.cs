@@ -15,7 +15,7 @@ public static class QuoteExpiry
 
     public static async Task<int> Run(AppDbContext db, CancellationToken ct = default)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await using var tx = await db.Sql.Begin(ct: ct);
         var locked = await db.Sql.Scalar<bool>($"select pg_try_advisory_xact_lock({ExpiryLock})", ct);
         if (!locked)
         {
@@ -33,9 +33,9 @@ public static class QuoteExpiry
         // The offline clients of each company hear of it
         foreach (var company in companies.Distinct())
         {
-            await Infrastructure.Sync.SyncedTables.Notify(db, company, ["sales_order"], ct);
+            await Infrastructure.Sync.SyncedTables.Notify(db.Sql, company, ["sales_order"], ct);
         }
-        await tx.CommitAsync(ct);
+        await tx.Commit(ct);
         return expired;
     }
 }

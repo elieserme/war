@@ -2,9 +2,6 @@ using System.Data;
 using System.Data.Common;
 using System.Text;
 using Decisao.Api.Infrastructure.Persistence;
-using Decisao.Api.Infrastructure.Persistence.Interceptors;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace Decisao.Api.Features.Reports;
@@ -71,7 +68,7 @@ public sealed class ReportSql
 /// </summary>
 public sealed class SqlReader(AppDbContext db, bool check) : IAsyncDisposable
 {
-    private IDbContextTransaction? tx;
+    private SqlTransaction? tx;
 
     public AppDbContext Db => db;
 
@@ -81,7 +78,7 @@ public sealed class SqlReader(AppDbContext db, bool check) : IAsyncDisposable
 
     public async Task Begin(CancellationToken ct)
     {
-        tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        tx = await db.Sql.Begin(IsolationLevel.RepeatableRead, ct);
     }
 
     public async Task<List<object?[]>> Rows(ReportSql sql, CancellationToken ct = default)
@@ -90,10 +87,8 @@ public sealed class SqlReader(AppDbContext db, bool check) : IAsyncDisposable
         {
             TenantSqlGuard.Verify(sql.Text);
         }
-        await db.Database.OpenConnectionAsync(ct);
-        await using var command = (NpgsqlCommand)db.Database.GetDbConnection().CreateCommand();
-        command.CommandText = sql.Text;
-        command.Transaction = (NpgsqlTransaction?)tx?.GetDbTransaction();
+        await using var hold = await db.Sql.Connection(ct);
+        await using var command = new NpgsqlCommand(sql.Text, hold.Connection, db.Sql.Transaction);
         foreach (var arg in sql.Args)
         {
             command.Parameters.Add(new NpgsqlParameter { Value = arg });
@@ -105,8 +100,8 @@ public sealed class SqlReader(AppDbContext db, bool check) : IAsyncDisposable
     /// <summary>The rows of each statement, all sent in one round trip (the dashboard)</summary>
     public async Task<List<List<object?[]>>> Batch(IReadOnlyList<ReportSql> sqls, CancellationToken ct = default)
     {
-        await db.Database.OpenConnectionAsync(ct);
-        await using var batch = new NpgsqlBatch((NpgsqlConnection)db.Database.GetDbConnection(), (NpgsqlTransaction?)tx?.GetDbTransaction());
+        await using var hold = await db.Sql.Connection(ct);
+        await using var batch = new NpgsqlBatch(hold.Connection, db.Sql.Transaction);
         foreach (var sql in sqls)
         {
             if (check)
@@ -175,6 +170,5 @@ public sealed class SqlReader(AppDbContext db, bool check) : IAsyncDisposable
         {
             await tx.DisposeAsync();
         }
-        await db.Database.CloseConnectionAsync();
     }
 }

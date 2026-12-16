@@ -213,7 +213,7 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
     {
         if (parameters.Uuid("categoryId") is { } category)
         {
-            var tree = (await ProductCategoryResource.Subtree(sql.Db, category)).ToArray();
+            var tree = (await ProductCategoryResource.Subtree(sql, category)).ToArray();
             where.And($"t.category_id = any({tree})");
         }
         if (parameters.Flag("lowStock"))

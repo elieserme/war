@@ -387,7 +387,7 @@ public static class Invoices
     public static async Task<(int Made, int Changed)> Run(AppDbContext db, AppSettings settings, AccessCache accesses,
         ILogger log, DateTime now, CancellationToken ct = default)
     {
-        await db.Database.OpenConnectionAsync(ct);
+        await db.Sql.Open(ct);
         try
         {
             if (!await db.Sql.Scalar<bool>($"select pg_try_advisory_lock({BillingLock})", ct))
@@ -421,7 +421,7 @@ public static class Invoices
         }
         finally
         {
-            await db.Database.CloseConnectionAsync();
+            await db.Sql.Close();
         }
     }
 
@@ -429,9 +429,8 @@ public static class Invoices
     public static async Task<(bool Made, bool Changed)> Cycle(AppDbContext db, AppSettings settings, AccessCache accesses,
         string company, DateTime now, CancellationToken ct = default)
     {
-        db.ChangeTracker.Clear();
         bool made, changed;
-        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        await using (var transaction = await db.Sql.Begin(ct: ct))
         {
             var s = await Subscriptions.Load(db, company, true, now, ct);
             if (s is null)
@@ -442,9 +441,8 @@ public static class Invoices
             made = await Generate(tx, s, ct);
             changed = await Settle(tx, s, ct);
             await Reminders(tx, company, ct);
-            await transaction.CommitAsync(ct);
+            await transaction.Commit(ct);
         }
-        db.ChangeTracker.Clear();
         if (changed)
         {
             accesses.Invalidate();

@@ -39,7 +39,7 @@ public static class StorageCleanup
     /// <summary>Runs the cleanup; null when another replica holds the lock</summary>
     public static async Task<OrphanReport?> Run(AppDbContext db, IObjectStorage storage, ILogger log, DateTime now, CancellationToken ct = default)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await using var tx = await db.Sql.Begin(ct: ct);
         if (!await db.Sql.Scalar<bool>($"select pg_try_advisory_xact_lock({StorageLock})", ct))
         {
             return null;
@@ -128,7 +128,7 @@ public static class StorageCleanup
         {
             log.LogInformation("Storage cleanup: {Listed} listed, {Deleted} deleted, {Held} held, {Unknown} unknown", listed, deleted, held, unknown);
         }
-        await tx.CommitAsync(ct);
+        await tx.Commit(ct);
         return new OrphanReport(listed, deleted, held, unknown);
     }
 }

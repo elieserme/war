@@ -158,8 +158,6 @@ public static class Crud
         var record = new TEntity { Id = id };
         resource.Apply(request, record, context);
         await resource.Validate(context, request, record, null);
-        // What the hooks wrote through the context goes first
-        await context.Db.SaveChangesAsync();
         var sql = context.Sql;
         await sql.Insert(record);
         await resource.SaveChildren(sql, record, null, default);
@@ -518,7 +516,6 @@ public abstract class PutEndpoint<TResource, TEntity, TRequest, TResponse> : End
                 Resource.Apply(request, existing, context);
                 await Resource.Validate(context, request, existing, original);
                 var snapshot = Resource.Snapshot(existing);
-                await context.Db.SaveChangesAsync(ct);
                 await sql.Save(existing, original, ct);
                 await Resource.SaveChildren(sql, existing, original, ct);
                 if (Crud.Json(snapshot) != before)
@@ -560,8 +557,6 @@ public abstract class DeleteEndpoint<TResource, TEntity, TRequest, TResponse> : 
             var record = await Crud.Find(Resource, context.Sql, caller, id, ct) ?? throw Problem.NotFound().ToException();
             await Resource.BeforeDelete(context, record);
             var snapshot = Resource.Snapshot(record);
-            // What the hook wrote through the context goes first (the rows that refer to the record)
-            await context.Db.SaveChangesAsync(ct);
             await context.Sql.Delete(record, ct);
             context.Trail.Record(Resource.Entity, id, RevType.Delete, snapshot);
             await write.Commit(ct);
