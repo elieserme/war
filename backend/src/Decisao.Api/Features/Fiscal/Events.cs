@@ -270,9 +270,27 @@ public sealed partial class FiscalService
             errors.Add("model", "Use nfe ou nfce.");
         }
         errors.ThrowIfAny();
+        return View(await InutilizeNumbers(tenant, actor,
+            new Inutilization(kind, null, (short?)r.Series, (int)r.Start!.Value, (int)r.End!.Value, reason), ct));
+    }
+
+    /// <summary>
+    /// A range of numbers to inutilize: of NF-e or NFC-e (kind), in the environment of the settings
+    /// (or the one given: the PDV's nota off-line was numbered in it), in the series of the settings
+    /// (or the one given)
+    /// </summary>
+    private sealed record Inutilization(string Kind, string? Environment, short? Series, int Start, int End, string Reason);
+
+    /// <summary>
+    /// Checks the numbers (never used by a nota nor inutilized, past the numbering of the API in its
+    /// series), keeps the inutilização and sends it to the ACBr API: the event, or 422
+    /// fiscal_rejected when the SEFAZ refused it
+    /// </summary>
+    private async Task<FiscalEvent> InutilizeNumbers(string tenant, Guid actor, Inutilization r, CancellationToken ct)
+    {
+        var (kind, start, end, reason) = (r.Kind, r.Start, r.End, r.Reason);
         var nfce = kind == "nfce";
         var noun = nfce ? "NFC-e" : "NF-e";
-        var (start, end) = ((int)r.Start!.Value, (int)r.End!.Value);
         acbr.Require();
         var co = await CompanyOf(tenant, ct);
         var settled = await Load(tenant, ct);
@@ -287,7 +305,8 @@ public sealed partial class FiscalService
             var (model, environment, configured) = nfce
                 ? ((short)ModelNfce, s.NfceEnvironment, s.NfceSeries)
                 : ((short)ModelNfe, s.NfeEnvironment, s.NfeSeries);
-            var series = (short)(r.Series ?? configured);
+            environment = r.Environment ?? environment;
+            var series = r.Series ?? configured;
             if (series == configured)
             {
                 var next = nfce
@@ -328,7 +347,7 @@ public sealed partial class FiscalService
         {
             throw RejectedEvent(e, "Inutilização recusada", "A SEFAZ recusou a inutilização.");
         }
-        return View(e);
+        return e;
     }
 
     /// <summary>GET /v1/fiscal/inutilizations: newest first</summary>

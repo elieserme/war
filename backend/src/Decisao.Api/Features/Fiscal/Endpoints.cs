@@ -190,6 +190,28 @@ public sealed class GetNfceStation(FiscalService fiscal) : EndpointWithoutReques
     }
 }
 
+/// <summary>
+/// POST /v1/fiscal/nfce-stations/{id}/discards: a number of the PDV's series, used off-line for a
+/// sale it discarded, inutilized at once (201 with the event; 200 with the one already there)
+/// </summary>
+public sealed class DiscardNfceNumber(FiscalService fiscal) : Endpoint<NfceDiscardInput, JsonNode>
+{
+    public override void Configure() => Post("/v1/fiscal/nfce-stations/{recordId}/discards");
+
+    public override async Task HandleAsync(NfceDiscardInput r, CancellationToken ct)
+    {
+        var (caller, id) = await this.CallerAndId(FiscalRoutes.Issue, Route<string>("recordId", isRequired: false));
+        var (view, created) = await fiscal.DiscardNumber(caller.CompanyId, caller.UserId, id, r, ct);
+        if (created)
+        {
+            HttpContext.Response.Headers.Location = Origin.Base(HttpContext.Request) + $"/v1/fiscal-events/{view["id"]}";
+            await Send.ResponseAsync(view, 201, ct);
+            return;
+        }
+        await Send.OkAsync(view, ct);
+    }
+}
+
 public sealed class ListFiscalDocuments(FiscalService fiscal) : EndpointWithoutRequest<List<JsonObject>>
 {
     public override void Configure() => Get("/v1/fiscal-documents");

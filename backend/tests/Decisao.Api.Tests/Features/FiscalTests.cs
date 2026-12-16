@@ -1367,4 +1367,64 @@ public sealed class FiscalTests(ApiFixture fixture)
         Assert.Equal("NFe" + key, acbr.Last.S("infNFe.Id"));
         Same("9", Json.At(acbr.Last, "infNFe.ide.tpEmis"));
     }
+
+    [Fact]
+    public async Task ANumberThePdvDiscardedIsInutilized()
+    {
+        await using var acbr = await FakeAcbr.Start();
+        await using var api = await acbr.Api(fixture);
+        var o = await api.SignUp("Loja A");
+        await OpenCash(api, o);
+        await NfeCompany(api, o);
+        (await api.Put("/v1/fiscal/settings", new { nfce = new { enabled = true } }, o)).Expect(200);
+        var pdv = Guid.CreateVersion7().ToString();
+        (await api.Put($"/v1/fiscal/nfce-stations/{pdv}", new { name = "Caixa 1" }, o)).Expect(201);
+        var discard = $"/v1/fiscal/nfce-stations/{pdv}/discards";
+        (await api.Post(discard, new { environment = "teste", number = 3 }, o)).Invalid("environment");
+        (await api.Post(discard, new { environment = "homologacao", number = 0 }, o)).Invalid("number");
+        (await api.Post($"/v1/fiscal/nfce-stations/{Guid.CreateVersion7()}/discards", new { environment = "homologacao", number = 3 }, o))
+            .Problem(404, "not_found");
+
+        // The sale with the nota 3 was discarded on the PDV: the number is inutilized at once
+        var created = await api.Post(discard, new { environment = "homologacao", number = 3 }, o);
+        var ev = created.Expect(201);
+        Assert.Equal("pending", ev.S("status"));
+        Assert.EndsWith("/v1/fiscal-events/" + ev.S("id"), created.Header("Location"));
+        Same(JsonSerializer.Serialize(new
+        {
+            ambiente = "homologacao", cnpj = o.CompanyId, ano = DateTime.UtcNow.AddHours(-3).Year % 100, serie = 2, numero_inicial = 3,
+            numero_final = 3, justificativa = "NFC-e descartada no PDV Caixa 1 sem enviar a venda",
+        }), acbr.Last);
+        // Asked again (the answer lost): the same inutilização
+        var again = (await api.Post(discard, new { environment = "homologacao", number = 3 }, o)).Expect(200);
+        Assert.Equal(ev.S("id"), again.S("id"));
+        await Poll(api, TimeSpan.FromMinutes(1));
+        var list = (await api.Get("/v1/fiscal/inutilizations", o)).Expect(200);
+        Assert.Equal(1, Count(list));
+        Assert.Equal("registered", list.S("0.status"));
+        Assert.Equal("nfce", list.S("0.model"));
+        Assert.Equal("2", list.S("0.series"));
+        // The PDV goes on after it
+        Assert.Equal("4", (await api.Put($"/v1/fiscal/nfce-stations/{pdv}", new { name = "Caixa 1" }, o)).Expect(200).S("nextNumber"));
+
+        // A number of a nota the API has (the sale arrived, the answer to the PDV was lost): kept
+        var product = await FiscalProduct(api, o, "CABO", "19.90", "85444200");
+        var sale = await CounterSale(api, o, product, "desktop", null);
+        var issued = Second(DateTime.UtcNow.AddHours(-1));
+        var key = ContingencyKey(o.CompanyId, issued, 2, 5, "12345678");
+        (await api.Post($"/v1/sales-orders/{sale}/nfce", new JsonObject
+        {
+            ["contingency"] = new JsonObject
+            {
+                ["station"] = pdv, ["number"] = 5, ["code"] = "12345678", ["issuedAt"] = Rfc3339(issued), ["enteredAt"] = Rfc3339(issued),
+                ["reason"] = "Sem conexão com a internet no caixa", ["accessKey"] = key,
+                ["qrCode"] = $"https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p={key}|3|2|01|19.90|||assinatura",
+            },
+        }, o)).Expect(202);
+        (await api.Post(discard, new { environment = "homologacao", number = 5 }, o)).Problem(409, "fiscal_number_used");
+        Assert.Equal(1, Count((await api.Get("/v1/fiscal/inutilizations", o)).Expect(200)));
+        // Of another company: not found
+        var b = await api.SignUp("Loja B");
+        (await api.Post(discard, new { environment = "homologacao", number = 4 }, b)).Problem(404, "not_found");
+    }
 }
