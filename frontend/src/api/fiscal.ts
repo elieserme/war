@@ -274,6 +274,26 @@ export interface InutilizationValues {
   reason: string;
 }
 
+/**
+ * The PDV of an inutilização made by itself (11 §14.6): the number of an NFC-e printed off-line
+ * whose sale the desktop or the mobile app discarded, with the reason the API writes; null for one
+ * asked here.
+ */
+export function discardedBy(event: Pick<FiscalEvent, 'model' | 'text'>): string | null {
+  if (event.model !== 'nfce') return null;
+  return /^NFC-e descartada no PDV (.+) sem enviar a venda$/.exec(event.text)?.[1] ?? null;
+}
+
+/** The body of POST /fiscal/nfce-stations/{id}/discards: a number of the series of the PDV, or the problem. */
+export function discardBody(
+  environment: FiscalEnvironment,
+  number: string,
+): { body?: { environment: FiscalEnvironment; number: number }; problem?: string } {
+  const value = /^\d+$/.test(number.trim()) ? Number(number.trim()) : NaN;
+  if (Number.isNaN(value) || value < 1 || value > 999_999_999) return { problem: 'Informe o número da NFC-e (de 1 a 999999999).' };
+  return { body: { environment, number: value } };
+}
+
 /** The body of POST /fiscal/inutilizations, or the problem of the values. */
 export function inutilizationBody(values: InutilizationValues): {
   body?: { model: 'nfe' | 'nfce'; series: number | null; start: number; end: number; reason: string };

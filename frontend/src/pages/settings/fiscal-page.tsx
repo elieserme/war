@@ -9,6 +9,7 @@ import { api, errorMessage } from '@/api/client';
 import {
   certificateProblem,
   certificateState,
+  discardBody,
   ENVIRONMENT_LABEL,
   fiscalBody,
   fiscalValues,
@@ -16,6 +17,8 @@ import {
   MISSING,
   SPECIAL_REGIME,
   type FiscalCertificate,
+  type FiscalEnvironment,
+  type FiscalEvent,
   type FiscalSettings,
   type FiscalValues,
   type NfceStation,
@@ -26,7 +29,7 @@ import { formatCnpj } from '@/shared/documents';
 import { formatDate, formatDateTime } from '@/shared/format';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, FileKey2, LoaderCircle, ShieldCheck, Trash2, Upload } from '@/components/icons';
+import { AlertTriangle, Ban, FileKey2, LoaderCircle, ShieldCheck, Trash2, Upload } from '@/components/icons';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
@@ -47,6 +50,7 @@ import {
 import { Form } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import {
@@ -646,30 +650,125 @@ export function FiscalPage() {
  * series of its own, registered by the app itself once the certificate is kept on the computer.
  */
 function NfceStations() {
+  const { can } = useAuth();
   const query = useQuery({ queryKey: ['fiscal', 'nfce-stations'], queryFn: () => api.get<NfceStation[]>('/fiscal/nfce-stations') });
   const stations = query.data ?? [];
+  const [discarding, setDiscarding] = useState<NfceStation | null>(null);
   return (
     <div className="space-y-2 sm:col-span-2">
       <Label>Contingência sem internet</Label>
       <p className="text-sm text-muted-foreground">
-        O app desktop emite a NFC-e sem internet com o certificado A1 guardado no computador (Configurações do app), numa série
-        só do caixa, e a envia à SEFAZ quando a conexão volta. Uma nota descartada no caixa deixa o número para inutilizar.
+        O app desktop e o app mobile emitem a NFC-e sem internet com o certificado A1 guardado no aparelho, numa série só do
+        PDV, e a enviam à SEFAZ quando a conexão volta. O número de uma nota descartada no PDV é inutilizado automaticamente
+        (na lista de inutilizações, em Notas fiscais).
       </p>
       {stations.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{query.isLoading ? 'Carregando...' : 'Nenhum caixa com contingência.'}</p>
+        <p className="text-sm text-muted-foreground">{query.isLoading ? 'Carregando...' : 'Nenhum PDV com contingência.'}</p>
       ) : (
         <ul className="divide-y rounded-md border text-sm">
           {stations.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
               <span className="font-medium">{s.name}</span>
-              <span className="text-muted-foreground">
+              <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
                 Série {s.series} · próximo nº {s.nextNumber} · visto em {formatDateTime(s.seenAt)}
+                {can('fiscal.issue') && (
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setDiscarding(s)}>
+                    <Ban /> Inutilizar número
+                  </Button>
+                )}
               </span>
               {!s.available && s.reason && <span className="w-full text-xs text-amber-700 dark:text-amber-400">{s.reason}</span>}
             </li>
           ))}
         </ul>
       )}
+      <DiscardDialog station={discarding} onClose={() => setDiscarding(null)} />
     </div>
+  );
+}
+
+/**
+ * A number of the series of a PDV inutilized by hand (POST /fiscal/nfce-stations/{id}/discards, 11
+ * §14.6): the one of an NFC-e printed off-line whose request never reached the API, as when the app
+ * was erased without the connection. The API refuses a number of a nota it has.
+ */
+function DiscardDialog({ station, onClose }: { station: NfceStation | null; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [number, setNumber] = useState('');
+  const [environment, setEnvironment] = useState<FiscalEnvironment | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const chosen = environment ?? station?.environment ?? 'homologacao';
+  const close = () => {
+    setNumber('');
+    setEnvironment(null);
+    setError(null);
+    onClose();
+  };
+  const send = useMutation({
+    mutationFn: (body: { environment: FiscalEnvironment; number: number }) =>
+      api.post<FiscalEvent>(`/fiscal/nfce-stations/${station?.id}/discards`, body),
+    onSuccess: (event) => {
+      toast.success(event.status === 'registered' ? 'Número inutilizado.' : 'Inutilização enviada à SEFAZ.');
+      queryClient.invalidateQueries({ queryKey: ['fiscal', 'nfce-stations'] });
+      queryClient.invalidateQueries({ queryKey: ['fiscal-inutilizations'] });
+      close();
+    },
+    onError: (e) => setError(errorMessage(e)),
+  });
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const { body, problem } = discardBody(chosen, number);
+    if (!body) setError(problem ?? null);
+    else send.mutate(body);
+  };
+  return (
+    <Dialog open={!!station} onOpenChange={(open) => !open && close()}>
+      <DialogContent className="sm:max-w-md">
+        <form onSubmit={submit} noValidate className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>Inutilizar número do PDV {station?.name}</DialogTitle>
+            <DialogDescription>
+              O número de uma NFC-e emitida sem internet na série {station?.series} cuja venda não chegou ao sistema (o
+              aparelho foi apagado antes de enviar). A inutilização na SEFAZ não pode ser desfeita.
+            </DialogDescription>
+          </DialogHeader>
+          <FormAlert message={error} onClose={() => setError(null)} />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label htmlFor="discard-number">Número</Label>
+              <Input
+                id="discard-number"
+                inputMode="numeric"
+                value={number}
+                onChange={(event) => setNumber(event.target.value.replace(/\D/g, ''))}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="discard-environment">Ambiente</Label>
+              <Select value={chosen} onValueChange={(value) => setEnvironment(value as FiscalEnvironment)}>
+                <SelectTrigger id="discard-environment" className="w-full min-w-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {environments.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={close}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={send.isPending}>
+              {send.isPending ? <LoaderCircle className="animate-spin" /> : <Ban />} Inutilizar
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -74,29 +74,53 @@ public static class NfceContingency
     /// <summary>POST /fiscal/nfce-stations/{station}/discards; the entity is "station:environment:number".</summary>
     public static string DiscardPath(string entityId) => $"/fiscal/nfce-stations/{entityId.Split(':')[0]}/discards";
 
+    /// <summary>A number of the PDV's series that goes to be inutilized: of the nota printed off-line of a discarded sale.</summary>
+    public sealed record DiscardedNumber(string Station, string Environment, int Series, long Number)
+    {
+        public string EntityId => $"{Station}:{Environment}:{Number.ToString(CultureInfo.InvariantCulture)}";
+    }
+
     /// <summary>
-    /// The nota printed off-line of a sale being discarded (in the transaction of the discard, before
-    /// its NFC-e item leaves the queue): its number goes in the queue to be inutilized at the SEFAZ by
-    /// the API. Nothing without a contingency (an NFC-e asked online uses the numbering of the API).
+    /// The number the discard of a sale (or of its NFC-e request) never sent sends to be inutilized:
+    /// the one of the nota printed off-line, or null (no contingency: an NFC-e asked online uses the
+    /// numbering of the API). The confirmation of the discard tells it.
     /// </summary>
-    public static void EnqueueDiscard(LocalDb db, string saleId)
+    public static DiscardedNumber? NumberToDiscard(LocalDb db, string saleId)
     {
         var body = db.Scalar("SELECT body FROM outbox WHERE kind = $kind AND entity_id = $e AND status <> 'sent' ORDER BY created_at LIMIT 1",
             "kind", Nfce.Kind, "e", saleId);
         if (body is null || JsonNode.Parse(body)?["contingency"] is not JsonObject contingency)
-            return;
+            return null;
         var station = contingency.Str("station");
         if (station.Length == 0 || !long.TryParse(contingency.Str("number"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
-            return;
+            return null;
         // The environment the nota was numbered in: the one printed, or the PDV's
         var printed = db.Scalar("SELECT json FROM fiscal_document WHERE sale_id = $e AND status = $offline LIMIT 1",
             "e", saleId, "offline", Offline);
         var environment = printed is { Length: > 0 } ? Json.Parse(printed).Str("environment") : "";
         if (environment.Length == 0)
             environment = Station(db)?.Environment ?? "homologacao";
-        SyncEngine.Enqueue(db, DiscardKind, $"{station}:{environment}:{number.ToString(CultureInfo.InvariantCulture)}",
-            new JsonObject { ["environment"] = environment, ["number"] = number });
+        // The series is in the access key (positions 23 to 25)
+        var key = contingency.Str("accessKey");
+        var series = key.Length == 44 && int.TryParse(key.AsSpan(22, 3), NumberStyles.None, CultureInfo.InvariantCulture, out var s) ? s : 0;
+        return new DiscardedNumber(station, environment, series, number);
     }
+
+    /// <summary>
+    /// The nota printed off-line of a sale being discarded (in the transaction of the discard, before
+    /// its NFC-e item leaves the queue): its number goes in the queue to be inutilized at the SEFAZ by
+    /// the API.
+    /// </summary>
+    public static void EnqueueDiscard(LocalDb db, string saleId)
+    {
+        if (NumberToDiscard(db, saleId) is not { } discarded)
+            return;
+        SyncEngine.Enqueue(db, DiscardKind, discarded.EntityId,
+            new JsonObject { ["environment"] = discarded.Environment, ["number"] = discarded.Number });
+    }
+
+    /// <summary>The number of an nfce_discard item ("station:environment:number").</summary>
+    public static string DiscardNumber(string entityId) => entityId.Split(':') is { Length: 3 } parts ? parts[2] : "";
 
     static string NextKey(string environment, int series) => $"nfce_next:{environment}:{series}";
 
