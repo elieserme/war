@@ -29,8 +29,10 @@ public static class FiscalLimits
     {
         var local = Clock.Local(now);
         var start = new DateTime(local.Year, local.Month, 1, 0, 0, 0, DateTimeKind.Utc) - Clock.SaoPaulo;
-        return await db.FiscalDocuments.IgnoreQueryFilters().LongCountAsync(d => d.TenantId == company && d.CreatedAt >= start, ct)
-            + await db.FiscalEvents.IgnoreQueryFilters().LongCountAsync(e => e.TenantId == company && e.CreatedAt >= start, ct);
+        return await db.Sql.Scalar<long>($"""
+            select (select count(*) from fiscal_document where tenant_id = {company} and created_at >= {start})
+                + (select count(*) from fiscal_event where tenant_id = {company} and created_at >= {start})
+            """, ct);
     }
 
     /// <summary>
@@ -40,9 +42,8 @@ public static class FiscalLimits
     /// </summary>
     public static async Task CheckPlan(AppDbContext db, string company, DateTime now, CancellationToken ct = default)
     {
-        await db.Database.ExecuteSqlAsync($"select 1 from subscription where company_id = {company} for update", ct);
-        var plan = await db.Subscriptions.Where(s => s.CompanyId == company)
-            .Join(db.Plans, s => s.PlanId, p => p.Id, (s, p) => new { p.Name, p.MaxFiscalDocuments }).FirstOrDefaultAsync(ct);
+        await db.Sql.Execute($"select 1 from subscription where company_id = {company} for update", ct);
+        var plan = await db.Sql.FirstAll<Plan>($"t.id = (select s.plan_id from subscription s where s.company_id = {company})", ct: ct);
         if (plan?.MaxFiscalDocuments is not { } limit)
         {
             return;
@@ -259,28 +260,24 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
     }
 
     private async Task<Company> CompanyOf(string tenant, CancellationToken ct) =>
-        await db.Companies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == tenant, ct) ?? throw Problem.NotFound().ToException();
+        await db.Sql.FirstAll<Company>($"t.id = {tenant}", ct: ct) ?? throw Problem.NotFound().ToException();
 
     /// <summary>The settings of the company as they are (the defaults when it has none)</summary>
     private async Task<FiscalSettings> Load(string tenant, CancellationToken ct) =>
-        await db.FiscalSettings.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(s => s.TenantId == tenant, ct)
+        await db.Sql.FirstOf<FiscalSettings>(tenant, $"true", ct: ct)
         ?? new FiscalSettings { TenantId = tenant };
 
-    /// <summary>The row of the company made when missing, locked and tracked, in the write that changes it</summary>
+    /// <summary>The row of the company made when missing, locked, in the write that changes it (and writes it back)</summary>
     private async Task<FiscalSettings> Locked(string tenant, CancellationToken ct)
     {
         var now = Clock.Now();
         var actor = db.Tenant.ActorId;
-        await db.Database.ExecuteSqlAsync($"""
+        await db.Sql.Execute($"""
             insert into fiscal_settings (tenant_id, created_at, created_by, updated_at, updated_by)
             values ({tenant}, {now}, {actor}, {now}, {actor}) on conflict (tenant_id) do nothing
             """, ct);
-        await db.Database.ExecuteSqlAsync($"select 1 from fiscal_settings where tenant_id = {tenant} for update", ct);
-        foreach (var entry in db.ChangeTracker.Entries<FiscalSettings>().ToList())
-        {
-            entry.State = EntityState.Detached;
-        }
-        return await db.FiscalSettings.IgnoreQueryFilters().FirstAsync(s => s.TenantId == tenant, ct);
+        await db.Sql.Execute($"select 1 from fiscal_settings where tenant_id = {tenant} for update", ct);
+        return (await db.Sql.FirstOf<FiscalSettings>(tenant, $"true", ct: ct))!;
     }
 
     // ---- the views
@@ -581,8 +578,7 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
                 if (s.NfceSeries != before.NfceSeries)
                 {
                     var series = s.NfceSeries;
-                    var station = await db.NfceStations.IgnoreQueryFilters().AsNoTracking()
-                        .Where(t => t.TenantId == tenant && t.Series == series).Select(t => t.Name).FirstOrDefaultAsync(ct);
+                    var station = (await db.Sql.FirstOf<NfceStation>(tenant, $"t.series = {series}", ct: ct))?.Name;
                     if (station is not null)
                     {
                         e.Add("nfce.series", $"A série {series} é da contingência do PDV {station}.");
@@ -598,6 +594,7 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
             {
                 throw Problem.Invalid("confirmProduction", "Confirme a emissão em produção: as notas terão valor fiscal.").ToException();
             }
+            await db.Sql.Update(s, ct);
             await write.Commit(ct);
         }
         try
@@ -688,6 +685,7 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
         row.NfseProvider = city?.Provider;
         row.NfseCityEnvironments = city?.Environments ?? [];
         row.NfseCityCredentials = city?.Credentials ?? [];
+        await db.Sql.Update(row, ct);
         await write.Commit(ct);
     }
 
@@ -785,10 +783,11 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
     private async Task ClearCertificate(string tenant, Guid actor, CancellationToken ct)
     {
         await using var write = await writes.Begin(tenant, actor, ct);
-        if (await db.FiscalSettings.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.TenantId == tenant, ct) is { } row)
+        if (await db.Sql.FirstOf<FiscalSettings>(tenant, $"true", ct: ct) is { } row)
         {
             Clear(row);
             row.CertificateWarnedDays = null;
+            await db.Sql.Update(row, ct);
         }
         await write.Commit(ct);
     }
@@ -817,6 +816,7 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
             var row = await Locked(tenant, ct);
             Keep(row, certificate, owner, now, actor);
             row.CertificateWarnedDays = null;
+            await db.Sql.Update(row, ct);
             await write.Commit(ct);
         }
         return await Settings(tenant, ct);
@@ -856,6 +856,7 @@ public sealed partial class FiscalService(AppDbContext db, Writes writes, Acbr a
             var row = await Locked(tenant, ct);
             row.NfsePrefectureSealed = text;
             row.AcbrSyncedAt = null;
+            await db.Sql.Update(row, ct);
             await write.Commit(ct);
         }
         await Synced(tenant, actor, ct);

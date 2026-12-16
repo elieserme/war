@@ -220,6 +220,46 @@ public sealed class Sql(AppDbContext db, AppSettings settings)
         return sql;
     }
 
+    /// <summary>
+    /// select of the columns of a company table (alias t) of the company given, not the one of
+    /// the request (the jobs, the notes of the platform)
+    /// </summary>
+    public SqlText Of<T>(string tenant, FormattableString? where = null) where T : class
+    {
+        var map = Table<T>.Map;
+        var sql = new SqlText("select " + map.Select("t") + " from " + map.Name + " t where t.tenant_id = ").Value(tenant);
+        if (where is not null)
+        {
+            sql.Push(" and (").Append(where).Push(")");
+        }
+        return sql;
+    }
+
+    /// <summary>The first row of the company given, in the order</summary>
+    public async Task<T?> FirstOf<T>(string tenant, FormattableString where, string? order = null, CancellationToken ct = default)
+        where T : class
+    {
+        var sql = Of<T>(tenant, where);
+        if (order is not null)
+        {
+            sql.Push(" order by " + order);
+        }
+        sql.Push(" limit 1");
+        return (await List<T>(sql, ct)) is [var first] ? first : null;
+    }
+
+    /// <summary>The rows of the company given, in the order</summary>
+    public Task<List<T>> ListOf<T>(string tenant, FormattableString? where = null, string? order = null, CancellationToken ct = default)
+        where T : class
+    {
+        var sql = Of<T>(tenant, where);
+        if (order is not null)
+        {
+            sql.Push(" order by " + order);
+        }
+        return List<T>(sql, ct);
+    }
+
     /// <summary>The condition of the company of the request on t (true for a global table)</summary>
     public void Scope<T>(SqlText sql, Table<T> map, string alias = "t") where T : class
     {

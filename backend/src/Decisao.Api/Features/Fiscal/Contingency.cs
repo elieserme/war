@@ -143,10 +143,9 @@ public sealed partial class FiscalService
     /// </summary>
     internal async Task<(string QrCode, string Consult)> StationUrls(string tenant, string environment, CancellationToken ct)
     {
-        var last = await db.FiscalDocuments.IgnoreQueryFilters().AsNoTracking()
-            .Where(d => d.TenantId == tenant && d.Kind == "nfce" && d.Environment == environment && d.QrCode != null && d.ConsultUrl != null)
-            .OrderBy(d => d.AuthorizedAt == null).ThenByDescending(d => d.AuthorizedAt)
-            .Select(d => new { d.QrCode, d.ConsultUrl }).FirstOrDefaultAsync(ct);
+        var last = await db.Sql.FirstOf<FiscalDocument>(tenant,
+            $"t.kind = 'nfce' and t.environment = {environment} and t.qr_code is not null and t.consult_url is not null",
+            "t.authorized_at is null, t.authorized_at desc", ct);
         return last is null ? ("", "") : (last.QrCode!.Split('?')[0], last.ConsultUrl!);
     }
 
@@ -154,15 +153,14 @@ public sealed partial class FiscalService
     private async Task<long> NextStationNumber(string tenant, string environment, short series, CancellationToken ct)
     {
         int number = series;
-        var last = await db.Database.SqlQuery<long>($"""
+        var last = await db.Sql.Scalar<long>($"""
             select greatest(
                 (select coalesce(max(number::bigint), 0) from fiscal_document where tenant_id = {tenant} and kind = 'nfce'
                     and environment = {environment} and series = {number}::int::text),
                 (select coalesce(max(number_end), 0) from fiscal_event where tenant_id = {tenant} and kind = 'inutilization'
                     and model = 65 and environment = {environment} and series = {number}::int and status in ('pending', 'registered')))
-                as "Value"
-            """).ToListAsync(ct);
-        return last[0] + 1;
+            """, ct);
+        return last + 1;
     }
 
     /// <summary>
@@ -224,20 +222,20 @@ public sealed partial class FiscalService
         {
             var now = Clock.Now();
             s = await Load(tenant, ct);
-            station = await db.NfceStations
-                .FromSql($"select * from nfce_station where tenant_id = {tenant} and id = {id} for update").FirstOrDefaultAsync(ct);
+            await db.Sql.Lock<NfceStation>(id, ct);
+            station = await db.Sql.Find<NfceStation>(id, ct);
             created = station is null;
             if (station is null)
             {
                 // The series of the company, one at a time
-                await db.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock(hashtext({"nfce_station:" + tenant}))", ct);
+                await db.Sql.Execute($"select pg_advisory_xact_lock(hashtext({"nfce_station:" + tenant}))", ct);
                 int apiSeries = s.NfceSeries;
-                var free = await db.Database.SqlQuery<short>($"""
-                    select n::smallint as "Value" from generate_series(1, {MaxStationSeries}) n where n <> {apiSeries}
+                var free = await db.Sql.Rows($"""
+                    select n::smallint from generate_series(1, {MaxStationSeries}) n where n <> {apiSeries}
                     and not exists (select 1 from nfce_station t where t.tenant_id = {tenant} and t.series = n)
                     and not exists (select 1 from fiscal_document d where d.tenant_id = {tenant} and d.kind = 'nfce' and d.series = n::text)
                     order by n limit 1
-                    """).ToListAsync(ct);
+                    """, r => r.GetInt16(0), ct);
                 if (free.Count == 0)
                 {
                     throw Unprocessable("fiscal_station_series", "Sem série livre", "Todas as séries da NFC-e estão em uso.");
@@ -246,11 +244,12 @@ public sealed partial class FiscalService
                 {
                     TenantId = tenant, Id = id, Name = name, Series = free[0], SeenAt = now, CreatedAt = now, CreatedBy = actor,
                 };
-                db.NfceStations.Add(station);
+                await db.Sql.Insert(station, ct);
             }
             else
             {
                 (station.Name, station.SeenAt) = (name, now);
+                await db.Sql.Update(station, ct);
             }
             await write.Commit(ct);
         }
@@ -262,7 +261,7 @@ public sealed partial class FiscalService
     {
         var co = await CompanyOf(tenant, ct);
         var s = await Load(tenant, ct);
-        var list = await db.NfceStations.AsNoTracking().OrderBy(t => t.Series).ToListAsync(ct);
+        var list = await db.Sql.List<NfceStation>(order: "t.series", ct: ct);
         var views = new List<JsonObject>();
         foreach (var st in list)
         {
@@ -276,7 +275,7 @@ public sealed partial class FiscalService
     {
         var co = await CompanyOf(tenant, ct);
         var s = await Load(tenant, ct);
-        var st = await db.NfceStations.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct) ?? throw Problem.NotFound().ToException();
+        var st = await db.Sql.Find<NfceStation>(id, ct) ?? throw Problem.NotFound().ToException();
         return await StationView(tenant, st, co, s, ct);
     }
 
@@ -300,22 +299,22 @@ public sealed partial class FiscalService
         }
         e.ThrowIfAny();
         var (environment, number) = (r.Environment!, (int)r.Number!.Value);
-        var st = await db.NfceStations.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.TenantId == tenant && t.Id == id, ct)
+        var st = await db.Sql.FirstOf<NfceStation>(tenant, $"t.id = {id}", ct: ct)
             ?? throw Problem.NotFound().ToException();
         int series = st.Series;
-        var used = await db.Database.SqlQuery<bool>($"""
+        var used = await db.Sql.Scalar<bool>($"""
             select exists (select 1 from fiscal_document where tenant_id = {tenant} and kind = 'nfce'
-                and environment = {environment} and series = {series}::int::text and number = {number}::int::text) as "Value"
-            """).ToListAsync(ct);
-        if (used[0])
+                and environment = {environment} and series = {series}::int::text and number = {number}::int::text)
+            """, ct);
+        if (used)
         {
             throw new Problem(409, "fiscal_number_used", "Número usado",
                 $"O número {number} da série {series} já é de uma NFC-e: não é inutilizado.").ToException();
         }
-        var kept = await db.FiscalEvents.IgnoreQueryFilters().AsNoTracking()
-            .Where(v => v.TenantId == tenant && v.Kind == "inutilization" && v.Model == ModelNfce && v.Environment == environment
-                && v.Series == st.Series && (v.Status == Pending || v.Status == Registered) && v.NumberStart <= number && v.NumberEnd >= number)
-            .OrderBy(v => v.CreatedAt).FirstOrDefaultAsync(ct);
+        var kept = await db.Sql.FirstOf<FiscalEvent>(tenant, $"""
+            t.kind = 'inutilization' and t.model = {(short)ModelNfce} and t.environment = {environment} and t.series = {st.Series}
+            and t.status in ({Pending}, {Registered}) and t.number_start <= {number} and t.number_end >= {number}
+            """, "t.created_at", ct);
         if (kept is not null)
         {
             return (View(kept), false);
@@ -394,8 +393,7 @@ public sealed partial class FiscalService
             e.Add("contingency.qrCode", "Informe o QR code impresso, com a chave de acesso (de 60 a 1000 caracteres).");
         }
         e.ThrowIfAny();
-        var series = await db.NfceStations.IgnoreQueryFilters().AsNoTracking().Where(t => t.TenantId == tenant && t.Id == stationId)
-            .Select(t => (short?)t.Series).FirstOrDefaultAsync(ct);
+        var series = (await db.Sql.FirstOf<NfceStation>(tenant, $"t.id = {stationId}", ct: ct))?.Series;
         if (series is null)
         {
             throw Problem.Invalid("contingency.station", "O PDV não está registrado para a contingência.").ToException();
@@ -420,9 +418,8 @@ public sealed partial class FiscalService
     /// </summary>
     private async Task<ContingencyNote?> LastContingency(string tenant, Guid sale, CancellationToken ct)
     {
-        var last = await db.FiscalDocuments.IgnoreQueryFilters().AsNoTracking()
-            .Where(d => d.TenantId == tenant && d.SourceType == "sales_order" && d.SourceId == sale && d.Kind == "nfce")
-            .OrderByDescending(d => d.CreatedAt).Select(d => new { d.Status, d.Contingency }).FirstOrDefaultAsync(ct);
+        var last = await db.Sql.FirstOf<FiscalDocument>(tenant, $"t.source_type = 'sales_order' and t.source_id = {sale} and t.kind = 'nfce'",
+            "t.created_at desc", ct);
         return last is null || last.Status is not (Rejected or Failed) ? null : ContingencyOf(last.Contingency);
     }
 

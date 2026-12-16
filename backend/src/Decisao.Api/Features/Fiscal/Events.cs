@@ -62,7 +62,7 @@ public sealed partial class FiscalService
     private static string KindOf(FiscalEvent e) => e.Model == ModelNfce ? "nfce" : "nfe";
 
     private Task<FiscalEvent?> FindEvent(string tenant, Guid id, CancellationToken ct) =>
-        db.FiscalEvents.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(e => e.TenantId == tenant && e.Id == id, ct);
+        db.Sql.FirstOf<FiscalEvent>(tenant, $"t.id = {id}", ct: ct);
 
     /// <summary>An event of the company; 404 when it has none with the id</summary>
     public async Task<FiscalEvent> Event(string tenant, Guid id, CancellationToken ct) =>
@@ -88,8 +88,7 @@ public sealed partial class FiscalService
             return e;
         }
         var nfe = e.DocumentId is { } document
-            ? await db.FiscalDocuments.IgnoreQueryFilters().Where(d => d.TenantId == tenant && d.Id == document).Select(d => d.AcbrId)
-                .FirstOrDefaultAsync(ct)
+            ? (await db.Sql.FirstOf<FiscalDocument>(tenant, $"t.id = {document}", ct: ct))?.AcbrId
             : null;
         try
         {
@@ -143,10 +142,11 @@ public sealed partial class FiscalService
         // Every 30 s in the first hour, then every 10 min
         DateTime? next = e.Status != Pending ? null : now - e.CreatedAt > TimeSpan.FromHours(1) ? now.AddMinutes(10) : now.AddSeconds(30);
         var (status, acbrId, protocol, messages, sequence) = (e.Status, e.AcbrId, e.Protocol, e.Messages, e.Sequence);
-        await db.FiscalEvents.IgnoreQueryFilters().Where(x => x.TenantId == tenant && x.Id == id).ExecuteUpdateAsync(u => u
-            .SetProperty(x => x.Status, status).SetProperty(x => x.AcbrId, acbrId).SetProperty(x => x.Protocol, protocol)
-            .SetProperty(x => x.Messages, messages).SetProperty(x => x.Sequence, sequence).SetProperty(x => x.NextCheckAt, next)
-            .SetProperty(x => x.UpdatedAt, now).SetProperty(x => x.UpdatedBy, actor), ct);
+        await db.Sql.Execute($"""
+            update fiscal_event set status = {status}, acbr_id = {acbrId}, protocol = {protocol}, messages = {messages}::jsonb,
+                sequence = {sequence}, next_check_at = {next}, updated_at = {now}, updated_by = {actor}
+            where tenant_id = {tenant} and id = {id}
+            """, ct);
         return e;
     }
 
@@ -165,8 +165,7 @@ public sealed partial class FiscalService
         {
             return o;
         }
-        var events = await db.FiscalEvents.IgnoreQueryFilters().AsNoTracking().Where(e => e.TenantId == d.Company && e.DocumentId == d.Id)
-            .OrderBy(e => e.CreatedAt).ThenBy(e => e.Id).ToListAsync(ct);
+        var events = await db.Sql.ListOf<FiscalEvent>(d.Company, $"t.document_id = {d.Id}", "t.created_at, t.id", ct);
         o["corrections"] = new JsonArray(events.Select(e => (JsonNode)View(e)).ToArray());
         return o;
     }
@@ -205,19 +204,19 @@ public sealed partial class FiscalService
         {
             var now = Clock.Now();
             // The NF-e locked: two corrections at the same time have different sequences
-            await db.Database.ExecuteSqlAsync($"select 1 from fiscal_document where tenant_id = {tenant} and id = {id} for update", ct);
-            var sent = await db.FiscalEvents.CountAsync(e => e.DocumentId == id && (e.Status == Pending || e.Status == Registered), ct);
+            await db.Sql.Execute($"select 1 from fiscal_document where tenant_id = {tenant} and id = {id} for update", ct);
+            var sent = await db.Sql.Count<FiscalEvent>($"t.document_id = {id} and t.status in ({Pending}, {Registered})", ct);
             if (sent >= 20)
             {
                 throw new Problem(422, "fiscal_correction_limit", "Limite de cartas de correção",
                     "A NF-e já tem 20 cartas de correção, o máximo da SEFAZ.").ToException();
             }
             await FiscalLimits.CheckPlan(db, tenant, now, ct);
-            db.FiscalEvents.Add(new FiscalEvent
+            await db.Sql.Insert(new FiscalEvent
             {
                 Id = eventId, Kind = "correction", Environment = d.Environment, DocumentId = id, Sequence = (short)(sent + 1), Text = text,
                 Status = Pending, NextCheckAt = now, CreatedAt = now, CreatedBy = actor, UpdatedAt = now, UpdatedBy = actor,
-            });
+            }, ct);
             await write.Commit(ct);
         }
         var e = await CheckEvent(tenant, eventId, actor, DateTime.UtcNow, ct);
@@ -319,27 +318,29 @@ public sealed partial class FiscalService
                 }
             }
             var text = series.ToString(CultureInfo.InvariantCulture);
-            var used = await db.Database.SqlQuery<int?>($"""
-                select min(number::int) as "Value" from fiscal_document where tenant_id = {tenant} and kind = {kind}
+            var used = await db.Sql.Scalar<int?>($"""
+                select min(number::int) from fiscal_document where tenant_id = {tenant} and kind = {kind}
                 and environment = {environment} and series = {text} and number ~ '^[0-9]+$' and number::int between {start} and {end}
                 and status in ('pending', 'authorized', 'cancelling', 'cancelled', 'denied')
-                """).ToListAsync(ct);
-            if (used.FirstOrDefault() is { } taken)
+                """, ct);
+            if (used is { } taken)
             {
                 throw Problem.Invalid("start", $"O número {taken} já é de uma {noun}.").ToException();
             }
-            if (await db.FiscalEvents.AnyAsync(e => e.Kind == "inutilization" && e.Model == model && e.Environment == environment && e.Series == series
-                && (e.Status == Pending || e.Status == Registered) && e.NumberStart <= end && e.NumberEnd >= start, ct))
+            if (await db.Sql.Exists<FiscalEvent>($"""
+                t.kind = 'inutilization' and t.model = {model} and t.environment = {environment} and t.series = {series}
+                and t.status in ({Pending}, {Registered}) and t.number_start <= {end} and t.number_end >= {start}
+                """, ct))
             {
                 throw Problem.Invalid("start", "Parte desses números já foi inutilizada.").ToException();
             }
             await FiscalLimits.CheckPlan(db, tenant, now, ct);
-            db.FiscalEvents.Add(new FiscalEvent
+            await db.Sql.Insert(new FiscalEvent
             {
                 Id = eventId, Kind = "inutilization", Environment = environment, Model = model, Series = series, NumberStart = start, NumberEnd = end,
                 Year = (short)Clock.Local(now).Year, Text = reason, Status = Pending, NextCheckAt = now, CreatedAt = now, CreatedBy = actor,
                 UpdatedAt = now, UpdatedBy = actor,
-            });
+            }, ct);
             await write.Commit(ct);
         }
         var e = await CheckEvent(tenant, eventId, actor, DateTime.UtcNow, ct);
@@ -353,9 +354,9 @@ public sealed partial class FiscalService
     /// <summary>GET /v1/fiscal/inutilizations: newest first</summary>
     public async Task<(List<JsonObject> Items, long Total)> Inutilizations(string tenant, int page, int size, CancellationToken ct)
     {
-        var query = db.FiscalEvents.IgnoreQueryFilters().AsNoTracking().Where(e => e.TenantId == tenant && e.Kind == "inutilization");
-        var total = await query.LongCountAsync(ct);
-        var rows = await query.OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id).Skip(page * size).Take(size).ToListAsync(ct);
+        var total = await db.Sql.Scalar<long>($"select count(*) from fiscal_event where tenant_id = {tenant} and kind = 'inutilization'", ct);
+        var rows = await db.Sql.List<FiscalEvent>(db.Sql.Of<FiscalEvent>(tenant, $"t.kind = 'inutilization'")
+            .Append($" order by t.created_at desc, t.id desc limit {size} offset {page * size}"), ct);
         return (rows.Select(x => View(x)).ToList(), total);
     }
 
@@ -388,14 +389,13 @@ public sealed partial class FiscalService
             var key = $"{tenant}/fiscal/event/{e.Id}.{kind}";
             await storage.Put(key, data, kind == "xml" ? "application/xml" : "application/pdf", "private, max-age=86400", ct);
             path = key;
-            var events = db.FiscalEvents.IgnoreQueryFilters().Where(x => x.TenantId == tenant && x.Id == id);
             if (kind == "xml")
             {
-                await events.ExecuteUpdateAsync(u => u.SetProperty(x => x.XmlPath, key), ct);
+                await db.Sql.Execute($"update fiscal_event set xml_path = {key} where tenant_id = {tenant} and id = {id}", ct);
             }
             else
             {
-                await events.ExecuteUpdateAsync(u => u.SetProperty(x => x.PdfPath, key), ct);
+                await db.Sql.Execute($"update fiscal_event set pdf_path = {key} where tenant_id = {tenant} and id = {id}", ct);
             }
         }
         var name = e.Kind == "correction" && e.Sequence is { } sequence ? $"cce-{sequence}"

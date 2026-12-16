@@ -338,7 +338,7 @@ public sealed partial class Acbr(AppSettings settings, IServiceScopeFactory scop
             await using (var scope = scopes.CreateAsyncScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                if (await db.AcbrTokens.AsNoTracking().FirstOrDefaultAsync(t => t.Id == 1, ct) is { } kept)
+                if (await db.Sql.FirstAll<Domain.Entities.AcbrToken>($"t.id = 1", ct: ct) is { } kept)
                 {
                     try
                     {
@@ -360,7 +360,7 @@ public sealed partial class Acbr(AppSettings settings, IServiceScopeFactory scop
             await using (var scope = scopes.CreateAsyncScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                await db.Database.ExecuteSqlAsync($"""
+                await db.Sql.Execute($"""
                     insert into acbr_token (id, access_token, expires_at, updated_at) values (1, {text}, {until}, now())
                     on conflict (id) do update set access_token = excluded.access_token, expires_at = excluded.expires_at, updated_at = now()
                     """, CancellationToken.None);

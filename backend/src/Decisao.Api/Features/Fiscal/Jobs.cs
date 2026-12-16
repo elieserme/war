@@ -27,7 +27,7 @@ public static class FiscalJobs
         await db.Database.OpenConnectionAsync(ct);
         try
         {
-            if (!await db.Database.SqlQuery<bool>($"select pg_try_advisory_lock({key}) as \"Value\"").SingleAsync(ct))
+            if (!await db.Sql.Scalar<bool>($"select pg_try_advisory_lock({key})", ct))
             {
                 return null;
             }
@@ -37,7 +37,7 @@ public static class FiscalJobs
             }
             finally
             {
-                await db.Database.ExecuteSqlAsync($"select pg_advisory_unlock({key})", CancellationToken.None);
+                await db.Sql.Execute($"select pg_advisory_unlock({key})", CancellationToken.None);
             }
         }
         finally
@@ -61,15 +61,15 @@ public static class FiscalJobs
         var log = services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(FiscalJobs));
         return await Locked(db, DocumentsLock, async () =>
         {
-            var list = await db.Database.SqlQuery<Due>($"""
+            var list = await db.Sql.Rows($"""
                 -- all-tenants
-                select * from (select 'document' as "Kind", tenant_id as "Tenant", id as "Id", next_check_at as "At" from fiscal_document
+                select * from (select 'document' as kind, tenant_id, id, next_check_at as at from fiscal_document
                 where status in ('pending', 'cancelling') and next_check_at <= {now}
                 union all select 'platform', company_id, id, next_check_at from platform_fiscal_document
                 where status in ('pending', 'cancelling') and next_check_at <= {now}
                 union all select 'event', tenant_id, id, next_check_at from fiscal_event
-                where status = 'pending' and next_check_at <= {now}) d order by "At" limit 50
-                """).ToListAsync(ct);
+                where status = 'pending' and next_check_at <= {now}) d order by at limit 50
+                """, r => new Due(r.GetString(0), r.GetString(1), r.GetGuid(2), r.GetDateTime(3)), ct);
             var checkedCount = 0;
             foreach (var d in list)
             {
@@ -105,13 +105,15 @@ public static class FiscalJobs
         await Locked(db, CertificatesLock, async () =>
         {
             var until = now.AddDays(31);
-            var list = await (
-                from f in db.FiscalSettings.IgnoreQueryFilters()
-                join c in db.Companies on f.TenantId equals c.Id
-                where f.CertificateValidUntil != null && f.CertificateValidUntil < until && c.Status == "active"
-                    && (f.CertificateWarnedDays == null || f.CertificateWarnedDays > 0)
-                orderby f.TenantId
-                select new { f.TenantId, c.TradeName, Until = f.CertificateValidUntil!.Value, f.CertificateWarnedDays }).ToListAsync(ct);
+            var list = await db.Sql.Rows($"""
+                -- all-tenants
+                select f.tenant_id, c.trade_name, f.certificate_valid_until, f.certificate_warned_days
+                from fiscal_settings f join company c on c.id = f.tenant_id
+                where f.certificate_valid_until is not null and f.certificate_valid_until < {until} and c.status = 'active'
+                    and (f.certificate_warned_days is null or f.certificate_warned_days > 0)
+                order by f.tenant_id
+                """, r => (TenantId: r.GetString(0), TradeName: r.GetString(1), Until: r.GetDateTime(2),
+                    CertificateWarnedDays: r.IsDBNull(3) ? (short?)null : r.GetInt16(3)), ct);
             var sent = 0;
             foreach (var d in list)
             {
@@ -123,14 +125,12 @@ public static class FiscalJobs
                     continue;
                 }
                 await using var tx = await db.Database.BeginTransactionAsync(ct);
-                await db.FiscalSettings.IgnoreQueryFilters().Where(f => f.TenantId == d.TenantId)
-                    .ExecuteUpdateAsync(u => u.SetProperty(f => f.CertificateWarnedDays, (short)level), ct);
-                var owners = await (
-                    from uc in db.UserCompanies
-                    join u in db.CustomUsers on uc.UserId equals u.Id
-                    where uc.CompanyId == d.TenantId && uc.Status == "active" && uc.Roles.Contains("owner") && u.BlockedAt == null
-                    orderby u.Email
-                    select new { u.Name, u.Email }).ToListAsync(ct);
+                await db.Sql.Execute($"update fiscal_settings set certificate_warned_days = {(short)level} where tenant_id = {d.TenantId}", ct);
+                var owners = await db.Sql.Rows($"""
+                    select u.name, u.email from user_company uc join custom_user u on u.id = uc.user_id
+                    where uc.company_id = {d.TenantId} and uc.status = 'active' and 'owner' = any(uc.roles) and u.blocked_at is null
+                    order by u.email
+                    """, r => (Name: r.GetString(0), Email: r.GetString(1)), ct);
                 foreach (var o in owners)
                 {
                     await MailOutbox.Enqueue(db, d.TenantId, o.Email, level == 0 ? "certificate_expired" : "certificate_expiring",
@@ -141,7 +141,6 @@ public static class FiscalJobs
                             ["link"] = settings.WebUrl + "/settings/fiscal",
                         });
                 }
-                await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
                 sent += owners.Count;
             }
