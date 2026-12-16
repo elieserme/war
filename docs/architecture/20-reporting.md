@@ -1,0 +1,37 @@
+# Relatórios, indicadores e construtor visual
+
+[Índice](00-overview.md) · [Decisões](DECISIONS.md) · [Próximo capítulo](21-infrastructure.md)
+
+**O construtor integra a primeira versão.** Preservar os 16 relatórios do [catálogo C#](../../backend/src/Decisao.Api/Features/Reports/ReportCatalog.cs), incluindo preços, estoque, Kardex, curva ABC, vendas, comissões, serviços, caixa, fluxo, títulos e DRE. Manter JSON, CSV e PDF e acrescentar Excel.
+
+## Experiência mínima
+
+O usuário escolhe fonte, colunas, filtros com grupos E/OU, período relativo ou absoluto, agrupamentos, totais, fórmulas e ordenação. Exibe tabela, subtotais, indicadores, gráfico ou tabela dinâmica. Salva versão, favoritos, filtros e visibilidade particular, por perfil, empresa ou tenant. A definição compartilhada é executada com os direitos do leitor.
+
+Exemplo proposto para `reporting.report_version` com parâmetros resolvidos no fuso da loja.
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "Rentabilidade por vendedor",
+  "source": "sales_items",
+  "groupBy": ["seller_id"],
+  "measures": ["net_sales", "gross_profit", "gross_margin"],
+  "filters": [{"field": "business_date", "op": "period", "value": "current_month"}],
+  "orderBy": [{"field": "gross_profit", "direction": "desc"}]
+}
+```
+
+## Semântica e execução
+
+1. O catálogo do servidor declara granularidade, campos, relações válidas, tipos e agregações. Rejeitar identificadores e fórmulas fora do catálogo. Resolver expressões com operações permitidas, sem aceitar SQL do usuário.
+2. Revalidar empresa, loja e permissões de custo inclusive para filtros, fórmulas, ordenação, exportação e detalhamento. Registrar versão, parâmetros, escopo efetivo e corte temporal.
+3. Agregar itens, pagamentos e devoluções separadamente antes de combinar. Calcular margem como `100 × soma(lucro bruto) / soma(venda líquida)`. Divisor zero gera valor ausente. Para ticket médio, contar vendas distintas.
+4. Uma consulta tipada alimenta todos os formatos. Exportações grandes são jobs com prazo e limites de volume. Revalidar o acesso também ao baixar o arquivo.
+5. Consultar o operacional para dados recentes. Agregados em `analytics` guardam data de atualização e podem ser reconstruídos após devolução ou venda tardia. Evitar dupla contagem no corte. Eliminar operações internas identificadas na consolidação.
+
+## Painéis e teste
+
+Prever visões executiva, comercial, compras, estoque, financeiro, OS, fiscal e operação. Cada indicador aponta aos documentos de origem. Painéis livres e envio programado vêm depois do construtor.
+
+Uma venda de R$ 100 com cinco itens de R$ 20 e duas formas de pagamento deve somar R$ 100 em tela, PDF, Excel e CSV. Acrescentar venda de R$ 300. Com lucros de R$ 40 e R$ 30 respectivamente, a margem agrupada é 17,5%. Um perfil sem custo não acessa a métrica derivada.
