@@ -120,7 +120,7 @@ public sealed class PrintPurchaseOrder(AppDbContext db) : Endpoint<RecordPath, P
         var (caller, id) = await this.CallerAndId("purchase_orders.read", path.RecordId);
         var order = await Crud.Find(Resource, db.Sql, caller, id, ct) ?? throw Problem.NotFound().ToException();
         var term = order.PaymentTermId is { } termId
-            ? await db.PaymentTerms.Where(t => t.Id == termId).Select(t => t.Name).FirstOrDefaultAsync(ct)
+            ? (await db.Sql.Find<PaymentTerm>(termId, ct))?.Name
             : null;
         await Send.OkAsync(new PurchasePrint(await Sales.Printing.Company(db, caller.CompanyId), await Sales.Printing.Store(db, order.StoreId),
             await Sales.Printing.Partner(db, order.SupplierId), Resource.Present(order, caller), term, Sales.InWords.Of(order.Total)), ct);

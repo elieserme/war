@@ -90,18 +90,6 @@ public static class Crud
     public const string IsDeleted = "r.rev_type = 2 and r.revision_id = (select max(x.revision_id) from audit_record x"
         + " where x.tenant_id = r.tenant_id and x.entity_type = r.entity_type and x.entity_id = r.entity_id)";
 
-    /// <summary>The revisions of the records, with their data as <paramref name="data"/> reads it</summary>
-    public static async Task<List<RevisionResponse>> Revisions(AppDbContext db, Func<JsonNode, object> data,
-        IQueryable<AuditRecord> records, CancellationToken ct)
-    {
-        var rows = await records
-            .Join(db.AuditRevisions, r => r.RevisionId, v => v.Id, (r, v) => new { r.RevisionId, v.Timestamp, v.UserId, r.RevType, r.Data })
-            .ToListAsync(ct);
-        return rows.Select(r => new RevisionResponse(r.RevisionId, DateTimeOffset.FromUnixTimeMilliseconds(r.Timestamp).UtcDateTime,
-            r.UserId, r.RevType switch { 0 => "create", 1 => "update", _ => "delete" },
-            data(JsonNode.Parse(r.Data)!))).ToList();
-    }
-
     /// <summary>
     /// Whether the caller sees the record of a snapshot of the history (their own, of their
     /// stores), by the same rule as the lists
