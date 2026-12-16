@@ -41,6 +41,17 @@ varredura das 138 rotas GET sem parâmetro, e nenhuma deu erro 500.
   cruzada. Por isso saiu o `--platform=$BUILDPLATFORM`; a CI já constrói só `linux/arm64`, num
   runner ARM64. A imagem final usa `runtime-deps:11.0` com `libfontconfig1` e `curl`, e o
   entrypoint é o próprio binário.
+- **Medição** (`bench/README-aspnet-aot-2026-12-16.md`, `paired.sh`, 15 endpoints). A imagem AOT
+  atende **1,11×** as requisições da API de antes (EF Core, JIT). A troca do EF sozinha, ainda no
+  JIT, dá 1,19×; chega a ~1,4× em vendas, títulos e produto.
+  - O AOT custa ~7% em regime estável contra o mesmo código no JIT (0,93×, sem PGO dinâmico), e
+    `OptimizationPreference=Speed` não mudou isso.
+  - Em troca, o AOT parte em 0,2 s (o JIT leva 1 s; a API de antes, 2,5 s), não tem aquecimento
+    (primeira listagem em 19 ms, contra ~100 ms), usa 20–30% menos memória de pico que o JIT
+    (metade da de antes) e tem imagem 21% menor (114 MB, contra 145 MB).
+  - O AOT foi mantido pela memória e pela partida, que pesam mais no servidor ARM pequeno e no
+    deploy do que 7% de vazão numa carga que a API não atinge. Se a vazão passar a importar, o
+    mesmo código publica no JIT (`-p:PublishAot=false` e a imagem `aspnet`).
 
 ## API ASP.NET Core rumo ao Native AOT: transação, auditoria e sync fora do EF (2026-12-16; 02)
 
