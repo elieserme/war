@@ -338,3 +338,6 @@ assina o QR code e imprime; a API manda a nota quando a conexão volta.
   inutilização; já inutilizado, `200` com ela; de uma nota que a API tem (a resposta ao caixa se
   perdeu), `409 fiscal_number_used` e nada é inutilizado; PDV de outra empresa, `404`. A recusa da
   SEFAZ é `422 fiscal_rejected` e o pedido fica recusado na fila do aparelho.
+  No web (que não emite em contingência), **Configurações › Fiscal** lista os PDVs com o botão
+  **Inutilizar número**, que chama a mesma rota para o número de um aparelho perdido ou apagado sem
+  a fila; a lista de inutilizações em Notas fiscais marca as do PDV com **Automática** (pelo motivo).

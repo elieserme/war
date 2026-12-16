@@ -1,14 +1,15 @@
 /**
  * The inutilizações of numbering of the NF-e and of the NFC-e (11 §11.4, §14): the list, newest
  * first, and the form that inutilizes numbers the numbering passed and no nota used (a rejected
- * one, a gap), at the SEFAZ.
+ * one, a gap), at the SEFAZ. The ones made by themselves (the number of an NFC-e a PDV printed
+ * off-line and discarded, 11 §14.6) are marked "Automática".
  */
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, FileCode, FileText, LoaderCircle } from '@/components/icons';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
-import { EVENT_STATUS_LABEL, EVENT_STATUS_VARIANT, type FiscalEvent, inutilizationBody, type InutilizationValues } from '@/api/fiscal';
+import { discardedBy, EVENT_STATUS_LABEL, EVENT_STATUS_VARIANT, type FiscalEvent, inutilizationBody, type InutilizationValues } from '@/api/fiscal';
 import { useAuth } from '@/auth/auth-context';
 import { formatDateTime } from '@/shared/format';
 import { Badge } from '@/components/ui/badge';
@@ -122,6 +123,7 @@ export function InutilizationsSheet({ open, onOpenChange }: { open: boolean; onO
                       {item.status === 'pending' && <LoaderCircle className="animate-spin" />}
                       {EVENT_STATUS_LABEL[item.status]}
                     </Badge>
+                    {discardedBy(item) && <Badge variant="secondary">Automática</Badge>}
                     <span className="ms-auto text-xs text-muted-foreground">{formatDateTime(item.createdAt)}</span>
                   </div>
                   <p className="text-muted-foreground">{item.text}</p>

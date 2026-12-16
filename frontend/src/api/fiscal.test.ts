@@ -6,6 +6,8 @@ import {
   certificateState,
   correctionProblem,
   inutilizationBody,
+  discardBody,
+  discardedBy,
   fiscalBody,
   fiscalValues,
   goesToProduction,
@@ -179,5 +181,14 @@ describe('the events of the NF-e', () => {
     expect(inutilizationBody({ model: 'nfe', series: '', start: '1', end: '1001', reason }).problem).toContain('1000');
     expect(inutilizationBody({ model: 'nfe', series: '', start: '', end: '3', reason }).problem).toContain('primeiro');
     expect(inutilizationBody({ model: 'nfe', series: '', start: '3', end: '3', reason: 'Curto' }).problem).toContain('15');
+  });
+
+  it('tells the inutilização of a number a PDV discarded, and asks one', () => {
+    expect(discardedBy({ model: 'nfce', text: 'NFC-e descartada no PDV Caixa 1 sem enviar a venda' })).toBe('Caixa 1');
+    expect(discardedBy({ model: 'nfce', text: 'Número pulado por falha na emissão' })).toBeNull();
+    expect(discardedBy({ model: 'nfe', text: 'NFC-e descartada no PDV Caixa 1 sem enviar a venda' })).toBeNull();
+    expect(discardBody('homologacao', ' 12 ')).toEqual({ body: { environment: 'homologacao', number: 12 } });
+    expect(discardBody('producao', '0').problem).toContain('número');
+    expect(discardBody('producao', '12a').problem).toContain('número');
   });
 });
