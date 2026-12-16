@@ -5,10 +5,47 @@ Cada item cita a seção afetada. Só entra aqui o que vale para o código em us
 abandonadas (APIs Quarkus, Rust e Django, as versões anteriores da ASP.NET Core, frontend Metronic, PgBouncer, app desktop Lazarus) estão em
 [DEPRECATED.md](DEPRECATED.md).
 
+## API ASP.NET Core em Native AOT: sem EF Core, migrações em SQL (2026-12-16; 02, 09)
+
+Quarta parte: o EF Core saiu da `backend/` e a API passou a ser publicada em Native AOT. Nada muda
+no contrato `/v1` (279 testes passam). A imagem AOT passou no smoke (`docker-compose.smoke.yml`:
+migração num banco vazio, signup, imagem no S3, PDF, e-mail pelo SMTP). Também foi feita uma
+varredura das 138 rotas GET sem parâmetro, e nenhuma deu erro 500.
+
+- **Migrações em SQL** (`Infrastructure/Persistence/Schema/*.sql`). Os arquivos ficam embutidos e
+  o `SchemaMigrations` os aplica no início (`MIGRATE_AT_START`), na ordem dos nomes, cada um na sua
+  transação e sob advisory lock (1000), para que uma réplica migre de cada vez.
+  - Os 20 arquivos saíram do `dotnet ef migrations script`, sem o histórico e as transações.
+  - Um banco feito por eles e um feito pelo EF dão o mesmo `pg_dump --schema-only`.
+  - O histórico continua em `__ef_migrations_history`, com os mesmos ids. Assim, um banco migrado
+    pelo EF segue de onde estava.
+  - Para uma migração nova, cria-se `Schema/aaaaMMddHHmmss_Nome.sql`. Uma migração já aplicada
+    nunca é editada.
+- **O mapa das tabelas sai do esquema.** O `TablesTests` lê o `pg_catalog` do banco migrado
+  (colunas, tipos, nulos, identidades, defaults, chave primária) e as propriedades das entidades.
+  A ligação é por snake_case (`CostPrice` vira `cost_price`), e uma coluna sem propriedade (ou o
+  contrário) reprova o teste. Com isso, uma migração nova que muda uma tabela exige
+  `TABLES_WRITE=1`.
+  - O teste também gera o `TenantTables.g.cs`. A lista manual não tinha `attachment`,
+    `contract_template`, `service_order_answer`, `service_order_question` nem `sync_device`, que
+    ficavam fora do guard do `TENANT_SQL_CHECK`.
+- **`AppDb`** (scoped) agrupa a `Sql`, o `TenantContext` e a `AuditTrail` do escopo, no lugar do
+  `AppDbContext`. Saíram os pacotes do EF, as configurações, o `ef.sh`, a ferramenta `dotnet-ef` e
+  o passo do CI que conferia o modelo.
+- **`PublishAot` no projeto.** Os analisadores de trim e AOT rodam em todo build, e os avisos
+  `IL2026`, `IL3050` e afins são erros. O publish não emite nenhum aviso. O binário tem 67 MB, com
+  as bibliotecas nativas (SkiaSharp, QuestPDF, libsodium) ao lado. O ICU continua, por causa do
+  pt-BR.
+- **Imagem `runtime-deps`.** O estágio de build instala `clang` e `zlib1g-dev` e compila na
+  plataforma da imagem, porque o Native AOT não compila para outra arquitetura sem toolchain
+  cruzada. Por isso saiu o `--platform=$BUILDPLATFORM`; a CI já constrói só `linux/arm64`, num
+  runner ARM64. A imagem final usa `runtime-deps:11.0` com `libfontconfig1` e `curl`, e o
+  entrypoint é o próprio binário.
+
 ## API ASP.NET Core rumo ao Native AOT: transação, auditoria e sync fora do EF (2026-12-16; 02)
 
 Terceira parte: todas as features já liam e gravavam pela `Sql`; agora a infraestrutura também sai
-do EF. Nada muda no contrato `/v1` (279 testes passam). O EF continua só para as migrações.
+do EF. Nada muda no contrato `/v1` (279 testes passam).
 
 - **A `Sql` tem a própria conexão**, de um `NpgsqlDataSource` único (singleton). A conexão sai do
   pool só enquanto algo a segura: um comando, uma transação (`Sql.Begin`, com o nível de
@@ -38,8 +75,7 @@ muda no contrato `/v1` (279 testes passam).
   entidade tem suas colunas (a chave primeiro), o `insert`, o `update` e o `delete` com parâmetros
   posicionais, o leitor da linha (`GetFieldValue<T>` por coluna), os binders com o `NpgsqlDbType` da
   coluna e a comparação das linhas (`Same`, para não gravar o que não mudou). `TablesTests` escreve o
-  mapa a partir do modelo (`TABLES_WRITE=1`) e reprova se ele estiver diferente. Quando o EF sair,
-  a fonte passa a ser o esquema do banco.
+  mapa (`TABLES_WRITE=1`) e reprova se ele estiver diferente; a fonte é o esquema do banco.
 - **A camada `Sql`** (scoped) tem a conexão e a transação da requisição. Os valores interpolados
   num `FormattableString` viram parâmetros, nunca texto do SQL (`Raw` marca um fragmento feito pela
   API). As leituras pelo mapa (`List`, `First`, `Find`, `Exists`, `Count`, `Children`) põem o
@@ -54,8 +90,8 @@ muda no contrato `/v1` (279 testes passam).
 
 ## API ASP.NET Core rumo ao Native AOT: JSON, OpenAPI e FastEndpoints (2026-12-16; 02)
 
-Primeira parte da preparação da `backend/` para o Native AOT. A troca do EF Core pelo Dapper.AOT
-fica para a próxima etapa. Nada muda no contrato `/v1`: os 278 testes passam, e o documento OpenAPI
+Primeira parte da preparação da `backend/` para o Native AOT; a troca do EF Core veio nas partes
+seguintes. Nada muda no contrato `/v1`: os 278 testes passam, e o documento OpenAPI
 é o mesmo de antes (só trocou a numeração de três nomes repetidos, como `PartnerRequest2`).
 
 - **JSON só por metadados gerados no build.** `Common/Json/ApiJsonContext.cs` (gerador do

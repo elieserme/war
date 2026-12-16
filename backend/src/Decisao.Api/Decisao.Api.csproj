@@ -15,6 +15,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- Two types of one name in ApiJsonContext: the source generator would keep only the first -->
     <WarningsAsErrors>$(WarningsAsErrors);SYSLIB1031;CS4014</WarningsAsErrors>
+    <!-- Native AOT: one native binary, no JIT; the trim and AOT analyzers run on every build
+         and their warnings are errors, so nothing that needs reflection gets in -->
+    <PublishAot>true</PublishAot>
+    <WarningsAsErrors>$(WarningsAsErrors);IL2026;IL2046;IL2057;IL2067;IL2070;IL2072;IL2075;IL2087;IL2091;IL2104;IL3050;IL3051;IL3053</WarningsAsErrors>
+    <!-- pt-BR (the PDFs, the amounts in words) and America/Sao_Paulo: ICU and tzdata of the image -->
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>
