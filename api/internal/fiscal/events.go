@@ -405,26 +405,50 @@ func (h *handlers) inutilize(c fiber.Ctx) error {
 	if err := e.Check(); err != nil {
 		return err
 	}
+	ev, err := h.inutilizeNumbers(ctx, tenant, caller.UserID, inutilization{kind: kind, series: r.Series, start: *r.Start,
+		end: *r.End, reason: r.Reason})
+	if err != nil {
+		return err
+	}
+	return core.Created(c, ev.view(), "/v1/fiscal-events/"+ev.ID.String())
+}
+
+// inutilization is a range of numbers to inutilize: of NF-e or NFC-e (kind), in the environment
+// of the settings (or the one given: the PDV's nota off-line was numbered in it), in the series of
+// the settings (or the one given)
+type inutilization struct {
+	kind        string
+	environment string
+	series      *int16
+	start, end  int32
+	reason      string
+}
+
+// inutilizeNumbers checks the numbers (never used by a nota nor inutilized, past the numbering of
+// the API in its series), keeps the inutilização and sends it to the ACBr API: the event, or
+// 422 fiscal_rejected when the SEFAZ refused it
+func (h *handlers) inutilizeNumbers(ctx context.Context, tenant string, actor uuid.UUID, r inutilization) (*event, error) {
+	kind := r.kind
 	if h.acbr == nil {
-		return Unavailable()
+		return nil, Unavailable()
 	}
 	co, err := h.company(ctx, tenant)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var s *settings
 	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		s, err = load(ctx, q, tenant, false)
 		return err
 	}); err != nil {
-		return err
+		return nil, err
 	}
 	noun := "NF-e"
 	if kind == "nfce" {
 		noun = "NFC-e"
 	}
 	if (kind == "nfe" && !s.NFeEnabled) || (kind == "nfce" && !s.NFCeEnabled) {
-		return notReady("A emissão de " + noun + " não está ligada em Configurações › Fiscal.")
+		return nil, notReady("A emissão de " + noun + " não está ligada em Configurações › Fiscal.")
 	}
 	var lacks []string
 	for _, m := range missing(co, s, time.Now()) {
@@ -433,85 +457,82 @@ func (h *handlers) inutilize(c fiber.Ctx) error {
 		}
 	}
 	if len(lacks) > 0 {
-		return notReady("Para inutilizar números, falta " + strings.Join(lacks, ", ") + ". Complete em Configurações › Fiscal.")
+		return nil, notReady("Para inutilizar números, falta " + strings.Join(lacks, ", ") + ". Complete em Configurações › Fiscal.")
 	}
-	if err := h.synced(ctx, tenant, caller.UserID); err != nil {
-		return err
+	if err := h.synced(ctx, tenant, actor); err != nil {
+		return nil, err
 	}
 	eventID := core.NewID()
-	tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
+	tx, err := core.Begin(ctx, h.app, tenant, actor)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Close()
 	// The settings locked: no NF-e takes one of these numbers meanwhile
 	if s, err = load(ctx, tx, tenant, true); err != nil {
-		return err
+		return nil, err
 	}
 	model, environment, series := int16(modelNFe), s.NFeEnvironment, s.NFeSeries
-	configured, next := s.NFeSeries, s.NFeNextNumberHomologacao
-	if environment == Production {
-		next = s.NFeNextNumberProducao
-	}
+	configured := s.NFeSeries
+	nextOf := map[string]int32{Homologation: s.NFeNextNumberHomologacao, Production: s.NFeNextNumberProducao}
 	if kind == "nfce" {
 		model, environment, series = modelNFCe, s.NFCeEnvironment, s.NFCeSeries
-		configured, next = s.NFCeSeries, s.NFCeNextNumberHomologacao
-		if environment == Production {
-			next = s.NFCeNextNumberProducao
-		}
+		configured = s.NFCeSeries
+		nextOf = map[string]int32{Homologation: s.NFCeNextNumberHomologacao, Production: s.NFCeNextNumberProducao}
 	}
-	if r.Series != nil {
-		series = *r.Series
+	if r.environment != "" {
+		environment = r.environment
 	}
-	if series == configured {
-		if *r.End >= next {
-			last := "nenhum número foi usado ainda"
-			if next > 1 {
-				last = fmt.Sprintf("o último é o %d", next-1)
-			}
-			return core.Invalid("end", "Só números que a numeração já passou: "+last+".")
+	if r.series != nil {
+		series = *r.series
+	}
+	if next := nextOf[environment]; series == configured && r.end >= next {
+		last := "nenhum número foi usado ainda"
+		if next > 1 {
+			last = fmt.Sprintf("o último é o %d", next-1)
 		}
+		return nil, core.Invalid("end", "Só números que a numeração já passou: "+last+".")
 	}
 	var used *string
 	if err := tx.QueryRow(ctx, `select min(number::int)::text from fiscal_document where tenant_id = $1 and kind = $6
 		and environment = $2 and series = $3 and number ~ '^[0-9]+$' and number::int between $4 and $5
 		and status in ('pending', 'authorized', 'cancelling', 'cancelled', 'denied')`, tenant, environment,
-		strconv.Itoa(int(series)), *r.Start, *r.End, kind).Scan(&used); err != nil {
-		return core.DBErr(err)
+		strconv.Itoa(int(series)), r.start, r.end, kind).Scan(&used); err != nil {
+		return nil, core.DBErr(err)
 	}
 	if used != nil {
-		return core.Invalid("start", "O número "+*used+" já é de uma "+noun+".")
+		return nil, core.Invalid("start", "O número "+*used+" já é de uma "+noun+".")
 	}
 	var taken bool
 	if err := tx.QueryRow(ctx, `select exists (select 1 from fiscal_event where tenant_id = $1 and kind = 'inutilization'
 		and model = $6 and environment = $2 and series = $3 and status in ('pending', 'registered')
-		and number_start <= $5 and number_end >= $4)`, tenant, environment, series, *r.Start, *r.End, model).Scan(&taken); err != nil {
-		return core.DBErr(err)
+		and number_start <= $5 and number_end >= $4)`, tenant, environment, series, r.start, r.end, model).Scan(&taken); err != nil {
+		return nil, core.DBErr(err)
 	}
 	if taken {
-		return core.Invalid("start", "Parte desses números já foi inutilizada.")
+		return nil, core.Invalid("start", "Parte desses números já foi inutilizada.")
 	}
 	if err := checkPlan(ctx, tx, tenant); err != nil {
-		return err
+		return nil, err
 	}
 	year := int16(tx.Now.In(brt).Year())
 	if err := tx.X(`insert into fiscal_event (tenant_id, id, kind, environment, series, number_start, number_end, year, text,
 		status, next_check_at, created_at, created_by, updated_at, updated_by, model)
 		values ($1, $2, 'inutilization', $3, $4, $5, $6, $7, $8, 'pending', $9, $9, $10, $9, $10, $11)`,
-		tenant, eventID, environment, series, *r.Start, *r.End, year, r.Reason, tx.Now, caller.UserID, model); err != nil {
-		return err
+		tenant, eventID, environment, series, r.start, r.end, year, r.reason, tx.Now, actor, model); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return err
+		return nil, err
 	}
-	ev, err := h.checkEvent(ctx, tenant, eventID, caller.UserID, time.Now())
+	ev, err := h.checkEvent(ctx, tenant, eventID, actor, time.Now())
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if ev.Status == Rejected || ev.Status == Failed {
-		return rejectedEvent(ev, "Inutilização recusada", "A SEFAZ recusou a inutilização.")
+		return nil, rejectedEvent(ev, "Inutilização recusada", "A SEFAZ recusou a inutilização.")
 	}
-	return core.Created(c, ev.view(), "/v1/fiscal-events/"+ev.ID.String())
+	return ev, nil
 }
 
 // listInutilizations is GET /v1/fiscal/inutilizations: newest first
