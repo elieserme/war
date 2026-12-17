@@ -38,7 +38,7 @@ Crie separadamente um login de aplicação sem propriedade das tabelas, sem supe
 
 ```sql
 GRANT USAGE ON SCHEMA catalog, purchasing, finance, sales, service, fiscal, tax, simulation TO decisao_app;
-GRANT SELECT, INSERT ON simulation.document, simulation.document_event TO decisao_app;
+GRANT SELECT, INSERT ON simulation.document, simulation.document_event, simulation.return_document TO decisao_app;
 GRANT UPDATE (status, revision, signed_xml, digest, protocol) ON simulation.document TO decisao_app;
 GRANT SELECT, INSERT ON tax.rule_version, tax.calculation_item TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON fiscal.issuer, fiscal.credential, fiscal.number_series TO decisao_app;
@@ -719,3 +719,20 @@ Para CSOSN 500, forneça `nfe.retained` com um registro por item sujeito à rete
 Para o cenário sintético de tributação integral, inclua juntos `ibs_state`, `ibs_city` e `cbs` em todos os itens. Use CST `000`, mesma classificação de seis dígitos, base comum, sem dedução e alíquotas com até quatro casas. O XML apresenta as parcelas estadual e municipal, a CBS e os totais somados a partir dos itens. Neste cenário os tributos já integram o preço e não são adicionados novamente ao pagamento.
 
 Os testes locais conferem estrutura, assinatura e aritmética. A validade fiscal da classificação, as exceções por regime, a vigência das regras de transição, o DIFAL e o FCP continuam pendentes. A validação local não autoriza emissão. Consulte os [manuais e notas técnicas do Portal Nacional](https://www.nfe.fazenda.gov.br/portal/principal.aspx) antes da homologação por operação.
+
+### Devoluções com referência por item
+
+A migration `FiscalReturns` cria `simulation.return_document` com RLS forçado e acrescenta `invoice_snapshot` ao recebimento. Aplique também os GRANTs acima. O papel da API só consulta e insere no arquivo de devoluções.
+
+Use `/v1/fiscal/establishments/{storeId}/simulation/returns` com o estabelecimento da operação comercial. A simulação gera NF-e modelo 55, finalidade 4, em ambiente 2. O XML passa pela assinatura A1, validação XSD e verificação local da assinatura. O estado `validated` não representa autorização. Não há envio à SEFAZ.
+
+1. **Venda**. Assine primeiro a nota original 55 ou 65 com cliente identificado e endereço. Registre a devolução comercial em `POST /v1/sales-orders/{saleId}/returns`. Use o ID desse estorno em `saleReturnId`. A API recupera descrição, classificação e tributos da nota validada. A nota referenciada fica bloqueada para abandono.
+2. **Compra**. Importe o XML de teste por `POST /v1/purchase-receipts/import-nfe`, confirme e devolva integralmente o recebimento. Consulte `GET /v1/purchase-returns` e use o ID da devolução em `purchaseReturnId`. Informe também `issuerAddress` no formato usado em `nfe.issuerAddress`. A importação guarda os dados fiscais reconhecidos. A edição manual do rascunho invalida esse vínculo.
+3. **Emissão**. Faça POST na rota de devoluções com um UUID v7 novo em `id`, uma série central 55 em `seriesId` e exatamente uma das origens acima. Em operações interestaduais, informe `freightMode` de 0 a 4. Não reserve o número antes. A API reserva, assina e arquiva na mesma transação.
+4. **Consulta**. Use GET em `/{id}` para obter o histórico congelado e em `/{id}/xml` para obter o arquivo após conferência do SHA-256. Exige `fiscal.read` para consulta e `fiscal.issue` para emissão. Compras exigem também `purchase_receipts.read` e `products.view_cost`.
+
+A primeira emissão retorna 201. Repetir o mesmo pedido pelo mesmo usuário devolve 200 com o arquivo já registrado. Reutilizar o ID com dados diferentes ou emitir outra nota para o mesmo estorno retorna 409. Cada item inclui a chave e o número da linha original em `DFeReferenciado`. Consulte a [nota técnica do Portal da NF-e, regra VC02-14](https://www.nfe.fazenda.gov.br/PORTAL/exibirArquivo.aspx?AspxAutoDetectCookieSupport=1&conteudo=pD4YrecPV6s%3D#page=71) e confira a versão e a vigência aplicáveis antes da homologação externa.
+
+O caixa, os títulos e o estoque mudam apenas na operação comercial. Se a etapa fiscal falhar, corrija a causa e repita apenas a emissão. O estorno de venda guarda a quantidade já devolvida antes de cada parcela. O rateio subtrai os valores acumulados arredondados em centavos. Assim, três unidades de R$ 29,99 ao todo geram R$ 10,00, R$ 9,99 e R$ 10,00, mesmo com emissão fora de ordem. Frete e outras despesas entram proporcionalmente na nota e não ampliam o estorno comercial.
+
+**Limites do cenário local**. O mapeamento de teste assume revenda com CFOP original 5102 ou 6102, entrada de venda 1202 ou 2202 e saída de compra 5202 ou 6202. Os códigos e regimes precisam de revisão fiscal antes de uso real. Compras admitem apenas importações novas de homologação com ICMSSN102, PISNT e COFINSNT, unidade compatível, fator 1 e sem frete, seguro ou despesas adicionais. O importador não autentica a assinatura do fornecedor. Vendas antigas sem quantidade acumulada, NFC-e anônima, mudança de regime e rateios incompatíveis com as validações do emissor ficam bloqueados. Não há devolução parcial de compra, NFS-e ou cancelamento da devolução nesta etapa.

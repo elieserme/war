@@ -150,15 +150,17 @@ public sealed partial class IdentityTests
         await using var cmd = db.Source.CreateCommand("""
             SELECT count(*),bool_and(relrowsecurity AND relforcerowsecurity),
               has_column_privilege('simulation.document','snapshot','UPDATE'),
-              has_table_privilege('simulation.document_event','UPDATE,DELETE')
+              has_table_privilege('simulation.document_event','UPDATE,DELETE'),
+              has_table_privilege('simulation.return_document','UPDATE,DELETE')
             FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
             WHERE n.nspname='simulation' AND c.relkind='r'
             """);
         await using var rows = await cmd.ExecuteReaderAsync();
         Assert.True(await rows.ReadAsync());
-        Assert.Equal(2L,rows.GetInt64(0));
+        Assert.Equal(3L,rows.GetInt64(0));
         Assert.True(rows.GetBoolean(1));
         Assert.False(rows.GetBoolean(2));
         Assert.False(rows.GetBoolean(3));
+        Assert.False(rows.GetBoolean(4));
     }
 }

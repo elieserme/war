@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Commercial;
 
+internal sealed record RefundAllocation(Guid SaleItemId, decimal Quantity, decimal? Before);
+
 internal sealed partial class CatalogService
 {
     private static object RefundView(SaleReturn r) => new { r.Id, r.SaleId, r.Reason, r.ActorId, r.CreatedAt,
@@ -35,8 +37,9 @@ internal sealed partial class CatalogService
         if (input.Items is not { Length: > 0 and <= 500 } || input.Items.Any(x => x == null) ||
             input.Items.DistinctBy(x => x.SaleItemId).Count() != input.Items.Length) throw Invalid("items");
         var shift = await OwnSession(d.StoreId) ?? throw Conflict("cash_session_required");
+        var allocations = new List<RefundAllocation>();
         var ret = Book(new SaleReturn { Id = input.Id, SaleId = id, ActorId = db.Scope.ActorId,
-            Reason = Text(input.Reason, "reason"), Fingerprint = hash, CashSessionId = shift.Id, Lines = Serialize(input.Items) });
+            Reason = Text(input.Reason, "reason"), Fingerprint = hash, CashSessionId = shift.Id });
         var site = await SiteFor(d.WarehouseId);
         var lines = Parse<SoldLine>(d.Lines);
         decimal cost = 0;
@@ -47,6 +50,7 @@ internal sealed partial class CatalogService
             var line = lines[index];
             Number(item.Quantity, "quantity", 4);
             if (item.Quantity == 0 || line.Returned + item.Quantity > line.Product.Quantity) throw Conflict("quantity_exceeds_sale");
+            allocations.Add(new(item.SaleItemId,item.Quantity,line.Returned));
             var next = line with { Returned = line.Returned + item.Quantity };
             ret.Amount += next.Refunded - line.Refunded;
             if (line.Stock)
@@ -61,6 +65,7 @@ internal sealed partial class CatalogService
             lines[index] = next;
         }
         if (ret.Amount <= 0 || ret.Amount > shift.Expected) throw Conflict("insufficient_cash");
+        ret.Lines = Serialize(allocations);
         shift.Refunds += ret.Amount;
         d.Lines = Serialize(lines);
         d.ReturnedAmount += ret.Amount;

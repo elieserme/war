@@ -17,6 +17,10 @@ internal static class FiscalRoutes
     internal static void MapFiscal(this RouteGroupBuilder api)
     {
         var group = api.MapGroup("/fiscal/establishments/{storeId:guid}");
+        var returns = group.MapGroup("/simulation/returns");
+        returns.MapPost("", (Guid storeId, ReturnInput input, AuthFlow f) => f.Fiscal.IssueReturn(storeId,input));
+        returns.MapGet("/{id:guid}", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.ReadReturn(storeId,id,false));
+        returns.MapGet("/{id:guid}/xml", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.ReadReturn(storeId,id,true));
         var docs = group.MapGroup("/simulation/documents");
         docs.MapPost("", (Guid storeId, DocumentInput input, AuthFlow f) => f.Fiscal.RequestDocument(storeId,input));
         docs.MapGet("", (Guid storeId, string? status, AuthFlow f) => f.Fiscal.Documents(storeId,status));

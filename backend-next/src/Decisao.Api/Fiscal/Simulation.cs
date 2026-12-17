@@ -43,7 +43,7 @@ internal sealed partial class FiscalService
                     return Error(409,"certificate_mismatch");
                 using var key = cert.GetRSAPrivateKey();
                 if (key == null) return Error(409,"certificate_required");
-                if (JsonSerializer.Deserialize<DocumentInput>(d.Request,Wire)!.Nfe != null)
+                if (d.Category == "return" || JsonSerializer.Deserialize<DocumentInput>(d.Request,Wire)!.Nfe != null)
                 {
                     d.SignedXml = http.RequestServices.GetRequiredService<INfeWriter>().Write(d,cert,key);
                     d.Digest = Digest(d.SignedXml);
@@ -114,6 +114,8 @@ internal sealed partial class FiscalService
             case ("queued","reject"):
             case ("authorized","cancel"):
             case ("requested" or "queued" or "validated","abandon"):
+                if (doc.Status == "validated" && await Rows<FiscalReturn>(store).AnyAsync(x => x.OriginalId == id,Ct))
+                    return Error(409,"document_referenced");
                 if (string.IsNullOrWhiteSpace(input.Reason)) return Error(422,"reason_required");
                 doc.Status = input.Action switch { "reject" => "rejected","cancel" => "cancelled",_ => "abandoned" };
                 break;

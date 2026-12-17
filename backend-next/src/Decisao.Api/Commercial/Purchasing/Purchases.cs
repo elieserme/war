@@ -126,7 +126,8 @@ internal sealed partial class CatalogService
             x.UpdateSalePrice ? x.NewSalePrice : null, Allocations: x.Allocations, Unit: (await Find<Unit>(pack.UnitId)).Code);
     }
 
-    internal async Task<IResult> SavePurchase(string kind, PurchaseInput input, Guid? id = null, Guid? requestId = null)
+    internal async Task<IResult> SavePurchase(string kind, PurchaseInput input, Guid? id = null, Guid? requestId = null,
+        string? invoiceSnapshot = null)
     {
         PermitPurchase(kind, id == null ? "create" : "update");
         await Lock();
@@ -165,6 +166,7 @@ internal sealed partial class CatalogService
         if (kind == "receipt")
         {
             doc.OriginId = input.PurchaseOrderId;
+            doc.InvoiceSnapshot = invoiceSnapshot;
             doc.InvoiceKey = string.IsNullOrWhiteSpace(input.InvoiceKey) ? null :
                 new string(input.InvoiceKey.Where(char.IsAsciiDigit).ToArray());
             if (doc.InvoiceKey != null && (!ValidKey(doc.InvoiceKey) || supplier.Document != doc.InvoiceKey.Substring(6, 14))) throw Invalid("invoiceKey");

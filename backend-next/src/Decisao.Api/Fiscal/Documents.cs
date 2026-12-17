@@ -60,6 +60,7 @@ internal sealed partial class FiscalService
             return Error(409,"event_conflict");
         if (await Rows<LocalDocument>(store).SingleOrDefaultAsync(x => x.Id == input.Id,Ct) is { } prior)
             return prior.Request == request ? Results.Ok(Summary(prior)) : Error(409,"document_conflict");
+        if (await Rows<FiscalReturn>(store).AnyAsync(x => x.Id == input.Id,Ct)) return Error(409,"document_conflict");
         var service = input.Model == "nfse";
         var category = service ? "service" : "goods";
         var operation = service ? "service" : "sale";

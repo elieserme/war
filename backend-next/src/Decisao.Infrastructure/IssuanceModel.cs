@@ -24,6 +24,17 @@ internal static class IssuanceModel
         evt.HasKey(x => new { x.TenantId, x.CompanyId, x.StoreId, x.Id });
         evt.HasOne<LocalDocument>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId, x.StoreId, x.DocumentId }).OnDelete(DeleteBehavior.Restrict);
         evt.HasIndex(x => new { x.TenantId, x.CompanyId, x.StoreId, x.DocumentId, x.Revision }).IsUnique();
+        var ret = model.Entity<FiscalReturn>();
+        ret.ToTable("return_document","simulation", b => b.HasCheckConstraint("ck_return_source",
+            "(sale_return_id IS NOT NULL AND original_id IS NOT NULL AND purchase_return_id IS NULL) OR " +
+            "(sale_return_id IS NULL AND original_id IS NULL AND purchase_return_id IS NOT NULL)"));
+        ret.HasKey(x => new { x.TenantId, x.CompanyId, x.StoreId, x.Id });
+        ret.HasOne<NumberReservation>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        ret.HasOne<LocalDocument>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId, x.StoreId, x.OriginalId }).OnDelete(DeleteBehavior.Restrict);
+        ret.HasOne<SaleReturn>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId, x.SaleReturnId }).OnDelete(DeleteBehavior.Restrict);
+        ret.HasOne<Purchase>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId, x.PurchaseReturnId }).OnDelete(DeleteBehavior.Restrict);
+        ret.HasIndex(x => new { x.TenantId, x.CompanyId, x.SaleReturnId }).IsUnique();
+        ret.HasIndex(x => new { x.TenantId, x.CompanyId, x.PurchaseReturnId }).IsUnique();
         foreach (var entity in model.Model.GetEntityTypes().Where(e => e.GetSchema() == "simulation"))
             foreach (var p in entity.GetProperties())
                 p.SetColumnName(JsonNamingPolicy.SnakeCaseLower.ConvertName(p.Name));

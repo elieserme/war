@@ -38,6 +38,7 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 RuleVersion rule when InScope(rule, s) && e.State == EntityState.Added => new { rule.StoreId, rule.Id, rule.Version, rule.ValidFrom, rule.ValidUntil },
                 CalculationItem calc when InScope(calc, s) && e.State == EntityState.Added => new { calc.StoreId, calc.Id, calc.RuleId, calc.ProductId, calc.Competence },
                 LocalDocument docRow when InScope(docRow, s) => new { docRow.Id, docRow.StoreId, docRow.Status, docRow.Revision, docRow.SaleId, docRow.Digest },
+                FiscalReturn ret when InScope(ret, s) && e.State == EntityState.Added => new { ret.Id, ret.StoreId, ret.SaleReturnId, ret.PurchaseReturnId, ret.Digest },
                 DocumentEvent evt when InScope(evt, s) && e.State == EntityState.Added => new { evt.Id, evt.DocumentId, evt.Action, evt.Status, evt.Revision },
                 Issuer issuer when InScope(issuer, s) => new { issuer.StoreId, issuer.Revision, issuer.Regime, issuer.State },
                 SigningCredential key when InScope(key, s) => new { key.StoreId, key.Fingerprint, key.ValidUntil },

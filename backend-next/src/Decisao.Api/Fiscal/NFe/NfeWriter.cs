@@ -81,10 +81,13 @@ internal sealed partial class NfeWriter : INfeWriter
         if (DateOnly.FromDateTime(date.DateTime) != s.GetProperty("issueDate").Deserialize<DateOnly>()) throw new Unsupported("issueDate");
         var cnf = Text(extra,"numericCode");
         var access = AccessKey(FormattableString.Invariant($"{code}{date:yyMM}{cnpj}{d.Model}{series:000}{number:000000000}1{cnf}"));
-        var ide = E("ide",E("cUF",code),E("cNF",cnf),E("natOp","VENDA"),E("mod",d.Model),E("serie",series),
-            E("nNF",number),E("dhEmi",date.ToString("yyyy-MM-dd'T'HH:mm:sszzz",Inv)),E("tpNF",1),
+        var returning = d.Category == "return";
+        var inbound = returning && s.GetProperty("saleReturnId").ValueKind == JsonValueKind.String;
+        var operation = returning ? (inbound ? "DEVOLUCAO DE VENDA" : "DEVOLUCAO DE COMPRA") : "VENDA";
+        var ide = E("ide",E("cUF",code),E("cNF",cnf),E("natOp",operation),E("mod",d.Model),E("serie",series),
+            E("nNF",number),E("dhEmi",date.ToString("yyyy-MM-dd'T'HH:mm:sszzz",Inv)),E("tpNF",inbound ? 0 : 1),
             E("idDest",buyer.State == state ? 1 : 2),E("cMunFG",municipality),E("tpImp",retail ? 4 : 1),E("tpEmis",1),E("cDV",access[^1].ToString()),
-            E("tpAmb",2),E("finNFe",1),E("indFinal",buyer.Final ? 1 : 0),E("indPres",1),E("procEmi",0),E("verProc","Decisao-1"));
+            E("tpAmb",2),E("finNFe",returning ? 4 : 1),E("indFinal",buyer.Final ? 1 : 0),E("indPres",returning ? 0 : 1),E("procEmi",0),E("verProc","Decisao-1"));
         var emit = E("emit",E("CNPJ",cnpj),E("xNome",Text(extra,"legalName")),Address("enderEmit",layout.IssuerAddress,state),
             E("IE",Text(issuer,"stateRegistration")),E("CRT",Text(issuer,"regime") switch {
                 "mei" => 4, "simples_nacional" => 1, _ => throw new Unsupported("regime") }));

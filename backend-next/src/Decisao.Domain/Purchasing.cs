@@ -50,6 +50,7 @@ public sealed class Purchase : PurchaseRow
     public string? InvoiceNumber { get; set; }
     public string? InvoiceSeries { get; set; }
     public string? InvoiceKey { get; set; }
+    public string? InvoiceSnapshot { get; set; }
     public decimal FreightAmount { get; set; }
     public decimal InsuranceAmount { get; set; }
     public decimal OtherCosts { get; set; }

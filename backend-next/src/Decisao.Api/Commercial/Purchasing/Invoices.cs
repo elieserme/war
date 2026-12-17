@@ -148,6 +148,7 @@ internal sealed partial class CatalogService
         return await SavePurchase("receipt", new PurchaseInput(supplier!.Id, items.ToArray(), WarehouseId: body.WarehouseId,
             PaymentTermId: body.PaymentTermId, PurchaseOrderId: body.PurchaseOrderId, FreightAmount: freight,
             InsuranceAmount: insurance, OtherCosts: other, InvoiceNumber: number, InvoiceSeries: series, InvoiceKey: key,
-            InvoiceDate: date, GeneratePayable: body.GeneratePayable, Notes: body.Notes, FinancialCategoryId: body.FinancialCategoryId));
+            InvoiceDate: date, GeneratePayable: body.GeneratePayable, Notes: body.Notes, FinancialCategoryId: body.FinancialCategoryId),
+            invoiceSnapshot: CaptureInvoice(info,emit,details,dest));
     }
 }

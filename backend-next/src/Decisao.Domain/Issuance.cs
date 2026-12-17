@@ -30,3 +30,17 @@ public sealed class DocumentEvent : EstablishmentRow
     public string? Protocol { get; init; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
 }
+
+public sealed class FiscalReturn : EstablishmentRow
+{
+    public Guid Id { get; init; }
+    public Guid ActorId { get; init; }
+    public Guid? SaleReturnId { get; init; }
+    public Guid? PurchaseReturnId { get; init; }
+    public Guid? OriginalId { get; init; }
+    public required string Request { get; init; }
+    public required string Snapshot { get; init; }
+    public required string SignedXml { get; init; }
+    public required string Digest { get; init; }
+    public DateTime CreatedAt { get; init; }
+}

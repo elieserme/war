@@ -33,6 +33,7 @@ internal sealed partial class NfeWriter
 
     private static void AddItems(XElement info,JsonElement snapshot,bool retail,Layout layout,bool interstate)
     {
+        var returning = snapshot.TryGetProperty("referenceKey",out var reference);
         var index = 0;
         decimal gross = 0,discount = 0,freight = 0,other = 0;
         var reform = new Reform();
@@ -55,7 +56,9 @@ internal sealed partial class NfeWriter
             discount += reduction;
             freight += delivery;
             var cfop = Text(tax.GetProperty("rule").GetProperty("policy"),"cfop");
-            if (cfop[0] != (interstate ? '6' : '5')) throw new Unsupported("cfop");
+            var inbound = returning && snapshot.GetProperty("saleReturnId").ValueKind == JsonValueKind.String;
+            var prefix = inbound ? (interstate ? '2' : '1') : (interstate ? '6' : '5');
+            if (cfop[0] != prefix) throw new Unsupported("cfop");
             var unit = Text(sold,"unit");
             var barcode = sold.GetProperty("barcode").GetString();
             if (string.IsNullOrWhiteSpace(barcode)) barcode = "SEM GTIN";
@@ -71,7 +74,9 @@ internal sealed partial class NfeWriter
             if (retained.Count > 0) retained.Remove(item.GetProperty("id").GetGuid(),out st);
             var taxes = Taxes(tax,st,reform);
             info.Add(E("det",new XAttribute("nItem",++index),product,taxes,
-                taxes.Element(Ns+"IBSCBS") != null ? E("vItem",Money(value-reduction+delivery+extra)) : null));
+                taxes.Element(Ns+"IBSCBS") != null ? E("vItem",Money(value-reduction+delivery+extra)) : null,
+                returning ? E("DFeReferenciado",E("chaveAcesso",reference.GetString()),
+                    E("nItem",item.GetProperty("originalItem").GetInt32())) : null));
         }
         var total = Amount(snapshot,"total");
         if (retained.Count != 0 || reform.Count > 0 && reform.Count != index) throw new Unsupported("tax_components");
@@ -83,6 +88,6 @@ internal sealed partial class NfeWriter
         var summary = E("total",totals);
         if (reform.Count > 0) summary.Add(reform.Total(),E("vNFTot",Money(total)));
         info.Add(summary,E("transp",E("modFrete",layout.FreightMode ?? 9)),
-            Payments(snapshot.GetProperty("nfe"),total));
+            returning ? E("pag",E("detPag",E("tPag","90"),E("vPag","0.00"))) : Payments(snapshot.GetProperty("nfe"),total));
     }
 }
