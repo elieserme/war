@@ -6,7 +6,7 @@ Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isol
 
 - API JIT com FastEndpoints em `GET /health/live` e verificação de conexão e tabela em `GET /health/ready`. Worker verifica a leitura de `audit.revision` ao iniciar e pode processar a fila de e-mail.
 - IDs monotônicos UUID v7 recuperados da [implementação histórica](https://github.com/elieserme/war/blob/f94625d84855034322ff6c8acead1c4bb331c523/backend/src/Decisao.Api/Common/Ids.cs). Domínio e configurações adaptados ao novo escopo composto.
-- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement, CommercialCatalog, Inventory, Purchasing, Finance, Sales, Services, FiscalFoundation e TaxDetermination. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
+- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement, CommercialCatalog, Inventory, Purchasing, Finance, Sales, Services, FiscalFoundation, TaxDetermination e LocalIssuance. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
 - Filtros globais e RLS forçado com escopo local à transação. Uma revisão JSONB por gravação, com campos explícitos, ator e correlação. Gravações de negócio deverão usar o interceptor ou integrar a auditoria explicitamente para SQL direto.
 
 ## Testes com banco descartável
@@ -37,7 +37,9 @@ dotnet ef database update --project src/Decisao.Infrastructure --configuration R
 Crie separadamente um login de aplicação sem propriedade das tabelas, sem superusuário e sem BYPASSRLS. Para os módulos atuais, conceda os privilégios abaixo ao papel da API. Use um segundo papel para o worker. Se o envio estiver desativado, basta conceder USAGE no esquema audit e SELECT em audit.revision.
 
 ```sql
-GRANT USAGE ON SCHEMA catalog, purchasing, finance, sales, service, fiscal, tax TO decisao_app;
+GRANT USAGE ON SCHEMA catalog, purchasing, finance, sales, service, fiscal, tax, simulation TO decisao_app;
+GRANT SELECT, INSERT ON simulation.document, simulation.document_event TO decisao_app;
+GRANT UPDATE (status, revision, signed_xml, digest, protocol) ON simulation.document TO decisao_app;
 GRANT SELECT, INSERT ON tax.rule_version, tax.calculation_item TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON fiscal.issuer, fiscal.credential, fiscal.number_series TO decisao_app;
 GRANT SELECT, INSERT ON fiscal.reservation TO decisao_app;
@@ -473,7 +475,7 @@ O teste usa certificado autoassinado gerado em memória. A importação ainda n�
 - POST `/series` exige `fiscal.manage`. Exemplo para a central — `{"environment":"homologation","model":55,"series":1}`. Os modelos 55 e 65 têm contadores independentes. A faixa de teste adotada é 1 a 889 para séries. Produção está bloqueada também no banco.
 - Para dedicar uma série do modelo 65 ao caixa offline, acrescente `terminalId` UUID v7. O servidor recusa reservas nessa série. Essa vinculação ainda não entrega uma fila de emissão ao dispositivo.
 - POST `/series/{id}/reservations` exige `fiscal.issue` e recebe `documentId` UUID v7 estável. A primeira reserva retorna 201. A repetição na mesma série devolve 200 com o número original. A troca de série para o mesmo documento retorna 409. A sequência começa em 1 e não reinicia ao atingir o limite.
-- A API serializa as escritas fiscais por estabelecimento dentro da transação PostgreSQL. O registro da reserva, o contador e a auditoria são confirmados juntos. Uma reserva guarda a revisão do perfil. O retrato completo do documento, a integração do simulador por vigência com a emissão e a fila de transmissão pertencem às próximas etapas.
+- A API serializa as escritas fiscais por estabelecimento dentro da transação PostgreSQL. O registro da reserva, o contador e a auditoria são confirmados juntos. Uma reserva guarda a revisão do perfil. A simulação de documentos usa essas reservas e conserva a memória tributária de cada item.
 
 ## Simulação tributária por item
 
@@ -549,3 +551,51 @@ Sem regra vigente ou classificação suficiente, a resposta 422 identifica o ite
 O cálculo percentual simples aceita identificadores `icms`, `ipi`, `pis`, `cofins`, `iss`, `ibs_state`, `ibs_city` e `cbs`. Para IBS e CBS, informe também `taxClass` com seis dígitos. A validação estrutural não comprova a combinação fiscal dos códigos. A API não verifica se a lista de tributos está completa.
 
 Ainda faltam a homologação por operação, a validação das tabelas oficiais por vigência, as fórmulas específicas de ST, FCP, DIFAL, retenções e IS, as devoluções, os regimes de transição e a integração com a emissão. Consulte o [plano de determinação tributária](../docs/architecture/16-tax.md), o [Portal da NF-e](https://www.nfe.fazenda.gov.br/portal/principal.aspx) e a [documentação da NFS-e](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual).
+
+## Ciclo de documentos em simulação local
+
+A migration `LocalIssuance` cria `simulation.document` e `simulation.document_event`. Use os GRANTs acima. O perfil de aplicação pode acrescentar eventos e atualizar apenas o estado, a revisão, o XML, seu resumo e o protocolo. O retrato inicial e o histórico ficam preservados.
+
+**Use somente dados e certificados de teste.** Todos os resultados trazem contexto de simulação. O arquivo contém um envelope próprio `Simulation` com marca `TEST_ONLY` e o retrato JSON assinado. Ele não segue os leiautes oficiais de NF-e, NFC-e ou NFS-e. Os protocolos começam por `SIM-` e não têm valor fiscal. Não há conexão com autorizadores externos.
+
+### Preparar a solicitação
+
+Use a base `/v1/fiscal/establishments/{storeId}/simulation/documents`. Cadastre o perfil do estabelecimento e as regras tributárias dos itens. Para mercadorias, crie uma série central de teste. Para a assinatura, importe o certificado sintético conforme a seção de certificados.
+
+POST na coleção exige `fiscal.issue`. Substitua os identificadores abaixo por UUIDs da empresa de teste. Gere um novo UUID v7 para o documento e guarde-o antes de enviar.
+
+```json
+{
+  "id": "019b07c1-35be-7219-b3b0-f97729bed091",
+  "model": "65",
+  "saleId": "019b07c1-35be-7219-b3b0-f97729bed092",
+  "seriesId": "019b07c1-35be-7219-b3b0-f97729bed093",
+  "destination": "SP",
+  "recipient": "consumer"
+}
+```
+
+- Informe exatamente uma origem, `saleId` da venda concluída ou `serviceOrderId` da OS entregue e faturada. Ambas resolvem a mesma venda. A API não repete movimentos financeiros ou de estoque.
+- Modelos `"55"` e `"65"` incluem apenas as mercadorias. Para serviços use `"nfse"`, remova `seriesId` e informe `municipality` com sete dígitos e provedor nacional no perfil. O simulador não reserva numeração de DPS. É possível emitir uma simulação de mercadorias e outra de serviços para uma venda mista.
+- A competência é a data da venda. Descrição, quantidade, preço e descontos vêm dos itens vendidos. O cálculo usa a classificação e o perfil disponíveis ao solicitar a simulação, com a regra vigente na competência. Alterações posteriores não modificam o retrato. O frete é rateado entre mercadorias pelo valor líquido. Devoluções, despesas adicionais e frete em venda exclusiva de serviços estão fora deste fluxo.
+- A reserva de número, a gravação dos cálculos e o primeiro evento fazem parte da mesma transação. Uma falha desfaz as novas gravações. Uma reserva anterior compatível é reutilizada. Em reenvio, preserve o ID e o conteúdo para recuperar o estado sem duplicar documentos. A primeira resposta é 201 e a repetição é 200. Outro documento ativo para a mesma venda e categoria retorna 409.
+
+### Operar e recuperar
+
+GET na coleção lista até 100 documentos recentes e aceita `?status=uncertain` ou outro estado. GET `/{id}` recupera o retrato e o histórico. GET `/{id}/xml` devolve o arquivo após conferir seu SHA-256. Consultas exigem `fiscal.read`.
+
+Use POST `/{id}/events` com um novo UUID v7 em `id` para cada ação. Por exemplo, envie `{"id":"019b07c1-35be-7219-b3b0-f97729bed094","action":"sign"}`. Repita com o mesmo usuário, ID e conteúdo em caso de perda da resposta HTTP. Ações exigem `fiscal.issue`, exceto `cancel` e `abandon`, que exigem `fiscal.manage`.
+
+| Estado atual | Ação | Resultado |
+|---|---|---|
+| requested | sign | Assina com RSA-SHA256, verifica a assinatura e grava o XML em queued |
+| queued | submit | Simula autorização e registra protocolo em authorized |
+| queued | reject | Exige reason e registra rejected |
+| queued | lose_response | Simula aceite com perda da resposta e registra uncertain |
+| uncertain | lookup | Recupera o protocolo simulado em authorized sem novo envio |
+| authorized | cancel | Exige reason e registra cancelled, preservando arquivo e protocolo |
+| requested ou queued | abandon | Exige reason e registra abandoned |
+
+A simulação de perda pressupõe que houve aceite. O estado uncertain impede reenvio, abandono e cancelamento até a consulta. Após rejeição, cancelamento ou abandono, uma nova simulação recebe outro ID e, para mercadorias, outro número. O estado queued é persistido e o avanço é manual.
+
+Para homologação externa ainda faltam os leiautes e schemas oficiais por modelo, validação da cadeia e política do certificado, processamento pelo worker, consultas externas com resultados diversos, eventos oficiais de cancelamento e o fluxo offline nos aparelhos.

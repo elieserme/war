@@ -17,6 +17,12 @@ internal static class FiscalRoutes
     internal static void MapFiscal(this RouteGroupBuilder api)
     {
         var group = api.MapGroup("/fiscal/establishments/{storeId:guid}");
+        var docs = group.MapGroup("/simulation/documents");
+        docs.MapPost("", (Guid storeId, DocumentInput input, AuthFlow f) => f.Fiscal.RequestDocument(storeId,input));
+        docs.MapGet("", (Guid storeId, string? status, AuthFlow f) => f.Fiscal.Documents(storeId,status));
+        docs.MapGet("/{id:guid}", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.Document(storeId,id));
+        docs.MapGet("/{id:guid}/xml", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.Document(storeId,id,true));
+        docs.MapPost("/{id:guid}/events", (Guid storeId, Guid id, StepInput input, AuthFlow f) => f.Fiscal.Advance(storeId,id,input));
         group.MapPost("/tax/rules", (Guid storeId, TaxPolicy input, AuthFlow f) => f.Fiscal.Publish(storeId,input));
         group.MapGet("/tax/rules", (Guid storeId, AuthFlow f) => f.Fiscal.Rules(storeId));
         group.MapPost("/tax/simulate", (Guid storeId, Assessment input, AuthFlow f) => f.Fiscal.Calculate(storeId,input,false));
@@ -119,6 +125,7 @@ internal sealed partial class FiscalService(AppDbContext db, Company company, IQ
         if (series.TerminalId.HasValue) return Error(409,"terminal_owned_series");
         var ticket = await Rows<NumberReservation>(store).SingleOrDefaultAsync(x => x.DocumentId == input.DocumentId,Ct);
         var created = ticket == null;
+        if (created && await Rows<LocalDocument>(store).AnyAsync(x => x.Id == input.DocumentId,Ct)) return Error(409,"document_conflict");
         if (ticket == null)
         {
             if (series.Reserve() is not int number) return Error(409,"series_exhausted");

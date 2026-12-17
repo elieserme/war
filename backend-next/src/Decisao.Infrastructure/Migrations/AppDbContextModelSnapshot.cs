@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261217170019_TaxDetermination";
+    public override string LastMigrationId => "20261217170654_LocalIssuance";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2734,6 +2734,71 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Decisao.Domain.Fiscal.DocumentEvent", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("StoreId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("store_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Action")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("action");
+
+                b.Property<Guid>("ActorId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("actor_id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid>("DocumentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("document_id");
+
+                b.Property<string>("Protocol")
+                    .HasColumnType("text")
+                    .HasColumnName("protocol");
+
+                b.Property<string>("Reason")
+                    .HasColumnType("text")
+                    .HasColumnName("reason");
+
+                b.Property<string>("Request")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("request");
+
+                b.Property<int>("Revision")
+                    .HasColumnType("integer")
+                    .HasColumnName("revision");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("status");
+
+                b.HasKey("TenantId", "CompanyId", "StoreId", "Id");
+
+                b.HasIndex("TenantId", "CompanyId", "StoreId", "DocumentId", "Revision")
+                    .IsUnique();
+
+                b.ToTable("document_event", "simulation");
+            });
+
         modelBuilder.Entity("Decisao.Domain.Fiscal.Issuer", b =>
             {
                 b.Property<Guid>("TenantId")
@@ -2790,6 +2855,93 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("issuer", "fiscal");
+            });
+
+        modelBuilder.Entity("Decisao.Domain.Fiscal.LocalDocument", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("StoreId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("store_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Category")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("category");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Digest")
+                    .HasColumnType("text")
+                    .HasColumnName("digest");
+
+                b.Property<string>("Model")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("model");
+
+                b.Property<string>("Protocol")
+                    .HasColumnType("text")
+                    .HasColumnName("protocol");
+
+                b.Property<string>("Request")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("request");
+
+                b.Property<Guid?>("ReservationId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("reservation_id");
+
+                b.Property<int>("Revision")
+                    .HasColumnType("integer")
+                    .HasColumnName("revision");
+
+                b.Property<Guid>("SaleId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("sale_id");
+
+                b.Property<string>("SignedXml")
+                    .HasColumnType("text")
+                    .HasColumnName("signed_xml");
+
+                b.Property<string>("Snapshot")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("snapshot");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("status");
+
+                b.HasKey("TenantId", "CompanyId", "StoreId", "Id");
+
+                b.HasIndex("TenantId", "CompanyId", "ReservationId");
+
+                b.HasIndex("TenantId", "CompanyId", "SaleId", "Category")
+                    .IsUnique()
+                    .HasFilter("status NOT IN ('cancelled','rejected','abandoned')");
+
+                b.HasIndex("TenantId", "CompanyId", "StoreId", "Status", "CreatedAt");
+
+                b.ToTable("document", "simulation", t =>
+                    {
+                        t.HasCheckConstraint("ck_document_type", "(model IN ('55','65') AND category = 'goods' AND reservation_id IS NOT NULL AND reservation_id = id) OR (model = 'nfse' AND category = 'service' AND reservation_id IS NULL)");
+                    });
             });
 
         modelBuilder.Entity("Decisao.Domain.Fiscal.NumberReservation", b =>
@@ -4747,9 +4899,38 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Decisao.Domain.Fiscal.DocumentEvent", b =>
+            {
+                b.HasOne("Decisao.Domain.Fiscal.LocalDocument", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "StoreId", "DocumentId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Decisao.Domain.Fiscal.Issuer", b =>
             {
                 b.HasOne("Decisao.Domain.Store", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "StoreId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Domain.Fiscal.LocalDocument", b =>
+            {
+                b.HasOne("Decisao.Domain.Fiscal.NumberReservation", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "ReservationId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Decisao.Domain.Commercial.Sale", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "SaleId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Decisao.Domain.Fiscal.Issuer", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId", "StoreId")
                     .OnDelete(DeleteBehavior.Restrict)

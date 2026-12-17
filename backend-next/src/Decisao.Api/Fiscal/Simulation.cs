@@ -1,0 +1,114 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Security.Cryptography.Xml;
+using System.Text;
+using System.Text.Json;
+using System.Xml;
+using Decisao.Domain;
+using Decisao.Domain.Fiscal;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+
+namespace Decisao.Api.Fiscal;
+
+internal sealed partial class FiscalService
+{
+    private void Record(LocalDocument d, Guid id, string action, string request, string? reason = null)
+    {
+        db.Add(new DocumentEvent { Id = id, TenantId = Tenant, CompanyId = CompanyId, StoreId = d.StoreId,
+            ActorId = db.Scope.ActorId, Revision = ++d.Revision, DocumentId = d.Id, Action = action,
+            Request = request, Reason = reason, Status = d.Status, Protocol = d.Protocol });
+    }
+
+    private static string Digest(string xml) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(xml)));
+
+    private async Task<IResult?> Sign(LocalDocument d)
+    {
+        var credential = await Rows<SigningCredential>(d.StoreId).SingleOrDefaultAsync(Ct);
+        if (credential == null || credential.ValidFrom > DateTime.UtcNow || credential.ValidUntil <= DateTime.UtcNow)
+            return Error(409,"certificate_required");
+        var keys = http.RequestServices.GetKeyedService<IDataProtectionProvider>("fiscal");
+        if (keys == null) return Error(503,"fiscal_keyring_unavailable");
+        var cnpj = JsonSerializer.Deserialize<JsonElement>(d.Snapshot).GetProperty("issuer").GetProperty("cnpj").GetString()!;
+        try
+        {
+            var protector = keys.CreateProtector("Decisao.Fiscal.A1.v1",Tenant.ToString(),CompanyId.ToString(),d.StoreId.ToString(),cnpj);
+            var bytes = protector.Unprotect(credential.ProtectedBundle);
+            try
+            {
+                using var cert = X509CertificateLoader.LoadPkcs12(bytes,null,X509KeyStorageFlags.EphemeralKeySet);
+                if (cert.GetCertHashString(HashAlgorithmName.SHA256) != credential.Fingerprint || Holder(cert) != cnpj)
+                    return Error(409,"certificate_mismatch");
+                using var key = cert.GetRSAPrivateKey();
+                if (key == null) return Error(409,"certificate_required");
+                var xml = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
+                var root = xml.CreateElement("Simulation");
+                root.SetAttribute("purpose","TEST_ONLY");
+                root.SetAttribute("document",d.Id.ToString());
+                xml.AppendChild(root);
+                var snapshot = xml.CreateElement("Snapshot");
+                snapshot.InnerText = d.Snapshot;
+                root.AppendChild(snapshot);
+                var signature = new SignedXml(xml) { SigningKey = key };
+                signature.SignedInfo!.SignatureMethod = SignedXml.XmlDsigRSASHA256Url;
+                var reference = new Reference("") { DigestMethod = SignedXml.XmlDsigSHA256Url };
+                reference.AddTransform(new XmlDsigEnvelopedSignatureTransform());
+                signature.AddReference(reference);
+                signature.KeyInfo.AddClause(new KeyInfoX509Data(cert));
+                signature.ComputeSignature();
+                root.AppendChild(xml.ImportNode(signature.GetXml(),true));
+                var check = new SignedXml(xml);
+                check.LoadXml((XmlElement)root.LastChild!);
+                if (!check.CheckSignature(cert,true)) return Error(409,"signature_failed");
+                d.SignedXml = xml.OuterXml;
+                d.Digest = Digest(d.SignedXml);
+                return null;
+            }
+            finally { CryptographicOperations.ZeroMemory(bytes); }
+        }
+        catch (CryptographicException) { return Error(409,"signing_failed"); }
+    }
+
+    internal async Task<IResult> Advance(Guid store, Guid id, StepInput input)
+    {
+        if (await Check(store,input.Action is "cancel" or "abandon" ? "manage" : "issue") is { } error) return error;
+        if (!Ids.IsV7(input.Id) || input.Reason?.Length > 500) return Error(422,"invalid_event");
+        if (await Rows<LocalDocument>(store).SingleOrDefaultAsync(x => x.Id == id,Ct) is not { } doc) return Missing();
+        var request = JsonSerializer.Serialize(input,Wire);
+        var prior = await Rows<DocumentEvent>(store).SingleOrDefaultAsync(x => x.Id == input.Id,Ct);
+        if (prior != null) return prior.DocumentId == id && prior.ActorId == db.Scope.ActorId && prior.Request == request
+            ? Results.Ok(Summary(doc)) : Error(409,"event_conflict");
+        if (input.Action is "sign" or "submit" or "lose_response" or "reject")
+        {
+            await CommercialLock();
+            if (!await Sources(store).AnyAsync(x => x.Id == doc.SaleId && x.Status == "completed" && x.ReturnedAmount == 0,Ct))
+                return Error(409,"source_changed");
+        }
+        if (doc.Status is "queued" or "uncertain" or "authorized" &&
+            (doc.SignedXml == null || doc.Digest != Digest(doc.SignedXml))) return Error(409,"archive_mismatch");
+        // This local test double always accepts before losing the response. Lookup never submits again.
+        switch (doc.Status,input.Action)
+        {
+            case ("requested","sign"):
+                if (await Sign(doc) is { } failure) return failure;
+                doc.Status = "queued";
+                break;
+            case ("queued","lose_response"):
+                doc.Status = "uncertain";
+                break;
+            case ("queued","submit") or ("uncertain","lookup"):
+                doc.Protocol = "SIM-" + doc.Digest;
+                doc.Status = "authorized";
+                break;
+            case ("queued","reject"):
+            case ("authorized","cancel"):
+            case ("requested" or "queued","abandon"):
+                if (string.IsNullOrWhiteSpace(input.Reason)) return Error(422,"reason_required");
+                doc.Status = input.Action switch { "reject" => "rejected","cancel" => "cancelled",_ => "abandoned" };
+                break;
+            default: return Error(409,"invalid_document_transition");
+        }
+        Record(doc,input.Id,input.Action,request,input.Reason);
+        return Results.Ok(Summary(doc));
+    }
+}
