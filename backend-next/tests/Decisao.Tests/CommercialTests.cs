@@ -209,6 +209,6 @@ public sealed partial class IdentityTests
             SELECT count(*) FROM pg_class c INNER JOIN pg_namespace n ON n.oid = c.relnamespace
             WHERE n.nspname = 'catalog' AND c.relkind = 'r' AND c.relrowsecurity AND c.relforcerowsecurity
             """);
-        Assert.Equal(13L, await query.ExecuteScalarAsync());
+        Assert.Equal(15L, await query.ExecuteScalarAsync());
     }
 }

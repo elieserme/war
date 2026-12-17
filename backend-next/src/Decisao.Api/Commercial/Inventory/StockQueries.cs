@@ -51,6 +51,8 @@ internal sealed partial class CatalogService
     }
 
     private async Task<bool> Occupied(Guid id) =>
+        await Purchases<Purchase>().AnyAsync(x => x.WarehouseId == id &&
+            (x.Status == "draft" || x.Status == "sent" || x.Status == "partially_received"), Ct) ||
         await Stock<StockBalance>().AnyAsync(b => b.WarehouseId == id && b.Quantity > 0, Ct) ||
         await Stock<StockDocument>().AnyAsync(x => (x.WarehouseId == id || x.DestinationId == id) &&
             (x.Status == "in_transit" || x.Status == "counting" || x.Status == "pending" || x.Status == "draft"), Ct);

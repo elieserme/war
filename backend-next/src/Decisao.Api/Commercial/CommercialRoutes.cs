@@ -17,6 +17,9 @@ internal static class CommercialRoutes
             group.MapDelete("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Remove<T>(id, permission));
         }
         api.MapInventory();
+        api.MapPurchasing();
+        Resource<PaymentMethod>("payment-methods", "payment_methods");
+        Resource<PaymentTerm>("payment-terms", "payment_terms");
         Resource<Unit>("units", "units");
         Resource<Category>("product-categories", "categories");
         Resource<Brand>("brands", "brands");

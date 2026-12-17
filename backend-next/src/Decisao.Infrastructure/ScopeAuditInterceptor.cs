@@ -37,6 +37,8 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 Movement => throw new InvalidOperationException("Use a reversing movement."),
                 StockDocument d when InScope(d, s) => new { d.Id, d.Kind, d.Status, d.WarehouseId },
                 StockBalance b when InScope(b, s) => new { b.Id, b.VariantId, b.WarehouseId, b.Quantity, b.Reserved, b.Blocked },
+                Purchase doc when InScope(doc, s) => new { doc.Id, doc.Kind, doc.Status, doc.OriginId, doc.WarehouseId, doc.ApprovedPriceListId },
+                PurchaseRow item when InScope(item, s) => new { item.Id },
                 StockRow stock when InScope(stock, s) => new { stock.Id },
                 CatalogRow row when InScope(row, s) => new { row.Id, row.Deleted },
                 Account a when a.Id == s.ActorId => new { a.Id, Mfa = a.EnabledAt.HasValue },

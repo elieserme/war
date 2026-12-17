@@ -12,6 +12,7 @@ internal sealed partial class CatalogService
 {
     private static readonly Dictionary<string, string> ReadPermissions = new()
     {
+        ["payment_method"] = "payment_methods", ["payment_term"] = "payment_terms",
         ["warehouse"] = "warehouses", ["stock_balance"] = "stock",
         ["unit"] = "units", ["brand"] = "brands", ["color"] = "colors",
         ["category"] = "categories", ["partner"] = "partners", ["size"] = "products",

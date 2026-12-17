@@ -37,6 +37,9 @@ internal static class CatalogModel
             child.HasOne<TParent>().WithMany().HasForeignKey("TenantId", "CompanyId", name)
                 .OnDelete(DeleteBehavior.Restrict);
 
+        Row<PaymentMethod>("payment_method");
+        Json(Row<PaymentTerm>("payment_term").Property(x => x.Installments));
+        Reference<Partner, PaymentTerm>(model.Entity<Partner>(), nameof(Partner.DefaultPaymentTermId));
         var units = Row<Unit>("unit");
         units.HasIndex(x => new { x.TenantId, x.CompanyId, x.Code }).IsUnique();
         units.ToTable(t => t.HasCheckConstraint("ck_unit_scale", "decimals BETWEEN 0 AND 4"));

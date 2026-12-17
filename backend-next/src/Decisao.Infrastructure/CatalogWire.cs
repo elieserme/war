@@ -9,7 +9,7 @@ internal static class CatalogWire
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-    public static string Name(Type type) => type == typeof(PriceList) ? "price_list" : type.Name.ToLowerInvariant();
+    public static string Name(Type type) => JsonNamingPolicy.SnakeCaseLower.ConvertName(type.Name);
 
     public static JsonObject Render(object row, bool cost)
     {
@@ -19,7 +19,7 @@ internal static class CatalogWire
             if (field.Key is not ("costPrice" or "averageCost" or "salePrice" or "promoPrice" or "markupPercent"
                 or "minStock" or "maxStock" or "weightKg" or "widthCm" or "heightCm" or "depthCm" or "factor"
                 or "minQuantity" or "amount" or "discountPercent" or "creditLimit" or "quantity" or "baseQuantity"
-                or "unitPrice" or "total")) continue;
+                or "feePercent" or "unitPrice" or "total")) continue;
             if (field.Value is not JsonValue value || !value.TryGetValue<decimal>(out var number)) continue;
             var name = char.ToUpperInvariant(field.Key[0]) + field.Key[1..];
             json[field.Key] = number.ToString("F" + Scales.Digits(name), CultureInfo.InvariantCulture);

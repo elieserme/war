@@ -76,6 +76,8 @@ public sealed class Database : IAsyncLifetime
         await Execute(owner, $"""
             GRANT USAGE ON SCHEMA saas, organization, inventory, audit TO {name};
             GRANT USAGE ON SCHEMA identity TO {name};
+            GRANT USAGE ON SCHEMA purchasing TO {name};
+            GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA purchasing TO {name};
             GRANT USAGE ON SCHEMA catalog TO {name};
             GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA catalog TO {name};
             REVOKE UPDATE ON catalog.change FROM {name};

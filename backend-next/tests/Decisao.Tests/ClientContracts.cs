@@ -46,7 +46,13 @@ public sealed partial class IdentityTests
                 ["quantity"] = "12.0000", ["unitCost"] = "3.5000" })
         });
         Assert.Equal("12.0000", stock!["movements"]![0]!["balanceAfter"]!.GetValue<string>());
+        var term = await desktop.PostAsync("/payment-terms", new JsonObject
+        {
+            ["name"] = "À vista",
+            ["installments"] = new JsonArray(new JsonObject { ["days"] = 0, ["percent"] = 100 })
+        });
         var feed = await desktop.GetAsync("/sync/changes");
+        Assert.Contains(feed!["changes"]!.AsArray(), x => x!["id"]!.GetValue<string>() == term!["id"]!.GetValue<string>());
         Assert.Contains(feed!["changes"]!.AsArray(), x => x!["id"]!.GetValue<string>() == created!["id"]!.GetValue<string>());
         var args = new ProcessStartInfo("node") { UseShellExecute = false, RedirectStandardError = true };
         args.ArgumentList.Add(Script());

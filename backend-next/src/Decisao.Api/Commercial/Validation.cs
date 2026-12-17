@@ -88,7 +88,27 @@ internal sealed partial class CatalogService
                 list.Name = Text(list.Name);
                 break;
             case Price price: await PriceRules(price, old as Price); break;
-            case Partner p: PartnerRules(p); break;
+            case Partner p:
+                PartnerRules(p);
+                await Reference<PaymentTerm>(p.DefaultPaymentTermId, "defaultPaymentTermId");
+                break;
+            case PaymentMethod method:
+                method.Name = Text(method.Name);
+                if (method.Kind is not ("cash" or "pix" or "debit_card" or "credit_card" or "bank_slip"
+                    or "bank_transfer" or "store_credit" or "voucher" or "other")) throw Invalid("kind");
+                if (method.FinancialAccountId != null) throw Invalid("financialAccountId");
+                Number(method.FeePercent, "feePercent");
+                if (method.FeePercent > 100 || method.DaysToSettle is < 0 or > 3650 ||
+                    method.MaxInstallments is < 1 or > 120) throw Invalid("paymentMethod");
+                break;
+            case PaymentTerm term:
+                term.Name = Text(term.Name);
+                if (term.Installments is not { Length: > 0 and <= 120 } ||
+                    term.Installments.Any(i => i == null || i.Days is < 0 or > 36500 || i.Percent is <= 0 or > 100 ||
+                        decimal.Round(i.Percent, 4) != i.Percent) ||
+                    term.Installments.Sum(i => i.Percent) != 100) throw Invalid("installments");
+                term.Installments = term.Installments.OrderBy(i => i.Days).ToArray();
+                break;
             default: throw Invalid("request");
         }
     }
@@ -104,7 +124,6 @@ internal sealed partial class CatalogService
         if (p.Document != null && !(p.PersonType == "company" ? Cnpj.IsValid(p.Document) : Cnpj.IsValidCpf(p.Document)))
             throw Invalid("document");
         Number(p.CreditLimit, "creditLimit");
-        if (p.DefaultPaymentTermId.HasValue) throw Invalid("defaultPaymentTermId");
         p.Tags ??= [];
         p.Contacts = (p.Contacts ?? []).Select(c => c == null ? throw Invalid("contacts") :
             c with { Id = Child(c.Id), Name = Text(c.Name), Email = c.Email?.Trim().ToLowerInvariant() }).ToArray();

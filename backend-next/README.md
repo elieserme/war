@@ -1,4 +1,4 @@
-# decisao.net • Fundação, identidade e catálogo em .NET 11
+# decisao.net • Fundação, identidade, catálogo, estoque e compras em .NET 11
 
 Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isolada em `backend-next/`. A solução não substitui os hosts de `api/`, `backend/` ou `core/`. Nenhuma migration deve ser aplicada a um banco do legado.
 
@@ -6,7 +6,7 @@ Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isol
 
 - API JIT com FastEndpoints em `GET /health/live` e verificação de conexão e tabela em `GET /health/ready`. Worker verifica a leitura de `audit.revision` ao iniciar e pode processar a fila de e-mail.
 - IDs monotônicos UUID v7 recuperados da [implementação histórica](https://github.com/elieserme/war/blob/f94625d84855034322ff6c8acead1c4bb331c523/backend/src/Decisao.Api/Common/Ids.cs). Domínio e configurações adaptados ao novo escopo composto.
-- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement, CommercialCatalog e Inventory. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
+- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement, CommercialCatalog, Inventory e Purchasing. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
 - Filtros globais e RLS forçado com escopo local à transação. Uma revisão JSONB por gravação, com campos explícitos, ator e correlação. Gravações de negócio deverão usar o interceptor ou integrar a auditoria explicitamente para SQL direto.
 
 ## Testes com banco descartável
@@ -37,7 +37,10 @@ dotnet ef database update --project src/Decisao.Infrastructure --configuration R
 Crie separadamente um login de aplicação sem propriedade das tabelas, sem superusuário e sem BYPASSRLS. Para os módulos atuais, conceda os privilégios abaixo ao papel da API. Use um segundo papel para o worker. Se o envio estiver desativado, basta conceder USAGE no esquema audit e SELECT em audit.revision.
 
 ```sql
-GRANT USAGE ON SCHEMA catalog TO decisao_app;
+GRANT USAGE ON SCHEMA catalog, purchasing TO decisao_app;
+GRANT SELECT, INSERT, UPDATE ON catalog.payment_method, catalog.payment_term,
+    purchasing.document, purchasing.payable, purchasing.receipt_allocation TO decisao_app;
+GRANT SELECT, INSERT ON purchasing.supplier_code TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON catalog.unit, catalog.category, catalog.brand, catalog.color,
     catalog.size, catalog.product, catalog.product_variant, catalog.product_package,
     catalog.product_barcode, catalog.price_list, catalog.price, catalog.partner TO decisao_app;
@@ -167,7 +170,7 @@ A resposta é uma fotografia dos dados comerciais no momento da consulta. A cota
 
 `CLIENT_CONTRACTS=true bash verify.sh` inclui os módulos HTTP dos três clientes. O desktop cria um produto e consulta o feed. React e Expo verificam o lookup, a escala do preço e a continuação do cursor. Os testes também cobrem concorrência, isolamento, custo oculto, vínculo de loja, descontos, grade e exclusões. Use ambiente descartável.
 
-Ficam para os próximos incrementos compras, persistência de vendas, fila de envio de vendas e OS, controle de dispositivos offline, preços automáticos por cliente, compartilhamento opcional de catálogos, restauração pela lixeira e paridade dos filtros e imagens do legado. Os aplicativos precisam de suporte específico para usar variações e tabelas novas no PDV offline. Não aponte um espelho de produção do sistema anterior para este feed parcial.
+Ficam para os próximos incrementos a persistência de vendas, fila de envio de vendas e OS, controle de dispositivos offline, preços automáticos por cliente, compartilhamento opcional de catálogos, restauração pela lixeira e paridade dos filtros e imagens do legado. Os aplicativos precisam de suporte específico para usar variações e tabelas novas no PDV offline. Não aponte um espelho de produção do sistema anterior para este feed parcial.
 
 ## Fase 3 · Estoque e kardex
 
@@ -218,4 +221,57 @@ O reenvio com o mesmo ID, operador e conteúdo não duplica efeitos. Alterar o c
 
 Os testes com PostgreSQL incluem atualização da etapa anterior, proteção do kardex contra SQL direto, disputa pela última unidade, rollback de um lote de ajustes, repetição, estorno, transferência de 20 com recebimentos de 17 e 3, custo por loja, restrição de acesso, rastreabilidade e revisão offline. Na contagem aberta com `freeze=false`, referência 100, contagem 98 e saída posterior de 5 resultam em 93. O padrão bloqueia a movimentação dos itens contados até fechamento ou cancelamento.
 
-A cobertura atual é de testes internos. A localização identifica um endereço por saldo. Os tipos lote e série são alternativos. A validade usa a data de São Paulo. Ainda faltam alerta antecipado de vencimento, lote e série simultâneos, aprovação e contagem cega, baixa parcial de uma reserva, tratamento de extravios em trânsito, integração automática com compras, vendas e OS e testes das telas. As rotinas de conferência entre lojas exigem acesso a ambas. O módulo não emite documento fiscal.
+A cobertura atual é de testes internos. A localização identifica um endereço por saldo. Os tipos lote e série são alternativos. A validade usa a data de São Paulo. Ainda faltam alerta antecipado de vencimento, lote e série simultâneos, aprovação e contagem cega, baixa parcial de uma reserva, tratamento de extravios em trânsito, integração automática com vendas e OS e testes das telas. As rotinas de conferência entre lojas exigem acesso a ambas. O módulo não emite documento fiscal.
+
+## Compras e contas a pagar
+
+A migration `Purchasing` acrescenta duas tabelas no catálogo e quatro no esquema `purchasing`. Todas usam RLS forçado. Atualize os privilégios acima após aplicar a migration no banco de testes. As rotas abaixo usam o prefixo `/v1`. A leitura de compras exige permissão do recurso, acesso ao estabelecimento e `products.view_cost`. O financeiro tem permissão de leitura própria. A empresa vem da sessão.
+
+### Fluxo de conferência
+
+| Operação | Rota e regra |
+|---|---|
+| Formas e condições | GET, POST, PUT e DELETE em `payment-methods` e `payment-terms`. Os registros entram no feed como `payment_method` e `payment_term`. A condição aceita até 120 parcelas com `days` e `percent` somando 100%. O fornecedor pode ter `defaultPaymentTermId`. |
+| Solicitação | POST `purchase-requests` com fornecedor e itens. POST `purchase-requests/{id}/approve` cria um pedido em rascunho com vínculo à solicitação. |
+| Pedido | POST `purchase-orders`, depois POST `purchase-orders/{id}/send`. A ação `receive` gera um rascunho com as quantidades restantes. Na segunda entrega, confira o frete da nova nota. Os custos adicionais começam zerados. |
+| Recebimento | POST `purchase-receipts` com ou sem pedido. PUT no ID substitui o rascunho. POST `purchase-receipts/{id}/confirm` efetiva a entrada. GET por ID ou lista com filtros `supplierId`, `storeId` e `status`. |
+| Preços | Confira `newSalePrice` e envie POST `purchase-receipts/{id}/approve-prices` com `priceListId`. Exige confirmação de recebimentos e permissão de alterar produtos. Aplica o preço por embalagem e loja na faixa de quantidade 1. A aprovação é única e abrange todas as sugestões do documento. |
+| Financeiro | GET `financial-titles` com `sourceId` do recebimento ou GET `financial-installments` com `titleId`. Neste módulo, título e recebimento compartilham o UUID. O vencimento parte da data da nota ou do dia da confirmação em São Paulo. Sem condição, há uma parcela à vista. |
+| Cancelamento | POST `cancel` no documento. Um pedido enviado exige `reason`. No recebimento confirmado o cancelamento estorna os movimentos, reabre o saldo dos pedidos e cancela as parcelas na mesma transação. |
+| Devolução integral | POST `purchase-receipts/{id}/return` com `reason`. Gera documento interno em `purchase-returns`, reverte as entradas e credita as parcelas em aberto. O pedido mantém a quantidade entregue. Não há emissão de nota de devolução. |
+
+Para conferir um pedido de 100 unidades em três entregas, envie o corpo abaixo com os UUIDs do ambiente substituídos. Confirme o rascunho, repita com 35 unidades e use a ação `receive` para trazer as 25 restantes. Se houver vários depósitos principais visíveis, informe o estabelecimento ou o depósito. Para repetir um POST de criação após falha de rede, envie o mesmo UUID v7 em `id` e o mesmo conteúdo.
+
+```json
+{
+  "supplierId": "<fornecedor>",
+  "warehouseId": "<depósito>",
+  "purchaseOrderId": "<pedido>",
+  "generatePayable": true,
+  "items": [
+    {
+      "purchaseOrderItemId": "<linha do pedido>",
+      "productId": "<produto>",
+      "supplierSku": "CX-01",
+      "quantity": "40.0000",
+      "unitCost": "10.0000"
+    }
+  ]
+}
+```
+
+Uma linha pode atender vários pedidos enviados do mesmo fornecedor, depósito e variação. Omita os dois campos de pedido do exemplo e preencha `items[].allocations` com objetos contendo `orderId`, `orderLineId` e `baseQuantity`. A soma precisa cobrir a linha inteira na unidade base. A confirmação registra os vínculos em `purchasing.receipt_allocation`. Um rascunho não reserva quantidades. A API confere os saldos novamente sob a trava da empresa e rejeita excesso ou uma segunda confirmação com HTTP 409.
+
+### Custo e histórico
+
+A linha conserva descrição, SKU, unidade, embalagem, fator e valores. Duas caixas de 50 a R$ 15 cada dão 100 unidades a R$ 0,30. O desconto reduz a linha antes do rateio de frete, seguro e despesas pelo valor líquido. A diferença entre parcelas acumuladas arredondadas distribui os centavos. O custo por unidade base usa quatro casas. O estoque calcula a média por estabelecimento e variação. A sugestão de venda usa o valor informado com `updateSalePrice` ou a margem cadastrada sobre o custo da embalagem. Cancelar a compra não reverte um preço já aprovado.
+
+A confirmação grava movimentos, lotes, saldos, custo, vínculo fornecedor–código–embalagem, pedidos, parcelas, auditoria e alterações de sincronização em uma transação. Uma parcela de valor zero invalida a operação. Saldo indisponível, custo inconsistente ou parcelas com baixa impedem o estorno. Compras e títulos ficam fora do feed de catálogo.
+
+### XML de entrada e limites
+
+1. Envie `xml` para POST `purchase-receipts/parse-nfe-xml`. A prévia lê NFe ou nfeProc de até quatro milhões de caracteres e recusa DTD. Confere dígito da chave, emitente, modelo 55, número, série, destinatário, totais e, no envelope processado, chave e situação declaradas no protocolo. A sugestão procura o código do fornecedor e depois o GTIN comercial.
+2. Cadastre previamente fornecedor e produtos ausentes. Envie o mesmo XML para POST `purchase-receipts/import-nfe` com `warehouseId` e `items`. Informe `number` e `productId` para cada linha. Confirme a embalagem em `packageId`, sobretudo quando a unidade do fornecedor difere da interna. Para rastreáveis informe `lots` em unidades base. O XML é lido em memória. O rascunho guarda os dados extraídos e a chave.
+3. Revise a entrada e confirme. Uma chave já usada em documento não cancelado impede a duplicação. Um código conhecido não pode passar para outra embalagem durante a confirmação.
+
+Esse fluxo trata o XML como dado de entrada. Faltam validação de assinatura e esquema fiscal, consulta à SEFAZ, distribuição por chave, manifestação, escrituração e emissão. A importação recusa notas que exigem outros componentes tributários para fechar o total ou cujo valor não pode ser reproduzido com quatro casas no custo unitário. O cadastro automático por XML, cotações, rateios por peso ou volume, devoluções parciais, contas bancárias, categorias financeiras, liquidações e estornos de baixas ficam para etapas posteriores. Ainda é necessário validar as telas e adaptar os clientes aos novos estados, incluindo `returned`.

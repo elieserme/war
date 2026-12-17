@@ -52,11 +52,18 @@ for (const name of ['frontend', 'mobile']) {
   assert.ok(feed.changes.some(row => row.entity === "product" && row.data.sku === "PDV"));
   assert.equal((await api.get("/sync/changes", {profile: name === "mobile" ? "mobile" : "desktop", since: feed.cursor})).changes.length, 0);
   if (name === 'frontend') {
+    const method = await api.post('/payment-methods', {name: 'Pix', kind: 'pix'});
+    const supplier = await api.post('/partners', {name: 'Fornecedor', personType: 'company', isSupplier: true});
+    const order = await api.post('/purchase-orders', {supplierId: supplier.id, storeId: me.stores[0],
+      items: [{productId: item.id, quantity: '2.0000', unitCost: '4.2200'}]});
+    assert.equal(order.total, '8.44');
+    assert.equal(method.kind, 'pix');
     const page = await api.page('/roles', {page: 0, size: 2});
     assert.equal(page.total, 7);
     assert.equal(page.rows.length, 2);
     assert.ok((await api.get('/permissions')).some(m => m.module === 'users'));
   } else {
+    assert.ok(feed.changes.some(row => row.entity === 'payment_method' && row.data.kind === 'pix'));
     const sessions = await api.get('/auth/sessions');
     assert.ok(sessions[0].current);
     await api.delete('/auth/sessions/' + sessions[1].familyId);
