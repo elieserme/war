@@ -1,0 +1,117 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Security.Cryptography.Xml;
+using System.Text.Json;
+using System.Xml;
+using System.Xml.Linq;
+using Decisao.Api.Common.Validation;
+using Decisao.Domain.Fiscal;
+
+namespace Decisao.Api.Fiscal.NFe;
+
+internal sealed record Street(string Name,string Number,string District,string City,string Municipality,string Zip);
+internal sealed record Layout(Street IssuerAddress,Street? CustomerAddress = null);
+internal sealed class Unsupported(string field) : Exception(field);
+internal interface INfeWriter
+{
+    string Write(LocalDocument document,X509Certificate2 certificate,RSA key);
+}
+
+internal sealed partial class NfeWriter : INfeWriter
+{
+    private static readonly XNamespace Ns = "http://www.portalfiscal.inf.br/nfe";
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+    private static XElement E(string name,params object?[] content) => new(Ns+name,content);
+    private static string Money(decimal value) => value.ToString("0.00",Inv);
+    private static string Text(JsonElement node,string field) => node.GetProperty(field).GetString() ?? throw new Unsupported(field);
+    private static decimal Amount(JsonElement node,string field) => node.GetProperty(field).GetDecimal();
+    private static string AccessKey(string prefix)
+    {
+        if (prefix.Length != 43 || !prefix.All(char.IsAsciiDigit)) throw new Unsupported("access_key");
+        var sum = 0;
+        for (var i = 0;i < prefix.Length;i++) sum += (prefix[42-i]-'0') * (2 + i%8);
+        var digit = 11 - sum%11;
+        return prefix + (digit >= 10 ? "0" : digit.ToString(Inv));
+    }
+
+    private static XElement Address(string name,Street? address)
+    {
+        if (address == null || address.Municipality?.StartsWith("35",StringComparison.Ordinal) != true ||
+            address.Zip == null || !Cnpj.IsValidZipCode(address.Zip)) throw new Unsupported(name);
+        return E(name,E("xLgr",address.Name),E("nro",address.Number),E("xBairro",address.District),
+            E("cMun",address.Municipality),E("xMun",address.City),E("UF","SP"),E("CEP",address.Zip),
+            E("cPais","1058"),E("xPais","BRASIL"));
+    }
+
+    private static XElement? Recipient(JsonElement snapshot,Layout layout,bool retail)
+    {
+        var doc = snapshot.GetProperty("customerDocument").GetString();
+        if (string.IsNullOrEmpty(doc) && retail && layout.CustomerAddress == null) return null;
+        if (doc == null || !Cnpj.IsValidCpf(doc)) throw new Unsupported("customerDocument");
+        return E("dest",E("CPF",doc),E("xNome","NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"),
+            retail && layout.CustomerAddress == null ? null : Address("enderDest",layout.CustomerAddress),E("indIEDest",9));
+    }
+
+    private static XElement Build(LocalDocument d)
+    {
+        var s = JsonSerializer.Deserialize<JsonElement>(d.Snapshot);
+        var issuer = s.GetProperty("issuer");
+        var extra = s.GetProperty("nfe");
+        var layout = extra.GetProperty("layout").Deserialize<Layout>(JsonSerializerOptions.Web)!;
+        var retail = d.Model == "65";
+        var municipality = Text(issuer,"municipality");
+        if (Text(issuer,"state") != "SP" || layout.IssuerAddress?.Municipality != municipality)
+            throw new Unsupported("issuerAddress");
+        var cnpj = Text(issuer,"cnpj");
+        var series = s.GetProperty("series").GetInt32();
+        var number = s.GetProperty("number").GetInt32();
+        var date = TimeZoneInfo.ConvertTime(new DateTimeOffset(d.CreatedAt),TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"));
+        if (DateOnly.FromDateTime(date.DateTime) != s.GetProperty("issueDate").Deserialize<DateOnly>()) throw new Unsupported("issueDate");
+        var cnf = Text(extra,"numericCode");
+        var access = AccessKey(FormattableString.Invariant($"35{date:yyMM}{cnpj}{d.Model}{series:000}{number:000000000}1{cnf}"));
+        var ide = E("ide",E("cUF",35),E("cNF",cnf),E("natOp","VENDA"),E("mod",d.Model),E("serie",series),
+            E("nNF",number),E("dhEmi",date.ToString("yyyy-MM-dd'T'HH:mm:sszzz",Inv)),E("tpNF",1),
+            E("idDest",1),E("cMunFG",municipality),E("tpImp",retail ? 4 : 1),E("tpEmis",1),E("cDV",access[^1].ToString()),
+            E("tpAmb",2),E("finNFe",1),E("indFinal",1),E("indPres",1),E("procEmi",0),E("verProc","Decisao-1"));
+        var emit = E("emit",E("CNPJ",cnpj),E("xNome",Text(extra,"legalName")),Address("enderEmit",layout.IssuerAddress),
+            E("IE",Text(issuer,"stateRegistration")),E("CRT",Text(issuer,"regime") switch {
+                "mei" => 4, "simples_nacional" => 1, _ => throw new Unsupported("regime") }));
+        var info = E("infNFe",new XAttribute("versao","4.00"),new XAttribute("Id","NFe"+access),
+            ide,emit,Recipient(s,layout,retail));
+        AddItems(info,s,retail);
+        var root = E("NFe",info);
+        if (retail)
+        {
+            const string portal = "https://www.homologacao.nfce.fazenda.sp.gov.br/";
+            root.Add(E("infNFeSupl",E("qrCode",portal+"qrcode?p="+access+"|3|2"),E("urlChave",portal+"consulta")));
+        }
+        return root;
+    }
+
+    public string Write(LocalDocument document,X509Certificate2 certificate,RSA key)
+    {
+        var xml = new XmlDocument { PreserveWhitespace = true,XmlResolver = null };
+        xml.LoadXml(Build(document).ToString(SaveOptions.DisableFormatting));
+        var root = xml.DocumentElement!;
+        var id = ((XmlElement)root.FirstChild!).GetAttribute("Id");
+        var signature = new SignedXml(xml) { SigningKey = key };
+        // Algorithms fixed by the NF-e signature schema. Only used for the local tpAmb=2 artifact.
+        signature.SignedInfo!.SignatureMethod = SignedXml.XmlDsigRSASHA1Url;
+        var reference = new Reference("#"+id) { DigestMethod = SignedXml.XmlDsigSHA1Url };
+        reference.AddTransform(new XmlDsigEnvelopedSignatureTransform());
+        reference.AddTransform(new XmlDsigC14NTransform());
+        signature.AddReference(reference);
+        signature.KeyInfo.AddClause(new KeyInfoX509Data(certificate));
+        signature.ComputeSignature();
+        root.AppendChild(xml.ImportNode(signature.GetXml(),true));
+        var output = xml.OuterXml;
+        NfeSchemas.Validate(output);
+        var persisted = new XmlDocument { PreserveWhitespace = true,XmlResolver = null };
+        persisted.LoadXml(output);
+        var check = new SignedXml(persisted);
+        check.LoadXml((XmlElement)persisted.DocumentElement!.LastChild!);
+        if (!check.CheckSignature(certificate,true)) throw new CryptographicException();
+        return output;
+    }
+}

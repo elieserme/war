@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using Decisao.Api.Fiscal.NFe;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Decisao.Api.Commercial;
 using Decisao.Domain;
@@ -9,7 +12,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Decisao.Api.Fiscal;
 
 internal sealed record DocumentInput(Guid Id, string Model, string Destination, string Recipient,
-    Guid? SaleId = null, Guid? ServiceOrderId = null, Guid? SeriesId = null, string? Municipality = null);
+    Guid? SaleId = null, Guid? ServiceOrderId = null, Guid? SeriesId = null, string? Municipality = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Layout? Nfe = null);
 internal sealed record StepInput(Guid Id, string Action, string? Reason = null);
 
 internal sealed partial class FiscalService
@@ -82,6 +86,20 @@ internal sealed partial class FiscalService
         var selected = lines.Where(x => (kinds[x.Product.ProductId] == "service") == service).ToArray();
         if (selected.Length == 0 || sale.FreightAmount != 0 && kinds.Values.All(k => k == "service"))
             return Error(422,"unsupported_items");
+        object? nfe = null;
+        if (input.Nfe != null)
+        {
+            if (service || issuer.State != "SP" || input.Destination != "SP" || input.Recipient != "consumer" ||
+                input.Nfe.IssuerAddress == null || string.IsNullOrWhiteSpace(issuer.StateRegistration) ||
+                sale.Channel != "counter" || sale.OfflineAt.HasValue || selected.Length != lines.Length ||
+                sale.ChangeAmount != 0 || sale.FreightAmount != 0 || sale.ServiceOrderId != null)
+                return Error(422,"unsupported_nfe_context");
+            var payments = JsonSerializer.Deserialize<PaidLine[]>(sale.Payments)!;
+            if (payments.Length != 1 || payments[0].Kind != "cash" || payments[0].Payment.Amount != sale.Total)
+                return Error(422,"unsupported_nfe_payment");
+            nfe = new { layout = input.Nfe, company.LegalName,
+                numericCode = RandomNumberGenerator.GetInt32(10000000,100000000).ToString(System.Globalization.CultureInfo.InvariantCulture) };
+        }
         var ticket = await Rows<NumberReservation>(store).SingleOrDefaultAsync(x => x.DocumentId == input.Id,Ct);
         int? seriesNumber = null;
         if (service && ticket != null) return Error(409,"document_already_reserved");
@@ -120,7 +138,7 @@ internal sealed partial class FiscalService
         }
         var doc = new LocalDocument { Id = input.Id, TenantId = Tenant, CompanyId = CompanyId, StoreId = store,
             Model = input.Model, Category = category, SaleId = sale.Id, ReservationId = ticket?.DocumentId, Request = request,
-            Snapshot = JsonSerializer.Serialize(new { simulation = true, input.Id, input.Model, sale.IssueDate,
+            Snapshot = JsonSerializer.Serialize(new { simulation = true, nfe, input.Id, input.Model, sale.IssueDate,
                 saleId = sale.Id, sale.ServiceOrderId, sale.CustomerName, sale.CustomerDocument, issuer = View(issuer),
                 series = seriesNumber, number = ticket?.Number, items, freight, total = subtotal + freight },Wire) };
         db.Add(doc);

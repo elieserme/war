@@ -1,3 +1,4 @@
+using Decisao.Api.Fiscal.NFe;
 using Decisao.Api.Auth;
 using Decisao.Infrastructure;
 using FastEndpoints;
@@ -7,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Invitation paths contain one-time codes. Omit request URLs from the default host logs.
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 builder.Services.AddFastEndpoints();
+builder.Services.AddSingleton<INfeWriter,NfeWriter>();
 builder.Services.AddPersistence(builder.Configuration.GetConnectionString("App"));
 AuthRoutes.Register(builder);
 var app = builder.Build();

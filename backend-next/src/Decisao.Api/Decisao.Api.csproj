@@ -2,6 +2,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="FastEndpoints" />
+    <PackageReference Include="Unimake.DFe" />
     <ProjectReference Include="../Decisao.Infrastructure/Decisao.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

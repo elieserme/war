@@ -1,3 +1,5 @@
+using Decisao.Api.Fiscal.NFe;
+using System.Xml.Schema;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Cryptography.Xml;
@@ -41,6 +43,12 @@ internal sealed partial class FiscalService
                     return Error(409,"certificate_mismatch");
                 using var key = cert.GetRSAPrivateKey();
                 if (key == null) return Error(409,"certificate_required");
+                if (JsonSerializer.Deserialize<DocumentInput>(d.Request,Wire)!.Nfe != null)
+                {
+                    d.SignedXml = http.RequestServices.GetRequiredService<INfeWriter>().Write(d,cert,key);
+                    d.Digest = Digest(d.SignedXml);
+                    return null;
+                }
                 var xml = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
                 var root = xml.CreateElement("Simulation");
                 root.SetAttribute("purpose","TEST_ONLY");
@@ -66,6 +74,9 @@ internal sealed partial class FiscalService
             }
             finally { CryptographicOperations.ZeroMemory(bytes); }
         }
+        catch (Unsupported ex) { return Error(422,"unsupported_nfe_" + ex.Message); }
+        catch (XmlSchemaException) { return Error(422,"nfe_schema_invalid"); }
+        catch (XmlException) { return Error(422,"nfe_xml_invalid"); }
         catch (CryptographicException) { return Error(409,"signing_failed"); }
     }
 
@@ -91,7 +102,7 @@ internal sealed partial class FiscalService
         {
             case ("requested","sign"):
                 if (await Sign(doc) is { } failure) return failure;
-                doc.Status = "queued";
+                doc.Status = JsonSerializer.Deserialize<DocumentInput>(doc.Request,Wire)!.Nfe == null ? "queued" : "validated";
                 break;
             case ("queued","lose_response"):
                 doc.Status = "uncertain";
@@ -102,7 +113,7 @@ internal sealed partial class FiscalService
                 break;
             case ("queued","reject"):
             case ("authorized","cancel"):
-            case ("requested" or "queued","abandon"):
+            case ("requested" or "queued" or "validated","abandon"):
                 if (string.IsNullOrWhiteSpace(input.Reason)) return Error(422,"reason_required");
                 doc.Status = input.Action switch { "reject" => "rejected","cancel" => "cancelled",_ => "abandoned" };
                 break;

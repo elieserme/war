@@ -439,7 +439,7 @@ O feed inclui `service_order` e `service_order_question`. Em 410, reconstrua o e
 
 O motor C# começa com banco novo e funciona sem Lazarus, ACBr ou importação de dados do emissor anterior. A migration `FiscalFoundation` cria quatro tabelas com RLS forçado por tenant e empresa. A API verifica a permissão e o acesso à loja antes de cada operação. Execute os GRANTs do início deste documento.
 
-**Somente simulação local.** As reservas servem aos testes do novo motor. Nenhuma rota gera XML fiscal, contata a SEFAZ ou a SEFIN, assina ou autoriza notas. Use dados sintéticos.
+**Somente simulação local.** As reservas servem aos testes do novo motor. O adaptador opcional gera XML 4.00 com ambiente de homologação. A API não transmite à SEFAZ ou à SEFIN. Use dados sintéticos.
 
 ### Estabelecimento
 
@@ -556,7 +556,7 @@ Ainda faltam a homologação por operação, a validação das tabelas oficiais 
 
 A migration `LocalIssuance` cria `simulation.document` e `simulation.document_event`. Use os GRANTs acima. O perfil de aplicação pode acrescentar eventos e atualizar apenas o estado, a revisão, o XML, seu resumo e o protocolo. O retrato inicial e o histórico ficam preservados.
 
-**Use somente dados e certificados de teste.** Todos os resultados trazem contexto de simulação. O arquivo contém um envelope próprio `Simulation` com marca `TEST_ONLY` e o retrato JSON assinado. Ele não segue os leiautes oficiais de NF-e, NFC-e ou NFS-e. Os protocolos começam por `SIM-` e não têm valor fiscal. Não há conexão com autorizadores externos.
+**Use somente dados e certificados de teste.** Todos os resultados trazem contexto de simulação. Sem o campo opcional `nfe`, o arquivo contém um envelope próprio `Simulation` com marca `TEST_ONLY` e o retrato JSON assinado. Ele não segue os leiautes oficiais de NF-e, NFC-e ou NFS-e. Os protocolos começam por `SIM-` e não têm valor fiscal. Não há conexão com autorizadores externos.
 
 ### Preparar a solicitação
 
@@ -588,14 +588,51 @@ Use POST `/{id}/events` com um novo UUID v7 em `id` para cada ação. Por exempl
 
 | Estado atual | Ação | Resultado |
 |---|---|---|
-| requested | sign | Assina com RSA-SHA256, verifica a assinatura e grava o XML em queued |
+| requested | sign sem nfe | Assina a simulação com RSA-SHA256 e grava o XML em queued |
+| requested | sign com nfe | Assina o leiaute 4.00, valida o XSD e a assinatura e grava o XML em validated |
 | queued | submit | Simula autorização e registra protocolo em authorized |
 | queued | reject | Exige reason e registra rejected |
 | queued | lose_response | Simula aceite com perda da resposta e registra uncertain |
 | uncertain | lookup | Recupera o protocolo simulado em authorized sem novo envio |
 | authorized | cancel | Exige reason e registra cancelled, preservando arquivo e protocolo |
-| requested ou queued | abandon | Exige reason e registra abandoned |
+| requested, queued ou validated | abandon | Exige reason e registra abandoned |
 
 A simulação de perda pressupõe que houve aceite. O estado uncertain impede reenvio, abandono e cancelamento até a consulta. Após rejeição, cancelamento ou abandono, uma nova simulação recebe outro ID e, para mercadorias, outro número. O estado queued é persistido e o avanço é manual.
 
-Para homologação externa ainda faltam os leiautes e schemas oficiais por modelo, validação da cadeia e política do certificado, processamento pelo worker, consultas externas com resultados diversos, eventos oficiais de cancelamento e o fluxo offline nos aparelhos.
+Para homologação externa ainda faltam validação tributária por cenário, validação da cadeia e política do certificado, integração com os autorizadores, processamento pelo worker, eventos oficiais e o fluxo offline nos aparelhos. A NFS-e continua no envelope de simulação.
+
+### NF-e e NFC-e 4.00 com validação local
+
+Para testar a geração de XML dos modelos 55 e 65, inclua o campo `nfe` no POST de solicitação descrito acima. O campo faz parte da solicitação original. Preserve o mesmo conteúdo nos reenvios. O exemplo abaixo mostra o trecho que deve ser acrescentado para o modelo 55.
+
+```json
+{
+  "nfe": {
+    "issuerAddress": {
+      "name": "Rua Teste", "number": "1", "district": "Centro",
+      "city": "Sao Paulo", "municipality": "3550308", "zip": "01001000"
+    },
+    "customerAddress": {
+      "name": "Rua Exemplo", "number": "2", "district": "Centro",
+      "city": "Sao Paulo", "municipality": "3550308", "zip": "01001000"
+    }
+  }
+}
+```
+
+O modelo 55 exige CPF válido no retrato da venda e endereço do destinatário. O modelo 65 admite consumidor sem identificação se o endereço do cliente também for omitido. A NFC-e inclui URL de consulta e conteúdo do QR Code versão 3 de homologação de SP.
+
+O cenário implementado é restrito a estes dados de teste.
+
+- Perfil MEI ou Simples Nacional em SP, CNPJ numérico, inscrição estadual e município correspondente ao endereço. A série é central e o ambiente é sempre `tpAmb=2`.
+- Venda presencial no canal `counter`, dentro de SP, consumidor final, data da solicitação igual à da venda em São Paulo. Apenas mercadorias com fator de embalagem 1, preço positivo e um pagamento integral em dinheiro, sem troco, frete ou despesas adicionais. OS e vendas offline ficam fora deste adaptador.
+- Regra sintética com três componentes de alíquota zero, sem dedução, ICMS com CSOSN 102 e PIS e COFINS com CST de 04 a 09. O enquadramento tributário deve ser validado pelo responsável fiscal antes de qualquer uso real.
+
+Envie o evento `sign` no ID. A API utiliza o número reservado, o código numérico gerado na solicitação, os valores do retrato, os dados de classificação e o certificado de teste do estabelecimento. O adaptador gera a chave de 44 dígitos com módulo 11 e assina `infNFe` por referência ao ID. RSA-SHA1 e SHA-1 ficam restritos ao padrão de assinatura do XSD deste leiaute. O resumo do arquivo armazenado continua em SHA-256.
+
+O adaptador carrega os XSD incorporados ao [Unimake.DFe 20261214.1700.25](https://www.nuget.org/packages/Unimake.DFe/20261214.1700.25) sem resolver recursos externos. A montagem do XML usa LINQ to XML e a assinatura usa SignedXml do .NET. A verificação criptográfica é repetida sobre a serialização final. Os testes usam certificado sintético e verificam que alterar o valor total invalida a assinatura.
+
+- Em caso de sucesso, GET `/{id}/xml` retorna o arquivo. O estado `validated` indica apenas validação estrutural e criptográfica local. O evento `submit` é bloqueado e não há protocolo de autorização.
+- Um erro XSD devolve 422 `nfe_schema_invalid` sem publicar o arquivo. O documento permanece em `requested`. Se for necessário corrigir a solicitação original, use `abandon` com motivo e crie outra solicitação com novo UUID. A reserva anterior permanece no histórico.
+
+Consulte os [esquemas do Portal Nacional](https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w%3D) e os [endereços da SEFAZ-SP](https://portal.fazenda.sp.gov.br/servicos/nfce/Paginas/WebServices.aspx) ao atualizar a versão.
