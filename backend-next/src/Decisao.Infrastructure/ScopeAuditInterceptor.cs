@@ -1,3 +1,4 @@
+using Decisao.Domain.Commercial;
 using System.Text.Json;
 using Decisao.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -31,6 +32,7 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
             // Explicit allowlist. Never serialize navigation graphs or sensitive fields.
             object snapshot = e.Entity switch
             {
+                CatalogRow row when InScope(row, s) => new { row.Id, row.Deleted },
                 Account a when a.Id == s.ActorId => new { a.Id, Mfa = a.EnabledAt.HasValue },
                 LoginSession l when l.UserId == s.ActorId => new { l.Revoked },
                 TenantUser u when u.UserId == s.ActorId && u.TenantId == s.TenantId => new { u.UserId },
@@ -46,6 +48,7 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 Warehouse w when InScope(w, s) => new { w.Id, w.StoreId, w.Name },
                 _ => throw new InvalidOperationException("Entity outside the authorized scope.")
             };
+            if (e.Entity is CatalogRow catalog) db.Add(CatalogWire.Change(catalog));
             changes.Add(new { entity = e.Metadata.ClrType.Name, action = e.State.ToString(), snapshot });
         }
 

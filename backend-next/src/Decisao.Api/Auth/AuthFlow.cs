@@ -1,3 +1,4 @@
+using Decisao.Api.Commercial;
 using System.Security.Cryptography;
 using System.Text;
 using Decisao.Api.Common.Validation;
@@ -17,6 +18,7 @@ namespace Decisao.Api.Auth;
 internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurityKey signing,
     PasswordHasher<Account> passwords, IDataProtectionProvider protection, MailProtection mail)
 {
+    internal CatalogService Commercial => new(db, requestContext, Can, AllowedStores(), membership.AllStores, protection);
     private AppDbContext db = null!;
     private Account user = null!;
     private CompanyUser membership = null!;
@@ -42,7 +44,9 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
         await using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(source).Options, new(Guid.Empty, Guid.Empty, Guid.Empty, Ids.New()));
         db = context;
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var snapshot = HttpMethods.IsGet(http.Request.Method) || http.Request.Path.StartsWithSegments("/v1/prices/quote");
+        await using var tx = await db.Database.BeginTransactionAsync(snapshot
+            ? System.Data.IsolationLevel.RepeatableRead : System.Data.IsolationLevel.ReadCommitted, ct);
         try
         {
             if (http.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is null)
@@ -54,10 +58,13 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
                     return Error(401, "invalid_session");
             }
             var result = await next();
+            if (result is IStatusCodeHttpResult { StatusCode: >= 400 } && !http.Request.Path.StartsWithSegments("/v1/auth"))
+                return result;
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return result;
         }
+        catch (CatalogError error) { return error.Result; }
         catch (DbUpdateConcurrencyException) { return Error(401, "invalid_session"); }
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: "23505" } pg)
         {

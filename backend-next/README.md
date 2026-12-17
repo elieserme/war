@@ -1,4 +1,4 @@
-# decisao.net • Fundação e identidade em .NET 11
+# decisao.net • Fundação, identidade e catálogo em .NET 11
 
 Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isolada em `backend-next/`. A solução não substitui os hosts de `api/`, `backend/` ou `core/`. Nenhuma migration deve ser aplicada a um banco do legado.
 
@@ -6,7 +6,7 @@ Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isol
 
 - API JIT com FastEndpoints em `GET /health/live` e verificação de conexão e tabela em `GET /health/ready`. Worker verifica a leitura de `audit.revision` ao iniciar e pode processar a fila de e-mail.
 - IDs monotônicos UUID v7 recuperados da [implementação histórica](https://github.com/elieserme/war/blob/f94625d84855034322ff6c8acead1c4bb331c523/backend/src/Decisao.Api/Common/Ids.cs). Domínio e configurações adaptados ao novo escopo composto.
-- EF Core Code First, Npgsql e migrations Foundation, Identity e AccessManagement. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
+- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement e CommercialCatalog. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
 - Filtros globais e RLS forçado com escopo local à transação. Uma revisão JSONB por gravação, com campos explícitos, ator e correlação. Gravações de negócio deverão usar o interceptor ou integrar a auditoria explicitamente para SQL direto.
 
 ## Testes com banco descartável
@@ -37,6 +37,11 @@ dotnet ef database update --project src/Decisao.Infrastructure --configuration R
 Crie separadamente um login de aplicação sem propriedade das tabelas, sem superusuário e sem BYPASSRLS. Para os fluxos de identidade, conceda os privilégios abaixo ao papel da API. Use um segundo papel para o worker. Se o envio estiver desativado, basta conceder USAGE no esquema audit e SELECT em audit.revision.
 
 ```sql
+GRANT USAGE ON SCHEMA catalog TO decisao_app;
+GRANT SELECT, INSERT, UPDATE ON catalog.unit, catalog.category, catalog.brand, catalog.color,
+    catalog.size, catalog.product, catalog.product_variant, catalog.product_package,
+    catalog.product_barcode, catalog.price_list, catalog.price, catalog.partner TO decisao_app;
+GRANT SELECT, INSERT ON catalog.change TO decisao_app;
 GRANT USAGE ON SCHEMA saas, organization, inventory, audit, identity TO decisao_app;
 GRANT SELECT, INSERT ON saas.tenant, organization.company, organization.store,
     inventory.warehouse, audit.revision, identity.tenant_user, identity.company_user,
@@ -116,3 +121,46 @@ A prova opcional sobe Kestrel em loopback e usa os arquivos originais ApiClient 
 ### Limites
 
 Continuam pendentes a validação visual nos aplicativos, SMTP de homologação, autenticação social, gerenciamento de dispositivos de sincronização offline, equivalência completa de erros e filtros do legado e histórico detalhado nas telas. O controle de sessões identifica logins e não apaga dados locais de aparelhos. Antes de produção, revisar privilégios, proteção de chaves, limites distribuídos, retenção da fila e HTTPS. O limitador atual atua por IP e por processo. Não há migração de credenciais antigas, emissão fiscal ou sincronização comercial neste incremento.
+
+## Fase 3 · Cadastros comerciais
+
+Veja [catálogo e embalagens](../docs/architecture/08-catalog.md), [preços](../docs/architecture/10-pricing.md) e [sincronização](../docs/architecture/18-sync.md). Este incremento usa catálogos independentes por empresa. As 13 tabelas do esquema `catalog` têm RLS forçado pelas variáveis locais de contratante e empresa. As referências incluem os dois IDs. O acesso a preços de loja é filtrado também pela aplicação. O cadastro inicial de uma empresa inclui as 11 unidades do legado. Empresas de testes criadas antes da migration podem cadastrá-las pela API.
+
+### Rotas
+
+Os recursos abaixo usam GET e POST na coleção, GET, PUT e DELETE por `/{id}`. PUT substitui os campos editáveis. A remoção é lógica, mantém chaves reservadas e recusa dependências. As listas retornam um array, com `page` a partir de zero, `size` até 1000 e `X-Total-Count`. Valores decimais usam ponto e escala fixa em texto.
+
+| Caminho relativo a `/v1` | Escopo e regras |
+| --- | --- |
+| `units`, `brands`, `colors`, `sizes` | Unidade com 0 a 4 casas, marca com modelos, cor e tamanho. |
+| `product-categories` | Hierarquia sem ciclos, até 24 níveis. GET `product-categories/tree` retorna nós com data e children. |
+| `products` | Produto ou serviço. Exige SKU, nome e unidade. Serviço não controla estoque. A criação inclui variação padrão e embalagem base. Atualize esses registros padrão pelo produto. |
+| `variants` | Variação com SKU próprio e cor ou tamanho. POST `products/{id}/grid` recebe colorIds e sizeIds e completa até 250 combinações por requisição. Repetir a grade devolve as variações existentes. |
+| `packages` e `barcodes` | A embalagem aponta para variantId e unitId. Fator positivo e imutável. Cada GTIN é texto único, inclusive zeros à esquerda. |
+| `price-lists` e `prices` | Cada regra referencia priceListId e packageId. StoreId ausente cria regra da empresa. Escolha amount ou discountPercent. A faixa usa minQuantity em embalagens. Vigências incluem o início e excluem o fim. |
+| `partners` | Pessoas físicas ou jurídicas com crédito, endereços e contatos. O mesmo parceiro pode ser cliente e fornecedor. O campo defaultPaymentTermId depende do futuro cadastro de condições e deve ficar vazio. |
+
+O papel usa as ações read, create, update e delete do respectivo recurso. Categorias usam `categories`. Tamanhos, variações, embalagens, códigos e preços usam `products`. Sem `products.view_cost`, custo, custo médio e markup são nulos inclusive no feed. A edição sem essa permissão preserva os valores protegidos.
+
+### Fluxo de venda a validar
+
+1. Obtenha a unidade com GET `units?code=UN` e crie o produto com POST `products`. Use GET `products/lookup?code=SKU` para obter variantId e packageId. O lookup retorna o preço de cadastro da embalagem.
+2. Crie uma embalagem com a unidade CX, a mesma variação e fator 12. Associe o GTIN a essa embalagem. Para vendê-la por R$ 45, crie uma lista e cadastre uma regra com aquele packageId, o storeId desejado e amount igual a 45.
+3. Envie POST `prices/quote` com storeId, packageId, priceListId e quantity igual a 2. A resposta deve trazer baseQuantity igual a `24.0000`, unitPrice igual a `45.00` e total igual a `90.00`.
+
+A cotação verifica a loja, resolve variação e embalagem e procura a faixa válida mais alta da loja antes da regra geral. Sem lista explícita ou faixa aplicável, usa o preço da variação multiplicado pelo fator. O percentual incide sobre essa base. Na embalagem base da variação padrão prevalece a promoção vigente quando menor. O arredondamento é para o par em duas casas.
+
+A resposta é uma fotografia dos dados comerciais no momento da consulta. A cotação **não grava venda ou baixa de estoque**. O módulo de vendas deverá persistir os campos históricos na linha confirmada para que uma alteração posterior do catálogo não mude uma reimpressão.
+
+### Espelho offline
+
+- POST com UUID v7 informado pelo cliente reconhece nova tentativa do mesmo cadastro. A criação retorna 201, o reenvio idêntico retorna 200 com o cadastro atual e uma carga diferente retorna 409. Conserve o mesmo ID e corpo ao repetir. A garantia cobre criação de cadastros neste módulo.
+- GET `sync/changes?profile=mobile&limit=500` ou `profile=desktop` retorna cursor, more, scope e changes. Reenvie o cursor opaco em since. Grave página e cursor juntos. Quando ocorrer 410 sync_reset, reinicie o espelho autorizado sem apagar vendas ou ordens locais pendentes.
+- O feed cobre esses cadastros, com parceiros restritos a clientes. Mudanças para fornecedor exclusivo geram remoção do espelho. O cursor depende da empresa, usuário, perfil, lojas e visibilidade dos recursos. Compartilhe o chaveiro do Data Protection entre instâncias.
+- O catálogo, a revisão de auditoria e as mudanças são confirmados na mesma transação. Um bloqueio transacional por empresa ordena as escritas antes da geração das posições. A leitura usa snapshot consistente e omite versões superadas. A tabela de mudanças contém dados pessoais e custos. Restrinja seu acesso e defina retenção antes de produção.
+
+### Limites e verificação
+
+`CLIENT_CONTRACTS=true bash verify.sh` inclui os módulos HTTP dos três clientes. O desktop cria um produto e consulta o feed. React e Expo verificam o lookup, a escala do preço e a continuação do cursor. Os testes também cobrem concorrência, isolamento, custo oculto, vínculo de loja, descontos, grade e exclusões. Use ambiente descartável.
+
+Ficam para os próximos incrementos estoque e kardex, compras, persistência de vendas, fila de envio de vendas e OS, controle de dispositivos offline, preços automáticos por cliente, compartilhamento opcional de catálogos, restauração pela lixeira e paridade dos filtros e imagens do legado. Os aplicativos precisam de suporte específico para usar variações e tabelas novas no PDV offline. Não aponte um espelho de produção do sistema anterior para este feed parcial.

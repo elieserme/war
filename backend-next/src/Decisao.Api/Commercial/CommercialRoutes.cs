@@ -1,0 +1,37 @@
+using Decisao.Api.Auth;
+using Decisao.Domain.Commercial;
+
+namespace Decisao.Api.Commercial;
+
+internal static class CommercialRoutes
+{
+    internal static void MapCommercial(this RouteGroupBuilder api)
+    {
+        void Resource<T>(string route, string permission) where T : CatalogRow
+        {
+            var group = api.MapGroup("/" + route);
+            group.MapGet("", (AuthFlow f) => f.Commercial.List<T>(permission));
+            group.MapGet("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Get<T>(id, permission));
+            group.MapPost("", (AuthFlow f, T body) => f.Commercial.Write(body, null, permission));
+            group.MapPut("/{id:guid}", (AuthFlow f, Guid id, T body) => f.Commercial.Write(body, id, permission));
+            group.MapDelete("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Remove<T>(id, permission));
+        }
+        Resource<Unit>("units", "units");
+        Resource<Category>("product-categories", "categories");
+        Resource<Brand>("brands", "brands");
+        Resource<Color>("colors", "colors");
+        Resource<Size>("sizes", "products");
+        Resource<Product>("products", "products");
+        Resource<Variant>("variants", "products");
+        Resource<Package>("packages", "products");
+        Resource<Barcode>("barcodes", "products");
+        Resource<PriceList>("price-lists", "products");
+        Resource<Price>("prices", "products");
+        Resource<Partner>("partners", "partners");
+        api.MapGet("/product-categories/tree", (AuthFlow f) => f.Commercial.CategoryTree());
+        api.MapGet("/products/lookup", (AuthFlow f, string? code) => f.Commercial.Lookup(code));
+        api.MapPost("/products/{id:guid}/grid", (AuthFlow f, Guid id, GridInput input) => f.Commercial.Grid(id, input));
+        api.MapPost("/prices/quote", (AuthFlow f, QuoteInput input) => f.Commercial.Quote(input));
+        api.MapGet("/sync/changes", (AuthFlow f) => f.Commercial.Changes());
+    }
+}

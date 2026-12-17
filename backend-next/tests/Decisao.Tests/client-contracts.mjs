@@ -42,6 +42,11 @@ for (const name of ['frontend', 'mobile']) {
   assert.ok(renewed && renewed.refreshToken !== auth.refreshToken);
   const me = await api.get('/auth/me');
   assert.equal(me.user.email, email);
+  const item = await api.get("/products/lookup", {code: "PDV"});
+  assert.equal(item.salePrice, "14.90");
+  const feed = await api.get("/sync/changes", {profile: name === "mobile" ? "mobile" : "desktop"});
+  assert.ok(feed.changes.some(row => row.entity === "product" && row.data.sku === "PDV"));
+  assert.equal((await api.get("/sync/changes", {profile: name === "mobile" ? "mobile" : "desktop", since: feed.cursor})).changes.length, 0);
   if (name === 'frontend') {
     const page = await api.page('/roles', {page: 0, size: 2});
     assert.equal(page.total, 7);

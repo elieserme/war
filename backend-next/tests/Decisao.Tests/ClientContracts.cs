@@ -32,6 +32,14 @@ public sealed partial class IdentityTests
         var stores = await desktop.GetAsync("/stores?page=0&size=100&sort=name");
         Assert.Equal(me!["stores"]![0]!.GetValue<string>(), stores![0]!["id"]!.GetValue<string>());
         Assert.True(stores[0]!["active"]!.GetValue<bool>());
+        var units = await desktop.GetAsync("/units?code=UN");
+        var created = await desktop.PostAsync("/products", new JsonObject
+        {
+            ["unitId"] = units![0]!["id"]!.GetValue<string>(), ["sku"] = "PDV",
+            ["name"] = "Teste", ["salePrice"] = "14.90"
+        });
+        var feed = await desktop.GetAsync("/sync/changes");
+        Assert.Contains(feed!["changes"]!.AsArray(), x => x!["id"]!.GetValue<string>() == created!["id"]!.GetValue<string>());
         var args = new ProcessStartInfo("node") { UseShellExecute = false, RedirectStandardError = true };
         args.ArgumentList.Add(Script());
         args.ArgumentList.Add(root);

@@ -1,0 +1,69 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using Decisao.Infrastructure;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+
+namespace Decisao.Api.Commercial;
+
+internal sealed partial class CatalogService
+{
+    private static readonly Dictionary<string, string> ReadPermissions = new()
+    {
+        ["unit"] = "units", ["brand"] = "brands", ["color"] = "colors",
+        ["category"] = "categories", ["partner"] = "partners", ["size"] = "products",
+        ["product"] = "products", ["variant"] = "products", ["package"] = "products",
+        ["barcode"] = "products", ["price_list"] = "products", ["price"] = "products"
+    };
+
+    internal async Task<IResult> Changes()
+    {
+        Require("products.read");
+        var profile = Query("profile") ?? "desktop";
+        if (profile is not ("desktop" or "mobile")) throw Invalid("profile");
+        if (!int.TryParse(Query("limit") ?? "500", out var limit) || limit is < 1 or > 1000) throw Invalid("limit");
+        var entities = ReadPermissions.Where(pair => can(pair.Value + ".read")).Select(x => x.Key).Order().ToArray();
+        var allowed = await stores.OrderBy(x => x.Id).Select(x => x.Id).ToArrayAsync(Ct);
+        var scopeText = $"catalog-v1|{Tenant}|{Company}|{db.Scope.ActorId}|{profile}|{Costs}|{string.Join(',', entities)}|{string.Join(',', allowed)}";
+        var scope = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(scopeText)));
+        var protector = protection.CreateProtector("decisao.catalog.cursor.v1", scope);
+        var since = Query("since");
+        long start = 0;
+        if (!string.IsNullOrEmpty(since))
+        {
+            try
+            {
+                if (since.Length > 1024 || !long.TryParse(protector.Unprotect(since), CultureInfo.InvariantCulture, out start))
+                    throw Problem(410, "sync_reset");
+            }
+            catch (CryptographicException) { throw Problem(410, "sync_reset"); }
+        }
+
+        var rows = await db.Set<CatalogChange>().AsNoTracking()
+            .Where(x => x.TenantId == Tenant && x.CompanyId == Company && x.Position > start &&
+                entities.Contains(x.Entity) && (x.StoreId == null || allowed.Contains(x.StoreId.Value)))
+            .Where(x => !db.Set<CatalogChange>().Any(newer => newer.TenantId == x.TenantId &&
+                newer.CompanyId == x.CompanyId && newer.Entity == x.Entity &&
+                newer.RecordId == x.RecordId && newer.Position > x.Position))
+            .OrderBy(x => x.Position).Take(limit + 1).ToListAsync(Ct);
+        var more = rows.Count > limit;
+        if (more) rows.RemoveAt(limit);
+        var changes = new List<object>();
+        foreach (var row in rows)
+        {
+            if (row.Payload == null) changes.Add(new { entity = row.Entity, op = "delete", id = row.RecordId });
+            else
+            {
+                var data = JsonNode.Parse(row.Payload)!.AsObject();
+                if (!Costs && row.Entity == "product") CatalogWire.HideCost(data);
+                changes.Add(new { entity = row.Entity, op = "upsert", id = row.RecordId, data });
+            }
+        }
+        var end = rows.Count == 0 ? start : rows[^1].Position;
+        var cursor = end == start && !string.IsNullOrEmpty(since) ? since :
+            protector.Protect(end.ToString(CultureInfo.InvariantCulture));
+        return Results.Ok(new { cursor, more, scope, changes });
+    }
+}

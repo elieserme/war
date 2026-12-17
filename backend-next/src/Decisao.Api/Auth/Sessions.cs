@@ -45,6 +45,7 @@ internal sealed partial class AuthFlow
         db.AddRange(user, new Tenant(tenant, link.TradeName[..Math.Min(150, link.TradeName.Length)]),
             company, store, new Warehouse(tenant, id, store.Id, "Principal"),
             new Registration(tenant, id, details), new TenantUser(user.Id, tenant, true), link);
+        Commercial.SeedUnits();
         Enqueue(user.Email, "welcome");
         return Issue(201);
     }

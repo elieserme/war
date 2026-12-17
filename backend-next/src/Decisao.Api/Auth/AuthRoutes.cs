@@ -1,3 +1,4 @@
+using Decisao.Api.Commercial;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.DataProtection;
 using Decisao.Api.Features.Auth.SignUp;
@@ -80,6 +81,7 @@ internal static class AuthRoutes
         secure.MapGet("/sessions", (AuthFlow flow) => flow.ListSessions());
         secure.MapDelete("/sessions/{id:guid}", (Guid id, AuthFlow flow) => flow.EndSession(id));
         var admin = api.MapGroup("").RequireAuthorization();
+        admin.MapCommercial();
         admin.MapGet("/stores", (AuthFlow flow) => flow.Stores());
         secure.MapPut("/me", (EditAccount input, AuthFlow flow) => flow.Edit(input));
         admin.MapDelete("/users/invitations/{id:guid}", (Guid id, AuthFlow flow) => flow.CancelInvitation(id));
