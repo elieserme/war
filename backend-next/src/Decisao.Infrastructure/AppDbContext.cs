@@ -9,9 +9,11 @@ public sealed record CompanyScope(Guid TenantId, Guid CompanyId, Guid ActorId, G
 
 public sealed class AppDbContext : DbContext
 {
-    internal CompanyScope Scope { get; }
+    internal CompanyScope Scope { get; private set; }
     internal AppDbContext(DbContextOptions<AppDbContext> options, CompanyScope scope) : base(options)
         => Scope = scope;
+
+    internal void SelectScope(CompanyScope scope) => Scope = scope;
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<Company> Companies => Set<Company>();
@@ -24,6 +26,7 @@ public sealed class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+        IdentityModel.Configure(model);
         model.Entity<Tenant>().HasQueryFilter(x => x.Id == Scope.TenantId);
         model.Entity<Company>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.Id == Scope.CompanyId);
         model.Entity<Store>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);

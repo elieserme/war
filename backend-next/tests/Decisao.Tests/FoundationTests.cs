@@ -26,6 +26,7 @@ public sealed class Database : IAsyncLifetime
 {
     private readonly string name = "foundation_" + Guid.NewGuid().ToString("N");
     private NpgsqlConnection admin = null!;
+    public string Connection { get; private set; } = null!;
     public NpgsqlDataSource Source { get; private set; } = null!;
     public CompanySession Session => new(Source);
     public Guid TenantId { get; } = Ids.New();
@@ -52,7 +53,10 @@ public sealed class Database : IAsyncLifetime
         Assert.False(context.Database.HasPendingModelChanges());
         await Execute(owner, $"""
             GRANT USAGE ON SCHEMA saas, organization, inventory, audit TO {name};
-            GRANT SELECT ON saas.tenant TO {name};
+            GRANT USAGE ON SCHEMA identity TO {name};
+            GRANT SELECT, INSERT, UPDATE ON identity.account, identity.login_session TO {name};
+            GRANT SELECT, INSERT ON identity.tenant_user, identity.company_user, identity.store_user, identity.registration TO {name};
+            GRANT SELECT, INSERT ON saas.tenant TO {name};
             GRANT SELECT, INSERT, UPDATE ON organization.company, organization.store, inventory.warehouse TO {name};
             GRANT SELECT, INSERT ON audit.revision TO {name};
             """);
@@ -67,6 +71,7 @@ public sealed class Database : IAsyncLifetime
         cs.Password = password;
         cs.Pooling = true;
         cs.MaxPoolSize = 1;
+        Connection = cs.ConnectionString;
         Source = NpgsqlDataSource.Create(cs.ConnectionString);
     }
 

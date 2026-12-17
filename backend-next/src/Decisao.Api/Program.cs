@@ -1,3 +1,4 @@
+using Decisao.Api.Auth;
 using Decisao.Infrastructure;
 using FastEndpoints;
 using Npgsql;
@@ -5,7 +6,12 @@ using Npgsql;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddFastEndpoints();
 builder.Services.AddPersistence(builder.Configuration.GetConnectionString("App"));
+AuthRoutes.Register(builder);
 var app = builder.Build();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+app.MapIdentityRoutes();
 app.UseFastEndpoints();
 app.MapGet("/health/ready", async (NpgsqlDataSource source, CancellationToken ct) =>
 {
@@ -32,3 +38,4 @@ public sealed class Live : EndpointWithoutRequest
 
     public override Task HandleAsync(CancellationToken ct) => Send.OkAsync(ct);
 }
+public partial class Program { }

@@ -1,0 +1,148 @@
+using System.Security.Cryptography;
+using System.Text;
+using Decisao.Api.Common.Validation;
+using Decisao.Api.Features.Auth.Me;
+using Decisao.Api.Features.Auth.Shared;
+using Decisao.Domain;
+using Decisao.Infrastructure;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Npgsql;
+
+namespace Decisao.Api.Auth;
+
+internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurityKey signing,
+    PasswordHasher<Account> passwords, IDataProtectionProvider protection)
+{
+    private AppDbContext db = null!;
+    private Account user = null!;
+    private CompanyUser membership = null!;
+    private Company company = null!;
+    private CompanyUser[] choices = [];
+    private LoginSession session = null!;
+    private CancellationToken ct;
+    private static string Token() => Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
+    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    private static IResult Error(int status, string code) => Results.Problem(statusCode: status,
+        extensions: new Dictionary<string, object?> { ["code"] = code });
+    private static IResult Invalid(string field, string message = "Valor inválido.") =>
+        Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] },
+            statusCode: 422, extensions: new Dictionary<string, object?> { ["code"] = "validation_error" });
+    private static IResult Denied() => Error(401, "invalid_credentials");
+    private static IResult Forbidden() => Error(403, "membership_inactive");
+
+    internal async Task<object?> Run(HttpContext http, Func<ValueTask<object?>> next)
+    {
+        ct = http.RequestAborted;
+        await using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(source).Options, new(Guid.Empty, Guid.Empty, Guid.Empty, Ids.New()));
+        db = context;
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            if (http.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is null)
+            {
+                if (!Guid.TryParse(http.User.FindFirst("sid")?.Value, out var sid) ||
+                    !Guid.TryParse(http.User.FindFirst("sub")?.Value, out var actor)) return Error(401, "token_invalid");
+                await Actor(actor);
+                if (!await Resume(db.Set<LoginSession>().Where(x => x.Id == sid && x.UserId == actor)))
+                    return Error(401, "invalid_session");
+            }
+            var result = await next();
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return result;
+        }
+        catch (DbUpdateConcurrencyException) { return Error(401, "invalid_session"); }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: "23505" } pg)
+        {
+            return Error(409, pg.ConstraintName switch
+            {
+                "IX_account_email" => "email_already_registered",
+                "IX_company_document" => "company_already_registered",
+                _ => "conflict"
+            });
+        }
+    }
+
+    private Task BindActor() => Actor(user.Id);
+    private Task Actor(Guid actor) => db.Database.ExecuteSqlAsync(
+        $"SELECT set_config('app.actor_id', {actor.ToString()}, true)", ct);
+
+    private async Task BindCompany(CompanyUser link)
+    {
+        membership = link;
+        db.SelectScope(new(link.TenantId, link.CompanyId, user.Id, db.Scope.CorrelationId));
+        await db.Database.ExecuteSqlAsync($"""
+            SELECT set_config('app.tenant_id', {link.TenantId.ToString()}, true),
+                   set_config('app.company_id', {link.CompanyId.ToString()}, true)
+            """, ct);
+    }
+
+    private async Task LoadChoices()
+    {
+        await BindActor();
+        choices = await (from link in db.Set<CompanyUser>()
+                         join tenant in db.Set<TenantUser>() on new { link.UserId, link.TenantId }
+                            equals new { tenant.UserId, tenant.TenantId }
+                         where link.UserId == user.Id && link.Active && tenant.Active
+                         orderby link.Document
+                         select link).ToArrayAsync(ct);
+    }
+
+    private async Task<bool> Select(CompanyUser? link)
+    {
+        if (link is null) return false;
+        await BindCompany(link);
+        var current = await db.Companies.SingleOrDefaultAsync(c => c.Document == link.Document, ct);
+        if (current is null) return false;
+        company = current;
+        return true;
+    }
+
+    private async Task<bool> Resume(IQueryable<LoginSession> query)
+    {
+        var current = await query.SingleOrDefaultAsync(x => !x.Revoked && x.Expires > DateTime.UtcNow, ct);
+        if (current is null) return false;
+        session = current;
+        user = await db.Set<Account>().SingleAsync(x => x.Id == current.UserId, ct);
+        await LoadChoices();
+        return await Select(choices.SingleOrDefault(x =>
+            x.TenantId == current.TenantId && x.CompanyId == current.CompanyId));
+    }
+
+    private string[] Permissions => membership.Roles.Contains("owner")
+        ? ["*"]
+        : Catalog.Roles.Where(r => membership.Roles.Contains(r.Code)).SelectMany(r => r.Permissions)
+            .Concat(membership.Permissions).Where(Catalog.IsKnown).Distinct().Order().ToArray();
+
+    private UserView User => new(user.Id, user.Name, user.Email, user.Phone, "pt-BR",
+        user.EnabledAt.HasValue, null, null);
+    private CompanyView Company => new(company.Document, company.Document, company.LegalName,
+        membership.TradeName, null, null);
+    private CompanyChoice[] Companies => choices.Select(x =>
+        new CompanyChoice(x.Document, x.Document, x.TradeName, x.Roles)).ToArray();
+
+    private IQueryable<Store> AllowedStores() => membership.AllStores ? db.Stores :
+        db.Stores.Where(s => db.Set<StoreUser>().Any(x => x.UserId == user.Id &&
+            x.TenantId == s.TenantId && x.CompanyId == s.CompanyId && x.StoreId == s.Id));
+
+    internal async Task<IResult> Me() => Results.Ok(new MeResponse(User, Company,
+        membership.Roles, Permissions, await AllowedStores().Select(x => x.Id).ToArrayAsync(ct), Companies));
+
+    internal async Task<IResult> Stores() => (membership.Roles.Contains("owner") || Permissions.Contains("stores.read"))
+        ? Results.Ok(await AllowedStores().Select(s => new { s.Id, s.Name }).ToArrayAsync(ct))
+        : Error(403, "permission_denied");
+
+    internal async Task<IResult> Switch(Selection request)
+    {
+        if (string.IsNullOrWhiteSpace(request.TenantId)) return Invalid("tenantId");
+        var doc = Cnpj.Normalize(request.TenantId ?? "");
+        if (!await Select(choices.SingleOrDefault(x => x.Document == doc))) return Forbidden();
+        session.Revoked = true;
+        return Issue();
+    }
+}

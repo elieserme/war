@@ -31,6 +31,11 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
             // Explicit allowlist. Never serialize navigation graphs or sensitive fields.
             object snapshot = e.Entity switch
             {
+                Account a when a.Id == s.ActorId => new { a.Id, Mfa = a.EnabledAt.HasValue },
+                LoginSession l when l.UserId == s.ActorId => new { l.Revoked },
+                TenantUser u when u.UserId == s.ActorId && u.TenantId == s.TenantId => new { u.UserId },
+                CompanyUser u when u.UserId == s.ActorId && u.TenantId == s.TenantId && u.CompanyId == s.CompanyId => new { u.UserId, u.Roles },
+                Registration r when InScope(r, s) => new { r.CompanyId },
                 Tenant t when t.Id == s.TenantId => new { t.Id, t.Name },
                 Company c when c.TenantId == s.TenantId && c.Id == s.CompanyId => new { c.Id, c.LegalName },
                 Store x when InScope(x, s) => new { x.Id, x.Name },
