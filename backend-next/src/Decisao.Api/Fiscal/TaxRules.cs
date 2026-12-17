@@ -16,7 +16,7 @@ internal sealed partial class FiscalService
     private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web);
     private static bool Digits(string? s, int count) => s?.Length == count && s.All(char.IsAsciiDigit);
     private static bool ValidContext(string operation,string destination,string recipient,string? municipality) =>
-        Cnpj.States.Contains(destination) && recipient is "consumer" or "taxpayer" &&
+        Cnpj.States.Contains(destination) && (recipient is "consumer" or "taxpayer" || operation == "sale" && recipient == "exempt") &&
         (operation == "sale" && municipality == null || operation == "service" && Digits(municipality,7));
 
     private static bool ValidComponent(Component c, bool service)

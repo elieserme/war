@@ -13,7 +13,11 @@ namespace Decisao.Api.Fiscal.NFe;
 
 internal sealed record Street(string Name,string Number,string District,string City,string Municipality,string Zip);
 internal sealed record Layout(Street IssuerAddress,Street? CustomerAddress = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PaymentDetail[]? Payments = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PaymentDetail[]? Payments = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StateRegistration = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FinalConsumer = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? FreightMode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RetainedTax[]? Retained = null);
 internal sealed class Unsupported(string field) : Exception(field);
 internal interface INfeWriter
 {
@@ -46,13 +50,14 @@ internal sealed partial class NfeWriter : INfeWriter
             E("cPais","1058"),E("xPais","BRASIL"));
     }
 
-    private static XElement? Recipient(JsonElement snapshot,Layout layout,bool retail,string state)
+    private static XElement? Recipient(JsonElement snapshot,Layout layout,bool retail,Buyer buyer)
     {
         var doc = snapshot.GetProperty("customerDocument").GetString();
         if (string.IsNullOrEmpty(doc) && retail && layout.CustomerAddress == null) return null;
-        if (doc == null || !Cnpj.IsValidCpf(doc)) throw new Unsupported("customerDocument");
-        return E("dest",E("CPF",doc),E("xNome","NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"),
-            retail && layout.CustomerAddress == null ? null : Address("enderDest",layout.CustomerAddress,state),E("indIEDest",9));
+        if (doc == null || !(Cnpj.IsValidCpf(doc) || !retail && Cnpj.IsValid(doc))) throw new Unsupported("customerDocument");
+        return E("dest",E(doc.Length == 11 ? "CPF" : "CNPJ",doc),E("xNome","NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"),
+            retail && layout.CustomerAddress == null ? null : Address("enderDest",layout.CustomerAddress,buyer.State),
+            E("indIEDest",buyer.Indicator),buyer.Registration == null ? null : E("IE",buyer.Registration));
     }
 
     private static XElement Build(LocalDocument d)
@@ -65,6 +70,8 @@ internal sealed partial class NfeWriter : INfeWriter
         var municipality = Text(issuer,"municipality");
         var state = Text(issuer,"state");
         var code = Regions.Code(state);
+        var buyer = extra.TryGetProperty("buyer",out var b) ? b.Deserialize<Buyer>(JsonSerializerOptions.Web)!
+            : new Buyer(state,9,true,null);
         if (layout.IssuerAddress?.Municipality != municipality || !Regions.Matches(state,municipality))
             throw new Unsupported("issuerAddress");
         var cnpj = Text(issuer,"cnpj");
@@ -76,14 +83,14 @@ internal sealed partial class NfeWriter : INfeWriter
         var access = AccessKey(FormattableString.Invariant($"{code}{date:yyMM}{cnpj}{d.Model}{series:000}{number:000000000}1{cnf}"));
         var ide = E("ide",E("cUF",code),E("cNF",cnf),E("natOp","VENDA"),E("mod",d.Model),E("serie",series),
             E("nNF",number),E("dhEmi",date.ToString("yyyy-MM-dd'T'HH:mm:sszzz",Inv)),E("tpNF",1),
-            E("idDest",1),E("cMunFG",municipality),E("tpImp",retail ? 4 : 1),E("tpEmis",1),E("cDV",access[^1].ToString()),
-            E("tpAmb",2),E("finNFe",1),E("indFinal",1),E("indPres",1),E("procEmi",0),E("verProc","Decisao-1"));
+            E("idDest",buyer.State == state ? 1 : 2),E("cMunFG",municipality),E("tpImp",retail ? 4 : 1),E("tpEmis",1),E("cDV",access[^1].ToString()),
+            E("tpAmb",2),E("finNFe",1),E("indFinal",buyer.Final ? 1 : 0),E("indPres",1),E("procEmi",0),E("verProc","Decisao-1"));
         var emit = E("emit",E("CNPJ",cnpj),E("xNome",Text(extra,"legalName")),Address("enderEmit",layout.IssuerAddress,state),
             E("IE",Text(issuer,"stateRegistration")),E("CRT",Text(issuer,"regime") switch {
                 "mei" => 4, "simples_nacional" => 1, _ => throw new Unsupported("regime") }));
         var info = E("infNFe",new XAttribute("versao","4.00"),new XAttribute("Id","NFe"+access),
-            ide,emit,Recipient(s,layout,retail,state));
-        AddItems(info,s,retail);
+            ide,emit,Recipient(s,layout,retail,buyer));
+        AddItems(info,s,retail,layout,buyer.State != state);
         var root = E("NFe",info);
         if (retail)
         {

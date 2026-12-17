@@ -72,7 +72,7 @@ internal sealed partial class FiscalService
         var sale = await (input.SaleId.HasValue ? source.Where(x => x.Id == input.SaleId)
             : source.Where(x => x.ServiceOrderId == input.ServiceOrderId)).SingleOrDefaultAsync(Ct);
         if (sale == null) return Missing();
-        if (sale.Status != "completed" || sale.ReturnedAmount != 0 || sale.OtherAmount != 0)
+        if (sale.Status != "completed" || sale.ReturnedAmount != 0 || sale.OtherAmount != 0 && (input.Model != "55" || input.Nfe == null))
             return Error(409,"unsupported_sale");
         if (await Rows<LocalDocument>(store).AnyAsync(x => x.SaleId == sale.Id && x.Category == category &&
             x.Status != "rejected" && x.Status != "cancelled" && x.Status != "abandoned",Ct))
@@ -82,7 +82,7 @@ internal sealed partial class FiscalService
         var kinds = await db.Set<Product>().Where(x => x.TenantId == Tenant && x.CompanyId == CompanyId &&
             ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id,x => x.Kind,Ct);
         if (kinds.Count != ids.Length || lines.Any(x => x.Returned != 0) ||
-            lines.Sum(x => x.Net) + sale.FreightAmount != sale.Total) return Error(409,"source_mismatch");
+            lines.Sum(x => x.Net) + sale.FreightAmount + sale.OtherAmount != sale.Total) return Error(409,"source_mismatch");
         var selected = lines.Where(x => (kinds[x.Product.ProductId] == "service") == service).ToArray();
         if (selected.Length == 0 || sale.FreightAmount != 0 && kinds.Values.All(k => k == "service"))
             return Error(422,"unsupported_items");
@@ -90,22 +90,28 @@ internal sealed partial class FiscalService
         object? nfe = null;
         if (input.Nfe != null)
         {
-            if (service || input.Destination != issuer.State || input.Recipient != "consumer" ||
+            if (service ||
                 input.Nfe.IssuerAddress == null || string.IsNullOrWhiteSpace(issuer.StateRegistration) ||
                 sale.Channel != "counter" || sale.OfflineAt.HasValue || selected.Length != lines.Length ||
-                sale.FreightAmount != 0 || sale.ServiceOrderId != null)
+                sale.ServiceOrderId != null)
                 return Error(422,"unsupported_nfe_context");
             if (input.Nfe.IssuerAddress.Municipality != issuer.Municipality ||
                 !Regions.Matches(issuer.State,issuer.Municipality) ||
-                input.Nfe.CustomerAddress != null && !Regions.Matches(issuer.State,input.Nfe.CustomerAddress.Municipality))
+                input.Nfe.CustomerAddress != null && !Regions.Matches(input.Destination,input.Nfe.CustomerAddress.Municipality))
                 return Error(422,"invalid_nfe_municipality");
+            var buyer = Buyer.Capture(input,sale,issuer.State);
+            if (buyer == null) return Error(422,"invalid_nfe_buyer_or_transport");
+            var retained = input.Nfe.Retained ?? [];
+            if (retained.Length > selected.Length || retained.Any(x => x == null || !x.Valid() ||
+                !selected.Any(l => l.Id == x.SaleItemId)) || retained.DistinctBy(x => x.SaleItemId).Count() != retained.Length)
+                return Error(422,"invalid_retained_tax");
             var local = TimeZoneInfo.ConvertTimeFromUtc(createdAt,Regions.Zone(issuer.State,issuer.Municipality));
             if (DateOnly.FromDateTime(local) != sale.IssueDate) return Error(422,"unsupported_nfe_issueDate");
             var payments = JsonSerializer.Deserialize<PaidLine[]>(sale.Payments)!;
             var settlement = NfePayments.Capture(payments,input.Nfe.Payments ?? [],sale.Total,sale.ChangeAmount);
             if (settlement == null)
                 return Error(422,"unsupported_nfe_payment");
-            nfe = new { layout = input.Nfe, company.LegalName, settlement,
+            nfe = new { layout = input.Nfe, company.LegalName, settlement, buyer,
                 numericCode = RandomNumberGenerator.GetInt32(10000000,100000000).ToString(System.Globalization.CultureInfo.InvariantCulture) };
         }
         var ticket = await Rows<NumberReservation>(store).SingleOrDefaultAsync(x => x.DocumentId == input.Id,Ct);
@@ -130,25 +136,36 @@ internal sealed partial class FiscalService
         var items = new List<object>();
         var subtotal = selected.Sum(x => x.Net);
         var freight = service ? 0 : sale.FreightAmount;
-        if (freight != 0 && subtotal <= 0) return Error(422,"unsupported_freight");
-        decimal accumulated = 0, allocated = 0;
+        var other = sale.OtherAmount;
+        if ((freight != 0 || other != 0) && subtotal <= 0) return Error(422,"unsupported_freight");
+        decimal accumulated = 0, allocated = 0, otherAllocated = 0;
         foreach (var line in selected)
         {
             accumulated += line.Net;
             var target = freight == 0 ? 0 : decimal.Round(freight * (accumulated / subtotal),2,MidpointRounding.AwayFromZero);
-            var amounts = new ItemAmounts(line.Product.Quantity,line.Price,line.Discount + line.Share,target - allocated);
+            var otherTarget = other == 0 ? 0 : decimal.Round(other * (accumulated / subtotal),2,MidpointRounding.AwayFromZero);
+            var amounts = new ItemAmounts(line.Product.Quantity,line.Price,line.Discount + line.Share,target - allocated,otherTarget - otherAllocated);
+            otherAllocated = otherTarget;
             allocated = target;
             var assessment = new Assessment(Ids.New(),sale.IssueDate,operation,input.Destination,input.Recipient,
                 line.Product.ProductId,amounts,line.Product.VariantId,input.Municipality);
             var (snapshot,failure) = await Compute(store,assessment);
             if (failure != null) return failure;
-            items.Add(new { line.Id, line.Product, line.Net, tax = JsonSerializer.Deserialize<JsonElement>(snapshot!) });
+            var tax = JsonSerializer.Deserialize<JsonElement>(snapshot!);
+            if (input.Nfe != null)
+            {
+                var needsRetained = tax.GetProperty("components").EnumerateArray().Any(c =>
+                    c.GetProperty("tax").GetString() == "icms" && c.GetProperty("code").GetString() == "500");
+                if (needsRetained != (input.Nfe.Retained?.Any(r => r.SaleItemId == line.Id) == true))
+                    return Results.Json(new { code = "retained_tax_mismatch", saleItemId = line.Id },statusCode:422);
+            }
+            items.Add(new { line.Id, line.Product, line.Net, tax });
         }
         var doc = new LocalDocument { Id = input.Id, TenantId = Tenant, CompanyId = CompanyId, StoreId = store,
             CreatedAt = createdAt, Model = input.Model, Category = category, SaleId = sale.Id, ReservationId = ticket?.DocumentId, Request = request,
             Snapshot = JsonSerializer.Serialize(new { simulation = true, nfe, input.Id, input.Model, sale.IssueDate,
                 saleId = sale.Id, sale.ServiceOrderId, sale.CustomerName, sale.CustomerDocument, issuer = View(issuer),
-                series = seriesNumber, number = ticket?.Number, items, freight, total = subtotal + freight },Wire) };
+                series = seriesNumber, number = ticket?.Number, items, freight, other, total = subtotal + freight + other },Wire) };
         db.Add(doc);
         Record(doc,input.Id,"request",request);
         return Results.Json(Summary(doc),statusCode:201);

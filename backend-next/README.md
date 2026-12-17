@@ -520,7 +520,7 @@ Exemplo de POST `/rules` para um perfil de teste MEI em SP.
 }
 ```
 
-A correspondência é exata. Os valores nulos também participam da chave. A operação `sale` utiliza NCM, origem e CEST do produto. Na operação `service`, use o código cadastrado em `serviceCode` como classificação, informe o município do cenário com sete dígitos e omita CFOP, origem e CEST. Os destinatários previstos são `consumer` e `taxpayer`.
+A correspondência é exata. Os valores nulos também participam da chave. A operação `sale` utiliza NCM, origem e CEST do produto. Na operação `service`, use o código cadastrado em `serviceCode` como classificação, informe o município do cenário com sete dígitos e omita CFOP, origem e CEST. Os destinatários previstos são `consumer` e `taxpayer`. Para venda de mercadorias há também `exempt` para contribuinte isento de inscrição.
 
 Publique em ordem cronológica para o mesmo cenário. O início inclui a data e o fim a exclui. Uma nova versão sucede uma regra aberta no dia de início da nova versão. Se houver fim explícito, a versão seguinte só pode começar nessa data ou depois dela. Sobreposição ou início repetido retorna 409. O término da versão mais recente não reativa a anterior.
 
@@ -577,7 +577,7 @@ POST na coleção exige `fiscal.issue`. Substitua os identificadores abaixo por 
 
 - Informe exatamente uma origem, `saleId` da venda concluída ou `serviceOrderId` da OS entregue e faturada. Ambas resolvem a mesma venda. A API não repete movimentos financeiros ou de estoque.
 - Modelos `"55"` e `"65"` incluem apenas as mercadorias. Para serviços use `"nfse"`, remova `seriesId` e informe `municipality` com sete dígitos e provedor nacional no perfil. O simulador não reserva numeração de DPS. É possível emitir uma simulação de mercadorias e outra de serviços para uma venda mista.
-- A competência é a data da venda. Descrição, quantidade, preço e descontos vêm dos itens vendidos. O cálculo usa a classificação e o perfil disponíveis ao solicitar a simulação, com a regra vigente na competência. Alterações posteriores não modificam o retrato. O frete é rateado entre mercadorias pelo valor líquido. Devoluções, despesas adicionais e frete em venda exclusiva de serviços estão fora deste fluxo.
+- A competência é a data da venda. Descrição, quantidade, preço e descontos vêm dos itens vendidos. O cálculo usa a classificação e o perfil disponíveis ao solicitar a simulação, com a regra vigente na competência. Alterações posteriores não modificam o retrato. O frete é rateado entre mercadorias pelo valor líquido. Despesas adicionais são aceitas apenas no adaptador de teste do modelo 55. Devoluções e frete em venda exclusiva de serviços estão fora deste fluxo.
 - A reserva de número, a gravação dos cálculos e o primeiro evento fazem parte da mesma transação. Uma falha desfaz as novas gravações. Uma reserva anterior compatível é reutilizada. Em reenvio, preserve o ID e o conteúdo para recuperar o estado sem duplicar documentos. A primeira resposta é 201 e a repetição é 200. Outro documento ativo para a mesma venda e categoria retorna 409.
 
 ### Operar e recuperar
@@ -620,13 +620,13 @@ Para testar a geração de XML dos modelos 55 e 65, inclua o campo `nfe` no POST
 }
 ```
 
-O modelo 55 exige CPF válido no retrato da venda e endereço do destinatário. O modelo 65 admite consumidor sem identificação se o endereço do cliente também for omitido. A NFC-e inclui URL de consulta e conteúdo do QR Code versão 3 de homologação da UF emitente.
+O modelo 55 exige CPF ou CNPJ válido no retrato da venda e endereço do destinatário. O modelo 65 admite consumidor sem identificação se o endereço do cliente também for omitido. A NFC-e inclui URL de consulta e conteúdo do QR Code versão 3 de homologação da UF emitente.
 
 O cenário implementado é restrito a estes dados de teste.
 
 - Perfil MEI ou Simples Nacional em qualquer uma das 27 UFs, CNPJ numérico, inscrição estadual e município correspondente ao endereço. A série é central e o ambiente é sempre `tpAmb=2`.
-- Venda presencial no canal `counter`, dentro da UF do emitente, consumidor final, data da solicitação no fuso local igual à data da venda. Apenas mercadorias com fator de embalagem 1, preço positivo, sem frete ou despesas adicionais. Dinheiro, PIX e cartões podem ser combinados conforme a seção seguinte. OS e vendas offline ficam fora deste adaptador.
-- Regra sintética com três componentes de alíquota zero, sem dedução, ICMS com CSOSN 102 e PIS e COFINS com CST de 04 a 09. O enquadramento tributário deve ser validado pelo responsável fiscal antes de qualquer uso real.
+- Venda presencial no canal `counter`, com data da solicitação no fuso local igual à data da venda. Apenas mercadorias com fator de embalagem 1 e preço positivo. O modelo 65 permanece restrito à operação interna com consumidor final, sem CNPJ, frete ou despesas adicionais. Dinheiro, PIX e cartões podem ser combinados conforme a seção seguinte. OS e vendas offline ficam fora deste adaptador.
+- Regra sintética com ICMS, PIS e COFINS a zero e sem deduções. O grupo de ICMS admite CSOSN 102, 103, 300, 400 ou 500. PIS e COFINS admitem CST de 04 a 09. O grupo de IBS e CBS é opcional na simulação. O enquadramento tributário deve ser validado pelo responsável fiscal antes de qualquer uso real.
 
 Envie o evento `sign` no ID. A API utiliza o número reservado, o código numérico gerado na solicitação, os valores do retrato, os dados de classificação e o certificado de teste do estabelecimento. O adaptador gera a chave de 44 dígitos com módulo 11 e assina `infNFe` por referência ao ID. RSA-SHA1 e SHA-1 ficam restritos ao padrão de assinatura do XSD deste leiaute. O resumo do arquivo armazenado continua em SHA-256.
 
@@ -639,7 +639,7 @@ Consulte os [esquemas do Portal Nacional](https://www.nfe.fazenda.gov.br/portal/
 
 ### Cobertura territorial e pagamentos do XML
 
-A UF do perfil define o prefixo da chave, o campo `cUF` e a UF dos endereços. O município do emitente deve coincidir com o do perfil. O adaptador confere o formato e o prefixo de UF dos códigos municipais de sete dígitos. A existência de cada município e a correspondência entre CEP e logradouro continuam pendentes. Consulte a [tabela de códigos do IBGE](https://www.ibge.gov.br/explica/codigos-dos-municipios.php).
+A UF do perfil define o prefixo da chave, o campo `cUF` e a UF do emitente. A UF do destinatário vem de `destination`. O município do emitente deve coincidir com o do perfil. O adaptador confere o formato e o prefixo de UF dos códigos municipais de sete dígitos. A existência de cada município e a correspondência entre CEP e logradouro continuam pendentes. Consulte a [tabela de códigos do IBGE](https://www.ibge.gov.br/explica/codigos-dos-municipios.php).
 
 A data de emissão é calculada no fuso do emitente. O adaptador diferencia o oeste do Amazonas e Fernando de Noronha. A API comercial ainda usa São Paulo como data padrão. Perto da meia-noite, informe a data local correta em `issueDate` ao criar a venda. O erro 422 `unsupported_nfe_issueDate` evita reservar um número quando a data da venda diverge da solicitação local.
 
@@ -672,3 +672,50 @@ Exemplo dos complementos para uma venda com dinheiro, PIX estático e cartão de
 - Quando informada, `cardBrand` deve conter o código de dois dígitos. O adaptador não mapeia nomes comerciais. Apenas crédito admite múltiplas parcelas neste XML. O valor integral do crédito é apresentado uma vez.
 - A soma recebida menos o troco deve coincidir com o total. A API rejeita complementos duplicados, faltantes ou estranhos à venda com 422 `unsupported_nfe_payment` antes da reserva. Ao corrigir dados, preserve a conciliação com a venda.
 - O retrato guarda os dados de pagamento usados no XML. Solicitações anteriores sem esse grupo conservam a regra original de pagamento integral em dinheiro.
+
+### NF-e interestadual e identificação do destinatário
+
+No modelo 55, use `destination` para a UF do cliente e `recipient` para seu enquadramento. O documento do cliente vem do retrato da venda. O município em `nfe.customerAddress` precisa pertencer à UF indicada. Para destino diferente da origem, o XML recebe `idDest=2` e o adaptador exige CFOP iniciado por 6. Para operações internas, usa `idDest=1` e CFOP iniciado por 5.
+
+| recipient | indIEDest | nfe.stateRegistration | nfe.finalConsumer |
+|---|---|---|---|
+| taxpayer | 1 | IE numérica obrigatória | Obrigatório, true ou false |
+| exempt | 2 | Omitir | Obrigatório, true ou false |
+| consumer | 9 | Omitir | true por padrão |
+
+O indicador de inscrição estadual é separado do uso final da mercadoria. O teste confere a forma da IE. A situação cadastral e a admissibilidade da isenção na UF ainda precisam de verificação externa.
+
+Exemplo de campos a combinar com o ID do documento, a venda, a série e o endereço do emitente de SP. Os valores são sintéticos.
+
+```json
+{
+  "model": "55",
+  "destination": "MG",
+  "recipient": "taxpayer",
+  "nfe": {
+    "stateRegistration": "123456789",
+    "finalConsumer": false,
+    "freightMode": 0,
+    "customerAddress": {
+      "name": "Rua Teste", "number": "1", "district": "Centro",
+      "city": "Belo Horizonte", "municipality": "3106200", "zip": "30110001"
+    }
+  }
+}
+```
+
+### Frete, despesas e retenção anterior
+
+Em operações interestaduais ou com frete positivo, informe `nfe.freightMode` de 0 a 4. O valor 9 fica reservado à venda interna sem transporte. Os valores monetários vêm da venda e não são reenviados na solicitação fiscal.
+
+O motor distribui `freightAmount` e `otherAmount` em separado, proporcionalmente ao líquido dos itens, com arredondamento acumulado a centavos. Em dois itens de R$ 10,00, um frete de R$ 1,01 gera R$ 0,51 e R$ 0,50. Uma despesa de R$ 0,03 gera R$ 0,02 e R$ 0,01. Os itens fecham em R$ 10,53 e R$ 10,51.
+
+Cada componente da regra declara `includeFreight`. Para calcular um item com despesa adicional, declare também `includeOther` como true ou false em cada componente. A omissão retorna 422 `tax_rule_incomplete`. A simulação por item recebe a despesa em `amounts.other`. O retrato com despesa usa `ad-valorem-v2`. Os cálculos anteriores permanecem intactos.
+
+Para CSOSN 500, forneça `nfe.retained` com um registro por item sujeito à retenção anterior. Use o ID da linha da venda em `saleItemId`, a base em `basis`, o percentual em `rate`, o valor do substituto em `substituteAmount` e o ICMS retido em `retainedAmount`. A API verifica o vínculo e a precisão e grava os valores informados. Divergência entre a regra 500 e a presença do registro retorna 422 `retained_tax_mismatch`. O fluxo não determina a ST devida na saída.
+
+### IBS e CBS no XML de teste
+
+Para o cenário sintético de tributação integral, inclua juntos `ibs_state`, `ibs_city` e `cbs` em todos os itens. Use CST `000`, mesma classificação de seis dígitos, base comum, sem dedução e alíquotas com até quatro casas. O XML apresenta as parcelas estadual e municipal, a CBS e os totais somados a partir dos itens. Neste cenário os tributos já integram o preço e não são adicionados novamente ao pagamento.
+
+Os testes locais conferem estrutura, assinatura e aritmética. A validade fiscal da classificação, as exceções por regime, a vigência das regras de transição, o DIFAL e o FCP continuam pendentes. A validação local não autoriza emissão. Consulte os [manuais e notas técnicas do Portal Nacional](https://www.nfe.fazenda.gov.br/portal/principal.aspx) antes da homologação por operação.

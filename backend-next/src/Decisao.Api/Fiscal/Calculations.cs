@@ -36,7 +36,7 @@ internal sealed partial class FiscalService
         if (a.Competence == default) return (null,Pending(a,"invalid_item","competence"));
         if (!ValidContext(a.Operation,a.Destination,a.Recipient,a.Municipality))
             return (null,Pending(a,"unsupported_scenario","operation"));
-        if (a.Amounts == null || !TaxCalculator.Valid(a.Amounts) || a.Operation == "service" && a.Amounts.Freight != 0)
+        if (a.Amounts == null || !TaxCalculator.Valid(a.Amounts) || a.Operation == "service" && (a.Amounts.Freight != 0 || a.Amounts.Other != 0))
             return (null,Pending(a,"invalid_item","amounts"));
         var issuer = await Rows<Issuer>(store).SingleOrDefaultAsync(Ct);
         if (issuer == null) return (null,Missing());
@@ -65,8 +65,10 @@ internal sealed partial class FiscalService
             .OrderByDescending(x => x.ValidFrom).FirstOrDefaultAsync(Ct);
         if (rule == null || rule.ValidUntil <= a.Competence) return (null,Pending(a,"tax_rule_missing","scenario"));
         var policy = JsonSerializer.Deserialize<TaxPolicy>(rule.Policy,Wire)!;
+        if (a.Amounts.Other != 0 && policy.Components.Any(c => c.IncludeOther == null))
+            return (null,Pending(a,"tax_rule_incomplete","includeOther"));
         var results = policy.Components.Select(c => TaxCalculator.Evaluate(a.Amounts,c)).ToArray();
-        var snapshot = JsonSerializer.Serialize(new { a.Id, simulation = true, algorithm = TaxCalculator.Algorithm,
+        var snapshot = JsonSerializer.Serialize(new { a.Id, simulation = true, algorithm = a.Amounts.Other == 0 ? TaxCalculator.Algorithm : "ad-valorem-v2",
             issuer = View(issuer), input = a, item, variant, rule = Describe(rule), gross = TaxCalculator.Gross(a.Amounts),
             components = results },Wire);
         if (save)
