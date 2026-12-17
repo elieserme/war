@@ -1,3 +1,4 @@
+using Decisao.Api.Fiscal;
 using Decisao.Api.Commercial;
 using System.Security.Cryptography;
 using System.Text;
@@ -18,6 +19,7 @@ namespace Decisao.Api.Auth;
 internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurityKey signing,
     PasswordHasher<Account> passwords, IDataProtectionProvider protection, MailProtection mail)
 {
+    internal FiscalService Fiscal => new(db, company, AllowedStores(), Can, requestContext);
     internal CatalogService Commercial => new(db, requestContext, Can, AllowedStores(), membership.AllStores, protection);
     private AppDbContext db = null!;
     private Account user = null!;

@@ -1,3 +1,4 @@
+using Decisao.Domain.Fiscal;
 using Decisao.Domain.Inventory;
 using Decisao.Domain.Commercial;
 using System.Text.Json;
@@ -33,6 +34,10 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
             // Explicit allowlist. Never serialize navigation graphs or sensitive fields.
             object snapshot = e.Entity switch
             {
+                Issuer issuer when InScope(issuer, s) => new { issuer.StoreId, issuer.Revision, issuer.Regime, issuer.State },
+                SigningCredential key when InScope(key, s) => new { key.StoreId, key.Fingerprint, key.ValidUntil },
+                NumberSeries series when InScope(series, s) => new { series.StoreId, series.Id, series.Model, series.Series, series.Environment, series.TerminalId, series.LastNumber },
+                NumberReservation ticket when InScope(ticket, s) && e.State == EntityState.Added => new { ticket.StoreId, ticket.DocumentId, ticket.SeriesId, ticket.Number },
                 Movement m when InScope(m, s) && e.State == EntityState.Added => new { m.Id, m.SourceId, m.VariantId, m.WarehouseId, m.Delta, m.ReversalOf },
                 Movement => throw new InvalidOperationException("Use a reversing movement."),
                 StockDocument d when InScope(d, s) => new { d.Id, d.Kind, d.Status, d.WarehouseId },

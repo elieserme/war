@@ -4,7 +4,7 @@
 
 ## Limite de implantação
 
-Preservar a [integração de referência](../11-emissao-fiscal.md) até homologar cada substituição. Avaliar Unimake.DFe para modelos 55 e 65 e comparar OpenAC.Net.NFSe.Nacional com Unimake para a SEFIN Nacional. Priorizar emissão nacional para o público inicial. Verificar regras por competência, inclusive [emissões anteriores à transição](https://www.gov.br/nfse/pt-br/noticias/nfs-e-informa-diretrizes-sobre-a-obrigatoriedade-da-emissao-da-nfs-e-nacional-para-optantes-do-simples-nacional/).
+O motor Lazarus/ACBr foi usado apenas em testes internos. O motor C# é independente e dispensa adaptador de compatibilidade, execução paralela e migração de sequências antigas. A [fundação fiscal](../../backend-next/README.md#fundação-fiscal) opera em simulação local. Avaliar Unimake.DFe para modelos 55 e 65 e comparar OpenAC.Net.NFSe.Nacional com Unimake para a SEFIN Nacional. Priorizar emissão nacional para o público inicial. Verificar regras por competência, inclusive [emissões anteriores à transição](https://www.gov.br/nfse/pt-br/noticias/nfs-e-informa-diretrizes-sobre-a-obrigatoriedade-da-emissao-da-nfs-e-nacional-para-optantes-do-simples-nacional/).
 
 O [gerador experimental](../../core/src/Decisao.Core.Api/Features/Fiscal/LocalNfseService.cs) contém grupos e valores fixos. Substituir essas decisões pela [determinação tributária](16-tax.md). Manter separado o retrato comercial do retrato fiscal utilizado na emissão.
 
@@ -17,8 +17,8 @@ O [gerador experimental](../../core/src/Decisao.Core.Api/Features/Fiscal/LocalNf
 
 ## NFC-e offline
 
-A [decisão histórica](../DECISIONS.md) descreve QR Code local e montagem posterior pela ACBr. Esse fluxo requer validação própria. Para o destino, testar geração, assinatura e persistência local do XML de contingência, impressão e transmissão posterior da mesma identidade. Manter uma série por caixa como escolha de projeto. Não reutilizar numeração já enviada em emissão normal. Transferir responsabilidade pela transmissão de maneira explícita.
+A [decisão histórica](../DECISIONS.md) descreve QR Code local e montagem posterior pela ACBr. Essa abordagem foi descartada para o novo motor. Para o destino, testar geração, assinatura e persistência local do XML de contingência, impressão e transmissão posterior da mesma identidade. Manter uma série por caixa como escolha de projeto. Não reutilizar numeração já enviada em emissão normal. Transferir responsabilidade pela transmissão de maneira explícita.
 
 Homologar separadamente Avalonia e Expo, inclusive a capacidade de assinatura local com A1. O prazo da autorização offline comercial não estende prazos fiscais. Conferir a [orientação do Portal NF-e](https://www.nfe.fazenda.gov.br/PORTAl/exibirArquivo.aspx?AspxAutoDetectCookieSupport=1&conteudo=tG8+fKpcfbM%3D) e regras da UF antes de liberar.
 
-**Aceite** — dois emitentes simultâneos com A1 distintos em ARM64 e x64, resposta perdida, consulta, rejeição, reenvio controlado e recuperação após queda. A1 e senha ficam fora de logs, filas e revisões. Definir custódia e renovação antes do piloto. Nunca transmitir a mesma operação pelos dois motores para comparar.
+**Aceite** — dois emitentes simultâneos com A1 distintos em ARM64 e x64, resposta perdida, consulta, rejeição, reenvio controlado e recuperação após queda. A1 e senha ficam fora de logs, filas e revisões. Definir custódia e renovação antes do piloto. Antes de reenviar após falha, consultar o estado da autorização.

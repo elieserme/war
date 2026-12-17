@@ -1,0 +1,44 @@
+using System.Text.Json;
+using Decisao.Domain;
+using Decisao.Domain.Fiscal;
+using Microsoft.EntityFrameworkCore;
+
+namespace Decisao.Infrastructure;
+
+internal static class FiscalModel
+{
+    internal static void Configure(ModelBuilder model)
+    {
+        var issuer = model.Entity<Issuer>();
+        issuer.ToTable("issuer","fiscal");
+        issuer.HasKey(x => new { x.TenantId, x.CompanyId, x.StoreId });
+        issuer.HasOne<Store>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId, x.StoreId })
+            .OnDelete(DeleteBehavior.Restrict);
+        issuer.HasIndex(x => new { x.TenantId, x.CompanyId, x.Cnpj }).IsUnique();
+
+        var cert = model.Entity<SigningCredential>();
+        cert.ToTable("credential","fiscal");
+        cert.HasKey(x => new { x.TenantId, x.CompanyId, x.StoreId });
+        cert.HasOne<Issuer>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId, x.StoreId })
+            .OnDelete(DeleteBehavior.Restrict);
+
+        var series = model.Entity<NumberSeries>();
+        series.ToTable("number_series","fiscal", b => b.HasCheckConstraint("ck_number_series",
+            "model IN (55,65) AND series BETWEEN 1 AND 889 AND last_number BETWEEN 0 AND 999999999 AND environment = 'homologation' AND (terminal_id IS NULL OR model = 65)"));
+        series.HasKey(x => new { x.TenantId, x.CompanyId, x.StoreId, x.Id });
+        series.HasOne<Issuer>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId, x.StoreId })
+            .OnDelete(DeleteBehavior.Restrict);
+        series.HasIndex(x => new { x.TenantId, x.CompanyId, x.StoreId, x.Environment, x.Model, x.Series }).IsUnique();
+        series.HasIndex(x => new { x.TenantId, x.CompanyId, x.StoreId, x.Environment, x.TerminalId }).IsUnique();
+
+        var ticket = model.Entity<NumberReservation>();
+        ticket.ToTable("reservation","fiscal", b => b.HasCheckConstraint("ck_reserved_number","number BETWEEN 1 AND 999999999"));
+        ticket.HasKey(x => new { x.TenantId, x.CompanyId, x.DocumentId });
+        ticket.HasOne<NumberSeries>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId, x.StoreId, x.SeriesId })
+            .OnDelete(DeleteBehavior.Restrict);
+        ticket.HasIndex(x => new { x.TenantId, x.CompanyId, x.StoreId, x.SeriesId, x.Number }).IsUnique();
+        foreach (var entity in model.Model.GetEntityTypes().Where(e => e.GetSchema() == "fiscal"))
+            foreach (var p in entity.GetProperties())
+                p.SetColumnName(JsonNamingPolicy.SnakeCaseLower.ConvertName(p.Name));
+    }
+}

@@ -1,4 +1,4 @@
-# decisao.net • Fundação, identidade, catálogo, estoque, compras, financeiro, vendas e ordens de serviço em .NET 11
+# decisao.net • Fundação, identidade, catálogo, estoque, compras, financeiro, vendas, ordens de serviço e fundação fiscal em .NET 11
 
 Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isolada em `backend-next/`. A solução não substitui os hosts de `api/`, `backend/` ou `core/`. Nenhuma migration deve ser aplicada a um banco do legado.
 
@@ -6,7 +6,7 @@ Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isol
 
 - API JIT com FastEndpoints em `GET /health/live` e verificação de conexão e tabela em `GET /health/ready`. Worker verifica a leitura de `audit.revision` ao iniciar e pode processar a fila de e-mail.
 - IDs monotônicos UUID v7 recuperados da [implementação histórica](https://github.com/elieserme/war/blob/f94625d84855034322ff6c8acead1c4bb331c523/backend/src/Decisao.Api/Common/Ids.cs). Domínio e configurações adaptados ao novo escopo composto.
-- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement, CommercialCatalog, Inventory, Purchasing, Finance, Sales e Services. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
+- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement, CommercialCatalog, Inventory, Purchasing, Finance, Sales, Services e FiscalFoundation. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
 - Filtros globais e RLS forçado com escopo local à transação. Uma revisão JSONB por gravação, com campos explícitos, ator e correlação. Gravações de negócio deverão usar o interceptor ou integrar a auditoria explicitamente para SQL direto.
 
 ## Testes com banco descartável
@@ -37,7 +37,9 @@ dotnet ef database update --project src/Decisao.Infrastructure --configuration R
 Crie separadamente um login de aplicação sem propriedade das tabelas, sem superusuário e sem BYPASSRLS. Para os módulos atuais, conceda os privilégios abaixo ao papel da API. Use um segundo papel para o worker. Se o envio estiver desativado, basta conceder USAGE no esquema audit e SELECT em audit.revision.
 
 ```sql
-GRANT USAGE ON SCHEMA catalog, purchasing, finance, sales, service TO decisao_app;
+GRANT USAGE ON SCHEMA catalog, purchasing, finance, sales, service, fiscal TO decisao_app;
+GRANT SELECT, INSERT, UPDATE ON fiscal.issuer, fiscal.credential, fiscal.number_series TO decisao_app;
+GRANT SELECT, INSERT ON fiscal.reservation TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON catalog.service_order_question, catalog.contract_template, service.work_order TO decisao_app;
 GRANT SELECT, INSERT ON service.asset, service.asset_visit, service.evidence TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON sales.sale, sales.cash_session TO decisao_app;
@@ -429,3 +431,45 @@ Na abertura offline, envie `offlineAt` com fuso e preserve o UUID da ordem. Repe
 Se a central já cancelou ou entregou a OS ou a revisão divergir, a ação tardia fica disponível para conferência com HTTP 202 e `reconciliationRequired=true`. Não marque a ação como aplicada. A conferência usa GET `/v1/service-orders/{id}/conflicts` com `service_orders.audit`. A pendência não movimenta estoque nem gera cobranças.
 
 O feed inclui `service_order` e `service_order_question`. Em 410, reconstrua o espelho preservando a fila local. Após reatribuição, remova do espelho a OS que perder visibilidade. Ainda faltam a resolução assistida de conflitos, os testes completos nos aparelhos desconectados e a emissão fiscal.
+
+## Fundação fiscal
+
+O motor C# começa com banco novo e funciona sem Lazarus, ACBr ou importação de dados do emissor anterior. A migration `FiscalFoundation` cria quatro tabelas com RLS forçado por tenant e empresa. A API verifica a permissão e o acesso à loja antes de cada operação. Execute os GRANTs do início deste documento.
+
+**Somente simulação local.** As reservas servem aos testes do novo motor. Nenhuma rota gera XML fiscal, contata a SEFAZ ou a SEFIN, assina ou autoriza notas. Use dados sintéticos.
+
+### Estabelecimento
+
+Use a base `/v1/fiscal/establishments/{storeId}`. O GET exige `fiscal.read` e retorna perfil, metadados do certificado e séries. O PUT exige `fiscal.manage`. Na criação envie `revision=0`. Nas edições envie a revisão devolvida pela API. Uma revisão antiga retorna 409.
+
+Exemplo de corpo do PUT com CNPJ fictício. Substitua pelo CNPJ sem máscara do estabelecimento de teste, com a mesma raiz da empresa cadastrada.
+
+```json
+{
+  "cnpj": "11222333000181",
+  "state": "SP",
+  "municipality": "3550308",
+  "regime": "simples_nacional",
+  "stateRegistration": null,
+  "municipalRegistration": null,
+  "serviceProvider": "national",
+  "revision": 0
+}
+```
+
+O perfil aceita `mei` e `simples_nacional`. O CNPJ fica fixo e identifica uma única loja na empresa. O município passa por validação de formato. Ainda falta conferir código, UF, inscrições e regime com o cadastro oficial e a competência. Para NFS-e, `national` registra a escolha do provedor. A numeração da DPS será tratada no adaptador próprio.
+
+### Certificado de testes
+
+Defina `Fiscal__KeyDirectory` com um caminho absoluto para um diretório existente e exclusivo do serviço. A ausência dessa configuração bloqueia o envio com 503. O Data Protection usa esse diretório para persistir as chaves. Restrinja o acesso, proteja as chaves em repouso e mantenha cópia recuperável separada do banco. A configuração atual não cifra os arquivos de chaves por conta própria. Perder o diretório impede recuperar os certificados armazenados.
+
+PUT `/certificate` exige `fiscal.manage`. Envie multipart com `file` PKCS#12, `password` e Content-Length total de até 1 MiB. Desabilite captura do corpo no proxy e na telemetria. A API verifica chave privada RSA, validade, uso de assinatura quando declarado e correspondência exata do CNPJ no SAN. O material é reexportado, protegido por tenant, empresa, loja e CNPJ e substituído na mesma transação. A API não persiste a senha. A consulta só expõe impressão digital SHA-256 e datas de validade. A auditoria registra metadados.
+
+O teste usa certificado autoassinado gerado em memória. A importação ainda não comprova cadeia ICP-Brasil, revogação ou política A1. Antes de usar certificados reais, implementar essas verificações e testar a restauração, a renovação e a assinatura em x64 e ARM64.
+
+### Numeração de teste
+
+- POST `/series` exige `fiscal.manage`. Exemplo para a central — `{"environment":"homologation","model":55,"series":1}`. Os modelos 55 e 65 têm contadores independentes. A faixa de teste adotada é 1 a 889 para séries. Produção está bloqueada também no banco.
+- Para dedicar uma série do modelo 65 ao caixa offline, acrescente `terminalId` UUID v7. O servidor recusa reservas nessa série. Essa vinculação ainda não entrega uma fila de emissão ao dispositivo.
+- POST `/series/{id}/reservations` exige `fiscal.issue` e recebe `documentId` UUID v7 estável. A primeira reserva retorna 201. A repetição na mesma série devolve 200 com o número original. A troca de série para o mesmo documento retorna 409. A sequência começa em 1 e não reinicia ao atingir o limite.
+- A API serializa as escritas fiscais por estabelecimento dentro da transação PostgreSQL. O registro da reserva, o contador e a auditoria são confirmados juntos. Uma reserva guarda a revisão do perfil. O retrato completo do documento, a determinação tributária por vigência e a fila de transmissão pertencem às próximas etapas.

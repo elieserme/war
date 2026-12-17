@@ -1,3 +1,4 @@
+using Decisao.Api.Fiscal;
 using Decisao.Api.Commercial;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.DataProtection;
@@ -27,6 +28,10 @@ internal static class AuthRoutes
         var services = builder.Services;
         services.AddSingleton(signing);
         services.AddDataProtection();
+        if (builder.Configuration["Fiscal:KeyDirectory"] is { Length: > 0 } fiscalPath &&
+            Path.IsPathFullyQualified(fiscalPath) && Directory.Exists(fiscalPath))
+            services.AddKeyedSingleton<IDataProtectionProvider>("fiscal", (_,_) =>
+                DataProtectionProvider.Create(new DirectoryInfo(fiscalPath), b => b.SetApplicationName("Decisao.Fiscal")));
         services.AddSingleton(sp =>
         {
             var provider = builder.Configuration["Mail:KeyDirectory"] is { Length: > 0 } path
@@ -82,6 +87,7 @@ internal static class AuthRoutes
         secure.MapDelete("/sessions/{id:guid}", (Guid id, AuthFlow flow) => flow.EndSession(id));
         var admin = api.MapGroup("").RequireAuthorization();
         admin.MapCommercial();
+        admin.MapFiscal();
         admin.MapGet("/stores", (AuthFlow flow) => flow.Stores());
         secure.MapPut("/me", (EditAccount input, AuthFlow flow) => flow.Edit(input));
         admin.MapDelete("/users/invitations/{id:guid}", (Guid id, AuthFlow flow) => flow.CancelInvitation(id));
