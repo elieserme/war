@@ -45,6 +45,7 @@ public sealed class FinanceTitle : FinanceRow
 {
     public long Number { get; set; }
     public Guid? ReceiptId { get; set; }
+    public Guid? ServiceOrderId { get; set; }
     public Guid? SaleId { get; set; }
     public Guid? StoreId { get; set; }
     public Guid? PartnerId { get; set; }

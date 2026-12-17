@@ -2,6 +2,7 @@ namespace Decisao.Domain.Commercial;
 
 public sealed class Sale : FinanceRow
 {
+    public Guid? ServiceOrderId { get; set; }
     public long Number { get; set; }
     public Guid StoreId { get; set; }
     public Guid WarehouseId { get; set; }

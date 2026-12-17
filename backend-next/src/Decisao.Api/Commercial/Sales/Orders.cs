@@ -34,7 +34,7 @@ internal sealed partial class CatalogService
         return new
         {
             d.Id, d.Number, code = SaleCode(d), d.Channel, d.Status, d.StoreId, d.WarehouseId, d.SellerId,
-            d.CustomerId, d.CustomerName, d.CustomerDocument, d.CashSessionId, d.IssueDate, d.ValidUntil, d.OfflineAt,
+            d.ServiceOrderId, d.CustomerId, d.CustomerName, d.CustomerDocument, d.CashSessionId, d.IssueDate, d.ValidUntil, d.OfflineAt,
             d.Notes, d.InternalNotes, d.ConfirmedAt, d.CompletedAt, d.CancelledAt, d.CancelReason, d.ApprovedDiscountBy,
             subtotal = Money(d.Subtotal), discountAmount = Money(d.DiscountAmount), discountPercent = Qty(d.DiscountPercent),
             generalDiscountAmount = Money(d.GeneralDiscountAmount), freightAmount = Money(d.FreightAmount),
@@ -145,7 +145,7 @@ internal sealed partial class CatalogService
         d.Lines = Serialize(lines.Select((x,i) => x with { Share = shares[i] }));
         d.Total = d.Subtotal - d.DiscountAmount + d.FreightAmount + d.OtherAmount;
         Number(d.Total, "total");
-        if (!calculate && d.Total <= 0) throw Invalid("total");
+        if (!calculate && d.Total <= 0 && d.ServiceOrderId == null) throw Invalid("total");
     }
 
     internal async Task<IResult> SaveSale(SaleInput input, Guid? id = null, bool calculate = false)
@@ -209,6 +209,7 @@ internal sealed partial class CatalogService
         Require(action switch { "complete" => "sales.complete", "cancel" => "sales.cancel", _ => "sales.update" });
         await Lock();
         var d = await Sales().SingleOrDefaultAsync(x => x.Id == id, Ct) ?? throw Missing();
+        if (d.ServiceOrderId != null) throw Conflict("source_document");
         switch (action, d.Status)
         {
             case ("quote", "draft"): d.Status = "quote"; break;

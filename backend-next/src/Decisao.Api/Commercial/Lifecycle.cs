@@ -13,9 +13,11 @@ internal sealed partial class CatalogService
         var row = await Find<T>(id);
         var used = row switch
         {
-            PaymentTerm => await Rows<Partner>().AnyAsync(x => x.DefaultPaymentTermId == id, Ct) ||
+            PaymentTerm => await Finance<WorkOrder>().AnyAsync(x => x.PaymentTermId == id && x.Status != "cancelled" && x.Status != "delivered", Ct) ||
+                await Rows<Partner>().AnyAsync(x => x.DefaultPaymentTermId == id, Ct) ||
                 await Purchases<Purchase>().AnyAsync(x => x.PaymentTermId == id && x.Status == "draft", Ct),
-            Partner => await Purchases<Purchase>().AnyAsync(x => x.SupplierId == id, Ct),
+            Partner => await Finance<WorkOrder>().AnyAsync(x => x.CustomerId == id && x.Status != "cancelled" && x.Status != "delivered", Ct) ||
+                await Purchases<Purchase>().AnyAsync(x => x.SupplierId == id, Ct),
             Package when await Purchases<SupplierCode>().AnyAsync(x => x.PackageId == id, Ct) => true,
             Unit => await Rows<Package>().AnyAsync(p => p.UnitId == id, Ct),
             Category => await Rows<Category>().AnyAsync(c => c.ParentId == id, Ct) ||

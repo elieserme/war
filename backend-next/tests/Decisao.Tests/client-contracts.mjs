@@ -54,6 +54,8 @@ for (const name of ['frontend', 'mobile']) {
   assert.ok(feed.changes.some(row => row.entity === "product" && row.data.sku === "PDV"));
   assert.equal((await api.get("/sync/changes", {profile: name === "mobile" ? "mobile" : "desktop", since: feed.cursor})).changes.length, 0);
   if (name === 'frontend') {
+    const board = await api.get('/service-orders/board');
+    assert.equal(board.find(x => x.status === 'open').orders[0].code, 'OS-000001');
     const title = await api.post('/financial-titles', {kind: 'receivable', description: 'Teste', totalAmount: '25.00'});
     assert.equal(title.installments[0].remaining, '25.00');
     const account = await api.post('/financial-accounts', {name: 'Conta', kind: 'checking', storeId: me.stores[0]});
@@ -79,6 +81,12 @@ for (const name of ['frontend', 'mobile']) {
         amount: '14.90', installments: 1, receivedAmount: null}]};
     assert.equal((await api.post('/sales-orders', order)).status, 'completed');
     assert.equal((await api.post('/sales-orders', order)).id, order.id);
+    const job = feed.changes.find(row => row.entity === 'service_order').data;
+    const ticket = {id: '01990be2-3260-77b4-805a-144d9ffe7367', customerId: job.customerId, storeId: me.stores[0],
+      priority: 'normal', serviceLocation: 'in_store', reportedIssue: 'Bateria', items: [], equipments: [],
+      offlineAt: new Date().toISOString(), answers: []};
+    assert.equal((await api.post('/service-orders', ticket)).code, 'OS-000002');
+    assert.equal((await api.post('/service-orders', ticket)).id, ticket.id);
     const sessions = await api.get('/auth/sessions');
     assert.ok(sessions[0].current);
     await api.delete('/auth/sessions/' + sessions[1].familyId);

@@ -20,6 +20,9 @@ internal static class CommercialRoutes
         api.MapPurchasing();
         api.MapFinance();
         api.MapSales();
+        api.MapWorkOrders();
+        Resource<ServiceOrderQuestion>("service-order-questions", "service_order_questions");
+        Resource<ContractTemplate>("contract-templates", "contract_templates");
         Resource<PaymentMethod>("payment-methods", "payment_methods");
         Resource<PaymentTerm>("payment-terms", "payment_terms");
         Resource<Unit>("units", "units");

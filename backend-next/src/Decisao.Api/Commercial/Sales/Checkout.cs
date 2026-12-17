@@ -8,6 +8,7 @@ internal sealed partial class CatalogService
 {
     private async Task SaleStock(Sale d, string action)
     {
+        var source = d.ServiceOrderId == null ? "sales_order" : "service_order";
         var site = await SiteFor(d.WarehouseId, action != "release");
         if (!site.AllowSale && action is "hold" or "sell") throw Conflict("warehouse_inactive");
         await Expire(site);
@@ -36,10 +37,10 @@ internal sealed partial class CatalogService
                 lines[i] = x with { Lots = lots };
             }
             else if (action == "undo")
-                await Move(p, qty, x.Cost, "reversal", d.Id, "sales_order", lots, reversal: x.MovementId);
+                await Move(p, qty, x.Cost, "reversal", d.Id, source, lots, reversal: x.MovementId);
             else
             {
-                var m = await Move(p, -qty, null, "sale", d.Id, "sales_order", lots);
+                var m = await Move(p, -qty, null, "sale", d.Id, source, lots);
                 lines[i] = x with { Cost = m.UnitCost, MovementId = m.Id, Lots = Parse<Batch>(m.Lots) };
             }
         }
@@ -54,7 +55,8 @@ internal sealed partial class CatalogService
 
     private async Task FinishSale(Sale d, Tender[]? payments)
     {
-        Require("sales.complete");
+        if (d.ServiceOrderId == null) Require("sales.complete");
+        else Require("service_orders.complete");
         if (d.Status == "quote" && d.ValidUntil < Today) throw Conflict("quote_expired");
         if (payments is not { Length: > 0 and <= 50 } || payments.Any(x => x == null || x.Amount <= 0 || x.Amount > d.Total)
             || payments.Sum(x => x.Amount) != d.Total) throw Invalid("payments");
@@ -62,7 +64,7 @@ internal sealed partial class CatalogService
         var shift = await OwnSession(d.StoreId);
         if (d.OfflineAt < shift?.OpenedAt) shift = null;
         d.CashSessionId = shift?.Id;
-        var title = await Recognize(new FinanceTitle { SaleId = d.Id, PartnerId = d.CustomerId,
+        var title = await Recognize(new FinanceTitle { SaleId = d.Id, ServiceOrderId = d.ServiceOrderId, PartnerId = d.CustomerId,
             StoreId = d.StoreId, Kind = "receivable", IssueDate = d.IssueDate, CompetenceDate = d.IssueDate,
             Description = "Venda " + SaleCode(d), DocumentNumber = SaleCode(d), TotalAmount = d.Total });
         var paid = new List<PaidLine>();
@@ -114,7 +116,7 @@ internal sealed partial class CatalogService
         if (paid.DistinctBy(x => x.Id).Count() != paid.Count) throw Invalid("payments");
         UpdateStatus(title, parts.ToArray());
         d.Payments = Serialize(paid);
-        await SaleStock(d, "sell");
+        if (d.ServiceOrderId == null) await SaleStock(d, "sell");
         d.Status = "completed";
         d.CompletedAt = DateTime.UtcNow;
     }

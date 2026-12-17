@@ -22,6 +22,7 @@ internal sealed partial class CatalogService
         Require("sales.cancel");
         await Lock();
         var d = await Sales().SingleOrDefaultAsync(x => x.Id == id, Ct) ?? throw Missing();
+        if (d.ServiceOrderId != null) throw Conflict("source_document");
         if (!Ids.IsV7(input.Id)) throw Invalid("id");
         var hash = SalesHash(input);
         if (await Finance<SaleReturn>().SingleOrDefaultAsync(x => x.Id == input.Id, Ct) is { } old)
@@ -75,7 +76,7 @@ internal sealed partial class CatalogService
     {
         Require("reports.sales");
         var (start, end) = Period();
-        var q = Sales().Where(x => x.Status == "completed" && x.IssueDate >= start && x.IssueDate <= end);
+        var q = Sales().Where(x => x.ServiceOrderId == null && x.Status == "completed" && x.IssueDate >= start && x.IssueDate <= end);
         if (Filter("sellerId") is Guid seller) q = q.Where(x => x.SellerId == seller);
         if (Filter("storeId") is Guid store) q = q.Where(x => x.StoreId == store);
         var docs = await StockPage(q.OrderByDescending(x => x.Number));

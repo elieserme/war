@@ -12,6 +12,7 @@ internal sealed partial class CatalogService
 {
     private static readonly Dictionary<string, string> ReadPermissions = new()
     {
+        ["service_order_question"] = "service_order_questions", ["service_order"] = "service_orders",
         ["payment_method"] = "payment_methods", ["payment_term"] = "payment_terms",
         ["warehouse"] = "warehouses", ["stock_balance"] = "stock",
         ["unit"] = "units", ["brand"] = "brands", ["color"] = "colors",
@@ -31,7 +32,7 @@ internal sealed partial class CatalogService
         if (can("cash_sessions.open") || can("cash_sessions.read_all")) entities.Add("cash_session");
         entities.Sort(StringComparer.Ordinal);
         var allowed = await stores.OrderBy(x => x.Id).Select(x => x.Id).ToArrayAsync(Ct);
-        var scopeText = $"catalog-v2|{can("sales.view_all")}|{can("cash_sessions.read_all")}|{Tenant}|{Company}|{db.Scope.ActorId}|{profile}|{Costs}|{string.Join(',', entities)}|{string.Join(',', allowed)}";
+        var scopeText = $"catalog-v3|{can("service_orders.view_all")}|{can("sales.view_all")}|{can("cash_sessions.read_all")}|{Tenant}|{Company}|{db.Scope.ActorId}|{profile}|{Costs}|{string.Join(',', entities)}|{string.Join(',', allowed)}";
         var scope = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(scopeText)));
         var protector = protection.CreateProtector("decisao.catalog.cursor.v1", scope);
         var since = Query("since");
@@ -46,6 +47,7 @@ internal sealed partial class CatalogService
             catch (CryptographicException) { throw Problem(410, "sync_reset"); }
         }
 
+        var jobs = Jobs();
         var orders = Sales();
         var sessions = Registers();
         var rows = await db.Set<CatalogChange>().AsNoTracking()
@@ -59,6 +61,8 @@ internal sealed partial class CatalogService
             .OrderBy(x => x.Position).Take(limit + 1).ToListAsync(Ct);
         var more = rows.Count > limit;
         if (more) rows.RemoveAt(limit);
+        var workIds = rows.Where(x => x.Entity == "service_order").Select(x => x.RecordId).ToArray();
+        var jobRows = await jobs.Where(w => workIds.Contains(w.Id)).ToDictionaryAsync(w => w.Id,Ct);
         var saleIds = rows.Where(x => x.Entity == "sales_order").Select(x => x.RecordId).ToArray();
         var shiftIds = rows.Where(x => x.Entity == "cash_session").Select(x => x.RecordId).ToArray();
         var saleRows = await orders.Where(d => saleIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, Ct);
@@ -66,7 +70,14 @@ internal sealed partial class CatalogService
         var changes = new List<object>();
         foreach (var row in rows)
         {
-            if (row.Entity == "sales_order")
+            if (row.Entity == "service_order")
+            {
+                if (jobRows.TryGetValue(row.RecordId, out var job))
+                    changes.Add(new { entity = row.Entity, op = "upsert", id = row.RecordId, data = WorkView(job) });
+                else if (start > 0)
+                    changes.Add(new { entity = row.Entity, op = "delete", id = row.RecordId });
+            }
+            else if (row.Entity == "sales_order")
                 changes.Add(new { entity = row.Entity, op = "upsert", id = row.RecordId, data = SaleView(saleRows[row.RecordId]) });
             else if (row.Entity == "cash_session")
                 changes.Add(new { entity = row.Entity, op = "upsert", id = row.RecordId, data = RegisterView(shiftRows[row.RecordId]) });

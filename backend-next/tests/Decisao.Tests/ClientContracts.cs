@@ -66,6 +66,18 @@ public sealed partial class IdentityTests
                 ["quantity"] = "2.0000", ["unitPrice"] = "14.90", ["discountPercent"] = "0.00" })
         });
         Assert.Equal("29.80", quote!["total"]!.GetValue<string>());
+        var customer = await desktop.PostAsync("/partners", new JsonObject
+        {
+            ["personType"] = "individual", ["name"] = "Cliente"
+        });
+        var job = await desktop.PostAsync("/service-orders", new JsonObject
+        {
+            ["id"] = Decisao.Domain.Ids.New().ToString(), ["offlineAt"] = DateTime.UtcNow.ToString("O"),
+            ["customerId"] = customer!["id"]!.GetValue<string>(), ["storeId"] = stores[0]!["id"]!.GetValue<string>(),
+            ["equipments"] = new JsonArray(new JsonObject { ["equipmentType"] = "Notebook" }),
+            ["reportedIssue"] = "Tela", ["items"] = new JsonArray()
+        });
+        Assert.Equal("OS-000001", job!["code"]!.GetValue<string>());
         var args = new ProcessStartInfo("node") { UseShellExecute = false, RedirectStandardError = true };
         args.ArgumentList.Add(Script());
         args.ArgumentList.Add(root);

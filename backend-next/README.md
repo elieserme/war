@@ -1,4 +1,4 @@
-# decisao.net • Fundação, identidade, catálogo, estoque, compras, financeiro e vendas em .NET 11
+# decisao.net • Fundação, identidade, catálogo, estoque, compras, financeiro, vendas e ordens de serviço em .NET 11
 
 Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isolada em `backend-next/`. A solução não substitui os hosts de `api/`, `backend/` ou `core/`. Nenhuma migration deve ser aplicada a um banco do legado.
 
@@ -6,7 +6,7 @@ Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isol
 
 - API JIT com FastEndpoints em `GET /health/live` e verificação de conexão e tabela em `GET /health/ready`. Worker verifica a leitura de `audit.revision` ao iniciar e pode processar a fila de e-mail.
 - IDs monotônicos UUID v7 recuperados da [implementação histórica](https://github.com/elieserme/war/blob/f94625d84855034322ff6c8acead1c4bb331c523/backend/src/Decisao.Api/Common/Ids.cs). Domínio e configurações adaptados ao novo escopo composto.
-- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement, CommercialCatalog, Inventory, Purchasing, Finance e Sales. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
+- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement, CommercialCatalog, Inventory, Purchasing, Finance, Sales e Services. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
 - Filtros globais e RLS forçado com escopo local à transação. Uma revisão JSONB por gravação, com campos explícitos, ator e correlação. Gravações de negócio deverão usar o interceptor ou integrar a auditoria explicitamente para SQL direto.
 
 ## Testes com banco descartável
@@ -37,7 +37,9 @@ dotnet ef database update --project src/Decisao.Infrastructure --configuration R
 Crie separadamente um login de aplicação sem propriedade das tabelas, sem superusuário e sem BYPASSRLS. Para os módulos atuais, conceda os privilégios abaixo ao papel da API. Use um segundo papel para o worker. Se o envio estiver desativado, basta conceder USAGE no esquema audit e SELECT em audit.revision.
 
 ```sql
-GRANT USAGE ON SCHEMA catalog, purchasing, finance, sales TO decisao_app;
+GRANT USAGE ON SCHEMA catalog, purchasing, finance, sales, service TO decisao_app;
+GRANT SELECT, INSERT, UPDATE ON catalog.service_order_question, catalog.contract_template, service.work_order TO decisao_app;
+GRANT SELECT, INSERT ON service.asset, service.asset_visit, service.evidence TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON sales.sale, sales.cash_session TO decisao_app;
 GRANT SELECT, INSERT ON sales.sale_return TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON finance.account, finance.category, finance.cost_center,
@@ -175,7 +177,7 @@ A resposta é uma fotografia dos dados comerciais no momento da consulta. A cota
 
 `CLIENT_CONTRACTS=true bash verify.sh` inclui os módulos HTTP dos três clientes. O desktop cria um produto e consulta o feed. React e Expo verificam o lookup, a escala do preço e a continuação do cursor. Os testes também cobrem concorrência, isolamento, custo oculto, vínculo de loja, descontos, grade e exclusões. Use ambiente descartável.
 
-Ficam para os próximos incrementos a fila de envio de OS, controle de dispositivos offline, preços automáticos por cliente, compartilhamento opcional de catálogos, restauração pela lixeira e paridade dos filtros e imagens do legado. Os aplicativos precisam de suporte específico para usar variações e tabelas novas no PDV offline. Não aponte um espelho de produção do sistema anterior para este feed parcial.
+Ficam para os próximos incrementos a validação da fila de OS nos aparelhos, controle de dispositivos offline, preços automáticos por cliente, compartilhamento opcional de catálogos, restauração pela lixeira e paridade dos filtros e imagens do legado. Os aplicativos precisam de suporte específico para usar variações e tabelas novas no PDV offline. Não aponte um espelho de produção do sistema anterior para este feed parcial.
 
 ## Fase 3 · Estoque e kardex
 
@@ -226,7 +228,7 @@ O reenvio com o mesmo ID, operador e conteúdo não duplica efeitos. Alterar o c
 
 Os testes com PostgreSQL incluem atualização da etapa anterior, proteção do kardex contra SQL direto, disputa pela última unidade, rollback de um lote de ajustes, repetição, estorno, transferência de 20 com recebimentos de 17 e 3, custo por loja, restrição de acesso, rastreabilidade e revisão offline. Na contagem aberta com `freeze=false`, referência 100, contagem 98 e saída posterior de 5 resultam em 93. O padrão bloqueia a movimentação dos itens contados até fechamento ou cancelamento.
 
-A cobertura atual é de testes internos. A localização identifica um endereço por saldo. Os tipos lote e série são alternativos. A validade usa a data de São Paulo. Ainda faltam alerta antecipado de vencimento, lote e série simultâneos, aprovação e contagem cega, baixa parcial de uma reserva, tratamento de extravios em trânsito, integração automática com OS e testes das telas. As rotinas de conferência entre lojas exigem acesso a ambas. O módulo não emite documento fiscal.
+A cobertura atual é de testes internos. A localização identifica um endereço por saldo. Os tipos lote e série são alternativos. A validade usa a data de São Paulo. Ainda faltam alerta antecipado de vencimento, lote e série simultâneos, aprovação e contagem cega, baixa parcial de uma reserva, tratamento de extravios em trânsito e testes das telas. As rotinas de conferência entre lojas exigem acesso a ambas. O módulo não emite documento fiscal.
 
 ## Compras e contas a pagar
 
@@ -377,3 +379,53 @@ Substitua os identificadores pelos UUIDs de teste. Com preço de R$ 20 por unida
 - Mobile e desktop podem acrescentar `offlineAt` com fuso ao POST de conclusão direta. O UUID v7 da venda é obrigatório nesse caso. Mesmo operador, UUID e conteúdo retornam a venda atual sem nova saída ou cobrança. Conteúdo divergente retorna 409. Venda em espécie anterior à abertura atual ou sem turno aberto retorna 409 `cash_session_review`. Preserve a pendência no dispositivo para conferência. Não altere o horário nem crie um segundo UUID para forçar a entrada.
 - O feed inclui `sales_order` e `cash_session` conforme loja, operador e permissões. O escopo de cursor mudou. Em 410, reinicialize o espelho e preserve a fila local. A validação usa os clientes HTTP de desktop, web e mobile em ambiente local. A operação das telas, do SQLite e da fila completa com o aparelho desconectado ainda requer testes de ponta a ponta.
 - A devolução parcial usa o líquido proporcional e o custo original. Para itens rastreados, devolva a linha inteira com seus lotes ou séries. Frete e despesas adicionais ficam fora do reembolso. Ainda faltam troca com crédito, devolução para quarentena, entrega fracionada, regularização assistida de vendas tardias, aprovação delegada de desconto, fechamento de comissão, conciliação de cartões e integração fiscal. O comprovante é comercial.
+
+## Ordens de serviço
+
+A migration `Services` cria quatro tabelas no schema `service` e duas no catálogo, com RLS por empresa. Aplique também os privilégios acima. A API filtra as lojas permitidas. Sem `service_orders.view_all`, o usuário vê as ordens em que é atendente ou técnico responsável.
+
+### Da entrada à entrega
+
+Envie POST `/v1/service-orders` com os IDs do cliente e da loja. O exemplo usa identificadores ilustrativos. Substitua os IDs de cadastro pelos da empresa e gere um UUID v7 por OS.
+
+```json
+{
+  "id": "019b07c1-35be-7219-b3b0-f97729bed063",
+  "storeId": "019b07c1-35be-7219-b3b0-f97729bed064",
+  "customerId": "019b07c1-35be-7219-b3b0-f97729bed065",
+  "reportedIssue": "Notebook desliga depois de alguns minutos",
+  "equipments": [
+    { "equipmentType": "Notebook", "serialNumber": "NB-83", "accessories": "Carregador" }
+  ]
+}
+```
+
+Use GET na coleção, em `/board` para o quadro ou em `/{id}` para o detalhe. As ações abaixo são relativas a `/v1/service-orders/{id}`.
+
+| Ação | Efeito |
+| --- | --- |
+| POST `assign` | Valida `technicianId` na empresa e na loja. Mantém os responsáveis definidos explicitamente por item. |
+| POST `status` com `diagnosing` | Inicia o diagnóstico. PUT na ordem substitui o cadastro enquanto aberta ou em diagnóstico. |
+| PUT `items` ou `equipments` | Substitui a coleção completa. Para cada peça ou serviço, envie `productId` e `quantity`. Informe variação, embalagem, lotes e técnico quando aplicáveis. Alterar um orçamento aprovado libera a reserva e exige novo aceite. |
+| POST `status` com `awaiting_approval` | Registra a versão do orçamento. Consulte GET `quotes` para recuperar o histórico. |
+| POST `approval` | Envie `approved`, `revision`, `approvedByName` e `channel`. O aceite reserva peças. A recusa fica registrada sem reserva. |
+| POST `status` com `in_progress` | Inicia o trabalho. A OS sem orçamento pode ir direto da abertura ou diagnóstico para execução, reservando as peças nesse momento. Use `awaiting_parts` para pausar e `in_progress` para retomar. |
+| POST `complete` | Registra `diagnosis` e `solution`, baixa as peças e inicia a garantia. Atualize os itens antes desta etapa. |
+| POST `deliver` | Para total positivo, gera a venda e o financeiro com `payments` ou `paymentTermId`. A entrega não repete a baixa de estoque. Total zero dispensa cobrança. |
+| POST `cancel` | Antes da entrega, exige `reason` e libera a reserva ou reverte a baixa da conclusão. |
+
+### Histórico e documentos
+
+- GET `/v1/service-assets?customerId=...` localiza os bens. Reutilize `assetId` no atendimento seguinte. Consulte GET `/v1/service-assets/{assetId}/history`. Veículos aceitam placa e quilometragem. Não envie senhas de equipamentos.
+- Para retorno em garantia, informe `warrantyOf` com a OS entregue do mesmo cliente e bem, dentro da vigência. O prazo operacional padrão é de 30 dias a partir da conclusão. Configure `warrantyDays` ou use zero para desativar o cálculo. O vínculo não zera o preço automaticamente.
+- Configure perguntas em `/v1/service-order-questions` e termos em `/v1/contract-templates` com `kind=service_order`. A ordem guarda cópias do questionário e do contrato. GET `/print` no ID da OS prepara a impressão sem notas internas ou custos. O modelo aceita, por exemplo, `{{cliente.nome}}`, `{{os.codigo}}` e `{{os.total}}`.
+- POST `/attachments` e PUT `/signature` no ID da OS recebem formulário multipart com `file` PNG ou JPEG de até 5.000.000 bytes. A assinatura é uma imagem vinculada à revisão. GET `/attachments` lista os registros e GET `/attachments/{id}` recupera o arquivo.
+- GET `/v1/reports/technician-commissions` usa `dateFrom` e `dateTo` pela entrega e apura comissão proporcional ao recebimento. O relatório de vendedores exclui vendas de OS.
+
+### Sincronização
+
+Na abertura offline, envie `offlineAt` com fuso e preserve o UUID da ordem. Repetir o mesmo pedido com o mesmo operador retorna a ordem existente. Alterar o conteúdo com o mesmo ID retorna 409. Em cada ação offline, envie outro UUID v7 estável em `id`, a `revision` conhecida e `offlineAt`. A operação exige `service_orders.offline`.
+
+Se a central já cancelou ou entregou a OS ou a revisão divergir, a ação tardia fica disponível para conferência com HTTP 202 e `reconciliationRequired=true`. Não marque a ação como aplicada. A conferência usa GET `/v1/service-orders/{id}/conflicts` com `service_orders.audit`. A pendência não movimenta estoque nem gera cobranças.
+
+O feed inclui `service_order` e `service_order_question`. Em 410, reconstrua o espelho preservando a fila local. Após reatribuição, remova do espelho a OS que perder visibilidade. Ainda faltam a resolução assistida de conflitos, os testes completos nos aparelhos desconectados e a emissão fiscal.

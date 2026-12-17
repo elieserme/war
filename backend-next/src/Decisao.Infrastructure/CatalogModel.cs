@@ -38,6 +38,8 @@ internal static class CatalogModel
                 .OnDelete(DeleteBehavior.Restrict);
 
         Row<PaymentMethod>("payment_method");
+        Row<ServiceOrderQuestion>("service_order_question");
+        Row<ContractTemplate>("contract_template").HasIndex(x => new { x.TenantId, x.CompanyId, x.Kind }).IsUnique().HasFilter("NOT deleted");
         Json(Row<PaymentTerm>("payment_term").Property(x => x.Installments));
         Reference<Partner, PaymentTerm>(model.Entity<Partner>(), nameof(Partner.DefaultPaymentTermId));
         var units = Row<Unit>("unit");

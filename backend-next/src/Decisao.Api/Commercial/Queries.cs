@@ -67,7 +67,7 @@ internal sealed partial class CatalogService
         Require(permission + ".read");
         IQueryable<T> query = Visible<T>().AsNoTracking();
         if (typeof(T) == typeof(Product)) query = (IQueryable<T>)await Products();
-        if (typeof(T) == typeof(PaymentMethod) && Query("kind") is string methodKind)
+        if ((typeof(T) == typeof(PaymentMethod) || typeof(T) == typeof(ContractTemplate)) && Query("kind") is string methodKind)
             query = query.Where(x => EF.Property<string>(x, "Kind") == methodKind);
         if (typeof(T) == typeof(Partner))
         {

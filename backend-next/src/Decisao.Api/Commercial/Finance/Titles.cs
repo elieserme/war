@@ -102,7 +102,7 @@ internal sealed partial class CatalogService
     private static string TitleCode(FinanceTitle t) => $"TIT-{t.Number:D6}";
     private static object PartView(Installment x, FinanceTitle t, int count) => new
     {
-        x.Id, x.TitleId, titleCode = TitleCode(t), sourceId = t.SaleId ?? t.ReceiptId, sourceType = t.SaleId != null ? "sales_order" : t.ReceiptId == null ? "manual" : "purchase_receipt",
+        x.Id, x.TitleId, titleCode = TitleCode(t), sourceId = t.ServiceOrderId ?? t.SaleId ?? t.ReceiptId, sourceType = t.ServiceOrderId != null ? "service_order" : t.SaleId != null ? "sales_order" : t.ReceiptId == null ? "manual" : "purchase_receipt",
         t.Kind, t.Description, t.StoreId, t.PartnerId, t.CategoryId, t.CostCenterId, x.PaymentMethodId,
         x.Number, installmentNumber = x.Number, installmentsCount = count, x.DueDate, amount = Money(x.Amount),
         paidAmount = Money(x.Paid), creditedAmount = Money(x.Credited), openAmount = Money(x.Remaining),
@@ -112,8 +112,8 @@ internal sealed partial class CatalogService
     private static object TitleView(FinanceTitle t, Installment[] parts) => new
     {
         t.Id, t.Number, code = TitleCode(t), t.Kind, t.Description, t.Status, t.StoreId, t.PartnerId, t.CategoryId, t.CostCenterId,
-        t.DocumentNumber, t.Notes, t.IssueDate, t.CompetenceDate, t.CancelReason, sourceId = t.SaleId ?? t.ReceiptId,
-        sourceType = t.SaleId != null ? "sales_order" : t.ReceiptId == null ? "manual" : "purchase_receipt", totalAmount = Money(t.TotalAmount),
+        t.DocumentNumber, t.Notes, t.IssueDate, t.CompetenceDate, t.CancelReason, sourceId = t.ServiceOrderId ?? t.SaleId ?? t.ReceiptId,
+        sourceType = t.ServiceOrderId != null ? "service_order" : t.SaleId != null ? "sales_order" : t.ReceiptId == null ? "manual" : "purchase_receipt", totalAmount = Money(t.TotalAmount),
         paidAmount = Money(parts.Sum(x => x.Paid)), remaining = Money(parts.Sum(x => x.Remaining)),
         installments = parts.OrderBy(x => x.Number).Select(x => PartView(x, t, parts.Length))
     };
@@ -128,9 +128,9 @@ internal sealed partial class CatalogService
         if (id != null) q = q.Where(x => x.Id == id);
         if (Filter("storeId") is Guid store) q = q.Where(x => x.StoreId == store);
         if (Filter("partnerId") is Guid partner) q = q.Where(x => x.PartnerId == partner);
-        if (Filter("sourceId") is Guid source) q = q.Where(x => x.ReceiptId == source || x.SaleId == source);
+        if (Filter("sourceId") is Guid source) q = q.Where(x => x.ServiceOrderId == source || x.ReceiptId == source || x.SaleId == source);
         if (Query("kind") is string kind) q = q.Where(x => x.Kind == kind);
-        if (Query("sourceType") is string type) q = q.Where(x => (x.SaleId != null ? "sales_order" : x.ReceiptId == null ? "manual" : "purchase_receipt") == type);
+        if (Query("sourceType") is string type) q = q.Where(x => (x.ServiceOrderId != null ? "service_order" : x.SaleId != null ? "sales_order" : x.ReceiptId == null ? "manual" : "purchase_receipt") == type);
         return q;
     }
 

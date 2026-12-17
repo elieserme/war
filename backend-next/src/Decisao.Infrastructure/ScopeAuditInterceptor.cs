@@ -42,6 +42,9 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 CashEntry or LedgerPair => throw new InvalidOperationException("Use a reversing entry."),
                 FinanceTitle title when InScope(title, s) => new { title.Id, title.Status, title.ReceiptId },
                 BankLine line when InScope(line, s) => new { line.Id, line.EntryId },
+                WorkOrder work when InScope(work, s) => new { work.Id, work.Status, work.Revision, work.TechnicianId, work.StoreId },
+                WorkEvidence ev when InScope(ev, s) && e.State == EntityState.Added => new { ev.Id, ev.WorkOrderId, ev.Revision, ev.Kind },
+                WorkEvidence => throw new InvalidOperationException("Immutable service evidence."),
                 Sale sale when InScope(sale, s) => new { sale.Id, sale.Status, sale.StoreId, sale.SellerId, sale.CashSessionId },
                 CashSession shift when InScope(shift, s) => new { shift.Id, shift.Status, shift.OperatorId, shift.StoreId },
                 SaleReturn ret when InScope(ret, s) => new { ret.Id, ret.SaleId, ret.CashSessionId },
@@ -65,6 +68,8 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 Warehouse w when InScope(w, s) => new { w.Id, w.StoreId, w.Name },
                 _ => throw new InvalidOperationException("Entity outside the authorized scope.")
             };
+            if (e.Entity is WorkOrder job) db.Add(new CatalogChange { TenantId = s.TenantId, CompanyId = s.CompanyId,
+                StoreId = job.StoreId, Entity = "service_order", RecordId = job.Id });
             if (e.Entity is Sale order) db.Add(new CatalogChange { TenantId = s.TenantId, CompanyId = s.CompanyId,
                 StoreId = order.StoreId, Entity = "sales_order", RecordId = order.Id });
             if (e.Entity is CashSession register) db.Add(new CatalogChange { TenantId = s.TenantId, CompanyId = s.CompanyId,

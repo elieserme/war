@@ -30,6 +30,7 @@ public sealed class AppDbContext : DbContext
         CatalogModel.Configure(model);
         InventoryModel.Configure(model);
         PurchasingModel.Configure(model);
+        ServiceModel.Configure(model);
         SalesModel.Configure(model);
         FinanceModel.Configure(model);
         model.Entity<Tenant>().HasQueryFilter(x => x.Id == Scope.TenantId);

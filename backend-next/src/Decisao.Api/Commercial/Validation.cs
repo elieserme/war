@@ -92,6 +92,19 @@ internal sealed partial class CatalogService
                 PartnerRules(p);
                 await Reference<PaymentTerm>(p.DefaultPaymentTermId, "defaultPaymentTermId");
                 break;
+            case ServiceOrderQuestion question:
+                question.Question = Text(question.Question, "question", 500);
+                if (question.AnswerType is not ("text" or "yes_no" or "choice")) throw Invalid("answerType");
+                question.Options = (question.Options ?? []).Select(o => Text(o, "options")).ToArray();
+                if (question.AnswerType == "choice" && (question.Options.Length is < 2 or > 100 ||
+                    question.Options.Distinct(StringComparer.OrdinalIgnoreCase).Count() != question.Options.Length))
+                    throw Invalid("options");
+                break;
+            case ContractTemplate template:
+                if (template.Kind is not ("service_order" or "sale")) throw Invalid("kind");
+                template.Name = Text(template.Name);
+                template.Body = Text(template.Body, "body", 32000);
+                break;
             case PaymentMethod method:
                 method.Name = Text(method.Name);
                 if (method.Kind is not ("cash" or "pix" or "debit_card" or "credit_card" or "bank_slip"
