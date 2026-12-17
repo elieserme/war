@@ -43,7 +43,7 @@ internal sealed partial class CatalogService
         var store = Filter("storeId");
         var q = Finance<LedgerPair>().Where(x => x.Date >= start && x.Date <= to &&
             (x.StoreId == null ? allStores : stores.Any(s => s.Id == x.StoreId)) && (store == null || x.StoreId == store));
-        string[] groups = ["income", "expense", "interest", "fine", "discount", "fee"];
+        string[] groups = ["income", "expense", "cogs", "returns", "interest", "fine", "discount", "fee"];
         var totals = await q.Where(x => groups.Contains(x.Debit) || groups.Contains(x.Credit))
             .GroupBy(x => new { x.Debit, x.Credit })
             .Select(g => new { g.Key.Debit, g.Key.Credit, Amount = g.Sum(x => x.Amount) }).ToListAsync(Ct);

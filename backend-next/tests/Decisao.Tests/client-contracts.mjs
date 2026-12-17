@@ -45,7 +45,7 @@ for (const name of ['frontend', 'mobile']) {
   const item = await api.get("/products/lookup", {code: "PDV"});
   assert.equal(item.salePrice, "14.90");
   const accounts = await api.get('/financial-accounts');
-  assert.equal(accounts[0].currentBalance, '12.30');
+  assert.equal(accounts.find(x => x.kind === 'cash').currentBalance, '12.30');
   const balances = await api.get('/stock/balances', {productId: [item.id], storeId: me.stores[0], size: 200});
   assert.equal(balances[0].available, '12.0000');
   assert.equal(balances[0].averageCost, '3.5000');
@@ -56,7 +56,11 @@ for (const name of ['frontend', 'mobile']) {
   if (name === 'frontend') {
     const title = await api.post('/financial-titles', {kind: 'receivable', description: 'Teste', totalAmount: '25.00'});
     assert.equal(title.installments[0].remaining, '25.00');
-    const method = await api.post('/payment-methods', {name: 'Pix', kind: 'pix'});
+    const account = await api.post('/financial-accounts', {name: 'Conta', kind: 'checking', storeId: me.stores[0]});
+    const method = await api.post('/payment-methods', {name: 'Pix', kind: 'pix', financialAccountId: account.id});
+    const sale = await api.post('/sales-orders/calculate', {channel: 'counter', storeId: me.stores[0],
+      items: [{productId: item.id, quantity: '1', unitPrice: '14.90'}]});
+    assert.equal(sale.total, '14.90');
     const supplier = await api.post('/partners', {name: 'Fornecedor', personType: 'company', isSupplier: true});
     const order = await api.post('/purchase-orders', {supplierId: supplier.id, storeId: me.stores[0],
       items: [{productId: item.id, quantity: '2.0000', unitCost: '4.2200'}]});
@@ -68,6 +72,13 @@ for (const name of ['frontend', 'mobile']) {
     assert.ok((await api.get('/permissions')).some(m => m.module === 'users'));
   } else {
     assert.ok(feed.changes.some(row => row.entity === 'payment_method' && row.data.kind === 'pix'));
+    const order = {id: '01990be2-3260-77b4-805a-144d9ffe7366', channel: 'mobile', storeId: me.stores[0],
+      complete: true, offlineAt: new Date().toISOString(), discountPercent: '0',
+      items: [{productId: item.id, quantity: '1', unitPrice: '14.90', discountPercent: '0'}],
+      payments: [{paymentMethodId: feed.changes.find(row => row.entity === 'payment_method' && row.data.kind === 'pix').id,
+        amount: '14.90', installments: 1, receivedAmount: null}]};
+    assert.equal((await api.post('/sales-orders', order)).status, 'completed');
+    assert.equal((await api.post('/sales-orders', order)).id, order.id);
     const sessions = await api.get('/auth/sessions');
     assert.ok(sessions[0].current);
     await api.delete('/auth/sessions/' + sessions[1].familyId);

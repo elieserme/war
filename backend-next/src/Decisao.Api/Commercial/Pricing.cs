@@ -67,6 +67,11 @@ internal sealed partial class CatalogService
     internal async Task<IResult> Quote(QuoteInput input)
     {
         Require("products.read");
+        return Results.Ok(CatalogWire.Render(await SaleSnapshot(input), false));
+    }
+
+    private async Task<LineSnapshot> SaleSnapshot(QuoteInput input)
+    {
         if (!await stores.AnyAsync(s => s.Id == input.StoreId, Ct)) throw Missing();
         Number(input.Quantity, "quantity", 4);
         if (input.Quantity <= 0) throw Invalid("quantity");
@@ -107,6 +112,6 @@ internal sealed partial class CatalogService
         var snapshot = new LineSnapshot(product.Id, variant.Id, pack.Id, input.StoreId,
             product.Name, variant.Sku, barcode, unit.Code, pack.Factor, input.Quantity,
             units, amount, decimal.Round(amount * input.Quantity, 2), rule?.Id, now);
-        return Results.Ok(CatalogWire.Render(snapshot, false));
+        return snapshot;
     }
 }

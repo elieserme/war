@@ -45,6 +45,7 @@ public sealed class FinanceTitle : FinanceRow
 {
     public long Number { get; set; }
     public Guid? ReceiptId { get; set; }
+    public Guid? SaleId { get; set; }
     public Guid? StoreId { get; set; }
     public Guid? PartnerId { get; set; }
     public Guid? CategoryId { get; set; }
@@ -78,6 +79,8 @@ public sealed class CashEntry : FinanceRow
 {
     public Guid AccountId { get; set; }
     public Guid? InstallmentId { get; set; }
+    public Guid? CashSessionId { get; set; }
+    public Guid? SaleId { get; set; }
     public Guid? CategoryId { get; set; }
     public Guid? CostCenterId { get; set; }
     public Guid? ReversalOf { get; set; }

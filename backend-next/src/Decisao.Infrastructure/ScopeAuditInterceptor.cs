@@ -42,6 +42,9 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 CashEntry or LedgerPair => throw new InvalidOperationException("Use a reversing entry."),
                 FinanceTitle title when InScope(title, s) => new { title.Id, title.Status, title.ReceiptId },
                 BankLine line when InScope(line, s) => new { line.Id, line.EntryId },
+                Sale sale when InScope(sale, s) => new { sale.Id, sale.Status, sale.StoreId, sale.SellerId, sale.CashSessionId },
+                CashSession shift when InScope(shift, s) => new { shift.Id, shift.Status, shift.OperatorId, shift.StoreId },
+                SaleReturn ret when InScope(ret, s) => new { ret.Id, ret.SaleId, ret.CashSessionId },
                 FinanceRow fin when InScope(fin, s) => new { fin.Id },
                 Purchase doc when InScope(doc, s) => new { doc.Id, doc.Kind, doc.Status, doc.OriginId, doc.WarehouseId, doc.ApprovedPriceListId },
                 PurchaseRow item when InScope(item, s) => new { item.Id },
@@ -62,6 +65,10 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 Warehouse w when InScope(w, s) => new { w.Id, w.StoreId, w.Name },
                 _ => throw new InvalidOperationException("Entity outside the authorized scope.")
             };
+            if (e.Entity is Sale order) db.Add(new CatalogChange { TenantId = s.TenantId, CompanyId = s.CompanyId,
+                StoreId = order.StoreId, Entity = "sales_order", RecordId = order.Id });
+            if (e.Entity is CashSession register) db.Add(new CatalogChange { TenantId = s.TenantId, CompanyId = s.CompanyId,
+                StoreId = register.StoreId, Entity = "cash_session", RecordId = register.Id });
             if (e.Entity is CatalogRow catalog) db.Add(CatalogWire.Change(catalog));
             if (e.Entity is Warehouse site) db.Add(StockWire.Change(site));
             if (e.Entity is StockBalance balance) db.Add(StockWire.Change(balance, db.Set<StockCost>().Local

@@ -1,0 +1,228 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Decisao.Domain;
+using Decisao.Domain.Commercial;
+using Microsoft.EntityFrameworkCore;
+using static Decisao.Infrastructure.StockWire;
+
+namespace Decisao.Api.Commercial;
+
+internal sealed record SoldLine(Guid Id, LineSnapshot Product, decimal Price, decimal DiscountPercent,
+    decimal Discount, decimal CommissionPercent, bool Stock, Batch[] Lots, string? Notes,
+    decimal Share = 0, decimal? Cost = null, Guid? MovementId = null, decimal Returned = 0)
+{
+    public decimal Net => decimal.Round(Price * Product.Quantity, 2, MidpointRounding.AwayFromZero) - Discount - Share;
+    public decimal Refunded => decimal.Round(Net * Returned / Product.Quantity, 2, MidpointRounding.AwayFromZero);
+}
+
+internal sealed record PaidLine(Guid Id, Tender Payment, string Name, string Kind);
+
+internal sealed partial class CatalogService
+{
+    private static string SalesHash<T>(T input) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input)));
+    private static string SaleCode(Sale d) => $"PV-{d.Number:D6}";
+    private IQueryable<Sale> Sales()
+    {
+        var all = can("sales.view_all");
+        return Finance<Sale>().Where(x => stores.Any(s => s.Id == x.StoreId) && (all || x.SellerId == db.Scope.ActorId));
+    }
+
+    private object SaleView(Sale d)
+    {
+        var lines = Parse<SoldLine>(d.Lines);
+        var payments = Parse<PaidLine>(d.Payments);
+        return new
+        {
+            d.Id, d.Number, code = SaleCode(d), d.Channel, d.Status, d.StoreId, d.WarehouseId, d.SellerId,
+            d.CustomerId, d.CustomerName, d.CustomerDocument, d.CashSessionId, d.IssueDate, d.ValidUntil, d.OfflineAt,
+            d.Notes, d.InternalNotes, d.ConfirmedAt, d.CompletedAt, d.CancelledAt, d.CancelReason, d.ApprovedDiscountBy,
+            subtotal = Money(d.Subtotal), discountAmount = Money(d.DiscountAmount), discountPercent = Qty(d.DiscountPercent),
+            generalDiscountAmount = Money(d.GeneralDiscountAmount), freightAmount = Money(d.FreightAmount),
+            otherAmount = Money(d.OtherAmount), total = Money(d.Total), returnedAmount = Money(d.ReturnedAmount),
+            totalCost = Costs && d.CompletedAt != null ? Money(lines.Sum(x => (x.Cost ?? 0) * x.Product.BaseQuantity)) : null,
+            paidAmount = Money(payments.Sum(x => x.Payment.Amount)), changeAmount = Money(d.ChangeAmount),
+            stockReview = false, lateEntry = false,
+            items = lines.Select((x,i) => new
+            {
+                x.Id, line = i + 1, x.Product.ProductId, x.Product.VariantId, x.Product.PackageId, x.Product.Sku,
+                description = x.Product.Name, unitCode = x.Product.Unit, factor = Qty(x.Product.Factor), x.Product.Barcode,
+                quantity = Qty(x.Product.Quantity), baseQuantity = Qty(x.Product.BaseQuantity), returnedQuantity = Qty(x.Returned),
+                unitPrice = Money(x.Price), discountPercent = Qty(x.DiscountPercent), discountAmount = Money(x.Discount),
+                apportionedDiscount = Money(x.Share), total = Money(x.Net), unitCost = Costs ? Qty(x.Cost) : null,
+                commissionPercent = Qty(x.CommissionPercent), x.Notes, lots = x.Lots.Select(BatchView)
+            }),
+            payments = payments.Select(x => new { x.Id, x.Payment.PaymentMethodId, method = x.Name, x.Kind,
+                amount = Money(x.Payment.Amount), x.Payment.Installments, x.Payment.FirstDueDate,
+                receivedAmount = x.Payment.ReceivedAmount is decimal n ? Money(n) : null,
+                x.Payment.AuthorizationCode, x.Payment.CardBrand, x.Payment.PixTxid, x.Payment.Notes })
+        };
+    }
+
+    internal async Task<IResult> SaleList(Guid? id = null, bool print = false)
+    {
+        Require("sales.read");
+        var q = Sales();
+        if (id.HasValue)
+        {
+            var d = await q.SingleOrDefaultAsync(x => x.Id == id, Ct) ?? throw Missing();
+            if (!print) return Results.Ok(SaleView(d));
+            var company = await db.Companies.SingleAsync(Ct);
+            var store = await stores.SingleAsync(x => x.Id == d.StoreId, Ct);
+            return Results.Ok(new { order = SaleView(d), totalInWords = InWords.Of(d.Total), company = new { name = company.LegalName, company.Document },
+                store = new { store.Name }, customer = d.CustomerName == null ? null : new { name = d.CustomerName, document = d.CustomerDocument },
+                payments = Parse<PaidLine>(d.Payments).Select(x => new { method = x.Name, amount = Money(x.Payment.Amount),
+                    x.Payment.Installments, receivedAmount = Money(x.Payment.ReceivedAmount ?? x.Payment.Amount) }) });
+        }
+        if (Filter("storeId") is Guid storeId) q = q.Where(x => x.StoreId == storeId);
+        if (Filter("customerId") is Guid customerId) q = q.Where(x => x.CustomerId == customerId);
+        if (Filter("sellerId") is Guid sellerId) q = q.Where(x => x.SellerId == sellerId);
+        if (Query("status") is string status) q = q.Where(x => x.Status == status);
+        if (FinanceDate("dateFrom") is DateOnly start) q = q.Where(x => x.IssueDate >= start);
+        if (FinanceDate("dateTo") is DateOnly end) q = q.Where(x => x.IssueDate <= end);
+        return Results.Ok((await StockPage(q.OrderByDescending(x => x.Number))).Select(SaleView));
+    }
+
+    private static decimal SaleDiscount(decimal amount, decimal percent, decimal fixedAmount)
+    {
+        Number(percent, "discountPercent", 4);
+        Number(fixedAmount, "discountAmount");
+        if (percent > 100 || percent > 0 && fixedAmount > 0 || fixedAmount > amount) throw Invalid("discount");
+        return percent == 0 ? fixedAmount : Cents(amount * percent / 100);
+    }
+
+    private async Task PriceSale(Sale d, SaleInput input, bool calculate)
+    {
+        if (input.Items is not { Length: > 0 and <= 500 } || input.Items.Any(x => x == null)) throw Invalid("items");
+        if (input.Channel is not ("mobile" or "desktop" or "counter" or "web" or "pos" or "phone" or "online" or "field")) throw Invalid("channel");
+        d.Channel = input.Channel;
+        d.CustomerId = input.CustomerId;
+        var customer = input.CustomerId is Guid id ? await Find<Partner>(id) : null;
+        if (customer != null && (!customer.Active || !customer.IsCustomer)) throw Invalid("customerId");
+        d.CustomerName = customer?.Name ?? input.CustomerName;
+        d.CustomerDocument = customer?.Document ?? input.CustomerDocument;
+        d.Notes = input.Notes;
+        d.InternalNotes = input.InternalNotes;
+        d.ValidUntil = input.ValidUntil;
+        d.OfflineAt = input.OfflineAt?.UtcDateTime;
+        d.IssueDate = d.OfflineAt is DateTime whenSold ? DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTimeBySystemTimeZoneId(whenSold, "America/Sao_Paulo")) : input.IssueDate ?? Today;
+        Number(d.FreightAmount = input.FreightAmount, "freightAmount");
+        Number(d.OtherAmount = input.OtherAmount, "otherAmount");
+        var lines = new List<SoldLine>();
+        bool overrideNeeded = false;
+        foreach (var item in input.Items)
+        {
+            var variant = item.VariantId;
+            var pack = item.PackageId ?? await (from v in Rows<Variant>() join p in Rows<Package>() on v.Id equals p.VariantId
+                where v.ProductId == item.ProductId && (variant == null ? v.IsDefault : v.Id == variant) && p.IsBase
+                select (Guid?)p.Id).SingleOrDefaultAsync(Ct) ?? throw Invalid("productId");
+            var snapshot = await SaleSnapshot(new QuoteInput(d.StoreId, pack, item.Quantity, input.PriceListId, null));
+            if (snapshot.ProductId != item.ProductId || variant != null && snapshot.VariantId != variant) throw Invalid("packageId");
+            var product = await Find<Product>(item.ProductId);
+            var price = item.UnitPrice ?? snapshot.UnitPrice;
+            Number(price, "unitPrice");
+            Number(item.CommissionPercent, "commissionPercent", 4);
+            if (item.CommissionPercent > 100 || item.CommissionPercent > 0 && !can("sales.view_all")) throw Invalid("commissionPercent");
+            var gross = Cents(price * item.Quantity);
+            Number(gross, "total");
+            var discount = SaleDiscount(gross, item.DiscountPercent, item.DiscountAmount);
+            if (price < snapshot.UnitPrice || discount > gross / 10) overrideNeeded = true;
+            if (item.Lots is { Length: > 1000 } || item.Lots?.Any(l => l == null) == true) throw Invalid("lots");
+            lines.Add(new(Child(item.Id ?? Guid.Empty), snapshot, price, item.DiscountPercent, discount,
+                item.CommissionPercent, product.ControlsStock && product.Kind == "product", item.Lots ?? [], item.Notes));
+        }
+        if (lines.DistinctBy(x => x.Id).Count() != lines.Count) throw Invalid("id");
+        d.Subtotal = lines.Sum(x => x.Net + x.Discount);
+        Number(d.Subtotal, "subtotal");
+        d.DiscountPercent = input.DiscountPercent;
+        d.GeneralDiscountAmount = SaleDiscount(lines.Sum(x => x.Net), input.DiscountPercent, input.GeneralDiscountAmount);
+        d.DiscountAmount = lines.Sum(x => x.Discount) + d.GeneralDiscountAmount;
+        var shares = Shares(d.GeneralDiscountAmount, lines.Select(x => x.Net).ToArray());
+        overrideNeeded |= lines.Where((x,i) => x.Discount + shares[i] > (x.Net + x.Discount) / 10).Any();
+        overrideNeeded |= d.DiscountAmount > d.Subtotal / 10;
+        if (!calculate && overrideNeeded && !can("sales.discount_override")) throw Problem(403, "discount_requires_approval");
+        d.ApprovedDiscountBy = overrideNeeded ? db.Scope.ActorId : null;
+        d.Lines = Serialize(lines.Select((x,i) => x with { Share = shares[i] }));
+        d.Total = d.Subtotal - d.DiscountAmount + d.FreightAmount + d.OtherAmount;
+        Number(d.Total, "total");
+        if (!calculate && d.Total <= 0) throw Invalid("total");
+    }
+
+    internal async Task<IResult> SaveSale(SaleInput input, Guid? id = null, bool calculate = false)
+    {
+        Require(id == null ? "sales.create" : "sales.update");
+        if (!calculate) await Lock();
+        if (input.Id == Guid.Empty) throw Invalid("id");
+        if (input.OfflineAt != null)
+        {
+            Require("sales.offline");
+            if (!input.Complete || input.Id == null || input.OfflineAt > DateTimeOffset.UtcNow.AddMinutes(5)) throw Invalid("offlineAt");
+        }
+        if (input.SellerId != null && input.SellerId != db.Scope.ActorId) throw Invalid("sellerId");
+        if (input.Status is not ("draft" or "quote" or "confirmed" or "completed")) throw Invalid("status");
+        if (input.Status == "completed" && !input.Complete) throw Invalid("complete");
+        var hash = SalesHash(input);
+        if (id == null && !calculate && input.Id.HasValue &&
+            await Sales().SingleOrDefaultAsync(x => x.Id == input.Id, Ct) is { } prior)
+        {
+            if (prior.SellerId != db.Scope.ActorId || prior.Fingerprint != hash) throw Conflict("operation_conflict");
+            return Results.Ok(SaleView(prior));
+        }
+        var warehouse = input.WarehouseId is Guid site ? await SiteFor(site) : await PurchaseWarehouse(input.StoreId);
+        if (warehouse.StoreId != input.StoreId || !warehouse.AllowSale) throw Invalid("warehouseId");
+        var d = new Sale { Id = Child(input.Id ?? Guid.Empty), StoreId = input.StoreId, WarehouseId = warehouse.Id,
+            SellerId = db.Scope.ActorId, Fingerprint = hash };
+        if (id.HasValue)
+        {
+            d = await Sales().SingleOrDefaultAsync(x => x.Id == id, Ct) ?? throw Missing();
+            if (d.Status is not ("draft" or "quote" or "confirmed") || d.WarehouseId != warehouse.Id ||
+                input.Id != null && input.Id != id || input.Complete) throw Conflict();
+            if (d.Status == "confirmed") await SaleStock(d, "release");
+        }
+        await PriceSale(d, input, calculate);
+        if (calculate) return Results.Ok(SaleView(d));
+        if (!id.HasValue)
+        {
+            d.Number = 1 + (await Finance<Sale>().MaxAsync(x => (long?)x.Number, Ct) ?? 0);
+            Book(d);
+            d.Status = input.Status == "quote" ? "quote" : "draft";
+        }
+        if (input.Complete) await FinishSale(d, input.Payments);
+        else
+        {
+            if (input.Payments is { Length: > 0 }) throw Invalid("payments");
+            if (d.Status == "confirmed" || input.Status == "confirmed") await ConfirmSale(d);
+        }
+        return id.HasValue ? Results.NoContent() : Results.Json(SaleView(d), statusCode: 201);
+    }
+
+    private async Task ConfirmSale(Sale d)
+    {
+        if (d.ValidUntil < Today) throw Conflict("quote_expired");
+        await SaleStock(d, "hold");
+        d.ConfirmedAt = DateTime.UtcNow;
+        d.Status = "confirmed";
+    }
+
+    internal async Task<IResult> SaleStep(Guid id, string action, SaleAction? body)
+    {
+        Require(action switch { "complete" => "sales.complete", "cancel" => "sales.cancel", _ => "sales.update" });
+        await Lock();
+        var d = await Sales().SingleOrDefaultAsync(x => x.Id == id, Ct) ?? throw Missing();
+        switch (action, d.Status)
+        {
+            case ("quote", "draft"): d.Status = "quote"; break;
+            case ("confirm", "draft" or "quote"): await ConfirmSale(d); break;
+            case ("complete", "draft" or "quote" or "confirmed"): await FinishSale(d, body?.Payments); break;
+            case ("cancel", "draft" or "quote" or "confirmed" or "completed"):
+                d.CancelReason = Text(body?.Reason, "reason");
+                if (d.Status == "confirmed") await SaleStock(d, "release");
+                if (d.Status == "completed") await VoidSale(d);
+                d.Status = "cancelled";
+                d.CancelledAt = DateTime.UtcNow;
+                break;
+            default: throw Conflict();
+        }
+        return Results.Ok(SaleView(d));
+    }
+}

@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261217124256_Finance";
+    public override string LastMigrationId => "20261217162347_Sales";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -196,6 +196,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("actor_id");
 
+                b.Property<Guid?>("CashSessionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("cash_session_id");
+
                 b.Property<Guid?>("CategoryId")
                     .HasColumnType("uuid")
                     .HasColumnName("category_id");
@@ -265,7 +269,13 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("reversal_of");
 
+                b.Property<Guid?>("SaleId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("sale_id");
+
                 b.HasKey("TenantId", "CompanyId", "Id");
+
+                b.HasIndex("TenantId", "CompanyId", "CashSessionId");
 
                 b.HasIndex("TenantId", "CompanyId", "CategoryId");
 
@@ -278,11 +288,102 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "CompanyId", "ReversalOf")
                     .IsUnique();
 
+                b.HasIndex("TenantId", "CompanyId", "SaleId");
+
                 b.HasIndex("TenantId", "CompanyId", "AccountId", "Date");
 
                 b.ToTable("cash_entry", "finance", t =>
                     {
                         t.HasCheckConstraint("ck_cash", "delta <> 0 AND principal > 0 AND interest >= 0 AND fine >= 0 AND discount >= 0 AND fee >= 0");
+                    });
+            });
+
+        modelBuilder.Entity("Decisao.Domain.Commercial.CashSession", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<decimal>("CashSales")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("cash_sales");
+
+                b.Property<DateTime?>("ClosedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("closed_at");
+
+                b.Property<decimal?>("ClosingAmountDeclared")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("closing_amount_declared");
+
+                b.Property<Guid>("FinancialAccountId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("financial_account_id");
+
+                b.Property<string>("Notes")
+                    .HasColumnType("text")
+                    .HasColumnName("notes");
+
+                b.Property<DateTime>("OpenedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("opened_at");
+
+                b.Property<decimal>("OpeningAmount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("opening_amount");
+
+                b.Property<Guid>("OperatorId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("operator_id");
+
+                b.Property<decimal>("Refunds")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("refunds");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("status");
+
+                b.Property<Guid>("StoreId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("store_id");
+
+                b.Property<decimal>("Supplies")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("supplies");
+
+                b.Property<decimal>("Withdrawals")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("withdrawals");
+
+                b.HasKey("TenantId", "CompanyId", "Id");
+
+                b.HasIndex("TenantId", "CompanyId", "FinancialAccountId")
+                    .IsUnique()
+                    .HasFilter("status = 'open'");
+
+                b.HasIndex("TenantId", "CompanyId", "StoreId", "OperatorId")
+                    .IsUnique()
+                    .HasFilter("status = 'open'");
+
+                b.ToTable("cash_session", "sales", t =>
+                    {
+                        t.HasCheckConstraint("ck_session", "opening_amount >= 0 AND opening_amount + supplies + cash_sales >= withdrawals + refunds");
                     });
             });
 
@@ -613,6 +714,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("receipt_id");
 
+                b.Property<Guid?>("SaleId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("sale_id");
+
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasColumnType("text")
@@ -639,6 +744,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "CompanyId", "PartnerId");
 
                 b.HasIndex("TenantId", "CompanyId", "ReceiptId")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "CompanyId", "SaleId")
                     .IsUnique();
 
                 b.HasIndex("TenantId", "CompanyId", "StoreId");
@@ -1729,6 +1837,240 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_allocation", "base_quantity > 0 AND receipt_id <> order_id");
                     });
+            });
+
+        modelBuilder.Entity("Decisao.Domain.Commercial.Sale", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid?>("ApprovedDiscountBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("approved_discount_by");
+
+                b.Property<string>("CancelReason")
+                    .HasColumnType("text")
+                    .HasColumnName("cancel_reason");
+
+                b.Property<DateTime?>("CancelledAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("cancelled_at");
+
+                b.Property<Guid?>("CashSessionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("cash_session_id");
+
+                b.Property<decimal>("ChangeAmount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("change_amount");
+
+                b.Property<string>("Channel")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("channel");
+
+                b.Property<DateTime?>("CompletedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("completed_at");
+
+                b.Property<DateTime?>("ConfirmedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("confirmed_at");
+
+                b.Property<string>("CustomerDocument")
+                    .HasColumnType("text")
+                    .HasColumnName("customer_document");
+
+                b.Property<Guid?>("CustomerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("customer_id");
+
+                b.Property<string>("CustomerName")
+                    .HasColumnType("text")
+                    .HasColumnName("customer_name");
+
+                b.Property<decimal>("DiscountAmount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("discount_amount");
+
+                b.Property<decimal>("DiscountPercent")
+                    .HasPrecision(18, 4)
+                    .HasColumnType("numeric(18,4)")
+                    .HasColumnName("discount_percent");
+
+                b.Property<string>("Fingerprint")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("fingerprint");
+
+                b.Property<decimal>("FreightAmount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("freight_amount");
+
+                b.Property<decimal>("GeneralDiscountAmount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("general_discount_amount");
+
+                b.Property<string>("InternalNotes")
+                    .HasColumnType("text")
+                    .HasColumnName("internal_notes");
+
+                b.Property<DateOnly>("IssueDate")
+                    .HasColumnType("date")
+                    .HasColumnName("issue_date");
+
+                b.Property<string>("Lines")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("lines");
+
+                b.Property<string>("Notes")
+                    .HasColumnType("text")
+                    .HasColumnName("notes");
+
+                b.Property<long>("Number")
+                    .HasColumnType("bigint")
+                    .HasColumnName("number");
+
+                b.Property<DateTime?>("OfflineAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("offline_at");
+
+                b.Property<decimal>("OtherAmount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("other_amount");
+
+                b.Property<string>("Payments")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("payments");
+
+                b.Property<decimal>("ReturnedAmount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("returned_amount");
+
+                b.Property<Guid>("SellerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("seller_id");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("status");
+
+                b.Property<Guid>("StoreId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("store_id");
+
+                b.Property<decimal>("Subtotal")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("subtotal");
+
+                b.Property<decimal>("Total")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("total");
+
+                b.Property<DateOnly?>("ValidUntil")
+                    .HasColumnType("date")
+                    .HasColumnName("valid_until");
+
+                b.Property<Guid>("WarehouseId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("warehouse_id");
+
+                b.HasKey("TenantId", "CompanyId", "Id");
+
+                b.HasIndex("TenantId", "CompanyId", "CashSessionId");
+
+                b.HasIndex("TenantId", "CompanyId", "CustomerId");
+
+                b.HasIndex("TenantId", "CompanyId", "Number")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "CompanyId", "StoreId", "WarehouseId");
+
+                b.HasIndex("TenantId", "CompanyId", "StoreId", "SellerId", "Status");
+
+                b.ToTable("sale", "sales", t =>
+                    {
+                        t.HasCheckConstraint("ck_sale_total", "total = subtotal - discount_amount + freight_amount + other_amount AND total >= returned_amount AND returned_amount >= 0");
+                    });
+            });
+
+        modelBuilder.Entity("Decisao.Domain.Commercial.SaleReturn", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("ActorId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("actor_id");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("amount");
+
+                b.Property<Guid>("CashSessionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("cash_session_id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Fingerprint")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("fingerprint");
+
+                b.Property<string>("Lines")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("lines");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("reason");
+
+                b.Property<Guid>("SaleId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("sale_id");
+
+                b.HasKey("TenantId", "CompanyId", "Id");
+
+                b.HasIndex("TenantId", "CompanyId", "CashSessionId");
+
+                b.HasIndex("TenantId", "CompanyId", "SaleId");
+
+                b.ToTable("sale_return", "sales");
             });
 
         modelBuilder.Entity("Decisao.Domain.Commercial.Size", b =>
@@ -3134,6 +3476,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
+                b.HasOne("Decisao.Domain.Commercial.CashSession", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "CashSessionId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("Decisao.Domain.Commercial.FinanceCategory", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId", "CategoryId")
@@ -3153,6 +3500,26 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId", "ReversalOf")
                     .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Decisao.Domain.Commercial.Sale", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "SaleId")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Decisao.Domain.Commercial.CashSession", b =>
+            {
+                b.HasOne("Decisao.Domain.Commercial.FinanceAccount", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "FinancialAccountId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Decisao.Domain.Store", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "StoreId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Decisao.Domain.Commercial.Category", b =>
@@ -3241,6 +3608,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Decisao.Domain.Commercial.Purchase", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId", "ReceiptId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Decisao.Domain.Commercial.Sale", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "SaleId")
                     .OnDelete(DeleteBehavior.Restrict);
 
                 b.HasOne("Decisao.Domain.Store", null)
@@ -3457,6 +3829,41 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Decisao.Domain.Commercial.Purchase", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId", "ReceiptId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Domain.Commercial.Sale", b =>
+            {
+                b.HasOne("Decisao.Domain.Commercial.CashSession", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "CashSessionId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Decisao.Domain.Commercial.Partner", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "CustomerId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Decisao.Domain.Warehouse", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "StoreId", "WarehouseId")
+                    .HasPrincipalKey("TenantId", "CompanyId", "StoreId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Domain.Commercial.SaleReturn", b =>
+            {
+                b.HasOne("Decisao.Domain.Commercial.CashSession", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "CashSessionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Decisao.Domain.Commercial.Sale", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "SaleId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

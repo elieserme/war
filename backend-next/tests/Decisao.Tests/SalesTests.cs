@@ -1,0 +1,180 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Decisao.Domain;
+using Xunit;
+
+namespace Decisao.Tests;
+
+public sealed partial class IdentityTests
+{
+    private static async Task<(Guid Store, Guid Account, Guid Method, Guid Session)> Register(HttpClient c)
+    {
+        var storeId = (await Call(c, "me")).GetProperty("stores")[0].GetGuid();
+        var financialAccountId = await Create(c, "financial-accounts", new { storeId, name = "Caixa", kind = "cash", openingBalance = 50 });
+        var method = await Create(c, "payment-methods", new { name = "Dinheiro", kind = "cash", allowsChange = true, financialAccountId });
+        var session = await Create(c, "cash-sessions/open", new { storeId, financialAccountId, openingAmount = 50 });
+        return (storeId, financialAccountId, method, session);
+    }
+
+    [Fact]
+    public async Task SaleOfflineMixedReplayCostAndHistory()
+    {
+        using var c = await Shop("870012340001");
+        var (storeId, cash, method, session) = await Register(c);
+        var (w, productId) = await StockItem(c);
+        await Adjust(c, w, productId, 10, 4);
+        var bank = await AccountFor(c, storeId);
+        var pix = await Create(c, "payment-methods", new { name = "Pix", kind = "pix", financialAccountId = bank });
+        var input = new { id = Ids.New(), channel = "mobile", offlineAt = DateTimeOffset.UtcNow, storeId, complete = true,
+            items = new[] { new { productId, quantity = "3.0000", unitPrice = "20.00", commissionPercent = 5 } },
+            payments = new object[] { new { paymentMethodId = method, amount = 20, receivedAmount = 50 },
+                new { paymentMethodId = pix, amount = 40 } } };
+        var results = await Task.WhenAll(c.PostAsJsonAsync("../sales-orders", input), c.PostAsJsonAsync("../sales-orders", input));
+        Assert.Equal(new[] { 200, 201 }, results.Select(x => (int)x.StatusCode).Order());
+        var path = "../sales-orders/" + input.id;
+        var sale = await Call(c, path);
+        Assert.Equal("PV-000001", Value(sale, "code"));
+        Assert.Equal("30.00", Value(sale, "changeAmount"));
+        Assert.Equal("12.00", Value(sale, "totalCost"));
+        Assert.Equal("7.0000", Value(await Balance(c, w, productId), "quantity"));
+        Assert.Equal("70.00", await Current(c, cash));
+        Assert.Equal("40.00", await Current(c, bank));
+        Assert.Equal("70.00", Value(await Call(c, $"../cash-sessions/{session}/summary"), "expected"));
+        Assert.Equal("48.00", Value(await Call(c, "../reports/dre"), "result"));
+        Assert.Equal("3.00", Value((await Call(c, "../reports/commissions"))[0], "released"));
+        Assert.Equal(2, (await Call(c, "../financial-installments?sourceType=sales_order")).GetArrayLength());
+        await Call(c, "../sales-orders", input with { channel = "desktop" }, 409);
+        (await c.PutAsJsonAsync("../products/" + productId, new { name = "Alterado", sku = "ST-none", unitId = await UnitId(c), salePrice = 30 })).EnsureSuccessStatusCode();
+        var receipt = await Call(c, path + "/print");
+        Assert.Equal("sessenta reais", Value(receipt, "totalInWords"));
+        Assert.Equal("Teste", Value(FirstLine(receipt.GetProperty("order")), "description"));
+        var feed = (await Call(c, "../sync/changes?profile=mobile")).GetProperty("changes").EnumerateArray();
+        Assert.Single(feed, x => Value(x, "entity") == "sales_order" && Id(x) == input.id);
+        Assert.Single(feed, x => Value(x, "entity") == "cash_session" && Id(x) == session);
+        using var other = await Shop("870012340002");
+        await Call(other, path, status: 404);
+        await Call(other, "../cash-sessions/" + session, status: 404);
+        await Call(c, path + "/cancel", new { reason = "Erro" });
+        Assert.Equal("50.00", await Current(c, cash));
+        Assert.Equal("0.00", await Current(c, bank));
+        Assert.Equal("10.0000", Value(await Balance(c, w, productId), "quantity"));
+        Assert.Equal("0.00", Value(await Call(c, "../reports/dre"), "result"));
+    }
+
+    [Fact]
+    public async Task SaleQuoteHoldEditReleaseAndFailedCheckout()
+    {
+        using var c = await Shop("870012340003");
+        var (storeId, cash, method, _) = await Register(c);
+        var (w, productId) = await StockItem(c);
+        await Adjust(c, w, productId, 10, 5);
+        object Draft(int quantity) => new { storeId, items = new[] { new { productId, quantity } } };
+        Assert.Equal("80.00", Value(await Call(c, "../sales-orders/calculate", Draft(4)), "total"));
+        var id = await Create(c, "sales-orders", Draft(4));
+        var path = "../sales-orders/" + id;
+        await Call(c, path + "/quote", new {});
+        await Call(c, path + "/confirm", new {});
+        Assert.Equal("6.0000", Value(await Balance(c, w, productId), "available"));
+        Assert.Equal(409, (int)(await c.PutAsJsonAsync(path, Draft(11))).StatusCode);
+        Assert.Equal("6.0000", Value(await Balance(c, w, productId), "available"));
+        (await c.PutAsJsonAsync(path, Draft(7))).EnsureSuccessStatusCode();
+        Assert.Equal("3.0000", Value(await Balance(c, w, productId), "available"));
+        await Call(c, path + "/cancel", new { reason = "Desistência" });
+        Assert.Equal("10.0000", Value(await Balance(c, w, productId), "available"));
+        await Call(c, "../sales-orders", new { storeId, complete = true, items = new[] { new { productId, quantity = 11 } },
+            payments = new[] { new { paymentMethodId = method, amount = 220 } } }, 409);
+        Assert.Equal("50.00", await Current(c, cash));
+        Assert.Empty((await Call(c, "../financial-titles")).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task SaleReturnPartialNoDoubleRefundAndLateCash()
+    {
+        using var c = await Shop("870012340004");
+        var (storeId, cash, method, session) = await Register(c);
+        var (w, productId) = await StockItem(c);
+        await Adjust(c, w, productId, 10, 4);
+        var input = new { storeId, id = Ids.New(), channel = "desktop", offlineAt = DateTimeOffset.UtcNow,
+            complete = true, items = new[] { new { productId, quantity = 3, commissionPercent = 10 } },
+            generalDiscountAmount = 3, payments = new[] { new { paymentMethodId = method, amount = 57 } } };
+        var sale = await Call(c, "../sales-orders", input, 201);
+        var path = $"../sales-orders/{input.id}/returns";
+        var saleItemId = Id(FirstLine(sale));
+        var ret = new { id = Ids.New(), reason = "Troca", items = new[] { new { saleItemId, quantity = 1 } } };
+        Assert.Equal("19.00", Value(await Call(c, path, ret, 201), "amount"));
+        await Call(c, path, ret);
+        await Call(c, path, new { id = Ids.New(), reason = "Erro", items = new[] { new { saleItemId, quantity = 3 } } }, 409);
+        Assert.Equal("88.00", await Current(c, cash));
+        Assert.Equal("8.0000", Value(await Balance(c, w, productId), "quantity"));
+        Assert.Equal("3.80", Value((await Call(c, "../reports/commissions"))[0], "released"));
+        var shift = "../cash-sessions/" + session;
+        var supply = new { id = Ids.New(), amount = 10 };
+        await Call(c, shift + "/supply", supply);
+        await Call(c, shift + "/supply", supply);
+        await Call(c, shift + "/withdrawal", supply, 409);
+        await Call(c, shift + "/withdrawal", new { amount = 3 });
+        var closed = await Call(c, shift + "/close", new { closingAmountDeclared = 94 });
+        Assert.Equal("-1.00", Value(closed, "difference"));
+        await Create(c, "cash-sessions/open", new { storeId, financialAccountId = cash, openingAmount = 94 });
+        await Call(c, "../sales-orders", input with { id = Ids.New() }, 409);
+        await Call(c, "../sales-orders", input);
+        Assert.Equal("95.00", await Current(c, cash));
+    }
+
+    [Fact]
+    public async Task SaleInstallmentsReleaseCommissionOnlyAfterSettlement()
+    {
+        using var c = await Shop("870012340005");
+        var (w, productId) = await StockItem(c);
+        await Adjust(c, w, productId, 10, 4);
+        var storeId = (await Call(c, "me")).GetProperty("stores")[0].GetGuid();
+        var accountId = await AccountFor(c, storeId);
+        var customerId = await Create(c, "partners", new { name = "Teste", personType = "individual" });
+        var method = await Create(c, "payment-methods", new { name = "Prazo", kind = "store_credit",
+            generatesReceivable = true, maxInstallments = 3 });
+        var order = await Create(c, "sales-orders", new { storeId, customerId,
+            items = new[] { new { productId, quantity = 5, commissionPercent = 10 } } });
+        var path = $"../sales-orders/{order}";
+        await Call(c, path + "/confirm", new {});
+        await Call(c, path + "/complete", new { payments = new[] { new { paymentMethodId = method, amount = 100, installments = 2 } } });
+        var balance = await Balance(c,w,productId);
+        Assert.Equal("5.0000", Value(balance, "available"));
+        Assert.Equal("5.0000", Value(balance, "quantity"));
+        var parts = await Call(c, "../financial-installments?sourceId=" + order);
+        Assert.Equal(2, parts.GetArrayLength());
+        Assert.Equal("0.00", Value((await Call(c, "../reports/commissions"))[0], "released"));
+        await Call(c, $"../financial-installments/{Id(parts[0])}/settle", new { accountId });
+        Assert.Equal("5.00", Value((await Call(c, "../reports/commissions"))[0], "released"));
+        await Call(c, path + "/cancel", new { reason = "Ajuste" }, 409);
+        Assert.Equal("50.00", await Current(c, accountId));
+        Assert.Equal("5.0000", Value(await Balance(c,w,productId), "quantity"));
+    }
+
+    [Fact]
+    public async Task SaleSellerCannotSeeAnotherOperatorOrOverridePrice()
+    {
+        using var c = await Shop("870012340006");
+        var (storeId, _, _, shift) = await Register(c);
+        var (w, productId) = await StockItem(c);
+        await Adjust(c,w,productId,5,2);
+        var order = await Create(c, "sales-orders", new { storeId, items = new[] { new { productId, quantity = 1 } } });
+        var role = (await Call(c,"../roles")).EnumerateArray().Single(r => Value(r,"code") == "seller");
+        var email = Email("sale-seller");
+        await Create(c,"users/invitations",new { email, storeIds = new[] { storeId }, roleIds = new[] { Id(role) } });
+        using var seller = Client();
+        Use(seller,await Call(seller,"invitations/" + await Link(email,"invite") + "/accept",
+            new { name = "Teste", password = Password }));
+        await Call(seller, "../sales-orders/" + order, status: 404);
+        await Call(seller, "../cash-sessions/" + shift, status: 404);
+        var feed = (await Call(seller, "../sync/changes")).GetProperty("changes").EnumerateArray();
+        Assert.DoesNotContain(feed, x => Value(x, "entity") is "cash_session" or "sales_order");
+        await Call(seller, "../sales-orders", new { storeId, items = new[] { new { productId, quantity = 1, unitPrice = 1 } } }, 403);
+        await using var q = db.Source.CreateCommand("""
+            SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE n.nspname='sales' AND c.relkind='r' AND c.relrowsecurity AND c.relforcerowsecurity
+            """);
+        Assert.Equal(3L, await q.ExecuteScalarAsync());
+        await using var hidden = db.Source.CreateCommand("SELECT count(*) FROM sales.sale");
+        Assert.Equal(0L, await hidden.ExecuteScalarAsync());
+    }
+}

@@ -144,7 +144,7 @@ internal sealed partial class CatalogService
         var originals = await entries.Where(x => transfer ? x.OperationId == id && x.Kind == "transfer" : x.Id == id).ToListAsync(Ct);
         if (originals.Count != (transfer ? 2 : 1)) throw Missing();
         var first = originals[0];
-        if (first.ReversalOf != null || !transfer && first.Kind == "transfer") throw Conflict("not_reversible");
+        if (first.SaleId != null || first.CashSessionId != null || first.ReversalOf != null || !transfer && first.Kind == "transfer") throw Conflict("not_reversible");
         var operation = Child(body?.Id ?? Guid.Empty);
         var ids = originals.Select(x => x.Id).ToArray();
         var prior = await entries.Where(x => x.ReversalOf != null && ids.Contains(x.ReversalOf.Value)).ToListAsync(Ct);
@@ -164,6 +164,8 @@ internal sealed partial class CatalogService
             if (e.InstallmentId is Guid partId)
             {
                 var (title, parts, part) = await LoadDue(partId);
+                if (title.SaleId is Guid saleId && await Finance<Sale>().AnyAsync(x => x.Id == saleId && x.ReturnedAmount > 0, Ct))
+                    throw Conflict("sale_has_returns");
                 part.Paid -= e.Principal;
                 UpdateStatus(title, parts);
             }

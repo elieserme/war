@@ -1,4 +1,4 @@
-# decisao.net • Fundação, identidade, catálogo, estoque, compras e financeiro em .NET 11
+# decisao.net • Fundação, identidade, catálogo, estoque, compras, financeiro e vendas em .NET 11
 
 Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isolada em `backend-next/`. A solução não substitui os hosts de `api/`, `backend/` ou `core/`. Nenhuma migration deve ser aplicada a um banco do legado.
 
@@ -6,7 +6,7 @@ Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isol
 
 - API JIT com FastEndpoints em `GET /health/live` e verificação de conexão e tabela em `GET /health/ready`. Worker verifica a leitura de `audit.revision` ao iniciar e pode processar a fila de e-mail.
 - IDs monotônicos UUID v7 recuperados da [implementação histórica](https://github.com/elieserme/war/blob/f94625d84855034322ff6c8acead1c4bb331c523/backend/src/Decisao.Api/Common/Ids.cs). Domínio e configurações adaptados ao novo escopo composto.
-- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement, CommercialCatalog, Inventory, Purchasing e Finance. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
+- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement, CommercialCatalog, Inventory, Purchasing, Finance e Sales. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
 - Filtros globais e RLS forçado com escopo local à transação. Uma revisão JSONB por gravação, com campos explícitos, ator e correlação. Gravações de negócio deverão usar o interceptor ou integrar a auditoria explicitamente para SQL direto.
 
 ## Testes com banco descartável
@@ -37,7 +37,9 @@ dotnet ef database update --project src/Decisao.Infrastructure --configuration R
 Crie separadamente um login de aplicação sem propriedade das tabelas, sem superusuário e sem BYPASSRLS. Para os módulos atuais, conceda os privilégios abaixo ao papel da API. Use um segundo papel para o worker. Se o envio estiver desativado, basta conceder USAGE no esquema audit e SELECT em audit.revision.
 
 ```sql
-GRANT USAGE ON SCHEMA catalog, purchasing, finance TO decisao_app;
+GRANT USAGE ON SCHEMA catalog, purchasing, finance, sales TO decisao_app;
+GRANT SELECT, INSERT, UPDATE ON sales.sale, sales.cash_session TO decisao_app;
+GRANT SELECT, INSERT ON sales.sale_return TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON finance.account, finance.category, finance.cost_center,
     finance.title, finance.installment, finance.bank_line TO decisao_app;
 GRANT SELECT, INSERT ON finance.cash_entry, finance.ledger_pair TO decisao_app;
@@ -160,7 +162,7 @@ O papel usa as ações read, create, update e delete do respectivo recurso. Cate
 
 A cotação verifica a loja, resolve variação e embalagem e procura a faixa válida mais alta da loja antes da regra geral. Sem lista explícita ou faixa aplicável, usa o preço da variação multiplicado pelo fator. O percentual incide sobre essa base. Na embalagem base da variação padrão prevalece a promoção vigente quando menor. O arredondamento é para o par em duas casas.
 
-A resposta é uma fotografia dos dados comerciais no momento da consulta. A cotação **não grava venda ou baixa de estoque**. O módulo de vendas deverá persistir os campos históricos na linha confirmada para que uma alteração posterior do catálogo não mude uma reimpressão.
+A resposta é uma fotografia dos dados comerciais no momento da consulta. A cotação **não grava venda ou baixa de estoque**. O módulo de vendas persiste os campos históricos na linha confirmada para que uma alteração posterior do catálogo não mude uma reimpressão.
 
 ### Espelho offline
 
@@ -173,7 +175,7 @@ A resposta é uma fotografia dos dados comerciais no momento da consulta. A cota
 
 `CLIENT_CONTRACTS=true bash verify.sh` inclui os módulos HTTP dos três clientes. O desktop cria um produto e consulta o feed. React e Expo verificam o lookup, a escala do preço e a continuação do cursor. Os testes também cobrem concorrência, isolamento, custo oculto, vínculo de loja, descontos, grade e exclusões. Use ambiente descartável.
 
-Ficam para os próximos incrementos a persistência de vendas, fila de envio de vendas e OS, controle de dispositivos offline, preços automáticos por cliente, compartilhamento opcional de catálogos, restauração pela lixeira e paridade dos filtros e imagens do legado. Os aplicativos precisam de suporte específico para usar variações e tabelas novas no PDV offline. Não aponte um espelho de produção do sistema anterior para este feed parcial.
+Ficam para os próximos incrementos a fila de envio de OS, controle de dispositivos offline, preços automáticos por cliente, compartilhamento opcional de catálogos, restauração pela lixeira e paridade dos filtros e imagens do legado. Os aplicativos precisam de suporte específico para usar variações e tabelas novas no PDV offline. Não aponte um espelho de produção do sistema anterior para este feed parcial.
 
 ## Fase 3 · Estoque e kardex
 
@@ -224,7 +226,7 @@ O reenvio com o mesmo ID, operador e conteúdo não duplica efeitos. Alterar o c
 
 Os testes com PostgreSQL incluem atualização da etapa anterior, proteção do kardex contra SQL direto, disputa pela última unidade, rollback de um lote de ajustes, repetição, estorno, transferência de 20 com recebimentos de 17 e 3, custo por loja, restrição de acesso, rastreabilidade e revisão offline. Na contagem aberta com `freeze=false`, referência 100, contagem 98 e saída posterior de 5 resultam em 93. O padrão bloqueia a movimentação dos itens contados até fechamento ou cancelamento.
 
-A cobertura atual é de testes internos. A localização identifica um endereço por saldo. Os tipos lote e série são alternativos. A validade usa a data de São Paulo. Ainda faltam alerta antecipado de vencimento, lote e série simultâneos, aprovação e contagem cega, baixa parcial de uma reserva, tratamento de extravios em trânsito, integração automática com vendas e OS e testes das telas. As rotinas de conferência entre lojas exigem acesso a ambas. O módulo não emite documento fiscal.
+A cobertura atual é de testes internos. A localização identifica um endereço por saldo. Os tipos lote e série são alternativos. A validade usa a data de São Paulo. Ainda faltam alerta antecipado de vencimento, lote e série simultâneos, aprovação e contagem cega, baixa parcial de uma reserva, tratamento de extravios em trânsito, integração automática com OS e testes das telas. As rotinas de conferência entre lojas exigem acesso a ambas. O módulo não emite documento fiscal.
 
 ## Compras e contas a pagar
 
@@ -295,7 +297,7 @@ A migration `Finance` transfere os compromissos de compras para `finance.title` 
 | `financial-transfers` | POST com `fromAccountId`, `toAccountId` e `amount`. GET lista transferências. DELETE no ID estorna as duas pontas. |
 | `bank-statements` | POST `import-ofx` recebe `accountId` e `ofx` textual em BRL. GET lista linhas. POST `{id}/reconcile` com `transactionId` vincula uma linha a um movimento da mesma conta e valor com sinal. Para desvincular envie o campo nulo com permissão de estorno. |
 
-Contas e títulos sem loja exigem acesso a todos os estabelecimentos. A baixa e a transferência exigem o mesmo escopo de loja nas duas pontas. Ao pagar uma compra, escolha uma conta do estabelecimento que recebeu os produtos. A conta do tipo caixa representa um saldo financeiro. Abertura e fechamento de turno, sangria e suprimento por operador ficam para a etapa de PDV.
+Contas e títulos sem loja exigem acesso a todos os estabelecimentos. A baixa e a transferência exigem o mesmo escopo de loja nas duas pontas. Ao pagar uma compra, escolha uma conta do estabelecimento que recebeu os produtos. A conta do tipo caixa representa um saldo financeiro. As sessões do PDV registram a conferência por operador.
 
 ### Baixa e estorno
 
@@ -321,4 +323,57 @@ A importação OFX aceita um extrato por requisição, até 5.000 identificadore
 
 GET `reports/cash-flow` e GET `reports/dre` aceitam `dateFrom`, `dateTo` em AAAA-MM-DD e `storeId`. O período padrão é o mês corrente em São Paulo. O fluxo soma movimentos efetivos e mostra em separado as parcelas ainda abertas com vencimento no período. A projeção usa o saldo pendente no momento da consulta. Em períodos passados ela não reconstrói o que se previa naquela data.
 
-A DRE gerencial usa a competência dos títulos manuais, movimentos avulsos e ajustes financeiros. A compra entra como estoque contra fornecedores. Transferências e principal das baixas não geram resultado novamente. Cada linha de `finance.ledger_pair` guarda um débito e um crédito pelo mesmo valor. Gatilhos protegem os pares e os movimentos contra edição e exclusão. O modelo inicial usa grupos fixos e BRL. Ainda faltam plano contábil configurável, agrupamento por `dreGroup`, fechamento por período, CMV das vendas, recorrência, renegociação e rateio por múltiplos centros. Os testes de contrato exercitam os clientes HTTP. As telas e a integração bancária real exigem validação separada.
+A DRE gerencial usa a competência dos títulos manuais, movimentos avulsos e ajustes financeiros. A compra entra como estoque contra fornecedores. Transferências e principal das baixas não geram resultado novamente. Cada linha de `finance.ledger_pair` guarda um débito e um crédito pelo mesmo valor. Gatilhos protegem os pares e os movimentos contra edição e exclusão. O modelo inicial usa grupos fixos e BRL. Ainda faltam plano contábil configurável, agrupamento por `dreGroup`, fechamento por período, recorrência, renegociação e rateio por múltiplos centros. Os testes de contrato exercitam os clientes HTTP. As telas e a integração bancária real exigem validação separada.
+
+## Vendas e PDV
+
+A migration `Sales` cria `sales.sale`, `sales.cash_session` e `sales.sale_return` com chaves compostas e RLS forçado. Também acrescenta a origem da venda no financeiro. Use os privilégios listados no início deste arquivo. As rotas a seguir usam o prefixo `/v1`.
+
+### Configuração de uma loja para testes
+
+1. Crie uma conta financeira do tipo `cash` vinculada ao estabelecimento. Cadastre uma forma de pagamento `cash` com `allowsChange=true`. O dinheiro entra na conta da sessão aberta pelo operador.
+2. Para Pix, cadastre uma conta bancária e associe seu UUID a `financialAccountId` em uma forma `pix`. A API registra a informação de pagamento enviada pelo PDV. A confirmação pelo provedor ainda depende de integração.
+3. Para crediário, use `store_credit` com `generatesReceivable=true` e configure `maxInstallments`. Informe o cliente na venda. A condição de recebimento a prazo também vale para boleto. Métodos com prazo de liquidação positivo geram parcelas em aberto.
+4. Abra a sessão com POST `cash-sessions/open`, enviando `storeId`, `financialAccountId` e `openingAmount`. O valor inicial representa a contagem física. Para transferir o fundo inicial, informe também `fromAccountId` com a permissão de transferência. Abertura sem transferência preserva o saldo financeiro existente.
+
+### Ciclo do pedido
+
+| Rota | Efeito |
+|---|---|
+| POST `sales-orders/calculate` | Valida os itens e calcula preços, descontos, rateio e total sem persistir a venda. |
+| POST `sales-orders` | Cria rascunho ou conclui diretamente com `complete=true` e pagamentos. PUT no ID substitui os itens antes da conclusão. |
+| POST `sales-orders/{id}/quote` | Converte o rascunho em orçamento. |
+| POST `sales-orders/{id}/confirm` | Reserva as quantidades no depósito. A edição de pedido confirmado refaz a reserva na mesma transação. |
+| POST `sales-orders/{id}/complete` | Recebe `payments`, consome a reserva, registra saída, custo e recebimentos. A soma dos pagamentos precisa coincidir com a venda. |
+| GET `sales-orders/{id}/print` | Retorna dados para impressão e valor por extenso. Descrição, SKU, unidade, fator, preço, quantidade e descontos vêm da venda. Custos exigem `products.view_cost`. |
+| POST `sales-orders/{id}/cancel` | Exige `reason`. Libera reservas ou reverte uma venda concluída sem devolução. Uma baixa posterior precisa ser estornada antes. Conciliação bancária e caixa fechado impedem o estorno automático. |
+| POST `sales-orders/{id}/returns` | Para venda liquidada, informe UUID v7 em `id`, motivo em `reason` e `items` com `saleItemId` e `quantity`. O reembolso é em dinheiro no caixa aberto, com retorno ao estoque disponível. GET na mesma rota lista as devoluções. |
+
+O desconto geral é rateado pelo valor líquido dos itens. Redução do preço de referência ou desconto acima de 10% exige `sales.discount_override`. O percentual de comissão da linha é informado por quem tem `sales.view_all`. O relatório GET `reports/commissions` usa o líquido dos itens após devoluções e libera a comissão proporcionalmente ao principal recebido. O período é o da emissão da venda, com a posição atual das baixas. A DRE incorpora o custo das mercadorias vendidas, o estorno desse custo e as devoluções.
+
+### Exemplo de venda mista
+
+Substitua os identificadores pelos UUIDs de teste. Com preço de R$ 20 por unidade, o cliente entrega R$ 50 em espécie e paga R$ 40 por Pix. O caixa registra R$ 20 líquidos, com troco de R$ 30. O banco recebe R$ 40 se a tarifa for zero.
+
+```json
+{
+  "id": "<uuid-v7-da-venda>",
+  "channel": "mobile",
+  "storeId": "<loja>",
+  "complete": true,
+  "items": [
+    { "productId": "<produto>", "quantity": "3.0000", "unitPrice": "20.00" }
+  ],
+  "payments": [
+    { "paymentMethodId": "<dinheiro>", "amount": "20.00", "receivedAmount": "50.00" },
+    { "paymentMethodId": "<pix>", "amount": "40.00" }
+  ]
+}
+```
+
+### Caixa, sincronização e limites
+
+- GET `cash-sessions/current?storeId=...` localiza a sessão do operador. GET `cash-sessions/{id}/summary` resume pagamentos e valor esperado. POST `supply` ou `withdrawal` no ID movimenta o caixa com `amount` e UUID v7 opcional em `id` para repetição segura. POST `close` compara `closingAmountDeclared` com o esperado. Diferenças ficam registradas para apuração.
+- Mobile e desktop podem acrescentar `offlineAt` com fuso ao POST de conclusão direta. O UUID v7 da venda é obrigatório nesse caso. Mesmo operador, UUID e conteúdo retornam a venda atual sem nova saída ou cobrança. Conteúdo divergente retorna 409. Venda em espécie anterior à abertura atual ou sem turno aberto retorna 409 `cash_session_review`. Preserve a pendência no dispositivo para conferência. Não altere o horário nem crie um segundo UUID para forçar a entrada.
+- O feed inclui `sales_order` e `cash_session` conforme loja, operador e permissões. O escopo de cursor mudou. Em 410, reinicialize o espelho e preserve a fila local. A validação usa os clientes HTTP de desktop, web e mobile em ambiente local. A operação das telas, do SQLite e da fila completa com o aparelho desconectado ainda requer testes de ponta a ponta.
+- A devolução parcial usa o líquido proporcional e o custo original. Para itens rastreados, devolva a linha inteira com seus lotes ou séries. Frete e despesas adicionais ficam fora do reembolso. Ainda faltam troca com crédito, devolução para quarentena, entrega fracionada, regularização assistida de vendas tardias, aprovação delegada de desconto, fechamento de comissão, conciliação de cartões e integração fiscal. O comprovante é comercial.

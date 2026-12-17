@@ -26,9 +26,12 @@ internal sealed partial class CatalogService
         var profile = Query("profile") ?? "desktop";
         if (profile is not ("desktop" or "mobile")) throw Invalid("profile");
         if (!int.TryParse(Query("limit") ?? "500", out var limit) || limit is < 1 or > 1000) throw Invalid("limit");
-        var entities = ReadPermissions.Where(pair => can(pair.Value + ".read")).Select(x => x.Key).Order().ToArray();
+        var entities = ReadPermissions.Where(pair => can(pair.Value + ".read")).Select(x => x.Key).ToList();
+        if (can("sales.read")) entities.Add("sales_order");
+        if (can("cash_sessions.open") || can("cash_sessions.read_all")) entities.Add("cash_session");
+        entities.Sort(StringComparer.Ordinal);
         var allowed = await stores.OrderBy(x => x.Id).Select(x => x.Id).ToArrayAsync(Ct);
-        var scopeText = $"catalog-v1|{Tenant}|{Company}|{db.Scope.ActorId}|{profile}|{Costs}|{string.Join(',', entities)}|{string.Join(',', allowed)}";
+        var scopeText = $"catalog-v2|{can("sales.view_all")}|{can("cash_sessions.read_all")}|{Tenant}|{Company}|{db.Scope.ActorId}|{profile}|{Costs}|{string.Join(',', entities)}|{string.Join(',', allowed)}";
         var scope = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(scopeText)));
         var protector = protection.CreateProtector("decisao.catalog.cursor.v1", scope);
         var since = Query("since");
@@ -43,19 +46,31 @@ internal sealed partial class CatalogService
             catch (CryptographicException) { throw Problem(410, "sync_reset"); }
         }
 
+        var orders = Sales();
+        var sessions = Registers();
         var rows = await db.Set<CatalogChange>().AsNoTracking()
             .Where(x => x.TenantId == Tenant && x.CompanyId == Company && x.Position > start &&
                 entities.Contains(x.Entity) && (x.StoreId == null || allowed.Contains(x.StoreId.Value)))
+            .Where(x => x.Entity != "sales_order" || orders.Any(d => d.Id == x.RecordId))
+            .Where(x => x.Entity != "cash_session" || sessions.Any(d => d.Id == x.RecordId))
             .Where(x => !db.Set<CatalogChange>().Any(newer => newer.TenantId == x.TenantId &&
                 newer.CompanyId == x.CompanyId && newer.Entity == x.Entity &&
                 newer.RecordId == x.RecordId && newer.Position > x.Position))
             .OrderBy(x => x.Position).Take(limit + 1).ToListAsync(Ct);
         var more = rows.Count > limit;
         if (more) rows.RemoveAt(limit);
+        var saleIds = rows.Where(x => x.Entity == "sales_order").Select(x => x.RecordId).ToArray();
+        var shiftIds = rows.Where(x => x.Entity == "cash_session").Select(x => x.RecordId).ToArray();
+        var saleRows = await orders.Where(d => saleIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, Ct);
+        var shiftRows = await sessions.Where(d => shiftIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, Ct);
         var changes = new List<object>();
         foreach (var row in rows)
         {
-            if (row.Payload == null) changes.Add(new { entity = row.Entity, op = "delete", id = row.RecordId });
+            if (row.Entity == "sales_order")
+                changes.Add(new { entity = row.Entity, op = "upsert", id = row.RecordId, data = SaleView(saleRows[row.RecordId]) });
+            else if (row.Entity == "cash_session")
+                changes.Add(new { entity = row.Entity, op = "upsert", id = row.RecordId, data = RegisterView(shiftRows[row.RecordId]) });
+            else if (row.Payload == null) changes.Add(new { entity = row.Entity, op = "delete", id = row.RecordId });
             else
             {
                 var data = JsonNode.Parse(row.Payload)!.AsObject();
