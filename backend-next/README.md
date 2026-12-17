@@ -1,4 +1,4 @@
-# decisao.net • Fundação, identidade, catálogo, estoque, compras, financeiro, vendas, ordens de serviço e fundação fiscal em .NET 11
+# decisao.net • Fundação, identidade, catálogo, estoque, compras, financeiro, vendas, ordens de serviço e simulação tributária em .NET 11
 
 Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isolada em `backend-next/`. A solução não substitui os hosts de `api/`, `backend/` ou `core/`. Nenhuma migration deve ser aplicada a um banco do legado.
 
@@ -6,7 +6,7 @@ Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isol
 
 - API JIT com FastEndpoints em `GET /health/live` e verificação de conexão e tabela em `GET /health/ready`. Worker verifica a leitura de `audit.revision` ao iniciar e pode processar a fila de e-mail.
 - IDs monotônicos UUID v7 recuperados da [implementação histórica](https://github.com/elieserme/war/blob/f94625d84855034322ff6c8acead1c4bb331c523/backend/src/Decisao.Api/Common/Ids.cs). Domínio e configurações adaptados ao novo escopo composto.
-- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement, CommercialCatalog, Inventory, Purchasing, Finance, Sales, Services e FiscalFoundation. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
+- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement, CommercialCatalog, Inventory, Purchasing, Finance, Sales, Services, FiscalFoundation e TaxDetermination. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
 - Filtros globais e RLS forçado com escopo local à transação. Uma revisão JSONB por gravação, com campos explícitos, ator e correlação. Gravações de negócio deverão usar o interceptor ou integrar a auditoria explicitamente para SQL direto.
 
 ## Testes com banco descartável
@@ -37,7 +37,8 @@ dotnet ef database update --project src/Decisao.Infrastructure --configuration R
 Crie separadamente um login de aplicação sem propriedade das tabelas, sem superusuário e sem BYPASSRLS. Para os módulos atuais, conceda os privilégios abaixo ao papel da API. Use um segundo papel para o worker. Se o envio estiver desativado, basta conceder USAGE no esquema audit e SELECT em audit.revision.
 
 ```sql
-GRANT USAGE ON SCHEMA catalog, purchasing, finance, sales, service, fiscal TO decisao_app;
+GRANT USAGE ON SCHEMA catalog, purchasing, finance, sales, service, fiscal, tax TO decisao_app;
+GRANT SELECT, INSERT ON tax.rule_version, tax.calculation_item TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON fiscal.issuer, fiscal.credential, fiscal.number_series TO decisao_app;
 GRANT SELECT, INSERT ON fiscal.reservation TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON catalog.service_order_question, catalog.contract_template, service.work_order TO decisao_app;
@@ -472,4 +473,79 @@ O teste usa certificado autoassinado gerado em memória. A importação ainda n�
 - POST `/series` exige `fiscal.manage`. Exemplo para a central — `{"environment":"homologation","model":55,"series":1}`. Os modelos 55 e 65 têm contadores independentes. A faixa de teste adotada é 1 a 889 para séries. Produção está bloqueada também no banco.
 - Para dedicar uma série do modelo 65 ao caixa offline, acrescente `terminalId` UUID v7. O servidor recusa reservas nessa série. Essa vinculação ainda não entrega uma fila de emissão ao dispositivo.
 - POST `/series/{id}/reservations` exige `fiscal.issue` e recebe `documentId` UUID v7 estável. A primeira reserva retorna 201. A repetição na mesma série devolve 200 com o número original. A troca de série para o mesmo documento retorna 409. A sequência começa em 1 e não reinicia ao atingir o limite.
-- A API serializa as escritas fiscais por estabelecimento dentro da transação PostgreSQL. O registro da reserva, o contador e a auditoria são confirmados juntos. Uma reserva guarda a revisão do perfil. O retrato completo do documento, a determinação tributária por vigência e a fila de transmissão pertencem às próximas etapas.
+- A API serializa as escritas fiscais por estabelecimento dentro da transação PostgreSQL. O registro da reserva, o contador e a auditoria são confirmados juntos. Uma reserva guarda a revisão do perfil. O retrato completo do documento, a integração do simulador por vigência com a emissão e a fila de transmissão pertencem às próximas etapas.
+
+## Simulação tributária por item
+
+A migration `TaxDetermination` cria `tax.rule_version` e `tax.calculation_item`. Aplique os privilégios do início do documento. Ambas usam RLS forçado. A conta da API tem apenas leitura e inserção nas tabelas. As escritas entram na auditoria da empresa. O perfil fiscal e o produto ou serviço devem existir na loja ou no catálogo da empresa.
+
+**Uso interno com parâmetros de teste.** A simulação não gera lançamentos, reservas fiscais ou documentos. Não há alíquotas legais predefinidas. Os códigos e percentuais abaixo são fictícios e servem apenas para reproduzir a aritmética.
+
+Todas as rotas usam a base `/v1/fiscal/establishments/{storeId}/tax`.
+
+| Método e rota | Permissão | Resultado |
+|---|---|---|
+| POST `/rules` | `fiscal.manage` | Publica uma versão de teste com referência e vigência |
+| GET `/rules` | `fiscal.read` | Lista as versões, incluindo futuras e encerradas |
+| POST `/simulate` | `fiscal.read` | Calcula sem gravar |
+| POST `/calculations` | `fiscal.issue` | Calcula e guarda a memória de simulação |
+| GET `/calculations/{id}` | `fiscal.read` | Lê os dados guardados, sem recalcular |
+
+### Publicação de versões
+
+Exemplo de POST `/rules` para um perfil de teste MEI em SP.
+
+```json
+{
+  "scenario": {
+    "regime": "mei",
+    "state": "SP",
+    "destination": "SP",
+    "operation": "sale",
+    "recipient": "consumer",
+    "classification": "19059090",
+    "origin": 0,
+    "cest": null,
+    "municipality": null
+  },
+  "validFrom": "2026-01-01",
+  "validUntil": null,
+  "reference": "Teste aritmético sem valor fiscal",
+  "cfop": "5102",
+  "components": [
+    { "tax": "pis", "code": "99", "rate": 5, "reduction": 10, "includeFreight": true }
+  ]
+}
+```
+
+A correspondência é exata. Os valores nulos também participam da chave. A operação `sale` utiliza NCM, origem e CEST do produto. Na operação `service`, use o código cadastrado em `serviceCode` como classificação, informe o município do cenário com sete dígitos e omita CFOP, origem e CEST. Os destinatários previstos são `consumer` e `taxpayer`.
+
+Publique em ordem cronológica para o mesmo cenário. O início inclui a data e o fim a exclui. Uma nova versão sucede uma regra aberta no dia de início da nova versão. Se houver fim explícito, a versão seguinte só pode começar nessa data ou depois dela. Sobreposição ou início repetido retorna 409. O término da versão mais recente não reativa a anterior.
+
+### Cálculo e histórico
+
+Exemplo de POST `/simulate` ou `/calculations`. Substitua `productId` pelo ID do produto de teste com a classificação acima. Use um UUID v7 por item em `id`. O campo opcional `variantId` seleciona uma variação. Sem ele, o sistema usa a padrão.
+
+```json
+{
+  "id": "019b07c1-35be-7219-b3b0-f97729bed081",
+  "productId": "019b07c1-35be-7219-b3b0-f97729bed082",
+  "competence": "2026-12-31",
+  "operation": "sale",
+  "destination": "SP",
+  "recipient": "consumer",
+  "amounts": { "quantity": 10, "unitPrice": 10, "discount": 5, "freight": 2 }
+}
+```
+
+O algoritmo `ad-valorem-v1` arredonda o bruto do item, subtrai o desconto e inclui frete apenas nos componentes configurados. Calcula a dedução percentual, subtrai a dedução e aplica a alíquota à base. Bruto, dedução e resultado usam duas casas decimais com empate afastado de zero. No exemplo, o bruto é 100,00. Após desconto e frete restam 97,00. A dedução de 9,70 leva à base de 87,30 e o resultado arredondado é 4,37.
+
+O primeiro registro responde 201. Repetir o mesmo conteúdo e ID devolve 200 com o retrato original. Mudar a entrada mantendo o ID gera 409. A memória preserva perfil fiscal e revisão, classificação, descrição, unidade, variação, parâmetros, versão e resultados. A competência seleciona a regra. Para uma nova simulação, o perfil e o catálogo são os atuais. Para consultar um cálculo anterior, use seu ID.
+
+Sem regra vigente ou classificação suficiente, a resposta 422 identifica o item, o campo e o motivo. Confira a situação da regra antes de reenviar. Nenhum componente é calculado implicitamente.
+
+### Limites e homologação
+
+O cálculo percentual simples aceita identificadores `icms`, `ipi`, `pis`, `cofins`, `iss`, `ibs_state`, `ibs_city` e `cbs`. Para IBS e CBS, informe também `taxClass` com seis dígitos. A validação estrutural não comprova a combinação fiscal dos códigos. A API não verifica se a lista de tributos está completa.
+
+Ainda faltam a homologação por operação, a validação das tabelas oficiais por vigência, as fórmulas específicas de ST, FCP, DIFAL, retenções e IS, as devoluções, os regimes de transição e a integração com a emissão. Consulte o [plano de determinação tributária](../docs/architecture/16-tax.md), o [Portal da NF-e](https://www.nfe.fazenda.gov.br/portal/principal.aspx) e a [documentação da NFS-e](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual).

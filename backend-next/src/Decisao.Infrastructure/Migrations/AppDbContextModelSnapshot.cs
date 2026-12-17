@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261217165415_FiscalFoundation";
+    public override string LastMigrationId => "20261217170019_TaxDetermination";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -3377,6 +3377,112 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("store", "organization");
             });
 
+        modelBuilder.Entity("Decisao.Domain.Tax.CalculationItem", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("StoreId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("store_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateOnly>("Competence")
+                    .HasColumnType("date")
+                    .HasColumnName("competence");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid>("ProductId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("product_id");
+
+                b.Property<string>("Request")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("request");
+
+                b.Property<Guid>("RuleId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("rule_id");
+
+                b.Property<string>("Snapshot")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("snapshot");
+
+                b.HasKey("TenantId", "CompanyId", "StoreId", "Id");
+
+                b.HasIndex("TenantId", "CompanyId", "ProductId");
+
+                b.HasIndex("TenantId", "CompanyId", "StoreId", "Competence");
+
+                b.HasIndex("TenantId", "CompanyId", "StoreId", "RuleId");
+
+                b.ToTable("calculation_item", "tax");
+            });
+
+        modelBuilder.Entity("Decisao.Domain.Tax.RuleVersion", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("StoreId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("store_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Policy")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("policy");
+
+                b.Property<string>("Selector")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("selector");
+
+                b.Property<DateOnly>("ValidFrom")
+                    .HasColumnType("date")
+                    .HasColumnName("valid_from");
+
+                b.Property<DateOnly?>("ValidUntil")
+                    .HasColumnType("date")
+                    .HasColumnName("valid_until");
+
+                b.Property<int>("Version")
+                    .HasColumnType("integer")
+                    .HasColumnName("version");
+
+                b.HasKey("TenantId", "CompanyId", "StoreId", "Id");
+
+                b.HasIndex("TenantId", "CompanyId", "StoreId", "Selector", "ValidFrom")
+                    .IsUnique();
+
+                b.ToTable("rule_version", "tax", t =>
+                    {
+                        t.HasCheckConstraint("ck_validity", "version > 0 AND (valid_until IS NULL OR valid_until > valid_from)");
+                    });
+            });
+
         modelBuilder.Entity("Decisao.Domain.Tenant", b =>
             {
                 b.Property<Guid>("Id")
@@ -4774,6 +4880,30 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Decisao.Domain.Company", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Domain.Tax.CalculationItem", b =>
+            {
+                b.HasOne("Decisao.Domain.Commercial.Product", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "ProductId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Decisao.Domain.Tax.RuleVersion", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "StoreId", "RuleId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Domain.Tax.RuleVersion", b =>
+            {
+                b.HasOne("Decisao.Domain.Fiscal.Issuer", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "StoreId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
