@@ -21,7 +21,8 @@ public sealed partial class IdentityTests
     [InlineData("65","791011130001",true)]
     [InlineData("55","791011140001",false,"simples_nacional")]
     [InlineData("65","791011150001",false,"simples_nacional")]
-    public async Task NfeSignedHomologationLayout(string model,string root,bool badAddress,string regime = "mei")
+    [InlineData("65","791011160001",false,"simples_nacional",true)]
+    public async Task NfeSignedHomologationLayout(string model,string root,bool badAddress,string regime = "mei",bool mixed = false)
     {
         using var configured = app.WithWebHostBuilder(b => b.ConfigureServices(s =>
             s.AddKeyedSingleton<IDataProtectionProvider>("fiscal",TestKeys)));
@@ -41,8 +42,26 @@ public sealed partial class IdentityTests
         (await c.PutAsync(fiscal+"/certificate",form)).EnsureSuccessStatusCode();
         var (storeId,_,paymentMethodId,_) = await Register(c);
         var productId = await DocumentProduct(c);
+        var pix = Ids.New();
+        var dynamicPix = Ids.New();
+        var credit = Ids.New();
+        var debit = Ids.New();
+        object[] payments = [new { paymentMethodId,amount = 20 }];
+        if (mixed)
+        {
+            var financialAccountId = await AccountFor(c,storeId);
+            Task<Guid> Method(string kind) => Create(c,"payment-methods",new { name = kind,kind,financialAccountId,maxInstallments = 3 });
+            var pixMethod = await Method("pix");
+            payments = [
+                new { paymentMethodId,amount = 4,receivedAmount = 10 },
+                new { id = pix,paymentMethodId = pixMethod,amount = 4 },
+                new { id = dynamicPix,paymentMethodId = pixMethod,amount = 4,authorizationCode = "PIX123" },
+                new { id = credit,paymentMethodId = await Method("credit_card"),amount = 4,installments = 2,cardBrand = "01",authorizationCode = "ABC123" },
+                new { id = debit,paymentMethodId = await Method("debit_card"),amount = 4,cardBrand = "02" }
+            ];
+        }
         var saleId = await Create(c,"sales-orders",new { storeId,complete = true,customerDocument = model == "55" ? "12345678909" : null,
-            items = new[] { new { productId,quantity = 2 } },payments = new[] { new { paymentMethodId,amount = 20 } } });
+            items = new[] { new { productId,quantity = 2 } },payments });
         var series = await Call(c,fiscal+"/series",new { model = int.Parse(model),series = 1,environment = "homologation" },201);
         await Call(c,fiscal+"/tax/rules",new { scenario = new Scenario(regime,"SP","SP","sale","consumer","19059090",0,null,null),
             validFrom = "2020-01-01",reference = "Synthetic",cfop = "5102",
@@ -52,7 +71,22 @@ public sealed partial class IdentityTests
         var address = new { name = badAddress ? new string('A',100) : "Rua Teste",number = "1",district = "Centro",
             city = "Sao Paulo",municipality = "3550308",zip = "01001000" };
         var input = new { id = Ids.New(),saleId,model,seriesId = Id(series),destination = "SP",recipient = "consumer",
-            nfe = new { issuerAddress = address,customerAddress = model == "55" ? address : null } };
+            nfe = new { issuerAddress = address,customerAddress = model == "55" ? address : null,
+                payments = mixed ? new object[] {
+                    new { paymentId = credit,integration = 1,acquirerCnpj = cnpj },
+                    new { paymentId = pix,pixType = "static" },
+                    new { paymentId = debit,integration = 2 },
+                    new { paymentId = dynamicPix,pixType = "dynamic",integration = 1,acquirerCnpj = cnpj }
+                } : null } };
+        if (mixed)
+        {
+            var details = input.nfe.payments!;
+            await Call(c,docs,input with { nfe = input.nfe with { payments = null } },422);
+            await Call(c,docs,input with { nfe = input.nfe with { payments = [..details,details[0]] } },422);
+            await Call(c,docs,input with { nfe = input.nfe with { payments = [
+                new { paymentId = credit,integration = 1 },..details.Skip(1)] } },422);
+        }
+        await Call(c,docs,input with { nfe = input.nfe with { issuerAddress = address with { municipality = "3304557" } } },422);
         await Call(c,docs,input with { destination = "RJ" },422);
         await Call(c,docs,input,201);
         await Call(c,docs,input);
@@ -82,6 +116,15 @@ public sealed partial class IdentityTests
         Assert.Equal(regime == "mei" ? "4" : "1",Field("CRT").InnerText);
         Assert.Equal("2",Field("tpAmb").InnerText);
         Assert.Equal("20.00",Field("vNF").InnerText);
+        if (mixed)
+        {
+            string[] Values(string tag) => xml.GetElementsByTagName(tag,ns).Cast<XmlElement>().Select(x => x.InnerText).ToArray();
+            Assert.Equal(new[] { "01","20","17","03","04" },Values("tPag"));
+            Assert.Equal(new[] { "0","0","0","1","0" },Values("indPag"));
+            Assert.Equal(new[] { "PIX123","ABC123" },Values("cAut"));
+            Assert.Equal("6.00",Field("vTroco").InnerText);
+            Assert.Equal("10.00",Field("vPag").InnerText);
+        }
         var id = Field("infNFe").GetAttribute("Id");
         Assert.Matches("^NFe[0-9]{44}$",id);
         Assert.Equal(cnpj,id.Substring(9,14));

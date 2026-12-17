@@ -62,6 +62,6 @@ internal sealed partial class NfeWriter
             "vProd","vFrete","vSeg","vDesc","vII","vIPI","vIPIDevol","vPIS","vCOFINS","vOutro","vNF" })
             totals.Add(E(field,Money(field switch { "vProd" => gross,"vFrete" => freight,"vDesc" => discount,"vNF" => total,_ => 0m })));
         info.Add(E("total",totals),E("transp",E("modFrete",9)),
-            E("pag",E("detPag",E("tPag","01"),E("vPag",Money(total)))));
+            Payments(snapshot.GetProperty("nfe"),total));
     }
 }

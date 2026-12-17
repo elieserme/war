@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -11,7 +12,8 @@ using Decisao.Domain.Fiscal;
 namespace Decisao.Api.Fiscal.NFe;
 
 internal sealed record Street(string Name,string Number,string District,string City,string Municipality,string Zip);
-internal sealed record Layout(Street IssuerAddress,Street? CustomerAddress = null);
+internal sealed record Layout(Street IssuerAddress,Street? CustomerAddress = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PaymentDetail[]? Payments = null);
 internal sealed class Unsupported(string field) : Exception(field);
 internal interface INfeWriter
 {
@@ -35,22 +37,22 @@ internal sealed partial class NfeWriter : INfeWriter
         return prefix + (digit >= 10 ? "0" : digit.ToString(Inv));
     }
 
-    private static XElement Address(string name,Street? address)
+    private static XElement Address(string name,Street? address,string state)
     {
-        if (address == null || address.Municipality?.StartsWith("35",StringComparison.Ordinal) != true ||
+        if (address == null || !Regions.Matches(state,address.Municipality) ||
             address.Zip == null || !Cnpj.IsValidZipCode(address.Zip)) throw new Unsupported(name);
         return E(name,E("xLgr",address.Name),E("nro",address.Number),E("xBairro",address.District),
-            E("cMun",address.Municipality),E("xMun",address.City),E("UF","SP"),E("CEP",address.Zip),
+            E("cMun",address.Municipality),E("xMun",address.City),E("UF",state),E("CEP",address.Zip),
             E("cPais","1058"),E("xPais","BRASIL"));
     }
 
-    private static XElement? Recipient(JsonElement snapshot,Layout layout,bool retail)
+    private static XElement? Recipient(JsonElement snapshot,Layout layout,bool retail,string state)
     {
         var doc = snapshot.GetProperty("customerDocument").GetString();
         if (string.IsNullOrEmpty(doc) && retail && layout.CustomerAddress == null) return null;
         if (doc == null || !Cnpj.IsValidCpf(doc)) throw new Unsupported("customerDocument");
         return E("dest",E("CPF",doc),E("xNome","NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"),
-            retail && layout.CustomerAddress == null ? null : Address("enderDest",layout.CustomerAddress),E("indIEDest",9));
+            retail && layout.CustomerAddress == null ? null : Address("enderDest",layout.CustomerAddress,state),E("indIEDest",9));
     }
 
     private static XElement Build(LocalDocument d)
@@ -61,30 +63,32 @@ internal sealed partial class NfeWriter : INfeWriter
         var layout = extra.GetProperty("layout").Deserialize<Layout>(JsonSerializerOptions.Web)!;
         var retail = d.Model == "65";
         var municipality = Text(issuer,"municipality");
-        if (Text(issuer,"state") != "SP" || layout.IssuerAddress?.Municipality != municipality)
+        var state = Text(issuer,"state");
+        var code = Regions.Code(state);
+        if (layout.IssuerAddress?.Municipality != municipality || !Regions.Matches(state,municipality))
             throw new Unsupported("issuerAddress");
         var cnpj = Text(issuer,"cnpj");
         var series = s.GetProperty("series").GetInt32();
         var number = s.GetProperty("number").GetInt32();
-        var date = TimeZoneInfo.ConvertTime(new DateTimeOffset(d.CreatedAt),TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"));
+        var date = TimeZoneInfo.ConvertTime(new DateTimeOffset(d.CreatedAt),Regions.Zone(state,municipality));
         if (DateOnly.FromDateTime(date.DateTime) != s.GetProperty("issueDate").Deserialize<DateOnly>()) throw new Unsupported("issueDate");
         var cnf = Text(extra,"numericCode");
-        var access = AccessKey(FormattableString.Invariant($"35{date:yyMM}{cnpj}{d.Model}{series:000}{number:000000000}1{cnf}"));
-        var ide = E("ide",E("cUF",35),E("cNF",cnf),E("natOp","VENDA"),E("mod",d.Model),E("serie",series),
+        var access = AccessKey(FormattableString.Invariant($"{code}{date:yyMM}{cnpj}{d.Model}{series:000}{number:000000000}1{cnf}"));
+        var ide = E("ide",E("cUF",code),E("cNF",cnf),E("natOp","VENDA"),E("mod",d.Model),E("serie",series),
             E("nNF",number),E("dhEmi",date.ToString("yyyy-MM-dd'T'HH:mm:sszzz",Inv)),E("tpNF",1),
             E("idDest",1),E("cMunFG",municipality),E("tpImp",retail ? 4 : 1),E("tpEmis",1),E("cDV",access[^1].ToString()),
             E("tpAmb",2),E("finNFe",1),E("indFinal",1),E("indPres",1),E("procEmi",0),E("verProc","Decisao-1"));
-        var emit = E("emit",E("CNPJ",cnpj),E("xNome",Text(extra,"legalName")),Address("enderEmit",layout.IssuerAddress),
+        var emit = E("emit",E("CNPJ",cnpj),E("xNome",Text(extra,"legalName")),Address("enderEmit",layout.IssuerAddress,state),
             E("IE",Text(issuer,"stateRegistration")),E("CRT",Text(issuer,"regime") switch {
                 "mei" => 4, "simples_nacional" => 1, _ => throw new Unsupported("regime") }));
         var info = E("infNFe",new XAttribute("versao","4.00"),new XAttribute("Id","NFe"+access),
-            ide,emit,Recipient(s,layout,retail));
+            ide,emit,Recipient(s,layout,retail,state));
         AddItems(info,s,retail);
         var root = E("NFe",info);
         if (retail)
         {
-            const string portal = "https://www.homologacao.nfce.fazenda.sp.gov.br/";
-            root.Add(E("infNFeSupl",E("qrCode",portal+"qrcode?p="+access+"|3|2"),E("urlChave",portal+"consulta")));
+            var portal = Regions.Homologation(state);
+            root.Add(E("infNFeSupl",E("qrCode",portal.Qr+"?p="+access+"|3|2"),E("urlChave",portal.Lookup)));
         }
         return root;
     }

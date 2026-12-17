@@ -620,12 +620,12 @@ Para testar a geração de XML dos modelos 55 e 65, inclua o campo `nfe` no POST
 }
 ```
 
-O modelo 55 exige CPF válido no retrato da venda e endereço do destinatário. O modelo 65 admite consumidor sem identificação se o endereço do cliente também for omitido. A NFC-e inclui URL de consulta e conteúdo do QR Code versão 3 de homologação de SP.
+O modelo 55 exige CPF válido no retrato da venda e endereço do destinatário. O modelo 65 admite consumidor sem identificação se o endereço do cliente também for omitido. A NFC-e inclui URL de consulta e conteúdo do QR Code versão 3 de homologação da UF emitente.
 
 O cenário implementado é restrito a estes dados de teste.
 
-- Perfil MEI ou Simples Nacional em SP, CNPJ numérico, inscrição estadual e município correspondente ao endereço. A série é central e o ambiente é sempre `tpAmb=2`.
-- Venda presencial no canal `counter`, dentro de SP, consumidor final, data da solicitação igual à da venda em São Paulo. Apenas mercadorias com fator de embalagem 1, preço positivo e um pagamento integral em dinheiro, sem troco, frete ou despesas adicionais. OS e vendas offline ficam fora deste adaptador.
+- Perfil MEI ou Simples Nacional em qualquer uma das 27 UFs, CNPJ numérico, inscrição estadual e município correspondente ao endereço. A série é central e o ambiente é sempre `tpAmb=2`.
+- Venda presencial no canal `counter`, dentro da UF do emitente, consumidor final, data da solicitação no fuso local igual à data da venda. Apenas mercadorias com fator de embalagem 1, preço positivo, sem frete ou despesas adicionais. Dinheiro, PIX e cartões podem ser combinados conforme a seção seguinte. OS e vendas offline ficam fora deste adaptador.
 - Regra sintética com três componentes de alíquota zero, sem dedução, ICMS com CSOSN 102 e PIS e COFINS com CST de 04 a 09. O enquadramento tributário deve ser validado pelo responsável fiscal antes de qualquer uso real.
 
 Envie o evento `sign` no ID. A API utiliza o número reservado, o código numérico gerado na solicitação, os valores do retrato, os dados de classificação e o certificado de teste do estabelecimento. O adaptador gera a chave de 44 dígitos com módulo 11 e assina `infNFe` por referência ao ID. RSA-SHA1 e SHA-1 ficam restritos ao padrão de assinatura do XSD deste leiaute. O resumo do arquivo armazenado continua em SHA-256.
@@ -636,3 +636,39 @@ O adaptador carrega os XSD incorporados ao [Unimake.DFe 20261214.1700.25](https:
 - Um erro XSD devolve 422 `nfe_schema_invalid` sem publicar o arquivo. O documento permanece em `requested`. Se for necessário corrigir a solicitação original, use `abandon` com motivo e crie outra solicitação com novo UUID. A reserva anterior permanece no histórico.
 
 Consulte os [esquemas do Portal Nacional](https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w%3D) e os [endereços da SEFAZ-SP](https://portal.fazenda.sp.gov.br/servicos/nfce/Paginas/WebServices.aspx) ao atualizar a versão.
+
+### Cobertura territorial e pagamentos do XML
+
+A UF do perfil define o prefixo da chave, o campo `cUF` e a UF dos endereços. O município do emitente deve coincidir com o do perfil. O adaptador confere o formato e o prefixo de UF dos códigos municipais de sete dígitos. A existência de cada município e a correspondência entre CEP e logradouro continuam pendentes. Consulte a [tabela de códigos do IBGE](https://www.ibge.gov.br/explica/codigos-dos-municipios.php).
+
+A data de emissão é calculada no fuso do emitente. O adaptador diferencia o oeste do Amazonas e Fernando de Noronha. A API comercial ainda usa São Paulo como data padrão. Perto da meia-noite, informe a data local correta em `issueDate` ao criar a venda. O erro 422 `unsupported_nfe_issueDate` evita reservar um número quando a data da venda diverge da solicitação local.
+
+Para o modelo 65, as URLs de consulta e QR Code de homologação vêm dos recursos por UF do Unimake.DFe, com o endereço curto já utilizado em SP. Os testes assinam e validam localmente os modelos 55 e 65 nas 27 UFs com dados sintéticos. Não acessam os portais. Confira a disponibilidade e as regras estaduais antes da homologação externa.
+
+### Informações complementares de pagamento
+
+Use a coleção `payments` da venda concluída para obter os IDs. No POST da solicitação fiscal, adicione `payments` dentro de `nfe`, ao lado de `issuerAddress`. Cada `paymentId` identifica a linha paga na venda e é diferente de `paymentMethodId`, que identifica o cadastro do meio. A ordem dos complementos é livre. Os valores, as parcelas, a autorização e a bandeira vêm da venda.
+
+| Tipo na venda | Dados adicionais em nfe.payments | XML de teste |
+|---|---|---|
+| cash | Omitir a linha | 01 com valor recebido e troco no grupo de pagamentos |
+| pix | pixType static | 20 |
+| pix | pixType dynamic e integration | 17 |
+| credit_card | integration | 03, com indPag igual a 1 quando parcelado |
+| debit_card | integration | 04 |
+
+Exemplo dos complementos para uma venda com dinheiro, PIX estático e cartão de crédito integrado. Substitua os IDs e o CNPJ pelos dados sintéticos do seu cenário.
+
+```json
+{
+  "payments": [
+    { "paymentId": "019b07c1-35be-7219-b3b0-f97729bed101", "pixType": "static" },
+    { "paymentId": "019b07c1-35be-7219-b3b0-f97729bed102", "integration": 1, "acquirerCnpj": "11222333000181" }
+  ]
+}
+```
+
+- Para integração 1, informe `acquirerCnpj` e registre `authorizationCode` no pagamento da venda. A integração 2 representa operação não integrada. A API nunca deduz a modalidade de PIX pelo TXID.
+- Quando informada, `cardBrand` deve conter o código de dois dígitos. O adaptador não mapeia nomes comerciais. Apenas crédito admite múltiplas parcelas neste XML. O valor integral do crédito é apresentado uma vez.
+- A soma recebida menos o troco deve coincidir com o total. A API rejeita complementos duplicados, faltantes ou estranhos à venda com 422 `unsupported_nfe_payment` antes da reserva. Ao corrigir dados, preserve a conciliação com a venda.
+- O retrato guarda os dados de pagamento usados no XML. Solicitações anteriores sem esse grupo conservam a regra original de pagamento integral em dinheiro.

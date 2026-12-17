@@ -86,18 +86,26 @@ internal sealed partial class FiscalService
         var selected = lines.Where(x => (kinds[x.Product.ProductId] == "service") == service).ToArray();
         if (selected.Length == 0 || sale.FreightAmount != 0 && kinds.Values.All(k => k == "service"))
             return Error(422,"unsupported_items");
+        var createdAt = DateTime.UtcNow;
         object? nfe = null;
         if (input.Nfe != null)
         {
-            if (service || issuer.State != "SP" || input.Destination != "SP" || input.Recipient != "consumer" ||
+            if (service || input.Destination != issuer.State || input.Recipient != "consumer" ||
                 input.Nfe.IssuerAddress == null || string.IsNullOrWhiteSpace(issuer.StateRegistration) ||
                 sale.Channel != "counter" || sale.OfflineAt.HasValue || selected.Length != lines.Length ||
-                sale.ChangeAmount != 0 || sale.FreightAmount != 0 || sale.ServiceOrderId != null)
+                sale.FreightAmount != 0 || sale.ServiceOrderId != null)
                 return Error(422,"unsupported_nfe_context");
+            if (input.Nfe.IssuerAddress.Municipality != issuer.Municipality ||
+                !Regions.Matches(issuer.State,issuer.Municipality) ||
+                input.Nfe.CustomerAddress != null && !Regions.Matches(issuer.State,input.Nfe.CustomerAddress.Municipality))
+                return Error(422,"invalid_nfe_municipality");
+            var local = TimeZoneInfo.ConvertTimeFromUtc(createdAt,Regions.Zone(issuer.State,issuer.Municipality));
+            if (DateOnly.FromDateTime(local) != sale.IssueDate) return Error(422,"unsupported_nfe_issueDate");
             var payments = JsonSerializer.Deserialize<PaidLine[]>(sale.Payments)!;
-            if (payments.Length != 1 || payments[0].Kind != "cash" || payments[0].Payment.Amount != sale.Total)
+            var settlement = NfePayments.Capture(payments,input.Nfe.Payments ?? [],sale.Total,sale.ChangeAmount);
+            if (settlement == null)
                 return Error(422,"unsupported_nfe_payment");
-            nfe = new { layout = input.Nfe, company.LegalName,
+            nfe = new { layout = input.Nfe, company.LegalName, settlement,
                 numericCode = RandomNumberGenerator.GetInt32(10000000,100000000).ToString(System.Globalization.CultureInfo.InvariantCulture) };
         }
         var ticket = await Rows<NumberReservation>(store).SingleOrDefaultAsync(x => x.DocumentId == input.Id,Ct);
@@ -137,7 +145,7 @@ internal sealed partial class FiscalService
             items.Add(new { line.Id, line.Product, line.Net, tax = JsonSerializer.Deserialize<JsonElement>(snapshot!) });
         }
         var doc = new LocalDocument { Id = input.Id, TenantId = Tenant, CompanyId = CompanyId, StoreId = store,
-            Model = input.Model, Category = category, SaleId = sale.Id, ReservationId = ticket?.DocumentId, Request = request,
+            CreatedAt = createdAt, Model = input.Model, Category = category, SaleId = sale.Id, ReservationId = ticket?.DocumentId, Request = request,
             Snapshot = JsonSerializer.Serialize(new { simulation = true, nfe, input.Id, input.Model, sale.IssueDate,
                 saleId = sale.Id, sale.ServiceOrderId, sale.CustomerName, sale.CustomerDocument, issuer = View(issuer),
                 series = seriesNumber, number = ticket?.Number, items, freight, total = subtotal + freight },Wire) };
