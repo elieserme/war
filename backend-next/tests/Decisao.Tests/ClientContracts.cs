@@ -1,0 +1,48 @@
+#if CLIENT_CONTRACTS
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Text.Json.Nodes;
+using Decisao.Api.Common.Validation;
+using Decisao.Desktop.Core.Api;
+using Xunit;
+
+namespace Decisao.Tests;
+
+public sealed partial class IdentityTests
+{
+    private static string Script([CallerFilePath] string file = "") =>
+        Path.Combine(Path.GetDirectoryName(file)!, "client-contracts.mjs");
+
+    [Fact]
+    public async Task DesktopWebAndMobileUseTheSameApi()
+    {
+        app.UseKestrel(0);
+        using var c = app.CreateClient();
+        Assert.True(c.BaseAddress!.IsLoopback);
+        var root = new Uri(c.BaseAddress, "/v1").AbsoluteUri;
+        var doc = Cnpj.WithDigits("480012340001");
+        await Call(c, "/v1/auth/signup", Signup(doc), 201);
+        var tokens = new Tokens();
+        using var desktop = new ApiClient(root, tokens);
+        var auth = await desktop.PostAsync("/auth/signin",
+            new JsonObject { ["email"] = Email(doc), ["password"] = Password }, false);
+        tokens.Set(auth!["accessToken"]!.GetValue<string>(), auth["refreshToken"]!.GetValue<string>());
+        Assert.True(await desktop.RefreshAfterAsync(tokens.Access));
+        var me = await desktop.GetAsync("/auth/me");
+        var stores = await desktop.GetAsync("/stores?page=0&size=100&sort=name");
+        Assert.Equal(me!["stores"]![0]!.GetValue<string>(), stores![0]!["id"]!.GetValue<string>());
+        Assert.True(stores[0]!["active"]!.GetValue<bool>());
+        var args = new ProcessStartInfo("node") { UseShellExecute = false, RedirectStandardError = true };
+        args.ArgumentList.Add(Script());
+        args.ArgumentList.Add(root);
+        args.ArgumentList.Add(Email(doc));
+        args.Environment["TEST_ACCOUNT_PASSWORD"] = Password;
+        using var node = Process.Start(args)!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var errors = node.StandardError.ReadToEndAsync(timeout.Token);
+        try { await node.WaitForExitAsync(timeout.Token); }
+        finally { if (!node.HasExited) node.Kill(entireProcessTree: true); }
+        Assert.True(node.ExitCode == 0, await errors);
+    }
+}
+#endif

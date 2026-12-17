@@ -1,0 +1,51 @@
+using System.Net;
+using System.Net.Mail;
+using System.Text.Json;
+using Decisao.Infrastructure;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+internal sealed class MailWorker(MailQueue queue, IConfiguration config, ILogger<MailWorker> log) : BackgroundService
+{
+    private string Required(string name) => config["Mail:" + name]
+        ?? throw new InvalidOperationException($"Missing Mail:{name}");
+
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        var protector = DataProtectionProvider.Create(new DirectoryInfo(Required("KeyDirectory")))
+            .CreateProtector(MailMessageData.Purpose);
+        var web = new Uri(Required("WebUrl"));
+        if (web.Scheme != "https" && !web.IsLoopback) throw new InvalidOperationException("HTTPS required.");
+        var host = Required("Host");
+        var from = Required("From");
+        var credentials = new NetworkCredential(Required("User"), Required("Password"));
+        async Task Deliver(string payload, CancellationToken token)
+        {
+            var m = JsonSerializer.Deserialize<MailMessageData>(protector.Unprotect(payload))!;
+            var (subject, text) = m.Template switch
+            {
+                "invite" => ("Convite para o decisao.net", $"Aceite seu convite em {new Uri(web, "/auth/accept-invite?token=" + m.Token)}"),
+                "reset" => ("Redefinição de senha", $"Para escolher uma nova senha, acesse {new Uri(web, "/auth/change-password?token=" + m.Token)}"),
+                "changed" => ("Senha alterada", "Sua senha foi alterada. Se não reconhece a alteração, entre em contato com o suporte."),
+                "welcome" => ("Boas-vindas ao decisao.net", "Seu cadastro foi concluído."),
+                _ => throw new InvalidOperationException("Unknown template.")
+            };
+            using var smtp = new SmtpClient(host, config.GetValue("Mail:Port", 587))
+                { EnableSsl = true, Credentials = credentials };
+            using var message = new MailMessage(from, m.Recipient, subject, text);
+            await smtp.SendMailAsync(message, token);
+        }
+
+        while (!ct.IsCancellationRequested)
+        {
+            try { if (await queue.Dispatch(Deliver, ct)) continue; }
+            catch (Exception e) when (!ct.IsCancellationRequested)
+            {
+                log.LogWarning("Mail dispatch failed ({Type})", e.GetType().Name);
+            }
+            await Task.Delay(2000, ct);
+        }
+    }
+}

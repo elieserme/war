@@ -15,7 +15,7 @@ using Npgsql;
 namespace Decisao.Api.Auth;
 
 internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurityKey signing,
-    PasswordHasher<Account> passwords, IDataProtectionProvider protection)
+    PasswordHasher<Account> passwords, IDataProtectionProvider protection, MailProtection mail)
 {
     private AppDbContext db = null!;
     private Account user = null!;
@@ -23,6 +23,7 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
     private Company company = null!;
     private CompanyUser[] choices = [];
     private LoginSession session = null!;
+    private HttpContext requestContext = null!;
     private CancellationToken ct;
     private static string Token() => Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
@@ -36,6 +37,7 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
 
     internal async Task<object?> Run(HttpContext http, Func<ValueTask<object?>> next)
     {
+        requestContext = http;
         ct = http.RequestAborted;
         await using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(source).Options, new(Guid.Empty, Guid.Empty, Guid.Empty, Ids.New()));
@@ -100,6 +102,7 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
         var current = await db.Companies.SingleOrDefaultAsync(c => c.Document == link.Document, ct);
         if (current is null) return false;
         company = current;
+        await LoadRoles();
         return true;
     }
 
@@ -107,19 +110,23 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
     {
         var current = await query.SingleOrDefaultAsync(x => !x.Revoked && x.Expires > DateTime.UtcNow, ct);
         if (current is null) return false;
+        if (!HttpMethods.IsGet(requestContext.Request.Method) &&
+            (requestContext.Request.Path.StartsWithSegments("/v1/users") || requestContext.Request.Path.StartsWithSegments("/v1/roles")))
+            await LockDirectory(current.CompanyId);
         session = current;
         user = await db.Set<Account>().SingleAsync(x => x.Id == current.UserId, ct);
         await LoadChoices();
         return await Select(choices.SingleOrDefault(x =>
-            x.TenantId == current.TenantId && x.CompanyId == current.CompanyId));
+            x.TenantId == current.TenantId && x.CompanyId == current.CompanyId &&
+            !(x.InvalidBefore > current.StartedAt)));
     }
 
     private string[] Permissions => membership.Roles.Contains("owner")
         ? ["*"]
-        : Catalog.Roles.Where(r => membership.Roles.Contains(r.Code)).SelectMany(r => r.Permissions)
+        : roles.Where(r => membership.Roles.Contains(r.Code)).SelectMany(r => r.PermissionCodes)
             .Concat(membership.Permissions).Where(Catalog.IsKnown).Distinct().Order().ToArray();
 
-    private UserView User => new(user.Id, user.Name, user.Email, user.Phone, "pt-BR",
+    private UserView User => new(user.Id, user.Name, user.Email, user.Phone, user.Locale,
         user.EnabledAt.HasValue, null, null);
     private CompanyView Company => new(company.Document, company.Document, company.LegalName,
         membership.TradeName, null, null);
@@ -128,13 +135,13 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
 
     private IQueryable<Store> AllowedStores() => membership.AllStores ? db.Stores :
         db.Stores.Where(s => db.Set<StoreUser>().Any(x => x.UserId == user.Id &&
-            x.TenantId == s.TenantId && x.CompanyId == s.CompanyId && x.StoreId == s.Id));
+            x.TenantId == s.TenantId && x.CompanyId == s.CompanyId && x.StoreId == s.Id && !x.Disabled));
 
     internal async Task<IResult> Me() => Results.Ok(new MeResponse(User, Company,
         membership.Roles, Permissions, await AllowedStores().Select(x => x.Id).ToArrayAsync(ct), Companies));
 
     internal async Task<IResult> Stores() => (membership.Roles.Contains("owner") || Permissions.Contains("stores.read"))
-        ? Results.Ok(await AllowedStores().Select(s => new { s.Id, s.Name }).ToArrayAsync(ct))
+        ? Page(await AllowedStores().OrderBy(s => s.Name).Select(s => new { s.Id, s.Name, active = true }).ToArrayAsync(ct))
         : Error(403, "permission_denied");
 
     internal async Task<IResult> Switch(Selection request)

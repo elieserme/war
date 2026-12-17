@@ -4,9 +4,9 @@ Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isol
 
 ## O que está aqui
 
-- API JIT com FastEndpoints em `GET /health/live` e verificação de conexão e tabela em `GET /health/ready`. Worker verifica a leitura de `audit.revision` ao iniciar e aguarda o encerramento. Ainda não processa filas.
+- API JIT com FastEndpoints em `GET /health/live` e verificação de conexão e tabela em `GET /health/ready`. Worker verifica a leitura de `audit.revision` ao iniciar e pode processar a fila de e-mail.
 - IDs monotônicos UUID v7 recuperados da [implementação histórica](https://github.com/elieserme/war/blob/f94625d84855034322ff6c8acead1c4bb331c523/backend/src/Decisao.Api/Common/Ids.cs). Domínio e configurações adaptados ao novo escopo composto.
-- EF Core Code First, Npgsql e migrations Foundation e Identity. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
+- EF Core Code First, Npgsql e migrations Foundation, Identity e AccessManagement. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
 - Filtros globais e RLS forçado com escopo local à transação. Uma revisão JSONB por gravação, com campos explícitos, ator e correlação. Gravações de negócio deverão usar o interceptor ou integrar a auditoria explicitamente para SQL direto.
 
 ## Testes com banco descartável
@@ -34,7 +34,7 @@ dotnet ef migrations script --idempotent --project src/Decisao.Infrastructure --
 dotnet ef database update --project src/Decisao.Infrastructure --configuration Release --no-build
 ```
 
-Crie separadamente um login de aplicação sem propriedade das tabelas, sem superusuário e sem BYPASSRLS. Para os fluxos de identidade, conceda os privilégios abaixo ao papel da API. O worker precisa somente de USAGE no esquema audit e SELECT em audit.revision.
+Crie separadamente um login de aplicação sem propriedade das tabelas, sem superusuário e sem BYPASSRLS. Para os fluxos de identidade, conceda os privilégios abaixo ao papel da API. Use um segundo papel para o worker. Se o envio estiver desativado, basta conceder USAGE no esquema audit e SELECT em audit.revision.
 
 ```sql
 GRANT USAGE ON SCHEMA saas, organization, inventory, audit, identity TO decisao_app;
@@ -42,6 +42,12 @@ GRANT SELECT, INSERT ON saas.tenant, organization.company, organization.store,
     inventory.warehouse, audit.revision, identity.tenant_user, identity.company_user,
     identity.store_user, identity.registration TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON identity.account, identity.login_session TO decisao_app;
+GRANT UPDATE ON identity.company_user, identity.store_user TO decisao_app;
+GRANT SELECT, INSERT, UPDATE ON identity.profile, identity.invitation TO decisao_app;
+GRANT INSERT ON identity.mail_outbox TO decisao_app;
+GRANT USAGE ON SCHEMA audit, identity TO decisao_worker;
+GRANT SELECT ON audit.revision TO decisao_worker;
+GRANT SELECT, UPDATE ON identity.mail_outbox TO decisao_worker;
 ```
 
 Forneça `ConnectionStrings__App` a cada host. Configure `Auth__SigningKey` apenas na API com pelo menos 32 bytes aleatórios em Base64. Para um teste local, use `export Auth__SigningKey="$(openssl rand -base64 32)"`. Uma nova chave invalida as assinaturas anteriores. Execute em terminais distintos.
@@ -74,8 +80,39 @@ Os contratos de resposta, o catálogo de sete perfis, os validadores de document
 - `login_session` usa UUID v7, índice de família e hash único de renovação. O RLS permite acesso pelo ator e leitura pelo hash exato durante a renovação. `registration` usa a chave composta da empresa e RLS por contratante e empresa. Guarda dados complementares do cadastro, incluindo o código de indicação, sem processar comissões.
 - O filtro do grupo de autenticação verifica a sessão, resolve os vínculos e configura o contexto local da transação. O RLS empresarial limita a empresa. A restrição por loja está na consulta `AllowedStores`. Antes de expor módulos comerciais, reutilize a verificação de sessão e aplique o recorte por estabelecimento a cada recurso. `CompanySession.RunAsync` pressupõe escopo já autorizado.
 
-### Limites desta entrega
+### Gestão de acessos
 
-O cadastro público aceita CNPJ. O seletor legado usa o documento textual independente do UUID interno. A suíte cobre contratos HTTP selecionados com PostgreSQL. Ainda faltam testes com os três aplicativos, paridade completa de erros, convites e administração de vínculos, edição de perfil, gerenciamento de dispositivos, recuperação de senha e e-mails. Para o teste multiempresa, a fixture cria um segundo vínculo diretamente no banco.
+| Rotas a partir de `/v1` | Contrato |
+| --- | --- |
+| GET e PUT `auth/me` | Lê o contexto e altera nome, telefone e idioma da conta global. |
+| GET `auth/sessions`, DELETE `auth/sessions/{familyId}` | Lista sessões ativas da conta e encerra uma família. A renovação conserva a família e a data inicial. |
+| POST `auth/change-password` | Exige senha atual e mantém apenas a sessão que fez a alteração. |
+| POST `auth/recover-password` e `auth/reset-password` | A solicitação retorna 202 inclusive para e-mail desconhecido. A redefinição usa um token de uso único válido por 30 minutos, encerra as sessões e preserva o segundo fator. Requer ao menos um vínculo ativo. |
+| GET `permissions`, GET e POST `roles`, GET, PUT e DELETE `roles/{id}` | Permissões por módulo e administração de perfis. O código é estável. Perfis em uso ou de sistema não podem ser excluídos. A remoção de um perfil personalizado é lógica e reserva o código. |
+| GET `users`, GET e PUT `users/{id}` | Diretório da empresa e substituição do vínculo. Identificador do usuário global dentro da empresa. A suspensão invalida sessões daquele vínculo mesmo após reativação. |
+| GET e POST `users/invitations`, POST `users/invitations/{id}/resend`, DELETE `users/invitations/{id}` | Convite válido por sete dias. O reenvio troca o token. Cancelar impede o aceite. |
+| GET `auth/invitations/{token}`, POST `auth/invitations/{token}/accept` | Uma conta nova informa nome e senha. Uma existente usa a sessão da própria conta ou a senha. Conta com TOTP recebe desafio antes da nova sessão. |
+| GET `stores` | Retorna as lojas permitidas para o seletor do desktop com id, name e active. A fundação ainda considera todos os estabelecimentos ativos. |
 
-Antes de uso fora do ambiente interno, configure HTTPS, persistência compartilhada e proteção das chaves de Data Protection usadas no TOTP, gestão das chaves de assinatura, limites distribuídos e revisão de privilégios. O limitador atual atua por IP e por processo. Não há migração de credenciais antigas, emissão fiscal ou sincronização comercial neste incremento.
+As listas paginadas usam `page` a partir de zero, `size` até 200 e `X-Total-Count`. A implementação inicial pagina em memória. Ao salvar o vínculo, `storeIds` vazio concede todas as lojas. Um administrador restrito a lojas não pode delegar um perfil de alcance maior. O último proprietário ativo é protegido por serialização das alterações do diretório por empresa.
+
+`identity.profile` guarda perfis personalizados e substituições dos sete padrões. A chave inclui contratante, empresa e UUID do perfil. IDs padrão são constantes do catálogo, sempre resolvidos no escopo da empresa. `identity.invitation` usa o mesmo escopo e unicidade por empresa e e-mail. Uma nova tentativa após cancelamento reutiliza a linha. A política de consulta por hash permite pré-visualizar o convite antes do login. O diretório abre leitura e alteração de vínculos de outros usuários apenas na empresa selecionada durante a transação administrativa. A API verifica as permissões do solicitante.
+
+### Fila de e-mail
+
+O envio começa desligado. Para testar com SMTP de homologação, configure antes de criar as mensagens.
+
+- API e worker precisam de `Mail__KeyDirectory` apontando para o mesmo diretório persistente e protegido de chaves de Data Protection. Sem essa configuração, a API usa seu provedor local, adequado à simulação. O worker habilitado exige o diretório explícito. Trocar o diretório sem preservar as chaves impede a leitura das mensagens anteriores.
+- No worker, defina `Mail__Enabled=true`, `Mail__WebUrl` com a origem HTTPS do React, `Mail__Host`, `Mail__Port` (587 por padrão), `Mail__From`, `Mail__User` e `Mail__Password`. Use SMTP com STARTTLS. Guarde segredos fora do repositório.
+- `identity.mail_outbox` é uma fila global por UUID v7 com índice parcial por próxima tentativa. O conteúdo cifrado é gravado junto da operação original. O worker reserva uma mensagem por vez com `FOR UPDATE SKIP LOCKED`, tenta por até 20 segundos e limpa o conteúdo ao confirmar a entrega. Uma interrupção entre envio e confirmação pode gerar duplicata.
+- Após seis falhas a mensagem fica retida. Monitore `SELECT count(*) FROM identity.mail_outbox WHERE sent_at IS NULL AND attempts >= 6`. Investigue a causa antes de reprocessar. Para links expirados, gere outro convite ou outra solicitação de senha. Evite registrar URLs com tokens no proxy e nas ferramentas de telemetria.
+
+### Verificação com clientes
+
+Com o monorepositório completo e Node.js 24, execute `CLIENT_CONTRACTS=true bash verify.sh`. Sem Docker, use o PostgreSQL descartável descrito acima e acrescente `-p:ClientContracts=true` ao build antes de executar os testes com `--no-build`.
+
+A prova opcional sobe Kestrel em loopback e usa os arquivos originais ApiClient e Json do desktop e os módulos HTTP e de sessão do React e do Expo. O teste substitui a configuração do empacotador, o armazenamento e a comunicação entre abas. Verifica autenticação, renovação, lojas, paginação de perfis, permissões e encerramento de sessões. Os testes da fila simulam falha e entrega sem contato externo.
+
+### Limites
+
+Continuam pendentes a validação visual nos aplicativos, SMTP de homologação, autenticação social, gerenciamento de dispositivos de sincronização offline, equivalência completa de erros e filtros do legado e histórico detalhado nas telas. O controle de sessões identifica logins e não apaga dados locais de aparelhos. Antes de produção, revisar privilégios, proteção de chaves, limites distribuídos, retenção da fila e HTTPS. O limitador atual atua por IP e por processo. Não há migração de credenciais antigas, emissão fiscal ou sincronização comercial neste incremento.

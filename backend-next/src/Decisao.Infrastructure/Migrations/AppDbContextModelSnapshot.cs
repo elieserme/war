@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261217024527_Identity";
+    public override string LastMigrationId => "20261217030306_AccessManagement";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -174,6 +174,13 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint")
                     .HasColumnName("last_step");
 
+                b.Property<string>("Locale")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("text")
+                    .HasDefaultValue("pt-BR")
+                    .HasColumnName("locale");
+
                 b.Property<DateTime?>("LockedUntil")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("locked_until");
@@ -201,6 +208,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text[]")
                     .HasColumnName("recovery");
 
+                b.Property<string>("ResetHash")
+                    .HasColumnType("text")
+                    .HasColumnName("reset_hash");
+
+                b.Property<DateTime?>("ResetUntil")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("reset_until");
+
                 b.Property<DateTime?>("SetupExpires")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("setup_expires");
@@ -217,6 +232,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.HasIndex("Email")
+                    .IsUnique();
+
+                b.HasIndex("ResetHash")
                     .IsUnique();
 
                 b.ToTable("account", "identity");
@@ -244,10 +262,32 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("boolean")
                     .HasColumnName("all_stores");
 
+                b.Property<decimal>("CommissionPercent")
+                    .HasColumnType("numeric")
+                    .HasColumnName("commission_percent");
+
+                b.Property<Guid?>("DefaultStoreId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("default_store_id");
+
                 b.Property<string>("Document")
                     .IsRequired()
                     .HasColumnType("text")
                     .HasColumnName("document");
+
+                b.Property<DateTime?>("InvalidBefore")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("invalid_before");
+
+                b.Property<string>("JobTitle")
+                    .HasColumnType("text")
+                    .HasColumnName("job_title");
+
+                b.Property<DateTime>("JoinedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("joined_at")
+                    .HasDefaultValueSql("now()");
 
                 b.PrimitiveCollection<string[]>("Permissions")
                     .IsRequired()
@@ -274,6 +314,87 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("company_user", "identity");
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.Invitation", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTime?>("AcceptedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("accepted_at");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Document")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("document");
+
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("email");
+
+                b.Property<DateTime>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.Property<string>("Name")
+                    .HasColumnType("text")
+                    .HasColumnName("name");
+
+                b.Property<DateTime?>("RevokedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("revoked_at");
+
+                b.PrimitiveCollection<Guid[]>("RoleIds")
+                    .IsRequired()
+                    .HasColumnType("uuid[]")
+                    .HasColumnName("role_ids");
+
+                b.PrimitiveCollection<Guid[]>("StoreIds")
+                    .IsRequired()
+                    .HasColumnType("uuid[]")
+                    .HasColumnName("store_ids");
+
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("token_hash");
+
+                b.Property<string>("TradeName")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("trade_name");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("TenantId", "CompanyId", "Id");
+
+                b.HasIndex("TokenHash")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "CompanyId", "Email")
+                    .IsUnique();
+
+                b.ToTable("invitation", "identity");
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.LoginSession", b =>
             {
                 b.Property<Guid>("Id")
@@ -293,6 +414,16 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("family_id");
 
+                b.Property<string>("Ip")
+                    .HasColumnType("text")
+                    .HasColumnName("ip");
+
+                b.Property<DateTime>("LastUsedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_used_at")
+                    .HasDefaultValueSql("now()");
+
                 b.Property<string>("RefreshHash")
                     .IsRequired()
                     .HasColumnType("text")
@@ -302,9 +433,19 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("boolean")
                     .HasColumnName("revoked");
 
+                b.Property<DateTime>("StartedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("started_at")
+                    .HasDefaultValueSql("now()");
+
                 b.Property<Guid>("TenantId")
                     .HasColumnType("uuid")
                     .HasColumnName("tenant_id");
+
+                b.Property<string>("UserAgent")
+                    .HasColumnType("text")
+                    .HasColumnName("user_agent");
 
                 b.Property<Guid>("UserId")
                     .HasColumnType("uuid")
@@ -326,6 +467,88 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("UserId", "TenantId", "CompanyId");
 
                 b.ToTable("login_session", "identity");
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.PendingMail", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<int>("Attempts")
+                    .HasColumnType("integer")
+                    .HasColumnName("attempts");
+
+                b.Property<DateTime>("NextAttempt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("next_attempt");
+
+                b.Property<string>("Payload")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("payload");
+
+                b.Property<DateTime?>("SentAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("sent_at");
+
+                b.HasKey("Id");
+
+                b.HasIndex("NextAttempt")
+                    .HasFilter("sent_at IS NULL AND attempts < 6");
+
+                b.ToTable("mail_outbox", "identity");
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.Profile", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<bool>("Archived")
+                    .HasColumnType("boolean")
+                    .HasColumnName("archived");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("code");
+
+                b.Property<string>("Description")
+                    .HasColumnType("text")
+                    .HasColumnName("description");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("name");
+
+                b.PrimitiveCollection<string[]>("PermissionCodes")
+                    .IsRequired()
+                    .HasColumnType("text[]")
+                    .HasColumnName("permission_codes");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("TenantId", "CompanyId", "Id");
+
+                b.HasIndex("TenantId", "CompanyId", "Code")
+                    .IsUnique();
+
+                b.ToTable("profile", "identity");
             });
 
         modelBuilder.Entity("Decisao.Infrastructure.Registration", b =>
@@ -404,6 +627,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("store_id");
 
+                b.Property<bool>("Disabled")
+                    .HasColumnType("boolean")
+                    .HasColumnName("disabled");
+
                 b.HasKey("UserId", "TenantId", "CompanyId", "StoreId");
 
                 b.HasIndex("TenantId", "CompanyId", "StoreId");
@@ -474,11 +701,29 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.Invitation", b =>
+            {
+                b.HasOne("Decisao.Domain.Company", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.LoginSession", b =>
             {
                 b.HasOne("Decisao.Infrastructure.CompanyUser", null)
                     .WithMany()
                     .HasForeignKey("UserId", "TenantId", "CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.Profile", b =>
+            {
+                b.HasOne("Decisao.Domain.Company", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

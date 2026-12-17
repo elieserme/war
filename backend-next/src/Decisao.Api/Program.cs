@@ -4,6 +4,8 @@ using FastEndpoints;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
+// Invitation paths contain one-time codes. Omit request URLs from the default host logs.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 builder.Services.AddFastEndpoints();
 builder.Services.AddPersistence(builder.Configuration.GetConnectionString("App"));
 AuthRoutes.Register(builder);

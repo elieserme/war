@@ -24,15 +24,14 @@ internal sealed partial class AuthFlow
         if (!Cnpj.IsValid(doc)) return Invalid("company.cnpj", "CNPJ inválido.");
         if (u?.AcceptTerms != true || string.IsNullOrWhiteSpace(u.Name) || u.Name.Length > 255 ||
             !MailAddress.TryCreate(email, out var parsed) || parsed.Address != email || email.Length > 255 ||
-            u.Password is not { Length: >= 8 and <= 128 } password || !password.Any(char.IsLetter) ||
-            !password.Any(char.IsDigit) || password.Trim().Equals(email, StringComparison.OrdinalIgnoreCase) || u.Phone?.Length > 30 ||
+            !ValidPassword(u.Password, email) || u.Phone?.Length > 30 ||
             string.IsNullOrWhiteSpace(c?.LegalName) || c.LegalName.Length > 200 ||
             string.IsNullOrWhiteSpace(c.TradeName) || c.TradeName.Length > 255 ||
             regime is not ("mei" or "simples_nacional" or "simples_excesso" or "lucro_presumido" or "lucro_real"))
             return Error(422, "validation_error");
 
         user = new Account { Name = u.Name.Trim(), Email = email, Phone = u.Phone };
-        user.PasswordHash = passwords.HashPassword(user, password);
+        user.PasswordHash = passwords.HashPassword(user, u.Password!);
         var tenant = Ids.New();
         var id = Ids.New();
         company = new Company(tenant, id, doc, c.LegalName.Trim());
@@ -46,6 +45,7 @@ internal sealed partial class AuthFlow
         db.AddRange(user, new Tenant(tenant, link.TradeName[..Math.Min(150, link.TradeName.Length)]),
             company, store, new Warehouse(tenant, id, store.Id, "Principal"),
             new Registration(tenant, id, details), new TenantUser(user.Id, tenant, true), link);
+        Enqueue(user.Email, "welcome");
         return Issue(201);
     }
 
@@ -69,6 +69,11 @@ internal sealed partial class AuthFlow
             user.LockedUntil = null;
             return Issue();
         }
+        return Challenge();
+    }
+
+    private IResult Challenge()
+    {
         var challenge = Token();
         user.ChallengeHash = Hash(challenge);
         user.ChallengeCompany = company.Id;
@@ -93,6 +98,9 @@ internal sealed partial class AuthFlow
         var login = new LoginSession
         {
             UserId = user.Id, CompanyId = company.Id, TenantId = company.TenantId,
+            StartedAt = family.HasValue ? session.StartedAt : now, LastUsedAt = now,
+            Ip = requestContext.Connection.RemoteIpAddress?.ToString(),
+            UserAgent = requestContext.Request.Headers.UserAgent.ToString(),
             RefreshHash = Hash(refresh), Expires = now.AddDays(30)
         };
         if (family.HasValue) login.FamilyId = family.Value;
@@ -143,10 +151,11 @@ internal sealed partial class AuthFlow
         return Issue(family: current.FamilyId);
     }
 
-    private async Task RevokeOthers()
+    private async Task RevokeOthers(bool all = false)
     {
+        var keep = all ? Guid.Empty : session.Id;
         var others = await db.Set<LoginSession>().Where(x => x.UserId == user.Id &&
-            !x.Revoked && x.Id != session.Id).ToListAsync(ct);
+            !x.Revoked && x.Id != keep).ToListAsync(ct);
         foreach (var other in others) other.Revoked = true;
         user.ChallengeHash = null;
         user.ChallengeExpires = null;

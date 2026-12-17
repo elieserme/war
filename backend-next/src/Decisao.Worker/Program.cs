@@ -8,9 +8,13 @@ using Npgsql;
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddPersistence(builder.Configuration.GetConnectionString("App"));
 builder.Services.AddHostedService<StartupProbe>();
+if (builder.Configuration.GetValue<bool>("Mail:Enabled"))
+{
+    builder.Services.AddSingleton<MailQueue>();
+    builder.Services.AddHostedService<MailWorker>();
+}
 await builder.Build().RunAsync();
 
-// Only checks storage readiness. Business queues are introduced in the next increments.
 internal sealed class StartupProbe(NpgsqlDataSource source, ILogger<StartupProbe> logger) : IHostedService
 {
     public async Task StartAsync(CancellationToken ct)

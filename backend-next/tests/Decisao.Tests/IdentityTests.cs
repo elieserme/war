@@ -13,12 +13,12 @@ using Xunit;
 
 namespace Decisao.Tests;
 
-public sealed class IdentityTests(Database db) : IClassFixture<Database>, IDisposable
+public sealed partial class IdentityTests(Database db) : IClassFixture<Database>, IDisposable
 {
     private readonly WebApplicationFactory<Program> app = new WebApplicationFactory<Program>()
         .WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:App", new NpgsqlConnectionStringBuilder(db.Connection) { MaxPoolSize = 5 }.ConnectionString)
             .UseSetting("Auth:SigningKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)))
-            .ConfigureServices(s => s.AddDataProtection().UseEphemeralDataProtectionProvider()));
+            .ConfigureServices(s => s.AddSingleton<IDataProtectionProvider>(TestKeys)));
     private const string Password = "Demo1234!tests";
     private static string Email(string doc) => doc + "@example.invalid";
     private static object Signup(string doc) => new

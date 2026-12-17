@@ -1,0 +1,57 @@
+// Run each client's HTTP and session modules against the disposable Kestrel host.
+// Only the bundler configuration and browser / Expo storage are substituted.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks, stripTypeScriptTypes } from 'node:module';
+
+const [base, email] = process.argv.slice(2);
+assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(base).hostname));
+const root = new URL('../../../', import.meta.url);
+const storage = new Map();
+globalThis.BroadcastChannel = undefined; // Single tab. No channel should keep Node running.
+globalThis.localStorage = globalThis.sessionStorage = {
+  getItem: k => storage.get(k) ?? null,
+  setItem: (k, v) => storage.set(k, v),
+  removeItem: k => storage.delete(k)
+};
+registerHooks({
+  resolve(name, context, next) {
+    if (name === 'expo-secure-store' || name === '../config')
+      return {url: 'fixture:' + name, shortCircuit: true};
+    if (name === '@/auth/session') name = '../auth/session';
+    if (context.parentURL?.endsWith('.ts') && name.startsWith('.')) name += '.ts';
+    return next(name, context);
+  },
+  load(url, context, next) {
+    const module = source => ({source, format: 'module', shortCircuit: true});
+    if (url === 'fixture:../config') return module('export const API_URL = ' + JSON.stringify(base));
+    if (url === 'fixture:expo-secure-store') return module(
+      'export const getItemAsync = localStorage.getItem, setItemAsync = localStorage.setItem, deleteItemAsync = localStorage.removeItem');
+    if (!url.endsWith('.ts')) return next(url, context);
+    const source = readFileSync(new URL(url), 'utf8').replaceAll('import.meta.env.VITE_API_URL', JSON.stringify(base));
+    return module(stripTypeScriptTypes(source, {mode: 'transform'}));
+  }
+});
+
+for (const name of ['frontend', 'mobile']) {
+  const {api} = await import(new URL(name + '/src/api/client.ts', root));
+  const session = await import(new URL(name + '/src/auth/session.ts', root));
+  const auth = await api.post('/auth/signin', {email, password: process.env.TEST_ACCOUNT_PASSWORD}, {auth: false});
+  await session.saveSession(auth, true);
+  const renewed = name === 'frontend' ? await session.refreshSession(base) : await session.refreshSession();
+  assert.ok(renewed && renewed.refreshToken !== auth.refreshToken);
+  const me = await api.get('/auth/me');
+  assert.equal(me.user.email, email);
+  if (name === 'frontend') {
+    const page = await api.page('/roles', {page: 0, size: 2});
+    assert.equal(page.total, 7);
+    assert.equal(page.rows.length, 2);
+    assert.ok((await api.get('/permissions')).some(m => m.module === 'users'));
+  } else {
+    const sessions = await api.get('/auth/sessions');
+    assert.ok(sessions[0].current);
+    await api.delete('/auth/sessions/' + sessions[1].familyId);
+  }
+  await api.post('/auth/signout', {refreshToken: renewed.refreshToken});
+  await session.clearSession();
+}

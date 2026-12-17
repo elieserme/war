@@ -13,6 +13,7 @@ internal sealed class Account
     public required string Name { get; set; }
     public required string Email { get; set; }
     public string? Phone { get; set; }
+    public string Locale { get; set; } = "pt-BR";
     public string PasswordHash { get; set; } = "";
     public DateTime AcceptedAt { get; set; } = DateTime.UtcNow;
     public int Failures { get; set; }
@@ -22,6 +23,8 @@ internal sealed class Account
     public DateTime? SetupExpires { get; set; }
     public long LastStep { get; set; }
     public List<string> Recovery { get; set; } = [];
+    public string? ResetHash { get; set; }
+    public DateTime? ResetUntil { get; set; }
     public string? ChallengeHash { get; set; }
     public DateTime? ChallengeExpires { get; set; }
     public Guid? ChallengeCompany { get; set; }
@@ -30,8 +33,18 @@ internal sealed class Account
 
 internal sealed record TenantUser(Guid UserId, Guid TenantId, bool Active);
 internal sealed record CompanyUser(Guid UserId, Guid TenantId, Guid CompanyId, string Document,
-    string TradeName, string[] Roles, string[] Permissions, bool AllStores, bool Active);
-internal sealed record StoreUser(Guid UserId, Guid TenantId, Guid CompanyId, Guid StoreId);
+    string TradeName, string[] Roles, string[] Permissions, bool AllStores, bool Active) : ICompanyRow
+{
+    public string? JobTitle { get; set; }
+    public decimal CommissionPercent { get; set; }
+    public Guid? DefaultStoreId { get; set; }
+    public DateTime JoinedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? InvalidBefore { get; set; }
+}
+internal sealed record StoreUser(Guid UserId, Guid TenantId, Guid CompanyId, Guid StoreId) : ICompanyRow
+{
+    public bool Disabled { get; set; }
+}
 internal sealed record Registration(Guid TenantId, Guid CompanyId, string Details) : ICompanyRow;
 
 internal sealed class LoginSession
@@ -40,6 +53,10 @@ internal sealed class LoginSession
     public Guid UserId { get; set; }
     public Guid TenantId { get; set; }
     public Guid CompanyId { get; set; }
+    public DateTime StartedAt { get; set; } = DateTime.UtcNow;
+    public DateTime LastUsedAt { get; set; } = DateTime.UtcNow;
+    public string? UserAgent { get; set; }
+    public string? Ip { get; set; }
     public Guid FamilyId { get; set; } = Ids.New();
     public required string RefreshHash { get; set; }
     public DateTime Expires { get; set; }
@@ -54,6 +71,7 @@ internal static class IdentityModel
         var user = m.Entity<Account>();
         user.ToTable("account", "identity");
         user.HasIndex(x => x.Email).IsUnique();
+        user.Property(x => x.Locale).HasDefaultValue("pt-BR");
         user.HasIndex(x => x.ChallengeHash).IsUnique();
         user.Property(x => x.Version).IsRowVersion();
 
@@ -88,6 +106,12 @@ internal static class IdentityModel
         reg.HasKey(x => new { x.TenantId, x.CompanyId });
         reg.Property(x => x.Details).HasColumnType("jsonb");
         reg.HasOne<Company>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId }).OnDelete(DeleteBehavior.Restrict);
+
+        user.HasIndex(x => x.ResetHash).IsUnique();
+        company.Property(x => x.JoinedAt).HasDefaultValueSql("now()");
+        session.Property(x => x.StartedAt).HasDefaultValueSql("now()");
+        session.Property(x => x.LastUsedAt).HasDefaultValueSql("now()");
+        AdministrationModel.Configure(m);
 
         foreach (var entity in m.Model.GetEntityTypes().Where(x => x.GetSchema() == "identity"))
             foreach (var p in entity.GetProperties().Where(p => p.Name != "Version"))

@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.DataProtection;
 using Decisao.Api.Features.Auth.SignUp;
 using Decisao.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -25,6 +26,13 @@ internal static class AuthRoutes
         var services = builder.Services;
         services.AddSingleton(signing);
         services.AddDataProtection();
+        services.AddSingleton(sp =>
+        {
+            var provider = builder.Configuration["Mail:KeyDirectory"] is { Length: > 0 } path
+                ? DataProtectionProvider.Create(new DirectoryInfo(path))
+                : sp.GetRequiredService<IDataProtectionProvider>();
+            return new MailProtection(provider.CreateProtector(MailMessageData.Purpose));
+        });
         services.AddSingleton<PasswordHasher<Account>>();
         services.AddScoped<AuthFlow>();
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
@@ -49,19 +57,44 @@ internal static class AuthRoutes
 
     internal static void MapIdentityRoutes(this WebApplication app)
     {
-        var group = app.MapGroup("/v1/auth").AddEndpointFilter(async (context, next) =>
+        var api = app.MapGroup("/v1").AddEndpointFilter(async (context, next) =>
         {
             var http = context.HttpContext;
             http.Response.Headers.CacheControl = "no-store";
             return await http.RequestServices.GetRequiredService<AuthFlow>()
                 .Run(http, () => next(context));
         });
+        var group = api.MapGroup("/auth");
         var login = group.MapGroup("").AllowAnonymous().RequireRateLimiting("login");
         login.MapPost("/signup", (SignUpRequest input, AuthFlow flow) => flow.Register(input));
         login.MapPost("/signin", (SignIn input, AuthFlow flow) => flow.Login(input));
         login.MapPost("/refresh", (Refresh input, AuthFlow flow) => flow.Renew(input));
         login.MapPost("/mfa/verify", (Factor input, AuthFlow flow) => flow.Verify(input));
+        login.MapPost("/recover-password", (RecoveryRequest request, AuthFlow flow) => flow.Recover(request));
+        login.MapPost("/reset-password", (PasswordRequest request, AuthFlow flow) => flow.Reset(request));
+        login.MapGet("/invitations/{token}", (string token, AuthFlow flow) => flow.Preview(token));
+        login.MapPost("/invitations/{token}/accept", (string token, Acceptance? request, AuthFlow flow) => flow.Accept(token, request));
         var secure = group.MapGroup("").RequireAuthorization();
+        secure.MapPost("/change-password", (PasswordRequest request, AuthFlow flow) => flow.ChangePassword(request))
+            .RequireRateLimiting("login");
+        secure.MapGet("/sessions", (AuthFlow flow) => flow.ListSessions());
+        secure.MapDelete("/sessions/{id:guid}", (Guid id, AuthFlow flow) => flow.EndSession(id));
+        var admin = api.MapGroup("").RequireAuthorization();
+        admin.MapGet("/stores", (AuthFlow flow) => flow.Stores());
+        secure.MapPut("/me", (EditAccount input, AuthFlow flow) => flow.Edit(input));
+        admin.MapDelete("/users/invitations/{id:guid}", (Guid id, AuthFlow flow) => flow.CancelInvitation(id));
+        admin.MapGet("/permissions", (AuthFlow flow) => flow.ListPermissions());
+        admin.MapGet("/roles", (AuthFlow flow) => flow.ListRoles());
+        admin.MapGet("/roles/{id:guid}", (Guid id, AuthFlow flow) => flow.GetRole(id));
+        admin.MapPost("/roles", (RoleInput input, AuthFlow flow) => flow.SaveRole(null, input));
+        admin.MapPut("/roles/{id:guid}", (Guid id, RoleInput input, AuthFlow flow) => flow.SaveRole(id, input));
+        admin.MapDelete("/roles/{id:guid}", (Guid id, AuthFlow flow) => flow.DeleteRole(id));
+        admin.MapGet("/users", (AuthFlow flow) => flow.Members());
+        admin.MapGet("/users/{id:guid}", (Guid id, AuthFlow flow) => flow.Members(id));
+        admin.MapPut("/users/{id:guid}", (Guid id, MemberInput input, AuthFlow flow) => flow.UpdateMember(id, input));
+        admin.MapGet("/users/invitations", (AuthFlow flow) => flow.Invitations());
+        admin.MapPost("/users/invitations", (InviteInput input, AuthFlow flow) => flow.Invite(input));
+        admin.MapPost("/users/invitations/{id:guid}/resend", (Guid id, AuthFlow flow) => flow.Resend(id));
         secure.MapGet("/me", (AuthFlow flow) => flow.Me());
         secure.MapPost("/switch-tenant", (Selection input, AuthFlow flow) => flow.Switch(input));
         secure.MapPost("/signout", (SignOut? input, AuthFlow flow) => flow.Logout(input));
