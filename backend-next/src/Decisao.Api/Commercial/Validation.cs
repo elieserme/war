@@ -96,7 +96,8 @@ internal sealed partial class CatalogService
                 method.Name = Text(method.Name);
                 if (method.Kind is not ("cash" or "pix" or "debit_card" or "credit_card" or "bank_slip"
                     or "bank_transfer" or "store_credit" or "voucher" or "other")) throw Invalid("kind");
-                if (method.FinancialAccountId != null) throw Invalid("financialAccountId");
+                if (method.FinancialAccountId is Guid bankId && (await Bank(bankId)).StoreId != null)
+                    throw Invalid("financialAccountId");
                 Number(method.FeePercent, "feePercent");
                 if (method.FeePercent > 100 || method.DaysToSettle is < 0 or > 3650 ||
                     method.MaxInstallments is < 1 or > 120) throw Invalid("paymentMethod");

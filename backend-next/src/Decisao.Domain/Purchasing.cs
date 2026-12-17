@@ -43,6 +43,7 @@ public sealed class Purchase : PurchaseRow
     public string SupplierName { get; set; } = "";
     public Guid? OriginId { get; set; }
     public Guid? PaymentTermId { get; set; }
+    public Guid? FinancialCategoryId { get; set; }
     public DateOnly IssueDate { get; set; }
     public DateOnly? ExpectedDate { get; set; }
     public DateOnly? InvoiceDate { get; set; }

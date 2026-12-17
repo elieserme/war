@@ -67,7 +67,7 @@ internal sealed partial class CatalogService
         var input = new PurchaseInput(d.SupplierId, items, WarehouseId: d.WarehouseId,
             PurchaseOrderId: fromOrder ? d.Id : null, PaymentTermId: d.PaymentTermId,
             FreightAmount: first ? d.FreightAmount : 0, InsuranceAmount: first ? d.InsuranceAmount : 0,
-            OtherCosts: first ? d.OtherCosts : 0, GeneratePayable: d.GeneratePayable, Notes: d.Notes);
+            OtherCosts: first ? d.OtherCosts : 0, GeneratePayable: d.GeneratePayable, Notes: d.Notes, FinancialCategoryId: d.FinancialCategoryId);
         if (!fromOrder) d.Status = "approved";
         return await SavePurchase(fromOrder ? "receipt" : "order", input, requestId: fromOrder ? null : d.Id);
     }
@@ -145,20 +145,21 @@ internal sealed partial class CatalogService
         var parts = term?.Installments ?? [new TermPart(0, 100)];
         var amounts = Shares(d.Total, parts.Select(x => x.Percent).ToArray());
         var date = d.InvoiceDate ?? Today;
+        await PurchaseTitle(d, date);
         for (int i = 0; i < parts.Length; i++)
         {
             if (amounts[i] <= 0 || date.DayNumber > DateOnly.MaxValue.DayNumber - parts[i].Days) throw Invalid("installments");
-            RegisterPurchase(new Payable { ReceiptId = d.Id, Number = i + 1, DueDate = date.AddDays(parts[i].Days), Amount = amounts[i] });
+            Book(new Installment { TitleId = d.Id, Number = i + 1, DueDate = date.AddDays(parts[i].Days), Amount = amounts[i] });
         }
     }
 
     private async Task UndoReceipt(Purchase d, bool returned)
     {
-        var parts = await Purchases<Payable>().Where(x => x.ReceiptId == d.Id).ToListAsync(Ct);
-        if (parts.Any(x => x.Paid > 0 || x.Credited > 0)) throw Conflict("financial_reconciliation_required");
-        foreach (var part in parts)
-            if (returned) part.Credited = part.Amount;
-            else part.Cancelled = true;
+        if (d.GeneratePayable && d.Total > 0)
+        {
+            var title = await Obligations().SingleOrDefaultAsync(x => x.ReceiptId == d.Id, Ct) ?? throw Missing();
+            await ReleaseTitle(title, returned, d.CancelReason);
+        }
         if (!returned) await ApplyOrder(d, -1);
         var warehouse = await SiteFor(d.WarehouseId);
         await Expire(warehouse);
@@ -204,50 +205,4 @@ internal sealed partial class CatalogService
         d.ApprovedPriceListId = list;
     }
 
-    private IQueryable<Purchase> TitleQuery(Guid? id)
-    {
-        Require("financial_titles.read");
-        var payables = Purchases<Payable>();
-        var q = DocumentsOf("receipt").Where(d => payables.Any(p => p.ReceiptId == d.Id));
-        if (id.HasValue) q = q.Where(d => d.Id == id);
-        if (Filter("storeId") is Guid store) q = q.Where(d => d.StoreId == store);
-        if (Filter("partnerId") is Guid partner) q = q.Where(d => d.SupplierId == partner);
-        if (Filter("sourceId") is Guid source) q = q.Where(d => d.Id == source);
-        if (Query("kind") is string kind && kind != "payable") q = q.Where(d => false);
-        if (Query("sourceType") is string type && type != "purchase_receipt") q = q.Where(d => false);
-        return q;
-    }
-
-    private static object PartView(Payable x) => new
-    {
-        x.Id, titleId = x.ReceiptId, sourceId = x.ReceiptId, sourceType = "purchase_receipt", kind = "payable",
-        x.Number, x.DueDate, amount = Money(x.Amount), paidAmount = Money(x.Paid), creditedAmount = Money(x.Credited),
-        openAmount = Money(x.Cancelled ? 0 : x.Amount - x.Paid - x.Credited),
-        status = x.Cancelled ? "cancelled" : x.Credited == x.Amount ? "credited" :
-            x.Paid + x.Credited == x.Amount ? "paid" : x.Paid > 0 ? "partial" : "open"
-    };
-
-    internal async Task<IResult> Installments()
-    {
-        var docs = TitleQuery(Filter("titleId"));
-        var parts = Purchases<Payable>().Where(x => docs.Any(d => d.Id == x.ReceiptId));
-        return Results.Ok((await StockPage(parts.OrderBy(x => x.DueDate).ThenBy(x => x.Id))).Select(PartView));
-    }
-
-    internal async Task<IResult> Titles(Guid? id = null)
-    {
-        var q = TitleQuery(id);
-        var docs = await StockPage(q.OrderByDescending(d => d.Number));
-        var ids = docs.Select(d => d.Id).ToArray();
-        var parts = await Purchases<Payable>().Where(x => ids.Contains(x.ReceiptId)).OrderBy(x => x.Number).ToListAsync(Ct);
-        var result = docs.Select(d => new
-        {
-            d.Id, kind = "payable", partnerId = d.SupplierId, d.StoreId, sourceId = d.Id, sourceType = "purchase_receipt",
-            documentNumber = d.InvoiceNumber, totalAmount = Money(d.Total),
-            description = "Compra " + PurchaseCode(d) + (d.InvoiceNumber == null ? "" : $" (NF {d.InvoiceNumber})"),
-            status = d.Status switch { "returned" => "credited", "cancelled" => "cancelled", _ => "open" },
-            installments = parts.Where(x => x.ReceiptId == d.Id).Select(PartView)
-        });
-        return id == null ? Results.Ok(result) : Results.Ok(result.SingleOrDefault() ?? throw Missing());
-    }
 }

@@ -18,6 +18,7 @@ internal static class CommercialRoutes
         }
         api.MapInventory();
         api.MapPurchasing();
+        api.MapFinance();
         Resource<PaymentMethod>("payment-methods", "payment_methods");
         Resource<PaymentTerm>("payment-terms", "payment_terms");
         Resource<Unit>("units", "units");

@@ -1,3 +1,4 @@
+using Decisao.Domain.Commercial;
 using Decisao.Domain;
 using Decisao.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -31,6 +32,8 @@ public sealed class Database : IAsyncLifetime
     public string Connection { get; private set; } = null!;
     public NpgsqlDataSource Source { get; private set; } = null!;
     public CompanySession Session => new(Source);
+    public Guid UpgradeReceipt { get; } = Ids.New();
+    public Guid UpgradePart { get; } = Ids.New();
     public Guid UpgradeTenant { get; } = Ids.New();
     public Guid UpgradeCompany { get; } = Ids.New();
     public Guid TenantId { get; } = Ids.New();
@@ -70,12 +73,37 @@ public sealed class Database : IAsyncLifetime
                 """);
             await upgrade.CommitAsync();
         }
+        await context.GetService<IMigrator>().MigrateAsync("20261217113953_Purchasing");
+        var supplier = Ids.New();
+        await using (var upgrade = await owner.BeginTransactionAsync())
+        {
+            await Execute(owner, $"""
+                SELECT set_config('app.tenant_id','{UpgradeTenant}',true),
+                       set_config('app.company_id','{UpgradeCompany}',true);
+                INSERT INTO catalog.partner(tenant_id,company_id,id,person_type,name,ie_indicator,is_customer,
+                    is_supplier,credit_limit,tags,active,addresses,contacts,deleted)
+                VALUES ('{UpgradeTenant}','{UpgradeCompany}','{supplier}','company','Upgrade','non_contributor',
+                    false,true,0,ARRAY[]::text[],true,'[]','[]',false);
+                INSERT INTO purchasing.document(tenant_id,company_id,id,kind,number,status,actor_id,fingerprint,
+                    warehouse_id,store_id,supplier_id,supplier_name,issue_date,freight_amount,insurance_amount,
+                    other_costs,discount_amount,subtotal,total,generate_payable,lines)
+                SELECT tenant_id,company_id,'{UpgradeReceipt}','receipt',1,'confirmed','{Ids.New()}','upgrade',
+                    id,store_id,'{supplier}','Upgrade','2026-11-01',0,0,0,0,100,100,true,'[]'
+                FROM inventory.warehouse WHERE store_id='{site}' AND is_default;
+                INSERT INTO purchasing.payable(tenant_id,company_id,id,receipt_id,number,due_date,amount,paid,credited,cancelled)
+                VALUES ('{UpgradeTenant}','{UpgradeCompany}','{UpgradePart}','{UpgradeReceipt}',1,'2026-12-01',100,0,0,false);
+                """);
+            await upgrade.CommitAsync();
+        }
         await context.Database.MigrateAsync();
         await context.Database.MigrateAsync();
         Assert.False(context.Database.HasPendingModelChanges());
         await Execute(owner, $"""
             GRANT USAGE ON SCHEMA saas, organization, inventory, audit TO {name};
             GRANT USAGE ON SCHEMA identity TO {name};
+            GRANT USAGE ON SCHEMA finance TO {name};
+            GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA finance TO {name};
+            REVOKE UPDATE ON finance.cash_entry, finance.ledger_pair FROM {name};
             GRANT USAGE ON SCHEMA purchasing TO {name};
             GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA purchasing TO {name};
             GRANT USAGE ON SCHEMA catalog TO {name};
@@ -261,6 +289,14 @@ public sealed class FoundationTests(Database db) : IClassFixture<Database>
         var scope = new CompanyScope(db.UpgradeTenant, db.UpgradeCompany, Ids.New(), Ids.New());
         await db.Session.RunAsync(scope, async (ctx, ct) =>
         {
+            var title = await ctx.Set<FinanceTitle>().SingleAsync(ct);
+            Assert.Equal(db.UpgradeReceipt, title.Id);
+            var part = await ctx.Set<Installment>().SingleAsync(ct);
+            Assert.Equal(db.UpgradePart, part.Id);
+            Assert.Equal(title.Id, part.TitleId);
+            Assert.Equal(new DateOnly(2026, 12, 1), part.DueDate);
+            Assert.Equal(100m, part.Remaining);
+            Assert.Equal(100m, (await ctx.Set<LedgerPair>().SingleAsync(ct)).Amount);
             var sites = await ctx.Warehouses.OrderBy(x => x.Id).ToListAsync(ct);
             Assert.Equal(2, sites.Count);
             Assert.True(sites[0].IsDefault);

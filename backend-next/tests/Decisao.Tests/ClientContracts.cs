@@ -51,6 +51,11 @@ public sealed partial class IdentityTests
             ["name"] = "À vista",
             ["installments"] = new JsonArray(new JsonObject { ["days"] = 0, ["percent"] = 100 })
         });
+        var bank = await desktop.PostAsync("/financial-accounts", new JsonObject
+        {
+            ["name"] = "Caixa", ["kind"] = "cash", ["openingBalance"] = "12.30"
+        });
+        Assert.Equal("12.30", bank!["currentBalance"]!.GetValue<string>());
         var feed = await desktop.GetAsync("/sync/changes");
         Assert.Contains(feed!["changes"]!.AsArray(), x => x!["id"]!.GetValue<string>() == term!["id"]!.GetValue<string>());
         Assert.Contains(feed!["changes"]!.AsArray(), x => x!["id"]!.GetValue<string>() == created!["id"]!.GetValue<string>());

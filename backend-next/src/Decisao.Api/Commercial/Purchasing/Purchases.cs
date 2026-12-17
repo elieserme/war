@@ -41,7 +41,7 @@ internal sealed partial class CatalogService
         purchaseOrderId = d.Kind == "receipt" ? d.OriginId : null, requestId = d.Kind == "order" ? d.OriginId : null,
         receiptId = d.Kind == "return" ? d.OriginId : null,
         d.IssueDate, d.ExpectedDate, d.InvoiceDate, d.InvoiceKey, d.InvoiceNumber, d.InvoiceSeries,
-        d.PaymentTermId, d.GeneratePayable, d.Notes, d.InternalNotes, d.SentAt, d.ReceivedAt, d.CancelledAt, d.CancelReason,
+        d.PaymentTermId, d.FinancialCategoryId, d.GeneratePayable, d.Notes, d.InternalNotes, d.SentAt, d.ReceivedAt, d.CancelledAt, d.CancelReason,
         d.ApprovedPriceListId, subtotal = Money(d.Subtotal), discountAmount = Money(d.DiscountAmount),
         freightAmount = Money(d.FreightAmount), insuranceAmount = Money(d.InsuranceAmount),
         otherCosts = Money(d.OtherCosts), total = Money(d.Total),
@@ -144,7 +144,8 @@ internal sealed partial class CatalogService
         });
         if (doc.Status != "draft") throw Conflict();
         if (input.Items is not { Length: > 0 and <= 500 } || input.Items.Any(x => x == null)) throw Invalid("items");
-        if (input.FinancialCategoryId != null) throw Invalid("financialCategoryId");
+        await Dimensions("expense", input.FinancialCategoryId, null);
+        doc.FinancialCategoryId = input.FinancialCategoryId;
         var supplier = await Find<Partner>(input.SupplierId);
         if (!supplier.Active || !supplier.IsSupplier) throw Invalid("supplierId");
         var site = input.WarehouseId is Guid warehouse ? await SiteFor(warehouse) :

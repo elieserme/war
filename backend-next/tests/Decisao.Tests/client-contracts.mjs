@@ -44,6 +44,8 @@ for (const name of ['frontend', 'mobile']) {
   assert.equal(me.user.email, email);
   const item = await api.get("/products/lookup", {code: "PDV"});
   assert.equal(item.salePrice, "14.90");
+  const accounts = await api.get('/financial-accounts');
+  assert.equal(accounts[0].currentBalance, '12.30');
   const balances = await api.get('/stock/balances', {productId: [item.id], storeId: me.stores[0], size: 200});
   assert.equal(balances[0].available, '12.0000');
   assert.equal(balances[0].averageCost, '3.5000');
@@ -52,6 +54,8 @@ for (const name of ['frontend', 'mobile']) {
   assert.ok(feed.changes.some(row => row.entity === "product" && row.data.sku === "PDV"));
   assert.equal((await api.get("/sync/changes", {profile: name === "mobile" ? "mobile" : "desktop", since: feed.cursor})).changes.length, 0);
   if (name === 'frontend') {
+    const title = await api.post('/financial-titles', {kind: 'receivable', description: 'Teste', totalAmount: '25.00'});
+    assert.equal(title.installments[0].remaining, '25.00');
     const method = await api.post('/payment-methods', {name: 'Pix', kind: 'pix'});
     const supplier = await api.post('/partners', {name: 'Fornecedor', personType: 'company', isSupplier: true});
     const order = await api.post('/purchase-orders', {supplierId: supplier.id, storeId: me.stores[0],

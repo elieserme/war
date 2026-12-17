@@ -1,4 +1,4 @@
-# decisao.net • Fundação, identidade, catálogo, estoque e compras em .NET 11
+# decisao.net • Fundação, identidade, catálogo, estoque, compras e financeiro em .NET 11
 
 Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isolada em `backend-next/`. A solução não substitui os hosts de `api/`, `backend/` ou `core/`. Nenhuma migration deve ser aplicada a um banco do legado.
 
@@ -6,7 +6,7 @@ Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isol
 
 - API JIT com FastEndpoints em `GET /health/live` e verificação de conexão e tabela em `GET /health/ready`. Worker verifica a leitura de `audit.revision` ao iniciar e pode processar a fila de e-mail.
 - IDs monotônicos UUID v7 recuperados da [implementação histórica](https://github.com/elieserme/war/blob/f94625d84855034322ff6c8acead1c4bb331c523/backend/src/Decisao.Api/Common/Ids.cs). Domínio e configurações adaptados ao novo escopo composto.
-- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement, CommercialCatalog, Inventory e Purchasing. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
+- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement, CommercialCatalog, Inventory, Purchasing e Finance. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
 - Filtros globais e RLS forçado com escopo local à transação. Uma revisão JSONB por gravação, com campos explícitos, ator e correlação. Gravações de negócio deverão usar o interceptor ou integrar a auditoria explicitamente para SQL direto.
 
 ## Testes com banco descartável
@@ -37,9 +37,12 @@ dotnet ef database update --project src/Decisao.Infrastructure --configuration R
 Crie separadamente um login de aplicação sem propriedade das tabelas, sem superusuário e sem BYPASSRLS. Para os módulos atuais, conceda os privilégios abaixo ao papel da API. Use um segundo papel para o worker. Se o envio estiver desativado, basta conceder USAGE no esquema audit e SELECT em audit.revision.
 
 ```sql
-GRANT USAGE ON SCHEMA catalog, purchasing TO decisao_app;
+GRANT USAGE ON SCHEMA catalog, purchasing, finance TO decisao_app;
+GRANT SELECT, INSERT, UPDATE ON finance.account, finance.category, finance.cost_center,
+    finance.title, finance.installment, finance.bank_line TO decisao_app;
+GRANT SELECT, INSERT ON finance.cash_entry, finance.ledger_pair TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON catalog.payment_method, catalog.payment_term,
-    purchasing.document, purchasing.payable, purchasing.receipt_allocation TO decisao_app;
+    purchasing.document, purchasing.receipt_allocation TO decisao_app;
 GRANT SELECT, INSERT ON purchasing.supplier_code TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON catalog.unit, catalog.category, catalog.brand, catalog.color,
     catalog.size, catalog.product, catalog.product_variant, catalog.product_package,
@@ -274,4 +277,48 @@ A confirmação grava movimentos, lotes, saldos, custo, vínculo fornecedor–c�
 2. Cadastre previamente fornecedor e produtos ausentes. Envie o mesmo XML para POST `purchase-receipts/import-nfe` com `warehouseId` e `items`. Informe `number` e `productId` para cada linha. Confirme a embalagem em `packageId`, sobretudo quando a unidade do fornecedor difere da interna. Para rastreáveis informe `lots` em unidades base. O XML é lido em memória. O rascunho guarda os dados extraídos e a chave.
 3. Revise a entrada e confirme. Uma chave já usada em documento não cancelado impede a duplicação. Um código conhecido não pode passar para outra embalagem durante a confirmação.
 
-Esse fluxo trata o XML como dado de entrada. Faltam validação de assinatura e esquema fiscal, consulta à SEFAZ, distribuição por chave, manifestação, escrituração e emissão. A importação recusa notas que exigem outros componentes tributários para fechar o total ou cujo valor não pode ser reproduzido com quatro casas no custo unitário. O cadastro automático por XML, cotações, rateios por peso ou volume, devoluções parciais, contas bancárias, categorias financeiras, liquidações e estornos de baixas ficam para etapas posteriores. Ainda é necessário validar as telas e adaptar os clientes aos novos estados, incluindo `returned`.
+Esse fluxo trata o XML como dado de entrada. Faltam validação de assinatura e esquema fiscal, consulta à SEFAZ, distribuição por chave, manifestação, escrituração e emissão. A importação recusa notas que exigem outros componentes tributários para fechar o total ou cujo valor não pode ser reproduzido com quatro casas no custo unitário. O cadastro automático por XML, cotações, rateios por peso ou volume e devoluções parciais ficam para etapas posteriores. Ainda é necessário validar as telas e adaptar os clientes aos novos estados, incluindo `returned`.
+
+## Financeiro
+
+A migration `Finance` transfere os compromissos de compras para `finance.title` e `finance.installment`. Preserva IDs de parcelas, vencimentos e valores. Cada título de compra mantém o UUID do recebimento. A tabela anterior `purchasing.payable` fica como histórico da migração e sai das consultas da API. Pare os escritores antigos durante a atualização. Em ambiente atualizado, remova permissões de escrita antigas nessa tabela. A transação suspende temporariamente FORCE RLS para o proprietário nas duas tabelas de origem e restaura a proteção antes de terminar. O preenchimento usa `uuidv7()` do PostgreSQL 18. Confira as concessões no início deste arquivo.
+
+### Operação em /v1
+
+| Recurso | Uso |
+|---|---|
+| `financial-accounts` | GET, POST e PUT. Conta corrente usa `checking` e caixa usa `cash`. Saldo de abertura, data de abertura, tipo e loja ficam fixos. Consulte o saldo atual em `currentBalance` e os movimentos em GET `financial-accounts/{id}/statement`. |
+| `financial-categories` e `cost-centers` | GET, POST e PUT. Categorias `income` ou `expense` aceitam pai do mesmo tipo. Use `active=false` para desativar cadastros. |
+| `financial-titles` | POST com `kind` igual a `receivable` ou `payable`, `description` e `totalAmount`. Informe `storeId`, `partnerId`, `categoryId`, `costCenterId` e datas conforme o caso. Escolha uma condição em `paymentTermId` ou uma lista `installments` com `dueDate` e `amount`. Sem ambos, gera uma parcela. |
+| `financial-installments` | GET com filtros `titleId`, `dueFrom`, `dueTo` e `overdue=true`. POST `{id}/settle` baixa uma parcela. POST `settle-batch` recebe `accountId` e até 100 itens em `items`, cada um com `installmentId` e os valores da baixa. A falha de um item desfaz o lote. |
+| `financial-transactions` | GET por conta, parcela e tipo. POST registra crédito ou débito manual com `accountId`, `direction` (`credit` ou `debit`), `amount` e `description`. POST `{id}/reverse` cria o lançamento inverso. |
+| `financial-transfers` | POST com `fromAccountId`, `toAccountId` e `amount`. GET lista transferências. DELETE no ID estorna as duas pontas. |
+| `bank-statements` | POST `import-ofx` recebe `accountId` e `ofx` textual em BRL. GET lista linhas. POST `{id}/reconcile` com `transactionId` vincula uma linha a um movimento da mesma conta e valor com sinal. Para desvincular envie o campo nulo com permissão de estorno. |
+
+Contas e títulos sem loja exigem acesso a todos os estabelecimentos. A baixa e a transferência exigem o mesmo escopo de loja nas duas pontas. Ao pagar uma compra, escolha uma conta do estabelecimento que recebeu os produtos. A conta do tipo caixa representa um saldo financeiro. Abertura e fechamento de turno, sangria e suprimento por operador ficam para a etapa de PDV.
+
+### Baixa e estorno
+
+Exemplo de corpo para POST `financial-installments/{id}/settle` de uma conta a pagar. Substitua os dois identificadores por UUIDs v7 do ambiente.
+
+```json
+{
+  "id": "<operação>",
+  "accountId": "<conta>",
+  "amount": "1000.00",
+  "interest": "30.00",
+  "fine": "20.00",
+  "discount": "10.00",
+  "fee": "0.00"
+}
+```
+
+A parcela baixa R$ 1.000 de principal e o banco registra saída de R$ 1.040. A tarifa aumenta o desembolso ou reduz a entrada. Omitir `amount` liquida o principal restante. Para repetir uma baixa, lançamento ou transferência após perda de resposta, use o mesmo `id` e corpo. Para estornar, use outro UUID estável no corpo do estorno. Uma conciliação ativa bloqueia o estorno. O cancelamento de título manual exige POST `financial-titles/{id}/cancel` com `reason`. Cancele uma compra pelo recebimento, depois de estornar as baixas.
+
+A importação OFX aceita um extrato por requisição, até 5.000 identificadores FITID distintos. Repetir conta e FITID com a mesma data e valor preserva o registro. Dados divergentes geram conflito. A importação não altera o saldo. O leitor cobre os campos comuns de SGML e XML. Valide os formatos específicos de cada banco com amostras anonimizadas.
+
+### Relatórios e limites
+
+GET `reports/cash-flow` e GET `reports/dre` aceitam `dateFrom`, `dateTo` em AAAA-MM-DD e `storeId`. O período padrão é o mês corrente em São Paulo. O fluxo soma movimentos efetivos e mostra em separado as parcelas ainda abertas com vencimento no período. A projeção usa o saldo pendente no momento da consulta. Em períodos passados ela não reconstrói o que se previa naquela data.
+
+A DRE gerencial usa a competência dos títulos manuais, movimentos avulsos e ajustes financeiros. A compra entra como estoque contra fornecedores. Transferências e principal das baixas não geram resultado novamente. Cada linha de `finance.ledger_pair` guarda um débito e um crédito pelo mesmo valor. Gatilhos protegem os pares e os movimentos contra edição e exclusão. O modelo inicial usa grupos fixos e BRL. Ainda faltam plano contábil configurável, agrupamento por `dreGroup`, fechamento por período, CMV das vendas, recorrência, renegociação e rateio por múltiplos centros. Os testes de contrato exercitam os clientes HTTP. As telas e a integração bancária real exigem validação separada.

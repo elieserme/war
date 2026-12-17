@@ -53,9 +53,6 @@ internal static class PurchasingRoutes
                 f.Commercial.PurchaseActionFor("receipt", id, action, body));
         api.MapGet("/purchase-returns", (AuthFlow f) => f.Commercial.ReadPurchases("return"));
         api.MapGet("/purchase-returns/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.ReadPurchases("return", id));
-        api.MapGet("/financial-installments", (AuthFlow f) => f.Commercial.Installments());
-        api.MapGet("/financial-titles", (AuthFlow f) => f.Commercial.Titles());
-        api.MapGet("/financial-titles/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Titles(id));
         api.MapPost("/purchase-receipts/parse-nfe-xml", (AuthFlow f, InvoiceInput body) => f.Commercial.Invoice(body, false));
         api.MapPost("/purchase-receipts/import-nfe", (AuthFlow f, InvoiceInput body) => f.Commercial.Invoice(body, true));
     }
