@@ -1,5 +1,6 @@
 using Decisao.Api.Common.Validation;
 using Decisao.Domain;
+using Decisao.Domain.Inventory;
 using Decisao.Domain.Commercial;
 using Decisao.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -35,6 +36,9 @@ internal sealed partial class CatalogService
         if (p.Kind is not ("product" or "service") || previous != null && p.Kind != previous.Kind) throw Invalid("kind");
         if (previous != null && previous.UnitId != p.UnitId) throw Invalid("unitId");
         if (p.Kind == "service") { p.ControlsStock = false; p.Tracking = "none"; }
+        if (previous != null && (p.Tracking != previous.Tracking || p.ControlsStock != previous.ControlsStock ||
+            p.AllowFraction != previous.AllowFraction) && await Stock<StockBalance>().AnyAsync(x => x.ProductId == p.Id, Ct))
+            throw Conflict("stock_history");
         if (p.Tracking is not ("none" or "lot" or "serial")) throw Invalid("tracking");
         if (p.Tracking != "none" && !p.ControlsStock) throw Invalid("tracking");
         if (p.Tracking == "serial" && p.AllowFraction) throw Invalid("allowFraction");

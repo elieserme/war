@@ -57,6 +57,10 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
                 if (!await Resume(db.Set<LoginSession>().Where(x => x.Id == sid && x.UserId == actor)))
                     return Error(401, "invalid_session");
             }
+            if (HttpMethods.IsGet(http.Request.Method) && (http.Request.Path.StartsWithSegments("/v1/stock") ||
+                http.Request.Path.StartsWithSegments("/v1/sync/changes") ||
+                http.Request.Path.StartsWithSegments("/v1/products")))
+                await Commercial.RefreshHolds();
             var result = await next();
             if (result is IStatusCodeHttpResult { StatusCode: >= 400 } && !http.Request.Path.StartsWithSegments("/v1/auth"))
                 return result;
@@ -65,6 +69,8 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
             return result;
         }
         catch (CatalogError error) { return error.Result; }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: "40001" })
+        { return Error(409, "retry_transaction"); }
         catch (DbUpdateConcurrencyException) { return Error(401, "invalid_session"); }
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: "23505" } pg)
         {

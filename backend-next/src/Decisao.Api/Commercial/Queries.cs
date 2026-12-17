@@ -101,7 +101,9 @@ internal sealed partial class CatalogService
                 ? query.OrderBy(x => EF.Property<string>(x, "Name")).ThenBy(x => x.Id)
                 : query.OrderBy(x => x.Id);
         var results = await ordered.Skip(page * size).Take(size).ToArrayAsync(Ct);
-        return Results.Ok(results.Select(x => CatalogWire.Render(x, Costs)));
+        var views = results.Select(x => CatalogWire.Render(x, Costs)).ToArray();
+        if (typeof(T) == typeof(Product)) await ProjectCosts(views);
+        return Results.Ok(views);
     }
 
     private static string JsonName(string name) => char.ToLowerInvariant(name[0]) + name[1..];

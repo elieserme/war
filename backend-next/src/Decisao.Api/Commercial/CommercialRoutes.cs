@@ -16,6 +16,7 @@ internal static class CommercialRoutes
             group.MapPut("/{id:guid}", (AuthFlow f, Guid id, T body) => f.Commercial.Write(body, id, permission));
             group.MapDelete("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Remove<T>(id, permission));
         }
+        api.MapInventory();
         Resource<Unit>("units", "units");
         Resource<Category>("product-categories", "categories");
         Resource<Brand>("brands", "brands");

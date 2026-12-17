@@ -38,6 +38,14 @@ public sealed partial class IdentityTests
             ["unitId"] = units![0]!["id"]!.GetValue<string>(), ["sku"] = "PDV",
             ["name"] = "Teste", ["salePrice"] = "14.90"
         });
+        var warehouse = (await desktop.GetAsync("/warehouses?isDefault=true"))![0]!["id"]!.GetValue<string>();
+        var stock = await desktop.PostAsync("/stock/adjustments", new JsonObject
+        {
+            ["warehouseId"] = warehouse, ["reason"] = "initial",
+            ["items"] = new JsonArray(new JsonObject { ["productId"] = created!["id"]!.GetValue<string>(),
+                ["quantity"] = "12.0000", ["unitCost"] = "3.5000" })
+        });
+        Assert.Equal("12.0000", stock!["movements"]![0]!["balanceAfter"]!.GetValue<string>());
         var feed = await desktop.GetAsync("/sync/changes");
         Assert.Contains(feed!["changes"]!.AsArray(), x => x!["id"]!.GetValue<string>() == created!["id"]!.GetValue<string>());
         var args = new ProcessStartInfo("node") { UseShellExecute = false, RedirectStandardError = true };

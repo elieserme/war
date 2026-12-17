@@ -48,6 +48,7 @@ internal sealed partial class CatalogService
                            select new { product, variant, package }).SingleOrDefaultAsync(Ct) ?? throw Missing();
         Number(decimal.Round(match.variant.SalePrice * match.package.Factor, 2), "salePrice");
         var result = CatalogWire.Render(match.product, Costs);
+        await ProjectCosts([result], match.variant.Id);
         result["variantId"] = match.variant.Id;
         result["packageId"] = match.package.Id;
         result["sku"] = match.variant.Sku;

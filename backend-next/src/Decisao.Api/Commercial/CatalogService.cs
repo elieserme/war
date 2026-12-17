@@ -70,7 +70,9 @@ internal sealed partial class CatalogService(AppDbContext db, HttpContext http, 
     internal async Task<IResult> Get<T>(Guid id, string permission) where T : CatalogRow
     {
         Require(permission + ".read");
-        return Results.Ok(CatalogWire.Render(await Find<T>(id), Costs));
+        var row = CatalogWire.Render(await Find<T>(id), Costs);
+        if (typeof(T) == typeof(Product)) await ProjectCosts([row]);
+        return Results.Ok(row);
     }
 
     internal async Task<IResult> Write<T>(T input, Guid? id, string permission) where T : CatalogRow

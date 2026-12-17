@@ -1,3 +1,4 @@
+using Decisao.Domain.Inventory;
 using Decisao.Domain.Commercial;
 using Microsoft.EntityFrameworkCore;
 
@@ -37,6 +38,7 @@ internal sealed partial class CatalogService
 
     private async Task<bool> VariantUsed(Variant variant)
     {
+        if (await db.Set<StockBalance>().AnyAsync(x => x.TenantId == Tenant && x.CompanyId == Company && x.VariantId == variant.Id, Ct)) return true;
         if (await Rows<Package>().AnyAsync(x => x.VariantId == variant.Id && !x.IsBase, Ct)) return true;
         var pack = await Rows<Package>().SingleAsync(x => x.VariantId == variant.Id && x.IsBase, Ct);
         if (await PackageUsed(pack.Id)) return true;

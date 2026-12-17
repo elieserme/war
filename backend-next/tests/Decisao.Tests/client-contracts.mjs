@@ -44,7 +44,11 @@ for (const name of ['frontend', 'mobile']) {
   assert.equal(me.user.email, email);
   const item = await api.get("/products/lookup", {code: "PDV"});
   assert.equal(item.salePrice, "14.90");
+  const balances = await api.get('/stock/balances', {productId: [item.id], storeId: me.stores[0], size: 200});
+  assert.equal(balances[0].available, '12.0000');
+  assert.equal(balances[0].averageCost, '3.5000');
   const feed = await api.get("/sync/changes", {profile: name === "mobile" ? "mobile" : "desktop"});
+  assert.ok(feed.changes.some(row => row.entity === "stock_balance" && row.data.available === '12.0000'));
   assert.ok(feed.changes.some(row => row.entity === "product" && row.data.sku === "PDV"));
   assert.equal((await api.get("/sync/changes", {profile: name === "mobile" ? "mobile" : "desktop", since: feed.cursor})).changes.length, 0);
   if (name === 'frontend') {

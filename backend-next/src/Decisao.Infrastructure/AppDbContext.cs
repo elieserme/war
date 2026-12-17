@@ -28,6 +28,7 @@ public sealed class AppDbContext : DbContext
         model.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         IdentityModel.Configure(model);
         CatalogModel.Configure(model);
+        InventoryModel.Configure(model);
         model.Entity<Tenant>().HasQueryFilter(x => x.Id == Scope.TenantId);
         model.Entity<Company>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.Id == Scope.CompanyId);
         model.Entity<Store>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);

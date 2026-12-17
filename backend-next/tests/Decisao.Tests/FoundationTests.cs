@@ -1,6 +1,8 @@
 using Decisao.Domain;
 using Decisao.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 using Xunit;
 
@@ -29,6 +31,8 @@ public sealed class Database : IAsyncLifetime
     public string Connection { get; private set; } = null!;
     public NpgsqlDataSource Source { get; private set; } = null!;
     public CompanySession Session => new(Source);
+    public Guid UpgradeTenant { get; } = Ids.New();
+    public Guid UpgradeCompany { get; } = Ids.New();
     public Guid TenantId { get; } = Ids.New();
     public Guid SecondTenantId { get; } = Ids.New();
     public CompanyScope Scope(Guid tenant) => new(tenant, Ids.New(), Ids.New(), Ids.New());
@@ -48,6 +52,24 @@ public sealed class Database : IAsyncLifetime
         await owner.OpenAsync();
         await using var context = new DesignFactory().CreateDbContext([]);
         context.Database.SetDbConnection(owner);
+        await context.GetService<IMigrator>().MigrateAsync("20261217110535_CommercialCatalog");
+        var site = Ids.New();
+        await using (var upgrade = await owner.BeginTransactionAsync())
+        {
+            await Execute(owner, $"""
+                SELECT set_config('app.tenant_id','{UpgradeTenant}',true),
+                       set_config('app.company_id','{UpgradeCompany}',true);
+                INSERT INTO saas.tenant(id,name) VALUES ('{UpgradeTenant}','Upgrade');
+                INSERT INTO organization.company(tenant_id,id,document,legal_name)
+                    VALUES ('{UpgradeTenant}','{UpgradeCompany}','00000000888','Upgrade');
+                INSERT INTO organization.store(tenant_id,company_id,id,name)
+                    VALUES ('{UpgradeTenant}','{UpgradeCompany}','{site}','Upgrade');
+                INSERT INTO inventory.warehouse(tenant_id,company_id,store_id,id,name) VALUES
+                    ('{UpgradeTenant}','{UpgradeCompany}','{site}','{Ids.New()}','A'),
+                    ('{UpgradeTenant}','{UpgradeCompany}','{site}','{Ids.New()}','B');
+                """);
+            await upgrade.CommitAsync();
+        }
         await context.Database.MigrateAsync();
         await context.Database.MigrateAsync();
         Assert.False(context.Database.HasPendingModelChanges());
@@ -57,6 +79,8 @@ public sealed class Database : IAsyncLifetime
             GRANT USAGE ON SCHEMA catalog TO {name};
             GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA catalog TO {name};
             REVOKE UPDATE ON catalog.change FROM {name};
+            GRANT SELECT, INSERT, UPDATE ON inventory.balance, inventory.store_cost, inventory.lot, inventory.lot_balance, inventory.document TO {name};
+            GRANT SELECT, INSERT ON inventory.movement TO {name};
             GRANT SELECT, INSERT, UPDATE ON identity.profile, identity.invitation, identity.mail_outbox TO {name};
             GRANT UPDATE ON identity.company_user, identity.store_user TO {name};
             GRANT SELECT, INSERT, UPDATE ON identity.account, identity.login_session TO {name};
@@ -78,6 +102,19 @@ public sealed class Database : IAsyncLifetime
         cs.MaxPoolSize = 1;
         Connection = cs.ConnectionString;
         Source = NpgsqlDataSource.Create(cs.ConnectionString);
+    }
+
+    public async Task CheckImmutable(Guid movementId)
+    {
+        var cs = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN"))
+            { Database = name, Pooling = false };
+        await using var owner = new NpgsqlConnection(cs.ConnectionString);
+        await owner.OpenAsync();
+        await using var tx = await owner.BeginTransactionAsync();
+        await using var cmd = new NpgsqlCommand("UPDATE inventory.movement SET delta = 1 WHERE id = @id", owner);
+        cmd.Parameters.AddWithValue("id", movementId);
+        var failure = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+        Assert.Equal("P0001", failure.SqlState);
     }
 
     private static async Task Execute(NpgsqlConnection conn, string sql)
@@ -217,6 +254,22 @@ public sealed class FoundationTests(Database db) : IClassFixture<Database>
     }
 
     [Fact]
+    public async Task ExistingWarehousesAreUpgradedAndPublishedOnce()
+    {
+        var scope = new CompanyScope(db.UpgradeTenant, db.UpgradeCompany, Ids.New(), Ids.New());
+        await db.Session.RunAsync(scope, async (ctx, ct) =>
+        {
+            var sites = await ctx.Warehouses.OrderBy(x => x.Id).ToListAsync(ct);
+            Assert.Equal(2, sites.Count);
+            Assert.True(sites[0].IsDefault);
+            Assert.False(sites[1].IsDefault);
+            Assert.NotEqual(sites[0].Code, sites[1].Code);
+            Assert.Equal(2, await ctx.Set<CatalogChange>().CountAsync(x => x.Entity == "warehouse", ct));
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task AllFoundationTablesEnforceRls()
     {
         await using var cmd = db.Source.CreateCommand("""
@@ -226,7 +279,7 @@ public sealed class FoundationTests(Database db) : IClassFixture<Database>
             """);
         await using var rows = await cmd.ExecuteReaderAsync();
         Assert.True(await rows.ReadAsync());
-        Assert.Equal(5L, rows.GetInt64(0));
+        Assert.Equal(11L, rows.GetInt64(0));
         Assert.True(rows.GetBoolean(1));
     }
 }

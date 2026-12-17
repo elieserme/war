@@ -45,4 +45,11 @@ public sealed class Warehouse(Guid tenantId, Guid companyId, Guid storeId, strin
     public Guid Id { get; private set; } = Ids.New();
     public Guid StoreId { get; private set; } = storeId;
     public string Name { get; private set; } = name;
+    public string Code { get; set; } = "PRINCIPAL";
+    public bool IsDefault { get; set; } = true;
+    public bool AllowSale { get; set; } = true;
+    public bool Active { get; set; } = true;
+    public bool Archived { get; set; }
+    public string? Location { get; set; }
+    public void Rename(string value) => Name = value;
 }

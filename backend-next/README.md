@@ -6,7 +6,7 @@ Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isol
 
 - API JIT com FastEndpoints em `GET /health/live` e verificação de conexão e tabela em `GET /health/ready`. Worker verifica a leitura de `audit.revision` ao iniciar e pode processar a fila de e-mail.
 - IDs monotônicos UUID v7 recuperados da [implementação histórica](https://github.com/elieserme/war/blob/f94625d84855034322ff6c8acead1c4bb331c523/backend/src/Decisao.Api/Common/Ids.cs). Domínio e configurações adaptados ao novo escopo composto.
-- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement e CommercialCatalog. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
+- EF Core Code First, Npgsql e migrations Foundation, Identity, AccessManagement, CommercialCatalog e Inventory. Tabelas `saas.tenant`, `organization.company`, `organization.store`, `inventory.warehouse` e `audit.revision`. Documento normalizado único com validação estrutural. O cadastro valida os dígitos do CNPJ.
 - Filtros globais e RLS forçado com escopo local à transação. Uma revisão JSONB por gravação, com campos explícitos, ator e correlação. Gravações de negócio deverão usar o interceptor ou integrar a auditoria explicitamente para SQL direto.
 
 ## Testes com banco descartável
@@ -34,7 +34,7 @@ dotnet ef migrations script --idempotent --project src/Decisao.Infrastructure --
 dotnet ef database update --project src/Decisao.Infrastructure --configuration Release --no-build
 ```
 
-Crie separadamente um login de aplicação sem propriedade das tabelas, sem superusuário e sem BYPASSRLS. Para os fluxos de identidade, conceda os privilégios abaixo ao papel da API. Use um segundo papel para o worker. Se o envio estiver desativado, basta conceder USAGE no esquema audit e SELECT em audit.revision.
+Crie separadamente um login de aplicação sem propriedade das tabelas, sem superusuário e sem BYPASSRLS. Para os módulos atuais, conceda os privilégios abaixo ao papel da API. Use um segundo papel para o worker. Se o envio estiver desativado, basta conceder USAGE no esquema audit e SELECT em audit.revision.
 
 ```sql
 GRANT USAGE ON SCHEMA catalog TO decisao_app;
@@ -47,6 +47,10 @@ GRANT SELECT, INSERT ON saas.tenant, organization.company, organization.store,
     inventory.warehouse, audit.revision, identity.tenant_user, identity.company_user,
     identity.store_user, identity.registration TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON identity.account, identity.login_session TO decisao_app;
+GRANT UPDATE ON inventory.warehouse TO decisao_app;
+GRANT SELECT, INSERT, UPDATE ON inventory.balance, inventory.store_cost,
+    inventory.lot_balance, inventory.document TO decisao_app;
+GRANT SELECT, INSERT ON inventory.movement, inventory.lot TO decisao_app;
 GRANT UPDATE ON identity.company_user, identity.store_user TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON identity.profile, identity.invitation TO decisao_app;
 GRANT INSERT ON identity.mail_outbox TO decisao_app;
@@ -163,4 +167,55 @@ A resposta é uma fotografia dos dados comerciais no momento da consulta. A cota
 
 `CLIENT_CONTRACTS=true bash verify.sh` inclui os módulos HTTP dos três clientes. O desktop cria um produto e consulta o feed. React e Expo verificam o lookup, a escala do preço e a continuação do cursor. Os testes também cobrem concorrência, isolamento, custo oculto, vínculo de loja, descontos, grade e exclusões. Use ambiente descartável.
 
-Ficam para os próximos incrementos estoque e kardex, compras, persistência de vendas, fila de envio de vendas e OS, controle de dispositivos offline, preços automáticos por cliente, compartilhamento opcional de catálogos, restauração pela lixeira e paridade dos filtros e imagens do legado. Os aplicativos precisam de suporte específico para usar variações e tabelas novas no PDV offline. Não aponte um espelho de produção do sistema anterior para este feed parcial.
+Ficam para os próximos incrementos compras, persistência de vendas, fila de envio de vendas e OS, controle de dispositivos offline, preços automáticos por cliente, compartilhamento opcional de catálogos, restauração pela lixeira e paridade dos filtros e imagens do legado. Os aplicativos precisam de suporte específico para usar variações e tabelas novas no PDV offline. Não aponte um espelho de produção do sistema anterior para este feed parcial.
+
+## Fase 3 · Estoque e kardex
+
+A migration `Inventory` amplia o depósito da fundação e implementa a primeira versão do [modelo de estoque](../docs/architecture/09-inventory.md). Aplique em banco de testes com o proprietário das tabelas e revise os privilégios acima. A migration numera os depósitos existentes de cada loja por ID, escolhe o primeiro como principal e publica uma vez cada depósito no feed. Durante essa atualização, a transação suspende FORCE RLS para o proprietário em warehouse e change e o restaura antes do commit. Confira a escolha do depósito padrão em lojas existentes.
+
+### Persistência e concorrência
+
+- As seis tabelas novas possuem chave por contratante, empresa e UUID v7, com RLS forçado. As FKs de saldo e movimento vinculam loja a depósito e produto a variação. A API limita as consultas às lojas autorizadas. O banco mantém um único saldo por depósito e variação e um custo por loja e variação.
+- `inventory.movement` registra os dados do item, quantidade com sinal, custo aplicado, saldo posterior, origem e operador. O papel da API só consulta e insere. Um gatilho recusa alteração e exclusão. Um estorno manual gera um lançamento oposto vinculado ao original.
+- `inventory.balance` separa físico, reserva e bloqueio, com disponível igual ao físico menos as duas retenções. `inventory.store_cost` calcula média móvel por estabelecimento e variação, arredondada para quatro casas. Saídas usam o custo médio vigente. A transferência interna mantém esse custo.
+- `inventory.lot` identifica lote ou série por variação e código. `inventory.lot_balance` registra quantidade e retenções por depósito. `inventory.document` mantém o estado das operações e suas linhas em JSONB, com número por tipo e empresa e identidade estável para repetição.
+- As gravações passam pelo mesmo bloqueio transacional por empresa do catálogo. Saldo, custo, movimento, auditoria, documento e atualização do espelho são confirmados juntos. O bloqueio privilegia consistência e limita a vazão de escritas simultâneas da mesma empresa. Medir contenção antes de ampliar a carga.
+- O feed inclui `warehouse` e `stock_balance`. A visibilidade depende da loja e das permissões. O custo médio no espelho é o do saldo. Para consultar o custo do produto com várias lojas autorizadas, informe storeId. Sem uma única loja determinada, o campo de média do produto fica nulo.
+
+### Contratos HTTP
+
+Os caminhos são relativos a `/v1`. Quantidade e custo unitário saem como texto com quatro casas. O total monetário usa duas. Omitir variantId seleciona a variação padrão. A quantidade com packageId é convertida para a unidade base. Informe unitCost sempre por unidade base.
+
+| Operação | Rotas e comportamento |
+| --- | --- |
+| Loja e depósito | POST `stores` cria a loja com depósito principal. GET e POST `warehouses`, GET, PUT e DELETE `warehouses/{id}`. O principal deve ser substituído antes da desativação. |
+| Localização física | Informe location no depósito e PUT `stock/balances/{id}/location` para o endereço da variação naquele depósito. |
+| Saldos e kardex | GET `stock/balances`, `stock/movements`, `products/{id}/stock` e `products/{id}/movements`. Filtros por storeId, warehouseId, variantId e productId. Movimentos aceitam sourceId, reason, dateFrom e dateTo. |
+| Ajustes | POST `stock/adjustments`. Motivos initial, adjustment, loss e internal_use. Em adjustment use direction com in ou out e quantity, ou newQuantity para definir o físico no servidor. POST `stock/movements/{id}/reverse` estorna um movimento manual uma vez. |
+| Reservas e bloqueios | POST `stock/reservations` ou `stock/blocks` com warehouseId, items, reference e expiresAt opcional. POST no ID seguido de release libera o documento. O sufixo consume converte a reserva inteira em saída numa única transação. Os vencimentos são processados sob demanda nas operações e consultas de estoque e sincronização. |
+| Transferências | POST `stock/transfers` com fromWarehouseId, toWarehouseId e items. Na mesma loja, POST `stock/transfers/{id}/complete`. Entre lojas, use dispatch e depois receive com um UUID v7 de recebimento e os itens conferidos. Cada recebimento parcial requer ID próprio. O saldo em trânsito permanece na linha até completar a conferência. |
+| Inventários | POST `inventory-counts` com warehouseId e scope full, category ou selected. POST no ID seguido de start captura o saldo. PUT no ID seguido de items registra productId, variantId opcional e countedQuantity. POST close aplica a diferença. POST cancel encerra sem ajuste. Linhas não contadas são ignoradas. |
+| Rastreabilidade | GET `stock/lots`, `stock/lots/{id}` e `stock/lots/{id}/trace`. Use lots com code, quantity, expirationDate e manufacturingDate nas entradas rastreadas. Lotes sem seleção explícita saem pela validade mais próxima e depois pela antiguidade. Séries exigem seleção individual e quantidade 1. |
+
+### Repetição e revisão
+
+Exemplo de entrada manual em POST `stock/adjustments`. Substitua os identificadores de depósito e produto pelos registros do ambiente de testes. Gere um UUID v7 para cada nova operação e preserve-o em todas as tentativas.
+
+```json
+{
+  "id": "019b76da-a800-7000-8000-000000000101",
+  "warehouseId": "019b76da-a800-7000-8000-000000000102",
+  "reason": "initial",
+  "items": [
+    { "productId": "019b76da-a800-7000-8000-000000000103", "quantity": "100.0000", "unitCost": "10.0000" }
+  ]
+}
+```
+
+O reenvio com o mesmo ID, operador e conteúdo não duplica efeitos. Alterar o conteúdo retorna 409. Com `offline=true`, o ID é obrigatório e a operação deve informar o movimento relativo. Conflitos de negócio como saldo insuficiente geram revisão com HTTP 202 e nenhum movimento parcial. Consulte GET `stock/reviews` e, depois de corrigir a causa, POST `stock/reviews/{id}/retry`. A operação inteira é reavaliada. Esse mecanismo cobre ajustes de estoque. A futura fila de vendas e OS terá de preservar também os documentos e efeitos comerciais.
+
+### Verificação e limites
+
+Os testes com PostgreSQL incluem atualização da etapa anterior, proteção do kardex contra SQL direto, disputa pela última unidade, rollback de um lote de ajustes, repetição, estorno, transferência de 20 com recebimentos de 17 e 3, custo por loja, restrição de acesso, rastreabilidade e revisão offline. Na contagem aberta com `freeze=false`, referência 100, contagem 98 e saída posterior de 5 resultam em 93. O padrão bloqueia a movimentação dos itens contados até fechamento ou cancelamento.
+
+A cobertura atual é de testes internos. A localização identifica um endereço por saldo. Os tipos lote e série são alternativos. A validade usa a data de São Paulo. Ainda faltam alerta antecipado de vencimento, lote e série simultâneos, aprovação e contagem cega, baixa parcial de uma reserva, tratamento de extravios em trânsito, integração automática com compras, vendas e OS e testes das telas. As rotinas de conferência entre lojas exigem acesso a ambas. O módulo não emite documento fiscal.

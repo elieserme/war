@@ -12,6 +12,7 @@ internal sealed partial class CatalogService
 {
     private static readonly Dictionary<string, string> ReadPermissions = new()
     {
+        ["warehouse"] = "warehouses", ["stock_balance"] = "stock",
         ["unit"] = "units", ["brand"] = "brands", ["color"] = "colors",
         ["category"] = "categories", ["partner"] = "partners", ["size"] = "products",
         ["product"] = "products", ["variant"] = "products", ["package"] = "products",
@@ -58,10 +59,13 @@ internal sealed partial class CatalogService
             {
                 var data = JsonNode.Parse(row.Payload)!.AsObject();
                 if (!Costs && row.Entity == "product") CatalogWire.HideCost(data);
+                if (Costs && row.Entity == "product") data["averageCost"] = null;
+                if (!Costs && row.Entity == "stock_balance") data["averageCost"] = null;
                 changes.Add(new { entity = row.Entity, op = "upsert", id = row.RecordId, data });
             }
         }
         var end = rows.Count == 0 ? start : rows[^1].Position;
+        // Product costs in the offline mirror are supplied per variation and store by stock_balance.
         var cursor = end == start && !string.IsNullOrEmpty(since) ? since :
             protector.Protect(end.ToString(CultureInfo.InvariantCulture));
         return Results.Ok(new { cursor, more, scope, changes });

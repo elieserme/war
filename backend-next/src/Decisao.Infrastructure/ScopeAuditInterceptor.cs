@@ -1,3 +1,4 @@
+using Decisao.Domain.Inventory;
 using Decisao.Domain.Commercial;
 using System.Text.Json;
 using Decisao.Domain;
@@ -32,6 +33,11 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
             // Explicit allowlist. Never serialize navigation graphs or sensitive fields.
             object snapshot = e.Entity switch
             {
+                Movement m when InScope(m, s) && e.State == EntityState.Added => new { m.Id, m.SourceId, m.VariantId, m.WarehouseId, m.Delta, m.ReversalOf },
+                Movement => throw new InvalidOperationException("Use a reversing movement."),
+                StockDocument d when InScope(d, s) => new { d.Id, d.Kind, d.Status, d.WarehouseId },
+                StockBalance b when InScope(b, s) => new { b.Id, b.VariantId, b.WarehouseId, b.Quantity, b.Reserved, b.Blocked },
+                StockRow stock when InScope(stock, s) => new { stock.Id },
                 CatalogRow row when InScope(row, s) => new { row.Id, row.Deleted },
                 Account a when a.Id == s.ActorId => new { a.Id, Mfa = a.EnabledAt.HasValue },
                 LoginSession l when l.UserId == s.ActorId => new { l.Revoked },
@@ -49,6 +55,9 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 _ => throw new InvalidOperationException("Entity outside the authorized scope.")
             };
             if (e.Entity is CatalogRow catalog) db.Add(CatalogWire.Change(catalog));
+            if (e.Entity is Warehouse site) db.Add(StockWire.Change(site));
+            if (e.Entity is StockBalance balance) db.Add(StockWire.Change(balance, db.Set<StockCost>().Local
+                .Single(x => x.StoreId == balance.StoreId && x.VariantId == balance.VariantId).Average));
             changes.Add(new { entity = e.Metadata.ClrType.Name, action = e.State.ToString(), snapshot });
         }
 
