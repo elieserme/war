@@ -25,7 +25,7 @@ internal sealed partial class FiscalService
 
     private static string Digest(string xml) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(xml)));
 
-    private async Task<IResult?> Sign(LocalDocument d)
+    private async Task<IResult?> Sign(LocalDocument d,Action<X509Certificate2,RSA>? signEvent = null)
     {
         var credential = await Rows<SigningCredential>(d.StoreId).SingleOrDefaultAsync(Ct);
         if (credential == null || credential.ValidFrom > DateTime.UtcNow || credential.ValidUntil <= DateTime.UtcNow)
@@ -44,6 +44,11 @@ internal sealed partial class FiscalService
                     return Error(409,"certificate_mismatch");
                 using var key = cert.GetRSAPrivateKey();
                 if (key == null) return Error(409,"certificate_required");
+                if (signEvent != null)
+                {
+                    signEvent(cert,key);
+                    return null;
+                }
                 if (d.Category == "return" || JsonSerializer.Deserialize<DocumentInput>(d.Request,Wire)!.Nfe != null)
                 {
                     d.SignedXml = http.RequestServices.GetRequiredService<INfeWriter>().Write(d,cert,key);

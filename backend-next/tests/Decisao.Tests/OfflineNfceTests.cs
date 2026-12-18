@@ -22,7 +22,7 @@ public sealed partial class IdentityTests
     [Theory]
     [InlineData("desktop","791044110001",null)]
     [InlineData("mobile","791044120001","12345678909")]
-    [InlineData("mobile","791044150001",null,"mismatch")]
+    [InlineData("mobile","791044180001",null,"mismatch")]
     [InlineData("desktop","791044160001",null,"225")]
     [InlineData("mobile","791044170001",null,"656")]
     public async Task OfflineNfceHandoff(string channel,string root,string? cpf,string scenario = "lost")
@@ -179,6 +179,23 @@ public sealed partial class IdentityTests
             await Call(c,action,new { id = Ids.New(),input.reason },409);
             Assert.Equal("authorized",Value(await Call(c,path),"status"));
             Assert.Equal(two.SignedXml,Value(await Call(c,path+"/receipt"),"signedXml"));
+            if (scenario == "lost")
+            {
+                await ExerciseCancellation(c,scope,path,two,cash,channel == "desktop",cert);
+                var delayed = fiscal+"/homologation/dispatches/"+one.Id+"/cancellation";
+                var request = new { id = Ids.New(),reason = "Pedido em fila sem saída de mercadoria",goodsNotDispatched = true };
+                await Call(c,delayed,request,202);
+                var expired = new DispatchClock { Time = DateTimeOffset.UtcNow.AddMinutes(31) };
+                var gateway = new CancelTransport(false);
+                var worker = new FiscalQueue(db.Session,gateway,expired);
+                Assert.True(await worker.RunOne(scope,default));
+                Assert.False(await worker.RunOne(scope,default));
+                Assert.Equal(0,gateway.Sends);
+                var issue = Assert.Single((await Call(c,issues)).GetProperty("items").EnumerateArray());
+                Assert.Equal("review",Value(issue,"cancelStatus"));
+                Assert.Equal("window_expired",Value(issue,"cancelCode"));
+                await Call(c,"../sales-orders/"+one.SaleId+"/cancel",new { request.reason },409);
+            }
         }
         finally { directory.Delete(true); }
     }

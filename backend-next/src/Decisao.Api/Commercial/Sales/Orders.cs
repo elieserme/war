@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Decisao.Domain;
 using Decisao.Domain.Commercial;
+using Decisao.Domain.Fiscal;
 using Microsoft.EntityFrameworkCore;
 using static Decisao.Infrastructure.StockWire;
 
@@ -204,6 +205,14 @@ internal sealed partial class CatalogService
         d.Status = "confirmed";
     }
 
+    private IQueryable<FiscalDispatch> RetailDispatches(Sale sale) =>
+        from job in db.Set<FiscalDispatch>()
+        join doc in db.Set<LocalDocument>() on new { job.TenantId,job.CompanyId,job.StoreId,job.DocumentId }
+            equals new { doc.TenantId,doc.CompanyId,doc.StoreId,DocumentId = doc.Id }
+        where job.TenantId == Tenant && job.CompanyId == Company && job.StoreId == sale.StoreId &&
+            job.Authorizer == "SP65" && doc.SaleId == sale.Id
+        select job;
+
     internal async Task<IResult> SaleStep(Guid id, string action, SaleAction? body)
     {
         Require(action switch { "complete" => "sales.complete", "cancel" => "sales.cancel", _ => "sales.update" });
@@ -216,6 +225,8 @@ internal sealed partial class CatalogService
             case ("confirm", "draft" or "quote"): await ConfirmSale(d); break;
             case ("complete", "draft" or "quote" or "confirmed"): await FinishSale(d, body?.Payments); break;
             case ("cancel", "draft" or "quote" or "confirmed" or "completed"):
+                if (await RetailDispatches(d).AnyAsync(x => x.Status != "rejected" && x.CancelStatus != "cancelled",Ct))
+                    throw Conflict("nfce_cancellation_required");
                 d.CancelReason = Text(body?.Reason, "reason");
                 if (d.Status == "confirmed") await SaleStock(d, "release");
                 if (d.Status == "completed") await VoidSale(d);

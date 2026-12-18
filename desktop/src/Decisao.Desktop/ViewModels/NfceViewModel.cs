@@ -39,8 +39,8 @@ public sealed partial class NfceViewModel(AppServices services, Action wake) : O
     [NotifyCanExecuteChangedFor(nameof(PrintCommand), nameof(CheckCommand), nameof(IssueAgainCommand))]
     public partial NfceRowView? Selected { get; set; }
 
-    bool CanPrint => Selected?.Doc is { Authorized: true } or { Offline: true } or { SignedMode: true, Contingency: true, Waiting: true };
-    bool CanCheck => Selected?.Doc is { Waiting: true };
+    bool CanPrint => Selected?.Doc is { Authorized: true } or { Offline: true } or { SignedMode: true, Contingency: true, Status: "pending" };
+    bool CanCheck => Selected?.Doc is { Waiting: true } or { SignedMode: true, Status: "authorized" or "error" };
     bool CanIssueAgain => Selected?.Doc is { Failed: true, SignedMode: false } && Session.Can("fiscal.issue");
 
     public void Refresh()

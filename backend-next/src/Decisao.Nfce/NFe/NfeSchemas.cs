@@ -6,9 +6,11 @@ namespace Decisao.Nfce;
 // Isolate the provider and never resolve schema locations from a document or network.
 internal static class NfeSchemas
 {
-    private static readonly Lazy<XmlSchemaSet> Schemas = new(Compile);
+    private static readonly Lazy<XmlSchemaSet> Schemas = new(() => Compile("nfe_v4.00.xsd"));
+    private static readonly Lazy<XmlSchemaSet> Events = new(() => Compile("envEvento_v1.00.xsd"));
+    private static readonly Lazy<XmlSchemaSet> Cancel = new(() => Compile("e110111_v1.00.xsd"));
 
-    private static XmlSchemaSet Compile()
+    private static XmlSchemaSet Compile(string schemaFile)
     {
         var assembly = typeof(Unimake.Business.DFe.Xml.NFe.NFe).Assembly;
         var loaded = new Dictionary<string,XmlSchema>();
@@ -27,17 +29,25 @@ internal static class NfeSchemas
             return schema;
         }
         var set = new XmlSchemaSet { XmlResolver = null };
-        set.Add(Read("nfe_v4.00.xsd"));
+        set.Add(Read(schemaFile));
         set.Compile();
         return set;
     }
 
-    public static void Validate(string xml)
+    public static void Validate(string xml) => Validate(xml,Schemas.Value,"NFe");
+
+    public static void ValidateCancellation(string envelope,string detail)
     {
-        var settings = new XmlReaderSettings { Schemas = Schemas.Value, ValidationType = ValidationType.Schema,
+        Validate(detail,Cancel.Value,"detEvento");
+        Validate(envelope,Events.Value,"envEvento");
+    }
+
+    private static void Validate(string xml,XmlSchemaSet schemas,string root)
+    {
+        var settings = new XmlReaderSettings { Schemas = schemas, ValidationType = ValidationType.Schema,
             XmlResolver = null, DtdProcessing = DtdProcessing.Prohibit };
         using var reader = XmlReader.Create(new StringReader(xml),settings);
-        if (reader.MoveToContent() != XmlNodeType.Element || reader.LocalName != "NFe" ||
+        if (reader.MoveToContent() != XmlNodeType.Element || reader.LocalName != root ||
             reader.NamespaceURI != "http://www.portalfiscal.inf.br/nfe") throw new XmlSchemaException("Unexpected root");
         while (reader.Read()) { }
     }

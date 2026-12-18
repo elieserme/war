@@ -23,15 +23,16 @@ internal sealed partial class FiscalService
         if (await Check(store,"read") is { } error) return error;
         var events = Rechecks(store);
         var jobs = Rows<FiscalDispatch>(store).Where(x => x.Authorizer == "SP65" &&
-            (x.Status == "review" || x.Status == "rejected" || x.Status == "lookup"));
+            (x.Status == "review" || x.Status == "rejected" || x.Status == "lookup" ||
+                x.CancelStatus != null && x.CancelStatus != "cancelled"));
         if (after is Guid cursor) jobs = jobs.Where(x => x.DocumentId.CompareTo(cursor) > 0);
         var rows = await (from j in jobs
             join d in Rows<LocalDocument>(store) on j.DocumentId equals d.Id
             orderby j.DocumentId
-            select new { j.DocumentId,d.SaleId,j.AccessKey,j.Status,j.Code,j.Attempts,
+            select new { j.DocumentId,d.SaleId,j.AccessKey,j.Status,j.Code,j.Attempts,j.CancelStatus,j.CancelCode,j.CancelAttempts,
                 rechecked = events.Any(e => e.DocumentId == j.DocumentId) }).Take(101).ToArrayAsync(Ct);
         return Results.Ok(new { items = rows.Take(100).Select(x => new { x.DocumentId,x.SaleId,x.AccessKey,
-            x.Status,x.Code,x.Attempts,canRecheck = x.Status == "review" && Recoverable(x.Code) && !x.rechecked }),
+            x.Status,x.Code,x.Attempts,x.CancelStatus,x.CancelCode,x.CancelAttempts,canRecheck = x.Status == "review" && Recoverable(x.Code) && !x.rechecked }),
             next = rows.Length > 100 ? (Guid?)rows[99].DocumentId : null });
     }
 
@@ -64,7 +65,7 @@ internal sealed partial class FiscalService
     {
         if (await Check(store,"read") is { } error) return error;
         var job = await Rows<FiscalDispatch>(store).SingleOrDefaultAsync(x => x.DocumentId == id &&
-            x.Authorizer == "SP65" && x.Status == "authorized",Ct);
+            x.Authorizer == "SP65" && x.Status == "authorized" && x.CancelStatus != "cancelled",Ct);
         if (job == null) return Missing();
         var doc = await Rows<LocalDocument>(store).SingleOrDefaultAsync(x => x.Id == id && x.Model == "65",Ct);
         if (doc?.SignedXml == null || Digest(doc.SignedXml) != job.Digest) return Error(409,"archive_mismatch");
@@ -88,6 +89,12 @@ internal sealed partial class FiscalService
             if (doc != null)
             {
                 if (doc.Model is not ("55" or "65") || doc.Status != "validated") return Error(409,"validated_nfe_required");
+                if (doc.Model == "65")
+                {
+                    await CommercialLock();
+                    if (!await Sources(store).AnyAsync(x => x.Id == doc.SaleId && x.Status == "completed" && x.ReturnedAmount == 0,Ct))
+                        return Error(409,"source_changed");
+                }
                 xml = doc.SignedXml;
                 digest = doc.Digest;
             }
@@ -111,7 +118,8 @@ internal sealed partial class FiscalService
         if (protocol) return job.ProtocolXml == null ? Missing() : Results.Content(job.ProtocolXml,"application/xml");
         var canRecheck = job.Authorizer == "SP65" && job.Status == "review" && Recoverable(job.Code) &&
             !await Rechecks(store).AnyAsync(x => x.DocumentId == id,Ct);
-        return Results.Json(new { canRecheck,job.DocumentId,job.IsReturn,job.Authorizer,model = job.AccessKey.Substring(20,2),issuerState = NfeJurisdiction.DispatchRoute(job.AccessKey)?.State,job.AccessKey,job.Status,job.Attempts,job.Code,job.Protocol,
+        return Results.Json(new { canRecheck,job.DocumentId,job.IsReturn,job.Authorizer,model = job.AccessKey.Substring(20,2),issuerState = NfeJurisdiction.DispatchRoute(job.AccessKey)?.State,job.AccessKey,
+            status = job.CancelStatus == "cancelled" ? "cancelled" : job.Status,job.CancelStatus,job.CancelProtocol,job.Attempts,job.Code,job.Protocol,
             job.CheckedAt,job.ServiceCode,nextAttempt = job.Status is "lookup" or "pending" ? (DateTime?)job.NextAttempt : null,
             environment = "homologation" },statusCode:created ? 202 : 200);
     }

@@ -44,6 +44,8 @@ GRANT SELECT, INSERT ON tax.rule_version, tax.calculation_item TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON fiscal.issuer, fiscal.credential, fiscal.number_series TO decisao_app;
 GRANT SELECT, INSERT ON fiscal.reservation TO decisao_app;
 GRANT SELECT, INSERT ON fiscal.dispatch TO decisao_app;
+GRANT UPDATE (status, attempts, next_attempt, cancel_status, cancel_xml, cancel_digest, cancel_until, cancel_next)
+    ON fiscal.dispatch TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON catalog.service_order_question, catalog.contract_template, service.work_order TO decisao_app;
 GRANT SELECT, INSERT ON service.asset, service.asset_visit, service.evidence TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON sales.sale, sales.cash_session TO decisao_app;
@@ -766,7 +768,7 @@ Para atualizar o catálogo, revise `NfeJurisdiction` e os endereços HTTPS de `N
 
 #### Preparação
 
-Aplique as migrations até `NfceDispatch` e o GRANT de `fiscal.dispatch` para a API. Para a execução fiscal, use um login próprio sem superusuário, propriedade das tabelas ou BYPASSRLS. Exemplo de permissões para um processo dedicado com o envio de e-mails desativado.
+Aplique as migrations até `NfceCancellation` e os GRANTs de `fiscal.dispatch` para a API. Para a execução fiscal, use um login próprio sem superusuário, propriedade das tabelas ou BYPASSRLS. Exemplo de permissões para um processo dedicado com o envio de e-mails desativado.
 
 ```sql
 GRANT USAGE ON SCHEMA fiscal, simulation, audit TO decisao_fiscal_worker;
@@ -776,7 +778,8 @@ GRANT SELECT (tenant_id, company_id, store_id, id, status, signed_xml)
     ON simulation.document TO decisao_fiscal_worker;
 GRANT SELECT (tenant_id, company_id, store_id, id, signed_xml)
     ON simulation.return_document TO decisao_fiscal_worker;
-GRANT UPDATE (status, attempts, next_attempt, code, protocol, protocol_xml, checked_at, service_code)
+GRANT UPDATE (status, attempts, next_attempt, code, protocol, protocol_xml, checked_at, service_code,
+    cancel_status, cancel_attempts, cancel_next, cancel_code, cancel_protocol, cancel_reply)
     ON fiscal.dispatch TO decisao_fiscal_worker;
 ```
 
@@ -805,9 +808,27 @@ Use a rota `/v1/fiscal/establishments/{storeId}/homologation/dispatches/{id}`. O
 | `rejected` | Rejeição reconhecida. Sem reenvio automático. |
 | `review` | Exige conferência manual. Inclui resposta desconhecida, consumo indevido, arquivo inconsistente ou limite de tentativas. |
 
-O PostgreSQL usa RLS, bloqueio com `SKIP LOCKED` e reserva de dois minutos por tentativa. Cada chamada HTTP tem limite de 25 segundos. As esperas crescem de um minuto a uma hora, com até oito ciclos por pedido. O Worker libera a transação antes da chamada HTTP e descarta respostas tardias de uma tentativa vencida. Uma queda entre a gravação de `lookup` e a transmissão também leva à consulta. Se a nota continuar ausente, investigue a chave no ambiente de homologação antes de decidir qualquer nova emissão. Não há reabertura automática, cancelamento externo nem distribuição de XML processado nesta versão.
+O PostgreSQL usa RLS, bloqueio com `SKIP LOCKED` e reserva de dois minutos por tentativa. Cada chamada HTTP tem limite de 25 segundos. As esperas crescem de um minuto a uma hora, com até oito ciclos por pedido. O Worker libera a transação antes da chamada HTTP e descarta respostas tardias de uma tentativa vencida. Uma queda entre a gravação de `lookup` e a transmissão também leva à consulta. Se a nota continuar ausente, investigue a chave no ambiente de homologação antes de decidir qualquer nova emissão. A reabertura exige ação do gestor. O cancelamento por evento está limitado à NFC-e paulista em homologação. A distribuição de XML processado continua pendente.
 
 Os testes de integração usam PostgreSQL e respostas SOAP sintéticas. Ainda é necessário validar a conexão mTLS, os serviços externos e as regras fiscais com credenciais de homologação antes de adotar o fluxo operacionalmente.
+
+#### Cancelamento comum de NFC-e em SP
+
+Este fluxo usa o evento 110111 em homologação. Aplique a migration EF Core `NfceCancellation` antes de atualizar a API e o Worker. Ela acrescenta os dados do cancelamento à tabela `fiscal.dispatch` com a política RLS existente. Atualize os GRANTs de coluna da API e do Worker indicados neste guia. Mantenha um Worker configurado para o modelo 65. O cancelamento comum segue o [artigo 14 da Portaria CAT 12/2015](https://legislacao.fazenda.sp.gov.br/Paginas/pcat122015.aspx) e usa o [serviço de eventos de homologação da SEFAZ-SP](https://portal.fazenda.sp.gov.br/servicos/nfce/Paginas/WebServices.aspx).
+
+1. Confira a chave e a venda. O perfil exige uma NFC-e autorizada, venda concluída sem devolução, confirmação de que a mercadoria não saiu e prazo inferior a 30 minutos desde `dhRecbto` do protocolo original. Um protocolo sem horário válido exige análise. A API e o Worker verificam o prazo antes do primeiro envio.
+2. Com `fiscal.manage` e `sales.cancel`, envie `POST /v1/fiscal/establishments/{storeId}/homologation/dispatches/{documentId}/cancellation`. Gere um UUID v7 e informe uma justificativa de 15 a 255 caracteres. Use apenas dados de teste.
+
+   ```json
+   {"id":"019b07c1-35be-7219-b3b0-f97729bed115","reason":"Venda duplicada sem saída de mercadoria","goodsNotDispatched":true}
+   ```
+
+3. O HTTP 202 indica agendamento. Se a resposta se perder, repita o mesmo pedido com o mesmo operador e ID. O HTTP 200 reconhece a solicitação anterior. Outro ID para a mesma nota recebe 409. O evento assinado com A1 e validado por XSD fica arquivado. O histórico do documento guarda a ação `cancel_sp65`.
+4. Com `fiscal.read`, consulte a mesma URL por GET. O estado `pending` aguarda transmissão. Em `lookup`, a fila consulta a chave após interrupção ou resposta inconclusiva. Até oito tentativas compartilham o mesmo registro. O Worker nunca retransmite o evento após iniciar a primeira tentativa. Em `review` ou `rejected`, confira o código e preserve os arquivos. A lista `GET /v1/fiscal/establishments/{storeId}/homologation/nfce/issues` inclui essas pendências em `cancelStatus`, `cancelCode` e `cancelAttempts`.
+5. Confirme `cancelled` e o protocolo do evento. A rota de autorização preserva o protocolo original em `/protocol` e deixa de fornecer o DANFE em `/receipt`. Atualize a situação no desktop ou no celular conectado. Uma cópia offline pode exibir o estado anterior até a consulta.
+6. Faça o estorno comercial separadamente com `POST /v1/sales-orders/{saleId}/cancel` e corpo `{"reason":"Venda duplicada sem saída de mercadoria"}`. Confira caixa, financeiro e estoque. Se o estorno falhar por caixa fechado ou conciliação, trate a pendência comercial. O cancelamento fiscal confirmado permanece registrado. Não crie outra nota para repetir o estorno.
+
+O escopo exclui cancelamento por substituição, extemporâneo, NF-e 55, NFS-e e produção. Os testes usam A1 sintético e respostas SOAP simuladas. Ainda é necessária validação externa com o autorizador.
 
 #### Revisão da autorização de NFC-e em SP
 
@@ -833,7 +854,7 @@ O projeto `src/Decisao.Nfce` compila para .NET 10 e 11. A biblioteca fornece o e
 
 #### Ambiente e série
 
-Use somente dados sintéticos e certificado de teste. Aplique as migrations até `SyncDevices`. A migration `NfceDispatch` mantém as verificações da NF-e e acrescenta o autorizador `SP65` para chaves paulistas de homologação processadas pela aplicação, com emissão normal ou offline. Antes de voltar ao esquema anterior, confira se há pedidos 65, pois a restrição anterior os impede.
+Use somente dados sintéticos e certificado de teste. Aplique as migrations até `NfceCancellation`. A migration `NfceDispatch` mantém as verificações da NF-e e acrescenta o autorizador `SP65` para chaves paulistas de homologação processadas pela aplicação, com emissão normal ou offline. Antes de voltar ao esquema anterior, confira se há pedidos 65, pois a restrição anterior os impede.
 
 Use a base `/v1/fiscal/establishments/{storeId}`. Configure perfil SP, IE, A1, regras tributárias e uma série 65 de homologação para cada caixa com `terminalId` UUID v7. Use séries diferentes para emissão central e offline. Nunca copie a mesma série para dois caixas. O UUID identifica o terminal e não funciona como segredo de acesso.
 

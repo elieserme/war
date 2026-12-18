@@ -78,6 +78,11 @@ public sealed partial class IdentityTests
                 };
                 foreach (var action in Enum.GetValues<FiscalAction>())
                 {
+                    if (action == FiscalAction.Cancel)
+                    {
+                        Assert.Throws<InvalidDataException>(() => SefazXml.Request(action,access,signed));
+                        continue;
+                    }
                     using var request = SefazXml.Request(action,access,signed);
                     Assert.Equal("https",request.RequestUri!.Scheme);
                     Assert.Equal(endpoint,request.RequestUri.Host);

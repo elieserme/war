@@ -120,8 +120,30 @@ internal sealed partial class NfeWriter : INfeWriter
 
     public string Write(LocalDocument document,X509Certificate2 certificate,RSA key)
     {
+        var output = SignElement(Build(document,key),certificate,key);
+        NfeSchemas.Validate(output);
+        return output;
+    }
+
+    internal static string Cancel(string access,string protocol,string reason,DateTimeOffset now,
+        X509Certificate2 certificate,RSA key)
+    {
+        var detail = E("detEvento",new XAttribute("versao","1.00"),E("descEvento","Cancelamento"),
+            E("nProt",protocol),E("xJust",reason));
+        var info = E("infEvento",new XAttribute("Id","ID110111"+access+"01"),E("cOrgao","35"),
+            E("tpAmb","2"),E("CNPJ",access.Substring(6,14)),E("chNFe",access),
+            E("dhEvento",now.ToOffset(TimeSpan.FromHours(-3)).ToString("yyyy-MM-dd'T'HH:mm:sszzz",Inv)),
+            E("tpEvento","110111"),E("nSeqEvento",1),E("verEvento","1.00"),detail);
+        var signed = SignElement(E("evento",new XAttribute("versao","1.00"),info),certificate,key);
+        var envelope = $"""<envEvento xmlns="{Ns}" versao="1.00"><idLote>{access.Substring(25,9)}</idLote>{signed}</envEvento>""";
+        NfeSchemas.ValidateCancellation(envelope,detail.ToString(SaveOptions.DisableFormatting));
+        return envelope;
+    }
+
+    private static string SignElement(XElement element,X509Certificate2 certificate,RSA key)
+    {
         var xml = new XmlDocument { PreserveWhitespace = true,XmlResolver = null };
-        xml.LoadXml(Build(document,key).ToString(SaveOptions.DisableFormatting));
+        xml.LoadXml(element.ToString(SaveOptions.DisableFormatting));
         var root = xml.DocumentElement!;
         var id = ((XmlElement)root.FirstChild!).GetAttribute("Id");
         var signature = new SignedXml(xml) { SigningKey = key };
@@ -135,7 +157,6 @@ internal sealed partial class NfeWriter : INfeWriter
         signature.ComputeSignature();
         root.AppendChild(xml.ImportNode(signature.GetXml(),true));
         var output = xml.OuterXml;
-        NfeSchemas.Validate(output);
         var persisted = new XmlDocument { PreserveWhitespace = true,XmlResolver = null };
         persisted.LoadXml(output);
         var check = new SignedXml(persisted);

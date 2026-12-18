@@ -164,5 +164,13 @@ public class SignedNfceTests
         Assert.True(final.Authorized);
         Assert.Empty(final.Message);
         Assert.Contains("Protocolo 123", SignedNfce.Printed(reopened, final.Id)!);
+        fake.On(check, Body(new { documentId = final.Id, final.AccessKey, authorizer = "SP65", status = "authorized", cancelStatus = "lookup" }));
+        Assert.Equal("cancelling", (await Nfce.RefreshAsync(reopened, api, final.Id)).Status);
+        Assert.Null(SignedNfce.Printed(reopened, final.Id));
+        fake.On(check, Body(new { documentId = final.Id, final.AccessKey, authorizer = "SP65", status = "cancelled",
+            cancelStatus = "cancelled", cancelProtocol = "135260000000002" }));
+        Assert.Equal(1, await sync.FollowAsync());
+        Assert.Equal("cancelled", Nfce.OfSale(reopened, sale.Id)!.Status);
+        Assert.Null(SignedNfce.Printed(reopened, final.Id));
     }
 }

@@ -10,7 +10,7 @@ import {upsert} from './mirror';
 import {keptNfce} from './nfce';
 import {digest} from './nfceXml';
 import {recordSale, type OfflineSale} from './sale';
-import {followSigned, hasUnsent, prepare, signedPrint, terminal} from './signed';
+import {refreshSigned, followSigned, hasUnsent, prepare, signedPrint, terminal} from './signed';
 import {uuid7} from './uuid7';
 
 const cnpj = '11222333000181';
@@ -185,6 +185,13 @@ describe('SP65 terminal', () => {
     const later = new SyncEngine({db, http, platform: 'android', now: () => new Date('2027-02-01')});
     await later.purge();
     expect(receiptHtml((await signedPrint(db, sale.id))!)).toContain('Protocolo 123');
+    const authorized = (await keptNfce(db, sale.id))!;
+    route = () => ({...job, cancelStatus: 'lookup'});
+    expect((await refreshSigned(db, http, authorized)).status).toBe('cancelling');
+    route = () => ({...job, status: 'cancelled', cancelStatus: 'cancelled', cancelProtocol: '135260000000002'});
+    await followSigned(db, http);
+    expect((await keptNfce(db, sale.id))?.status).toBe('cancelled');
+    expect((await signedPrint(db, sale.id))?.nfce).toBeFalsy();
   });
 
   it('keeps the central series and both operation IDs after losing the online dispatch reply', async () => {

@@ -182,7 +182,20 @@ public static class SignedNfce
         if (job.Str("documentId") != id || job.Str("authorizer") != "SP65" || job.Str("accessKey") != doc.Str("accessKey"))
             throw Mismatch();
         var status = job.Str("status");
-        if (status == "authorized")
+        if (status == "cancelled")
+        {
+            var protocol = job.Str("cancelProtocol");
+            if (job.Str("cancelStatus") != "cancelled" || protocol.Length is not (15 or 17) ||
+                !protocol.All(char.IsAsciiDigit)) throw Mismatch();
+            doc["cancelProtocol"] = protocol;
+            doc.Remove("receipt");
+        }
+        else if (status == "authorized" && job.Str("cancelStatus") is "pending" or "lookup")
+        {
+            status = "cancelling";
+            doc.Remove("receipt");
+        }
+        else if (status == "authorized")
         {
             var data = await api.GetAsync(path + "/receipt", ct);
             var xml = data.Str("signedXml");
@@ -194,7 +207,7 @@ public static class SignedNfce
             doc["authorizedAt"] = job.Str("checkedAt");
         }
         doc["status"] = status switch { "lookup" or "pending" => "pending", "review" => "error",
-            "authorized" or "rejected" => status, _ => throw Mismatch() };
+            "authorized" or "rejected" or "cancelled" or "cancelling" => status, _ => throw Mismatch() };
         doc.Remove("reviewAfter");
         doc.Remove("messages");
         if (status == "review")
@@ -206,7 +219,8 @@ public static class SignedNfce
                 : "NFC-e rejeitada. Confira a venda na central fiscal.";
             doc["messages"] = new JsonArray(Body(new { description, code = job.Str("code") }));
         }
-        return db.InTransaction(() => Read(db, id) is { } current && current.Str("status") == "authorized"
+        return db.InTransaction(() => Read(db, id) is { } current &&
+            (current.Str("status") == "cancelled" || current.Str("status") == "authorized" && status is not ("cancelled" or "cancelling"))
             ? NfceDoc.Of(current) : Nfce.Keep(db, doc));
     }
 

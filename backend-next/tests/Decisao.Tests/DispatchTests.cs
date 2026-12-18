@@ -35,7 +35,7 @@ public sealed partial class IdentityTests
             var key = packet.Key;
             var digest = XElement.Parse(packet.Xml).Descendants(XName.Get("DigestValue","http://www.w3.org/2000/09/xmldsig#")).Single().Value;
             var protocol = $"""
-                <protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><chNFe>{key}</chNFe><nProt>135260000000001</nProt>
+                <protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><chNFe>{key}</chNFe><dhRecbto>{DateTimeOffset.UtcNow.AddSeconds(-5):yyyy-MM-ddTHH:mm:sszzz}</dhRecbto><nProt>135260000000001</nProt>
                 <digVal>{digest}</digVal><cStat>100</cStat></infProt></protNFe>
                 """;
             string Reply(string service,string name,string code,string data) => $"""

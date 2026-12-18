@@ -36,7 +36,7 @@ npx expo-doctor
 
 Use uma instalação de testes dedicada e um development build com SQLCipher. Aponte `EXPO_PUBLIC_API_URL` para a API C# de teste, incluindo `/v1`. Use dados sintéticos e um A1 de teste. O perfil se aplica à base local do usuário na empresa e valida a loja em cada venda.
 
-1. Aplique as migrations até `SyncDevices`. Configure o emitente paulista, a IE, o A1 e as regras de revenda na API. O operador precisa de acesso à loja, ao caixa e às vendas, incluindo `sales.offline`, `products.read`, `fiscal.read` e `fiscal.issue`.
+1. Aplique as migrations até `NfceCancellation`. Configure o emitente paulista, a IE, o A1 e as regras de revenda na API. O operador precisa de acesso à loja, ao caixa e às vendas, incluindo `sales.offline`, `products.read`, `fiscal.read` e `fiscal.issue`.
 2. Em **Configurações → Certificado A1**, importe o mesmo certificado usado na API. Se a importação é anterior a esta versão, repita-a para guardar também o certificado público necessário ao XML. Copie o identificador do aparelho.
 3. Cadastre uma série 65 de homologação exclusiva com esse `terminalId` e uma série central sem terminal. Informe os UUIDs das duas séries e o endereço na tela do certificado. Toque em **Ativar ou atualizar homologação**. Marque **Emitir a NFC-e de cada venda**.
 4. Abra o caixa do operador e sincronize antes de desconectar. Atualize o catálogo diariamente pelo horário de São Paulo e após mudar produtos ou regras. Teste uma venda combinando dinheiro com troco, Pix estático e cartões de débito ou crédito em maquininha independente. Confirme cada recebimento fora do aplicativo antes de concluir. Apenas o crédito admite parcelas. A contingência admite consumidor anônimo ou CPF.
@@ -45,6 +45,8 @@ Use uma instalação de testes dedicada e um development build com SQLCipher. Ap
 A venda, a baixa, a numeração, o XML e as duas operações de envio são gravados na mesma transação SQLite. Um erro de emissão local desfaz a transação. Quando a conexão cai depois da escolha da série central, o aplicativo repete os pedidos com os mesmos identificadores. A fila bloqueia o descarte do documento e da venda de origem. Resolva pendências antes de sair, trocar de empresa ou revogar o aparelho. A revogação remota mantém a política de apagar a base local. Nunca copie a base nem reutilize a série de outro terminal.
 
 Se a autorização ficar em revisão, toque em **Consultar situação** para ler o estado atual na API. Um gestor pode solicitar uma nova consulta pela chave na API de homologação, conforme o [roteiro de revisão](../backend-next/README.md#revisão-da-autorização-de-nfc-e-em-sp). A sincronização volta a acompanhar a nota sem criar outra venda. Uma rejeição exige análise na central fiscal.
+
+O cancelamento da NFC-e é solicitado na API. Em uma nota autorizada, toque em **Consultar situação** com conexão para atualizar o estado antes da reimpressão. Assim que o aplicativo identifica o cancelamento em andamento ou confirmado, o comprovante local deixa de incluir o DANFE. Uma cópia desconectada pode manter o estado antigo até a próxima consulta.
 
 O perfil C# é opcional. Sem ele, permanecem os contratos anteriores. O emissor TypeScript cobre o subconjunto fiscal documentado no [backend](../backend-next/README.md#nfc-e-65-e-contingência-offline-em-são-paulo). A API reconstrói e valida o XML ao receber. A validação XSD completa não roda no telefone.
 

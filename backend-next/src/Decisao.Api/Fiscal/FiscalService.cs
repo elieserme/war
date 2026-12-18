@@ -27,6 +27,9 @@ internal static class FiscalRoutes
         var jobs = group.MapGroup("/homologation/dispatches/{id:guid}");
         jobs.MapPost("", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.Dispatch(storeId,id,true));
         jobs.MapGet("", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.Dispatch(storeId,id,false));
+        jobs.MapPost("/cancellation", (Guid storeId,Guid id,CancelInput input,AuthFlow f) =>
+            f.Fiscal.CancelRetail(storeId,id,input));
+        jobs.MapGet("/cancellation", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Cancellation(storeId,id));
         jobs.MapPost("/recheck", (Guid storeId, Guid id, RecheckInput input, AuthFlow f) =>
             f.Fiscal.Recheck(storeId,id,input));
         jobs.MapGet("/receipt", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.RetailReceipt(storeId,id));

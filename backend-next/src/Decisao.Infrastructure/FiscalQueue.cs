@@ -11,7 +11,7 @@ public interface ISefazTransport
     Task<string> Exchange(FiscalPacket packet,FiscalAction action,CancellationToken ct);
 }
 
-public sealed class FiscalQueue(CompanySession session,ISefazTransport transport,TimeProvider clock)
+public sealed partial class FiscalQueue(CompanySession session,ISefazTransport transport,TimeProvider clock)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -24,6 +24,7 @@ public sealed class FiscalQueue(CompanySession session,ISefazTransport transport
             route = route with { Authorizer = "SP65" };
         }
         var actor = new CompanyScope(scope.TenantId,scope.CompanyId,scope.WorkerId,Ids.New());
+        if (scope.Retail && await CancelOne(scope,actor,ct)) return true;
         var claim = await session.RunAsync(actor,async (db,token) =>
         {
             var rows = await db.Set<FiscalDispatch>().FromSql($"""

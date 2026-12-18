@@ -43,7 +43,7 @@ export default function NfceCard({saleId, local, provisional, auto, onAuthorized
     queryKey: ['nfce', saleId],
     queryFn: async () => {
       let doc = await keptNfce(db, saleId);
-      if (doc && (nfceWaiting(doc) || (isSigned(doc) && doc.status === 'error'))) {
+      if (doc && (nfceWaiting(doc) || (isSigned(doc) && ['authorized', 'error'].includes(doc.status)))) {
         try {
           if (db && isSigned(doc)) doc = await refreshSigned(db, apiHttp, doc);
           else {
@@ -88,7 +88,7 @@ export default function NfceCard({saleId, local, provisional, auto, onAuthorized
   const doc = data?.doc ?? null;
   const authorized = doc?.status === 'authorized';
   useEffect(() => {
-    if (authorized || (doc && isSigned(doc) && nfceFailed(doc))) onAuthorized();
+    if (authorized || (doc && isSigned(doc) && (nfceFailed(doc) || doc.status === 'cancelled' || doc.status === 'cancelling'))) onAuthorized();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authorized, doc?.status]);
 
@@ -120,7 +120,7 @@ export default function NfceCard({saleId, local, provisional, auto, onAuthorized
       <Block flex={0} row align="center">
         <ActivityIndicator color={String(colors.primary)} />
         <Text size={14} marginLeft={sizes.s}>
-          {isSigned(doc) ? 'Homologação • Aguardando autorização' : t('nfce.waiting')}
+          {doc.status === 'cancelling' ? 'Cancelamento em andamento' : isSigned(doc) ? 'Homologação • Aguardando autorização' : t('nfce.waiting')}
         </Text>
       </Block>
     );
@@ -145,6 +145,11 @@ export default function NfceCard({saleId, local, provisional, auto, onAuthorized
         <Text size={14} semibold success>
           {t('nfce.authorized', {number: doc.number ?? '', series: doc.series ?? ''})}
         </Text>
+        {isSigned(doc) && (
+          <Button outlined primary disabled={state.isFetching} onPress={() => void state.refetch()}>
+            <Text primary bold>Consultar situação</Text>
+          </Button>
+        )}
         {doc.contingency ? (
           <Text size={12} gray>
             {t('nfce.contingency')}

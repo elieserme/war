@@ -51,6 +51,14 @@ internal static class FiscalModel
         job.HasIndex(x => new { x.TenantId, x.CompanyId, x.AccessKey }).IsUnique();
         job.HasIndex(x => new { x.TenantId, x.CompanyId, x.StoreId, x.NextAttempt })
             .HasFilter("status IN ('pending','lookup')");
+        job.ToTable("dispatch","fiscal",b => b.HasCheckConstraint("ck_cancel_sp65",
+            "cancel_attempts BETWEEN 0 AND 8 AND (cancel_status IS NULL OR (" +
+            "authorizer = 'SP65' AND status = 'authorized' AND cancel_status IN ('pending','lookup','cancelled','review','rejected') " +
+            "AND cancel_xml IS NOT NULL AND cancel_digest IS NOT NULL AND cancel_until IS NOT NULL AND cancel_next IS NOT NULL " +
+            "AND (cancel_status <> 'cancelled' OR (cancel_protocol IS NOT NULL AND cancel_reply IS NOT NULL))))"));
+        job.HasIndex(x => new { x.TenantId,x.CompanyId,x.StoreId,x.CancelNext })
+            .HasFilter("cancel_status IN ('pending','lookup')");
+        job.Property(x => x.CancelAttempts).IsConcurrencyToken();
         job.Property(x => x.Attempts).IsConcurrencyToken();
         foreach (var entity in model.Model.GetEntityTypes().Where(e => e.GetSchema() == "fiscal"))
             foreach (var p in entity.GetProperties())

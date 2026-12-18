@@ -23,9 +23,9 @@ interface Job {
   normal?: {seriesId: string; address: Address; eventId: string};
   digest?: string; handedOff: boolean; authorizedXml?: string;
 }
-type Doc = FiscalDocument & {reviewAfter?: number; sp65?: boolean; digest?: string; protocol?: string};
+type Doc = FiscalDocument & {cancelProtocol?: string; reviewAfter?: number; sp65?: boolean; digest?: string; protocol?: string};
 type Answer = {id: string; saleId: string; digest: string; status: string; signedXml: string; protocol: string};
-type Dispatch = {canRecheck?: boolean; documentId: string; accessKey: string; authorizer: string; status: string; checkedAt: string; protocol: string; code: string};
+type Dispatch = {cancelStatus?: string; cancelProtocol?: string; canRecheck?: boolean; documentId: string; accessKey: string; authorizer: string; status: string; checkedAt: string; protocol: string; code: string};
 
 async function load<T>(db: Db, key: string): Promise<T | null> {
   const raw = await getMeta(db, key);
@@ -185,7 +185,13 @@ export async function refreshSigned(db: Db, http: SyncHttp, doc: Doc): Promise<D
   if (state.status === 'pending' || state.status === 'lookup') {
     if (doc.status !== 'error') return doc;
     updated = {...doc, status: 'pending', reviewAfter: undefined, messages: []};
+  } else if (state.status === 'cancelled') {
+    if (state.cancelStatus !== 'cancelled' || !/^(?:\d{15}|\d{17})$/.test(state.cancelProtocol ?? '')) mismatch();
+    updated = {...doc, status: 'cancelled', cancelProtocol: state.cancelProtocol, messages: []};
+  } else if (state.status === 'authorized' && ['pending', 'lookup'].includes(state.cancelStatus ?? '')) {
+    updated = {...doc, status: 'cancelling', messages: []};
   } else if (state.status === 'authorized') {
+    if (doc.status === 'authorized') return doc;
     const data = await http.request<Answer>('GET', path + '/receipt');
     const xml = data.signedXml;
     if (data.id !== doc.id || data.saleId !== doc.sourceId || !data.protocol || data.protocol !== state.protocol ||
@@ -205,7 +211,8 @@ export async function refreshSigned(db: Db, http: SyncHttp, doc: Doc): Promise<D
   } else mismatch();
   return db.transaction(async tx => {
     const current = await keptNfce(tx, doc.sourceId);
-    if (current?.status === 'authorized') return current;
+    if (current?.status === 'cancelled' || (current?.status === 'authorized' &&
+        !['cancelled', 'cancelling'].includes(updated.status))) return current;
     await setMeta(tx, archive(doc.sourceId), JSON.stringify(job));
     await keepNfce(tx, updated);
     return updated;
@@ -232,7 +239,7 @@ export async function signedPrint(db: Db, saleId: string) {
 
 export async function followSigned(db: Db, http: SyncHttp) {
   const pending = await db.all<{value: string}>(`select value from meta where key like 'nfce:%'
-    and json_extract(value,'$.sp65')=1 and (json_extract(value,'$.status')='pending' or
+    and json_extract(value,'$.sp65')=1 and (json_extract(value,'$.status') in ('pending','cancelling') or
       (json_extract(value,'$.status')='error' and coalesce(json_extract(value,'$.reviewAfter'),0) between 0 and ?))`, [Date.now()]);
   for (const row of pending) {
     try {
