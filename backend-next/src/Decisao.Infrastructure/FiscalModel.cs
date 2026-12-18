@@ -12,6 +12,11 @@ internal static class FiscalModel
 
     internal static void Configure(ModelBuilder model)
     {
+        var log=model.Entity<AlertRecord>();
+        log.ToTable("alert_record","fiscal");
+        log.HasKey(x=>new {x.TenantId,x.CompanyId,x.StoreId,x.Id});
+        log.HasIndex(x=>new {x.TenantId,x.CompanyId,x.StoreId,x.RetryOf}).IsUnique().HasDatabaseName("ux_alert_retry");
+        log.HasOne<Store>().WithMany().HasForeignKey(x=>new {x.TenantId,x.CompanyId,x.StoreId}).OnDelete(DeleteBehavior.Restrict);
         var issuer = model.Entity<Issuer>();
         issuer.ToTable("issuer","fiscal");
         issuer.Property<string>(FiscalPreferences.Column).HasColumnType("jsonb").IsRequired(false);

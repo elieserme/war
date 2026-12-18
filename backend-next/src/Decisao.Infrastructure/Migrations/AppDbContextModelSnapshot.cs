@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218180000_FiscalAlertPreferences";
+    public override string LastMigrationId => "20261218190000_FiscalAlertHistory";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -5623,6 +5623,79 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
+        modelBuilder.Entity("Decisao.Infrastructure.AlertRecord", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("StoreId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("store_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("ActorId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("actor_id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("kind");
+
+                b.Property<Guid?>("JobId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("job_id");
+
+                b.Property<Guid?>("RetryOf")
+                    .HasColumnType("uuid")
+                    .HasColumnName("retry_of");
+
+                b.Property<string>("Recipient")
+                    .HasColumnType("text")
+                    .HasColumnName("recipient");
+
+                b.Property<string>("Reason")
+                    .HasColumnType("text")
+                    .HasColumnName("reason");
+
+                b.Property<string>("Settings")
+                    .HasColumnType("text")
+                    .HasColumnName("settings");
+
+                b.Property<int>("Occurrences")
+                    .HasColumnType("integer")
+                    .HasColumnName("occurrences");
+
+                b.HasKey("TenantId", "CompanyId", "StoreId", "Id");
+
+                b.HasIndex("TenantId", "CompanyId", "StoreId", "RetryOf")
+                    .IsUnique()
+                    .HasDatabaseName("ux_alert_retry");
+
+                b.ToTable("alert_record", "fiscal");
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.AlertRecord", b =>
+            {
+                b.HasOne("Decisao.Domain.Store", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "StoreId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
 #pragma warning restore 612, 618
     }
 }

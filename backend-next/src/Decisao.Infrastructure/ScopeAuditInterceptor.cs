@@ -76,6 +76,8 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 StoreUser x when InScope(x, s) => new { x.UserId, x.StoreId, x.Disabled },
                 Profile p when InScope(p, s) => new { p.Id, p.Code, p.PermissionCodes, p.Archived },
                 Invitation i when InScope(i, s) => new { i.Id, i.RoleIds, i.StoreIds, i.AcceptedAt, i.RevokedAt },
+                AlertRecord notice when InScope(notice,s) && e.State==EntityState.Added =>
+                    new {notice.Id,notice.StoreId,notice.Kind,notice.RetryOf,notice.JobId},
                 PendingMail mail when e.State == EntityState.Added => new { mail.Id },
                 Registration r when InScope(r, s) => new { r.CompanyId },
                 Tenant t when t.Id == s.TenantId => new { t.Id, t.Name },

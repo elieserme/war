@@ -144,3 +144,7 @@ A fila é considerada atrasada 15 minutos após o horário previsto. Três tenta
 Em **Central Fiscal → Notificações**, selecione as caixas autorizadas para o estabelecimento, a prioridade mínima, as categorias e a janela diária de envio. Horários iguais liberam o dia inteiro. Das 22h às 6h, por exemplo, o envio fica permitido durante a noite. Os horários seguem Brasília e o limite diário continua em UTC.
 
 Use **Salvar preferências** para confirmar. Para pausar os avisos, desmarque **Permitir notificações por e-mail** e salve. Se outra pessoa tiver alterado a configuração, **Descartar e recarregar** busca a versão atual e remove as edições locais. A tela exige gestão fiscal e acesso às vendas de todos os vendedores. O envio depende da habilitação do Worker.
+
+### Histórico de alertas fiscais
+
+Na Central Fiscal, a aba **Histórico de alertas** usa as mesmas permissões de Notificações. A consulta por estabelecimento permite filtrar por situação, paginar e comparar versões das preferências. Atualiza a cada minuto enquanto aberta. Os horários seguem Brasília. Para um aviso com tentativas esgotadas, confira se a ocorrência ainda exige atenção e registre uma justificativa antes de confirmar. A fila aceita um único ciclo adicional por aviso original. O aceite pelo SMTP não garante recebimento.

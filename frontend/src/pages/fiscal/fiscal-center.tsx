@@ -4,6 +4,7 @@ import { useAuth } from '@/auth/auth-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from '@/providers/store-provider';
 import { Button } from '@/components/ui/button';
+import { AlertHistory } from './alert-history';
 import { AlertSettings } from './alert-settings';
 import { CenterAlerts } from './fiscal-alerts';
 import { Confirmation, type Command } from './fiscal-confirmation';
@@ -80,6 +81,7 @@ const tabs = [
   'Meus dispositivos',
   'Monitoramento',
   'Notificações',
+  'Histórico de alertas',
 ];
 function useRead<T>(scope: string, path: string, enabled = true) {
   return useQuery({
@@ -218,7 +220,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
       )}
       <nav className="flex flex-wrap gap-2">
         {tabs.map((t, i) =>
-          (i === 5 && !settings) || (i === 4 && !can('sales.read')) ? null : (
+          (i >= 5 && !settings) || (i === 4 && !can('sales.read')) ? null : (
             <Button
               key={t}
               disabled={!!command || file.isPending}
@@ -328,6 +330,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
         />
       )}
       {tab === 5 && settings && <AlertSettings base={base} scope={scope} />}
+      {tab === 6 && settings && <AlertHistory base={base} scope={scope} />}
       <fieldset
         hidden={tab >= 4}
         disabled={!!command || file.isPending}

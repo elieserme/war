@@ -24,6 +24,10 @@ internal static class FiscalRoutes
             f.Fiscal.AcceptOffline(storeId,note));
         group.MapGet("/homologation/nfce/issues", (Guid storeId, Guid? after, AuthFlow f) =>
             f.Fiscal.RetailIssues(storeId,after));
+        group.MapGet("/alert-history",(Guid storeId,Guid? before,string? filter,AuthFlow f) =>
+            f.Fiscal.AlertHistory(storeId,before,filter));
+        group.MapPost("/alert-history/{id:guid}/retry",(Guid storeId,Guid id,RecheckInput input,AuthFlow f) =>
+            f.Fiscal.RetryAlert(storeId,id,input));
         group.MapGet("/alert-settings", (Guid storeId,AuthFlow f) => f.Fiscal.AlertSettings(storeId));
         group.MapPut("/alert-settings", (Guid storeId,FiscalPreferences input,AuthFlow f) => f.Fiscal.AlertSettings(storeId,input));
         group.MapGet("/monitor", (Guid storeId,string? model,string? filter,Guid? before,AuthFlow f) =>

@@ -108,6 +108,7 @@ public sealed class Database : IAsyncLifetime
             GRANT SELECT, INSERT ON tax.rule_version, tax.calculation_item TO {name};
             GRANT USAGE ON SCHEMA fiscal TO {name};
             GRANT SELECT, INSERT, UPDATE ON fiscal.issuer, fiscal.credential, fiscal.number_series TO {name};
+            GRANT SELECT, INSERT ON fiscal.alert_record TO {name};
             GRANT SELECT, INSERT ON fiscal.reservation TO {name};
             GRANT SELECT, INSERT, UPDATE ON fiscal.invalidation TO {name};
             GRANT SELECT, INSERT, UPDATE ON fiscal.dispatch TO {name};

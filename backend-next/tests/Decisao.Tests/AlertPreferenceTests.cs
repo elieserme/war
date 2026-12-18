@@ -73,5 +73,47 @@ public sealed partial class IdentityTests
         Assert.Null(await Prepare(target.Recipient));
         clock.Time=clock.Time.AddDays(1);
         Assert.Equal(0,await Scan());
+
+        var history=fiscal+"/alert-history";
+        await Call(other,history,status:404);
+        await Call(c,history+"?filter=invalid",status:422);
+        var changes=(await Call(c,history+"?filter=settings")).GetProperty("items");
+        Assert.Equal(3,changes.GetArrayLength());
+        var settings=changes[0].GetProperty("settings");
+        Assert.Equal(2,settings.GetProperty("before").GetProperty("revision").GetInt32());
+        Assert.False(settings.GetProperty("after").GetProperty("enabled").GetBoolean());
+        Assert.Single((await Call(c,history+"?filter=suppressed")).GetProperty("items").EnumerateArray());
+        var active=policy with {Recipients=["second@example.invalid"],StartMinute=0,EndMinute=0};
+        await Save(active with {Revision=3},200);
+        Assert.Equal(1,await Scan());
+        for (int i=0;i<6;i++)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(()=>queue.Dispatch((_,_)=>throw new IOException(),default));
+            await using var reset=db.Source.CreateCommand("""
+                UPDATE identity.mail_outbox SET next_attempt=now()
+                WHERE sent_at IS NULL AND attempts BETWEEN 1 AND 5 AND payload<>''
+                """);
+            await reset.ExecuteNonQueryAsync();
+        }
+        var failed=(await Call(c,history+"?filter=failed")).GetProperty("items")[0];
+        Assert.True(failed.GetProperty("canRetry").GetBoolean());
+        Assert.Equal(6,failed.GetProperty("attempts").GetInt32());
+        var retry=history+"/"+Id(failed)+"/retry";
+        var input=new {id=Guid.CreateVersion7(),reason="Servidor disponível novamente"};
+        await Call(other,retry,input,404);
+        await Call(c,retry,input with {reason="curto"},422);
+        await Save(active with {Revision=4,Enabled=false},200);
+        await Call(c,retry,input,409);
+        await Save(active with {Revision=5},200);
+        await Call(c,retry,input,202);
+        await Call(c,retry,input);
+        await Call(c,retry,input with {id=Guid.CreateVersion7()},409);
+        var sent=Assert.Single(await Deliver());
+        Assert.Equal(clock.Time.UtcDateTime,sent.Alert!.ObservedAt);
+        var accepted=(await Call(c,history+"?filter=accepted")).GetProperty("items")[0];
+        Assert.Equal(input.id,Id(accepted));
+        Assert.Equal(Id(failed),accepted.GetProperty("retryOf").GetGuid());
+        Assert.False(accepted.GetProperty("canRetry").GetBoolean());
+        await Call(c,history+"/"+input.id+"/retry",input with {id=Guid.CreateVersion7()},409);
     }
 }

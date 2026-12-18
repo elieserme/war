@@ -119,6 +119,9 @@ public sealed class FiscalNotifications(CompanySession session,TimeProvider cloc
                 if (existing.Contains(id)) continue;
                 var mail=new MailMessageData(notice.Recipient,"fiscal_alert",null,Alert:notice.Notice);
                 db.Add(new PendingMail {Id=id,Payload=protect(JsonSerializer.Serialize(mail))});
+                db.Add(new AlertRecord {TenantId=scope.TenantId,CompanyId=scope.CompanyId,StoreId=store,
+                    Id=Ids.New(),ActorId=worker,CreatedAt=now,Kind=notice.Notice.Kind,
+                    Recipient=notice.Recipient,JobId=id,Occurrences=notice.Notice.Count});
             }
             return notices.Count-existing.Count;
         },ct);

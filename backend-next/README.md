@@ -44,6 +44,8 @@ GRANT SELECT, INSERT ON tax.rule_version, tax.calculation_item TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON fiscal.issuer, fiscal.credential, fiscal.number_series TO decisao_app;
 GRANT SELECT, INSERT ON fiscal.reservation, fiscal.invalidation TO decisao_app;
 GRANT SELECT, INSERT ON fiscal.dispatch TO decisao_app;
+GRANT SELECT, INSERT ON fiscal.alert_record TO decisao_app;
+GRANT SELECT (id, attempts, sent_at, next_attempt) ON identity.mail_outbox TO decisao_app;
 GRANT UPDATE (status, attempts, next_attempt, cancel_status, cancel_xml, cancel_digest, cancel_until, cancel_next)
     ON fiscal.dispatch TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON catalog.service_order_question, catalog.contract_template, service.work_order TO decisao_app;
@@ -1094,3 +1096,12 @@ Somente as caixas autorizadas pelo servidor podem ser escolhidas. O Worker preci
 Use `GET` e `PUT /v1/fiscal/establishments/{storeId}/alert-settings` com acesso à loja e permissões `fiscal.read`, `fiscal.manage`, `sales.read` e `sales.view_all`. O GET fornece `policy`, `rules`, `allowed` e `timeZone`. Envie no PUT o objeto `policy` com a revisão recebida. Uma edição concorrente gera 409. Os campos `startMinute` e `endMinute` são minutos desde a meia-noite de Brasília, múltiplos de cinco. Início incluso e fim exclusivo. Horários iguais permitem o dia todo. Uma janela pode cruzar a meia-noite.
 
 O Worker aplica a política na verificação e antes do SMTP. Fora da janela, uma mensagem já enfileirada volta a ser avaliada após um minuto, sem gastar tentativa. Se a configuração bloquear o aviso, a fila limpa o conteúdo e registra `next_attempt='infinity'` sem preencher `sent_at`. A supressão preserva o limite diário. Não é possível interromper uma mensagem já entregue ao SMTP. O ajuste de prioridade afeta a seleção e a sinalização dos avisos, sem mudar a ordem da fila.
+
+#### Histórico administrativo dos alertas
+
+Aplique a migração EF `20261218190000_FiscalAlertHistory` e os GRANTs de `fiscal.alert_record` e das quatro colunas de `identity.mail_outbox` antes de atualizar a API e o Worker. A conexão usada na varredura também precisa inserir registros em `fiscal.alert_record`. A tabela tem RLS por contratante e empresa. A aplicação restringe a loja e exige fiscal.read, fiscal.manage, sales.read e sales.view_all.
+
+- `GET /fiscal/establishments/{storeId}/alert-history` retorna até 50 itens por página. Use `next` como `before` na página seguinte. O filtro opcional `filter` aceita pending, retry, failed, accepted, suppressed, settings ou unknown. O estado e o total de tentativas vêm da fila atual. A remoção de uma linha da fila deixa a situação desconhecida.
+- `POST /fiscal/establishments/{storeId}/alert-history/{id}/retry` recebe `id` UUID v7 da operação e `reason` com 10 a 500 caracteres. Repita o mesmo pedido após perda de resposta. O retorno 202 indica inclusão na fila e 200 indica repetição já registrada. Só o aviso original mais recente daquela categoria e caixa pode iniciar um ciclo adicional após seis falhas. O aviso conserva a contagem e o instante da observação. Verifique a ocorrência e o SMTP antes de solicitar. Há risco de duplicidade após falha na confirmação.
+
+A API valida novamente o destino e as preferências. O Worker aplica a janela de envio e a política vigente antes do SMTP. O aceite pelo servidor não garante recebimento. O histórico começa com a atualização dos serviços, sem reconstrução retroativa. Ele guarda as caixas, o responsável, as justificativas e as configurações anteriores e novas. Restrinja o acesso aos backups e evite dados pessoais nas justificativas. Não copia anexos ou conteúdo da fila.
