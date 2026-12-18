@@ -113,7 +113,7 @@ public sealed partial class IdentityTests
             using var rsa = cert.GetRSAPrivateKey();
             var xml = new XmlDocument {PreserveWhitespace=true,XmlResolver=null};
             xml.LoadXml($"""
-                <NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02"><infNFSe Id="NFS{key}"><nNFSe>{(replacing?8:7)}</nNFSe><cStat>100</cStat><emit><CNPJ>{cnpj}</CNPJ></emit>{packet.Xml}</infNFSe></NFSe>
+                <NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02"><infNFSe Id="NFS{key}"><nNFSe>{(replacing?8:7)}</nNFSe><cStat>100</cStat><dhProc>2026-12-01T12:00:00-03:00</dhProc><emit><CNPJ>{cnpj}</CNPJ><xNome>Serviços de Teste</xNome></emit><valores><vLiq>115.00</vLiq></valores>{packet.Xml}</infNFSe></NFSe>
                 """);
             var signature = new SignedXml(xml) {SigningKey=rsa};
             var reference = new Reference("#NFS"+key);
@@ -133,6 +133,20 @@ public sealed partial class IdentityTests
         var path=fiscal+"/homologation/nfse/"+id;
         var dps=fiscal+"/simulation/documents/"+id+"/xml";
         var original=await c.GetStringAsync(dps);
+        var pdf=path+"/danfse.pdf";
+        async Task CheckPdf(string url,params string[] labels)
+        {
+            using var response=await c.GetAsync(url);
+            response.EnsureSuccessStatusCode();
+            Assert.Equal("application/pdf",response.Content.Headers.ContentType?.MediaType);
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            var body=Encoding.ASCII.GetString(await response.Content.ReadAsByteArrayAsync());
+            Assert.StartsWith("%PDF-1.4",body);
+            Assert.EndsWith("%%EOF\n",body);
+            foreach(var label in labels.Append("NFS-e SEM VALIDADE JURÍDICA").Append("R$ 115,00").Append("Serviços de Teste"))
+                Assert.Contains(Convert.ToHexString(Encoding.Latin1.GetBytes(label)),body);
+        }
+        await Call(c,pdf,status:404);
         Assert.True((await Call(c,path)).GetProperty("enabled").GetBoolean());
         await Call(other,path,status:404);
         await Call(c,path+"/xml",status:404);
@@ -184,6 +198,10 @@ public sealed partial class IdentityTests
         Assert.Equal(lost?4:0,fake.Reads);
         var cancel=path+"/cancellation";
         var old=Value(result,"key");
+        await CheckPdf(pdf,"AUTORIZADA",old,"Reparo","CPF   12345678909");
+        await Call(other,pdf,status:404);
+        await Call(c,pdf+"?key=wrong",status:409);
+        await Call(c,path+"/original/danfse.pdf",status:404);
         if (lost)
         {
             var initial=fake.Archive;
@@ -205,6 +223,7 @@ public sealed partial class IdentityTests
             fake.Mismatch=true;
             Assert.True(await queue.RunOne(scope,default));
             Assert.Equal("nfse_link_review",Value(await Call(c,path),"status"));
+            await CheckPdf(pdf,"SUBSTITUIÇÃO SEM CONFIRMAÇÃO");
             Assert.Equal(initial,await c.GetStringAsync(path+"/xml"));
             await Call(c,replace+"/xml",status:404);
             await Call(c,"../sales-orders/"+sale+"/cancel",new {reason="Aguardando substituição"},409);
@@ -216,6 +235,9 @@ public sealed partial class IdentityTests
             Assert.Equal("8",Value(result,"number"));
             Assert.Equal(old,Value(result,"originalKey"));
             Assert.NotEqual(old,Value(result,"key"));
+            await CheckPdf(pdf,"AUTORIZADA - SUBSTITUTA","Reparo da bomba","Chave substituída: "+old);
+            await CheckPdf(path+"/original/danfse.pdf","SUBSTITUÍDA","Reparo","Chave da substituta: "+Value(result,"key"));
+            await Call(other,path+"/original/danfse.pdf",status:404);
             Assert.Equal(initial,await c.GetStringAsync(path+"/original/xml"));
             Assert.Equal(original,await c.GetStringAsync(path+"/original-dps/xml"));
             Assert.Contains("Reparo da bomba",await c.GetStringAsync(dps));
@@ -235,6 +257,7 @@ public sealed partial class IdentityTests
         await Call(c,cancel,input with {code=1},409);
         await Call(c,cancel,input with {id=Ids.New()},409);
         await Call(c,cancel+"/xml",status:404);
+        await CheckPdf(pdf,"CANCELAMENTO SEM CONFIRMAÇÃO");
         await Call(c,"../sales-orders/"+sale+"/returns",new {id=Ids.New(),reason="Teste de conflito fiscal",
             items=new[] {new {saleItemId=Ids.New(),quantity=1}}},409);
         await Call(c,"../sales-orders/"+sale+"/cancel",new {reason="Teste de conflito fiscal"},409);
@@ -253,6 +276,7 @@ public sealed partial class IdentityTests
             Assert.True(await queue.RunOne(scope,default));
         }
         Assert.Equal("nfse_cancelled",Value(await Call(c,path),"status"));
+        await CheckPdf(pdf,"CANCELADA");
         Assert.Equal(1,fake.CancelPosts);
         Assert.Equal(fake.Event,await c.GetStringAsync(cancel+"/xml"));
         Assert.Equal(fake.Archive,await c.GetStringAsync(path+"/xml"));

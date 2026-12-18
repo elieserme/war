@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { api } from '@/api/client';
+import { api, rawRequest } from '@/api/client';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { operationId } from '../fiscal/fiscal-next';
@@ -132,6 +132,29 @@ export function SefinStatus({
       await job.refetch();
     },
   });
+  const pdf = useMutation({
+    retry: false,
+    mutationFn: async ({
+      key,
+      original,
+    }: {
+      key: string;
+      original: boolean;
+    }) => {
+      const url = path + (original ? '/original' : '') + '/danfse.pdf';
+      const response = await rawRequest(url, { query: { key } });
+      if (
+        response.headers.get('content-type')?.split(';')[0] !==
+        'application/pdf'
+      )
+        throw new Error('Formato de DANFSe inválido');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(await response.blob());
+      link.download = 'DANFSe-' + key + '.pdf';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    },
+  });
   const file = useMutation({
     retry: false,
     mutationFn: (
@@ -205,6 +228,13 @@ export function SefinStatus({
             </p>
             <Button
               type="button"
+              disabled={pdf.isPending || !!job.error}
+              onClick={() => pdf.mutate({ key: data.key!, original: false })}
+            >
+              Baixar DANFSe em PDF
+            </Button>
+            <Button
+              type="button"
               disabled={file.isPending}
               onClick={() => file.mutate(false)}
             >
@@ -230,6 +260,15 @@ export function SefinStatus({
       {data?.originalKey && (
         <div className="space-y-2">
           <p className="break-all">Nota substituída · {data.originalKey}</p>
+          <Button
+            type="button"
+            disabled={pdf.isPending || !!job.error}
+            onClick={() =>
+              pdf.mutate({ key: data.originalKey!, original: true })
+            }
+          >
+            Baixar DANFSe original em PDF
+          </Button>
           <Button
             type="button"
             disabled={file.isPending}
@@ -385,6 +424,12 @@ export function SefinStatus({
       >
         Atualizar situação
       </Button>
+      {pdf.error && (
+        <p role="alert">
+          Não foi possível baixar o DANFSe. Atualize a situação e confira a
+          chave da nota.
+        </p>
+      )}
       {(job.error || send.error || file.error) && (
         <p role="alert">{explain(job.error || send.error || file.error)}</p>
       )}

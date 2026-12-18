@@ -128,3 +128,5 @@ Após a confirmação, a tela oferece os arquivos da DPS, da NFS-e e do evento. 
 Em **Substituir NFS-e**, informe nova série e número de DPS disponíveis, a descrição corrigida e a justificativa. Confira a chave e confirme o envio em produção restrita. É permitida uma substituição por documento, sem mudar tomador, valores ou tributos.
 
 A nota anterior continua disponível durante a conferência do vínculo. Se necessário, use **Consultar DPS substituta** ou **Consultar evento de substituição**. Quando a troca for confirmada, baixe a nota vigente, a anterior, as duas declarações e o evento. A substituição mantém o bloqueio de estorno e devolução da venda.
+
+Para uma NFS-e autorizada, use **Baixar DANFSe em PDF**. Após substituição confirmada, **Baixar DANFSe original em PDF** gera a cópia da nota substituída com a chave da nova nota. Em caso de cancelamento ou substituição pendente, atualize a situação antes de baixar. A impressão reflete o último estado local e não tem validade jurídica.

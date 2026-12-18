@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import * as client from '@/api/client';
 import { api } from '@/api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
@@ -130,6 +131,7 @@ it('enqueues only after confirmation and never labels the queue as authorization
   await vi.waitFor(() => expect(host.textContent).toContain('Na fila'));
   expect(post).toHaveBeenCalledExactlyOnceWith(path);
   expect(button('Baixar XML da NFS-e')).toBeUndefined();
+  expect(button('Baixar DANFSe em PDF')).toBeUndefined();
 });
 it('offers a lookup-only recovery to a manager', async () => {
   vi.spyOn(api, 'get')
@@ -182,6 +184,7 @@ it('does not show an unrelated authorization', async () => {
   );
   expect(host.textContent).not.toContain('foreign');
   expect(button('Baixar XML da NFS-e')).toBeUndefined();
+  expect(button('Baixar DANFSe em PDF')).toBeUndefined();
 });
 it('requires a reason and explicit confirmation before requesting cancellation', async () => {
   vi.spyOn(api, 'get')
@@ -301,4 +304,49 @@ it('keeps both invoices and the signed replacement event available', async () =>
   expect(button('Baixar NFS-e original')).toBeTruthy();
   expect(button('Baixar XML da NFS-e')).toBeTruthy();
   expect(button('Substituir NFS-e')).toBeUndefined();
+});
+it('downloads current and replaced DANFSe PDFs using the key displayed for each', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({
+    ...reply,
+    status: 'nfse_cancelled',
+    key: 'current',
+    originalKey: 'original',
+    number: '8',
+  });
+  const read = vi
+    .spyOn(client, 'rawRequest')
+    .mockImplementation(
+      async () =>
+        new Response('%PDF-1.4', {
+          headers: { 'Content-Type': 'application/pdf' },
+        }),
+    );
+  const names: string[] = [];
+  const click = vi
+    .spyOn(HTMLAnchorElement.prototype, 'click')
+    .mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download);
+    });
+  const before = URL.createObjectURL;
+  URL.createObjectURL = () => 'blob:danfse';
+  try {
+    await mount(<Declaration {...doc} status="nfse_cancelled" issue={false} />);
+    await vi.waitFor(() => expect(button('Baixar DANFSe em PDF')).toBeTruthy());
+    button('Baixar DANFSe em PDF')!.click();
+    await vi.waitFor(() => expect(names).toEqual(['DANFSe-current.pdf']));
+    button('Baixar DANFSe original em PDF')!.click();
+    await vi.waitFor(() =>
+      expect(names).toEqual(['DANFSe-current.pdf', 'DANFSe-original.pdf']),
+    );
+    expect(read).toHaveBeenCalledWith(path + '/danfse.pdf', {
+      query: { key: 'current' },
+    });
+    expect(read).toHaveBeenCalledWith(path + '/original/danfse.pdf', {
+      query: { key: 'original' },
+    });
+  } finally {
+    URL.createObjectURL = before;
+    click.mockRestore();
+    read.mockRestore();
+  }
 });

@@ -29,6 +29,31 @@ internal sealed partial class FiscalService
         var authorized=doc.Status=="nfse_authorized" || cancelling || replacing || linking;
         var replaced=await events.AnyAsync(e=>e.Action=="nfse_replaced",Ct);
         var currentArchive=replaced?"nfse_candidate":"nfse_archive";
+        if (action is "pdf" or "original-pdf")
+        {
+            var original=action=="original-pdf";
+            if (!authorized || original && !replaced) return Missing();
+            var archiveName=original?"nfse_archive":currentArchive;
+            var stored=await events.SingleAsync(e=>e.Action==archiveName,Ct);
+            var archive=JsonSerializer.Deserialize<SefinArchive>(stored.Request)!;
+            var oldKey=replaced?await events.Where(e=>e.Action=="nfse_link_event").Select(e=>e.Protocol).SingleAsync(Ct):null;
+            if (archive.Key!=(original?oldKey:doc.Protocol) || Digest(archive.Xml)!=archive.Digest)
+                return Error(409,"archive_mismatch");
+            if (http.Request.Query.TryGetValue("key",out var expectedKey) && expectedKey.ToString()!=archive.Key)
+                return Error(409,"source_changed");
+            var status=original?"SUBSTITUÍDA":doc.Status=="nfse_cancelled"?"CANCELADA":
+                cancelling?"CANCELAMENTO SEM CONFIRMAÇÃO":replacing || linking?"SUBSTITUIÇÃO SEM CONFIRMAÇÃO":
+                replaced?"AUTORIZADA - SUBSTITUTA":"AUTORIZADA";
+            var related=original?"Chave da substituta: "+doc.Protocol:replaced?"Chave substituída: "+oldKey:null;
+            try
+            {
+                var bytes=Decisao.Nfce.Danfse.Render(archive.Xml,archive.Key,status,related);
+                http.Response.Headers.CacheControl="private, no-store";
+                return Results.File(bytes,"application/pdf","DANFSe-"+archive.Key+".pdf");
+            }
+            catch (Exception ex) when (ex is InvalidDataException or FormatException or System.Xml.XmlException or ArgumentException)
+            { return Error(409,"danfse_unavailable"); }
+        }
         if (action is "original" or "original-dps" or "replacement")
         {
             if (!replaced) return Missing();

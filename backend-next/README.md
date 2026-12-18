@@ -1012,3 +1012,11 @@ O escopo é uma substituição por documento, motivo 99. A nova DPS incorpora a 
 O Worker busca a nova nota pela DPS em caso de resposta perdida. Após arquivar a autorização, consulta o evento 105102 da chave anterior, sequência 1. A troca da nota vigente exige um evento assinado que confirme ambas as chaves e o motivo. As revisões da emissão substituta e do vínculo permitem, cada uma, um ciclo adicional de consulta por `POST /recheck`. Não há reenvio automático.
 
 Após a confirmação, `GET /xml` devolve a substituta e a rota de simulação da DPS devolve a declaração vigente. Use `GET /original/xml`, `GET /original-dps/xml` e `GET /replacement/xml` para obter a nota anterior, a declaração anterior e o evento. O cancelamento da substituta exige o campo `key` com a nova chave. Testes com simulador cobrem perda de resposta, divergência entre chaves e recuperação. O contrato ainda precisa ser confirmado no ambiente oficial.
+
+#### DANFSe local para conferência em produção restrita
+
+Na rota da NFS-e, use `GET /danfse.pdf` para a nota vigente e `GET /original/danfse.pdf` para a anterior após a substituição confirmada. A interface envia `?key=` com a chave exibida. Uma chave divergente retorna 409. As duas rotas exigem `fiscal.read`, `sales.read` e acesso à venda. A resposta usa `application/pdf` e `private, no-store`.
+
+O PDF A4 é gerado em memória com os dados do XML arquivado após conferência do resumo e da chave. O código QR contém a URL nacional de consulta com a chave de acesso. A geração não chama a Sefin. A situação impressa corresponde à última confirmação local. Em caso de dúvida, consulte o evento antes de imprimir novamente.
+
+A cópia de teste usa fontes padrão PDF com codificação Windows-1252. Quando faltam campos obrigatórios ou há caracteres incompatíveis, a API retorna `danfse_unavailable` em vez de alterar os dados. O traço indica um valor ausente no XML. O leiaute é simplificado e não foi homologado como reprodução integral do modelo nacional. O PDF não substitui o XML assinado.
