@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -11,6 +11,7 @@ import {
   Result,
   type Snapshot,
 } from '../settings/tax-panel';
+import { NfceStatus, RequestNfce, type Tender } from './sale-nfce';
 
 type Lines = {
   saleId: string;
@@ -74,18 +75,29 @@ export function SaleTaxes({
   saleId,
   storeId,
   completed,
+  counter = false,
+  payments,
 }: {
   saleId: string;
   storeId: string;
   completed: boolean;
+  counter?: boolean;
+  payments?: Tender[];
 }) {
-  const { company, user } = useAuth();
+  const { company, user, can } = useAuth();
+  const client = useQueryClient();
+  const issue = completed && can('fiscal.issue');
   const [service, change] = useState(false);
   const [docId, select] = useState('');
   const [open, toggle] = useState(false);
   const base = '/fiscal/establishments/' + storeId;
   const path = base + '/tax/sales/' + saleId;
   const key = ['sale-taxes', company?.id, user?.id, storeId, saleId];
+  function refresh(id: string) {
+    select(id);
+    void client.invalidateQueries({ queryKey: key, exact: true });
+    void client.invalidateQueries({ queryKey: [...key, id], exact: true });
+  }
   const history = useQuery({
     queryKey: key,
     enabled: open,
@@ -97,12 +109,13 @@ export function SaleTaxes({
     enabled: open && !!docId,
     retry: false,
     queryFn: async () => {
-      const { snapshot } = await api.get<{ snapshot: Lines }>(
-        base + '/simulation/documents/' + docId,
-      );
+      const { snapshot, document } = await api.get<{
+        snapshot: Lines & { nfe?: unknown; series?: number; number?: number };
+        document?: Doc;
+      }>(base + '/simulation/documents/' + docId);
       if (snapshot.saleId !== saleId)
         throw new Error('Este documento pertence a outra venda.');
-      return snapshot;
+      return { snapshot, document };
     },
   });
   const preview = useMutation({
@@ -206,6 +219,30 @@ export function SaleTaxes({
           ) : (
             <p>A prévia exige uma venda concluída.</p>
           )}
+          {counter &&
+            issue &&
+            preview.data &&
+            preview.data.saleId === saleId &&
+            preview.variables?.operation === 'sale' &&
+            preview.variables.recipient === 'consumer' &&
+            !preview.data.excluded &&
+            preview.data.items.length > 0 &&
+            preview.data.items.every((i) => i.tax && !i.problem) &&
+            history.isSuccess &&
+            !history.data.some(
+              (d) =>
+                d.model !== 'nfse' &&
+                !['cancelled', 'rejected', 'abandoned'].includes(d.status),
+            ) && (
+              <RequestNfce
+                payments={payments}
+                base={base}
+                scope={key}
+                refresh={refresh}
+                saleId={saleId}
+                destination={preview.variables.destination!}
+              />
+            )}
           <h3 className="font-semibold">Documentos da venda · Homologação</h3>
           {history.isLoading && <p>Consultando…</p>}
           {history.error && <p role="alert">{explain(history.error)}</p>}
@@ -228,7 +265,25 @@ export function SaleTaxes({
           )}
           {detail.isLoading && <p>Consultando itens…</p>}
           {detail.error && <p role="alert">{explain(detail.error)}</p>}
-          {detail.data && <Items data={detail.data} saved />}
+          {detail.data && <Items data={detail.data.snapshot} saved />}
+          {detail.data?.document?.model === '65' &&
+            detail.data.snapshot.nfe && (
+              <>
+                <p>
+                  Série {detail.data.snapshot.series} · Número{' '}
+                  {detail.data.snapshot.number}
+                </p>
+                <NfceStatus
+                  key={docId}
+                  base={base}
+                  scope={key}
+                  refresh={refresh}
+                  id={docId}
+                  status={detail.data.document.status}
+                  issue={issue}
+                />
+              </>
+            )}
         </>
       )}
     </section>

@@ -67,3 +67,13 @@ Com `VITE_FISCAL_NEXT=true`, abra o detalhe de uma venda e escolha **Conferênci
 Para vendas concluídas sem devolução, informe categoria, UF e destinatário. Serviços exigem o código IBGE do município. Em vendas mistas, confira cada categoria separadamente. A prévia usa a data da venda e os cadastros disponíveis na consulta. Expanda os itens para revisar os cálculos ou as pendências. Não há reserva de número nem gravação do cálculo.
 
 Em **Documentos da venda**, selecione um documento para consultar os valores arquivados sem recalcular. Eles podem divergir da prévia se os cadastros ou as regras mudaram.
+
+### NFC-e de homologação pela venda
+
+Em uma venda de balcão concluída no dia, sem frete nem despesas adicionais, confira **Mercadorias** para **Consumidor** na UF do emitente. A preparação exige `fiscal.issue`, todos os itens calculados, série central 65, inscrição estadual e A1 vigente. Use dados de teste. O formulário atende dinheiro, Pix estático e cartões em máquina independente. Confirme o tipo de pagamento eletrônico antes de reservar.
+
+1. Escolha **Preparar NFC-e de homologação**, selecione a série e informe o endereço do emitente. **Reservar número e criar NFC-e** grava o documento e recalcula a tributação. Se perder a resposta, repita sem editar o formulário ou consulte o histórico antes de iniciar outra operação.
+2. Confira os itens arquivados e escolha **Assinar XML com A1**. O estado local de XML validado ainda não indica autorização.
+3. **Enviar à SEFAZ em homologação** solicita o processamento pelo Worker. O painel consulta a situação a cada cinco segundos enquanto o envio ou a consulta pela chave estiverem pendentes. Confira o protocolo após autorização. Em caso de falha de comunicação use **Atualizar situação** antes de repetir qualquer ação.
+
+Para retomar, abra o documento em **Documentos da venda**. O envio depende da configuração do Worker e do ambiente de homologação. Este fluxo não atende Pix dinâmico, cartões integrados, NF-e modelo 55 ou NFS-e.

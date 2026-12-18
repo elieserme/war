@@ -361,7 +361,12 @@ export function SalePage() {
                 </Card>
               )}
               {can('fiscal.read') && (import.meta.env.VITE_FISCAL_NEXT === 'true' ? (
-                <SaleTaxes key={order.id + order.status} saleId={order.id} storeId={order.storeId} completed={order.status === 'completed'} />
+                <SaleTaxes
+                  payments={order.payments.map((payment) => ({
+                    id: payment.id,
+                    kind: methods.data?.find((method) => method.id === payment.paymentMethodId)?.kind,
+                  }))}
+                  counter={order.channel === 'counter' && !toNumber(order.freightAmount) && !toNumber(order.otherAmount)} key={order.id + order.status} saleId={order.id} storeId={order.storeId} completed={order.status === 'completed'} />
               ) : (
                 <>
                   <FiscalSection source="sales_order" sourceId={order.id} sourceStatus={order.status} />

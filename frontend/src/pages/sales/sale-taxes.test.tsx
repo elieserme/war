@@ -5,7 +5,11 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { SaleTaxes } from './sale-taxes';
 
 vi.mock('@/auth/auth-context', () => ({
-  useAuth: () => ({ company: { id: 'company' }, user: { id: 'user' } }),
+  useAuth: () => ({
+    company: { id: 'company' },
+    user: { id: 'user' },
+    can: () => true,
+  }),
 }));
 const base = '/fiscal/establishments/store';
 const path = base + '/tax/sales/sale';
@@ -30,20 +34,18 @@ afterEach(() => {
 });
 it('shows the issue for each sold item and resets the preview on edits', async () => {
   vi.spyOn(api, 'get').mockResolvedValue([]);
-  const post = vi
-    .spyOn(api, 'post')
-    .mockResolvedValue({
-      saleId: 'sale',
-      issueDate: '2026-12-01',
-      excluded: 1,
-      items: [
-        {
-          id: 'line',
-          product: { name: 'Pão', sku: 'P' },
-          problem: { code: 'tax_rule_missing' },
-        },
-      ],
-    });
+  const post = vi.spyOn(api, 'post').mockResolvedValue({
+    saleId: 'sale',
+    issueDate: '2026-12-01',
+    excluded: 1,
+    items: [
+      {
+        id: 'line',
+        product: { name: 'Pão', sku: 'P' },
+        problem: { code: 'tax_rule_missing' },
+      },
+    ],
+  });
   await mount();
   const form = host.querySelector('form')!;
   const uf = form.querySelector<HTMLSelectElement>('[name=destination]')!;
