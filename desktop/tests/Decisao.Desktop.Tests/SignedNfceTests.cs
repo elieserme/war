@@ -9,6 +9,7 @@ using Decisao.Desktop.Core.Data;
 using Decisao.Desktop.Core.Sales;
 using Decisao.Desktop.Core.Sync;
 using Decisao.Nfce;
+using Microsoft.Data.Sqlite;
 
 namespace Decisao.Desktop.Tests;
 using Nfce = Decisao.Desktop.Core.Sales.Nfce;
@@ -33,6 +34,45 @@ public class SignedNfceTests
         }
         req.CertificateExtensions.Add(new X509Extension("2.5.29.17", writer.Encode(), false));
         return req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-2), DateTimeOffset.UtcNow.AddDays(5));
+    }
+
+    [Fact]
+    public void RegisterAcceptsDirectoryAliasButRejectsAnotherDatabase()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var cert = Certificate();
+            var profile = new OfflineProfile(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(),
+                17, 0, Cnpj, "Demo", "mei", "110042490114", "3550308", 1, cert.GetCertHashString(HashAlgorithmName.SHA256));
+            var folder = root.CreateSubdirectory("real").FullName;
+            var alias = OperatingSystem.IsWindows() ? folder :
+                Directory.CreateSymbolicLink(Path.Combine(root.FullName, "alias"), folder).FullName;
+            var register = new OfflineRegister(Path.Combine(alias, "pos.db"), profile);
+            var now = DateTimeOffset.UtcNow;
+            var sale = new CashSale(Guid.CreateVersion7(), now, null, 10,
+                [new RetailItem("Cafe", "CAFE", "UN", null, "19059090", null, 0, "5102", "102", "07", "07", 10, 1, 0)]);
+            OfflineNote Issue(string path)
+            {
+                using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                    { DataSource = path, Pooling = false }.ToString());
+                connection.Open();
+                using var tx = connection.BeginTransaction();
+                var note = register.IssueInTransaction(tx, sale,
+                    new("Rua Teste", "1", "Centro", "Sao Paulo", "", "01001000"),
+                    new(now, "Conexao indisponivel"), cert);
+                tx.Commit();
+                return note;
+            }
+            Assert.Equal(1, Issue(Path.Combine(folder, "pos.db")).Number);
+            var other = Path.Combine(root.CreateSubdirectory("other").FullName, "pos.db");
+            Assert.Equal("Different register database", Assert.Throws<InvalidOperationException>(() => Issue(other)).Message);
+            Assert.Single(register.Pending());
+        }
+        finally
+        {
+            root.Delete(true);
+        }
     }
 
     [Theory]

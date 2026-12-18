@@ -63,9 +63,21 @@ public sealed class OfflineRegister(string databasePath,OfflineProfile profile)
         Contingency contingency,X509Certificate2 cert)
     {
         var db = tx.Connection ?? throw new InvalidOperationException("No active register transaction");
-        if (Path.GetFullPath(db.DataSource) != Path.GetFullPath(databasePath))
-            throw new InvalidOperationException("Different register database");
         Validate();
+        if (Path.GetFullPath(db.DataSource) != Path.GetFullPath(databasePath))
+        {
+            // SQLite resolves symlinked parents such as /var on macOS. Compare both
+            // names through the same SQLite VFS without creating a second database.
+            if (!File.Exists(databasePath))
+                throw new InvalidOperationException("Different register database");
+            using var expected = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = databasePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false
+            }.ToString());
+            expected.Open();
+            if (db.DataSource != expected.DataSource)
+                throw new InvalidOperationException("Different register database");
+        }
         var request = JsonSerializer.Serialize(new { sale,address,contingency },Wire);
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
