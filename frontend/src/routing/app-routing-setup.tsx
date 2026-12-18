@@ -209,7 +209,9 @@ const FiscalDocumentsPage = lazyPage(() =>
   import.meta.env.VITE_FISCAL_NEXT === 'true' ? import('@/pages/fiscal/fiscal-center').then((m)=>m.FiscalCenter) : import('@/pages/fiscal/fiscal-documents-page').then((m) => m.FiscalDocumentsPage),
 );
 const FiscalPage = lazyPage(() =>
-  import('@/pages/settings/fiscal-page').then((m) => m.FiscalPage),
+  import.meta.env.VITE_FISCAL_NEXT === 'true'
+    ? import('@/pages/settings/fiscal-setup').then((m) => m.FiscalSetup)
+    : import('@/pages/settings/fiscal-page').then((m) => m.FiscalPage),
 );
 const ContractsPage = lazyPage(() =>
   import('@/pages/settings/contracts-page').then((m) => m.ContractsPage),

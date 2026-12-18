@@ -42,3 +42,11 @@ Defina `VITE_FISCAL_NEXT=true` e aponte `VITE_API_URL` para a base versionada da
 Selecione uma loja com permissão `fiscal.read`. A lista local traz até 100 simulações. Selecione uma para consultar o envio em homologação. A prévia para impressão usa o XML autorizado de NFC-e SP e serve para testes. O XML baixado é o documento assinado, sem o protocolo anexado. A validade do A1 gera aviso nos últimos 30 dias. Dispositivos pertencem ao usuário conectado.
 
 Com `fiscal.manage`, é possível solicitar reconsulta elegível ou inutilização individual de reserva central. O cancelamento exige também `sales.cancel` e confirmação de que a mercadoria não saiu. Não estorna a venda. Acompanhe o resultado assíncrono antes de repetir uma operação. Use apenas ambientes de teste com o envio externo controlado.
+
+### Configuração do estabelecimento
+
+Com a mesma opção ativa, abra `/settings/fiscal` e selecione a loja. A consulta exige `fiscal.read` e as alterações exigem `fiscal.manage`. Confira o CNPJ antes de salvar pela primeira vez. A API fixa esse vínculo. Em caso de conflito de revisão, recarregue os dados e confira as mudanças antes de editar novamente.
+
+O envio do A1 usa multipart com arquivo PFX/P12 e senha, limitado a 1 MiB no total. Use HTTPS e o serviço fiscal com proteção de chaves configurada. A tela limpa os campos ao enviar.
+
+Crie séries de 1 a 889 por modelo em homologação. Para reservar uma série exclusiva de NFC-e, selecione um terminal ativo da sua conta. O perfil offline exige emitente de SP com inscrição estadual e A1 válido. A vinculação da série não instala o certificado nem configura o aplicativo no dispositivo. Guarde o ID da série exibido para a configuração do cliente.
