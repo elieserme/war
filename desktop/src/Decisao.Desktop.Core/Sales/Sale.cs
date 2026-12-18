@@ -19,7 +19,10 @@ public sealed record SaleItem(string ProductId, string Name, string Sku, long Qu
     public string? LotsProblem => Stock.Lots.Problem(Tracking, Quantity, Lots);
 }
 
-public sealed record SalePayment(string MethodId, string MethodName, long Amount, long Received, int Installments);
+public sealed record SalePayment(string MethodId, string MethodName, long Amount, long Received, int Installments)
+{
+    public string Id { get; } = UuidV7.New();
+}
 
 public sealed record PaymentMethod(string Id, string Name, string Kind, bool AllowsChange, int MaxInstallments);
 
@@ -176,6 +179,7 @@ public sealed class SaleDraft
         foreach (var p in payments)
             pays.Add(new JsonObject
             {
+                ["id"] = p.Id,
                 ["paymentMethodId"] = p.MethodId,
                 ["amount"] = MoneyText(p.Amount),
                 ["installments"] = p.Installments,

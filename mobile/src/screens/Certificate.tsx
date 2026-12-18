@@ -180,7 +180,7 @@ export default function Certificate() {
       {db && state.data?.device ? (
         <Block card flex={0} padding={sizes.sm} marginTop={sizes.sm}>
           <Text semibold>NFC-e SP • Homologação com a API C#</Text>
-          <Text size={13}>Cadastre uma série exclusiva com o identificador abaixo. Use o mesmo A1 da API e atualize o catálogo diariamente. Apenas dinheiro sem troco.</Text>
+          <Text size={13}>Cadastre uma série exclusiva com o identificador abaixo. Use o mesmo A1 da API e atualize o catálogo diariamente. Combine dinheiro com troco, Pix estático e cartões em maquininha independente. Confirme o recebimento antes de concluir.</Text>
           <Text selectable primary marginVertical={sizes.sm}>{state.data.device}</Text>
           {Object.entries(labels).map(([key, label]) => (
             <Input key={key} label={label} value={values[key] ?? ''} autoCapitalize="none" marginBottom={sizes.s}

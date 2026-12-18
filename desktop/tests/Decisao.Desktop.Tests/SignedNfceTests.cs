@@ -76,7 +76,8 @@ public class SignedNfceTests
             Assert.Equal(profile, SignedNfce.Setup(db)!.Profile);
             var draft = new SaleDraft();
             draft.Add(SaleStore.ProductByCode(db, "7891000100103", store.ToString())!, 20000);
-            draft.AddPayment(new("m1", "Dinheiro", "cash", true, 1), draft.Totals().Total, 0);
+            draft.AddPayment(new("m1", "Dinheiro", "cash", true, 1), 500, 1000);
+            draft.AddPayment(new("m2", "Crédito", "credit_card", false, 6), draft.Totals().Total - 500, 0, 2);
             SavedSale Save(X509Certificate2 credential) => SaleStore.Save(db, draft, store.ToString(), "01", true,
                 disconnected: disconnected, certificate: credential);
             if (disconnected)
@@ -123,6 +124,10 @@ public class SignedNfceTests
             Assert.Equal("0", reopened.Scalar("SELECT handed_off FROM nfce_archive"));
             var note = fake.Posts(path).Single().Body;
             var n = JsonSerializer.Deserialize<OfflineNote>(note, Wire)!;
+            Assert.Equal(2, Assert.Single(n.Payments!).Integration);
+            Assert.Contains("<vTroco>5.00</vTroco>", n.SignedXml);
+            Assert.Contains(sale.SignedLines!, x => x.Contains("Crédito"));
+            Assert.Contains(sale.SignedLines!, x => x.Contains("Troco") && x.Contains("5.00"));
             var response = Body(new { n.Id, n.SaleId, digest = "wrong", status = "validated" });
             fake.On("POST " + path, response);
             reopened.Execute("UPDATE outbox SET next_try_at=NULL");

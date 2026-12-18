@@ -1,7 +1,8 @@
 /** Fixed subset of Decisao.Nfce/NFe for SP retail contingency in homologation. */
 import forge from 'node-forge';
 import {signer, checkTerminalCertificate, type OpenedCertificate} from '../shared/certificate';
-import {fromCents} from '../shared/format';
+import type {PaymentMethod, SalesPayment} from '../api/types';
+import {cents, fromCents} from '../shared/format';
 import {accessKey, brasiliaText, qrCode} from './contingency';
 
 export class TerminalError extends Error {}
@@ -75,8 +76,55 @@ function validCpf(cpf: string) {
   });
 }
 
+export type PaymentDetail = {paymentId: string; pixType?: 'static'; integration?: 2};
+
+export function settlement(payments: SalesPayment[], methods: PaymentMethod[], total: number) {
+  const details: PaymentDetail[] = [];
+  const ids = new Set<string>();
+  let net = 0, change = 0;
+  if (!payments.length || payments.length > 50) throw new TerminalError('Confira os pagamentos da NFC-e.');
+  const rows = payments.map(p => {
+    const method = methods.find(m => m.id === p.paymentMethodId);
+    const amount = cents(p.amount), received = p.receivedAmount == null ? amount : cents(p.receivedAmount);
+    const count = p.installments ?? 1;
+    if (!method || !p.id || !/^[\da-f]{8}-[\da-f]{4}-7[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(p.id) || ids.has(p.id) || !Number.isSafeInteger(amount) || !Number.isSafeInteger(received) ||
+        !Number.isInteger(count) || count < 1 || count > (method.maxInstallments ?? 1) || amount < count ||
+        (count > 1 && method.kind !== 'credit_card') || received < amount ||
+        (received > amount && (method.kind !== 'cash' || !method.allowsChange)))
+      throw new TerminalError('Confira o pagamento, as parcelas e o troco da NFC-e.');
+    ids.add(p.id);
+    let code: string;
+    let card = '';
+    switch (method.kind) {
+      case 'cash': code = '01'; break;
+      case 'pix':
+        if (p.pixTxid) throw new TerminalError('Use Pix estático na NFC-e deste PDV.');
+        code = '20';
+        details.push({paymentId: p.id, pixType: 'static'});
+        break;
+      case 'credit_card':
+      case 'debit_card':
+        code = method.kind === 'credit_card' ? '03' : '04';
+        if ((p.cardBrand != null && !/^\d{2}$/.test(p.cardBrand)) ||
+            (p.authorizationCode != null && (!p.authorizationCode || p.authorizationCode.length > 128)))
+          throw new TerminalError('Confira a bandeira e a autorização do cartão.');
+        details.push({paymentId: p.id, integration: 2});
+        card = '<card>' + fields({tpIntegra: 2}) + (p.cardBrand ? fields({tBand: p.cardBrand}) : '') +
+          (p.authorizationCode ? fields({cAut: p.authorizationCode}) : '') + '</card>';
+        break;
+      default: throw new TerminalError('Forma de pagamento incompatível com a NFC-e.');
+    }
+    net += amount;
+    change += received - amount;
+    return '<detPag>' + fields({indPag: count > 1 ? 1 : 0, tPag: code, vPag: fromCents(received)}) + card + '</detPag>';
+  });
+  if (net !== total || !Number.isSafeInteger(change)) throw new TerminalError('Pagamentos divergentes da venda.');
+  const xml = '<pag>' + rows.join('') + (change ? fields({vTroco: fromCents(change)}) : '') + '</pag>';
+  return {xml, details};
+}
+
 export function signXml(p: Profile, a: Address, cert: OpenedCertificate, issued: Date, number: number, code: string,
-  contingency: {enteredAt: string; reason: string}, cpf: string, lines: Line[], total: number) {
+  contingency: {enteredAt: string; reason: string}, cpf: string, lines: Line[], total: number, paymentXml: string) {
   const der = checkTerminalCertificate(cert, p.cnpj, p.fingerprint, issued);
   const sign = signer(cert.key);
   const gross = lines.reduce((s, l) => s + l.gross, 0);
@@ -102,8 +150,7 @@ export function signXml(p: Profile, a: Address, cert: OpenedCertificate, issued:
     vFCPST: zero, vFCPSTRet: zero, vProd: fromCents(gross), vFrete: zero, vSeg: zero, vDesc: fromCents(discount),
     vII: zero, vIPI: zero, vIPIDevol: zero, vPIS: zero, vCOFINS: zero, vOutro: zero, vNF: fromCents(total)});
   const content = '<ide>' + ide + '</ide><emit>' + emit + '</emit>' + dest + lines.map(detail).join('') +
-    '<total><ICMSTot>' + totals + '</ICMSTot></total><transp><modFrete>9</modFrete></transp><pag><detPag>' +
-    fields({indPag: 0, tPag: '01', vPag: fromCents(total)}) + '</detPag></pag>';
+    '<total><ICMSTot>' + totals + '</ICMSTot></total><transp><modFrete>9</modFrete></transp>' + paymentXml;
   const qr = qrCode(portal + 'qrcode', key, 'homologacao', issued, total, cpf, sign);
   const consultUrl = portal + 'consulta';
   const signedXml = '<NFe xmlns="' + namespace + '"><infNFe versao="4.00" Id="' + id + '">' + content +

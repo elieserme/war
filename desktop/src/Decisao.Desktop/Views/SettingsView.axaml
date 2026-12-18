@@ -37,7 +37,7 @@
               <TextBox PlaceholderText="Bairro" Text="{Binding District}" />
               <TextBox PlaceholderText="Cidade" Text="{Binding City}" />
               <TextBox PlaceholderText="CEP sem pontuação" Text="{Binding Zip}" />
-              <TextBlock Text="Ativa o perfil para esta base local. Use apenas dinheiro sem troco. Atualize diariamente antes de operar offline." TextWrapping="Wrap" />
+              <TextBlock Text="Ativa o perfil para esta base local. Aceita dinheiro com troco, Pix estático e cartões em maquininha independente. Confirme o recebimento antes de concluir. Atualize diariamente antes de operar offline." TextWrapping="Wrap" />
               <Button Content="Ativar ou atualizar homologação" Command="{Binding PrepareTerminalCommand}" />
             </StackPanel>
           </Expander>

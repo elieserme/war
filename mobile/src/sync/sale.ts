@@ -13,9 +13,9 @@ import {getMeta, setMeta} from '../db/schema';
 import {cents, fromCents, parseDecimal} from '../shared/format';
 import {cartTotals, itemsBody, type Cart, type CartLine} from '../shared/sale';
 import {amountInWords} from '../shared/words';
-import {TerminalError} from './nfceXml';
+import {settlement, TerminalError} from './nfceXml';
 import {queueSigned, terminal, signedPrint} from './signed';
-import type {Random} from './uuid7';
+import {uuid7, type Random} from './uuid7';
 import type {SyncEngine} from './engine';
 import {read, upsert} from './mirror';
 import {contingencyBody, contingencyNote, issueContingency, withContingency} from './contingency';
@@ -135,6 +135,8 @@ async function takeStock(tx: Db, productId: string, warehouseId: string, storeId
  */
 export async function recordSale(db: Db, engine: SyncEngine, sale: OfflineSale): Promise<SalesOrder> {
   const {cart, storeId, now} = sale;
+  const signed = sale.signed;
+  const payments = signed ? sale.payments.map(p => ({...p, id: p.id ?? uuid7(now.getTime(), signed.random)})) : sale.payments;
   const totals = cartTotals(cart);
   const itemsDiscount = lineAmounts(cart).discounts.reduce((a, b) => a + b, 0);
   const generalDiscount = totals.discount - itemsDiscount;
@@ -188,7 +190,7 @@ export async function recordSale(db: Db, engine: SyncEngine, sale: OfflineSale):
       stockReview: false,
       lateEntry: false,
       items: itemsOf(cart, units, generalDiscount),
-      payments: sale.payments,
+      payments,
       // Made here, not sent yet: the receipt says "provisório" (13 §4.1)
       provisional: true,
     };
@@ -212,7 +214,7 @@ export async function recordSale(db: Db, engine: SyncEngine, sale: OfflineSale):
           customerId: order.customerId,
           items: itemsBody(cart.lines),
           discountPercent: order.discountPercent,
-          payments: sale.payments,
+          payments,
           complete: true,
           offlineAt,
         },
@@ -223,12 +225,10 @@ export async function recordSale(db: Db, engine: SyncEngine, sale: OfflineSale):
       const setup = await terminal(tx);
       if (setup || sale.signed) {
         if (!setup || !sale.signed) throw new TerminalError('Atualize o perfil fiscal deste aparelho.');
-        if (change || sale.payments.length !== 1 ||
-            !(await posMethods(tx)).some(m => m.id === sale.payments[0].paymentMethodId && m.kind === 'cash'))
-          throw new TerminalError('A homologação exige pagamento único em dinheiro sem troco.');
+        const fiscalPayment = settlement(payments, await posMethods(tx), totals.total);
         const print = await localPrint(tx, sale.id, {name: setup.profile.legalName, document: setup.profile.cnpj});
         if (!print) throw new Error('Venda indisponível para impressão.');
-        await queueSigned(tx, engine, setup, print, now, sale.signed.random, sale.signed.offline, cart.lines.map(x => x.sku));
+        await queueSigned(tx, engine, setup, print, now, sale.signed.random, sale.signed.offline, cart.lines.map(x => x.sku), fiscalPayment);
         return order as unknown as SalesOrder;
       }
       const note = sale.contingency

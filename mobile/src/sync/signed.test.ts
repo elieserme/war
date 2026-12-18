@@ -85,6 +85,31 @@ describe('SP65 terminal', () => {
   });
   afterEach(() => db.close());
 
+  it.each([
+    ['pix', 1, '20.00'], ['debit_card', 2, null], ['bank_slip', 1, null],
+  ] as const)('rejects invalid %s before consuming the series', async (kind, installments, receivedAmount) => {
+    await upsert(db, 'payment_method', {id: 'm', name: kind, kind, maxInstallments: 3, allowsChange: true,
+      active: true, availableInPos: true});
+    const payments = [{...sale.payments[0], paymentMethodId: 'm', installments, receivedAmount}];
+    await expect(recordSale(db, engine, {...sale, payments})).rejects.toThrow('NFC-e');
+    expect(await getMeta(db, 'sp65-number:' + series)).toBeNull();
+    for (const table of ['sales_order', 'stock_balance', 'outbox']) expect(await db.all('select * from ' + table)).toEqual([]);
+  });
+
+  it('keeps the original payment names and change for reprinting', async () => {
+    await upsert(db, 'payment_method', {id: 'cash', kind: 'cash', name: 'Dinheiro', allowsChange: true,
+      active: true, availableInPos: true});
+    await upsert(db, 'payment_method', {id: 'pix', kind: 'pix', name: 'Pix balcão', active: true, availableInPos: true});
+    const payments = [{...sale.payments[0], id: uuid7(), amount: '9.95', receivedAmount: '10.00'},
+      {...sale.payments[0], id: uuid7(), amount: '10.00', paymentMethodId: 'pix'}];
+    await recordSale(db, engine, {...sale, payments});
+    await upsert(db, 'payment_method', {id: 'pix', kind: 'pix', name: 'Renomeado', active: true, availableInPos: true});
+    const print = (await signedPrint(db, sale.id))!;
+    expect(print.order.changeAmount).toBe('0.05');
+    expect(receiptHtml(print)).toContain('Pix balcão');
+    expect(receiptHtml(print)).toContain('Troco');
+  });
+
   it('rolls back stock, numbering, sale and queue when the profile is unusable', async () => {
     profile.terminalId = uuid7();
     await expect(prepare(db, http, store, series, central, address, now)).rejects.toThrow('terminal');

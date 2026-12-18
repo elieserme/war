@@ -36,6 +36,11 @@ public sealed partial class IdentityTests
         form.Add(new StringContent(password),"password");
         (await c.PutAsync(fiscal+"/certificate",form)).EnsureSuccessStatusCode();
         var (storeId,_,paymentMethodId,_) = await Register(c);
+        var bank = await AccountFor(c,storeId);
+        var pix = await Create(c,"payment-methods",new { name = "Pix",kind = "pix",financialAccountId = bank });
+        var debit = await Create(c,"payment-methods",new { name = "Débito",kind = "debit_card",financialAccountId = bank });
+        var credit = await Create(c,"payment-methods",new { name = "Crédito",kind = "credit_card",maxInstallments = 3,
+            generatesReceivable = true,financialAccountId = bank });
         var productId = await DocumentProduct(c);
         await Call(c,fiscal+"/tax/rules",new { scenario = new Scenario("mei","SP","SP","sale","consumer","19059090",0,null,null),
             validFrom = "2020-01-01",reference = "Synthetic",cfop = "5102",
@@ -51,7 +56,7 @@ public sealed partial class IdentityTests
         var errors = node.StandardError.ReadToEndAsync(timeout.Token);
         try
         {
-            await node.StandardInput.WriteAsync(JsonSerializer.Serialize(new { pfx,password,cnpj,storeId,paymentMethodId,productId,
+            await node.StandardInput.WriteAsync(JsonSerializer.Serialize(new { pfx,password,cnpj,storeId,paymentMethodId,pix,debit,credit,productId,
                 address = ReturnStreet,login = Password },JsonSerializerOptions.Web));
             node.StandardInput.Close();
             await node.WaitForExitAsync(timeout.Token);

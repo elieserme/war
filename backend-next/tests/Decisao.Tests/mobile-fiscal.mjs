@@ -16,7 +16,7 @@ import {prepare, signedPrint, hasUnsent} from '../../../mobile/src/sync/signed.t
 import {uuid7} from '../../../mobile/src/sync/uuid7.ts';
 
 globalThis.require = createRequire(import.meta.url);
-const {storeId, productId, paymentMethodId, pfx, password, cnpj, address, login} = JSON.parse(readFileSync(0, 'utf8'));
+const {storeId, productId, paymentMethodId, pix, debit, credit, pfx, password, cnpj, address, login} = JSON.parse(readFileSync(0, 'utf8'));
 await saveSession(await api.post('/auth/signin', {email: process.argv[3], password: login}, {auth: false}), true);
 const sellerId = (await api.get('/auth/me')).user.id;
 const base = '/fiscal/establishments/' + storeId;
@@ -37,7 +37,11 @@ try {
     const cart = {customer: null, discountPercent: '5', lines: [{key: 'a', productId, name: 'PAO FRANCES', sku: 'SIM',
       allowFraction: false, quantity: '2', unitPrice: '10,00', discountPercent: ''}]};
     await recordSale(db, engine, {id, cart, storeId, sellerId, deviceNumber, now: new Date(), nfce: true,
-      signed: {offline, random: b => crypto.getRandomValues(b)}, payments: [{paymentMethodId, amount: '19.00', installments: 1}]});
+      signed: {offline, random: b => crypto.getRandomValues(b)}, payments: [
+        {paymentMethodId, amount: '5.00', receivedAmount: '10.00', installments: 1},
+        {paymentMethodId: pix, amount: '4.00', installments: 1},
+        {paymentMethodId: debit, amount: '4.00', installments: 1, cardBrand: '01', authorizationCode: '123456'},
+        {paymentMethodId: credit, amount: '6.00', installments: 2}]});
     if (offline) assert.ok((await signedPrint(db, id)).nfce.qrCode);
     // Lose each response only after Kestrel has committed. Restart the sender with the same queue.
     const seen = new Map();
@@ -73,7 +77,13 @@ try {
     const sale = await api.get('/sales-orders/' + id);
     assert.equal(sale.total, '19.00');
     const summary = await api.get('/cash-sessions/' + sale.cashSessionId + '/summary');
-    assert.equal(summary.expected, offline ? '69.00' : '88.00');
+    assert.equal(sale.changeAmount, '5.00');
+    assert.equal(summary.expected, offline ? '55.00' : '60.00');
+    if (offline) {
+      const note = JSON.parse(seen.get(base + '/homologation/nfce/contingencies'));
+      assert.match(note.signedXml, /<vTroco>5.00<\/vTroco>/);
+      assert.deepEqual([...note.signedXml.matchAll(/<tPag>(\d+)</g)].map(m => m[1]), ['01','20','04','03']);
+    }
   }
   const profile = base + '/series/' + local + '/offline-profile';
   assert.equal((await api.get(profile)).lastNumber, 1);

@@ -8,6 +8,12 @@ namespace Decisao.Nfce;
 // Print from the locally archived XML. Never re-query a mutable product or regenerate the QR payload.
 public static class ContingencyDanfe
 {
+    public static string PaymentName(string code) => code switch
+    {
+        "01" => "Dinheiro", "03" => "Crédito", "04" => "Débito", "17" or "20" => "Pix",
+        _ => "Pagamento"
+    };
+
     public static string Html(OfflineNote note)
     {
         XNamespace ns = "http://www.portalfiscal.inf.br/nfe";
@@ -32,6 +38,8 @@ public static class ContingencyDanfe
             rows.Append($"<tr><td>{Field(product,"qCom")} {Field(product,"uCom")} × {Field(product,"vUnCom")}</td><td>{Field(product,"vProd")}</td></tr>");
         }
         var total = info.Element(ns+"total")!.Element(ns+"ICMSTot")!;
+        var paid = info.Descendants(ns+"detPag").Select(p => PaymentName(Field(p,"tPag"))+" R$ "+Field(p,"vPag")).ToList();
+        if (info.Element(ns+"pag")?.Element(ns+"vTroco") is { } change) paid.Add("Troco R$ "+H(change.Value));
         var consumer = info.Element(ns+"dest")?.Element(ns+"CPF")?.Value;
         return $$"""
             <!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>DANFE NFC-e</title>
@@ -47,7 +55,7 @@ public static class ContingencyDanfe
             <table>{{rows}}</table>
             <p>Itens {{info.Elements(ns+"det").Count()}} · Produtos R$ {{Field(total,"vProd")}}<br>
             Desconto R$ {{Field(total,"vDesc")}}<br><strong>Total R$ {{Field(total,"vNF")}}</strong><br>
-            Dinheiro R$ {{Field(info.Descendants(ns+"detPag").Single(),"vPag")}}</p>
+            {{string.Join("<br>",paid)}}</p>
             Consulte pela chave de acesso em<br>{{Field(extra,"urlChave")}}<p>{{H(key)}}</p>
             {{(consumer == null ? "CONSUMIDOR NÃO IDENTIFICADO" : "CPF "+H(consumer))}}<br>
             NFC-e nº {{Field(ide,"nNF")}} · Série {{Field(ide,"serie")}}<br>{{Field(ide,"dhEmi")}}<br>

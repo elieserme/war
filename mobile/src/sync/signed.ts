@@ -7,7 +7,7 @@ import {cents} from '../shared/format';
 import {brasiliaText, CERTIFICATE_KEY, randomCode, REASON} from './contingency';
 import type {SyncEngine, SyncHttp} from './engine';
 import {keepNfce, keptNfce, NFCE_KIND} from './nfce';
-import {digest, signXml, TerminalError, type Line, type Profile, type Address, type Template} from './nfceXml';
+import {digest, signXml, TerminalError, type PaymentDetail, type Line, type Profile, type Address, type Template} from './nfceXml';
 import {uuid7, type Random} from './uuid7';
 
 const PROFILE = 'sp65-profile';
@@ -17,9 +17,9 @@ const day = (now: Date) => brasiliaText(now).slice(0, 10);
 const v7 = /^[\da-f]{8}-[\da-f]{4}-7[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/;
 interface Setup {profile: Profile; central: string; address: Address; date: string; count: number}
 interface Job {
-  id: string; saleId: string; store: string; print: SalesPrint;
+  id: string; saleId: string; store: string; print: SalesPrint; payments?: PaymentDetail[];
   note?: {id: string; saleId: string; seriesId: string; terminalId: string; revision: number; number: number;
-    numericCode: string; issuedAt: string; contingency: {enteredAt: string; reason: string}; issuerAddress: Address; signedXml: string};
+    numericCode: string; issuedAt: string; contingency: {enteredAt: string; reason: string}; issuerAddress: Address; signedXml: string; payments?: PaymentDetail[]};
   normal?: {seriesId: string; address: Address; eventId: string};
   digest?: string; handedOff: boolean; authorizedXml?: string;
 }
@@ -78,7 +78,7 @@ export async function prepare(db: Db, http: SyncHttp, store: string, series: str
 }
 
 export async function queueSigned(tx: Db, engine: SyncEngine, setup: Setup, print: SalesPrint, now: Date,
-  random: Random, offline: boolean, skus: string[]) {
+  random: Random, offline: boolean, skus: string[], paid: {xml: string; details: PaymentDetail[]}) {
   const {profile: p, address} = setup;
   const {order} = print;
   const saleId = order.id;
@@ -123,9 +123,9 @@ export async function queueSigned(tx: Db, engine: SyncEngine, setup: Setup, prin
     const issuedAt = brasiliaText(now);
     const contingency = {enteredAt: issuedAt, reason: REASON};
     const cpf = (order.customerDocument ?? '').replace(/[.\s-]/g, '');
-    const {signedXml, ...qr} = signXml(p, address, cert, now, number, numericCode, contingency, cpf, lines, total);
+    const {signedXml, ...qr} = signXml(p, address, cert, now, number, numericCode, contingency, cpf, lines, total, paid.xml);
     job.note = {id, saleId, seriesId: p.seriesId, terminalId: p.terminalId, revision: p.revision, number, numericCode,
-      issuedAt, contingency, issuerAddress: address, signedXml};
+      issuedAt, contingency, issuerAddress: address, signedXml, payments: paid.details};
     job.digest = digest(signedXml);
     const doc = {id, ...qr, kind: 'nfce', sp65: true, digest: job.digest, sourceId: saleId, sourceType: 'sales_order',
       sourceCode: order.code, issuedAt, createdAt: now.toISOString(), status: 'offline', series: String(p.series),
@@ -134,6 +134,7 @@ export async function queueSigned(tx: Db, engine: SyncEngine, setup: Setup, prin
     await setMeta(tx, counter, String(number));
     path = base + '/homologation/nfce/contingencies';
   } else {
+    job.payments = paid.details;
     job.normal = {seriesId: setup.central, address, eventId: uuid7(now.getTime(), random)};
   }
   await tx.run('insert into meta (key,value) values (?,?)', [archive(saleId), JSON.stringify(job)]);
@@ -157,7 +158,7 @@ export async function sendSigned(db: Db, http: SyncHttp, saleId: string, id: str
   if (!job.normal) mismatch();
   const path = base + '/simulation/documents';
   const body = {id, saleId, model: '65', seriesId: job.normal.seriesId, destination: 'SP', recipient: 'consumer',
-    nfe: {issuerAddress: job.normal.address}};
+    nfe: {issuerAddress: job.normal.address, payments: job.payments}};
   const made = await http.request<Answer>('POST', path, {body});
   if (made.id !== id || made.saleId !== saleId) mismatch();
   const signed = await http.request<Answer>('POST', path + '/' + id + '/events', {body: {id: job.normal.eventId, action: 'sign'}});

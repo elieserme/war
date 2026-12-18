@@ -3,8 +3,44 @@ using System.Xml.Linq;
 
 namespace Decisao.Nfce;
 
-internal sealed record PaymentDetail(Guid PaymentId,string? PixType = null,int? Integration = null,
+public sealed record PaymentDetail(Guid PaymentId,string? PixType = null,int? Integration = null,
     string? AcquirerCnpj = null);
+// POS profile for payments confirmed externally by the operator.
+public sealed record RetailPayment(Guid Id,string Kind,decimal Amount,decimal Received,int Installments)
+{
+    internal PaymentEntry Entry()
+    {
+        if (!Decisao.Domain.Ids.IsV7(Id) || Amount <= 0 || Received < Amount ||
+            decimal.Round(Amount,2) != Amount || decimal.Round(Received,2) != Received ||
+            Kind != "cash" && Received != Amount || Installments < 1 ||
+            Installments > 1 && Kind != "credit_card" || Amount * 100 < Installments)
+            throw new InvalidOperationException("Confira os valores, parcelas e troco da NFC-e.");
+        return Kind switch
+        {
+            "cash" => new("01",Received,false),
+            "pix" => new("20",Received,false),
+            "credit_card" => new("03",Received,Installments > 1,2),
+            "debit_card" => new("04",Received,false,2),
+            _ => throw new InvalidOperationException("Forma de pagamento incompatível com a NFC-e.")
+        };
+    }
+
+    internal static Settlement Capture(RetailPayment[] lines,decimal total)
+    {
+        if (lines.Length is 0 or > 50 || lines.DistinctBy(x => x.Id).Count() != lines.Length ||
+            lines.Sum(x => x.Amount) != total)
+            throw new InvalidOperationException("Confira os pagamentos da NFC-e.");
+        return new(lines.Select(x => x.Entry()).ToArray(),lines.Sum(x => x.Received) - total);
+    }
+
+    public static PaymentDetail[] Details(RetailPayment[] lines,decimal total)
+    {
+        var entries = Capture(lines,total).Entries;
+        return lines.Select((line,i) => new PaymentDetail(line.Id,line.Kind == "pix" ? "static" : null,
+            entries[i].Integration)).Where(x => x.PixType != null || x.Integration != null).ToArray();
+    }
+}
+
 internal sealed record PaymentEntry(string Code,decimal Received,bool Deferred,int? Integration = null,
     string? Acquirer = null,string? Brand = null,string? Authorization = null);
 internal sealed record Settlement(PaymentEntry[] Entries,decimal Change);

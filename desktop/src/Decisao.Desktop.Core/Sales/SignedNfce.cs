@@ -72,19 +72,26 @@ public static class SignedNfce
         var profile = setup.Profile;
         if (profile.StoreId.ToString() != store || profile.TerminalId.ToString() != NfceContingency.StationId(db))
             throw new InvalidOperationException("Atualize o perfil fiscal deste estabelecimento e terminal.");
-        if (draft.Payments is not [var payment] || draft.Change != 0 ||
-            !SaleStore.PosPaymentMethods(db).Any(m => m.Id == payment.MethodId && m.Kind == "cash"))
-            throw new InvalidOperationException("A homologação deste PDV exige pagamento único em dinheiro sem troco.");
+        var methods = SaleStore.PosPaymentMethods(db).ToDictionary(m => m.Id);
+        var payments = draft.Payments.Select(p =>
+        {
+            if (!methods.TryGetValue(p.MethodId, out var method) || p.Received > p.Amount && !method.AllowsChange ||
+                method.MaxInstallments > 0 && p.Installments > method.MaxInstallments)
+                throw new InvalidOperationException("Confira a forma de pagamento da NFC-e.");
+            return new RetailPayment(Guid.Parse(p.Id), method.Kind, p.Amount / 100m,
+                (p.Received > 0 ? p.Received : p.Amount) / 100m, p.Installments);
+        }).ToArray();
+        var totals = draft.Totals();
+        var details = RetailPayment.Details(payments, totals.Total / 100m);
         if (!disconnected)
         {
             var normal = new { id = UuidV7.New(), saleId, model = "65", seriesId = setup.Central,
-                destination = "SP", recipient = "consumer", nfe = new { issuerAddress = setup.Address } };
+                destination = "SP", recipient = "consumer", nfe = new { issuerAddress = setup.Address, payments = details } };
             Nfce.Enqueue(db, saleId, Body(new { nextStore = store, normal, eventId = UuidV7.New() }));
             return null;
         }
         if (cert == null || setup.Date != Day(at))
             throw new InvalidOperationException("Guarde o A1 e atualize o catálogo de hoje nas configurações de NFC-e.");
-        var totals = draft.Totals();
         decimal cumulative = 0, previous = 0;
         var sum = totals.Lines.Sum(x => x.Total);
         var items = draft.Items.Select((item, index) =>
@@ -101,7 +108,7 @@ public static class SignedNfce
             return template with { Price = item.UnitPrice / 100m, Quantity = item.Quantity / 10000m, Discount = discount / 100m };
         }).ToArray();
         var cpf = new string(draft.Customer.Document.Where(char.IsAsciiDigit).ToArray());
-        var sale = new CashSale(Guid.Parse(saleId), at, cpf.Length == 0 ? null : cpf, totals.Total / 100m, items);
+        var sale = new CashSale(Guid.Parse(saleId), at, cpf.Length == 0 ? null : cpf, totals.Total / 100m, items, payments);
         var tx = (SqliteTransaction)db.Database.CurrentTransaction!.GetDbTransaction();
         var note = new OfflineRegister(Path.GetFullPath(db.File), profile).IssueInTransaction(tx, sale, setup.Address,
             new Contingency(at, "Sem conexão com o servidor do PDV"), cert);
@@ -223,7 +230,10 @@ public static class SignedNfce
         var total = info.Element(ns + "total")!;
         lines.Add(Receipt.Spread("Desconto R$", Field(total, "vDesc")));
         lines.Add(Receipt.Spread("TOTAL R$", Field(total, "vNF")));
-        lines.Add(Receipt.Spread("Dinheiro R$", Field(info, "vPag")));
+        foreach (var payment in info.Descendants(ns + "detPag"))
+            lines.Add(Receipt.Spread(ContingencyDanfe.PaymentName(Field(payment, "tPag")) + " R$", Field(payment, "vPag")));
+        if (info.Element(ns + "pag")?.Element(ns + "vTroco") is { } change)
+            lines.Add(Receipt.Spread("Troco R$", change.Value));
         if (protocol.Length > 0) lines.Add("Protocolo " + protocol);
         Receipt.Danfe(lines, "homologacao", doc.Bool("contingency"), protocol.Length == 0, doc.Str("consultUrl"),
             key, Field(info, "CPF"), "", doc.Str("number"), doc.Str("series"), Field(info, "dhEmi"), doc.Str("qrCode"));

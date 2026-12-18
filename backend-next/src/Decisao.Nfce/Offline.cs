@@ -20,9 +20,11 @@ public sealed record OfflineProfile(Guid StoreId,Guid SeriesId,Guid TerminalId,i
     string Cnpj,string LegalName,string Regime,string StateRegistration,string Municipality,int Revision,string Fingerprint);
 public sealed record RetailItem(string Name,string Sku,string Unit,string? Barcode,string Ncm,string? Cest,int Origin,
     string Cfop,string Csosn,string Pis,string Cofins,decimal Price,decimal Quantity,decimal Discount);
-public sealed record CashSale(Guid SaleId,DateTimeOffset IssuedAt,string? Cpf,decimal Total,RetailItem[] Items);
+public sealed record CashSale(Guid SaleId,DateTimeOffset IssuedAt,string? Cpf,decimal Total,RetailItem[] Items,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RetailPayment[]? Payments = null);
 public sealed record OfflineNote(Guid Id,Guid SaleId,Guid SeriesId,Guid TerminalId,int Revision,int Number,
-    string NumericCode,DateTimeOffset IssuedAt,Contingency Contingency,Street IssuerAddress,string SignedXml)
+    string NumericCode,DateTimeOffset IssuedAt,Contingency Contingency,Street IssuerAddress,string SignedXml,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PaymentDetail[]? Payments = null)
 {
     public string Digest => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(SignedXml)));
 }
@@ -174,14 +176,17 @@ public sealed class OfflineRegister(string databasePath,OfflineProfile profile)
                 components = new[] { Part("icms",x.Csosn),Part("pis",x.Pis),Part("cofins",x.Cofins) } };
             return new { product,tax };
         }).ToArray();
+        // Preserve the original cash-only request when replaying legacy archives.
+        var payments = sale.Payments ?? [new RetailPayment(sale.SaleId,"cash",sale.Total,sale.Total,1)];
+        var settlement = RetailPayment.Capture(payments,sale.Total);
         var snapshot = new { issuer = new { profile.Cnpj,state = "SP",profile.Municipality,profile.StateRegistration,profile.Regime },
-            nfe = new { layout = new Layout(address),profile.LegalName,numericCode,contingency },
+            nfe = new { layout = new Layout(address),settlement,profile.LegalName,numericCode,contingency },
             profile.Series,number,issueDate = DateOnly.FromDateTime(when.DateTime),customerDocument = sale.Cpf,sale.Total,items };
         var doc = new LocalDocument { Id = Ids.New(),Model = "65",Category = "goods",CreatedAt = when.UtcDateTime,
             Request = "{}",Snapshot = JsonSerializer.Serialize(snapshot,Wire) };
         using var key = cert.GetRSAPrivateKey() ?? throw new CryptographicException();
         var xml = new NfeWriter().Write(doc,cert,key);
         return new(doc.Id,sale.SaleId,profile.SeriesId,profile.TerminalId,profile.Revision,number,numericCode,
-            when,contingency,address,xml);
+            when,contingency,address,xml,sale.Payments == null ? null : RetailPayment.Details(payments,sale.Total));
     }
 }

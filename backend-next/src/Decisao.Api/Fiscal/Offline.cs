@@ -47,7 +47,7 @@ internal sealed partial class FiscalService
             note.IssuedAt.Offset != TimeSpan.FromHours(-3))
             return Task.FromResult(Error(422,"invalid_contingency"));
         return RequestDocument(store,new DocumentInput(note.Id,"65","SP","consumer",note.SaleId,
-            SeriesId:note.SeriesId,Nfe:new Layout(note.IssuerAddress)),note);
+            SeriesId:note.SeriesId,Nfe:new Layout(note.IssuerAddress,Payments:note.Payments)),note);
     }
 
     private async Task<IResult?> ArchiveOffline(LocalDocument doc,OfflineNote note,string cnpj)
