@@ -91,8 +91,95 @@ it('does not let readers sign a declaration', async () => {
   expect(host.querySelector('form')).toBeNull();
 });
 it('distinguishes a signed declaration from authorization', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({
+    id: 'document',
+    environment: 'restricted',
+    status: 'dps_signed',
+    enabled: false,
+  });
   await mount(<Declaration {...doc} status="dps_signed" numberId="DPS123" />);
   expect(host.textContent).toContain('Sem transmissão ou autorização');
   expect(host.textContent).toContain('DPS123');
   expect(host.querySelector('button')?.textContent).toBe('Baixar DPS assinada');
+});
+const path = base + '/homologation/nfse/document';
+const reply = {
+  id: 'document',
+  environment: 'restricted',
+  status: 'dps_signed',
+  enabled: true,
+  attempts: 0,
+};
+const button = (s: string) =>
+  Array.from(host.querySelectorAll('button')).find((b) => b.textContent === s);
+it('enqueues only after confirmation and never labels the queue as authorization', async () => {
+  const get = vi
+    .spyOn(api, 'get')
+    .mockResolvedValueOnce(reply)
+    .mockResolvedValue({ ...reply, status: 'nfse_pending' });
+  const post = vi.spyOn(api, 'post').mockResolvedValue({});
+  await mount(<Declaration {...doc} status="dps_signed" />);
+  await vi.waitFor(() => expect(button('Preparar envio à Sefin')).toBeTruthy());
+  expect(get).toHaveBeenCalledWith(path);
+  button('Preparar envio à Sefin')!.click();
+  await vi.waitFor(() => expect(host.querySelector('form')).toBeTruthy());
+  host.querySelector('form')!.requestSubmit();
+  expect(post).not.toHaveBeenCalled();
+  host.querySelector<HTMLInputElement>('[name=confirm]')!.checked = true;
+  host.querySelector('form')!.requestSubmit();
+  await vi.waitFor(() => expect(host.textContent).toContain('Na fila'));
+  expect(post).toHaveBeenCalledExactlyOnceWith(path);
+  expect(button('Baixar XML da NFS-e')).toBeUndefined();
+});
+it('offers a lookup-only recovery to a manager', async () => {
+  vi.spyOn(api, 'get')
+    .mockResolvedValueOnce({
+      ...reply,
+      status: 'nfse_review',
+      canRecheck: true,
+    })
+    .mockResolvedValue({ ...reply, status: 'nfse_lookup' });
+  const post = vi.spyOn(api, 'post').mockResolvedValue({});
+  await mount(<Declaration {...doc} status="nfse_review" manage />);
+  await vi.waitFor(() => expect(button('Consultar pela DPS')).toBeTruthy());
+  button('Consultar pela DPS')!.click();
+  await vi.waitFor(() => expect(host.querySelector('form')).toBeTruthy());
+  host.querySelector<HTMLInputElement>('[name=confirm]')!.checked = true;
+  host.querySelector<HTMLInputElement>('[name=reason]')!.value =
+    'Consultar retorno da nota';
+  host.querySelector('form')!.requestSubmit();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('Aguardando confirmação'),
+  );
+  expect(post).toHaveBeenCalledExactlyOnceWith(path + '/recheck', {
+    reason: 'Consultar retorno da nota',
+    id: expect.stringMatching(/-7...-/),
+  });
+});
+it('keeps the two XML downloads separate on restricted authorization', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({
+    ...reply,
+    status: 'nfse_authorized',
+    number: '7',
+    key: 'test-key',
+  });
+  await mount(<Declaration {...doc} status="nfse_authorized" issue={false} />);
+  await vi.waitFor(() => expect(host.textContent).toContain('NFS-e 7'));
+  expect(button('Baixar DPS assinada')).toBeTruthy();
+  expect(button('Baixar XML da NFS-e')).toBeTruthy();
+  expect(button('Preparar envio à Sefin')).toBeUndefined();
+});
+it('does not show an unrelated authorization', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({
+    ...reply,
+    status: 'nfse_authorized',
+    id: 'other',
+    key: 'foreign',
+  });
+  await mount(<Declaration {...doc} status="nfse_lookup" />);
+  await vi.waitFor(() =>
+    expect(host.querySelector('[role=alert]')).toBeTruthy(),
+  );
+  expect(host.textContent).not.toContain('foreign');
+  expect(button('Baixar XML da NFS-e')).toBeUndefined();
 });

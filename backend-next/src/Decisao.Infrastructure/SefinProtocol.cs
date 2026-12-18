@@ -1,0 +1,119 @@
+using System.Security.Cryptography.Xml;
+using System.IO.Compression;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Xml;
+using System.Xml.Linq;
+
+namespace Decisao.Infrastructure;
+
+public interface ISefinTransport
+{
+    Task<string> Exchange(FiscalPacket packet,HttpRequestMessage request,CancellationToken ct);
+}
+
+public sealed record SefinArchive(string Key,string Number,string Xml,string Digest);
+
+public static class SefinProtocol
+{
+    private const string Base = "https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional/";
+    private static readonly XNamespace N = "http://www.sped.fazenda.gov.br/nfse";
+    private static readonly UTF8Encoding Utf8 = new(false,true);
+    private const int Limit = 4*1024*1024;
+
+    public static string Digest(string xml) => Convert.ToHexString(SHA256.HashData(Utf8.GetBytes(xml)));
+    private static XElement Read(string xml)
+    {
+        using var reader = XmlReader.Create(new StringReader(xml.TrimStart('\uFEFF')),new XmlReaderSettings {
+            XmlResolver = null, DtdProcessing = DtdProcessing.Prohibit, MaxCharactersInDocument = Limit });
+        return XElement.Load(reader);
+    }
+    private static XElement One(XElement root,string name) =>
+        root.Elements(N+name).Take(2).ToArray() is [var e] ? e : throw new InvalidDataException();
+
+    public static string Identify(string xml)
+    {
+        var root = Read(xml);
+        var info = One(root,"infDPS");
+        var id = (string?)info.Attribute("Id");
+        if (root.Name != N+"DPS" || (string?)root.Attribute("versao") != "1.02" ||
+            One(info,"tpAmb").Value != "2" || id is not {Length:45} || !id.StartsWith("DPS",StringComparison.Ordinal) ||
+            !id[3..11].All(char.IsAsciiDigit) || !id[25..].All(char.IsAsciiDigit) ||
+            !Decisao.Api.Common.Validation.Cnpj.IsValid(id.Substring(11,14)) || id[10]!='2' || id.Substring(11,14) != One(One(info,"prest"),"CNPJ").Value ||
+            id.Substring(3,7) != One(info,"cLocEmi").Value || id.Substring(25,5) != One(info,"serie").Value.PadLeft(5,'0') ||
+            id[30..] != One(info,"nDPS").Value.PadLeft(15,'0')) throw new InvalidDataException();
+        return id;
+    }
+    private static bool ValidKey(string key) => key.Length == 50 && key.All(char.IsAsciiLetterOrDigit);
+    public static HttpRequestMessage Request(FiscalPacket packet,bool submit,string? key = null)
+    {
+        if (Identify(packet.Xml) != packet.Key || key != null && (!ValidKey(key) || submit)) throw new InvalidDataException();
+        if (!submit) return new(HttpMethod.Get,Base+(key == null ? "dps/"+packet.Key : "nfse/"+key));
+        using var buffer = new MemoryStream();
+        using (var zip = new GZipStream(buffer,CompressionLevel.Fastest,true)) zip.Write(Utf8.GetBytes(packet.Xml));
+        return new(HttpMethod.Post,Base+"nfse") {
+            Content = JsonContent.Create(new { dpsXmlGZipB64 = Convert.ToBase64String(buffer.ToArray()) }) };
+    }
+
+    private sealed record Response(int? TipoAmbiente,string? IdDps,string? ChaveAcesso,string? NfseXmlGZipB64);
+    private static Response Parse(string json,string id)
+    {
+        var result = JsonSerializer.Deserialize<Response>(json,JsonSerializerOptions.Web) ?? throw new InvalidDataException();
+        if (result.TipoAmbiente is not (null or 2) || result.IdDps != null && result.IdDps != id)
+            throw new InvalidDataException();
+        return result;
+    }
+    public static string AccessKey(string json,string id)
+    {
+        var key = Parse(json,id).ChaveAcesso;
+        return key != null && ValidKey(key) ? key : throw new InvalidDataException();
+    }
+    private static void Verify(string xml,string key)
+    {
+        var document = new XmlDocument { PreserveWhitespace=true,XmlResolver=null };
+        using var reader = XmlReader.Create(new StringReader(xml.TrimStart('\uFEFF')),new XmlReaderSettings {
+            XmlResolver=null,DtdProcessing=DtdProcessing.Prohibit,MaxCharactersInDocument=Limit });
+        document.Load(reader);
+        var root = document.DocumentElement!;
+        var signatures = root.ChildNodes.OfType<XmlElement>().Where(e => e.NamespaceURI==SignedXml.XmlDsigNamespaceUrl &&
+            e.LocalName=="Signature").Take(2).ToArray();
+        if (signatures.Length!=1) throw new InvalidDataException();
+        var check = new SignedXml(document);
+        check.LoadXml(signatures[0]);
+        if (check.SignedInfo?.References.Count!=1 || check.SignedInfo.References[0] is not Reference reference ||
+            reference.Uri!="#NFS"+key || !check.CheckSignature()) throw new InvalidDataException();
+    }
+
+    public static SefinArchive Decode(string json,FiscalPacket packet,string? expected = null)
+    {
+        var response = Parse(json,packet.Key);
+        var key = expected ?? response.ChaveAcesso;
+        if (key == null || !ValidKey(key) || response.ChaveAcesso != null && response.ChaveAcesso != key ||
+            response.NfseXmlGZipB64 is not { Length: > 0 and <= 1048576 } encoded) throw new InvalidDataException();
+        using var zip = new GZipStream(new MemoryStream(Convert.FromBase64String(encoded)),CompressionMode.Decompress);
+        using var data = new MemoryStream();
+        var chunk = new byte[8192];
+        int count;
+        while ((count=zip.Read(chunk)) != 0)
+        {
+            if (data.Length+count > Limit) throw new InvalidDataException();
+            data.Write(chunk,0,count);
+        }
+        var xml = Utf8.GetString(data.ToArray());
+        var root = Read(xml);
+        var info = One(root,"infNFSe");
+        var number = One(info,"nNFSe").Value;
+        var embedded = One(info,"DPS");
+        if (root.Name != N+"NFSe" || (string?)root.Attribute("versao") != "1.02" ||
+            (string?)info.Attribute("Id") != "NFS"+key || One(info,"cStat").Value is not ("100" or "107") ||
+            number.Length is < 1 or > 13 || !number.All(char.IsAsciiDigit) ||
+            key.Substring(9,14) != packet.Key.Substring(11,14) || key.Substring(23,13) != number.PadLeft(13,'0') ||
+            One(One(info,"emit"),"CNPJ").Value != packet.Key.Substring(11,14) ||
+            (string?)embedded.Attribute("versao")!="1.02" ||
+            !XNode.DeepEquals(One(embedded,"infDPS"),One(Read(packet.Xml),"infDPS"))) throw new InvalidDataException();
+        Verify(xml,key);
+        return new(key,number,xml,Digest(xml));
+    }
+}

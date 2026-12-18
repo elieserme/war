@@ -14,6 +14,11 @@ if (builder.Configuration.GetValue<bool>("Fiscal:EnableSpHomologation") ||
     builder.Services.AddSingleton(TimeProvider.System);
     builder.Services.AddSingleton<ISefazTransport, NfeTransport>();
     builder.Services.AddScoped<FiscalQueue>();
+    if (builder.Configuration.GetValue<bool>("Fiscal:EnableSefinRestricted"))
+    {
+        builder.Services.AddSingleton<ISefinTransport,NfeTransport>();
+        builder.Services.AddScoped<SefinQueue>();
+    }
     builder.Services.AddHostedService<FiscalWorker>();
 }
 if (builder.Configuration.GetValue<bool>("Mail:Enabled"))

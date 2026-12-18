@@ -205,6 +205,10 @@ internal sealed partial class CatalogService
         d.Status = "confirmed";
     }
 
+    private Task<bool> HasNationalDispatch(Sale sale) => db.Set<LocalDocument>().AnyAsync(d =>
+        d.TenantId == Tenant && d.CompanyId == Company && d.StoreId == sale.StoreId && d.SaleId == sale.Id &&
+        d.Model == "nfse" && d.Status.StartsWith("nfse_"),Ct);
+
     private IQueryable<LocalDocument> InvoiceDocuments(Sale sale) => db.Set<LocalDocument>().Where(d =>
         d.TenantId == Tenant && d.CompanyId == Company && d.StoreId == sale.StoreId && d.Model == "55" && d.SaleId == sale.Id);
 
@@ -234,6 +238,7 @@ internal sealed partial class CatalogService
             case ("cancel", "draft" or "quote" or "confirmed" or "completed"):
                 if (await RetailDispatches(d).AnyAsync(x => x.Status != "rejected" && x.CancelStatus != "cancelled",Ct))
                     throw Conflict("nfce_cancellation_required");
+                if (await HasNationalDispatch(d)) throw Conflict("nfse_dispatch_conflict");
                 if (await InvoiceDocuments(d).AnyAsync(doc => doc.Status != "cancelled" &&
                     db.Set<FiscalDispatch>().Any(j => j.TenantId == Tenant && j.CompanyId == Company && j.StoreId == d.StoreId &&
                         j.DocumentId == doc.Id && j.Status != "rejected"),Ct)) throw Conflict("nfe_cancellation_required");

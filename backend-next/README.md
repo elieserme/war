@@ -961,7 +961,7 @@ O cancelamento aceito muda o documento local e preserva o protocolo original. O 
 
 ### NFS-e Nacional e assinatura local da DPS 1.02
 
-Use somente dados sintéticos e A1 de teste. Esta etapa valida a Declaração de Prestação de Serviços (DPS) no ambiente 2. Não transmite à Sefin, não cria uma NFS-e autorizada e não emite protocolo. O projeto usa os esquemas nacionais 1.02 incorporados à dependência Unimake. Consulte a [documentação técnica do sistema nacional](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/).
+Use somente dados sintéticos e A1 de teste. A assinatura local valida a Declaração de Prestação de Serviços (DPS) no ambiente 2. A assinatura por si só não transmite à Sefin, não cria uma NFS-e autorizada e não emite protocolo. O projeto usa os esquemas nacionais 1.02 incorporados à dependência Unimake. Consulte a [documentação técnica do sistema nacional](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/).
 
 1. Cadastre o prestador como `national`. Confira o CNPJ, a UF, o código IBGE do município, o regime e a inscrição municipal quando aplicável. Configure uma regra de serviço e um código nacional de seis dígitos. Finalize uma venda ou entregue uma OS com venda vinculada.
 2. Use `POST /v1/fiscal/establishments/{storeId}/simulation/documents` com `model` igual a `nfse`. Envie UUID v7 em `id`, um de `saleId` ou `serviceOrderId`, a UF em `destination`, o código IBGE da prestação em `municipality` e o destinatário em `recipient`. Não informe série de mercadorias. A operação grava os serviços e seus cálculos em um retrato separado.
@@ -981,3 +981,16 @@ O exemplo ilustra ME/EPP com apuração federal e municipal pelo Simples Naciona
 A API verifica a venda, a competência arquivada, o valor bruto e os descontos. Gera a DPS com o CNPJ do prestador e o documento do tomador quando informado na venda. Valida o XML antes e depois da assinatura do elemento `infDPS`, verifica a assinatura e grava o resumo e o evento `sign_dps`. O estado `dps_signed` permite baixar o arquivo por `GET /v1/fiscal/establishments/{storeId}/simulation/documents/{id}/xml`. A gravação não altera saldos, recebimentos ou estoque.
 
 Escopo de teste limitado a serviço tributável sem retenção do ISS, sem regime especial, com desconto tratado como incondicional. O código valida a correspondência do prefixo do município com a UF. Não consulta o cadastro nacional, a adesão municipal ou a situação tributária real. O gerador não cobre retenções federais, IBS/CBS, exportações ou múltiplos códigos. Validar o XSD não substitui a verificação das regras de negócio pelo autorizador.
+
+### NFS-e nacional em produção restrita
+
+A integração com a [Sefin Nacional](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/apis-prod-restrita-e-producao) fica desligada por padrão. Configure uma instância separada do Worker com o escopo da empresa e estabelecimento, UF do prestador, acesso ao banco e às chaves do A1 de teste. Use `Fiscal__Model=nfse`, `Fiscal__EnableHomologation=true`, `Fiscal__EnableSpHomologation=false` e `Fiscal__EnableSefinRestricted=true`. Habilite também `Fiscal__EnableSefinRestricted=true` na API para admitir solicitações. Desligar apenas a opção da API mantém o processamento da fila existente.
+
+Em `/v1/fiscal/establishments/{storeId}/homologation/nfse/{id}`, use o ID do documento local. Todas as operações exigem acesso à venda e `sales.read`.
+
+- `POST` com `fiscal.issue` passa a DPS assinada para `nfse_pending`. A venda precisa estar concluída e sem devoluções. A partir do pedido ficam bloqueados estornos e devoluções, inclusive em revisão. Ainda não há cancelamento de NFS-e.
+- `GET` com `fiscal.read` consulta a situação local. O Worker grava `nfse_lookup` antes de transmitir. Se houver interrupção, inclusive antes de sair o pedido, o Worker apenas consulta por identificador da DPS e chave da nota. Não há reenvio automático.
+- Em `nfse_review`, investigue o motivo. Com `fiscal.manage`, use `POST /recheck` com `id` UUIDv7 e `reason` de 10 a 500 caracteres para solicitar um único ciclo adicional de consulta.
+- Em `nfse_authorized`, use `GET /xml` com `fiscal.read` para obter a nota. A API verifica o resumo do arquivo. A DPS original permanece disponível pela rota de simulação.
+
+Os testes usam respostas simuladas. Antes do uso operacional, valide o contrato em homologação. A conferência da assinatura XML verifica integridade e não valida de forma independente a cadeia ICP-Brasil do signatário.

@@ -117,4 +117,6 @@ Revise os itens e escolha **Arquivar serviços para DPS**. Uma OS pode ter peça
 
 Em **Documentos da venda**, abra o registro de serviço, informe série e número de teste, confira o regime e confirme o cenário sem retenção de ISS. A simulação atende MEI e ME/EPP com tributos federais e municipais apurados pelo Simples Nacional. Escolha **Assinar DPS com A1** e depois **Baixar DPS assinada**. Se houver falha de conexão, consulte o histórico antes de alterar a numeração.
 
-O XML 1.02 é uma declaração local. A tela não envia a DPS nem confirma autorização de NFS-e.
+A assinatura gera apenas a DPS local. Com a integração habilitada e permissão de emissão, confira os dados de teste e confirme **Enviar em produção restrita**. O pedido bloqueia estornos e devoluções da venda, inclusive durante a revisão.
+
+Use **Atualizar situação** para acompanhar o processamento. Se a resposta se perder, aguarde as consultas do Worker. Em revisão, um gestor pode justificar uma nova consulta sem retransmitir a DPS. Após a autorização, baixe a NFS-e separadamente da declaração assinada.

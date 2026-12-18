@@ -24,6 +24,11 @@ internal static class FiscalRoutes
             f.Fiscal.AcceptOffline(storeId,note));
         group.MapGet("/homologation/nfce/issues", (Guid storeId, Guid? after, AuthFlow f) =>
             f.Fiscal.RetailIssues(storeId,after));
+        var nfse = group.MapGroup("/homologation/nfse/{id:guid}");
+        nfse.MapPost("", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Sefin(storeId,id,"send"));
+        nfse.MapGet("", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Sefin(storeId,id,"status"));
+        nfse.MapGet("/xml", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Sefin(storeId,id,"xml"));
+        nfse.MapPost("/recheck", (Guid storeId,Guid id,RecheckInput input,AuthFlow f) => f.Fiscal.Sefin(storeId,id,"recheck",input));
         var jobs = group.MapGroup("/homologation/dispatches/{id:guid}");
         jobs.MapPost("", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.Dispatch(storeId,id,true));
         jobs.MapGet("", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.Dispatch(storeId,id,false));

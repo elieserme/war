@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { operationId } from '../fiscal/fiscal-next';
 import { downloadXml } from '../fiscal/fiscal-receipt';
 import { explain } from '../settings/tax-panel';
+import { SefinStatus } from './sefin-status';
 
 type Props = { base: string; refresh: (id: string) => void };
 const problems: Record<string, string> = {
@@ -82,12 +83,16 @@ export function Declaration({
   issue,
   regime,
   numberId,
+  manage = false,
+  scope = [base, id],
 }: Props & {
   id: string;
   status: string;
   issue: boolean;
   regime?: string;
   numberId?: string;
+  manage?: boolean;
+  scope?: unknown[];
 }) {
   const identity = useRef({ key: '', id: '' });
   const docs = base + '/simulation/documents';
@@ -117,12 +122,9 @@ export function Declaration({
   }
   return (
     <div className="space-y-2">
-      <p className="font-semibold">NFS-e Nacional · DPS 1.02 · Teste local</p>
-      {status === 'dps_signed' ? (
+      <p className="font-semibold">NFS-e Nacional · DPS 1.02 · Homologação</p>
+      {status === 'dps_signed' || status.startsWith('nfse_') ? (
         <>
-          <p role="status">
-            DPS assinada com A1. Sem transmissão ou autorização da NFS-e.
-          </p>
           <p className="break-all">{numberId}</p>
           <Button
             type="button"
@@ -132,6 +134,15 @@ export function Declaration({
             Baixar DPS assinada
           </Button>
           {file.error && <p role="alert">{problem(file.error)}</p>}
+          <SefinStatus
+            id={id}
+            status={status}
+            base={base}
+            scope={scope}
+            issue={issue}
+            manage={manage}
+            refresh={refresh}
+          />
         </>
       ) : status === 'requested' ? (
         <>

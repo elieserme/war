@@ -348,6 +348,8 @@ export function SaleTaxes({
               regime={detail.data.snapshot.issuer?.regime}
               issue={issue}
               numberId={detail.data.numberId}
+              manage={can('fiscal.manage')}
+              scope={key}
             />
           )}
           {(detail.data?.document?.model === '65' ||

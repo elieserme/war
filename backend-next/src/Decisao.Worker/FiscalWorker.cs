@@ -19,17 +19,22 @@ internal sealed class FiscalWorker(IServiceScopeFactory scopes,IConfiguration co
             config.GetValue<bool>("Fiscal:EnableSpHomologation") && state != "SP")
             throw new InvalidOperationException("Invalid or conflicting Fiscal:IssuerState");
         var model = config["Fiscal:Model"] ?? "55";
-        if (model is not ("55" or "65") || model == "65" && (state != "SP" ||
+        if (model=="nfse" && (!config.GetValue<bool>("Fiscal:EnableHomologation") ||
+            !config.GetValue<bool>("Fiscal:EnableSefinRestricted") || config.GetValue<bool>("Fiscal:EnableSpHomologation")))
+            throw new InvalidOperationException("Restricted Sefin worker requires an explicit opt-in");
+        if (model is not ("55" or "65" or "nfse") || model == "65" && (state != "SP" ||
             !config.GetValue<bool>("Fiscal:EnableHomologation") || config.GetValue<bool>("Fiscal:EnableSpHomologation")))
             throw new InvalidOperationException("Invalid Fiscal:Model for the selected issuer");
         var scope = new DispatchScope(Required("TenantId"),Required("CompanyId"),Required("StoreId"),Required("WorkerId"),state,model == "65");
         while (!ct.IsCancellationRequested)
         {
             using var services = scopes.CreateScope();
-            var queue = services.ServiceProvider.GetRequiredService<FiscalQueue>();
+
             try
             {
-                var worked = await queue.RunOne(scope,ct);
+                var worked = model=="nfse"
+                    ? await services.ServiceProvider.GetRequiredService<SefinQueue>().RunOne(scope,ct)
+                    : await services.ServiceProvider.GetRequiredService<FiscalQueue>().RunOne(scope,ct);
                 await Task.Delay(TimeSpan.FromSeconds(worked ? 1 : 10),ct);
             }
             catch (Exception) when (!ct.IsCancellationRequested)
@@ -41,7 +46,7 @@ internal sealed class FiscalWorker(IServiceScopeFactory scopes,IConfiguration co
     }
 }
 
-internal sealed class NfeTransport : ISefazTransport,IInvalidationTransport
+internal sealed class NfeTransport : ISefazTransport,IInvalidationTransport,ISefinTransport
 {
     private readonly IDataProtectionProvider keys;
     public NfeTransport(IConfiguration config)
@@ -68,6 +73,18 @@ internal sealed class NfeTransport : ISefazTransport,IInvalidationTransport
             scope.TenantId != row.TenantId || scope.CompanyId != row.CompanyId) throw new InvalidDataException();
         using var request = SefazXml.InvalidationRequest(row.SignedXml);
         return await Send(scope,row.Cnpj,credential,request,ct);
+    }
+
+    Task<string> ISefinTransport.Exchange(FiscalPacket packet,HttpRequestMessage request,CancellationToken ct)
+    {
+        var scope = packet.Scope;
+        var credential = packet.Credential;
+        if (scope.Retail || credential.TenantId!=scope.TenantId || credential.CompanyId!=scope.CompanyId ||
+            credential.StoreId!=scope.StoreId || request.RequestUri is not {Scheme:"https",IsDefaultPort:true,
+                Host:"sefin.producaorestrita.nfse.gov.br"} uri ||
+            !uri.AbsolutePath.StartsWith("/API/SefinNacional/",StringComparison.Ordinal) ||
+            packet.Key!=SefinProtocol.Identify(packet.Xml)) throw new InvalidDataException();
+        return Send(scope,packet.Key.Substring(11,14),credential,request,ct);
     }
 
     private async Task<string> Send(DispatchScope scope,string cnpj,SigningCredential credential,

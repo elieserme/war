@@ -199,7 +199,7 @@ public sealed partial class IdentityTests
     [InlineData("simples_nacional","691012390001","3")]
     public async Task NationalDpsSignsOnlyTheServiceShare(string regime,string root,string expected)
     {
-        using var configured = app.WithWebHostBuilder(b => b.ConfigureServices(s =>
+        using var configured = app.WithWebHostBuilder(b => b.UseSetting("Fiscal:EnableSefinRestricted","true").ConfigureServices(s =>
             s.AddKeyedSingleton<IDataProtectionProvider>("fiscal", TestKeys)));
         using var c = configured.CreateClient();
         c.BaseAddress = new Uri("http://localhost/v1/auth/");
@@ -283,6 +283,8 @@ public sealed partial class IdentityTests
         using var other = await Shop(regime == "mei" ? "691012400001" : "691012410001");
         await Call(other,next+"/xml",status:404);
         await Call(other,next+"/dps",sign,404);
+        await ExerciseSefin(c,other,fiscal,storeId,second.id,nextSale,regime=="mei");
+        Assert.Equal("245.00",await Current(c,account));
     }
 
     [Fact]

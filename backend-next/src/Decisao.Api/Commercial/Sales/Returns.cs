@@ -32,6 +32,7 @@ internal sealed partial class CatalogService
             if (old.SaleId != id || old.ActorId != db.Scope.ActorId || old.Fingerprint != hash) throw Conflict("operation_conflict");
             return Results.Ok(RefundView(old));
         }
+        if (await HasNationalDispatch(d)) throw Conflict("nfse_dispatch_conflict");
         if (await InvoiceCancellationBlocksRefund(d)) throw Conflict("nfe_cancellation_conflict");
         if (await RetailDispatches(d).AnyAsync(x => x.CancelStatus != null && x.CancelStatus != "rejected",Ct))
             throw Conflict("nfce_cancellation_conflict");
