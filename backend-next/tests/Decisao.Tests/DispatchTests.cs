@@ -154,6 +154,16 @@ public sealed partial class IdentityTests
         var item=Assert.Single(overview.GetProperty("items").EnumerateArray());
         Assert.Equal(original,Id(item));
         Assert.True(item.GetProperty("dispatched").GetBoolean());
+        Assert.False(item.GetProperty("overdue").GetBoolean());
+        if (scenario=="direct" && state=="SP")
+        {
+            await reader.CloseAsync();
+            await using var delay=new NpgsqlCommand("UPDATE fiscal.dispatch SET next_attempt=now()-interval '16 minutes' WHERE document_id=@id",owner);
+            delay.Parameters.AddWithValue("id",original);
+            Assert.Equal(1,await delay.ExecuteNonQueryAsync());
+            var due=await Call(c,fiscal+"/monitor?filter=overdue");
+            Assert.Equal(original,Id(Assert.Single(due.GetProperty("items").EnumerateArray())));
+        }
         Assert.Equal(authorizer,Value(pending,"authorizer"));
         Assert.Equal(state,Value(pending,"issuerState"));
         Task<bool> Run(DispatchScope s) => new FiscalQueue(db.Session,gateway,clock).RunOne(s,default);
@@ -185,6 +195,8 @@ public sealed partial class IdentityTests
         Assert.Equal(scenario == "mismatch" ? "review" : "authorized",Value(final,"status"));
         var updated=await Call(c,fiscal+"/monitor?filter="+Value(final,"status"));
         Assert.Equal(original,Id(Assert.Single(updated.GetProperty("items").EnumerateArray())));
+        Assert.Equal(0,updated.GetProperty("totals").GetProperty("overdue").GetInt32());
+        Assert.Equal(scenario=="mismatch"?1:0,updated.GetProperty("totals").GetProperty("repeated").GetInt32());
         if (scenario != "mismatch") Assert.Contains("135260000000001",await c.GetStringAsync(route+"/protocol"));
         else await Call(c,route+"/protocol",status:404);
         clock.Time = clock.Time.AddDays(1);

@@ -2,6 +2,7 @@ import { api } from '@/api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
+import { CenterAlerts } from './fiscal-alerts';
 import { FiscalMonitor } from './fiscal-monitor';
 
 const host = document.createElement('div');
@@ -137,4 +138,64 @@ it('opens service invoice history without exposing the send form', async () => {
   );
   expect(button('Solicitar novo envio')).toBeUndefined();
   expect(button('Baixar DANFSe em PDF')).toBeTruthy();
+});
+it('filters by overdue work and clears the alert when the queue recovers', async () => {
+  const get = vi
+    .spyOn(api, 'get')
+    .mockResolvedValueOnce({
+      ...first,
+      totals: {
+        all: 73,
+        overdue: 3,
+        repeated: 1,
+        mail_overdue: 1,
+        rejected: 2,
+      },
+      items: [{ ...row, overdue: true, repeated: true }],
+    })
+    .mockResolvedValue({ items: [], totals: { all: 73, overdue: 0 } });
+  mount();
+  await vi.waitFor(() =>
+    expect(button('3 · Fila fiscal atrasada')).toBeTruthy(),
+  );
+  expect(host.textContent).toContain('15 minutos');
+  expect(button('2 · Rejeições')).toBeTruthy();
+  expect(button('1 · E-mails atrasados')).toBeTruthy();
+  button('3 · Fila fiscal atrasada')!.click();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('Nenhum documento'),
+  );
+  expect(get).toHaveBeenLastCalledWith(
+    base + '/monitor',
+    expect.objectContaining({ filter: 'overdue' }),
+  );
+  expect(host.querySelector('[aria-label="Alertas fiscais"]')).toBeNull();
+});
+it('does not reveal mail counts in alerts to non-managers', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({
+    ...first,
+    totals: { mail_repeated: 4, mail_failed: 2, mail_overdue: 1 },
+  });
+  mount(false);
+  await vi.waitFor(() => expect(button('Detalhes')).toBeTruthy());
+  expect(host.querySelector('[aria-label="Alertas fiscais"]')).toBeNull();
+});
+it('opens the rejection filter directly from a Central Fiscal warning', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ ...first, totals: { rejected: 2 } });
+  document.body.append(host);
+  root = createRoot(host);
+  root.render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CenterAlerts
+        base={base}
+        scope="scope"
+        manage={false}
+        open={dispatch}
+        disabled={false}
+      />
+    </QueryClientProvider>,
+  );
+  await vi.waitFor(() => expect(button('2 · Rejeições')).toBeTruthy());
+  button('2 · Rejeições')!.click();
+  expect(dispatch).toHaveBeenCalledExactlyOnceWith('rejected');
 });

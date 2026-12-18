@@ -1039,3 +1039,14 @@ Repita o mesmo ID e corpo se perder a resposta. Um pedido pendente ou aceito blo
 - Use `filter` com `pending`, `review`, `rejected`, `authorized`, `cancellation` ou `cancelled`. A etapa identifica emissão, correção, substituição, cancelamento ou simulação local. Um cancelamento pendente também aparece nas pendências. Uma autorização simulada não entra no total de autorizações externas.
 - Com `fiscal.manage`, os filtros adicionais `mail`, `mail_waiting`, `mail_failed` e `mail_accepted` consideram o pedido de e-mail mais recente da chave vigente. O aceite SMTP não comprova entrega ao destinatário.
 - A resposta contém `totals`, `items` e `next`. Os totais abrangem o modelo selecionado antes do filtro de situação e da paginação. São até 50 documentos por página, em ordem decrescente de UUID. Use o cursor `next` como `before` na página seguinte. Os grupos se sobrepõem e não devem ser somados.
+
+#### Alertas automáticos da Central Fiscal
+
+O monitor calcula os alertas na leitura, sem criar novos pedidos. Os filtros abaixo também aparecem em `totals`. Os indicadores de cada linha são `overdue`, `repeated`, `mailOverdue` e `mailRepeated`.
+
+- `overdue` indica tarefa fiscal pendente ou em consulta há pelo menos 15 minutos além do horário previsto. A consulta considera o agendamento da fila, inclusive a espera de dois minutos para consultar eventos e a Sefin. Rascunhos e DPS apenas assinadas não contam como fila atrasada.
+- `repeated` indica pelo menos três tentativas fiscais sem conclusão ou limite de consultas da Sefin atingido. Pode incluir indisponibilidade do autorizador ou falta de confirmação. Confira o código e a etapa antes de agir.
+- `mail_overdue` usa o mesmo limite de atraso para o próximo envio. `mail_repeated` identifica de três a cinco falhas. Na sexta falha, o pedido passa para `mail_failed`. Os indicadores de e-mail exigem gestão fiscal.
+- O alerta de rejeições usa `rejected`. Um documento pode acionar mais de um alerta. Os indicadores são recalculados em cada consulta e somem quando a condição deixa de existir.
+
+Os alertas são exibidos na interface enquanto a Central Fiscal está aberta. Não há serviço de notificação externa nem reenvio provocado pelo alerta.

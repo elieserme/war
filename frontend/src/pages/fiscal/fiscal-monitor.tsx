@@ -3,6 +3,7 @@ import { api, errorMessage } from '@/api/client';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { SefinStatus } from '../sales/sefin-status';
+import { FiscalAlerts } from './fiscal-alerts';
 
 const models: Record<string, string> = {
   '55': 'NF-e',
@@ -36,6 +37,10 @@ const deliveries: Record<string, string> = {
 const filters: Record<string, string> = {
   all: 'Todos',
   pending: 'Pendências',
+  overdue: 'Fila atrasada',
+  repeated: 'Tentativas repetidas',
+  mail_overdue: 'E-mails atrasados',
+  mail_repeated: 'Falhas repetidas de e-mail',
   review: 'Em revisão',
   rejected: 'Rejeições',
   cancellation: 'Cancelamentos',
@@ -67,6 +72,10 @@ type Row = {
   code?: string;
   mail?: string;
   dispatched: boolean;
+  overdue?: boolean;
+  repeated?: boolean;
+  mailOverdue?: boolean;
+  mailRepeated?: boolean;
 };
 type Result = { totals: Record<string, number>; items: Row[]; next?: string };
 export function FiscalMonitor({
@@ -74,14 +83,16 @@ export function FiscalMonitor({
   scope,
   manage,
   dispatch,
+  initialFilter = 'all',
 }: {
+  initialFilter?: string;
   base: string;
   scope: string;
   manage: boolean;
   dispatch: (id: string) => void;
 }) {
   const [model, setModel] = useState('');
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState(initialFilter);
   const [pages, setPages] = useState<string[]>([]);
   const [selected, select] = useState('');
   const before = pages.at(-1);
@@ -136,6 +147,14 @@ export function FiscalMonitor({
         <p role="status">Consultando documentos…</p>
       ) : (
         <>
+          <FiscalAlerts
+            totals={result.totals}
+            manage={manage}
+            open={(id) => {
+              reset();
+              setFilter(id);
+            }}
+          />
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
             {Object.entries(filters).map(([id, label]) =>
               !manage && id.startsWith('mail') ? null : (
@@ -185,6 +204,18 @@ export function FiscalMonitor({
                         {models[row.model]} · {stages[row.stage]} ·{' '}
                         {states[row.state] ?? row.state}
                       </strong>
+                      {row.overdue && (
+                        <p>Fila fiscal atrasada há pelo menos 15 minutos.</p>
+                      )}
+                      {row.repeated && (
+                        <p>Três ou mais tentativas fiscais sem resolução.</p>
+                      )}
+                      {manage && row.mailOverdue && (
+                        <p>Fila de e-mail atrasada há pelo menos 15 minutos.</p>
+                      )}
+                      {manage && row.mailRepeated && (
+                        <p>Três ou mais falhas no envio do e-mail.</p>
+                      )}
                       {row.code && (
                         <p>{problems[row.code] ?? 'Código ' + row.code}</p>
                       )}

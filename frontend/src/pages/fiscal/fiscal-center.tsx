@@ -4,6 +4,7 @@ import { useAuth } from '@/auth/auth-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from '@/providers/store-provider';
 import { Button } from '@/components/ui/button';
+import { CenterAlerts } from './fiscal-alerts';
 import { Confirmation, type Command } from './fiscal-confirmation';
 import { FiscalMonitor } from './fiscal-monitor';
 import { eligible, validity, type Series, type Slot } from './fiscal-next';
@@ -105,6 +106,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
   const { can } = useAuth();
   const cache = useQueryClient();
   const [tab, change] = useState(0);
+  const [initialFilter, startWith] = useState('all');
   const [selected, select] = useState('');
   const [seriesId, setSeries] = useState('');
   const [after, page] = useState('');
@@ -151,6 +153,12 @@ function Center({ scope, base }: { scope: string; base: string }) {
     },
   });
   const job = detail.data;
+  const expiry = profile.data?.certificate?.validUntil;
+  // Re-evaluate expiry after each successful poll even when the profile is unchanged.
+  const checkedAt = profile.dataUpdatedAt;
+  const remaining = expiry ? Date.parse(expiry) - checkedAt : NaN;
+  const warn =
+    profile.data && (!Number.isFinite(remaining) || remaining <= 30 * 86400000);
   const active = [docs, issues, gaps, devices][tab];
   const next =
     tab === 1 ? issues.data?.next : tab === 2 ? gaps.data?.next : null;
@@ -179,14 +187,31 @@ function Center({ scope, base }: { scope: string; base: string }) {
           <h1 className="text-xl font-semibold">Central Fiscal</h1>
           <p>Homologação · Sem valor fiscal</p>
         </div>
-        <strong>
+        <strong
+          role="status"
+          className={warn ? 'rounded-lg border border-amber-600 px-3 py-2' : ''}
+        >
           {profile.data
-            ? validity(profile.data.certificate?.validUntil)
+            ? validity(expiry, checkedAt)
             : 'A1 · ' +
               (profile.error ? errorMessage(profile.error) : 'Consultando…')}
         </strong>
         <Button onClick={() => void refresh()}>Atualizar</Button>
       </header>
+      {tab !== 4 && can('sales.read') && (
+        <CenterAlerts
+          base={base}
+          scope={scope}
+          manage={manage}
+          disabled={!!command || file.isPending}
+          open={(filter) => {
+            reset();
+            page('');
+            startWith(filter);
+            change(4);
+          }}
+        />
+      )}
       <nav className="flex flex-wrap gap-2">
         {tabs.map((t, i) =>
           i === 4 && !can('sales.read') ? null : (
@@ -197,6 +222,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
               onClick={() => {
                 reset();
                 page('');
+                startWith('all');
                 change(i);
               }}
             >
@@ -290,6 +316,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
       )}
       {tab === 4 && can('sales.read') && (
         <FiscalMonitor
+          initialFilter={initialFilter}
           scope={scope}
           base={base}
           manage={manage}

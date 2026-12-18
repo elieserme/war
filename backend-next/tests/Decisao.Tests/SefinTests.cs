@@ -273,6 +273,10 @@ public sealed partial class IdentityTests
         foreach(var response in pair) response.Dispose();
         await Call(c,mail,send with {id=Ids.New()},409);
         Assert.Equal("pending",Value((await Call(c,mail))[0],"status"));
+        await using (var delayed=db.Source.CreateCommand("UPDATE identity.mail_outbox SET next_attempt=now()-interval '16 minutes' WHERE sent_at IS NULL AND attempts=0"))
+            Assert.Equal(1,await delayed.ExecuteNonQueryAsync());
+        var waiting=await Call(c,monitor+"?filter=mail_overdue");
+        Assert.Equal(id,Id(Assert.Single(waiting.GetProperty("items").EnumerateArray())));
         var outbox=new MailQueue(db.Source);
         for (var attempt=1;attempt<=(lost?6:1);attempt++)
         {
@@ -282,6 +286,8 @@ public sealed partial class IdentityTests
                 UPDATE identity.mail_outbox SET next_attempt=now() WHERE sent_at IS NULL AND attempts>0 RETURNING payload
                 """);
             var ciphertext=Assert.IsType<string>(await retry.ExecuteScalarAsync());
+            var alerts=await Call(c,monitor+"?filter=mail_repeated");
+            Assert.Equal(attempt is >=3 and <6?1:0,alerts.GetProperty("items").GetArrayLength());
             Assert.DoesNotContain(send.recipient,ciphertext);
             Assert.DoesNotContain(send.key,ciphertext);
         }
@@ -338,6 +344,8 @@ public sealed partial class IdentityTests
         var cancelled=await Call(c,monitor+"?filter=cancellation");
         Assert.Equal("cancelled",Value(Assert.Single(cancelled.GetProperty("items").EnumerateArray()),"state"));
         Assert.Equal(1,cancelled.GetProperty("totals").GetProperty("mail_accepted").GetInt32());
+        Assert.Equal(0,cancelled.GetProperty("totals").GetProperty("mail_overdue").GetInt32());
+        Assert.Equal(0,cancelled.GetProperty("totals").GetProperty("mail_repeated").GetInt32());
         await Call(c,mail,send with {id=Ids.New()},409);
         Assert.Equal("accepted",Value((await Call(c,mail))[0],"status"));
         Assert.Equal(1,fake.CancelPosts);

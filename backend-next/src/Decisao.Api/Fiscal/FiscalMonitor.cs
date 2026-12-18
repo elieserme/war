@@ -14,6 +14,10 @@ internal sealed partial class FiscalService
         public string State {get;set;} = "";
         public string? Code {get;set;}
         public string? Mail {get;set;}
+        public bool Overdue {get;set;}
+        public bool Repeated {get;set;}
+        public bool MailOverdue {get;set;}
+        public bool MailRepeated {get;set;}
         public bool Dispatched {get;set;}
     }
 
@@ -24,13 +28,34 @@ internal sealed partial class FiscalService
         var manage=can("fiscal.manage");
         if (model is not (null or "55" or "65" or "nfse") ||
             filter is not (null or "pending" or "review" or "rejected" or "cancellation" or "cancelled" or
-                "authorized" or "mail" or "mail_failed" or "mail_waiting" or "mail_accepted"))
+                "authorized" or "overdue" or "repeated" or "mail_overdue" or "mail_repeated" or "mail" or "mail_failed" or "mail_waiting" or "mail_accepted"))
             return Error(422,"invalid_monitor_filter");
         if (!manage && filter?.StartsWith("mail",StringComparison.Ordinal)==true) return Error(403,"forbidden");
         // One row per sale document. Local simulations never stand in for a SEFAZ authorization.
+        var cutoff=DateTime.UtcNow.AddMinutes(-15);
         var rows=db.Database.SqlQuery<MonitorRow>($"""
             SELECT d.id AS "Id", d.sale_id AS "SaleId", d.model AS "Model", d.created_at AS "CreatedAt",
               j.document_id IS NOT NULL AS "Dispatched",
+              coalesce(CASE
+                WHEN j.cancel_status IS NOT NULL THEN j.cancel_status IN ('pending','lookup') AND j.cancel_next<={cutoff}
+                WHEN e.action IN ('nfe_cancel','nfe_correct') THEN
+                    (e.status='pending' AND e.created_at<={cutoff}) OR (e.status='lookup' AND e.created_at+interval '2 minutes'<={cutoff})
+                WHEN j.document_id IS NOT NULL THEN j.status IN ('pending','lookup') AND j.next_attempt<={cutoff}
+                WHEN starts_with(d.status,'nfse_') THEN
+                    (right(d.status,8)='_pending' AND e.created_at<={cutoff}) OR
+                    (right(d.status,7)='_lookup' AND e.created_at+interval '2 minutes'<={cutoff})
+                END,false) AS "Overdue",
+              coalesce(CASE
+                WHEN j.cancel_status IS NOT NULL THEN j.cancel_status IN ('pending','lookup','review') AND j.cancel_attempts>=3
+                WHEN e.action IN ('nfe_cancel','nfe_correct') THEN e.status IN ('lookup','review')
+                    AND (e.request::jsonb->>'Attempts')::int>=3
+                WHEN j.document_id IS NOT NULL THEN j.status IN ('pending','lookup','review') AND j.attempts>=3
+                WHEN starts_with(d.status,'nfse_') AND right(d.status,7)='_lookup' AND right(e.action,8)='_attempt'
+                    THEN e.request::int>=3
+                WHEN starts_with(d.status,'nfse_') AND right(d.status,7)='_review' THEN e.reason='lookup_limit'
+                END,false) AS "Repeated",
+              coalesce(m.sent_at IS NULL AND m.attempts<6 AND m.next_attempt<={cutoff},false) AS "MailOverdue",
+              coalesce(m.sent_at IS NULL AND m.attempts BETWEEN 3 AND 5,false) AS "MailRepeated",
               CASE WHEN j.cancel_status IS NOT NULL OR e.action='nfe_cancel' OR starts_with(d.status,'nfse_cancel')
                    THEN 'cancellation'
                    WHEN e.action='nfe_correct' THEN 'correction'
@@ -70,9 +95,11 @@ internal sealed partial class FiscalService
               AND ({can("sales.view_all")} OR s.seller_id={db.Scope.ActorId})
             """);
         if (model!=null) rows=rows.Where(r=>r.Model==model);
-        var groups=await rows.GroupBy(r=>new {r.State,r.Stage,r.Mail})
-            .Select(g=>new {g.Key.State,g.Key.Stage,g.Key.Mail,Count=g.Count()}).ToListAsync(Ct);
+        var groups=await rows.GroupBy(r=>new {r.State,r.Stage,r.Mail,r.Overdue,r.Repeated,r.MailOverdue,r.MailRepeated})
+            .Select(g=>new {g.Key.State,g.Key.Stage,g.Key.Mail,g.Key.Overdue,g.Key.Repeated,g.Key.MailOverdue,g.Key.MailRepeated,Count=g.Count()}).ToListAsync(Ct);
         var totals=new Dictionary<string,int> {
+            ["overdue"]=groups.Where(g=>g.Overdue).Sum(g=>g.Count),
+            ["repeated"]=groups.Where(g=>g.Repeated).Sum(g=>g.Count),
             ["all"]=groups.Sum(g=>g.Count),
             ["pending"]=groups.Where(g=>g.State is "pending" or "lookup" or "sending").Sum(g=>g.Count),
             ["review"]=groups.Where(g=>g.State=="review").Sum(g=>g.Count),
@@ -83,6 +110,8 @@ internal sealed partial class FiscalService
         };
         if (manage)
         {
+            totals["mail_overdue"]=groups.Where(g=>g.MailOverdue).Sum(g=>g.Count);
+            totals["mail_repeated"]=groups.Where(g=>g.MailRepeated).Sum(g=>g.Count);
             totals["mail"]=groups.Where(g=>g.Mail!=null).Sum(g=>g.Count);
             totals["mail_failed"]=groups.Where(g=>g.Mail=="failed").Sum(g=>g.Count);
             totals["mail_waiting"]=groups.Where(g=>g.Mail is "pending" or "retry").Sum(g=>g.Count);
@@ -90,6 +119,10 @@ internal sealed partial class FiscalService
         }
         rows=filter switch {
             null=>rows,
+            "overdue"=>rows.Where(r=>r.Overdue),
+            "repeated"=>rows.Where(r=>r.Repeated),
+            "mail_overdue"=>rows.Where(r=>r.MailOverdue),
+            "mail_repeated"=>rows.Where(r=>r.MailRepeated),
             "pending"=>rows.Where(r=>r.State=="pending" || r.State=="lookup" || r.State=="sending"),
             "cancellation"=>rows.Where(r=>r.Stage=="cancellation"),
             "mail"=>rows.Where(r=>r.Mail!=null),

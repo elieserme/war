@@ -136,3 +136,7 @@ Em produção restrita, com o envio habilitado e permissão de gestão fiscal, a
 Na **Central Fiscal**, abra **Monitoramento** para conferir os documentos de venda do estabelecimento. Escolha um modelo e selecione um contador para filtrar a lista. Os totais incluem as demais páginas. A consulta é atualizada a cada minuto ou pelo botão **Atualizar**.
 
 Abra **Detalhes** para consultar a transmissão de NF-e e NFC-e ou acessar os arquivos disponíveis da NFS-e. Gestores fiscais também podem conferir a fila e o histórico de e-mail. O painel mostra o último pedido da chave vigente. O aceite SMTP não garante a entrega. Cancelamentos e e-mails podem aparecer em mais de um contador.
+
+A **Central Fiscal** destaca o A1 ausente, vencido ou com até 30 dias de validade. Com permissão de leitura de vendas, os avisos de rejeição, atraso e tentativas repetidas aparecem acima das abas. Clique no aviso para abrir os documentos afetados. Em **Monitoramento**, os avisos acompanham o modelo selecionado.
+
+A fila é considerada atrasada 15 minutos após o horário previsto. Três tentativas sem conclusão pedem conferência. O aviso não confirma que o Worker parou. Confira o código de resposta e o histórico antes de intervir. O painel se atualiza a cada minuto com a Central aberta e ativa. Não envia notificações externas.
