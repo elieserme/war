@@ -44,6 +44,9 @@ internal static class FiscalRoutes
         docs.MapGet("/{id:guid}", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.Document(storeId,id));
         docs.MapGet("/{id:guid}/xml", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.Document(storeId,id,true));
         docs.MapPost("/{id:guid}/events", (Guid storeId, Guid id, StepInput input, AuthFlow f) => f.Fiscal.Advance(storeId,id,input));
+        group.MapGet("/tax/sales/{saleId:guid}", (Guid storeId, Guid saleId, AuthFlow f) => f.Fiscal.SaleHistory(storeId,saleId));
+        group.MapPost("/tax/sales/{saleId:guid}/preview", (Guid storeId, Guid saleId, SaleTaxInput input, AuthFlow f) =>
+            f.Fiscal.PreviewSale(storeId,saleId,input));
         group.MapPost("/tax/rules", (Guid storeId, TaxPolicy input, AuthFlow f) => f.Fiscal.Publish(storeId,input));
         group.MapGet("/tax/rules", (Guid storeId, AuthFlow f) => f.Fiscal.Rules(storeId));
         group.MapPost("/tax/simulate", (Guid storeId, Assessment input, AuthFlow f) => f.Fiscal.Calculate(storeId,input,false));

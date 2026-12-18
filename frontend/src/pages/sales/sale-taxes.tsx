@@ -1,0 +1,236 @@
+import { useState, type FormEvent } from 'react';
+import { api } from '@/api/client';
+import { useAuth } from '@/auth/auth-context';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  explain,
+  problems,
+  recipients,
+  Result,
+  type Snapshot,
+} from '../settings/tax-panel';
+
+type Lines = {
+  saleId: string;
+  issueDate: string;
+  excluded?: number;
+  items: {
+    id: string;
+    product: { name: string; sku: string };
+    tax?: Snapshot;
+    problem?: { code: string };
+  }[];
+};
+type Doc = { id: string; status: string; model: string; createdAt: string };
+const states =
+  'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(
+    ' ',
+  );
+
+function Items({ data, saved }: { data: Lines; saved: boolean }) {
+  const pending = data.items.filter((i) => !i.tax).length;
+  return (
+    <div className="space-y-2">
+      <p role="status">
+        Competência {data.issueDate} · {data.items.length} item(ns) · {pending}{' '}
+        pendência(s)
+      </p>
+      {!!data.excluded && (
+        <p>
+          {data.excluded} item(ns) de outra categoria. Faça a conferência
+          separadamente.
+        </p>
+      )}
+      {data.items.map((line) => (
+        <details key={line.id} className="rounded-md border p-2">
+          <summary className="cursor-pointer break-words">
+            {line.product.sku} · {line.product.name} ·{' '}
+            {line.tax ? 'Calculado' : 'Pendente'}
+          </summary>
+          {line.tax && (
+            <Result
+              saved={saved}
+              data={{
+                ...line.tax,
+                item: { ...line.tax.item, name: line.product.name },
+                variant: { sku: line.product.sku },
+              }}
+            />
+          )}
+          {!line.tax && (
+            <p className="text-destructive">
+              {problems[line.problem?.code ?? ''] ??
+                'Confira o cadastro fiscal do item.'}
+            </p>
+          )}
+        </details>
+      ))}
+    </div>
+  );
+}
+export function SaleTaxes({
+  saleId,
+  storeId,
+  completed,
+}: {
+  saleId: string;
+  storeId: string;
+  completed: boolean;
+}) {
+  const { company, user } = useAuth();
+  const [service, change] = useState(false);
+  const [docId, select] = useState('');
+  const [open, toggle] = useState(false);
+  const base = '/fiscal/establishments/' + storeId;
+  const path = base + '/tax/sales/' + saleId;
+  const key = ['sale-taxes', company?.id, user?.id, storeId, saleId];
+  const history = useQuery({
+    queryKey: key,
+    enabled: open,
+    queryFn: () => api.get<Doc[]>(path),
+    retry: false,
+  });
+  const detail = useQuery({
+    queryKey: [...key, docId],
+    enabled: open && !!docId,
+    retry: false,
+    queryFn: async () => {
+      const { snapshot } = await api.get<{ snapshot: Lines }>(
+        base + '/simulation/documents/' + docId,
+      );
+      if (snapshot.saleId !== saleId)
+        throw new Error('Este documento pertence a outra venda.');
+      return snapshot;
+    },
+  });
+  const preview = useMutation({
+    mutationFn: (input: Record<string, string | null>) =>
+      api.post<Lines>(path + '/preview', input),
+    retry: false,
+  });
+  function run(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    preview.mutate({
+      operation: service ? 'service' : 'sale',
+      destination: String(form.get('destination')),
+      recipient: String(form.get('recipient')),
+      municipality: service ? String(form.get('municipality')) : null,
+    });
+  }
+  return (
+    <section className="min-w-0 space-y-3 rounded-xl border p-4 text-sm">
+      <Button
+        type="button"
+        variant="outline"
+        aria-expanded={open}
+        onClick={() => {
+          if (open) {
+            preview.reset();
+            change(false);
+            select('');
+          }
+          toggle(!open);
+        }}
+      >
+        Conferência tributária
+      </Button>
+      {open && (
+        <>
+          {completed ? (
+            <form
+              className="space-y-3"
+              onChange={() => preview.reset()}
+              onSubmit={run}
+            >
+              <p>
+                Prévia por categoria, com as regras aplicáveis na data da venda.
+                Não reserva número nem autoriza emissão.
+              </p>
+              <fieldset
+                disabled={preview.isPending}
+                className="space-y-2 [&_select]:block [&_select]:w-full [&_select]:rounded-md [&_select]:border [&_select]:p-2"
+              >
+                <label className="block">
+                  Categoria
+                  <select
+                    value={service ? 'service' : 'sale'}
+                    onChange={(e) => change(e.target.value === 'service')}
+                  >
+                    <option value="sale">Mercadorias</option>
+                    <option value="service">Serviços</option>
+                  </select>
+                </label>
+                <label className="block">
+                  UF de destino
+                  <select name="destination" required defaultValue="">
+                    <option value="">Selecione</option>
+                    {states.map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  Destinatário
+                  <select
+                    key={String(service)}
+                    name="recipient"
+                    required
+                    defaultValue=""
+                  >
+                    <option value="">Selecione</option>
+                    {Object.entries(recipients)
+                      .filter(([v]) => !service || v !== 'exempt')
+                      .map(([v, label]) => (
+                        <option key={v} value={v}>
+                          {label}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                {service && (
+                  <label className="block">
+                    Município · código IBGE
+                    <Input name="municipality" required pattern="[0-9]{7}" />
+                  </label>
+                )}
+                <Button type="submit">
+                  {preview.isPending ? 'Calculando…' : 'Conferir itens'}
+                </Button>
+              </fieldset>
+              {preview.error && <p role="alert">{explain(preview.error)}</p>}
+              {preview.data && <Items data={preview.data} saved={false} />}
+            </form>
+          ) : (
+            <p>A prévia exige uma venda concluída.</p>
+          )}
+          <h3 className="font-semibold">Documentos da venda · Homologação</h3>
+          {history.isLoading && <p>Consultando…</p>}
+          {history.error && <p role="alert">{explain(history.error)}</p>}
+          {history.data?.length === 0 && <p>Nenhum documento arquivado.</p>}
+          {!!history.data?.length && (
+            <select
+              aria-label="Documento arquivado"
+              className="w-full rounded-md border p-2"
+              value={docId}
+              onChange={(e) => select(e.target.value)}
+            >
+              <option value="">Selecione o documento</option>
+              {history.data.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.model} · {d.status} ·{' '}
+                  {new Date(d.createdAt).toLocaleString('pt-BR')} · {d.id}
+                </option>
+              ))}
+            </select>
+          )}
+          {detail.isLoading && <p>Consultando itens…</p>}
+          {detail.error && <p role="alert">{explain(detail.error)}</p>}
+          {detail.data && <Items data={detail.data} saved />}
+        </>
+      )}
+    </section>
+  );
+}

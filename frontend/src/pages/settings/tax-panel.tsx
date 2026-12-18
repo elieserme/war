@@ -19,7 +19,7 @@ import {
 
 type Props = { scope: string; base: string; issuer: Issuer; states: string[] };
 type Rule = { id: string; version: number; policy: ReturnType<typeof policy> };
-type Snapshot = {
+export type Snapshot = {
   id: string;
   input: ReturnType<typeof assessment>;
   item: Product;
@@ -42,12 +42,22 @@ const money = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
 });
-const recipients: Record<string, string> = {
+export const recipients: Record<string, string> = {
   consumer: 'Consumidor',
   taxpayer: 'Contribuinte',
   exempt: 'Isento',
 };
-const problems: Record<string, string> = {
+export const problems: Record<string, string> = {
+  issuer_missing: 'Cadastre o emitente deste estabelecimento.',
+  provider_missing: 'Configure o provedor nacional de NFS-e.',
+  unsupported_items: 'Confira a categoria dos itens e o frete desta venda.',
+  unsupported_sale:
+    'Confira a conclusão da venda, as devoluções e as despesas adicionais.',
+  source_mismatch: 'Confira os itens e os totais da venda.',
+  unsupported_freight: 'Não foi possível ratear os acréscimos.',
+  classification_invalid: 'Confira a origem da mercadoria.',
+  fiscal_not_found: 'Item indisponível para cálculo.',
+  item_unavailable: 'Item indisponível para cálculo.',
   tax_rule_missing:
     'Nenhuma regra vigente para esta classificação, competência e destino.',
   tax_rule_incomplete: 'A regra não define o tratamento das outras despesas.',
@@ -59,7 +69,7 @@ const problems: Record<string, string> = {
   invalid_tax_rule:
     'Confira a classificação, os códigos, as alíquotas e a vigência.',
 };
-function explain(e: unknown) {
+export function explain(e: unknown) {
   if (e instanceof ApiError) {
     const { code } = e.problem as { code?: string };
     return (
@@ -117,7 +127,7 @@ function RuleView({ rule }: { rule: Rule }) {
     </details>
   );
 }
-function Result({ data, saved }: { data: Snapshot; saved: boolean }) {
+export function Result({ data, saved }: { data: Snapshot; saved: boolean }) {
   const a = data.input.amounts;
   return (
     <section className="space-y-2 rounded-lg border p-4">

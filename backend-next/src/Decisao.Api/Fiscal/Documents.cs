@@ -87,15 +87,8 @@ internal sealed partial class FiscalService
         if (await Rows<LocalDocument>(store).AnyAsync(x => x.SaleId == sale.Id && x.Category == category &&
             x.Status != "rejected" && x.Status != "cancelled" && x.Status != "abandoned",Ct))
             return Error(409,"source_already_linked");
-        var lines = JsonSerializer.Deserialize<SoldLine[]>(sale.Lines)!;
-        var ids = lines.Select(x => x.Product.ProductId).Distinct().ToArray();
-        var kinds = await db.Set<Product>().Where(x => x.TenantId == Tenant && x.CompanyId == CompanyId &&
-            ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id,x => x.Kind,Ct);
-        if (kinds.Count != ids.Length || lines.Any(x => x.Returned != 0) ||
-            lines.Sum(x => x.Net) + sale.FreightAmount + sale.OtherAmount != sale.Total) return Error(409,"source_mismatch");
-        var selected = lines.Where(x => (kinds[x.Product.ProductId] == "service") == service).ToArray();
-        if (selected.Length == 0 || sale.FreightAmount != 0 && kinds.Values.All(k => k == "service"))
-            return Error(422,"unsupported_items");
+        var (lines,selected,sourceError) = await SelectLines(sale,service);
+        if (sourceError != null) return sourceError;
         var createdAt = offline?.IssuedAt.UtcDateTime ?? DateTime.UtcNow;
         if (offline != null && (issuer.State != "SP" || issuer.Revision != offline.Revision ||
             sale.SellerId != db.Scope.ActorId || sale.Channel is not ("desktop" or "mobile") ||
@@ -166,15 +159,8 @@ internal sealed partial class FiscalService
         var freight = service ? 0 : sale.FreightAmount;
         var other = sale.OtherAmount;
         if ((freight != 0 || other != 0) && subtotal <= 0) return Error(422,"unsupported_freight");
-        decimal accumulated = 0, allocated = 0, otherAllocated = 0;
-        foreach (var line in selected)
+        foreach (var (line,amounts) in Allocate(selected,freight,other))
         {
-            accumulated += line.Net;
-            var target = freight == 0 ? 0 : decimal.Round(freight * (accumulated / subtotal),2,MidpointRounding.AwayFromZero);
-            var otherTarget = other == 0 ? 0 : decimal.Round(other * (accumulated / subtotal),2,MidpointRounding.AwayFromZero);
-            var amounts = new ItemAmounts(line.Product.Quantity,line.Price,line.Discount + line.Share,target - allocated,otherTarget - otherAllocated);
-            otherAllocated = otherTarget;
-            allocated = target;
             var assessment = new Assessment(Ids.New(),sale.IssueDate,operation,input.Destination,input.Recipient,
                 line.Product.ProductId,amounts,line.Product.VariantId,input.Municipality);
             var (snapshot,failure) = await Compute(store,assessment);

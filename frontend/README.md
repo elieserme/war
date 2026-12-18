@@ -59,3 +59,11 @@ Em `/settings/fiscal`, selecione uma loja com emitente salvo e abra Tributação
 - **Nova versão** exige `fiscal.manage`. O produto fornece a classificação. A regra alcança todos os itens que coincidirem com o cenário, inclusive regime, origem, destino e destinatário. O fim da vigência é exclusivo. A API rejeita sobreposição com um período fechado. Uma nova versão substitui a anterior a partir do início informado.
 - **Simular** envia a competência, o item, a variação e os valores para a API C#. A prévia não grava dados. **Calcular e arquivar** exige `fiscal.issue` e faz um novo cálculo com os dados disponíveis naquele momento. Compare o resultado se o cadastro ou as regras mudaram desde a prévia. Nenhuma das operações emite documento fiscal.
 - **Histórico** recupera um cálculo pelo UUID exibido após a gravação. Guarde esse ID. A consulta usa o registro arquivado, incluindo descrição, valores, versão da regra e componentes. A API atual não lista os cálculos.
+
+### Conferência tributária da venda
+
+Com `VITE_FISCAL_NEXT=true`, abra o detalhe de uma venda e escolha **Conferência tributária**. A consulta exige `sales.read`, `fiscal.read` e acesso à loja. Sem `sales.view_all`, o vendedor consulta apenas as próprias vendas.
+
+Para vendas concluídas sem devolução, informe categoria, UF e destinatário. Serviços exigem o código IBGE do município. Em vendas mistas, confira cada categoria separadamente. A prévia usa a data da venda e os cadastros disponíveis na consulta. Expanda os itens para revisar os cálculos ou as pendências. Não há reserva de número nem gravação do cálculo.
+
+Em **Documentos da venda**, selecione um documento para consultar os valores arquivados sem recalcular. Eles podem divergir da prévia se os cadastros ou as regras mudaram.

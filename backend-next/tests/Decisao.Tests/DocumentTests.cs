@@ -25,6 +25,36 @@ public sealed partial class IdentityTests
             components = new[] { new Component("pis","99",1,0,false) } },201);
 
     [Fact]
+    public async Task SalePreviewKeepsValidLinesAndAllocatesFreightOnce()
+    {
+        const string root = "691012370001";
+        using var c = await Shop(root);
+        var fiscal = await FiscalPath(c);
+        (await c.PutAsJsonAsync(fiscal,ProfileFor(root))).EnsureSuccessStatusCode();
+        var (storeId,_,paymentMethodId,_) = await Register(c);
+        var productId = await DocumentProduct(c);
+        var second = await Create(c,"products",new { name = "OUTRO",sku = "SEG",unitId = await UnitId(c),
+            salePrice = 10,ncm = "19059091",controlsStock = false });
+        var saleId = await Create(c,"sales-orders",new { storeId,complete = true,freightAmount = 0.01m,
+            generalDiscountAmount = 0.02m,items = new[] { new { productId,quantity = 1 },new { productId = second,quantity = 1 } },
+            payments = new[] { new { paymentMethodId,amount = 19.99m } } });
+        await GoodsRule(c,fiscal);
+        var path = fiscal+"/tax/sales/"+saleId+"/preview";
+        var context = new { operation = "sale",destination = "SP",recipient = "consumer" };
+        var partial = (await Call(c,path,context)).GetProperty("items");
+        Assert.Equal(10m,partial[0].GetProperty("tax").GetProperty("gross").GetDecimal());
+        Assert.Equal("tax_rule_missing",Value(partial[1].GetProperty("problem"),"code"));
+        await Call(c,fiscal+"/tax/rules",new {
+            scenario = new Scenario("mei","SP","SP","sale","consumer","19059091",0,null,null),
+            validFrom = "2020-01-01",reference = "Synthetic",cfop = "5102",
+            components = new[] { new Component("pis","99",1,0,false) } },201);
+        var amounts = (await Call(c,path,context)).GetProperty("items").EnumerateArray()
+            .Select(i => i.GetProperty("tax").GetProperty("input").GetProperty("amounts")).ToArray();
+        Assert.Equal(new[] { 0.01m,0m },amounts.Select(x => x.GetProperty("freight").GetDecimal()));
+        Assert.Equal(0.02m,amounts.Sum(x => x.GetProperty("discount").GetDecimal()));
+    }
+
+    [Fact]
     public async Task DocumentSignsRecoversAndCancelsWithNoNewCharge()
     {
         const string root = "691012340001";
@@ -43,13 +73,27 @@ public sealed partial class IdentityTests
         var seriesId = Id(await Call(c,fiscal+"/series",new { model = 65,series = 1,environment = "homologation" },201));
         var docs = fiscal+"/simulation/documents";
         var input = new { id = Ids.New(),saleId,model = "65",seriesId,destination = "SP",recipient = "consumer" };
+        var taxes = fiscal+"/tax/sales/"+saleId;
+        var context = new { operation = "sale",destination = "SP",recipient = "consumer" };
+        var pending = (await Call(c,taxes+"/preview",context)).GetProperty("items")[0];
+        Assert.Equal("tax_rule_missing",Value(pending.GetProperty("problem"),"code"));
         await Call(c,docs,input,422);
         Assert.Equal(0,(await Call(c,fiscal)).GetProperty("series")[0].GetProperty("lastNumber").GetInt32());
         await GoodsRule(c,fiscal);
+        var preview = (await Call(c,taxes+"/preview",context)).GetProperty("items")[0];
+        Assert.Equal("PAO FRANCES",Value(preview.GetProperty("product"),"name"));
+        var estimate = preview.GetProperty("tax");
+        Assert.Equal(0.20m,estimate.GetProperty("components")[0].GetProperty("amount").GetDecimal());
+        await Call(c,fiscal+"/tax/calculations/"+Id(estimate),null,404);
+        Assert.Empty((await Call(c,taxes)).EnumerateArray());
+        Assert.Equal(0,(await Call(c,fiscal)).GetProperty("series")[0].GetProperty("lastNumber").GetInt32());
         var replies = await Task.WhenAll(c.PostAsJsonAsync(docs,input),c.PostAsJsonAsync(docs,input));
         Assert.Equal(new[] { 200,201 },replies.Select(r => (int)r.StatusCode).Order());
         await Call(c,docs,input with { id = Ids.New() },409);
         var path = docs+"/"+input.id;
+        Assert.Equal(input.id,Id(Assert.Single((await Call(c,taxes)).EnumerateArray())));
+        var stored = (await Call(c,path)).GetProperty("snapshot").GetProperty("items")[0].GetProperty("tax");
+        Assert.Equal(estimate.GetProperty("components").GetRawText(),stored.GetProperty("components").GetRawText());
         var events = path+"/events";
         await Call(c,events,new { id = Ids.New(),action = "sign" },409);
         var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
@@ -105,6 +149,8 @@ public sealed partial class IdentityTests
         Assert.Equal(3,(await Call(c,thirdPath)).GetProperty("snapshot").GetProperty("number").GetInt32());
         using var other = await Shop("691012350001");
         await Call(other,path,status:404);
+        await Call(other,taxes,status:404);
+        await Call(other,taxes+"/preview",context,404);
     }
 
     [Fact]
@@ -132,6 +178,10 @@ public sealed partial class IdentityTests
             validFrom = "2020-01-01",reference = "Synthetic",components = new[] { new Component("iss","test",1,0,false) } },201);
         var docs = fiscal+"/simulation/documents";
         var service = new { id = Ids.New(),model = "nfse",serviceOrderId,municipality = "3550308",destination = "SP",recipient = "consumer" };
+        var previewPath = fiscal+"/tax/sales/"+delivery.GetProperty("salesOrderId").GetGuid()+"/preview";
+        var laborPreview = await Call(c,previewPath,new { operation = "service",service.municipality,service.destination,service.recipient });
+        Assert.Equal(1,laborPreview.GetProperty("excluded").GetInt32());
+        Assert.Equal(120m,Assert.Single(laborPreview.GetProperty("items").EnumerateArray()).GetProperty("tax").GetProperty("gross").GetDecimal());
         await Call(c,docs,service,201);
         var snapshot = (await Call(c,docs+"/"+service.id)).GetProperty("snapshot");
         Assert.Equal(120m,snapshot.GetProperty("total").GetDecimal());
