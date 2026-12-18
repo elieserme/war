@@ -8,6 +8,13 @@ using Npgsql;
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddPersistence(builder.Configuration.GetConnectionString("App"));
 builder.Services.AddHostedService<StartupProbe>();
+if (builder.Configuration.GetValue<bool>("Fiscal:EnableSpHomologation"))
+{
+    builder.Services.AddSingleton(TimeProvider.System);
+    builder.Services.AddSingleton<ISefazTransport, SpHomologation>();
+    builder.Services.AddScoped<FiscalQueue>();
+    builder.Services.AddHostedService<FiscalWorker>();
+}
 if (builder.Configuration.GetValue<bool>("Mail:Enabled"))
 {
     builder.Services.AddSingleton<MailQueue>();

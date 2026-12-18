@@ -43,6 +43,7 @@ GRANT UPDATE (status, revision, signed_xml, digest, protocol) ON simulation.docu
 GRANT SELECT, INSERT ON tax.rule_version, tax.calculation_item TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON fiscal.issuer, fiscal.credential, fiscal.number_series TO decisao_app;
 GRANT SELECT, INSERT ON fiscal.reservation TO decisao_app;
+GRANT SELECT, INSERT ON fiscal.dispatch TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON catalog.service_order_question, catalog.contract_template, service.work_order TO decisao_app;
 GRANT SELECT, INSERT ON service.asset, service.asset_visit, service.evidence TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON sales.sale, sales.cash_session TO decisao_app;
@@ -439,7 +440,7 @@ O feed inclui `service_order` e `service_order_question`. Em 410, reconstrua o e
 
 O motor C# começa com banco novo e funciona sem Lazarus, ACBr ou importação de dados do emissor anterior. A migration `FiscalFoundation` cria quatro tabelas com RLS forçado por tenant e empresa. A API verifica a permissão e o acesso à loja antes de cada operação. Execute os GRANTs do início deste documento.
 
-**Somente simulação local.** As reservas servem aos testes do novo motor. O adaptador opcional gera XML 4.00 com ambiente de homologação. A API não transmite à SEFAZ ou à SEFIN. Use dados sintéticos.
+**Simulação local por padrão.** As reservas servem aos testes do novo motor. O adaptador opcional gera XML 4.00 com ambiente de homologação. A transmissão à SEFAZ-SP exige enfileiramento explícito e Worker de homologação habilitado. Use dados sintéticos.
 
 ### Estabelecimento
 
@@ -724,7 +725,7 @@ Os testes locais conferem estrutura, assinatura e aritmética. A validade fiscal
 
 A migration `FiscalReturns` cria `simulation.return_document` com RLS forçado e acrescenta `invoice_snapshot` ao recebimento. Aplique também os GRANTs acima. O papel da API só consulta e insere no arquivo de devoluções.
 
-Use `/v1/fiscal/establishments/{storeId}/simulation/returns` com o estabelecimento da operação comercial. A simulação gera NF-e modelo 55, finalidade 4, em ambiente 2. O XML passa pela assinatura A1, validação XSD e verificação local da assinatura. O estado `validated` não representa autorização. Não há envio à SEFAZ.
+Use `/v1/fiscal/establishments/{storeId}/simulation/returns` com o estabelecimento da operação comercial. A simulação gera NF-e modelo 55, finalidade 4, em ambiente 2. O XML passa pela assinatura A1, validação XSD e verificação local da assinatura. O estado `validated` não representa autorização. A simulação por si só não agenda envio.
 
 1. **Venda**. Assine primeiro a nota original 55 ou 65 com cliente identificado e endereço. Registre a devolução comercial em `POST /v1/sales-orders/{saleId}/returns`. Use o ID desse estorno em `saleReturnId`. A API recupera descrição, classificação e tributos da nota validada. A nota referenciada fica bloqueada para abandono.
 2. **Compra**. Importe o XML de teste por `POST /v1/purchase-receipts/import-nfe`, confirme e devolva integralmente o recebimento. Consulte `GET /v1/purchase-returns` e use o ID da devolução em `purchaseReturnId`. Informe também `issuerAddress` no formato usado em `nfe.issuerAddress`. A importação guarda os dados fiscais reconhecidos. A edição manual do rascunho invalida esse vínculo.
@@ -736,3 +737,45 @@ A primeira emissão retorna 201. Repetir o mesmo pedido pelo mesmo usuário devo
 O caixa, os títulos e o estoque mudam apenas na operação comercial. Se a etapa fiscal falhar, corrija a causa e repita apenas a emissão. O estorno de venda guarda a quantidade já devolvida antes de cada parcela. O rateio subtrai os valores acumulados arredondados em centavos. Assim, três unidades de R$ 29,99 ao todo geram R$ 10,00, R$ 9,99 e R$ 10,00, mesmo com emissão fora de ordem. Frete e outras despesas entram proporcionalmente na nota e não ampliam o estorno comercial.
 
 **Limites do cenário local**. O mapeamento de teste assume revenda com CFOP original 5102 ou 6102, entrada de venda 1202 ou 2202 e saída de compra 5202 ou 6202. Os códigos e regimes precisam de revisão fiscal antes de uso real. Compras admitem apenas importações novas de homologação com ICMSSN102, PISNT e COFINSNT, unidade compatível, fator 1 e sem frete, seguro ou despesas adicionais. O importador não autentica a assinatura do fornecedor. Vendas antigas sem quantidade acumulada, NFC-e anônima, mudança de regime e rateios incompatíveis com as validações do emissor ficam bloqueados. Não há devolução parcial de compra, NFS-e ou cancelamento da devolução nesta etapa.
+
+### Worker de homologação da NF-e em São Paulo
+
+O envio externo fica desligado por padrão. A integração inicial cobre NF-e 55 de venda e devolução de venda com original autorizado pela mesma fila. Use apenas emitente de teste habilitado e documentos preparados para homologação. NFC-e, NFS-e, compras importadas, outras UFs e produção ficam fora desta etapa. O transporte usa os [serviços 4.00 de homologação externa da SEFAZ-SP](https://portal.fazenda.sp.gov.br/servicos/nfe/Paginas/URL-WEBSERVICES.aspx) com SOAP 1.2, certificado A1 do estabelecimento e lote síncrono unitário.
+
+#### Preparação
+
+Aplique a migration `FiscalDispatchQueue` e o GRANT de `fiscal.dispatch` para a API. Para a execução fiscal, use um login próprio sem superusuário, propriedade das tabelas ou BYPASSRLS. Exemplo de permissões para um processo dedicado com o envio de e-mails desativado.
+
+```sql
+GRANT USAGE ON SCHEMA fiscal, simulation, audit TO decisao_fiscal_worker;
+GRANT SELECT, INSERT ON audit.revision TO decisao_fiscal_worker;
+GRANT SELECT ON fiscal.credential, fiscal.dispatch TO decisao_fiscal_worker;
+GRANT SELECT (tenant_id, company_id, store_id, id, status, signed_xml)
+    ON simulation.document TO decisao_fiscal_worker;
+GRANT SELECT (tenant_id, company_id, store_id, id, signed_xml)
+    ON simulation.return_document TO decisao_fiscal_worker;
+GRANT UPDATE (status, attempts, next_attempt, code, protocol, protocol_xml, checked_at, service_code)
+    ON fiscal.dispatch TO decisao_fiscal_worker;
+```
+
+Configure `ConnectionStrings__App` no Worker. Execute uma instância por estabelecimento e defina `Fiscal__TenantId`, `Fiscal__CompanyId` e `Fiscal__StoreId` com os UUIDs internos. Use um UUID estável e exclusivo em `Fiscal__WorkerId` para a auditoria. Monte em `Fiscal__KeyDirectory` o diretório persistente de proteção fiscal da API, em caminho absoluto, com leitura restrita. O Worker não gera novas chaves. Confira o certificado e as filas pendentes antes de ativar `Fiscal__EnableSpHomologation=true`. Essa chave habilita tráfego externo real de homologação, inclusive para pedidos já enfileirados. Desligue o processo para suspender o consumo.
+
+#### Operação
+
+Use a rota `/v1/fiscal/establishments/{storeId}/homologation/dispatches/{id}`. O ID é o do documento assinado na simulação. A API não recebe XML nem endereço de serviço no pedido de envio.
+
+- POST com `fiscal.issue` cria o pedido (202) ou retorna o existente (200). Assinar sozinho não enfileira. Um documento enfileirado fica bloqueado para abandono local.
+- GET com `fiscal.read` retorna estado, chave, tentativas, código de resposta, protocolo, última verificação de serviço e próxima execução. O estado local `validated` permanece separado do resultado externo.
+- GET com sufixo `/protocol` devolve o grupo XML `protNFe` arquivado ou 404 enquanto indisponível.
+
+| Estado | Comportamento |
+|---|---|
+| `pending` | Confere o arquivo e o certificado. Consulta a disponibilidade antes de autorizar, reaproveitando o último resultado do estabelecimento por até três minutos. |
+| `lookup` | O Worker grava esse estado antes da chamada de autorização. Após interrupção, perda de resposta ou duplicidade, consulta a chave sem repetir o POST de autorização. |
+| `authorized` | Resposta de autorização com ambiente, UF, chave, protocolo e digest da assinatura conferidos. |
+| `rejected` | Rejeição reconhecida. Sem reenvio automático. |
+| `review` | Exige conferência manual. Inclui resposta desconhecida, consumo indevido, arquivo inconsistente ou limite de tentativas. |
+
+O PostgreSQL usa RLS, bloqueio com `SKIP LOCKED` e reserva de dois minutos por tentativa. Cada chamada HTTP tem limite de 25 segundos. As esperas crescem de um minuto a uma hora, com até oito ciclos por pedido. O Worker libera a transação antes da chamada HTTP e descarta respostas tardias de uma tentativa vencida. Uma queda entre a gravação de `lookup` e a transmissão também leva à consulta. Se a nota continuar ausente, investigue a chave no ambiente de homologação antes de decidir qualquer nova emissão. Não há reabertura automática, cancelamento externo nem distribuição de XML processado nesta versão.
+
+Os testes de integração usam PostgreSQL e respostas SOAP sintéticas. Ainda é necessário validar a conexão mTLS, os serviços externos e as regras fiscais com credenciais de homologação antes de adotar o fluxo operacionalmente.

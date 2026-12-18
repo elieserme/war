@@ -37,6 +37,16 @@ internal static class FiscalModel
         ticket.HasOne<NumberSeries>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId, x.StoreId, x.SeriesId })
             .OnDelete(DeleteBehavior.Restrict);
         ticket.HasIndex(x => new { x.TenantId, x.CompanyId, x.StoreId, x.SeriesId, x.Number }).IsUnique();
+        var job = model.Entity<FiscalDispatch>();
+        job.ToTable("dispatch","fiscal", b => b.HasCheckConstraint("ck_dispatch",
+            "status IN ('pending','lookup','authorized','rejected','review') AND attempts BETWEEN 0 AND 8 " +
+            "AND access_key ~ '^35[0-9]{18}55[0-9]{22}$' AND (status <> 'authorized' OR (protocol IS NOT NULL AND protocol_xml IS NOT NULL))"));
+        job.HasKey(x => new { x.TenantId, x.CompanyId, x.StoreId, x.DocumentId });
+        job.HasOne<NumberReservation>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId, x.DocumentId }).OnDelete(DeleteBehavior.Restrict);
+        job.HasIndex(x => new { x.TenantId, x.CompanyId, x.AccessKey }).IsUnique();
+        job.HasIndex(x => new { x.TenantId, x.CompanyId, x.StoreId, x.NextAttempt })
+            .HasFilter("status IN ('pending','lookup')");
+        job.Property(x => x.Attempts).IsConcurrencyToken();
         foreach (var entity in model.Model.GetEntityTypes().Where(e => e.GetSchema() == "fiscal"))
             foreach (var p in entity.GetProperties())
                 p.SetColumnName(JsonNamingPolicy.SnakeCaseLower.ConvertName(p.Name));

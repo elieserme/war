@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261217235154_FiscalReturns";
+    public override string LastMigrationId => "20261218001043_FiscalDispatchQueue";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2803,6 +2803,88 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("document_event", "simulation");
             });
 
+        modelBuilder.Entity("Decisao.Domain.Fiscal.FiscalDispatch", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("StoreId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("store_id");
+
+                b.Property<Guid>("DocumentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("document_id");
+
+                b.Property<string>("AccessKey")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("access_key");
+
+                b.Property<int>("Attempts")
+                    .IsConcurrencyToken()
+                    .HasColumnType("integer")
+                    .HasColumnName("attempts");
+
+                b.Property<DateTime?>("CheckedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("checked_at");
+
+                b.Property<string>("Code")
+                    .HasColumnType("text")
+                    .HasColumnName("code");
+
+                b.Property<string>("Digest")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("digest");
+
+                b.Property<bool>("IsReturn")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_return");
+
+                b.Property<DateTime>("NextAttempt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("next_attempt");
+
+                b.Property<string>("Protocol")
+                    .HasColumnType("text")
+                    .HasColumnName("protocol");
+
+                b.Property<string>("ProtocolXml")
+                    .HasColumnType("text")
+                    .HasColumnName("protocol_xml");
+
+                b.Property<string>("ServiceCode")
+                    .HasColumnType("text")
+                    .HasColumnName("service_code");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("status");
+
+                b.HasKey("TenantId", "CompanyId", "StoreId", "DocumentId");
+
+                b.HasIndex("TenantId", "CompanyId", "AccessKey")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "CompanyId", "DocumentId");
+
+                b.HasIndex("TenantId", "CompanyId", "StoreId", "NextAttempt")
+                    .HasFilter("status IN ('pending','lookup')");
+
+                b.ToTable("dispatch", "fiscal", t =>
+                    {
+                        t.HasCheckConstraint("ck_dispatch", "status IN ('pending','lookup','authorized','rejected','review') AND attempts BETWEEN 0 AND 8 AND access_key ~ '^35[0-9]{18}55[0-9]{22}$' AND (status <> 'authorized' OR (protocol IS NOT NULL AND protocol_xml IS NOT NULL))");
+                    });
+            });
+
         modelBuilder.Entity("Decisao.Domain.Fiscal.FiscalReturn", b =>
             {
                 b.Property<Guid>("TenantId")
@@ -4984,6 +5066,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Decisao.Domain.Fiscal.LocalDocument", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId", "StoreId", "DocumentId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Domain.Fiscal.FiscalDispatch", b =>
+            {
+                b.HasOne("Decisao.Domain.Fiscal.NumberReservation", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "DocumentId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

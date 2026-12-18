@@ -1,3 +1,4 @@
+using static Decisao.Infrastructure.FiscalCertificate;
 using Decisao.Api.Fiscal.NFe;
 using System.Xml.Schema;
 using System.Security.Cryptography;
@@ -114,6 +115,8 @@ internal sealed partial class FiscalService
             case ("queued","reject"):
             case ("authorized","cancel"):
             case ("requested" or "queued" or "validated","abandon"):
+                if (doc.Status == "validated" && await Rows<FiscalDispatch>(store).AnyAsync(x => x.DocumentId == id,Ct))
+                    return Error(409,"document_dispatched");
                 if (doc.Status == "validated" && await Rows<FiscalReturn>(store).AnyAsync(x => x.OriginalId == id,Ct))
                     return Error(409,"document_referenced");
                 if (string.IsNullOrWhiteSpace(input.Reason)) return Error(422,"reason_required");

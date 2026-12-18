@@ -46,7 +46,7 @@ public sealed partial class IdentityTests
             """);
         await using var result = await cmd.ExecuteReaderAsync();
         Assert.True(await result.ReadAsync());
-        Assert.Equal(4L,result.GetInt64(0));
+        Assert.Equal(5L,result.GetInt64(0));
         Assert.True(result.GetBoolean(1));
         Assert.Equal(0L,result.GetInt64(2));
     }
