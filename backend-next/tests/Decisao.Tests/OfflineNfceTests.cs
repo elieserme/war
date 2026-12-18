@@ -143,6 +143,9 @@ public sealed partial class IdentityTests
             {
                 var state = await Call(c,path);
                 Assert.Equal(scenario == "225" ? "rejected" : "review",Value(state,"status"));
+                var monitored=await Call(c,fiscal+"/monitor?model=65&filter="+Value(state,"status"));
+                Assert.Contains(monitored.GetProperty("items").EnumerateArray(),row=>Id(row)==two.Id &&
+                    Value(row,"state")==Value(state,"status") && Value(row,"stage")=="issue");
                 Assert.Equal(scenario,Value(state,"code"));
                 Assert.False(state.GetProperty("canRecheck").GetBoolean());
                 await Call(c,action,input,409);

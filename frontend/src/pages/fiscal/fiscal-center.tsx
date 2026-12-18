@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from '@/providers/store-provider';
 import { Button } from '@/components/ui/button';
 import { Confirmation, type Command } from './fiscal-confirmation';
+import { FiscalMonitor } from './fiscal-monitor';
 import { eligible, validity, type Series, type Slot } from './fiscal-next';
 import { downloadXml, Receipt, receipt } from './fiscal-receipt';
 
@@ -75,6 +76,7 @@ const tabs = [
   'Pendências NFC-e SP',
   'Numeração NFC-e',
   'Meus dispositivos',
+  'Monitoramento',
 ];
 function useRead<T>(scope: string, path: string, enabled = true) {
   return useQuery({
@@ -186,20 +188,22 @@ function Center({ scope, base }: { scope: string; base: string }) {
         <Button onClick={() => void refresh()}>Atualizar</Button>
       </header>
       <nav className="flex flex-wrap gap-2">
-        {tabs.map((t, i) => (
-          <Button
-            key={t}
-            disabled={!!command || file.isPending}
-            variant={tab === i ? 'default' : 'outline'}
-            onClick={() => {
-              reset();
-              page('');
-              change(i);
-            }}
-          >
-            {t}
-          </Button>
-        ))}
+        {tabs.map((t, i) =>
+          i === 4 && !can('sales.read') ? null : (
+            <Button
+              key={t}
+              disabled={!!command || file.isPending}
+              variant={tab === i ? 'default' : 'outline'}
+              onClick={() => {
+                reset();
+                page('');
+                change(i);
+              }}
+            >
+              {t}
+            </Button>
+          ),
+        )}
       </nav>
       {notice && <p role="status">{notice}</p>}
       {file.error && <p role="alert">{errorMessage(file.error)}</p>}
@@ -284,7 +288,16 @@ function Center({ scope, base }: { scope: string; base: string }) {
           }}
         />
       )}
+      {tab === 4 && can('sales.read') && (
+        <FiscalMonitor
+          scope={scope}
+          base={base}
+          manage={manage}
+          dispatch={select}
+        />
+      )}
       <fieldset
+        hidden={tab === 4}
         disabled={!!command || file.isPending}
         className="divide-y rounded-xl border px-4 [&>div]:flex [&>div]:flex-wrap [&>div]:items-center [&>div]:justify-between [&>div]:gap-2 [&>div]:py-3"
       >
@@ -325,9 +338,9 @@ function Center({ scope, base }: { scope: string; base: string }) {
             atual.
           </div>
         )}
-        {active.error ? (
+        {active?.error ? (
           <div role="alert">{errorMessage(active.error)}</div>
-        ) : active.isLoading ? (
+        ) : active?.isLoading ? (
           <div>Consultando…</div>
         ) : null}
         {tab === 0 &&

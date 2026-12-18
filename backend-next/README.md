@@ -1030,3 +1030,12 @@ Sob `/v1/fiscal/establishments/{storeId}/homologation/nfse/{id}`, use `POST /mai
 Repita o mesmo ID e corpo se perder a resposta. Um pedido pendente ou aceito bloqueia novos pedidos para a mesma chave. Após seis falhas, confira o SMTP antes de solicitar nova operação. Não reative o registro anterior se houver novo envio. Como em outros usos da fila, uma falha após o aceite e antes da confirmação local pode gerar duplicidade.
 
 `GET /mail` retorna as últimas 20 solicitações do documento, com chave, horário, tentativas, próxima tentativa e aceite SMTP, sem anexos ou destinatário. Os estados são `pending`, `retry`, `accepted`, `failed` e `unknown`. O aceite SMTP não comprova entrega ao destinatário. O histórico permanece consultável mesmo após cancelamento. Os testes usam transporte simulado.
+
+### Monitoramento fiscal das vendas
+
+`GET /v1/fiscal/establishments/{storeId}/monitor` reúne NF-e, NFC-e e NFS-e de venda no estabelecimento selecionado. Requer `fiscal.read` e `sales.read`. Sem `sales.view_all`, a consulta considera apenas vendas do próprio vendedor. A consulta é local e não transmite documentos. Documentos de devolução e inutilizações ficam fora desse painel.
+
+- Use `model` com `55`, `65` ou `nfse`. Sem o parâmetro, a consulta inclui todos os modelos.
+- Use `filter` com `pending`, `review`, `rejected`, `authorized`, `cancellation` ou `cancelled`. A etapa identifica emissão, correção, substituição, cancelamento ou simulação local. Um cancelamento pendente também aparece nas pendências. Uma autorização simulada não entra no total de autorizações externas.
+- Com `fiscal.manage`, os filtros adicionais `mail`, `mail_waiting`, `mail_failed` e `mail_accepted` consideram o pedido de e-mail mais recente da chave vigente. O aceite SMTP não comprova entrega ao destinatário.
+- A resposta contém `totals`, `items` e `next`. Os totais abrangem o modelo selecionado antes do filtro de situação e da paginação. São até 50 documentos por página, em ordem decrescente de UUID. Use o cursor `next` como `before` na página seguinte. Os grupos se sobrepõem e não devem ser somados.

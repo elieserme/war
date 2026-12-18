@@ -59,6 +59,7 @@ export function SefinStatus({
   id,
   issue,
   manage,
+  showHistory = false,
   status,
   refresh,
   scope,
@@ -67,6 +68,7 @@ export function SefinStatus({
   id: string;
   issue: boolean;
   manage: boolean;
+  showHistory?: boolean;
   status: string;
   refresh: (id: string) => void;
   scope: unknown[];
@@ -260,16 +262,18 @@ export function SefinStatus({
           bloqueio de estorno da venda.
         </p>
       )}
-      {manage &&
+      {(manage || showHistory) &&
         data?.key &&
         !job.error &&
         (data.hasMail ||
-          (data.mailEnabled && current === 'nfse_authorized')) && (
+          (manage && data.mailEnabled && current === 'nfse_authorized')) && (
           <SefinMail
             key={id + data.key}
             path={path}
             accessKey={data.key}
-            allowed={!!data.mailEnabled && current === 'nfse_authorized'}
+            allowed={
+              manage && !!data.mailEnabled && current === 'nfse_authorized'
+            }
             scope={scope}
           />
         )}

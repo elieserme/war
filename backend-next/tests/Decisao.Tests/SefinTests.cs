@@ -248,6 +248,18 @@ public sealed partial class IdentityTests
             Assert.Equal(2,fake.Posts);
         }
         await Deliver();
+        var monitor=fiscal+"/monitor";
+        await Call(c,monitor+"?model=invalid",status:422);
+        await Call(c,monitor+"?filter=invalid",status:422);
+        await Call(other,monitor,status:404);
+        var overview=await Call(c,monitor+"?model=nfse");
+        Assert.Equal(2,overview.GetProperty("totals").GetProperty("all").GetInt32());
+        Assert.Equal(1,overview.GetProperty("totals").GetProperty("authorized").GetInt32());
+        Assert.Equal(1,overview.GetProperty("totals").GetProperty("pending").GetInt32());
+        var top=overview.GetProperty("items")[0];
+        var more=await Call(c,monitor+"?before="+Id(top));
+        Assert.NotEqual(Id(top),Id(Assert.Single(more.GetProperty("items").EnumerateArray())));
+        Assert.Empty((await Call(c,monitor+"?model=55")).GetProperty("items").EnumerateArray());
         var mail=path+"/mail";
         var send=new {id=Ids.New(),key=Value(result,"key"),recipient="fiscal@example.invalid"};
         await Call(other,mail,status:404);
@@ -273,6 +285,11 @@ public sealed partial class IdentityTests
             Assert.DoesNotContain(send.recipient,ciphertext);
             Assert.DoesNotContain(send.key,ciphertext);
         }
+        var monitored=await Call(c,monitor+"?filter="+(lost?"mail_failed":"mail_waiting"));
+        var row=Assert.Single(monitored.GetProperty("items").EnumerateArray());
+        Assert.Equal(id,Id(row));
+        Assert.Equal(lost?"failed":"retry",Value(row,"mail"));
+        Assert.DoesNotContain(send.recipient,monitored.ToString());
         if(lost) await Call(c,mail,send with {id=Ids.New()},202);
         var delivered=Assert.Single(await Deliver());
         Assert.Equal("restricted_nfse",delivered.Template);
@@ -318,6 +335,9 @@ public sealed partial class IdentityTests
         }
         Assert.Equal("nfse_cancelled",Value(await Call(c,path),"status"));
         await CheckPdf(pdf,"CANCELADA");
+        var cancelled=await Call(c,monitor+"?filter=cancellation");
+        Assert.Equal("cancelled",Value(Assert.Single(cancelled.GetProperty("items").EnumerateArray()),"state"));
+        Assert.Equal(1,cancelled.GetProperty("totals").GetProperty("mail_accepted").GetInt32());
         await Call(c,mail,send with {id=Ids.New()},409);
         Assert.Equal("accepted",Value((await Call(c,mail))[0],"status"));
         Assert.Equal(1,fake.CancelPosts);

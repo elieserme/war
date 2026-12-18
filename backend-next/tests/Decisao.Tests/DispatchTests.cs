@@ -150,6 +150,10 @@ public sealed partial class IdentityTests
         var clock = new DispatchClock();
         var gateway = new TestAuthorizer(scenario,host);
         var pending = await Call(c,route);
+        var overview=await Call(c,fiscal+"/monitor?model=55&filter=pending");
+        var item=Assert.Single(overview.GetProperty("items").EnumerateArray());
+        Assert.Equal(original,Id(item));
+        Assert.True(item.GetProperty("dispatched").GetBoolean());
         Assert.Equal(authorizer,Value(pending,"authorizer"));
         Assert.Equal(state,Value(pending,"issuerState"));
         Task<bool> Run(DispatchScope s) => new FiscalQueue(db.Session,gateway,clock).RunOne(s,default);
@@ -179,6 +183,8 @@ public sealed partial class IdentityTests
         }
         var final = await Call(c,route,new {});
         Assert.Equal(scenario == "mismatch" ? "review" : "authorized",Value(final,"status"));
+        var updated=await Call(c,fiscal+"/monitor?filter="+Value(final,"status"));
+        Assert.Equal(original,Id(Assert.Single(updated.GetProperty("items").EnumerateArray())));
         if (scenario != "mismatch") Assert.Contains("135260000000001",await c.GetStringAsync(route+"/protocol"));
         else await Call(c,route+"/protocol",status:404);
         clock.Time = clock.Time.AddDays(1);
@@ -229,6 +235,8 @@ public sealed partial class IdentityTests
             await Call(c,"../sales-orders/"+Id(sale)+"/cancel",new { cancel.reason },409);
             Assert.True(await queue.RunOne(scope,default));
             Assert.Equal("cancelled",Value(await Call(c,route),"status"));
+            var cancelled=await Call(c,fiscal+"/monitor?model=55&filter=cancellation");
+            Assert.Equal("cancelled",Value(Assert.Single(cancelled.GetProperty("items").EnumerateArray()),"state"));
             await Call(c,events,cancel);
             await Call(c,events,correct with {id = Ids.New()},409);
             Assert.Equal(2,fake.Sent);

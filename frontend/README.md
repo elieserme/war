@@ -132,3 +132,7 @@ A nota anterior continua disponível durante a conferência do vínculo. Se nece
 Para uma NFS-e autorizada, use **Baixar DANFSe em PDF**. Após substituição confirmada, **Baixar DANFSe original em PDF** gera a cópia da nota substituída com a chave da nova nota. Em caso de cancelamento ou substituição pendente, atualize a situação antes de baixar. A impressão reflete o último estado local e não tem validade jurídica.
 
 Em produção restrita, com o envio habilitado e permissão de gestão fiscal, abra a NFS-e autorizada e escolha **Enviar XML e PDF por e-mail**. Informe a caixa de teste configurada e confirme os anexos. O histórico mostra as tentativas e o aceite pelo servidor SMTP. Em caso de interrupção, atualize o histórico. Após seis falhas, verifique o servidor antes de usar **Solicitar novo envio**. Um cancelamento posterior não interrompe um pedido já enfileirado.
+
+Na **Central Fiscal**, abra **Monitoramento** para conferir os documentos de venda do estabelecimento. Escolha um modelo e selecione um contador para filtrar a lista. Os totais incluem as demais páginas. A consulta é atualizada a cada minuto ou pelo botão **Atualizar**.
+
+Abra **Detalhes** para consultar a transmissão de NF-e e NFC-e ou acessar os arquivos disponíveis da NFS-e. Gestores fiscais também podem conferir a fila e o histórico de e-mail. O painel mostra o último pedido da chave vigente. O aceite SMTP não garante a entrega. Cancelamentos e e-mails podem aparecer em mais de um contador.
