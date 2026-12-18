@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Decisao.Infrastructure;
+using Decisao.Domain.Fiscal;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +14,11 @@ internal sealed class FiscalWorker(IServiceScopeFactory scopes,IConfiguration co
     {
         Guid Required(string name) => Guid.TryParse(config["Fiscal:"+name],out var id) && id != Guid.Empty
             ? id : throw new InvalidOperationException($"Invalid Fiscal:{name}");
-        var scope = new DispatchScope(Required("TenantId"),Required("CompanyId"),Required("StoreId"),Required("WorkerId"));
+        var state = config.GetValue<bool>("Fiscal:EnableHomologation") ? config["Fiscal:IssuerState"] : "SP";
+        if (state == null || NfeJurisdiction.Find(state) == null ||
+            config.GetValue<bool>("Fiscal:EnableSpHomologation") && state != "SP")
+            throw new InvalidOperationException("Invalid or conflicting Fiscal:IssuerState");
+        var scope = new DispatchScope(Required("TenantId"),Required("CompanyId"),Required("StoreId"),Required("WorkerId"),state);
         while (!ct.IsCancellationRequested)
         {
             using var services = scopes.CreateScope();
@@ -32,10 +37,10 @@ internal sealed class FiscalWorker(IServiceScopeFactory scopes,IConfiguration co
     }
 }
 
-internal sealed class SpHomologation : ISefazTransport
+internal sealed class NfeTransport : ISefazTransport
 {
     private readonly IDataProtectionProvider keys;
-    public SpHomologation(IConfiguration config)
+    public NfeTransport(IConfiguration config)
     {
         var path = config["Fiscal:KeyDirectory"];
         if (path == null || !Path.IsPathFullyQualified(path) || !Directory.Exists(path))
@@ -47,6 +52,7 @@ internal sealed class SpHomologation : ISefazTransport
     public async Task<string> Exchange(FiscalPacket packet,FiscalAction action,CancellationToken ct)
     {
         var scope = packet.Scope;
+        if (NfeJurisdiction.FromKey(packet.Key)?.State != scope.State) throw new InvalidDataException();
         var cnpj = packet.Key.Substring(6,14);
         var protector = keys.CreateProtector("Decisao.Fiscal.A1.v1",scope.TenantId.ToString(),scope.CompanyId.ToString(),
             scope.StoreId.ToString(),cnpj);

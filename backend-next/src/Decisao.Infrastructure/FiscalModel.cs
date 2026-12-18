@@ -7,6 +7,9 @@ namespace Decisao.Infrastructure;
 
 internal static class FiscalModel
 {
+    private static string RouteConstraint => "(" + string.Join(" OR ",NfeJurisdiction.All.GroupBy(x => x.Authorizer).Select(group =>
+        $"(authorizer = '{group.Key}' AND left(access_key,2) IN ({string.Join(",",group.Select(x => $"'{x.Code}'"))}))")) + ")";
+
     internal static void Configure(ModelBuilder model)
     {
         var issuer = model.Entity<Issuer>();
@@ -40,7 +43,8 @@ internal static class FiscalModel
         var job = model.Entity<FiscalDispatch>();
         job.ToTable("dispatch","fiscal", b => b.HasCheckConstraint("ck_dispatch",
             "status IN ('pending','lookup','authorized','rejected','review') AND attempts BETWEEN 0 AND 8 " +
-            "AND access_key ~ '^35[0-9]{18}55[0-9]{22}$' AND (status <> 'authorized' OR (protocol IS NOT NULL AND protocol_xml IS NOT NULL))"));
+            "AND access_key ~ '^[0-9]{20}55[0-9]{12}1[0-9]{9}$' AND " + RouteConstraint +
+            " AND (status <> 'authorized' OR (protocol IS NOT NULL AND protocol_xml IS NOT NULL))"));
         job.HasKey(x => new { x.TenantId, x.CompanyId, x.StoreId, x.DocumentId });
         job.HasOne<NumberReservation>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId, x.DocumentId }).OnDelete(DeleteBehavior.Restrict);
         job.HasIndex(x => new { x.TenantId, x.CompanyId, x.AccessKey }).IsUnique();

@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Infrastructure;
 
-public sealed record DispatchScope(Guid TenantId,Guid CompanyId,Guid StoreId,Guid WorkerId);
+public sealed record DispatchScope(Guid TenantId,Guid CompanyId,Guid StoreId,Guid WorkerId,string State);
 public sealed record FiscalPacket(DispatchScope Scope,string Key,string Xml,SigningCredential Credential);
 public interface ISefazTransport
 {
@@ -17,12 +17,14 @@ public sealed class FiscalQueue(CompanySession session,ISefazTransport transport
 
     public async Task<bool> RunOne(DispatchScope scope,CancellationToken ct)
     {
+        var route = NfeJurisdiction.Find(scope.State) ?? throw new ArgumentException("Unknown issuer state");
         var actor = new CompanyScope(scope.TenantId,scope.CompanyId,scope.WorkerId,Ids.New());
         var claim = await session.RunAsync(actor,async (db,token) =>
         {
             var rows = await db.Set<FiscalDispatch>().FromSql($"""
                 SELECT * FROM fiscal.dispatch WHERE tenant_id={scope.TenantId} AND company_id={scope.CompanyId}
-                AND store_id={scope.StoreId} AND status IN ('pending','lookup') AND next_attempt <= {Now}
+                AND store_id={scope.StoreId} AND authorizer={route.Authorizer} AND left(access_key,2)={route.Code}
+                AND status IN ('pending','lookup') AND next_attempt <= {Now}
                 ORDER BY next_attempt, document_id LIMIT 1 FOR UPDATE SKIP LOCKED
                 """).ToListAsync(token);
             var job = rows.SingleOrDefault();
@@ -96,7 +98,8 @@ public sealed class FiscalQueue(CompanySession session,ISefazTransport transport
                 var cutoff = Now.AddMinutes(-3);
                 var recent = await session.RunAsync(actor,(db,token) => db.Set<FiscalDispatch>()
                     .Where(x => x.TenantId == scope.TenantId && x.CompanyId == scope.CompanyId &&
-                        x.StoreId == scope.StoreId && x.CheckedAt > cutoff && x.ServiceCode != null)
+                        x.StoreId == scope.StoreId && x.Authorizer == route.Authorizer && x.AccessKey.StartsWith(route.Code) &&
+                        x.CheckedAt > cutoff && x.ServiceCode != null)
                     .OrderByDescending(x => x.CheckedAt).Select(x => new { x.ServiceCode,x.CheckedAt })
                     .FirstOrDefaultAsync(token),ct);
                 var status = recent?.ServiceCode ?? (await Exchange(FiscalAction.Status)).Code;

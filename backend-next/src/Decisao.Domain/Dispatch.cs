@@ -5,6 +5,7 @@ public sealed class FiscalDispatch : EstablishmentRow
     public Guid DocumentId { get; init; }
     public bool IsReturn { get; init; }
     public required string AccessKey { get; init; }
+    public required string Authorizer { get; init; }
     public required string Digest { get; init; }
     public string Status { get; set; } = "pending";
     public int Attempts { get; set; }

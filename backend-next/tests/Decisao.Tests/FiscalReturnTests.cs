@@ -16,13 +16,14 @@ public sealed partial class IdentityTests
     private static readonly Decisao.Api.Fiscal.NFe.Street ReturnStreet =
         new("Rua Teste","1","Centro","Sao Paulo","3550308","01001000");
 
-    private static async Task<(string Fiscal,Guid Series)> PrepareReturns(HttpClient c,string root)
+    private static async Task<(string Fiscal,Guid Series)> PrepareReturns(HttpClient c,string root,
+        string state = "SP",string municipality = "3550308")
     {
         c.BaseAddress = new Uri("http://localhost/v1/auth/");
         var cnpj = Cnpj.WithDigits(root);
         Use(c,await Call(c,"signup",Signup(cnpj),201));
         var fiscal = await FiscalPath(c);
-        (await c.PutAsJsonAsync(fiscal,new { cnpj,state = "SP",municipality = "3550308",regime = "mei",
+        (await c.PutAsJsonAsync(fiscal,new { cnpj,state,municipality,regime = "mei",
             stateRegistration = "110042490114",revision = 0 })).EnsureSuccessStatusCode();
         var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
         using var form = new MultipartFormDataContent();

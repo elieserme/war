@@ -17,7 +17,7 @@ internal sealed partial class FiscalService
             if (!enqueue) return Missing();
             var issuer = await Rows<Issuer>(store).SingleOrDefaultAsync(Ct);
             if (issuer == null) return Missing();
-            if (issuer.State != "SP") return Error(422,"unsupported_dispatch_state");
+            if (NfeJurisdiction.Find(issuer.State) is not { } route) return Error(422,"unsupported_dispatch_state");
             var doc = await Rows<LocalDocument>(store).SingleOrDefaultAsync(x => x.Id == id,Ct);
             string? xml,digest;
             if (doc != null)
@@ -35,14 +35,15 @@ internal sealed partial class FiscalService
                 xml = ret.SignedXml;
                 digest = ret.Digest;
             }
-            if (xml == null || digest == null || SefazXml.Inspect(xml,digest,issuer.Cnpj) is not { } key)
+            if (xml == null || digest == null || SefazXml.Inspect(xml,digest,issuer.Cnpj) is not { } key ||
+                NfeJurisdiction.FromKey(key) != route)
                 return Error(409,"invalid_dispatch_archive");
             job = new FiscalDispatch { TenantId = Tenant,CompanyId = CompanyId,StoreId = store,DocumentId = id,
-                AccessKey = key,IsReturn = doc == null,Digest = digest };
+                AccessKey = key,Authorizer = route.Authorizer,IsReturn = doc == null,Digest = digest };
             db.Add(job);
         }
         if (protocol) return job.ProtocolXml == null ? Missing() : Results.Content(job.ProtocolXml,"application/xml");
-        return Results.Json(new { job.DocumentId,job.IsReturn,job.AccessKey,job.Status,job.Attempts,job.Code,job.Protocol,
+        return Results.Json(new { job.DocumentId,job.IsReturn,job.Authorizer,issuerState = NfeJurisdiction.FromKey(job.AccessKey)?.State,job.AccessKey,job.Status,job.Attempts,job.Code,job.Protocol,
             job.CheckedAt,job.ServiceCode,nextAttempt = job.Status is "lookup" or "pending" ? (DateTime?)job.NextAttempt : null,
             environment = "homologation" },statusCode:created ? 202 : 200);
     }

@@ -1,3 +1,5 @@
+using Decisao.Infrastructure;
+using System.Text;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
@@ -13,7 +15,7 @@ namespace Decisao.Tests;
 public sealed partial class IdentityTests
 {
     [Fact]
-    public void NfeLocalSchemasForAllStates()
+    public async Task NfeLocalSchemasForAllStates()
     {
         string[] capitals = [
             "RO1100205","AC1200401","AM1302603","RR1400100","PA1501402","AP1600303","TO1721000",
@@ -47,7 +49,44 @@ public sealed partial class IdentityTests
             var document = new LocalDocument { Id = Ids.New(),Model = model,Category = "goods",Request = "{}",
                 CreatedAt = new DateTime(2026,12,17,15,0,0,DateTimeKind.Utc),
                 Snapshot = JsonSerializer.Serialize(snapshot,JsonSerializerOptions.Web) };
-            var xml = XElement.Parse(writer.Write(document,cert,key!));
+            var signed = writer.Write(document,cert,key!);
+            var xml = XElement.Parse(signed);
+            var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(signed)));
+            var access = SefazXml.Inspect(signed,digest,cnpj);
+            if (model == "65") Assert.Null(access);
+            else
+            {
+                Assert.NotNull(access);
+                var endpoint = state switch
+                {
+                    "AM" => "homnfe.sefaz.am.gov.br",
+                    "BA" => "hnfe.sefaz.ba.gov.br",
+                    "GO" => "homolog.sefaz.go.gov.br",
+                    "MG" => "hnfe.fazenda.mg.gov.br",
+                    "MS" => "hom.nfe.sefaz.ms.gov.br",
+                    "MT" => "homologacao.sefaz.mt.gov.br",
+                    "PE" => "nfehomolog.sefaz.pe.gov.br",
+                    "PR" => "homologacao.nfe.sefa.pr.gov.br",
+                    "RS" => "nfe-homologacao.sefazrs.rs.gov.br",
+                    "SP" => "homologacao.nfe.fazenda.sp.gov.br",
+                    "MA" => "hom.sefazvirtual.fazenda.gov.br",
+                    _ => "nfe-homologacao.svrs.rs.gov.br"
+                };
+                foreach (var action in Enum.GetValues<FiscalAction>())
+                {
+                    using var request = SefazXml.Request(action,access,signed);
+                    Assert.Equal("https",request.RequestUri!.Scheme);
+                    Assert.Equal(endpoint,request.RequestUri.Host);
+                    Assert.Empty(request.RequestUri.Query);
+                    var body = await request.Content!.ReadAsStringAsync();
+                    if (action == FiscalAction.Status) Assert.Contains($"<cUF>{municipality[..2]}</cUF>",body);
+                    if (action == FiscalAction.Submit) Assert.Contains(signed,body);
+                    if (action == FiscalAction.Lookup) Assert.Contains($"<chNFe>{access}</chNFe>",body);
+                }
+                var other = state == "RJ" ? "SC" : "RJ";
+                var altered = signed.Replace($"<UF>{state}</UF>",$"<UF>{other}</UF>");
+                Assert.Null(SefazXml.Inspect(altered,Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(altered))),cnpj));
+            }
             Assert.Equal(municipality[..2],xml.Descendants(ns+"cUF").Single().Value);
             Assert.All(xml.Descendants(ns+"UF"),x => Assert.Equal(state,x.Value));
             Assert.StartsWith("NFe"+municipality[..2],xml.Element(ns+"infNFe")!.Attribute("Id")!.Value);

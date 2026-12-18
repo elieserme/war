@@ -440,7 +440,7 @@ O feed inclui `service_order` e `service_order_question`. Em 410, reconstrua o e
 
 O motor C# começa com banco novo e funciona sem Lazarus, ACBr ou importação de dados do emissor anterior. A migration `FiscalFoundation` cria quatro tabelas com RLS forçado por tenant e empresa. A API verifica a permissão e o acesso à loja antes de cada operação. Execute os GRANTs do início deste documento.
 
-**Simulação local por padrão.** As reservas servem aos testes do novo motor. O adaptador opcional gera XML 4.00 com ambiente de homologação. A transmissão à SEFAZ-SP exige enfileiramento explícito e Worker de homologação habilitado. Use dados sintéticos.
+**Simulação local por padrão.** As reservas servem aos testes do novo motor. O adaptador opcional gera XML 4.00 com ambiente de homologação. A transmissão à SEFAZ exige enfileiramento explícito e Worker de homologação habilitado. Use dados sintéticos.
 
 ### Estabelecimento
 
@@ -738,13 +738,25 @@ O caixa, os títulos e o estoque mudam apenas na operação comercial. Se a etap
 
 **Limites do cenário local**. O mapeamento de teste assume revenda com CFOP original 5102 ou 6102, entrada de venda 1202 ou 2202 e saída de compra 5202 ou 6202. Os códigos e regimes precisam de revisão fiscal antes de uso real. Compras admitem apenas importações novas de homologação com ICMSSN102, PISNT e COFINSNT, unidade compatível, fator 1 e sem frete, seguro ou despesas adicionais. O importador não autentica a assinatura do fornecedor. Vendas antigas sem quantidade acumulada, NFC-e anônima, mudança de regime e rateios incompatíveis com as validações do emissor ficam bloqueados. Não há devolução parcial de compra, NFS-e ou cancelamento da devolução nesta etapa.
 
-### Worker de homologação da NF-e em São Paulo
+### Worker de homologação da NF-e por UF
 
-O envio externo fica desligado por padrão. A integração inicial cobre NF-e 55 de venda e devolução de venda com original autorizado pela mesma fila. Use apenas emitente de teste habilitado e documentos preparados para homologação. NFC-e, NFS-e, compras importadas, outras UFs e produção ficam fora desta etapa. O transporte usa os [serviços 4.00 de homologação externa da SEFAZ-SP](https://portal.fazenda.sp.gov.br/servicos/nfe/Paginas/URL-WEBSERVICES.aspx) com SOAP 1.2, certificado A1 do estabelecimento e lote síncrono unitário.
+O envio externo fica desligado por padrão. O Worker cobre NF-e 55 de venda e devolução de venda com original autorizado pela mesma fila. A comunicação usa SOAP 1.2, certificado A1 do estabelecimento e lote síncrono unitário. Use apenas emitente de teste habilitado e documentos preparados para homologação. NFC-e, NFS-e, compras importadas, contingência e produção ficam fora deste fluxo.
+
+A UF do emitente determina o serviço de status, autorização e consulta de protocolo. O destinatário pode estar em outra UF. O catálogo segue a [relação de serviços de homologação](https://hom.nfe.fazenda.gov.br/portal/WebServices.aspx?AspxAutoDetectCookieSupport=1) e a [distribuição por autorizador](https://www.nfe.fazenda.gov.br/portal/disponibilidade.aspx?AspxAutoDetectCookieSupport=1) consultadas em 17/12/2026.
+
+| Autorizador normal | UFs de emissão |
+|---|---|
+| Próprio de cada estado | AM, BA, GO, MG, MS, MT, PE, PR, RS, SP |
+| SVAN | MA |
+| SVRS | AC, AL, AP, CE, DF, ES, PA, PB, PI, RJ, RN, RO, RR, SC, SE, TO |
+
+O cadastro do emitente, o código da chave, o campo `ide/cUF` e o endereço do emitente no XML devem corresponder. Um pedido guarda o autorizador escolhido. Uma alteração posterior do perfil não redireciona consultas de pedidos existentes. O Worker filtra a fila e o cache de status pela UF e pelo autorizador, inclusive quando dois estados usam a mesma Sefaz virtual. A resposta precisa trazer a UF esperada. Uma falha não desvia o envio para outro autorizador.
+
+Para atualizar o catálogo, revise `NfeJurisdiction` e os endereços HTTPS de `NfeHomologation`. A alteração da distribuição das UFs exige migration para a restrição `ck_dispatch` e análise dos pedidos antigos. Os endereços são fixos e não aceitam substituição por parâmetro HTTP.
 
 #### Preparação
 
-Aplique a migration `FiscalDispatchQueue` e o GRANT de `fiscal.dispatch` para a API. Para a execução fiscal, use um login próprio sem superusuário, propriedade das tabelas ou BYPASSRLS. Exemplo de permissões para um processo dedicado com o envio de e-mails desativado.
+Aplique as migrations até `MultiStateAuthorization` e o GRANT de `fiscal.dispatch` para a API. Para a execução fiscal, use um login próprio sem superusuário, propriedade das tabelas ou BYPASSRLS. Exemplo de permissões para um processo dedicado com o envio de e-mails desativado.
 
 ```sql
 GRANT USAGE ON SCHEMA fiscal, simulation, audit TO decisao_fiscal_worker;
@@ -758,14 +770,21 @@ GRANT UPDATE (status, attempts, next_attempt, code, protocol, protocol_xml, chec
     ON fiscal.dispatch TO decisao_fiscal_worker;
 ```
 
-Configure `ConnectionStrings__App` no Worker. Execute uma instância por estabelecimento e defina `Fiscal__TenantId`, `Fiscal__CompanyId` e `Fiscal__StoreId` com os UUIDs internos. Use um UUID estável e exclusivo em `Fiscal__WorkerId` para a auditoria. Monte em `Fiscal__KeyDirectory` o diretório persistente de proteção fiscal da API, em caminho absoluto, com leitura restrita. O Worker não gera novas chaves. Confira o certificado e as filas pendentes antes de ativar `Fiscal__EnableSpHomologation=true`. Essa chave habilita tráfego externo real de homologação, inclusive para pedidos já enfileirados. Desligue o processo para suspender o consumo.
+Configure `ConnectionStrings__App` no Worker. Execute uma instância por estabelecimento e defina `Fiscal__TenantId`, `Fiscal__CompanyId` e `Fiscal__StoreId` com os UUIDs internos. Use um UUID estável e exclusivo em `Fiscal__WorkerId` para a auditoria. Monte em `Fiscal__KeyDirectory` o diretório persistente de proteção fiscal da API, em caminho absoluto, com leitura restrita. O Worker não gera novas chaves. 
+
+A migration atribui `SP` aos pedidos anteriores e exige um autorizador explícito nos novos registros. Pare o Worker antes da atualização e publique a API e o Worker compatíveis com a nova coluna. O retorno ao esquema anterior falha se houver pedidos de outras UFs.
+
+- Para manter os testes locais, deixe `Fiscal__EnableHomologation` e `Fiscal__EnableSpHomologation` desligados.
+- Para habilitar uma UF, configure `Fiscal__IssuerState` com a sigla em maiúsculas, por exemplo `RJ`. Confira certificado, permissões e pedidos pendentes antes de definir `Fiscal__EnableHomologation=true`. Essa opção habilita tráfego externo real de homologação, inclusive para pedidos já enfileirados.
+- A opção anterior `Fiscal__EnableSpHomologation=true` isolada mantém o consumo restrito a SP. Desative-a ao migrar para outra UF. Ativar ambas as opções com UF diferente de SP impede a inicialização do Worker fiscal.
+- Um Worker configurado para outra UF deixa o pedido intacto. Após mudança de UF, confira os pedidos da UF anterior antes de encerrar a instância correspondente.
 
 #### Operação
 
 Use a rota `/v1/fiscal/establishments/{storeId}/homologation/dispatches/{id}`. O ID é o do documento assinado na simulação. A API não recebe XML nem endereço de serviço no pedido de envio.
 
 - POST com `fiscal.issue` cria o pedido (202) ou retorna o existente (200). Assinar sozinho não enfileira. Um documento enfileirado fica bloqueado para abandono local.
-- GET com `fiscal.read` retorna estado, chave, tentativas, código de resposta, protocolo, última verificação de serviço e próxima execução. O estado local `validated` permanece separado do resultado externo.
+- GET com `fiscal.read` retorna `issuerState` (UF), `authorizer`, estado do pedido, chave, tentativas, código de resposta, protocolo, última verificação de serviço e próxima execução. O estado local `validated` permanece separado do resultado externo.
 - GET com sufixo `/protocol` devolve o grupo XML `protNFe` arquivado ou 404 enquanto indisponível.
 
 | Estado | Comportamento |

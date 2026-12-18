@@ -8,10 +8,11 @@ using Npgsql;
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddPersistence(builder.Configuration.GetConnectionString("App"));
 builder.Services.AddHostedService<StartupProbe>();
-if (builder.Configuration.GetValue<bool>("Fiscal:EnableSpHomologation"))
+if (builder.Configuration.GetValue<bool>("Fiscal:EnableSpHomologation") ||
+    builder.Configuration.GetValue<bool>("Fiscal:EnableHomologation"))
 {
     builder.Services.AddSingleton(TimeProvider.System);
-    builder.Services.AddSingleton<ISefazTransport, SpHomologation>();
+    builder.Services.AddSingleton<ISefazTransport, NfeTransport>();
     builder.Services.AddScoped<FiscalQueue>();
     builder.Services.AddHostedService<FiscalWorker>();
 }

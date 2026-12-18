@@ -1,17 +1,11 @@
+using Decisao.Domain.Fiscal;
 using System.Xml.Linq;
 
 namespace Decisao.Api.Fiscal.NFe;
 
 internal static class Regions
 {
-    public static string Code(string state) => state switch
-    {
-        "RO" => "11", "AC" => "12", "AM" => "13", "RR" => "14", "PA" => "15", "AP" => "16", "TO" => "17",
-        "MA" => "21", "PI" => "22", "CE" => "23", "RN" => "24", "PB" => "25", "PE" => "26", "AL" => "27",
-        "SE" => "28", "BA" => "29", "MG" => "31", "ES" => "32", "RJ" => "33", "SP" => "35",
-        "PR" => "41", "SC" => "42", "RS" => "43", "MS" => "50", "MT" => "51", "GO" => "52", "DF" => "53",
-        _ => throw new Unsupported("state")
-    };
+    public static string Code(string state) => NfeJurisdiction.Find(state)?.Code ?? throw new Unsupported("state");
 
     public static bool Matches(string state,string? municipality) => municipality is { Length: 7 }
         && municipality.All(char.IsAsciiDigit) && municipality.StartsWith(Code(state),StringComparison.Ordinal);

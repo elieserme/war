@@ -21,7 +21,7 @@ public sealed partial class IdentityTests
         public override DateTimeOffset GetUtcNow() => Time;
     }
 
-    private sealed class TestAuthorizer(string scenario) : ISefazTransport
+    private sealed class TestAuthorizer(string scenario,string host) : ISefazTransport
     {
         public int Sends;
         public int Checks;
@@ -30,7 +30,7 @@ public sealed partial class IdentityTests
         {
             using var request = SefazXml.Request(action,packet.Key,packet.Xml);
             var content = await request.Content!.ReadAsStringAsync(ct);
-            Assert.Equal("homologacao.nfe.fazenda.sp.gov.br",request.RequestUri!.Host);
+            Assert.Equal(host,request.RequestUri!.Host);
             const string ns = "http://www.portalfiscal.inf.br/nfe";
             var key = packet.Key;
             var digest = XElement.Parse(packet.Xml).Descendants(XName.Get("DigestValue","http://www.w3.org/2000/09/xmldsig#")).Single().Value;
@@ -41,12 +41,12 @@ public sealed partial class IdentityTests
             string Reply(string service,string name,string code,string data) => $"""
                 <soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>
                 <nfeResultMsg xmlns="{ns}/wsdl/{service}"><{name} xmlns="{ns}" versao="4.00">
-                <tpAmb>2</tpAmb><cStat>{code}</cStat><cUF>35</cUF>{data}</{name}></nfeResultMsg></soap:Body></soap:Envelope>
+                <tpAmb>2</tpAmb><cStat>{code}</cStat><cUF>{key[..2]}</cUF>{data}</{name}></nfeResultMsg></soap:Body></soap:Envelope>
                 """;
             if (action == FiscalAction.Status)
             {
                 Checks++;
-                Assert.Contains("<xServ>STATUS</xServ>",content);
+                Assert.Contains($"<cUF>{key[..2]}</cUF><xServ>STATUS</xServ>",content);
                 return Reply("NFeStatusServico4","retConsStatServ",Checks == 1 ? "108" : "107","");
             }
             if (action == FiscalAction.Submit)
@@ -74,26 +74,32 @@ public sealed partial class IdentityTests
     [InlineData("lost","791033110001")]
     [InlineData("direct","791033120001")]
     [InlineData("mismatch","791033130001")]
-    public async Task FiscalDispatchRecovery(string scenario,string root)
+    [InlineData("lost","791033150001","MA","2111300","SVAN","hom.sefazvirtual.fazenda.gov.br")]
+    [InlineData("crash","791033160001","RJ","3304557","SVRS","nfe-homologacao.svrs.rs.gov.br")]
+    [InlineData("direct","791033170001","SC","4205407","SVRS","nfe-homologacao.svrs.rs.gov.br")]
+    [InlineData("direct","791033180001","MG","3106200","MG","hnfe.fazenda.mg.gov.br")]
+    public async Task FiscalDispatchRecovery(string scenario,string root,string state = "SP",string municipality = "3550308",
+        string authorizer = "SP",string host = "homologacao.nfe.fazenda.sp.gov.br")
     {
         const string model = "55";
         using var configured = app.WithWebHostBuilder(b => b.ConfigureServices(s =>
             s.AddKeyedSingleton<IDataProtectionProvider>("fiscal",TestKeys)));
         using var c = configured.CreateClient();
-        var (fiscal,seriesId) = await PrepareReturns(c,root);
+        var (fiscal,seriesId) = await PrepareReturns(c,root,state,municipality);
+        var address = ReturnStreet with { Municipality = municipality,City = "Cidade Teste" };
         var (storeId,_,paymentMethodId,_) = await Register(c);
         var productId = await DocumentProduct(c);
         var sale = await Call(c,"../sales-orders",new { storeId,complete = true,customerDocument = "12345678909",
             items = new[] { new { productId,quantity = 3 } },generalDiscountAmount = 0.01m,
             payments = new[] { new { paymentMethodId,amount = 29.99m } } },201);
-        await Call(c,fiscal+"/tax/rules",new { scenario = new Scenario("mei","SP","SP","sale","consumer","19059090",0,null,null),
+        await Call(c,fiscal+"/tax/rules",new { scenario = new Scenario("mei",state,state,"sale","consumer","19059090",0,null,null),
             validFrom = "2020-01-01",reference = "Synthetic",cfop = "5102",
             components = new[] { new Component("icms","102",0,0,false),new Component("pis","07",0,0,false),
                 new Component("cofins","07",0,0,false) } },201);
         var docs = fiscal+"/simulation/documents";
         var original = Ids.New();
-        await Call(c,docs,new { id = original,saleId = Id(sale),model,seriesId,destination = "SP",recipient = "consumer",
-            nfe = new { issuerAddress = ReturnStreet,customerAddress = ReturnStreet } },201);
+        await Call(c,docs,new { id = original,saleId = Id(sale),model,seriesId,destination = state,recipient = "consumer",
+            nfe = new { issuerAddress = address,customerAddress = address } },201);
         var path = docs+"/"+original;
         var route = fiscal+"/homologation/dispatches/"+original;
         await Call(c,route,new {},409);
@@ -110,12 +116,16 @@ public sealed partial class IdentityTests
         cmd.Parameters.AddWithValue("id",original);
         await using var reader = await cmd.ExecuteReaderAsync();
         Assert.True(await reader.ReadAsync());
-        var scope = new DispatchScope(reader.GetGuid(0),reader.GetGuid(1),storeId,Ids.New());
+        var scope = new DispatchScope(reader.GetGuid(0),reader.GetGuid(1),storeId,Ids.New(),state);
         var clock = new DispatchClock();
-        var gateway = new TestAuthorizer(scenario);
+        var gateway = new TestAuthorizer(scenario,host);
+        var pending = await Call(c,route);
+        Assert.Equal(authorizer,Value(pending,"authorizer"));
+        Assert.Equal(state,Value(pending,"issuerState"));
         Task<bool> Run(DispatchScope s) => new FiscalQueue(db.Session,gateway,clock).RunOne(s,default);
         Assert.False(await Run(scope with { CompanyId = Ids.New() }));
         Assert.False(await Run(scope with { StoreId = Ids.New() }));
+        Assert.False(await Run(scope with { State = state == "RJ" ? "SC" : "RJ" }));
         Assert.True(await Run(scope));
         Assert.Equal(0,gateway.Sends);
         Assert.Equal("108",Value(await Call(c,route),"serviceCode"));
