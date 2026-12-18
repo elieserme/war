@@ -1020,3 +1020,13 @@ Na rota da NFS-e, use `GET /danfse.pdf` para a nota vigente e `GET /original/dan
 O PDF A4 é gerado em memória com os dados do XML arquivado após conferência do resumo e da chave. O código QR contém a URL nacional de consulta com a chave de acesso. A geração não chama a Sefin. A situação impressa corresponde à última confirmação local. Em caso de dúvida, consulte o evento antes de imprimir novamente.
 
 A cópia de teste usa fontes padrão PDF com codificação Windows-1252. Quando faltam campos obrigatórios ou há caracteres incompatíveis, a API retorna `danfse_unavailable` em vez de alterar os dados. O traço indica um valor ausente no XML. O leiaute é simplificado e não foi homologado como reprodução integral do modelo nacional. O PDF não substitui o XML assinado.
+
+#### E-mail da NFS-e em produção restrita
+
+Recurso desligado por padrão. Use apenas dados sintéticos em ambiente isolado. Configure a fila de e-mail descrita acima, inclusive chaves compartilhadas, Worker e SMTP. Na API e no Worker, use `Mail__EnableRestrictedNfse=true` e o mesmo `Mail__RestrictedRecipient` com uma única caixa de teste controlada. A caixa é global para essa instalação. Não habilite em instâncias com dados reais. Atualize os Workers antes da API. Desligar a opção na API impede novos pedidos. No Worker, opção desligada ou endereço divergente conta como falha de processamento.
+
+Sob `/v1/fiscal/establishments/{storeId}/homologation/nfse/{id}`, use `POST /mail` com `id` UUIDv7 da operação, `key` da nota autorizada vigente e `recipient` igual ao endereço configurado. O usuário precisa de acesso à venda, `sales.read`, `fiscal.read` e `fiscal.manage`. A solicitação grava o evento e a mensagem protegida na mesma transação. A cópia reflete o XML e o DANFSe no momento do pedido. Cancelamentos e substituições posteriores não revogam mensagens já enfileiradas.
+
+Repita o mesmo ID e corpo se perder a resposta. Um pedido pendente ou aceito bloqueia novos pedidos para a mesma chave. Após seis falhas, confira o SMTP antes de solicitar nova operação. Não reative o registro anterior se houver novo envio. Como em outros usos da fila, uma falha após o aceite e antes da confirmação local pode gerar duplicidade.
+
+`GET /mail` retorna as últimas 20 solicitações do documento, com chave, horário, tentativas, próxima tentativa e aceite SMTP, sem anexos ou destinatário. Os estados são `pending`, `retry`, `accepted`, `failed` e `unknown`. O aceite SMTP não comprova entrega ao destinatário. O histórico permanece consultável mesmo após cancelamento. Os testes usam transporte simulado.

@@ -247,6 +247,47 @@ public sealed partial class IdentityTests
             await Call(c,replace,change);
             Assert.Equal(2,fake.Posts);
         }
+        await Deliver();
+        var mail=path+"/mail";
+        var send=new {id=Ids.New(),key=Value(result,"key"),recipient="fiscal@example.invalid"};
+        await Call(other,mail,status:404);
+        await Call(other,mail,send,404);
+        await Call(c,mail,send with {recipient="other@example.invalid"},409);
+        await Call(c,mail,send with {recipient="fiscal@example.invalid\r\nBcc: a@b.com"},422);
+        await Call(c,mail,send with {key=new string('0',50)},409);
+        Assert.Empty((await Call(c,mail)).EnumerateArray());
+        var pair=await Task.WhenAll(c.PostAsJsonAsync(mail,send),c.PostAsJsonAsync(mail,send));
+        Assert.Equal(new[]{200,202},pair.Select(r=>(int)r.StatusCode).Order());
+        foreach(var response in pair) response.Dispose();
+        await Call(c,mail,send with {id=Ids.New()},409);
+        Assert.Equal("pending",Value((await Call(c,mail))[0],"status"));
+        var outbox=new MailQueue(db.Source);
+        for (var attempt=1;attempt<=(lost?6:1);attempt++)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(()=>outbox.Dispatch((_,_)=>throw new IOException(),default));
+            Assert.Equal(attempt==6?"failed":"retry",Value((await Call(c,mail))[0],"status"));
+            await using var retry=db.Source.CreateCommand("""
+                UPDATE identity.mail_outbox SET next_attempt=now() WHERE sent_at IS NULL AND attempts>0 RETURNING payload
+                """);
+            var ciphertext=Assert.IsType<string>(await retry.ExecuteScalarAsync());
+            Assert.DoesNotContain(send.recipient,ciphertext);
+            Assert.DoesNotContain(send.key,ciphertext);
+        }
+        if(lost) await Call(c,mail,send with {id=Ids.New()},202);
+        var delivered=Assert.Single(await Deliver());
+        Assert.Equal("restricted_nfse",delivered.Template);
+        var snapshot=Assert.IsType<FiscalMail>(delivered.Invoice);
+        Assert.Throws<InvalidOperationException>(()=>snapshot.Compose("from@example.invalid",send.recipient,"different@example.invalid"));
+        using var message=snapshot.Compose("from@example.invalid",send.recipient,send.recipient);
+        Assert.Equal(send.recipient,Assert.Single(message.To).Address);
+        Assert.Equal(2,message.Attachments.Count);
+        Assert.Equal("application/xml",message.Attachments[0].ContentType.MediaType);
+        Assert.Equal("application/pdf",message.Attachments[1].ContentType.MediaType);
+        Assert.Equal("DANFSe-"+send.key+".pdf",message.Attachments[1].Name);
+        Assert.Equal(await c.GetStringAsync(path+"/xml"),snapshot.Xml);
+        Assert.Equal(await c.GetByteArrayAsync(pdf),snapshot.Pdf);
+        Assert.Equal("accepted",Value((await Call(c,mail))[0],"status"));
+        await Call(c,mail,send with {id=Ids.New()},409);
         var input=new {id=Ids.New(),code=2,reason="Serviço não prestado no teste",key=Value(result,"key")};
         if (lost) await Call(c,cancel,input with {key=old},409);
         await Call(other,cancel,input,404);
@@ -277,6 +318,8 @@ public sealed partial class IdentityTests
         }
         Assert.Equal("nfse_cancelled",Value(await Call(c,path),"status"));
         await CheckPdf(pdf,"CANCELADA");
+        await Call(c,mail,send with {id=Ids.New()},409);
+        Assert.Equal("accepted",Value((await Call(c,mail))[0],"status"));
         Assert.Equal(1,fake.CancelPosts);
         Assert.Equal(fake.Event,await c.GetStringAsync(cancel+"/xml"));
         Assert.Equal(fake.Archive,await c.GetStringAsync(path+"/xml"));

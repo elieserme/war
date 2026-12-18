@@ -2,9 +2,29 @@ using Npgsql;
 
 namespace Decisao.Infrastructure;
 
-public sealed record MailMessageData(string Recipient, string Template, string? Token)
+public sealed record MailMessageData(string Recipient, string Template, string? Token,FiscalMail? Invoice=null)
 {
     public const string Purpose = "decisao.mail.v1";
+}
+
+public sealed record FiscalMail(string Key,string Xml,byte[] Pdf,DateTime RequestedAt)
+{
+    public static bool ValidAddress(string? value) => value is {Length:>0 and <=254} && !value.Any(char.IsControl) &&
+        System.Net.Mail.MailAddress.TryCreate(value,out var address) && address.Address==value &&
+        !value.Contains(',') && !value.Contains(';');
+
+    public System.Net.Mail.MailMessage Compose(string from,string recipient,string? allowed)
+    {
+        if (!ValidAddress(recipient) || recipient!=allowed || Key.Length!=50 || !Key.All(char.IsAsciiLetterOrDigit) ||
+            !Pdf.AsSpan().StartsWith("%PDF-"u8) || string.IsNullOrWhiteSpace(Xml))
+            throw new InvalidOperationException("Invalid restricted invoice delivery.");
+        var message=new System.Net.Mail.MailMessage(from,recipient,"[HOMOLOGAÇÃO] NFS-e sem validade jurídica",
+            FormattableString.Invariant($"Cópia de teste da NFS-e e do DANFSe em {RequestedAt:dd/MM/yyyy HH:mm} UTC.\nChave {Key}\nA situação pode ter mudado após a solicitação. Sem valor fiscal."));
+        message.Attachments.Add(new System.Net.Mail.Attachment(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Xml)),
+            "NFSe-"+Key+".xml","application/xml"));
+        message.Attachments.Add(new System.Net.Mail.Attachment(new MemoryStream(Pdf),"DANFSe-"+Key+".pdf","application/pdf"));
+        return message;
+    }
 }
 
 // A worker owns one job for the duration of a bounded send. Delivery is at least once.

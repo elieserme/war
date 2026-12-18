@@ -24,6 +24,16 @@ internal sealed class MailWorker(MailQueue queue, IConfiguration config, ILogger
         async Task Deliver(string payload, CancellationToken token)
         {
             var m = JsonSerializer.Deserialize<MailMessageData>(protector.Unprotect(payload))!;
+            using var smtp = new SmtpClient(host, config.GetValue("Mail:Port", 587))
+                { EnableSsl = true, Credentials = credentials };
+            if (m.Template=="restricted_nfse")
+            {
+                if (!config.GetValue<bool>("Mail:EnableRestrictedNfse") || m.Invoice==null)
+                    throw new InvalidOperationException("Restricted mail disabled.");
+                using var invoice=m.Invoice.Compose(from,m.Recipient,config["Mail:RestrictedRecipient"]);
+                await smtp.SendMailAsync(invoice,token);
+                return;
+            }
             var (subject, text) = m.Template switch
             {
                 "invite" => ("Convite para o decisao.net", $"Aceite seu convite em {new Uri(web, "/auth/accept-invite?token=" + m.Token)}"),
@@ -32,8 +42,6 @@ internal sealed class MailWorker(MailQueue queue, IConfiguration config, ILogger
                 "welcome" => ("Boas-vindas ao decisao.net", "Seu cadastro foi concluído."),
                 _ => throw new InvalidOperationException("Unknown template.")
             };
-            using var smtp = new SmtpClient(host, config.GetValue("Mail:Port", 587))
-                { EnableSsl = true, Credentials = credentials };
             using var message = new MailMessage(from, m.Recipient, subject, text);
             await smtp.SendMailAsync(message, token);
         }

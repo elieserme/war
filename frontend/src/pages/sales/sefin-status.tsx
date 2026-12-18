@@ -5,9 +5,12 @@ import { Button } from '@/components/ui/button';
 import { operationId } from '../fiscal/fiscal-next';
 import { downloadXml } from '../fiscal/fiscal-receipt';
 import { explain } from '../settings/tax-panel';
+import { SefinMail } from './sefin-mail';
 import { Replacement } from './sefin-replacement';
 
 type Reply = {
+  mailEnabled?: boolean;
+  hasMail?: boolean;
   originalKey?: string;
   canReplace?: boolean;
   id: string;
@@ -257,6 +260,19 @@ export function SefinStatus({
           bloqueio de estorno da venda.
         </p>
       )}
+      {manage &&
+        data?.key &&
+        !job.error &&
+        (data.hasMail ||
+          (data.mailEnabled && current === 'nfse_authorized')) && (
+          <SefinMail
+            key={id + data.key}
+            path={path}
+            accessKey={data.key}
+            allowed={!!data.mailEnabled && current === 'nfse_authorized'}
+            scope={scope}
+          />
+        )}
       {data?.originalKey && (
         <div className="space-y-2">
           <p className="break-all">Nota substituída · {data.originalKey}</p>

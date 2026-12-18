@@ -199,7 +199,8 @@ public sealed partial class IdentityTests
     [InlineData("simples_nacional","691012390001","3")]
     public async Task NationalDpsSignsOnlyTheServiceShare(string regime,string root,string expected)
     {
-        using var configured = app.WithWebHostBuilder(b => b.UseSetting("Fiscal:EnableSefinRestricted","true").ConfigureServices(s =>
+        using var configured = app.WithWebHostBuilder(b => b.UseSetting("Fiscal:EnableSefinRestricted","true")
+            .UseSetting("Mail:EnableRestrictedNfse","true").UseSetting("Mail:RestrictedRecipient","fiscal@example.invalid").ConfigureServices(s =>
             s.AddKeyedSingleton<IDataProtectionProvider>("fiscal", TestKeys)));
         using var c = configured.CreateClient();
         c.BaseAddress = new Uri("http://localhost/v1/auth/");

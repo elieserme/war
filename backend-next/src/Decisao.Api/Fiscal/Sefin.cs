@@ -146,6 +146,8 @@ internal sealed partial class FiscalService
         var latest=await events.Where(e=>e.Revision==doc.Revision).Select(e=>new {e.Reason,e.CreatedAt}).SingleAsync(Ct);
         return Results.Ok(new {id,doc.Status,enabled,environment="restricted",key=doc.Protocol,latest.CreatedAt,
             originalKey=replaced?await events.Where(e=>e.Action=="nfse_archive").Select(e=>e.Protocol).SingleAsync(Ct):null,
+            mailEnabled=can("fiscal.manage") && TestMailbox()!=null,
+            hasMail=can("fiscal.manage") && await events.AnyAsync(e=>e.Action=="nfse_mail",Ct),
             canReplace=!replaced && doc.Status=="nfse_authorized" && can("fiscal.manage") && can("sales.cancel") && can("fiscal.issue"),
             number=authorized?await events.Where(e=>e.Action==currentArchive).Select(e=>e.Reason).SingleAsync(Ct):null,
             canCancel=can("sales.cancel") && can("fiscal.manage") && doc.Status=="nfse_authorized",problem=review?latest.Reason:null,

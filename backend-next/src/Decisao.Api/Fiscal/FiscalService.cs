@@ -27,6 +27,8 @@ internal static class FiscalRoutes
         var nfse = group.MapGroup("/homologation/nfse/{id:guid}");
         nfse.MapPost("", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Sefin(storeId,id,"send"));
         nfse.MapGet("", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Sefin(storeId,id,"status"));
+        nfse.MapGet("/mail", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.FiscalMailHistory(storeId,id));
+        nfse.MapPost("/mail", (Guid storeId,Guid id,FiscalMailInput input,AuthFlow f) => f.Fiscal.FiscalMailHistory(storeId,id,input));
         nfse.MapGet("/danfse.pdf", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Sefin(storeId,id,"pdf"));
         nfse.MapGet("/original/danfse.pdf", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Sefin(storeId,id,"original-pdf"));
         nfse.MapGet("/xml", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Sefin(storeId,id,"xml"));

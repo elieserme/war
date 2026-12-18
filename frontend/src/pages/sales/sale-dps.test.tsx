@@ -313,14 +313,12 @@ it('downloads current and replaced DANFSe PDFs using the key displayed for each'
     originalKey: 'original',
     number: '8',
   });
-  const read = vi
-    .spyOn(client, 'rawRequest')
-    .mockImplementation(
-      async () =>
-        new Response('%PDF-1.4', {
-          headers: { 'Content-Type': 'application/pdf' },
-        }),
-    );
+  const read = vi.spyOn(client, 'rawRequest').mockImplementation(
+    async () =>
+      new Response('%PDF-1.4', {
+        headers: { 'Content-Type': 'application/pdf' },
+      }),
+  );
   const names: string[] = [];
   const click = vi
     .spyOn(HTMLAnchorElement.prototype, 'click')
@@ -349,4 +347,74 @@ it('downloads current and replaced DANFSe PDFs using the key displayed for each'
     click.mockRestore();
     read.mockRestore();
   }
+});
+it('requires explicit confirmation and shows SMTP acceptance separately from delivery', async () => {
+  const key = 'test-key';
+  const recipient = 'fiscal@example.invalid';
+  vi.spyOn(api, 'get')
+    .mockResolvedValueOnce({
+      ...reply,
+      status: 'nfse_authorized',
+      mailEnabled: true,
+      key,
+    })
+    .mockResolvedValueOnce([])
+    .mockResolvedValue([
+      {
+        key,
+        id: 'job',
+        createdAt: '2026-12-18T15:00:00Z',
+        attempts: 2,
+        status: 'accepted',
+      },
+    ]);
+  const post = vi.spyOn(api, 'post').mockResolvedValue({});
+  await mount(<Declaration {...doc} status="nfse_authorized" manage />);
+  await vi.waitFor(() =>
+    expect(button('Enviar XML e PDF por e-mail')).toBeTruthy(),
+  );
+  button('Enviar XML e PDF por e-mail')!.click();
+  await vi.waitFor(() =>
+    expect(button('Confirmar envio por e-mail')).toBeTruthy(),
+  );
+  const form = host.querySelector('form')!;
+  host.querySelector<HTMLInputElement>('[name=recipient]')!.value = recipient;
+  form.requestSubmit();
+  expect(post).not.toHaveBeenCalled();
+  host.querySelector<HTMLInputElement>('[name=confirm]')!.checked = true;
+  form.requestSubmit();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('Aceito pelo servidor SMTP'),
+  );
+  expect(host.textContent).toContain('não confirma a entrega');
+  expect(post).toHaveBeenCalledExactlyOnceWith(path + '/mail', {
+    key,
+    recipient,
+    id: expect.stringMatching(/-7...-/),
+  });
+  expect(button('Enviar XML e PDF por e-mail')).toBeUndefined();
+});
+it('keeps mail history after cancellation without offering a resend', async () => {
+  vi.spyOn(api, 'get')
+    .mockResolvedValueOnce({
+      ...reply,
+      status: 'nfse_cancelled',
+      mailEnabled: true,
+      hasMail: true,
+      key: 'note',
+    })
+    .mockResolvedValue([
+      {
+        key: 'note',
+        id: 'job',
+        createdAt: '2026-12-18T15:00:00Z',
+        attempts: 6,
+        status: 'failed',
+      },
+    ]);
+  await mount(<Declaration {...doc} status="nfse_cancelled" manage />);
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('Tentativas esgotadas'),
+  );
+  expect(button('Solicitar novo envio')).toBeUndefined();
 });
