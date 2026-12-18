@@ -11,12 +11,13 @@ internal sealed record RecheckInput(Guid Id,string Reason);
 internal sealed partial class FiscalService
 {
     private const string RecheckAction = "recheck_sp65";
+    private const string InvoiceRecheck = "recheck_55";
 
     private static bool Recoverable(string? code) =>
         code is "217" or "204" or "539" or "103" or "105" or "999" or "exchange_failed";
 
     private IQueryable<DocumentEvent> Rechecks(Guid store) =>
-        Rows<DocumentEvent>(store).Where(x => x.Action == RecheckAction);
+        Rows<DocumentEvent>(store).Where(x => (x.Action == RecheckAction || x.Action == InvoiceRecheck));
 
     internal async Task<IResult> RetailIssues(Guid store,Guid? after)
     {
@@ -44,16 +45,16 @@ internal sealed partial class FiscalService
         var request = JsonSerializer.Serialize(input,Wire);
         var prior = await Rows<DocumentEvent>(store).SingleOrDefaultAsync(x => x.Id == input.Id,Ct);
         if (prior != null)
-            return prior.DocumentId == id && prior.Action == RecheckAction && prior.ActorId == db.Scope.ActorId &&
+            return prior.DocumentId == id && (prior.Action == RecheckAction || prior.Action == InvoiceRecheck) && prior.ActorId == db.Scope.ActorId &&
                 prior.Request == request ? Results.Ok(new { input.Id,documentId = id }) : Error(409,"event_conflict");
-        var job = await Rows<FiscalDispatch>(store).SingleOrDefaultAsync(x => x.DocumentId == id && x.Authorizer == "SP65",Ct);
+        var job = await Rows<FiscalDispatch>(store).SingleOrDefaultAsync(x => x.DocumentId == id && !x.IsReturn,Ct);
         if (job == null) return Missing();
         if (job.Status != "review" || !Recoverable(job.Code) || await Rechecks(store).AnyAsync(x => x.DocumentId == id,Ct))
             return Error(409,"recheck_unavailable");
         var doc = await Rows<LocalDocument>(store).SingleAsync(x => x.Id == id,Ct);
         if (doc.Status != "validated" || doc.SignedXml == null || doc.Digest != job.Digest ||
             Digest(doc.SignedXml) != job.Digest) return Error(409,"archive_mismatch");
-        Record(doc,input.Id,RecheckAction,request,reason);
+        Record(doc,input.Id,doc.Model == "55" ? InvoiceRecheck : RecheckAction,request,reason);
         // One extra lookup-only cycle. Never return to pending or reset the reservation.
         job.Status = "lookup";
         job.Attempts = 0;
@@ -89,12 +90,9 @@ internal sealed partial class FiscalService
             if (doc != null)
             {
                 if (doc.Model is not ("55" or "65") || doc.Status != "validated") return Error(409,"validated_nfe_required");
-                if (doc.Model == "65")
-                {
-                    await CommercialLock();
-                    if (!await Sources(store).AnyAsync(x => x.Id == doc.SaleId && x.Status == "completed" && x.ReturnedAmount == 0,Ct))
-                        return Error(409,"source_changed");
-                }
+                await CommercialLock();
+                if (!await Sources(store).AnyAsync(x => x.Id == doc.SaleId && x.Status == "completed" && x.ReturnedAmount == 0,Ct))
+                    return Error(409,"source_changed");
                 xml = doc.SignedXml;
                 digest = doc.Digest;
             }
@@ -116,10 +114,14 @@ internal sealed partial class FiscalService
             db.Add(job);
         }
         if (protocol) return job.ProtocolXml == null ? Missing() : Results.Content(job.ProtocolXml,"application/xml");
-        var canRecheck = job.Authorizer == "SP65" && job.Status == "review" && Recoverable(job.Code) &&
+        var canRecheck = !job.IsReturn && job.Status == "review" && Recoverable(job.Code) &&
             !await Rechecks(store).AnyAsync(x => x.DocumentId == id,Ct);
-        return Results.Json(new { canRecheck,job.DocumentId,job.IsReturn,job.Authorizer,model = job.AccessKey.Substring(20,2),issuerState = NfeJurisdiction.DispatchRoute(job.AccessKey)?.State,job.AccessKey,
-            status = job.CancelStatus == "cancelled" ? "cancelled" : job.Status,job.CancelStatus,job.CancelProtocol,job.Attempts,job.Code,job.Protocol,
+        var events = await Rows<DocumentEvent>(store).Where(e => e.DocumentId == id &&
+            (e.Action == "nfe_cancel" || e.Action == "nfe_correct")).OrderByDescending(e => e.Revision)
+            .Select(e => new { e.Revision,e.Action,e.Status,e.Protocol,e.CreatedAt,e.Reason }).ToListAsync(Ct);
+        var cancelled = events.Any(e => e.Action == "nfe_cancel" && e.Status == "accepted");
+        return Results.Json(new { canRecheck,events,job.DocumentId,job.IsReturn,job.Authorizer,model = job.AccessKey.Substring(20,2),issuerState = NfeJurisdiction.DispatchRoute(job.AccessKey)?.State,job.AccessKey,
+            status = cancelled || job.CancelStatus == "cancelled" ? "cancelled" : job.Status,job.CancelStatus,job.CancelProtocol,job.Attempts,job.Code,job.Protocol,
             job.CheckedAt,job.ServiceCode,nextAttempt = job.Status is "lookup" or "pending" ? (DateTime?)job.NextAttempt : null,
             environment = "homologation" },statusCode:created ? 202 : 200);
     }

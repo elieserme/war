@@ -33,6 +33,9 @@ internal static class FiscalRoutes
         jobs.MapPost("/recheck", (Guid storeId, Guid id, RecheckInput input, AuthFlow f) =>
             f.Fiscal.Recheck(storeId,id,input));
         jobs.MapGet("/receipt", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.RetailReceipt(storeId,id));
+        jobs.MapGet("/processed", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Processed(storeId,id));
+        jobs.MapPost("/invoice-events", (Guid storeId,Guid id,InvoiceEventInput input,AuthFlow f) =>
+            f.Fiscal.InvoiceEvent(storeId,id,input));
         jobs.MapGet("/protocol", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.Dispatch(storeId,id,false,true));
         var returns = group.MapGroup("/simulation/returns");
         returns.MapPost("", (Guid storeId, ReturnInput input, AuthFlow f) => f.Fiscal.IssueReturn(storeId,input));

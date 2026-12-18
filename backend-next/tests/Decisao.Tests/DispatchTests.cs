@@ -21,6 +21,35 @@ public sealed partial class IdentityTests
         public override DateTimeOffset GetUtcNow() => Time;
     }
 
+    private sealed class InvoiceGateway : ISefazTransport
+    {
+        public int Sent;
+        public Task<string> Exchange(FiscalPacket packet,FiscalAction action,CancellationToken ct)
+        {
+            using var request = SefazXml.Request(action,packet.Key,packet.Xml);
+            var lookup = action == FiscalAction.Lookup;
+            if (!lookup)
+            {
+                Assert.Equal(FiscalAction.InvoiceEvent,action);
+                Assert.Equal("/ws/nferecepcaoevento4.asmx",request.RequestUri!.AbsolutePath);
+                if (++Sent == 1) throw new IOException("Lost reply");
+            }
+            const string ns = "http://www.portalfiscal.inf.br/nfe";
+            var type = lookup ? "110110" : "110111";
+            var item = $"""
+                <retEvento versao="1.00"><infEvento><tpAmb>2</tpAmb><cOrgao>35</cOrgao><chNFe>{packet.Key}</chNFe>
+                <tpEvento>{type}</tpEvento><nSeqEvento>1</nSeqEvento><cStat>135</cStat><nProt>135260000000002</nProt></infEvento></retEvento>
+                """;
+            var service = lookup ? "NFeConsultaProtocolo4" : "NFeRecepcaoEvento4";
+            var inner = lookup
+                ? $"""<retConsSitNFe versao="4.00" xmlns="{ns}"><cUF>35</cUF><tpAmb>2</tpAmb><cStat>100</cStat><chNFe>{packet.Key}</chNFe><procEventoNFe>{item}</procEventoNFe></retConsSitNFe>"""
+                : $"""<retEnvEvento versao="1.00" xmlns="{ns}"><tpAmb>2</tpAmb><cOrgao>35</cOrgao><cStat>128</cStat>{item}</retEnvEvento>""";
+            return Task.FromResult($"""
+                <Envelope xmlns="http://www.w3.org/2003/05/soap-envelope"><Body><nfeResultMsg xmlns="{ns}/wsdl/{service}">{inner}</nfeResultMsg></Body></Envelope>
+                """);
+        }
+    }
+
     private sealed class TestAuthorizer(string scenario,string host) : ISefazTransport
     {
         public int Sends;
@@ -156,6 +185,54 @@ public sealed partial class IdentityTests
         Assert.False(await Run(scope));
         Assert.Equal(1,gateway.Sends);
         Assert.Equal(2,gateway.Checks);
-        Assert.Equal(scenario == "direct" ? 0 : scenario == "mismatch" ? 6 : 1,gateway.Lookups);
+        if (scenario == "mismatch")
+        {
+            await Call(c,route+"/processed",status:404);
+            Assert.True(final.GetProperty("canRecheck").GetBoolean());
+            {
+                var again = new { id = Ids.New(),reason = "Consultar apenas pela chave" };
+                await Call(c,route+"/recheck",again,202);
+                await Call(c,route+"/recheck",again);
+                Assert.Equal("lookup",Value(await Call(c,route),"status"));
+                Assert.True(await Run(scope));
+                Assert.Equal(1,gateway.Sends);
+                await Call(c,route+"/recheck",again with {id=Ids.New()},409);
+            }
+        }
+        else
+        {
+            var processed = XElement.Parse(await c.GetStringAsync(route+"/processed"));
+            XNamespace n = "http://www.portalfiscal.inf.br/nfe";
+            Assert.Equal(n+"nfeProc",processed.Name);
+            Assert.NotNull(processed.Element(n+"NFe"));
+            Assert.Equal("135260000000001",processed.Element(n+"protNFe")!.Element(n+"infProt")!.Element(n+"nProt")!.Value);
+        }
+        if (scenario == "direct" && state == "SP")
+        {
+            var events = route+"/invoice-events";
+            var correct = new { id = Ids.New(),action = "correct",reason = "Corrigir a referencia interna do pedido de teste" };
+            var cancel = new { id = Ids.New(),action = "cancel",reason = "Venda de teste desfeita antes da saida",goodsNotDispatched = true };
+            await Call(c,events,cancel with {goodsNotDispatched = false},422);
+            await Call(c,events,correct,202);
+            await Call(c,events,correct);
+            await Call(c,events,cancel,409);
+            var fake = new InvoiceGateway();
+            var queue = new FiscalQueue(db.Session,fake,clock);
+            Assert.True(await queue.RunOne(scope,default));
+            Assert.False(await queue.RunOne(scope,default));
+            clock.Time = clock.Time.AddMinutes(3);
+            Assert.True(await queue.RunOne(scope,default));
+            Assert.Equal(1,fake.Sent);
+            Assert.Equal("accepted",Value((await Call(c,route)).GetProperty("events")[0],"status"));
+            clock.Time = DateTimeOffset.UtcNow;
+            await Call(c,events,cancel,202);
+            await Call(c,"../sales-orders/"+Id(sale)+"/cancel",new { cancel.reason },409);
+            Assert.True(await queue.RunOne(scope,default));
+            Assert.Equal("cancelled",Value(await Call(c,route),"status"));
+            await Call(c,events,cancel);
+            await Call(c,events,correct with {id = Ids.New()},409);
+            Assert.Equal(2,fake.Sent);
+        }
+        Assert.Equal(scenario == "direct" ? 0 : scenario == "mismatch" ? 7 : 1,gateway.Lookups);
     }
 }

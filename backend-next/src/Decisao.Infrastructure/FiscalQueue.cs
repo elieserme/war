@@ -24,6 +24,7 @@ public sealed partial class FiscalQueue(CompanySession session,ISefazTransport t
             route = route with { Authorizer = "SP65" };
         }
         var actor = new CompanyScope(scope.TenantId,scope.CompanyId,scope.WorkerId,Ids.New());
+        if (!scope.Retail && scope.State == "SP" && await InvoiceEventOne(scope,actor,ct)) return true;
         if (scope.Retail && await CancelOne(scope,actor,ct)) return true;
         if (scope.Retail && transport is IInvalidationTransport invalidator &&
             await InvalidateOne(scope,actor,invalidator,ct)) return true;

@@ -7,6 +7,7 @@ import { Confirmation } from '../fiscal/fiscal-confirmation';
 import { operationId, type Series } from '../fiscal/fiscal-next';
 import { downloadXml, Receipt, receipt } from '../fiscal/fiscal-receipt';
 import { explain } from '../settings/tax-panel';
+import { InvoiceActions, type InvoiceEvent } from './sale-invoice-actions';
 import {
   InvoiceFields,
   invoiceLayout,
@@ -24,6 +25,11 @@ type Profile = {
 };
 type Scope = { base: string; scope: unknown[]; refresh: (id: string) => void };
 type Job = {
+  model: string;
+  documentId: string;
+  environment: string;
+  events?: InvoiceEvent[];
+  canRecheck?: boolean;
   authorizer: string;
   accessKey: string;
   cancelStatus?: string;
@@ -308,6 +314,7 @@ export function SaleDocumentStatus({
   saleId,
   cancel = false,
   model = '65',
+  manage = false,
 }: Scope & {
   id: string;
   status: string;
@@ -315,6 +322,7 @@ export function SaleDocumentStatus({
   saleId?: string;
   cancel?: boolean;
   model?: '55' | '65';
+  manage?: boolean;
 }) {
   const url = base + '/homologation/dispatches/' + id;
   const [confirm, setConfirm] = useState(false);
@@ -333,6 +341,7 @@ export function SaleDocumentStatus({
       }
     },
     refetchInterval: (q) =>
+      ['pending', 'lookup'].includes(q.state.data?.events?.[0]?.status ?? '') ||
       ['pending', 'lookup'].includes(
         q.state.data?.cancelStatus ?? q.state.data?.status ?? '',
       )
@@ -405,6 +414,22 @@ export function SaleDocumentStatus({
           {j.protocol && ' · Protocolo ' + j.protocol}
         </p>
       )}
+      {model === '55' &&
+        j?.model === '55' &&
+        j.documentId === id &&
+        j.environment === 'homologation' &&
+        job.isSuccess && (
+          <InvoiceActions
+            job={j}
+            url={url}
+            manage={manage}
+            cancel={cancel}
+            refresh={async () => {
+              refresh(id);
+              await job.refetch();
+            }}
+          />
+        )}
       {j?.cancelStatus ? (
         <p role="status">
           Cancelamento · {labels[j.cancelStatus] ?? j.cancelStatus}

@@ -92,6 +92,19 @@ Na venda de balcão concluída no dia, abra **Conferência tributária**. Use um
 
 1. Escolha **Preparar NF-e de homologação**. Confira o A1 e selecione a série central 55. Preencha os endereços do emitente e do destinatário. A identificação do comprador vem da venda. Para contribuinte, informe a IE. Para contribuinte ou isento, indique se é consumidor final.
 2. Informe a modalidade do frete. A opção sem transporte só aparece para operação interna sem frete cobrado. A API usa o frete e as despesas da venda. Para CSOSN 500, informe os valores de ICMS retido de cada item. São aceitos dinheiro, Pix estático e cartão em máquina independente.
-3. Reserve o número. Confira os dados arquivados, assine com o A1 e solicite o envio em homologação. Acompanhe a situação do autorizador e o protocolo. O XML assinado fica disponível para download. Impressão de DANFE e cancelamento pela tela continuam restritos à NFC-e de SP.
+3. Reserve o número. Confira os dados arquivados, assine com o A1 e solicite o envio em homologação. Acompanhe a situação do autorizador e o protocolo. O XML assinado fica disponível para download. Para os recursos posteriores à autorização, consulte a seção seguinte.
 
 A API valida os documentos, a compatibilidade dos municípios, os pagamentos e o cenário tributário. A autorização externa depende do Worker e das configurações do ambiente de testes.
+
+### DANFE A4, XML autorizado e eventos da NF-e
+
+Em **Documentos da venda**, selecione a NF-e 55. **XML com protocolo** baixa o arquivo processado com a nota assinada e o protocolo original. **Visualizar DANFE A4** abre a prévia de teste com a chave, código de barras, destinatário, itens e totais. Use **Imprimir A4**. A prévia não tem valor fiscal. O arquivo original continua disponível após cancelamento.
+
+Se a autorização exigir revisão e a consulta adicional estiver disponível, escolha **Consultar pela chave** e informe a justificativa. Essa operação exige `fiscal.manage`. A consulta não retransmite a nota.
+
+Para uma venda autorizada em SP, com o Worker de homologação do modelo 55 ativo, há duas ações adicionais.
+
+- **Emitir CC-e** exige `fiscal.manage`. Informe o texto consolidado e confira se ele inclui as correções anteriores. A aplicação não verifica o mérito fiscal do texto.
+- **Cancelar NF-e** exige também `sales.cancel`. Confirme que a mercadoria não saiu. O cancelamento fiscal e o estorno da venda são operações distintas.
+
+Confirme a ação e acompanhe o histórico. Em caso de resposta incerta, o Worker consulta a chave. Se o estado chegar a revisão, confira a situação no autorizador antes de qualquer intervenção. O histórico guarda os pedidos e protocolos. A CC-e não substitui os dados no XML original.

@@ -205,6 +205,13 @@ internal sealed partial class CatalogService
         d.Status = "confirmed";
     }
 
+    private IQueryable<LocalDocument> InvoiceDocuments(Sale sale) => db.Set<LocalDocument>().Where(d =>
+        d.TenantId == Tenant && d.CompanyId == Company && d.StoreId == sale.StoreId && d.Model == "55" && d.SaleId == sale.Id);
+
+    private Task<bool> InvoiceCancellationBlocksRefund(Sale sale) => InvoiceDocuments(sale).AnyAsync(d =>
+        db.Set<DocumentEvent>().Any(e => e.TenantId == Tenant && e.CompanyId == Company && e.StoreId == sale.StoreId &&
+            e.DocumentId == d.Id && e.Revision == d.Revision && e.Action == "nfe_cancel" && e.Status != "rejected"),Ct);
+
     private IQueryable<FiscalDispatch> RetailDispatches(Sale sale) =>
         from job in db.Set<FiscalDispatch>()
         join doc in db.Set<LocalDocument>() on new { job.TenantId,job.CompanyId,job.StoreId,job.DocumentId }
@@ -227,6 +234,9 @@ internal sealed partial class CatalogService
             case ("cancel", "draft" or "quote" or "confirmed" or "completed"):
                 if (await RetailDispatches(d).AnyAsync(x => x.Status != "rejected" && x.CancelStatus != "cancelled",Ct))
                     throw Conflict("nfce_cancellation_required");
+                if (await InvoiceDocuments(d).AnyAsync(doc => doc.Status != "cancelled" &&
+                    db.Set<FiscalDispatch>().Any(j => j.TenantId == Tenant && j.CompanyId == Company && j.StoreId == d.StoreId &&
+                        j.DocumentId == doc.Id && j.Status != "rejected"),Ct)) throw Conflict("nfe_cancellation_required");
                 d.CancelReason = Text(body?.Reason, "reason");
                 if (d.Status == "confirmed") await SaleStock(d, "release");
                 if (d.Status == "completed") await VoidSale(d);

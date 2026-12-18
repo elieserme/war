@@ -6,7 +6,7 @@ using System.Xml.Linq;
 
 namespace Decisao.Infrastructure;
 
-public enum FiscalAction { Status, Submit, Lookup, Cancel }
+public enum FiscalAction { Status, Submit, Lookup, Cancel, InvoiceEvent }
 public sealed record SefazReply(string Code,string? Protocol = null,string? Xml = null);
 
 public static partial class SefazXml
@@ -47,7 +47,7 @@ public static partial class SefazXml
     private static (string Service,string Method,string Result) Operation(FiscalAction action) => action switch {
         FiscalAction.Status => ("NFeStatusServico4","nfeStatusServicoNF","retConsStatServ"),
         FiscalAction.Submit => ("NFeAutorizacao4","nfeAutorizacaoLote","retEnviNFe"),
-        FiscalAction.Cancel => ("NFeRecepcaoEvento4","nfeRecepcaoEvento","retEnvEvento"),
+        FiscalAction.Cancel or FiscalAction.InvoiceEvent => ("NFeRecepcaoEvento4","nfeRecepcaoEvento","retEnvEvento"),
         FiscalAction.Lookup => ("NFeConsultaProtocolo4","nfeConsultaNF","retConsSitNFe"),
         _ => throw new ArgumentOutOfRangeException(nameof(action))
     };
@@ -60,7 +60,7 @@ public static partial class SefazXml
         var data = action switch {
             FiscalAction.Status => $"""<consStatServ xmlns="{N}" versao="4.00"><tpAmb>2</tpAmb><cUF>{route.Code}</cUF><xServ>STATUS</xServ></consStatServ>""",
             FiscalAction.Lookup => $"""<consSitNFe xmlns="{N}" versao="4.00"><tpAmb>2</tpAmb><xServ>CONSULTAR</xServ><chNFe>{key}</chNFe></consSitNFe>""",
-            FiscalAction.Cancel => xml,
+            FiscalAction.Cancel or FiscalAction.InvoiceEvent => xml,
             _ => $"""<enviNFe xmlns="{N}" versao="4.00"><idLote>{key.Substring(25,9)}</idLote><indSinc>1</indSinc>{xml}</enviNFe>"""
         };
         var body = $"""<Envelope xmlns="{Soap}"><Body><nfeDadosMsg xmlns="{ns}">{data}</nfeDadosMsg></Body></Envelope>""";
@@ -71,7 +71,7 @@ public static partial class SefazXml
 
     public static SefazReply Parse(FiscalAction action,string response,string key,string xml)
     {
-        if (action == FiscalAction.Cancel) throw new InvalidDataException();
+        if (action is FiscalAction.Cancel or FiscalAction.InvoiceEvent) throw new InvalidDataException();
         var route = NfeJurisdiction.DispatchRoute(key) ?? throw new InvalidDataException();
         var (service,_,result) = Operation(action);
         var root = Read(response);

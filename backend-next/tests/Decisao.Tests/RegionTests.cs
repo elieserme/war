@@ -78,7 +78,7 @@ public sealed partial class IdentityTests
                 };
                 foreach (var action in Enum.GetValues<FiscalAction>())
                 {
-                    if (action == FiscalAction.Cancel)
+                    if (action == FiscalAction.Cancel || action == FiscalAction.InvoiceEvent && state != "SP")
                     {
                         Assert.Throws<InvalidDataException>(() => SefazXml.Request(action,access,signed));
                         continue;
@@ -88,6 +88,7 @@ public sealed partial class IdentityTests
                     Assert.Equal(endpoint,request.RequestUri.Host);
                     Assert.Empty(request.RequestUri.Query);
                     var body = await request.Content!.ReadAsStringAsync();
+                    if (action == FiscalAction.InvoiceEvent) Assert.Equal("/ws/nferecepcaoevento4.asmx",request.RequestUri.AbsolutePath);
                     if (action == FiscalAction.Status) Assert.Contains($"<cUF>{municipality[..2]}</cUF>",body);
                     if (action == FiscalAction.Submit) Assert.Contains(signed,body);
                     if (action == FiscalAction.Lookup) Assert.Contains($"<chNFe>{access}</chNFe>",body);

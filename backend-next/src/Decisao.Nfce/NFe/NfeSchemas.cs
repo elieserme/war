@@ -12,6 +12,22 @@ internal static class NfeSchemas
     private static readonly Lazy<XmlSchemaSet> Events = new(() => Compile("envEvento_v1.00.xsd"));
     private static readonly Lazy<XmlSchemaSet> Cancel = new(() => Compile("e110111_v1.00.xsd"));
 
+    private static readonly Lazy<XmlSchemaSet> Correction = new(() => Compile("e110110_v1.00.xsd"));
+
+    internal static string Conditions => Correction.Value.Schemas().Cast<XmlSchema>()
+        .SelectMany(s => s.Items.OfType<XmlSchemaElement>())
+        .SelectMany(e => ((XmlSchemaComplexType)e.ElementSchemaType!).ContentTypeParticle is XmlSchemaSequence seq
+            ? seq.Items.OfType<XmlSchemaElement>() : Enumerable.Empty<XmlSchemaElement>())
+        .Where(e => e.Name == "xCondUso")
+        .SelectMany(e => ((XmlSchemaSimpleTypeRestriction)((XmlSchemaSimpleType)e.ElementSchemaType!).Content!).Facets.OfType<XmlSchemaEnumerationFacet>())
+        .Select(e => e.Value!).First(v => v.StartsWith("A Carta de Correcao ",StringComparison.Ordinal));
+
+    internal static void ValidateCorrection(string envelope,string detail)
+    {
+        Validate(detail,Correction.Value,"detEvento");
+        Validate(envelope,Events.Value,"envEvento");
+    }
+
     private static XmlSchemaSet Compile(string schemaFile)
     {
         var assembly = typeof(Unimake.Business.DFe.Xml.NFe.NFe).Assembly;

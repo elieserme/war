@@ -941,3 +941,20 @@ Se houver divergência de cadastro, certificado ou caixa, preserve a base e veri
 - O Worker padrão continua no modelo 55. Para testes externos de NFC-e, configure uma instância separada com os mesmos controles de escopo e chaves, `Fiscal__IssuerState=SP`, `Fiscal__Model=65`, `Fiscal__EnableSpHomologation=false` e `Fiscal__EnableHomologation=true`. Essa configuração habilita tráfego externo real, inclusive para notas pendentes. Os [serviços NFC-e de São Paulo](https://portal.fazenda.sp.gov.br/servicos/nfce/Paginas/WebServices.aspx) são separados dos de NF-e.
 - O emissor offline inicial atende vendas internas com itens de fator 1, consumidor anônimo ou CPF e grupos tributários simples sem valores destacados. A diferença de até cinco minutos entre a venda e a emissão é um limite técnico deste protótipo. Não representa prazo legal.
 - A homologação externa, o controle dos prazos fiscais, a custódia e a renovação do A1 nos dispositivos, a política de contingência por UF e os testes de impressão física seguem pendentes.
+
+### Pós-autorização da NF-e de venda em homologação
+
+A base é `/v1/fiscal/establishments/{storeId}/homologation/dispatches/{id}`. Os sufixos abaixo atendem documentos de venda. Não habilitam transmissão em produção.
+
+| Operação | Permissão | Resultado |
+|---|---|---|
+| GET `/processed` | `fiscal.read` | NF-e 55 assinada e protocolo em `nfeProc` 4.00. A API confere chave, ambiente, protocolo e resumo do arquivo. |
+| POST `/recheck` | `fiscal.manage` | Uma rodada adicional de consulta por chave quando `canRecheck` for verdadeiro. Use UUID v7 em `id` e justificativa em `reason`. |
+| POST `/invoice-events` | `fiscal.manage` | Evento de NF-e 55 em SP. Cancelar exige também `sales.cancel`. |
+| GET na base | `fiscal.read` | Campo `events` por revisão decrescente. Consulte o protocolo do evento separadamente do protocolo de autorização. |
+
+Envie `id` UUID v7, `action` igual a `correct` ou `cancel`, e `reason` com pelo menos 15 caracteres. Para cancelamento, envie também `goodsNotDispatched: true`. A API de teste limita o cancelamento a 24 horas após autorização e a justificativa a 255 caracteres. Para CC-e, aceita texto consolidado de até 1000 caracteres e até 20 sequências aceitas. Repetir a mesma operação com o mesmo ID e autor recupera o pedido. Alterar o conteúdo mantendo o ID gera conflito.
+
+Os eventos 110110 e 110111 usam o A1 do estabelecimento, o ambiente 2 e a instância do Worker de NF-e SP. A API registra o envelope assinado em `simulation.document_event`. As revisões são imutáveis e o escopo inclui contratante, empresa e estabelecimento. O Worker reserva a revisão sob o bloqueio fiscal da loja. Antes de transmitir, confirma em banco a transição de `pending` para `lookup`. Uma perda de resposta só permite consultas por chave. O limite é de oito tentativas com intervalos de dois minutos. O resultado pode ser `accepted`, `rejected` ou `review`. Eventos sem resultado confirmado impedem nova solicitação. Uma revisão requer intervenção manual.
+
+O cancelamento aceito muda o documento local e preserva o protocolo original. O estorno comercial continua separado. Não há migração adicional. Atualize a API e o Worker juntos. As verificações locais usam PostgreSQL, certificado sintético e serviços simulados. A validação com o autorizador externo permanece pendente.

@@ -153,6 +153,21 @@ internal sealed partial class NfeWriter : INfeWriter
         return envelope;
     }
 
+    internal static string Correct(string access,int sequence,string text,DateTimeOffset now,
+        X509Certificate2 certificate,RSA key)
+    {
+        var detail = E("detEvento",new XAttribute("versao","1.00"),E("descEvento","Carta de Correcao"),
+            E("xCorrecao",text),E("xCondUso",NfeSchemas.Conditions));
+        var info = E("infEvento",new XAttribute("Id","ID110110"+access+sequence.ToString("00",Inv)),
+            E("cOrgao","35"),E("tpAmb","2"),E("CNPJ",access.Substring(6,14)),E("chNFe",access),
+            E("dhEvento",now.ToOffset(TimeSpan.FromHours(-3)).ToString("yyyy-MM-dd'T'HH:mm:sszzz",Inv)),
+            E("tpEvento","110110"),E("nSeqEvento",sequence),E("verEvento","1.00"),detail);
+        var signed = SignElement(E("evento",new XAttribute("versao","1.00"),info),certificate,key);
+        var envelope = $"""<envEvento xmlns="{Ns}" versao="1.00"><idLote>{access.Substring(25,9)}</idLote>{signed}</envEvento>""";
+        NfeSchemas.ValidateCorrection(envelope,detail.ToString(SaveOptions.DisableFormatting));
+        return envelope;
+    }
+
     private static string SignElement(XElement element,X509Certificate2 certificate,RSA key)
     {
         var xml = new XmlDocument { PreserveWhitespace = true,XmlResolver = null };

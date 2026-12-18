@@ -14,7 +14,8 @@ internal static class NfeHomologation
             FiscalAction.Lookup => "NFeConsultaProtocolo4",
             FiscalAction.Submit => "NFeAutorizacao4",
             FiscalAction.Cancel when route.Authorizer == "SP65" => "NFeRecepcaoEvento4",
-            FiscalAction.Cancel => throw new InvalidDataException(),
+            FiscalAction.InvoiceEvent when route.Authorizer == "SP" => "NFeRecepcaoEvento4",
+            FiscalAction.Cancel or FiscalAction.InvoiceEvent => throw new InvalidDataException(),
             _ => throw new ArgumentOutOfRangeException(nameof(action))
         };
         var legacy = action switch

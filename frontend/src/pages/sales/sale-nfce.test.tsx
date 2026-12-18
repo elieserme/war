@@ -370,3 +370,18 @@ it('keeps retail cancellation and printing away from model 55', async () => {
   expect(button('Cancelar NFC-e')).toBeUndefined();
   expect(button('Baixar XML')).toBeTruthy();
 });
+
+it('shows the A4 controls for a matching invoice dispatch', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({
+    ...authorized,
+    authorizer: 'SP',
+    model: '55',
+    documentId: 'doc',
+    environment: 'homologation',
+  });
+  mount(<SaleDocumentStatus {...ready} manage model="55" />);
+  await vi.waitFor(() => expect(button('Visualizar DANFE A4')).toBeTruthy());
+  expect(button('Cancelar NFC-e')).toBeUndefined();
+  expect(button('Cancelar NF-e')).toBeUndefined();
+  expect(button('Emitir CC-e')).toBeTruthy();
+});
