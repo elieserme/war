@@ -32,11 +32,16 @@ public sealed class OfflineRegister(string databasePath,OfflineProfile profile)
 {
     internal Guid StoreId => profile.StoreId;
     private static readonly JsonSerializerOptions Wire = JsonSerializerOptions.Web;
-    private SqliteConnection Open()
+    private void Validate()
     {
         if (!Path.IsPathFullyQualified(databasePath) || !Ids.IsV7(profile.TerminalId) || !Ids.IsV7(profile.SeriesId) ||
             !Ids.IsV7(profile.StoreId) || profile.Series is < 1 or > 889 || profile.LastNumber < 0)
             throw new InvalidOperationException("Invalid register");
+    }
+
+    private SqliteConnection Open()
+    {
+        Validate();
         var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = databasePath,Pooling = false }.ToString());
         db.Open();
         return db;
@@ -44,9 +49,22 @@ public sealed class OfflineRegister(string databasePath,OfflineProfile profile)
 
     public OfflineNote Issue(CashSale sale,Street address,Contingency contingency,X509Certificate2 cert)
     {
-        var request = JsonSerializer.Serialize(new { sale,address,contingency },Wire);
         using var db = Open();
         using var tx = db.BeginTransaction(deferred:false);
+        var note = IssueInTransaction(tx,sale,address,contingency,cert);
+        tx.Commit();
+        return note;
+    }
+
+    // A host POS can commit the signed archive together with the sale, stock and delivery queue.
+    public OfflineNote IssueInTransaction(SqliteTransaction tx,CashSale sale,Street address,
+        Contingency contingency,X509Certificate2 cert)
+    {
+        var db = tx.Connection ?? throw new InvalidOperationException("No active register transaction");
+        if (Path.GetFullPath(db.DataSource) != Path.GetFullPath(databasePath))
+            throw new InvalidOperationException("Different register database");
+        Validate();
+        var request = JsonSerializer.Serialize(new { sale,address,contingency },Wire);
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
@@ -83,7 +101,6 @@ public sealed class OfflineRegister(string databasePath,OfflineProfile profile)
         cmd.Parameters.AddWithValue("$note",JsonSerializer.Serialize(note,Wire));
         cmd.Parameters.AddWithValue("$digest",note.Digest);
         cmd.ExecuteNonQuery();
-        tx.Commit();
         return note;
     }
 

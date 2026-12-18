@@ -5,6 +5,7 @@
     <RootNamespace>Decisao.Desktop.Core</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../backend-next/src/Decisao.Nfce/Decisao.Nfce.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />

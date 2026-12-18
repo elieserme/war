@@ -9,6 +9,7 @@ using Decisao.Desktop.Core.Sync;
 using Decisao.Desktop.ViewModels;
 
 namespace Decisao.Desktop.Tests;
+using Nfce = Decisao.Desktop.Core.Sales.Nfce;
 
 /// <summary>The answers of the fake API for the NFC-e (docs/11 §14): the sale, the document and the print.</summary>
 static class NfceApi
@@ -23,7 +24,7 @@ static class NfceApi
         ["qrCode"] = status == "authorized" ? "https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p=" + Key + "|3|2" : null,
         ["consultUrl"] = status == "authorized" ? "https://www.homologacao.nfce.fazenda.sp.gov.br/consulta" : null,
         ["authorizedAt"] = status == "authorized" ? "2026-12-15T13:00:00Z" : null, ["messages"] = messages ?? [],
-        ["createdAt"] = "2026-12-15T12:59:58Z",
+        ["createdAt"] = SyncEngine.UtcStamp(-2),
     };
 
     public static JsonObject Print(string saleId, bool nfce) => new()

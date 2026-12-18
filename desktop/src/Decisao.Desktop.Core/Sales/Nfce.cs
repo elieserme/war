@@ -16,6 +16,7 @@ public sealed record NfceDoc(string Id, string SaleId, string Status, string Ser
     public bool Contingency { get; init; }
 
     /// <summary>Printed here without the internet, not yet at the API (<see cref="NfceContingency"/>).</summary>
+    public bool SignedMode { get; init; }
     public bool Offline => Status == NfceContingency.Offline;
 
     /// <summary>The ACBr API still works on it (sent to the SEFAZ, or a cancellation asked).</summary>
@@ -53,7 +54,7 @@ public sealed record NfceDoc(string Id, string SaleId, string Status, string Ser
         }).Where(t => t.Trim().Length > 0));
         return new NfceDoc(node.Str("id"), node.Str("sourceId"), node.Str("status"), node.Str("series"), node.Str("number"),
             node.Str("accessKey"), node.Str("qrCode"), node.Str("consultUrl"), node.Str("environment"), node.Str("authorizedAt"),
-            message.Trim()) { Contingency = node.Bool("contingency") };
+            message.Trim()) { SignedMode = node["nextStore"] != null, Contingency = node.Bool("contingency") };
     }
 }
 
@@ -122,6 +123,8 @@ public static class Nfce
     /// <summary>Asks the ACBr API again now (POST /fiscal-documents/{id}/refresh) and keeps the answer.</summary>
     public static async Task<NfceDoc> RefreshAsync(LocalDb db, ApiClient api, string id, CancellationToken ct = default)
     {
+        if (SignedNfce.Read(db, id) is { } doc)
+            return await SignedNfce.RefreshAsync(db, api, doc, ct).ConfigureAwait(false);
         var answer = await api.PostAsync($"/fiscal-documents/{id}/refresh", null, ct: ct).ConfigureAwait(false)
             ?? throw new FormatException("A API não respondeu a NFC-e.");
         return Keep(db, answer);
@@ -140,7 +143,7 @@ public static class Nfce
     public static async Task<int> FollowAsync(LocalDb db, ApiClient api, CancellationToken ct = default)
     {
         var changed = 0;
-        var waiting = db.Rows("SELECT id, status FROM fiscal_document WHERE status IN ('pending', 'cancelling') AND created_at > $since",
+        var waiting = db.Rows("SELECT id, status FROM fiscal_document WHERE status IN ('pending', 'cancelling') AND (created_at > $since OR json_extract(json,'$.nextStore') IS NOT NULL)",
             r => (r.GetString(0), r.GetString(1)), "since", SyncEngine.UtcStamp(-86400));
         foreach (var (id, status) in waiting)
         {

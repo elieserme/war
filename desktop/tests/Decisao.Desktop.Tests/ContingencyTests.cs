@@ -10,6 +10,7 @@ using Decisao.Desktop.Core.Sales;
 using Decisao.Desktop.Core.Sync;
 
 namespace Decisao.Desktop.Tests;
+using Nfce = Decisao.Desktop.Core.Sales.Nfce;
 
 /// <summary>The NFC-e in contingência off-line (docs/12 §4.5): the certificate kept, the key, the QR code signed,
 /// the nota numbered with the sale, its DANFE and its way to the API.</summary>

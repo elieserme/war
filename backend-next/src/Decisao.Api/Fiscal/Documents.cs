@@ -103,9 +103,11 @@ internal sealed partial class FiscalService
         object? nfe = null;
         if (input.Nfe != null)
         {
+            var desktop = input.Model == "65" && issuer.State == "SP" && sale.Channel == "desktop" &&
+                sale.SellerId == db.Scope.ActorId && can("sales.offline");
             if (service ||
                 input.Nfe.IssuerAddress == null || string.IsNullOrWhiteSpace(issuer.StateRegistration) ||
-                offline == null && (sale.Channel != "counter" || sale.OfflineAt.HasValue) || selected.Length != lines.Length ||
+                offline == null && !desktop && (sale.Channel != "counter" || sale.OfflineAt.HasValue) || selected.Length != lines.Length ||
                 sale.ServiceOrderId != null)
                 return Error(422,"unsupported_nfe_context");
             if (input.Nfe.IssuerAddress.Municipality != issuer.Municipality ||

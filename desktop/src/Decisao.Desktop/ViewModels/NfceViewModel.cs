@@ -7,6 +7,7 @@ using Decisao.Desktop.Core.Sales;
 using Decisao.Desktop.Services;
 
 namespace Decisao.Desktop.ViewModels;
+using Nfce = Decisao.Desktop.Core.Sales.Nfce;
 
 /// <summary>A line of Notas NFC-e: a document, or a request still in the queue (Doc null).</summary>
 public sealed record NfceRowView(string SaleId, string SaleCode, string Status, string Number, string Message, NfceDoc? Doc)
@@ -38,9 +39,9 @@ public sealed partial class NfceViewModel(AppServices services, Action wake) : O
     [NotifyCanExecuteChangedFor(nameof(PrintCommand), nameof(CheckCommand), nameof(IssueAgainCommand))]
     public partial NfceRowView? Selected { get; set; }
 
-    bool CanPrint => Selected?.Doc is { Authorized: true } or { Offline: true };
+    bool CanPrint => Selected?.Doc is { Authorized: true } or { Offline: true } or { SignedMode: true, Contingency: true, Waiting: true };
     bool CanCheck => Selected?.Doc is { Waiting: true };
-    bool CanIssueAgain => Selected?.Doc is { Failed: true } && Session.Can("fiscal.issue");
+    bool CanIssueAgain => Selected?.Doc is { Failed: true, SignedMode: false } && Session.Can("fiscal.issue");
 
     public void Refresh()
     {
@@ -70,12 +71,12 @@ public sealed partial class NfceViewModel(AppServices services, Action wake) : O
     {
         if (Selected?.Doc is not { } doc)
             return;
-        if (doc.Offline)
+        if (doc.Offline || doc.SignedMode)
         {
             // The DANFE of the contingency as it was printed (the API has not answered the nota yet)
             List<string>? lines;
             using (var db = Session.OpenDb())
-                lines = NfceContingency.Printed(db, doc.SaleId);
+                lines = doc.SignedMode ? SignedNfce.Printed(db, doc.Id) : NfceContingency.Printed(db, doc.SaleId);
             if (lines is not null)
                 await services.PrintAsync(lines, "A NFC-e " + doc.Number);
             Message = "";

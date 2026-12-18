@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -46,6 +47,8 @@ public sealed partial class IdentityTests
         var profileUrl = fiscal+"/series/"+seriesId+"/offline-profile";
         await Call(c,fiscal+"/series/"+central+"/offline-profile",status:422);
         var profile = (await c.GetFromJsonAsync<OfflineProfile>(profileUrl))!;
+        var catalog = await Call(c,fiscal+"/homologation/nfce/catalog",new[]{productId});
+        var template = catalog.GetProperty("items").GetProperty(productId.ToString()).Deserialize<RetailItem>(JsonSerializerOptions.Web)!;
         var now = DateTimeOffset.UtcNow;
         var offline = new Contingency(now.AddMinutes(-1),"Falha no acesso a internet");
         var directory = Directory.CreateTempSubdirectory();
@@ -53,8 +56,7 @@ public sealed partial class IdentityTests
         {
             var file = Path.Combine(directory.FullName,"local.db");
             var pos = new OfflineRegister(file,profile);
-            CashSale Sale() => new(Ids.New(),now,cpf,20,[new("PAO FRANCES","SIM","UN",null,"19059090",null,0,
-                "5102","102","07","07",10,2,0)]);
+            CashSale Sale() => new(Ids.New(),now,cpf,20,[template with { Price = 10,Quantity = 2 }]);
             var first = Sale();
             var second = Sale();
             Assert.Empty(pos.Pending());
@@ -88,8 +90,8 @@ public sealed partial class IdentityTests
             await Call(c,endpoint,one,404);
             foreach (var sale in new[] { first,second })
                 await Call(c,"../sales-orders",new { id = sale.SaleId,storeId,channel,offlineAt = now,complete = true,
-                    customerDocument = cpf,items = new[] { new { productId,quantity = 2 } },
-                    payments = new[] { new { paymentMethodId,amount = 20 } } },201);
+                    customerDocument = cpf,items = new[] { new { productId,quantity = "2.0000",unitPrice = "10.00",discountPercent = "0.00" } },
+                    generalDiscountAmount = "0.00",payments = new[] { new { paymentMethodId,amount = "20.00",installments = 1 } } },201);
             var balance = await Current(c,cash);
             await Call(c,endpoint,one with { TerminalId = Ids.New() },422);
             await Call(c,endpoint,one with { SignedXml = one.SignedXml+" " },409);
@@ -108,6 +110,7 @@ public sealed partial class IdentityTests
             Assert.Equal(balance,await Current(c,cash));
             var path = fiscal+"/homologation/dispatches/"+two.Id;
             Assert.Equal("SP65",Value(await Call(c,path),"authorizer"));
+            await Call(c,path+"/receipt",status:404);
             var cs = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN"))
                 { Database = new NpgsqlConnectionStringBuilder(db.Connection).Database,Pooling = false };
             await using var owner = new NpgsqlConnection(cs.ConnectionString);
@@ -125,6 +128,7 @@ public sealed partial class IdentityTests
             Assert.Equal(2,transport.Sends);
             Assert.Equal(2,transport.Lookups);
             Assert.Equal("authorized",Value(await Call(c,path),"status"));
+            Assert.Equal(two.SignedXml,Value(await Call(c,path+"/receipt"),"signedXml"));
         }
         finally { directory.Delete(true); }
     }

@@ -60,7 +60,9 @@ public sealed partial class IdentityTests
                 new { id = debit,paymentMethodId = await Method("debit_card"),amount = 4,cardBrand = "02" }
             ];
         }
-        var saleId = await Create(c,"sales-orders",new { storeId,complete = true,customerDocument = model == "55" ? "12345678909" : null,
+        var desktop = model == "65" && regime == "simples_nacional" && !mixed;
+        var saleId = await Create(c,"sales-orders",new { id = Ids.New(),storeId,complete = true,channel = desktop ? "desktop" : "counter",
+            offlineAt = desktop ? DateTimeOffset.UtcNow : (DateTimeOffset?)null,customerDocument = model == "55" ? "12345678909" : null,
             items = new[] { new { productId,quantity = 2 } },payments });
         var series = await Call(c,fiscal+"/series",new { model = int.Parse(model),series = 1,environment = "homologation" },201);
         await Call(c,fiscal+"/tax/rules",new { scenario = new Scenario(regime,"SP","SP","sale","consumer","19059090",0,null,null),

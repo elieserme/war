@@ -801,7 +801,7 @@ Os testes de integração usam PostgreSQL e respostas SOAP sintéticas. Ainda é
 
 ### NFC-e 65 e contingência offline em São Paulo
 
-O projeto `src/Decisao.Nfce` compila para .NET 10 e 11. A biblioteca fornece o emissor, o arquivo SQLite, a impressão em HTML e a entrega ao servidor. O contrato está em `tests/Decisao.Tests/OfflineNfceTests.cs`. Os testes executam o código C# com vendas dos canais `desktop` e `mobile`. Ainda faltam conectar o Avalonia ao novo emissor e implementar o equivalente nativo no Expo. O formato antigo que transmite apenas a chave e o QR Code é insuficiente para este fluxo.
+O projeto `src/Decisao.Nfce` compila para .NET 10 e 11. A biblioteca fornece o emissor, o arquivo SQLite, a impressão em HTML e a entrega ao servidor. O contrato está em `tests/Decisao.Tests/OfflineNfceTests.cs`. Os testes executam o código C# com vendas dos canais `desktop` e `mobile`. O Avalonia usa a biblioteca em um perfil opcional de homologação. A integração nativa no Expo segue pendente. O formato antigo que transmite apenas a chave e o QR Code é insuficiente para este fluxo.
 
 #### Ambiente e série
 
@@ -825,6 +825,20 @@ O arquivo SQLite usa uma transação de escrita imediata para calcular o próxim
 A API usa os dados comerciais sincronizados e as regras fiscais do servidor para reproduzir o XML com a versão fixada do emissor e o mesmo certificado. Só aceita igualdade byte a byte e preserva a entrada original. Divergências de cadastro, certificado, revisão, horário, série, valores ou assinatura exigem revisão. Preserve o arquivo local. Não gere outra chave para contornar o erro. Antes de renovar o certificado, alterar regras ou atualizar o emissor, concilie pendências de todos os dispositivos.
 
 A entrega pode ocorrer fora de ordem. O terminal só marca a transferência depois de conferir ID da nota, ID da venda, estado local e SHA-256. Em perda de resposta, repita a entrega do mesmo arquivo. A partir da confirmação, apenas o Worker consulta ou transmite à SEFAZ. O estado `validated` confirma a validação local e não equivale à autorização fiscal.
+
+#### PDV Avalonia em homologação
+
+O desktop referencia a biblioteca do repositório pelo projeto Decisao.Desktop.Core. Preserve a estrutura das pastas ao compilar. O aplicativo continua em .NET 10. Use uma base local de testes dedicada à API C# com URL terminada em `/v1`. O perfil vale para um estabelecimento por arquivo SQLite da empresa. Não copie a base entre terminais nem restaure uma cópia antiga para continuar numerando.
+
+1. Sincronize produtos e abra o caixa com o operador que realizará e enviará as vendas. Confira as permissões de vendas, `products.read`, `fiscal.read`, `fiscal.issue` e `sales.offline`.
+2. Em **Configurações → NFC-e**, guarde o mesmo A1 de teste cadastrado na API. Abra **NFC-e SP • Homologação com a API C#** e copie o UUID do terminal.
+3. Cadastre em `POST /series` duas séries de modelo 65 com números distintos e ambiente `homologation`. Na exclusiva informe o UUID em `terminalId`. Na central omita esse campo. Preencha no PDV os UUIDs das séries e o endereço do emitente. A API fornece o código do município.
+4. Clique em **Ativar ou atualizar homologação**, marque a emissão por venda e salve. O preparo verifica estabelecimento, terminal e A1. Envia até 250 UUIDs de produto por chamada a `POST /homologation/nfce/catalog`. Só substitui o catálogo ao concluir todos os lotes. Atualize diariamente pelo horário de São Paulo e após alterações fiscais ou comerciais.
+5. Teste uma venda em dinheiro sem troco. Com conexão, o desktop sincroniza a venda, solicita a emissão na série central, assina no servidor e solicita o envio. Sem conexão, o PDV precisa de catálogo do dia, itens compatíveis e A1 disponível. Falha na emissão local desfaz toda a transação. Uma falha de rede após escolher o fluxo online mantém a solicitação na fila central.
+
+Na contingência, venda, baixa, número, XML, linhas de impressão e fila são gravados na mesma transação SQLite. Após o commit, use **Notas NFC-e** para reimprimir mesmo depois de reiniciar. A fila bloqueia descarte e conserva a identidade do documento nas tentativas. O aceite da entrega mantém a nota pendente até o resultado do autorizador. Após autorização, a API fornece o XML e o protocolo em `GET /homologation/dispatches/{id}/receipt`. O aplicativo confere venda, documento, chave, protocolo e SHA-256 antes de atualizar a impressão.
+
+Se houver divergência de cadastro, certificado ou caixa, preserve a base e verifique o conflito antes de repetir o envio. A reemissão pelo fluxo anterior fica bloqueada para esses documentos. A conciliação de rejeições requer intervenção. As bases sem perfil continuam usando o contrato anterior. Os testes em `desktop/tests/Decisao.Desktop.Tests/SignedNfceTests.cs` usam SQLite real e HTTP simulado. Os testes da API usam PostgreSQL e autorizador simulado.
 
 #### Worker e limites
 

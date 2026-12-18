@@ -5,6 +5,7 @@ using Decisao.Desktop.Core.Data;
 using Decisao.Desktop.Core.Sales;
 
 namespace Decisao.Desktop.Core.Sync;
+using Nfce = Decisao.Desktop.Core.Sales.Nfce;
 
 public sealed record OutboxItem(string Id, string Kind, string EntityId, string Status, string Error, string CreatedAt,
     string NextTryAt, int Attempts);
@@ -78,7 +79,7 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
             "AND id NOT IN (SELECT entity_id FROM outbox WHERE status <> 'sent')", "day", day);
         db.Execute("DELETE FROM service_order WHERE status IN ('delivered', 'cancelled') AND opened_at < $at " +
             "AND id NOT IN (SELECT entity_id FROM outbox WHERE status <> 'sent')", "at", UtcStamp(-WindowDays * 86400));
-        db.Execute("DELETE FROM fiscal_document WHERE created_at < $at", "at", UtcStamp(-WindowDays * 86400));
+        db.Execute("DELETE FROM fiscal_document WHERE created_at < $at AND json_extract(json,'$.nextStore') IS NULL", "at", UtcStamp(-WindowDays * 86400));
         // What went up that long ago: the body of every sale would stay here forever
         db.Execute("DELETE FROM outbox WHERE status = 'sent' AND sent_at < $at", "at", UtcStamp(-WindowDays * 86400));
     }
@@ -140,7 +141,10 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
         if (item.Kind == Nfce.Kind)
         {
             if (answer is JsonObject document)
+            {
+                SignedNfce.Confirm(db, document);
                 Nfce.Keep(db, document);
+            }
         }
         else if (item.Kind == NfceContingency.DiscardKind)
         {
@@ -211,14 +215,16 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
             var body = JsonNode.Parse(db.Scalar("SELECT body FROM outbox WHERE id = $id", "id", item.Id) ?? "{}");
             try
             {
-                var answer = await api.PostAsync(OutboxPath(item.Kind, item.EntityId), body, ct: ct).ConfigureAwait(false);
+                var answer = item.Kind == Nfce.Kind && body is JsonObject signed && signed["nextStore"] != null
+                    ? await SignedNfce.SendAsync(db, api, item.EntityId, signed, ct).ConfigureAwait(false)
+                    : await api.PostAsync(OutboxPath(item.Kind, item.EntityId), body, ct: ct).ConfigureAwait(false);
                 MarkSent(item, answer);
                 sent++;
             }
             catch (ApiException e) when (e.Status != 401)
             {
                 // An NFC-e issued already (the answer of an earlier attempt was lost): the one of the API is followed
-                if (item.Kind == Nfce.Kind && e.Code == "fiscal_document_exists" && await FoundNfceAsync(item, ct).ConfigureAwait(false))
+                if (item.Kind == Nfce.Kind && body?["nextStore"] == null && e.Code == "fiscal_document_exists" && await FoundNfceAsync(item, ct).ConfigureAwait(false))
                 {
                     sent++;
                     continue;
@@ -263,6 +269,8 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
             return;
         db.InTransaction(() =>
         {
+            if (found[0].Kind is "sales_order" or Nfce.Kind && SignedNfce.Protected(db, found[0].EntityId))
+                throw new InvalidOperationException("A NFC-e deve ser conciliada na central fiscal.");
             // Never sent: the record exists only here (an NFC-e asked is only the request; a sale
             // discarded takes its NFC-e along)
             if (found[0].Kind is not (Nfce.Kind or NfceContingency.DiscardKind))

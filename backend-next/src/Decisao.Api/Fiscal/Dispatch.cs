@@ -6,6 +6,17 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed partial class FiscalService
 {
+    internal async Task<IResult> RetailReceipt(Guid store,Guid id)
+    {
+        if (await Check(store,"read") is { } error) return error;
+        var job = await Rows<FiscalDispatch>(store).SingleOrDefaultAsync(x => x.DocumentId == id &&
+            x.Authorizer == "SP65" && x.Status == "authorized",Ct);
+        if (job == null) return Missing();
+        var doc = await Rows<LocalDocument>(store).SingleOrDefaultAsync(x => x.Id == id && x.Model == "65",Ct);
+        if (doc?.SignedXml == null || Digest(doc.SignedXml) != job.Digest) return Error(409,"archive_mismatch");
+        return Results.Ok(new { doc.Id,doc.SaleId,doc.SignedXml,job.Digest,job.Protocol });
+    }
+
     internal async Task<IResult> Dispatch(Guid store,Guid id,bool enqueue,bool protocol = false)
     {
         if (await Check(store,enqueue ? "issue" : "read") is { } error) return error;
