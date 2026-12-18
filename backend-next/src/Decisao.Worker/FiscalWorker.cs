@@ -41,7 +41,7 @@ internal sealed class FiscalWorker(IServiceScopeFactory scopes,IConfiguration co
     }
 }
 
-internal sealed class NfeTransport : ISefazTransport
+internal sealed class NfeTransport : ISefazTransport,IInvalidationTransport
 {
     private readonly IDataProtectionProvider keys;
     public NfeTransport(IConfiguration config)
@@ -58,21 +58,34 @@ internal sealed class NfeTransport : ISefazTransport
         var scope = packet.Scope;
         if (NfeJurisdiction.DispatchRoute(packet.Key) is not { } route || route.State != scope.State ||
             scope.Retail != (route.Authorizer == "SP65")) throw new InvalidDataException();
-        var cnpj = packet.Key.Substring(6,14);
+        using var request = SefazXml.Request(action,packet.Key,packet.Xml);
+        return await Send(scope,packet.Key.Substring(6,14),packet.Credential,request,ct);
+    }
+
+    public async Task<string> Invalidate(DispatchScope scope,NumberInvalidation row,SigningCredential credential,CancellationToken ct)
+    {
+        if (!scope.Retail || scope.State != "SP" || scope.StoreId != row.StoreId ||
+            scope.TenantId != row.TenantId || scope.CompanyId != row.CompanyId) throw new InvalidDataException();
+        using var request = SefazXml.InvalidationRequest(row.SignedXml);
+        return await Send(scope,row.Cnpj,credential,request,ct);
+    }
+
+    private async Task<string> Send(DispatchScope scope,string cnpj,SigningCredential credential,
+        HttpRequestMessage request,CancellationToken ct)
+    {
         var protector = keys.CreateProtector("Decisao.Fiscal.A1.v1",scope.TenantId.ToString(),scope.CompanyId.ToString(),
             scope.StoreId.ToString(),cnpj);
-        var bytes = protector.Unprotect(packet.Credential.ProtectedBundle);
+        var bytes = protector.Unprotect(credential.ProtectedBundle);
         try
         {
             using var cert = X509CertificateLoader.LoadPkcs12(bytes,null,X509KeyStorageFlags.EphemeralKeySet);
             if (!cert.HasPrivateKey || FiscalCertificate.Holder(cert) != cnpj ||
-                cert.GetCertHashString(HashAlgorithmName.SHA256) != packet.Credential.Fingerprint)
+                cert.GetCertHashString(HashAlgorithmName.SHA256) != credential.Fingerprint)
                 throw new CryptographicException();
             using var handler = new HttpClientHandler { AllowAutoRedirect = false,UseCookies = false,
                 CheckCertificateRevocationList = true };
             handler.ClientCertificates.Add(cert);
             using var client = new HttpClient(handler) { MaxResponseContentBufferSize = 1024*1024 };
-            using var request = SefazXml.Request(action,packet.Key,packet.Xml);
             using var response = await client.SendAsync(request,ct);
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadAsStringAsync(ct);

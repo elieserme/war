@@ -53,6 +53,12 @@ internal static class FiscalRoutes
         group.MapPut("", (Guid storeId, ProfileInput input, AuthFlow f) => f.Fiscal.Update(storeId,input));
         group.MapPut("/certificate", (Guid storeId, AuthFlow f) => f.Fiscal.Import(storeId));
         group.MapPost("/series", (Guid storeId, SeriesInput input, AuthFlow f) => f.Fiscal.AddSeries(storeId,input));
+        var numbers = group.MapGroup("/series/{id:guid}");
+        numbers.MapGet("/gaps",(Guid storeId,Guid id,int? after,AuthFlow f) => f.Fiscal.Gaps(storeId,id,after ?? 0));
+        numbers.MapPost("/invalidations",(Guid storeId,Guid id,InvalidationInput input,AuthFlow f) =>
+            f.Fiscal.Invalidate(storeId,id,input));
+        numbers.MapGet("/invalidations/{requestId:guid}",(Guid storeId,Guid id,Guid requestId,AuthFlow f) =>
+            f.Fiscal.Invalidation(storeId,id,requestId));
         group.MapPost("/series/{id:guid}/reservations", (Guid storeId, Guid id, ReserveInput input, AuthFlow f) =>
             f.Fiscal.Reserve(storeId,id,input));
     }
@@ -156,6 +162,7 @@ internal sealed partial class FiscalService(AppDbContext db, Company company, IQ
             db.Add(ticket);
         }
         if (ticket.SeriesId != id) return Error(409,"document_already_reserved");
+        if (!created && await BlockedNumber(store,ticket)) return Error(409,"number_blocked");
         return Results.Json(new { ticket.DocumentId, ticket.SeriesId, ticket.Number, ticket.ReservedAt,
             ticket.IssuerRevision, series.Model, series.Series, series.Environment },statusCode:created ? 201 : 200);
     }

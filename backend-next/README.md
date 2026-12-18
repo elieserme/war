@@ -42,7 +42,7 @@ GRANT SELECT, INSERT ON simulation.document, simulation.document_event, simulati
 GRANT UPDATE (status, revision, signed_xml, digest, protocol) ON simulation.document TO decisao_app;
 GRANT SELECT, INSERT ON tax.rule_version, tax.calculation_item TO decisao_app;
 GRANT SELECT, INSERT, UPDATE ON fiscal.issuer, fiscal.credential, fiscal.number_series TO decisao_app;
-GRANT SELECT, INSERT ON fiscal.reservation TO decisao_app;
+GRANT SELECT, INSERT ON fiscal.reservation, fiscal.invalidation TO decisao_app;
 GRANT SELECT, INSERT ON fiscal.dispatch TO decisao_app;
 GRANT UPDATE (status, attempts, next_attempt, cancel_status, cancel_xml, cancel_digest, cancel_until, cancel_next)
     ON fiscal.dispatch TO decisao_app;
@@ -768,12 +768,16 @@ Para atualizar o catálogo, revise `NfeJurisdiction` e os endereços HTTPS de `N
 
 #### Preparação
 
-Aplique as migrations até `NfceCancellation` e os GRANTs de `fiscal.dispatch` para a API. Para a execução fiscal, use um login próprio sem superusuário, propriedade das tabelas ou BYPASSRLS. Exemplo de permissões para um processo dedicado com o envio de e-mails desativado.
+Aplique as migrations até `NfceInvalidation` e atualize as permissões de `fiscal.dispatch` e `fiscal.invalidation` para a API. Para a execução fiscal, use um login próprio sem superusuário, propriedade das tabelas ou BYPASSRLS. Exemplo de permissões para um processo dedicado com o envio de e-mails desativado.
 
 ```sql
 GRANT USAGE ON SCHEMA fiscal, simulation, audit TO decisao_fiscal_worker;
 GRANT SELECT, INSERT ON audit.revision TO decisao_fiscal_worker;
-GRANT SELECT ON fiscal.credential, fiscal.dispatch TO decisao_fiscal_worker;
+GRANT SELECT ON fiscal.credential, fiscal.dispatch, fiscal.invalidation TO decisao_fiscal_worker;
+GRANT SELECT (tenant_id, company_id, store_id, id, series, terminal_id, model, environment, last_number)
+    ON fiscal.number_series TO decisao_fiscal_worker;
+GRANT UPDATE (status, started_at, code, protocol, reply_xml)
+    ON fiscal.invalidation TO decisao_fiscal_worker;
 GRANT SELECT (tenant_id, company_id, store_id, id, status, signed_xml)
     ON simulation.document TO decisao_fiscal_worker;
 GRANT SELECT (tenant_id, company_id, store_id, id, signed_xml)
@@ -811,6 +815,44 @@ Use a rota `/v1/fiscal/establishments/{storeId}/homologation/dispatches/{id}`. O
 O PostgreSQL usa RLS, bloqueio com `SKIP LOCKED` e reserva de dois minutos por tentativa. Cada chamada HTTP tem limite de 25 segundos. As esperas crescem de um minuto a uma hora, com até oito ciclos por pedido. O Worker libera a transação antes da chamada HTTP e descarta respostas tardias de uma tentativa vencida. Uma queda entre a gravação de `lookup` e a transmissão também leva à consulta. Se a nota continuar ausente, investigue a chave no ambiente de homologação antes de decidir qualquer nova emissão. A reabertura exige ação do gestor. O cancelamento por evento está limitado à NFC-e paulista em homologação. A distribuição de XML processado continua pendente.
 
 Os testes de integração usam PostgreSQL e respostas SOAP sintéticas. Ainda é necessário validar a conexão mTLS, os serviços externos e as regras fiscais com credenciais de homologação antes de adotar o fluxo operacionalmente.
+
+#### Inutilização da numeração de NFC-e em SP
+
+A migration Code First `NfceInvalidation` cria `fiscal.invalidation` com RLS obrigatória por contratante e empresa. A API e o Worker delimitam cada operação pelo estabelecimento. Aplique a migration e os GRANTs deste guia antes de atualizar os serviços. Use o Worker de SP, modelo 65, com A1 de teste. A integração usa o [endereço de homologação da SEFAZ-SP](https://portal.fazenda.sp.gov.br/servicos/nfce/Paginas/WebServices.aspx). O [artigo 15 da Portaria CAT 12/2015](https://legislacao.fazenda.sp.gov.br/Paginas/pcat122015.aspx) estabelece o prazo até o décimo dia do mês subsequente à quebra de sequência. O acompanhamento desse prazo cabe ao responsável fiscal. A aplicação só transmite mediante pedido explícito.
+
+As rotas abaixo usam o prefixo `/v1/fiscal/establishments/{storeId}/series/{seriesId}`.
+
+1. Consulte `GET /gaps` com `fiscal.read`. Cada página examina até 1.000 números, mesmo se a lista de pendências vier vazia. Enquanto houver `next`, use `GET /gaps?after={next}`. Os números usados por documentos ativos são omitidos.
+2. Confira cada reserva com o operador antes de encerrá-la. Uma reserva central sem documento aparece como `reserved`. Um documento abandonado localmente sem envio aparece como `abandoned`. Pode haver uma venda em preparação. A API só aceita os UUIDs dessas reservas na ordem dos números. A data da reserva no horário de São Paulo determina o ano. Separe faixas com anos distintos.
+3. Uma lacuna de terminal aparece como `awaiting_terminal`. Sincronize o aparelho. A série inteira permanece protegida mesmo com o dispositivo revogado. Uma lacuna central sem histórico aparece como `missing` e exige investigação. Ambos os casos bloqueiam o pedido.
+4. Com `fiscal.manage`, envie `POST /invalidations` para uma série central. Use um UUID v7 novo, o ano, uma faixa consecutiva de até 1.000 números já alocados, a justificativa de 15 a 255 caracteres e os valores de `documentId` retornados pelo GET. Exemplo com dados fictícios
+
+   ```json
+   {
+     "id": "019b07c1-35be-7219-b3b0-f97729bed119",
+     "year": 2026,
+     "first": 21,
+     "last": 22,
+     "reason": "Reservas encerradas sem emissão fiscal",
+     "reservations": [
+       "019b07c1-35be-7219-b3b0-f97729bed117",
+       "019b07c1-35be-7219-b3b0-f97729bed118"
+     ]
+   }
+   ```
+
+5. O HTTP 202 confirma o agendamento e bloqueia a faixa. Se a resposta da API se perder, repita o corpo com o mesmo ID e operador. O HTTP 200 identifica o pedido já registrado. Outro conteúdo para o mesmo ID ou uma faixa sobreposta recebe 409.
+6. Acompanhe `GET /invalidations/{requestId}` com `fiscal.read`. O pedido inclui o XML assinado, o hash, o operador e, quando disponíveis, o retorno e o protocolo. O Worker transmite uma vez. Só registra `invalidated` após conferir o código 102, o ambiente, a UF, o CNPJ, o modelo, o ano, a série, os limites da faixa, a data de recebimento e o protocolo.
+
+| Estado | Conduta |
+|---|---|
+| `pending` | Aguarde o Worker. |
+| `sending` | Transmissão iniciada. Uma interrupção que dure dois minutos leva o pedido a revisão quando o Worker retomar o processamento. |
+| `invalidated` | Guarde o XML e o protocolo. A série continua a partir do último número reservado. |
+| `rejected` | Confira a rejeição e o histórico antes de qualquer intervenção. |
+| `review` | Confira o resultado no autorizador, inclusive se a resposta se perdeu. A inutilização não possui uma chave individual de nota para consulta automática. |
+
+O fluxo mantém a faixa bloqueada inclusive em revisão ou rejeição e não oferece desbloqueio ou reenvio automático. A transmissão externa ainda exige teste de homologação. Os testes de integração usam PostgreSQL, certificado sintético e respostas SOAP simuladas.
 
 #### Cancelamento comum de NFC-e em SP
 
@@ -854,7 +896,7 @@ O projeto `src/Decisao.Nfce` compila para .NET 10 e 11. A biblioteca fornece o e
 
 #### Ambiente e série
 
-Use somente dados sintéticos e certificado de teste. Aplique as migrations até `NfceCancellation`. A migration `NfceDispatch` mantém as verificações da NF-e e acrescenta o autorizador `SP65` para chaves paulistas de homologação processadas pela aplicação, com emissão normal ou offline. Antes de voltar ao esquema anterior, confira se há pedidos 65, pois a restrição anterior os impede.
+Use somente dados sintéticos e certificado de teste. Aplique as migrations até `NfceInvalidation`. A migration `NfceDispatch` mantém as verificações da NF-e e acrescenta o autorizador `SP65` para chaves paulistas de homologação processadas pela aplicação, com emissão normal ou offline. Antes de voltar ao esquema anterior, confira se há pedidos 65, pois a restrição anterior os impede.
 
 Use a base `/v1/fiscal/establishments/{storeId}`. Configure perfil SP, IE, A1, regras tributárias e uma série 65 de homologação para cada caixa com `terminalId` UUID v7. Use séries diferentes para emissão central e offline. Nunca copie a mesma série para dois caixas. O UUID identifica o terminal e não funciona como segredo de acesso.
 

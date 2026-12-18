@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218151119_NfceCancellation";
+    public override string LastMigrationId => "20261218152258_NfceInvalidation";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -3153,6 +3153,108 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Decisao.Domain.Fiscal.NumberInvalidation", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("StoreId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("store_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("ActorId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("actor_id");
+
+                b.Property<string>("Cnpj")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("cnpj");
+
+                b.Property<string>("Code")
+                    .HasColumnType("text")
+                    .HasColumnName("code");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Digest")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("digest");
+
+                b.Property<int>("First")
+                    .HasColumnType("integer")
+                    .HasColumnName("first");
+
+                b.Property<int>("Last")
+                    .HasColumnType("integer")
+                    .HasColumnName("last");
+
+                b.Property<string>("Protocol")
+                    .HasColumnType("text")
+                    .HasColumnName("protocol");
+
+                b.Property<string>("ReplyXml")
+                    .HasColumnType("text")
+                    .HasColumnName("reply_xml");
+
+                b.Property<string>("Request")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("request");
+
+                b.Property<int>("Series")
+                    .HasColumnType("integer")
+                    .HasColumnName("series");
+
+                b.Property<Guid>("SeriesId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("series_id");
+
+                b.Property<string>("SignedXml")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("signed_xml");
+
+                b.Property<DateTime?>("StartedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("started_at");
+
+                b.Property<string>("Status")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("status");
+
+                b.Property<int>("Year")
+                    .HasColumnType("integer")
+                    .HasColumnName("year");
+
+                b.HasKey("TenantId", "CompanyId", "StoreId", "Id");
+
+                b.HasIndex("TenantId", "CompanyId", "StoreId", "CreatedAt")
+                    .HasFilter("status IN ('pending','sending')");
+
+                b.HasIndex("TenantId", "CompanyId", "StoreId", "SeriesId", "First")
+                    .IsUnique();
+
+                b.ToTable("invalidation", "fiscal", t =>
+                    {
+                        t.HasCheckConstraint("ck_invalidation", "series BETWEEN 1 AND 889 AND year BETWEEN 2000 AND 2099 AND first BETWEEN 1 AND 999999999 AND last BETWEEN first AND 999999999 AND last-first < 1000 AND status IN ('pending','sending','invalidated','review','rejected') AND (status <> 'invalidated' OR (code IS NOT NULL AND code='102' AND protocol IS NOT NULL AND reply_xml IS NOT NULL))");
+                    });
+            });
+
         modelBuilder.Entity("Decisao.Domain.Fiscal.NumberReservation", b =>
             {
                 b.Property<Guid>("TenantId")
@@ -5245,6 +5347,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Decisao.Domain.Fiscal.Issuer", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId", "StoreId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Domain.Fiscal.NumberInvalidation", b =>
+            {
+                b.HasOne("Decisao.Domain.Fiscal.NumberSeries", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "StoreId", "SeriesId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

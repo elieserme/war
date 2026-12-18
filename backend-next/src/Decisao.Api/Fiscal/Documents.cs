@@ -139,6 +139,7 @@ internal sealed partial class FiscalService
             var series = await Rows<NumberSeries>(store).SingleOrDefaultAsync(x => x.Id == input.SeriesId,Ct);
             if (series == null || series.Model.ToString() != input.Model || series.TerminalId != offline?.TerminalId)
                 return Error(422,"invalid_series");
+            if (ticket != null && await BlockedNumber(store,ticket)) return Error(409,"number_blocked");
             seriesNumber = series.Series;
             if (offline != null)
             {

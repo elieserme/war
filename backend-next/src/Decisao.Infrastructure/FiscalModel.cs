@@ -40,6 +40,19 @@ internal static class FiscalModel
         ticket.HasOne<NumberSeries>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId, x.StoreId, x.SeriesId })
             .OnDelete(DeleteBehavior.Restrict);
         ticket.HasIndex(x => new { x.TenantId, x.CompanyId, x.StoreId, x.SeriesId, x.Number }).IsUnique();
+        var invalidation = model.Entity<NumberInvalidation>();
+        invalidation.ToTable("invalidation","fiscal",b => b.HasCheckConstraint("ck_invalidation",
+            "series BETWEEN 1 AND 889 AND year BETWEEN 2000 AND 2099 AND first BETWEEN 1 AND 999999999 " +
+            "AND last BETWEEN first AND 999999999 AND last-first < 1000 " +
+            "AND status IN ('pending','sending','invalidated','review','rejected') " +
+            "AND (status <> 'invalidated' OR (code IS NOT NULL AND code='102' AND protocol IS NOT NULL AND reply_xml IS NOT NULL))"));
+        invalidation.HasKey(x => new { x.TenantId,x.CompanyId,x.StoreId,x.Id });
+        invalidation.HasOne<NumberSeries>().WithMany().HasForeignKey(x => new { x.TenantId,x.CompanyId,x.StoreId,x.SeriesId })
+            .OnDelete(DeleteBehavior.Restrict);
+        invalidation.HasIndex(x => new { x.TenantId,x.CompanyId,x.StoreId,x.SeriesId,x.First }).IsUnique();
+        invalidation.HasIndex(x => new { x.TenantId,x.CompanyId,x.StoreId,x.CreatedAt })
+            .HasFilter("status IN ('pending','sending')");
+        invalidation.Property(x => x.Status).IsConcurrencyToken();
         var job = model.Entity<FiscalDispatch>();
         job.ToTable("dispatch","fiscal", b => b.HasCheckConstraint("ck_dispatch",
             "status IN ('pending','lookup','authorized','rejected','review') AND attempts BETWEEN 0 AND 8 " +

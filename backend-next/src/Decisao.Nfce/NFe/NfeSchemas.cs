@@ -7,6 +7,8 @@ namespace Decisao.Nfce;
 internal static class NfeSchemas
 {
     private static readonly Lazy<XmlSchemaSet> Schemas = new(() => Compile("nfe_v4.00.xsd"));
+    private static readonly Lazy<XmlSchemaSet> Invalidation = new(() => Compile("inutNFe_v4.00.xsd"));
+    public static void ValidateInvalidation(string xml) => Validate(xml,Invalidation.Value,"inutNFe");
     private static readonly Lazy<XmlSchemaSet> Events = new(() => Compile("envEvento_v1.00.xsd"));
     private static readonly Lazy<XmlSchemaSet> Cancel = new(() => Compile("e110111_v1.00.xsd"));
 

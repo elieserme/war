@@ -125,6 +125,19 @@ internal sealed partial class NfeWriter : INfeWriter
         return output;
     }
 
+    internal static string Invalidate(string cnpj,int year,int series,int first,int last,string reason,
+        X509Certificate2 certificate,RSA key)
+    {
+        var yy = (year % 100).ToString("D2",Inv);
+        var id = FormattableString.Invariant($"ID35{yy}{cnpj}65{series:D3}{first:D9}{last:D9}");
+        var info = E("infInut",new XAttribute("Id",id),E("tpAmb","2"),E("xServ","INUTILIZAR"),
+            E("cUF","35"),E("ano",yy),E("CNPJ",cnpj),E("mod","65"),E("serie",series),
+            E("nNFIni",first),E("nNFFin",last),E("xJust",reason));
+        var output = SignElement(E("inutNFe",new XAttribute("versao","4.00"),info),certificate,key);
+        NfeSchemas.ValidateInvalidation(output);
+        return output;
+    }
+
     internal static string Cancel(string access,string protocol,string reason,DateTimeOffset now,
         X509Certificate2 certificate,RSA key)
     {

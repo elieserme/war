@@ -46,7 +46,7 @@ public sealed partial class IdentityTests
             """);
         await using var result = await cmd.ExecuteReaderAsync();
         Assert.True(await result.ReadAsync());
-        Assert.Equal(5L,result.GetInt64(0));
+        Assert.Equal(6L,result.GetInt64(0));
         Assert.True(result.GetBoolean(1));
         Assert.Equal(0L,result.GetInt64(2));
     }
@@ -98,6 +98,8 @@ public sealed partial class IdentityTests
         Assert.Equal(403,(int)(await guest.PutAsync(path+"/certificate",null)).StatusCode);
         await Call(guest,path+"/series",new { environment = "homologation",model = 55,series = 1 },403);
         await Call(guest,path+"/series/"+Ids.New()+"/reservations",new { documentId = Ids.New() },403);
+        await Call(guest,path+"/series/"+Ids.New()+"/invalidations",new { id = Ids.New(),year = 2026,first = 1,
+            last = 1,reason = "Tentativa sem permissão",reservations = new[] { Ids.New() } },403);
     }
 
     private static byte[] SyntheticPfx(string doc, string password, bool expired = false)

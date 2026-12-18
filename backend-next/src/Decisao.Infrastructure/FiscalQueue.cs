@@ -25,6 +25,8 @@ public sealed partial class FiscalQueue(CompanySession session,ISefazTransport t
         }
         var actor = new CompanyScope(scope.TenantId,scope.CompanyId,scope.WorkerId,Ids.New());
         if (scope.Retail && await CancelOne(scope,actor,ct)) return true;
+        if (scope.Retail && transport is IInvalidationTransport invalidator &&
+            await InvalidateOne(scope,actor,invalidator,ct)) return true;
         var claim = await session.RunAsync(actor,async (db,token) =>
         {
             var rows = await db.Set<FiscalDispatch>().FromSql($"""

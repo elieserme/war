@@ -99,8 +99,15 @@ public sealed partial class IdentityTests
             await Call(c,endpoint,one with { TerminalId = Ids.New() },422);
             await Call(c,endpoint,one with { SignedXml = one.SignedXml+" " },409);
             await Call(c,endpoint,two,201);
+            var numbers = fiscal+"/series/"+seriesId;
+            var hole = Assert.Single((await Call(c,numbers+"/gaps")).GetProperty("items").EnumerateArray());
+            Assert.Equal("awaiting_terminal",Value(hole,"status"));
+            Assert.Equal(1,hole.GetProperty("number").GetInt32());
+            await Call(c,numbers+"/invalidations",new { id = Ids.New(),year = now.Year,first = 1,last = 1,
+                reservations = Array.Empty<Guid>(),reason = "Teste de proteção do terminal" },409);
             await Call(c,endpoint,one with { Number = 2 },409);
             await Call(c,endpoint,one,201);
+            Assert.Empty((await Call(c,numbers+"/gaps")).GetProperty("items").EnumerateArray());
             var replay = await Call(c,endpoint,one);
             Assert.Equal("validated",Value(replay,"status"));
             Assert.Equal(one.SignedXml,await c.GetStringAsync(fiscal+"/simulation/documents/"+one.Id+"/xml"));

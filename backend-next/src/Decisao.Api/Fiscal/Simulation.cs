@@ -25,17 +25,57 @@ internal sealed partial class FiscalService
 
     private static string Digest(string xml) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(xml)));
 
-    private async Task<IResult?> Sign(LocalDocument d,Action<X509Certificate2,RSA>? signEvent = null)
+    private Task<IResult?> Sign(LocalDocument d,Action<X509Certificate2,RSA>? signEvent = null)
     {
-        var credential = await Rows<SigningCredential>(d.StoreId).SingleOrDefaultAsync(Ct);
+        var cnpj = JsonSerializer.Deserialize<JsonElement>(d.Snapshot).GetProperty("issuer").GetProperty("cnpj").GetString()!;
+        return WithCertificate(d.StoreId,cnpj,(cert,key) =>
+        {
+            if (signEvent != null)
+            {
+                signEvent(cert,key);
+                return null;
+            }
+            if (d.Category == "return" || JsonSerializer.Deserialize<DocumentInput>(d.Request,Wire)!.Nfe != null)
+            {
+                d.SignedXml = http.RequestServices.GetRequiredService<INfeWriter>().Write(d,cert,key);
+                d.Digest = Digest(d.SignedXml);
+                return null;
+            }
+            var xml = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
+            var root = xml.CreateElement("Simulation");
+            root.SetAttribute("purpose","TEST_ONLY");
+            root.SetAttribute("document",d.Id.ToString());
+            xml.AppendChild(root);
+            var snapshot = xml.CreateElement("Snapshot");
+            snapshot.InnerText = d.Snapshot;
+            root.AppendChild(snapshot);
+            var signature = new SignedXml(xml) { SigningKey = key };
+            signature.SignedInfo!.SignatureMethod = SignedXml.XmlDsigRSASHA256Url;
+            var reference = new Reference("") { DigestMethod = SignedXml.XmlDsigSHA256Url };
+            reference.AddTransform(new XmlDsigEnvelopedSignatureTransform());
+            signature.AddReference(reference);
+            signature.KeyInfo.AddClause(new KeyInfoX509Data(cert));
+            signature.ComputeSignature();
+            root.AppendChild(xml.ImportNode(signature.GetXml(),true));
+            var check = new SignedXml(xml);
+            check.LoadXml((XmlElement)root.LastChild!);
+            if (!check.CheckSignature(cert,true)) return Error(409,"signature_failed");
+            d.SignedXml = xml.OuterXml;
+            d.Digest = Digest(d.SignedXml);
+            return null;
+        });
+    }
+
+    private async Task<IResult?> WithCertificate(Guid store,string cnpj,Func<X509Certificate2,RSA,IResult?> sign)
+    {
+        var credential = await Rows<SigningCredential>(store).SingleOrDefaultAsync(Ct);
         if (credential == null || credential.ValidFrom > DateTime.UtcNow || credential.ValidUntil <= DateTime.UtcNow)
             return Error(409,"certificate_required");
         var keys = http.RequestServices.GetKeyedService<IDataProtectionProvider>("fiscal");
         if (keys == null) return Error(503,"fiscal_keyring_unavailable");
-        var cnpj = JsonSerializer.Deserialize<JsonElement>(d.Snapshot).GetProperty("issuer").GetProperty("cnpj").GetString()!;
         try
         {
-            var protector = keys.CreateProtector("Decisao.Fiscal.A1.v1",Tenant.ToString(),CompanyId.ToString(),d.StoreId.ToString(),cnpj);
+            var protector = keys.CreateProtector("Decisao.Fiscal.A1.v1",Tenant.ToString(),CompanyId.ToString(),store.ToString(),cnpj);
             var bytes = protector.Unprotect(credential.ProtectedBundle);
             try
             {
@@ -44,39 +84,7 @@ internal sealed partial class FiscalService
                     return Error(409,"certificate_mismatch");
                 using var key = cert.GetRSAPrivateKey();
                 if (key == null) return Error(409,"certificate_required");
-                if (signEvent != null)
-                {
-                    signEvent(cert,key);
-                    return null;
-                }
-                if (d.Category == "return" || JsonSerializer.Deserialize<DocumentInput>(d.Request,Wire)!.Nfe != null)
-                {
-                    d.SignedXml = http.RequestServices.GetRequiredService<INfeWriter>().Write(d,cert,key);
-                    d.Digest = Digest(d.SignedXml);
-                    return null;
-                }
-                var xml = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
-                var root = xml.CreateElement("Simulation");
-                root.SetAttribute("purpose","TEST_ONLY");
-                root.SetAttribute("document",d.Id.ToString());
-                xml.AppendChild(root);
-                var snapshot = xml.CreateElement("Snapshot");
-                snapshot.InnerText = d.Snapshot;
-                root.AppendChild(snapshot);
-                var signature = new SignedXml(xml) { SigningKey = key };
-                signature.SignedInfo!.SignatureMethod = SignedXml.XmlDsigRSASHA256Url;
-                var reference = new Reference("") { DigestMethod = SignedXml.XmlDsigSHA256Url };
-                reference.AddTransform(new XmlDsigEnvelopedSignatureTransform());
-                signature.AddReference(reference);
-                signature.KeyInfo.AddClause(new KeyInfoX509Data(cert));
-                signature.ComputeSignature();
-                root.AppendChild(xml.ImportNode(signature.GetXml(),true));
-                var check = new SignedXml(xml);
-                check.LoadXml((XmlElement)root.LastChild!);
-                if (!check.CheckSignature(cert,true)) return Error(409,"signature_failed");
-                d.SignedXml = xml.OuterXml;
-                d.Digest = Digest(d.SignedXml);
-                return null;
+                return sign(cert,key);
             }
             finally { CryptographicOperations.ZeroMemory(bytes); }
         }
