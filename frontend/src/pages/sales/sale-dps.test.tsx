@@ -218,6 +218,7 @@ it('requires a reason and explicit confirmation before requesting cancellation',
     id: expect.stringMatching(/-7...-/),
     reason,
     code: 2,
+    key: 'test-key',
   });
   expect(button('Baixar XML do cancelamento')).toBeUndefined();
 });
@@ -234,4 +235,70 @@ it('retains invoice and event after cancellation without offering another send',
   );
   expect(button('Baixar XML da NFS-e')).toBeTruthy();
   expect(button('Cancelar NFS-e')).toBeUndefined();
+});
+it('sends a confirmed correction against the current key and keeps the original accessible during review', async () => {
+  vi.spyOn(api, 'get')
+    .mockResolvedValueOnce({
+      ...reply,
+      status: 'nfse_authorized',
+      canReplace: true,
+      canCancel: true,
+      key: 'original',
+      number: '7',
+    })
+    .mockResolvedValue({
+      ...reply,
+      status: 'nfse_link_review',
+      canRecheck: true,
+      key: 'original',
+      number: '7',
+    });
+  const post = vi.spyOn(api, 'post').mockResolvedValue({});
+  await mount(<Declaration {...doc} status="nfse_authorized" manage />);
+  await vi.waitFor(() => expect(button('Substituir NFS-e')).toBeTruthy());
+  button('Substituir NFS-e')!.click();
+  await vi.waitFor(() =>
+    expect(button('Assinar e enviar substituição')).toBeTruthy(),
+  );
+  const change = {
+    series: 1,
+    number: 888,
+    description: 'Reparo da bomba',
+    reason: 'Corrigir descrição do serviço',
+  };
+  for (const [name, value] of Object.entries(change))
+    host.querySelector<HTMLInputElement>('[name=' + name + ']')!.value =
+      String(value);
+  host.querySelector('form')!.requestSubmit();
+  expect(post).not.toHaveBeenCalled();
+  host.querySelector<HTMLInputElement>('[name=confirm]')!.checked = true;
+  host.querySelector('form')!.requestSubmit();
+  await vi.waitFor(() =>
+    expect(button('Consultar evento de substituição')).toBeTruthy(),
+  );
+  expect(post).toHaveBeenCalledExactlyOnceWith(path + '/replacement', {
+    ...change,
+    originalKey: 'original',
+    id: expect.stringMatching(/-7...-/),
+  });
+  expect(button('Baixar XML da NFS-e')).toBeTruthy();
+  expect(button('Cancelar NFS-e')).toBeUndefined();
+});
+it('keeps both invoices and the signed replacement event available', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({
+    ...reply,
+    status: 'nfse_authorized',
+    key: 'new-key',
+    originalKey: 'old-key',
+    number: '8',
+    canCancel: true,
+  });
+  await mount(<Declaration {...doc} status="nfse_authorized" manage />);
+  await vi.waitFor(() =>
+    expect(button('Baixar evento de substituição')).toBeTruthy(),
+  );
+  expect(button('Baixar DPS original')).toBeTruthy();
+  expect(button('Baixar NFS-e original')).toBeTruthy();
+  expect(button('Baixar XML da NFS-e')).toBeTruthy();
+  expect(button('Substituir NFS-e')).toBeUndefined();
 });

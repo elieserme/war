@@ -124,3 +124,7 @@ Use **Atualizar situação** para acompanhar o processamento. Se a resposta se p
 Para cancelar uma NFS-e autorizada em produção restrita, abra **Cancelar NFS-e**, escolha o motivo, justifique em 15 a 255 caracteres e confirme. É preciso ter permissão para gerenciar documentos fiscais e cancelar vendas. Se houver perda de resposta, acompanhe a consulta do evento. Em revisão, **Consultar cancelamento** solicita outra consulta sem reenviar o pedido.
 
 Após a confirmação, a tela oferece os arquivos da DPS, da NFS-e e do evento. O cancelamento fiscal remove o bloqueio da NFS-e. Registre o estorno ou a devolução separadamente se necessário.
+
+Em **Substituir NFS-e**, informe nova série e número de DPS disponíveis, a descrição corrigida e a justificativa. Confira a chave e confirme o envio em produção restrita. É permitida uma substituição por documento, sem mudar tomador, valores ou tributos.
+
+A nota anterior continua disponível durante a conferência do vínculo. Se necessário, use **Consultar DPS substituta** ou **Consultar evento de substituição**. Quando a troca for confirmada, baixe a nota vigente, a anterior, as duas declarações e o evento. A substituição mantém o bloqueio de estorno e devolução da venda.

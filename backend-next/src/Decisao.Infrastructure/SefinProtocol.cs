@@ -14,6 +14,7 @@ public interface ISefinTransport
     Task<string> Exchange(FiscalPacket packet,HttpRequestMessage request,CancellationToken ct);
 }
 
+public sealed record SefinReplacement(string Key,string Reason,string Original,string OriginalDigest,string Xml,string Digest);
 public sealed record SefinCancellation(string Key,int Code,string Reason,string Xml,string Digest);
 public sealed record SefinArchive(string Key,string Number,string Xml,string Digest);
 
@@ -125,7 +126,25 @@ public static class SefinProtocol
     }
 
     private sealed record EventResponse(int TipoAmbiente,string? EventoXmlGZipB64);
-    internal static SefinArchive Confirm(string json,SefinCancellation cancel)
+    internal static HttpRequestMessage ReplacementEvent(string original)
+    {
+        if (!ValidKey(original)) throw new InvalidDataException();
+        return new(HttpMethod.Get,Base+"nfse/"+original+"/eventos/105102/1");
+    }
+
+    internal static SefinArchive Confirm(string json,SefinCancellation cancel) =>
+        ConfirmEvent(json,cancel.Key,"101101",detail=>XNode.DeepEquals(detail,One(Read(cancel.Xml),"infPedReg")));
+
+    internal static SefinArchive ConfirmReplacement(string json,SefinReplacement replacement,string key) =>
+        ConfirmEvent(json,replacement.Key,"105102",detail=>
+        {
+            var change=One(detail,"e105102");
+            return key!=replacement.Key && One(change,"chSubstituta").Value==key &&
+                One(change,"cMotivo").Value=="99" && One(change,"xMotivo").Value==replacement.Reason &&
+                One(change,"xDesc").Value=="Cancelamento de NFS-e por Substituição";
+        });
+
+    private static SefinArchive ConfirmEvent(string json,string original,string code,Func<XElement,bool> matches)
     {
         var response=JsonSerializer.Deserialize<EventResponse>(json,JsonSerializerOptions.Web);
         if (response is not {TipoAmbiente:2,EventoXmlGZipB64:{Length:>0 and <=1048576} encoded})
@@ -135,7 +154,7 @@ public static class SefinProtocol
         var info=One(root,"infEvento");
         var request=One(info,"pedRegEvento");
         var detail=One(request,"infPedReg");
-        var id="EVT"+cancel.Key+"101101001";
+        var id="EVT"+original+code+"001";
         var number=One(info,"nDFSe").Value;
         if (number.Length is <1 or >13 || !number.All(char.IsAsciiDigit) ||
             !DateTimeOffset.TryParse(One(info,"dhProc").Value,System.Globalization.CultureInfo.InvariantCulture,
@@ -145,10 +164,10 @@ public static class SefinProtocol
             (string?)info.Attribute("Id")!=id || One(info,"ambGer").Value!="2" ||
             One(info,"nSeqEvento").Value is not ("1" or "001") ||
             (string?)request.Attribute("versao")!="1.02" || One(detail,"tpAmb").Value!="2" ||
-            One(detail,"chNFSe").Value!=cancel.Key || (string?)detail.Attribute("Id")!="PRE"+cancel.Key+"101101" ||
-            !XNode.DeepEquals(detail,One(Read(cancel.Xml),"infPedReg"))) throw new InvalidDataException();
+            One(detail,"chNFSe").Value!=original || (string?)detail.Attribute("Id")!="PRE"+original+code ||
+            !matches(detail)) throw new InvalidDataException();
         Verify(xml,id);
-        return new(cancel.Key,number,xml,Digest(xml));
+        return new(original,number,xml,Digest(xml));
     }
 
     private static SefinArchive Invoice(string xml,string key,FiscalPacket packet)

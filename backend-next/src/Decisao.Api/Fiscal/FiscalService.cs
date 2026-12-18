@@ -28,6 +28,11 @@ internal static class FiscalRoutes
         nfse.MapPost("", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Sefin(storeId,id,"send"));
         nfse.MapGet("", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Sefin(storeId,id,"status"));
         nfse.MapGet("/xml", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Sefin(storeId,id,"xml"));
+        nfse.MapPost("/replacement", (Guid storeId,Guid id,ReplaceInput input,AuthFlow f) =>
+            f.Fiscal.ReplaceService(storeId,id,input));
+        nfse.MapGet("/original/xml", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Sefin(storeId,id,"original"));
+        nfse.MapGet("/original-dps/xml", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Sefin(storeId,id,"original-dps"));
+        nfse.MapGet("/replacement/xml", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Sefin(storeId,id,"replacement"));
         nfse.MapPost("/cancellation", (Guid storeId,Guid id,NationalCancel input,AuthFlow f) =>
             f.Fiscal.Sefin(storeId,id,"cancel",cancel:input));
         nfse.MapGet("/cancellation/xml", (Guid storeId,Guid id,AuthFlow f) => f.Fiscal.Sefin(storeId,id,"event"));

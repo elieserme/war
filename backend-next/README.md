@@ -1002,3 +1002,13 @@ Para uma nota em `nfse_authorized`, use `POST /cancellation` sob a mesma rota da
 A API assina o pedido de evento 101101 com o A1 e valida o XML pelo esquema 1.02. O Worker registra a tentativa antes de transmitir. Em caso de dúvida, consulta o evento pela chave, tipo e sequência 1. O estado `nfse_cancel_review` permite um ciclo adicional por `POST /recheck`, independente da revisão da emissão. Uma rejeição ou um pedido sem confirmação mantém o bloqueio. Esta versão não substitui pedidos rejeitados nem trata cancelamento por análise fiscal.
 
 O Worker verifica a assinatura do evento e a correspondência com o pedido. Em `nfse_cancelled`, use `GET /cancellation/xml` para o evento e `GET /xml` para a nota original. O cancelamento não movimenta caixa ou estoque. As regras comerciais continuam valendo para estornos e devoluções. Os testes usam um simulador local, sem transmissão à Sefin.
+
+#### Substituição por correção de descrição
+
+Em produção restrita, use `POST /replacement` na rota da NFS-e autorizada. Exige acesso à venda e as permissões `sales.read`, `sales.cancel`, `fiscal.issue` e `fiscal.manage`. Informe `id` UUIDv7, `originalKey` com a chave vigente, `series` e `number` da nova DPS, `description` corrigida (1 a 2000 caracteres) e `reason` (15 a 255 caracteres). Repita o mesmo corpo com o mesmo ID para recuperar a resposta da API.
+
+O escopo é uma substituição por documento, motivo 99. A nova DPS incorpora a chave original e preserva a competência, o tomador, o prestador, os valores e a tributação. A API valida a assinatura e o esquema 1.02. A operação mantém a venda bloqueada para estorno e devolução e não gera novos lançamentos.
+
+O Worker busca a nova nota pela DPS em caso de resposta perdida. Após arquivar a autorização, consulta o evento 105102 da chave anterior, sequência 1. A troca da nota vigente exige um evento assinado que confirme ambas as chaves e o motivo. As revisões da emissão substituta e do vínculo permitem, cada uma, um ciclo adicional de consulta por `POST /recheck`. Não há reenvio automático.
+
+Após a confirmação, `GET /xml` devolve a substituta e a rota de simulação da DPS devolve a declaração vigente. Use `GET /original/xml`, `GET /original-dps/xml` e `GET /replacement/xml` para obter a nota anterior, a declaração anterior e o evento. O cancelamento da substituta exige o campo `key` com a nova chave. Testes com simulador cobrem perda de resposta, divergência entre chaves e recuperação. O contrato ainda precisa ser confirmado no ambiente oficial.

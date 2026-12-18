@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Fiscal;
 
-internal sealed record NationalCancel(Guid Id,int Code,string Reason);
+internal sealed record NationalCancel(Guid Id,int Code,string Reason,string? Key=null);
 
 internal sealed partial class FiscalService
 {
@@ -24,7 +24,23 @@ internal sealed partial class FiscalService
         if (sale==null) return Missing();
         var events=Rows<DocumentEvent>(store).Where(e=>e.DocumentId==id);
         var cancelling=doc.Status.StartsWith("nfse_cancel",StringComparison.Ordinal);
-        var authorized=doc.Status=="nfse_authorized" || cancelling;
+        var replacing=doc.Status.StartsWith("nfse_replace_",StringComparison.Ordinal);
+        var linking=doc.Status.StartsWith("nfse_link_",StringComparison.Ordinal);
+        var authorized=doc.Status=="nfse_authorized" || cancelling || replacing || linking;
+        var replaced=await events.AnyAsync(e=>e.Action=="nfse_replaced",Ct);
+        var currentArchive=replaced?"nfse_candidate":"nfse_archive";
+        if (action is "original" or "original-dps" or "replacement")
+        {
+            if (!replaced) return Missing();
+            var signed=await events.Where(e=>e.Action=="sign_dps").OrderByDescending(e=>e.Revision).FirstAsync(Ct);
+            var change=JsonSerializer.Deserialize<SefinReplacement>(signed.Request)!;
+            if (action=="original-dps")
+                return Digest(change.Original)==change.OriginalDigest?Results.Content(change.Original,"application/xml"):Error(409,"archive_mismatch");
+            var name=action=="original"?"nfse_archive":"nfse_link_event";
+            var saved=JsonSerializer.Deserialize<SefinArchive>((await events.SingleAsync(e=>e.Action==name,Ct)).Request)!;
+            if (saved.Key!=change.Key || Digest(saved.Xml)!=saved.Digest) return Error(409,"archive_mismatch");
+            return Results.Content(saved.Xml,"application/xml");
+        }
         if (action=="cancel")
         {
             if (!can("sales.cancel")) return Error(403,"forbidden");
@@ -32,12 +48,13 @@ internal sealed partial class FiscalService
             if (cancel==null || !Ids.IsV7(cancel.Id) || cancel.Code is not (1 or 2 or 9) ||
                 cancel.Reason is not {Length:>=15 and <=255} reason || reason.Trim()!=reason || reason.Any(char.IsControl))
                 return Error(422,"invalid_cancellation");
+            if ((replaced || cancel.Key!=null) && cancel.Key!=doc.Protocol) return Error(409,"source_changed");
             var prior=await Rows<DocumentEvent>(store).SingleOrDefaultAsync(e=>e.Id==cancel.Id,Ct);
             if (prior!=null) return prior.DocumentId==id && prior.Action=="nfse_cancel" && prior.ActorId==db.Scope.ActorId &&
                 JsonSerializer.Deserialize<SefinCancellation>(prior.Request) is { } saved && saved.Code==cancel.Code &&
                 saved.Reason==reason ? Results.Ok(new {id,doc.Status}) : Error(409,"event_conflict");
             if (doc.Status!="nfse_authorized" || doc.Protocol is not {Length:50} key) return Error(409,"authorization_required");
-            var invoice=JsonSerializer.Deserialize<SefinArchive>((await events.SingleAsync(e=>e.Action=="nfse_archive",Ct)).Request)!;
+            var invoice=JsonSerializer.Deserialize<SefinArchive>((await events.SingleAsync(e=>e.Action==currentArchive,Ct)).Request)!;
             if (invoice.Key!=key || Digest(invoice.Xml)!=invoice.Digest || doc.SignedXml==null ||
                 Digest(doc.SignedXml)!=doc.Digest || SefinProtocol.Identify(doc.SignedXml).Substring(11,14)!=key.Substring(9,14))
                 return Error(409,"archive_mismatch");
@@ -65,7 +82,7 @@ internal sealed partial class FiscalService
         if (action is "xml" or "event")
         {
             if (!authorized || action=="event" && doc.Status!="nfse_cancelled") return Missing();
-            var archiveAction=action=="event"?"nfse_cancel_archive":"nfse_archive";
+            var archiveAction=action=="event"?"nfse_cancel_archive":currentArchive;
             var stored=await events.SingleAsync(e=>e.Action==archiveAction,Ct);
             var archive=JsonSerializer.Deserialize<SefinArchive>(stored.Request)!;
             if (doc.Protocol!=archive.Key || SefinProtocol.Digest(archive.Xml)!=archive.Digest) return Error(409,"archive_mismatch");
@@ -73,8 +90,9 @@ internal sealed partial class FiscalService
         }
         if (doc.Status!="dps_signed" && !doc.Status.StartsWith("nfse_",StringComparison.Ordinal))
             return Error(409,"signed_dps_required");
-        var retryAction=cancelling?"nfse_cancel_recheck":"nfse_recheck";
-        var review=doc.Status is "nfse_review" or "nfse_cancel_review";
+        var prefix=cancelling?"nfse_cancel_":replacing?"nfse_replace_":linking?"nfse_link_":"nfse_";
+        var retryAction=prefix+"recheck";
+        var review=doc.Status==prefix+"review";
         var rechecked=await events.AnyAsync(e=>e.Action==retryAction,Ct);
         if (action=="send" && doc.Status=="dps_signed")
         {
@@ -96,14 +114,16 @@ internal sealed partial class FiscalService
             if (prior!=null) return prior.DocumentId==id && prior.Action==retryAction && prior.ActorId==db.Scope.ActorId &&
                 prior.Reason==reason ? Results.Ok(new {id,doc.Status}) : Error(409,"event_conflict");
             if (rechecked || !review) return Error(409,"recheck_unavailable");
-            doc.Status=cancelling?"nfse_cancel_lookup":"nfse_lookup";
+            doc.Status=prefix+"lookup";
             Record(doc,input.Id,retryAction,"{}",reason);
             return Results.Json(new {id,doc.Status},statusCode:202);
         }
         var latest=await events.Where(e=>e.Revision==doc.Revision).Select(e=>new {e.Reason,e.CreatedAt}).SingleAsync(Ct);
         return Results.Ok(new {id,doc.Status,enabled,environment="restricted",key=doc.Protocol,latest.CreatedAt,
-            number=authorized?await events.Where(e=>e.Action=="nfse_archive").Select(e=>e.Reason).SingleAsync(Ct):null,
+            originalKey=replaced?await events.Where(e=>e.Action=="nfse_archive").Select(e=>e.Protocol).SingleAsync(Ct):null,
+            canReplace=!replaced && doc.Status=="nfse_authorized" && can("fiscal.manage") && can("sales.cancel") && can("fiscal.issue"),
+            number=authorized?await events.Where(e=>e.Action==currentArchive).Select(e=>e.Reason).SingleAsync(Ct):null,
             canCancel=can("sales.cancel") && can("fiscal.manage") && doc.Status=="nfse_authorized",problem=review?latest.Reason:null,
-            attempts=await events.CountAsync(e=>e.Action==(cancelling?"nfse_cancel_attempt":"nfse_attempt"),Ct),canRecheck=!rechecked && review});
+            attempts=await events.CountAsync(e=>e.Action==prefix+"attempt",Ct),canRecheck=!rechecked && review});
     }
 }

@@ -5,8 +5,11 @@ import { Button } from '@/components/ui/button';
 import { operationId } from '../fiscal/fiscal-next';
 import { downloadXml } from '../fiscal/fiscal-receipt';
 import { explain } from '../settings/tax-panel';
+import { Replacement } from './sefin-replacement';
 
 type Reply = {
+  originalKey?: string;
+  canReplace?: boolean;
   id: string;
   environment: string;
   enabled: boolean;
@@ -25,6 +28,12 @@ const messages: Record<string, string> = {
   nfse_cancel_review: 'Revise o cancelamento. A venda permanece bloqueada.',
   nfse_cancelled:
     'NFS-e cancelada em produção restrita. O estorno da venda é separado.',
+  nfse_replace_pending: 'Substituição na fila',
+  nfse_replace_lookup: 'Consultando a DPS substituta',
+  nfse_replace_review: 'Substituição em revisão',
+  nfse_link_pending: 'Aguardando evento de substituição',
+  nfse_link_lookup: 'Consultando vínculo entre as notas',
+  nfse_link_review: 'Vínculo entre as notas em revisão',
   nfse_pending: 'Na fila para envio à Sefin.',
   nfse_lookup:
     'Aguardando confirmação. A consulta pela DPS não repete o envio.',
@@ -60,7 +69,10 @@ export function SefinStatus({
   scope: unknown[];
 }) {
   const path = base + '/homologation/nfse/' + id;
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState('');
+  const [replace, setReplace] = useState(false);
+  const changeLookup = useRef({ id: '', reason: '' });
+  const linkLookup = useRef({ id: '', reason: '' });
   const cancellation = useRef({ id: '', code: 0, reason: '' });
   const issueLookup = useRef({ id: '', reason: '' });
   const eventLookup = useRef({ id: '', reason: '' });
@@ -76,6 +88,10 @@ export function SefinStatus({
     },
     refetchInterval: (q) =>
       [
+        'nfse_replace_pending',
+        'nfse_replace_lookup',
+        'nfse_link_pending',
+        'nfse_link_lookup',
         'nfse_lookup',
         'nfse_pending',
         'nfse_cancel_lookup',
@@ -93,35 +109,56 @@ export function SefinStatus({
           cancellation.current.reason !== reason.reason
         )
           cancellation.current = { id: operationId(), ...reason };
-        return api.post(path + '/cancellation', cancellation.current);
+        return api.post(path + '/cancellation', {
+          ...cancellation.current,
+          key: data?.key,
+        });
       }
       if (!reason) return api.post(path);
-      const identity = cancelling ? eventLookup : issueLookup;
+      const identity = linking
+        ? linkLookup
+        : replacing
+          ? changeLookup
+          : cancelling
+            ? eventLookup
+            : issueLookup;
       if (identity.current.reason !== reason)
         identity.current = { id: operationId(), reason };
       return api.post(path + '/recheck', identity.current);
     },
     onSuccess: async () => {
-      setConfirm(false);
+      setConfirm('');
       refresh(id);
       await job.refetch();
     },
   });
   const file = useMutation({
     retry: false,
-    mutationFn: (event: boolean) =>
-      event
-        ? downloadXml(path, 'cancellation')
-        : downloadXml(base + '/homologation/nfse', id),
+    mutationFn: (
+      event: boolean | 'original' | 'original-dps' | 'replacement',
+    ) =>
+      typeof event === 'string'
+        ? downloadXml(path, event)
+        : event
+          ? downloadXml(path, 'cancellation')
+          : downloadXml(base + '/homologation/nfse', id),
   });
   const data = job.data;
   const current = data?.status ?? status;
   const cancelling = current.startsWith('nfse_cancel');
+  const actionId = current + '-' + (data?.key ?? '');
+  const replacing = current.startsWith('nfse_replace_');
+  const linking = current.startsWith('nfse_link_');
   const cancel = manage && data?.canCancel && current === 'nfse_authorized';
   const recheck =
     manage &&
     data?.canRecheck &&
-    ['nfse_review', 'nfse_cancel_review'].includes(current);
+    [
+      'nfse_review',
+      'nfse_cancel_review',
+      'nfse_replace_review',
+      'nfse_link_review',
+    ].includes(current);
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fields = new FormData(e.currentTarget);
@@ -160,50 +197,113 @@ export function SefinStatus({
             'Confira a situação com o responsável fiscal.'}
         </p>
       )}
-      {(current === 'nfse_authorized' || cancelling) && data?.key && (
-        <>
-          <p className="break-all">
-            NFS-e {data.number} · Chave {data.key}
-          </p>
-          <Button
-            type="button"
-            disabled={file.isPending}
-            onClick={() => file.mutate(false)}
-          >
-            Baixar XML da NFS-e
-          </Button>
-          {current === 'nfse_cancelled' && (
+      {(current === 'nfse_authorized' || cancelling || replacing || linking) &&
+        data?.key && (
+          <>
+            <p className="break-all">
+              NFS-e {data.number} · Chave {data.key}
+            </p>
             <Button
               type="button"
               disabled={file.isPending}
-              onClick={() => file.mutate(true)}
+              onClick={() => file.mutate(false)}
             >
-              Baixar XML do cancelamento
+              Baixar XML da NFS-e
             </Button>
-          )}
-        </>
+            {current === 'nfse_cancelled' && (
+              <Button
+                type="button"
+                disabled={file.isPending}
+                onClick={() => file.mutate(true)}
+              >
+                Baixar XML do cancelamento
+              </Button>
+            )}
+          </>
+        )}
+      {(replacing || linking) && (
+        <p>
+          Aguardando a conferência das duas chaves. A substituição mantém o
+          bloqueio de estorno da venda.
+        </p>
       )}
+      {data?.originalKey && (
+        <div className="space-y-2">
+          <p className="break-all">Nota substituída · {data.originalKey}</p>
+          <Button
+            type="button"
+            disabled={file.isPending}
+            onClick={() => file.mutate('original')}
+          >
+            Baixar NFS-e original
+          </Button>
+          <Button
+            type="button"
+            disabled={file.isPending}
+            onClick={() => file.mutate('original-dps')}
+          >
+            Baixar DPS original
+          </Button>
+          <Button
+            type="button"
+            disabled={file.isPending}
+            onClick={() => file.mutate('replacement')}
+          >
+            Baixar evento de substituição
+          </Button>
+        </div>
+      )}
+      {data?.enabled &&
+        data.canReplace &&
+        data.key &&
+        issue &&
+        manage &&
+        current === 'nfse_authorized' &&
+        !job.error &&
+        confirm !== actionId &&
+        (replace ? (
+          <Replacement
+            key={data.key}
+            originalKey={data.key}
+            path={path}
+            close={() => setReplace(false)}
+            refresh={async () => {
+              setReplace(false);
+              refresh(id);
+              await job.refetch();
+            }}
+          />
+        ) : (
+          <Button type="button" onClick={() => setReplace(true)}>
+            Substituir NFS-e
+          </Button>
+        ))}
       {data?.enabled === false && current === 'dps_signed' && (
         <p>O envio à Sefin está desativado neste ambiente.</p>
       )}
       {data?.enabled &&
+        (!replace || !cancel || !!job.error) &&
         ((issue && current === 'dps_signed') || recheck || cancel) &&
-        (!confirm ? (
+        (confirm !== actionId ? (
           <Button
             type="button"
             disabled={send.isPending || !!job.error}
-            onClick={() => setConfirm(true)}
+            onClick={() => setConfirm(actionId)}
           >
             {cancel
               ? 'Cancelar NFS-e'
               : recheck
-                ? cancelling
-                  ? 'Consultar cancelamento'
-                  : 'Consultar pela DPS'
+                ? linking
+                  ? 'Consultar evento de substituição'
+                  : replacing
+                    ? 'Consultar DPS substituta'
+                    : cancelling
+                      ? 'Consultar cancelamento'
+                      : 'Consultar pela DPS'
                 : 'Preparar envio à Sefin'}
           </Button>
         ) : (
-          <form key={current} onSubmit={submit}>
+          <form key={actionId} onSubmit={submit}>
             <fieldset disabled={send.isPending} className="space-y-2">
               {cancel && (
                 <label>
@@ -267,7 +367,7 @@ export function SefinStatus({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setConfirm(false)}
+                onClick={() => setConfirm('')}
               >
                 Voltar
               </Button>

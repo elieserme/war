@@ -34,6 +34,29 @@ public sealed partial class IdentityTests
             var prefix = "https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional/";
             var cnpj = packet.Key.Substring(11,14);
             var key = "3550308"+"2"+"2"+cnpj+"0000000000007"+"2612"+"00012"+"1234"+"0";
+            var old=key;
+            var replacing=packet.Xml.Contains("<subst>");
+            if (replacing) key=key[..35]+"8"+key[36..];
+            if (request.RequestUri!.AbsoluteUri==prefix+"nfse/"+old+"/eventos/105102/1")
+            {
+                Assert.Equal(HttpMethod.Get,request.Method);
+                var linkId="EVT"+old+"105102001";
+                var targetKey=Mismatch?old:key;
+                using var signer=X509CertificateLoader.LoadPkcs12(SyntheticPfx(cnpj,"test"),"test",X509KeyStorageFlags.EphemeralKeySet);
+                using var signingKey=signer.GetRSAPrivateKey();
+                var evt=new XmlDocument {PreserveWhitespace=true,XmlResolver=null};
+                evt.LoadXml($"""
+                    <evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02"><infEvento Id="{linkId}"><verAplic>Teste</verAplic><ambGer>2</ambGer><nSeqEvento>1</nSeqEvento><dhProc>2026-12-01T12:00:00-03:00</dhProc><nDFSe>124</nDFSe><pedRegEvento versao="1.02"><infPedReg Id="PRE{old}105102"><tpAmb>2</tpAmb><verAplic>Teste</verAplic><dhEvento>2026-12-01T12:00:00-03:00</dhEvento><CNPJAutor>{cnpj}</CNPJAutor><chNFSe>{old}</chNFSe><e105102><xDesc>Cancelamento de NFS-e por Substituição</xDesc><cMotivo>99</cMotivo><xMotivo>Corrigir descrição do serviço</xMotivo><chSubstituta>{targetKey}</chSubstituta></e105102></infPedReg></pedRegEvento></infEvento></evento>
+                    """);
+                var signed=new SignedXml(evt) {SigningKey=signingKey};
+                var target=new Reference("#"+linkId);
+                target.AddTransform(new XmlDsigEnvelopedSignatureTransform());
+                signed.AddReference(target);
+                signed.KeyInfo.AddClause(new KeyInfoX509Data(signer));
+                signed.ComputeSignature();
+                evt.DocumentElement!.AppendChild(evt.ImportNode(signed.GetXml(),true));
+                return JsonSerializer.Serialize(new {tipoAmbiente=2,eventoXmlGZipB64=Pack(evt.OuterXml)});
+            }
             var url=prefix+"nfse/"+key+"/eventos";
             if (request.RequestUri!.AbsoluteUri.StartsWith(url,StringComparison.Ordinal))
             {
@@ -90,7 +113,7 @@ public sealed partial class IdentityTests
             using var rsa = cert.GetRSAPrivateKey();
             var xml = new XmlDocument {PreserveWhitespace=true,XmlResolver=null};
             xml.LoadXml($"""
-                <NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02"><infNFSe Id="NFS{key}"><nNFSe>7</nNFSe><cStat>100</cStat><emit><CNPJ>{cnpj}</CNPJ></emit>{packet.Xml}</infNFSe></NFSe>
+                <NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02"><infNFSe Id="NFS{key}"><nNFSe>{(replacing?8:7)}</nNFSe><cStat>100</cStat><emit><CNPJ>{cnpj}</CNPJ></emit>{packet.Xml}</infNFSe></NFSe>
                 """);
             var signature = new SignedXml(xml) {SigningKey=rsa};
             var reference = new Reference("#NFS"+key);
@@ -160,7 +183,50 @@ public sealed partial class IdentityTests
         Assert.Equal(1,fake.Posts);
         Assert.Equal(lost?4:0,fake.Reads);
         var cancel=path+"/cancellation";
-        var input=new {id=Ids.New(),code=2,reason="Serviço não prestado no teste"};
+        var old=Value(result,"key");
+        if (lost)
+        {
+            var initial=fake.Archive;
+            var replace=path+"/replacement";
+            var change=new {id=Ids.New(),series=1,number=888,originalKey=old,reason="Corrigir descrição do serviço",
+                description="Reparo da bomba"};
+            await Call(other,replace,change,404);
+            await Call(c,replace,change with {description="Reparo"},422);
+            await Call(c,replace,change with {originalKey=new string('0',50)},409);
+            await Call(c,replace,change,202);
+            await Call(c,replace,change);
+            await Call(c,replace,change with {description="Reparo diferente"},409);
+            await Call(c,replace,change with {id=Ids.New()},409);
+            Assert.True(await queue.RunOne(scope,default));
+            Assert.Equal("nfse_replace_lookup",Value(await Call(c,path),"status"));
+            clock.Time=clock.Time.AddMinutes(3);
+            Assert.True(await queue.RunOne(scope,default));
+            Assert.Equal("nfse_link_pending",Value(await Call(c,path),"status"));
+            fake.Mismatch=true;
+            Assert.True(await queue.RunOne(scope,default));
+            Assert.Equal("nfse_link_review",Value(await Call(c,path),"status"));
+            Assert.Equal(initial,await c.GetStringAsync(path+"/xml"));
+            await Call(c,replace+"/xml",status:404);
+            await Call(c,"../sales-orders/"+sale+"/cancel",new {reason="Aguardando substituição"},409);
+            await Call(c,path+"/recheck",new {id=Ids.New(),reason="Conferir vínculo entre notas"},202);
+            fake.Mismatch=false;
+            clock.Time=clock.Time.AddMinutes(3);
+            Assert.True(await queue.RunOne(scope,default));
+            result=await Call(c,path);
+            Assert.Equal("8",Value(result,"number"));
+            Assert.Equal(old,Value(result,"originalKey"));
+            Assert.NotEqual(old,Value(result,"key"));
+            Assert.Equal(initial,await c.GetStringAsync(path+"/original/xml"));
+            Assert.Equal(original,await c.GetStringAsync(path+"/original-dps/xml"));
+            Assert.Contains("Reparo da bomba",await c.GetStringAsync(dps));
+            Assert.Contains("<chSubstda>"+old,await c.GetStringAsync(dps));
+            Assert.Contains("<chSubstituta>"+Value(result,"key"),await c.GetStringAsync(replace+"/xml"));
+            await Call(other,replace+"/xml",status:404);
+            await Call(c,replace,change);
+            Assert.Equal(2,fake.Posts);
+        }
+        var input=new {id=Ids.New(),code=2,reason="Serviço não prestado no teste",key=Value(result,"key")};
+        if (lost) await Call(c,cancel,input with {key=old},409);
         await Call(other,cancel,input,404);
         await Call(c,cancel,input with {code=3},422);
         await Call(c,cancel,input with {reason="curto"},422);
