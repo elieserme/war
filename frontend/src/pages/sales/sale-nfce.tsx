@@ -3,7 +3,9 @@ import { api, ApiError } from '@/api/client';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Confirmation } from '../fiscal/fiscal-confirmation';
 import { operationId, type Series } from '../fiscal/fiscal-next';
+import { downloadXml, Receipt, receipt } from '../fiscal/fiscal-receipt';
 import { explain } from '../settings/tax-panel';
 
 export type Tender = { id?: string | null; kind?: string };
@@ -14,6 +16,10 @@ type Profile = {
 };
 type Scope = { base: string; scope: unknown[]; refresh: (id: string) => void };
 type Job = {
+  authorizer: string;
+  accessKey: string;
+  cancelStatus?: string;
+  cancelProtocol?: string;
   status: string;
   code?: string;
   protocol?: string;
@@ -218,8 +224,18 @@ export function NfceStatus({
   id,
   status,
   issue,
-}: Scope & { id: string; status: string; issue: boolean }) {
+  saleId,
+  cancel = false,
+}: Scope & {
+  id: string;
+  status: string;
+  issue: boolean;
+  saleId?: string;
+  cancel?: boolean;
+}) {
   const url = base + '/homologation/dispatches/' + id;
+  const [confirm, setConfirm] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const event = useRef('');
   const job = useQuery({
     queryKey: [...scope, 'dispatch', id],
@@ -234,7 +250,11 @@ export function NfceStatus({
       }
     },
     refetchInterval: (q) =>
-      ['pending', 'lookup'].includes(q.state.data?.status ?? '') ? 5000 : false,
+      ['pending', 'lookup'].includes(
+        q.state.data?.cancelStatus ?? q.state.data?.status ?? '',
+      )
+        ? 5000
+        : false,
   });
   const action = useMutation({
     retry: false,
@@ -253,6 +273,37 @@ export function NfceStatus({
     },
   });
   const j = job.data;
+  const available =
+    job.isSuccess &&
+    j?.authorizer === 'SP65' &&
+    j.status === 'authorized' &&
+    !!j.protocol &&
+    !j.cancelStatus &&
+    !submitted;
+  const xml = useMutation({
+    retry: false,
+    mutationFn: () => downloadXml(base + '/simulation/documents', id),
+  });
+  const print = useMutation({
+    retry: false,
+    mutationFn: async () => {
+      const r = await api.get<{
+        id: string;
+        saleId: string;
+        signedXml: string;
+        protocol: string;
+      }>(url + '/receipt');
+      if (
+        !saleId ||
+        r.id !== id ||
+        r.saleId !== saleId ||
+        !j ||
+        r.protocol !== j.protocol
+      )
+        throw new Error('Documento incompatível');
+      return receipt(r.signedXml, r.protocol, j.accessKey);
+    },
+  });
   return (
     <div className="space-y-2">
       <p>
@@ -269,6 +320,78 @@ export function NfceStatus({
           {j.attempts}
           {j.protocol && ' · Protocolo ' + j.protocol}
         </p>
+      )}
+      {j?.cancelStatus ? (
+        <p role="status">
+          Cancelamento · {labels[j.cancelStatus] ?? j.cancelStatus}
+          {j.cancelProtocol && ' · Protocolo ' + j.cancelProtocol}
+        </p>
+      ) : (
+        submitted && (
+          <p role="status">
+            Cancelamento solicitado. Atualize a situação para conferir o
+            resultado.
+          </p>
+        )
+      )}
+      {status !== 'requested' && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={xml.isPending}
+          onClick={() => xml.mutate()}
+        >
+          Baixar XML assinado
+        </Button>
+      )}
+      {xml.error && <p role="alert">{failure(xml.error)}</p>}
+      {available && saleId && (
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={print.isPending || confirm}
+            onClick={() => print.mutate()}
+          >
+            Visualizar DANFE
+          </Button>
+          {print.data && (
+            <Receipt data={print.data} close={() => print.reset()} />
+          )}
+          {print.error && (
+            <p role="alert">
+              Não foi possível validar o DANFE desta venda. Atualize a situação
+              do documento.
+            </p>
+          )}
+          {cancel && !confirm && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={print.isPending}
+              onClick={() => setConfirm(true)}
+            >
+              Cancelar NFC-e
+            </Button>
+          )}
+          {cancel && confirm && (
+            <Confirmation
+              command={{
+                url: url + '/cancellation',
+                cancel: true,
+                label: 'Cancelar NFC-e de homologação · ' + j.accessKey,
+              }}
+              close={(done) => {
+                setConfirm(false);
+                if (done) {
+                  setSubmitted(true);
+                  void job.refetch();
+                  refresh(id);
+                }
+              }}
+            />
+          )}
+        </>
       )}
       {job.error && <p role="alert">{failure(job.error)}</p>}
       {issue && status === 'requested' && (

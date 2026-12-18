@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import * as clientApi from '@/api/client';
 import { api, ApiError } from '@/api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
@@ -121,4 +122,127 @@ it('keeps read-only access when the user cannot issue', async () => {
   mount(<NfceStatus {...props} id="doc" status="validated" issue={false} />);
   await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith(dispatch));
   expect(button('Enviar')).toBeUndefined();
+});
+
+vi.mock('qrcode', () => ({ default: { toDataURL: async () => 'qr-test' } }));
+const authorized = {
+  status: 'authorized',
+  authorizer: 'SP65',
+  protocol: '123',
+  attempts: 1,
+  accessKey: '456',
+};
+const signedXml =
+  '<NFe><infNFe Id="NFe456"><ide><mod>65</mod><tpAmb>2</tpAmb></ide></infNFe><qrCode>teste</qrCode></NFe>';
+const ready = {
+  ...props,
+  id: 'doc',
+  saleId: 'sale',
+  status: 'validated',
+  issue: false,
+};
+it('opens the matching DANFE without granting cancellation to a reader', async () => {
+  vi.spyOn(api, 'get')
+    .mockResolvedValueOnce(authorized)
+    .mockResolvedValue({
+      id: 'doc',
+      saleId: 'sale',
+      signedXml,
+      protocol: '123',
+    });
+  mount(<NfceStatus {...ready} />);
+  await vi.waitFor(() => expect(button('Visualizar DANFE')).toBeTruthy());
+  expect(button('Cancelar NFC-e')).toBeUndefined();
+  button('Visualizar DANFE')!.click();
+  await vi.waitFor(() =>
+    expect(document.querySelector('#nfce-preview')?.textContent).toContain(
+      'SEM VALOR FISCAL',
+    ),
+  );
+  expect(api.get).toHaveBeenCalledWith(dispatch + '/receipt');
+  expect(document.querySelector('#nfce-preview')?.textContent).toContain(
+    'Protocolo 123',
+  );
+});
+it('does not print another sale even when the key matches', async () => {
+  vi.spyOn(api, 'get')
+    .mockResolvedValueOnce(authorized)
+    .mockResolvedValue({
+      id: 'doc',
+      saleId: 'other',
+      signedXml,
+      protocol: '123',
+    });
+  mount(<NfceStatus {...ready} />);
+  await vi.waitFor(() => expect(button('Visualizar DANFE')).toBeTruthy());
+  button('Visualizar DANFE')!.click();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('Não foi possível validar'),
+  );
+  expect(document.querySelector('#nfce-preview')).toBeNull();
+});
+it('requests only the fiscal cancellation after explicit confirmation and polls the pending event', async () => {
+  vi.spyOn(api, 'get')
+    .mockResolvedValueOnce(authorized)
+    .mockResolvedValue({ ...authorized, cancelStatus: 'pending' });
+  const post = vi.spyOn(api, 'post').mockResolvedValue({});
+  mount(<NfceStatus {...ready} cancel />);
+  await vi.waitFor(() => expect(button('Cancelar NFC-e')).toBeTruthy());
+  button('Cancelar NFC-e')!.click();
+  await vi.waitFor(() => expect(host.querySelector('textarea')).toBeTruthy());
+  const reason = host.querySelector('textarea')!;
+  const value = 'Mercadoria permanece na loja';
+  Object.getOwnPropertyDescriptor(
+    HTMLTextAreaElement.prototype,
+    'value',
+  )!.set!.call(reason, value);
+  reason.dispatchEvent(new Event('input', { bubbles: true }));
+  await vi.waitFor(() => expect(button('Confirmar em')?.disabled).toBe(false));
+  button('Confirmar em')!.click();
+  expect(post).not.toHaveBeenCalled();
+  host.querySelector<HTMLInputElement>('[type=checkbox]')!.click();
+  button('Confirmar em')!.click();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('Cancelamento · Aguardando envio'),
+  );
+  expect(post).toHaveBeenCalledExactlyOnceWith(dispatch + '/cancellation', {
+    reason: value,
+    goodsNotDispatched: true,
+    id: expect.stringMatching(/-7...-/),
+  });
+  expect(button('Cancelar NFC-e')).toBeUndefined();
+  expect(button('Visualizar DANFE')).toBeUndefined();
+});
+it.each([
+  { ...authorized, authorizer: 'other' },
+  {
+    ...authorized,
+    cancelStatus: 'cancelled',
+    status: 'cancelled',
+    cancelProtocol: '998',
+  },
+])('keeps XML available without offering an invalid action', async (job) => {
+  vi.spyOn(api, 'get').mockResolvedValue(job);
+  const raw = vi
+    .spyOn(clientApi, 'rawRequest')
+    .mockResolvedValue(new Response(signedXml));
+  const click = vi
+    .spyOn(HTMLAnchorElement.prototype, 'click')
+    .mockImplementation(() => {});
+  const original = URL.createObjectURL;
+  URL.createObjectURL = () => 'blob:test';
+  try {
+    mount(<NfceStatus {...ready} cancel />);
+    await vi.waitFor(() => expect(host.textContent).toContain('Protocolo 123'));
+    expect(button('Cancelar NFC-e')).toBeUndefined();
+    expect(button('Visualizar DANFE')).toBeUndefined();
+    button('Baixar XML')!.click();
+    await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(raw).toHaveBeenCalledWith(base + '/simulation/documents/doc/xml');
+    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe(
+      'doc.xml',
+    );
+  } finally {
+    URL.createObjectURL = original;
+  }
 });

@@ -1,3 +1,4 @@
+import { rawRequest } from '@/api/client';
 import QRCode from 'qrcode';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
@@ -93,4 +94,13 @@ export function Receipt({
     </div>,
     document.body,
   );
+}
+
+export async function downloadXml(docsPath: string, id: string) {
+  const response = await rawRequest(docsPath + '/' + id + '/xml');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(await response.blob());
+  a.download = id + '.xml';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }

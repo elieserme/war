@@ -77,3 +77,11 @@ Em uma venda de balcão concluída no dia, sem frete nem despesas adicionais, co
 3. **Enviar à SEFAZ em homologação** solicita o processamento pelo Worker. O painel consulta a situação a cada cinco segundos enquanto o envio ou a consulta pela chave estiverem pendentes. Confira o protocolo após autorização. Em caso de falha de comunicação use **Atualizar situação** antes de repetir qualquer ação.
 
 Para retomar, abra o documento em **Documentos da venda**. O envio depende da configuração do Worker e do ambiente de homologação. Este fluxo não atende Pix dinâmico, cartões integrados, NF-e modelo 55 ou NFS-e.
+
+### Impressão, XML e cancelamento na venda
+
+Na **Conferência tributária**, selecione a NFC-e em **Documentos da venda**. Após a assinatura, **Baixar XML assinado** obtém o arquivo original, sem o protocolo anexado. O download continua disponível após o cancelamento.
+
+Para uma NFC-e autorizada em SP, sem solicitação de cancelamento, **Visualizar DANFE** abre a prévia de homologação com os itens arquivados, QR Code e protocolo. Confira os dados e escolha **Imprimir**. A prévia é de teste e não tem valor fiscal.
+
+**Cancelar NFC-e** exige venda concluída, permissões `fiscal.manage` e `sales.cancel`, confirmação de que a mercadoria não saiu e justificativa de 15 a 255 caracteres. A API verifica o prazo de 30 minutos desde a autorização e bloqueia vendas com devolução. O pedido é assíncrono. Acompanhe a situação até aparecer a confirmação com o protocolo de cancelamento. Em caso de rejeição ou revisão, consulte a Central Fiscal. Cancelar a NFC-e não estorna a venda.

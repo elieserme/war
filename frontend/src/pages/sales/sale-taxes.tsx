@@ -281,6 +281,10 @@ export function SaleTaxes({
                   id={docId}
                   status={detail.data.document.status}
                   issue={issue}
+                  saleId={saleId}
+                  cancel={
+                    completed && can('fiscal.manage') && can('sales.cancel')
+                  }
                 />
               </>
             )}

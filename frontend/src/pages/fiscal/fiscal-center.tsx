@@ -1,17 +1,12 @@
 import { useState } from 'react';
-import { api, ApiError, errorMessage, rawRequest } from '@/api/client';
+import { api, ApiError, errorMessage } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from '@/providers/store-provider';
 import { Button } from '@/components/ui/button';
-import {
-  eligible,
-  operationId,
-  validity,
-  type Series,
-  type Slot,
-} from './fiscal-next';
-import { Receipt, receipt } from './fiscal-receipt';
+import { Confirmation, type Command } from './fiscal-confirmation';
+import { eligible, validity, type Series, type Slot } from './fiscal-next';
+import { downloadXml, Receipt, receipt } from './fiscal-receipt';
 
 type Profile = { certificate?: { validUntil: string }; series: Series[] };
 type Doc = {
@@ -42,7 +37,6 @@ type Device = {
   lastSeenAt?: string;
   revokedAt?: string;
 };
-type Command = { url: string; label: string; slot?: Slot; cancel?: boolean };
 const labels: Record<string, string> = {
   pending: 'Pendente',
   authorized: 'Autorizada',
@@ -151,12 +145,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
         );
         show(await receipt(r.signedXml, r.protocol, job.accessKey));
       } else {
-        const response = await rawRequest(docsPath + '/' + id + '/xml');
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(await response.blob());
-        a.download = id + '.xml';
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+        await downloadXml(docsPath, id);
       }
     },
   });
@@ -428,75 +417,5 @@ function Center({ scope, base }: { scope: string; base: string }) {
         )}
       </fieldset>
     </main>
-  );
-}
-function Confirmation({
-  command,
-  close,
-}: {
-  command: Command;
-  close: (done: boolean) => void;
-}) {
-  const [id, setId] = useState(operationId);
-  const [reason, setReason] = useState('');
-  const { slot, cancel, url, label } = command;
-  const send = useMutation({
-    retry: false,
-    mutationFn: () =>
-      api.post(url, {
-        id,
-        reason: reason.trim(),
-        ...(cancel ? { goodsNotDispatched: true } : {}),
-        ...(slot
-          ? {
-              year: slot.year,
-              first: slot.number,
-              last: slot.number,
-              reservations: [slot.documentId],
-            }
-          : {}),
-      }),
-    onSuccess: () => close(true),
-  });
-  return (
-    <form
-      className="space-y-3 rounded-xl border p-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!send.isPending && reason.trim().length >= 15) send.mutate();
-      }}
-    >
-      <h2 className="font-bold break-all">{label}</h2>
-      <fieldset disabled={send.isPending} className="space-y-3">
-        {cancel && (
-          <label>
-            <input type="checkbox" required /> Confirmo que a mercadoria não
-            saiu. O estorno da venda é separado.
-          </label>
-        )}
-        <textarea
-          className="block w-full rounded border p-2"
-          required
-          aria-label="Justificativa"
-          placeholder="Justificativa de 15 a 255 caracteres"
-          maxLength={255}
-          value={reason}
-          onChange={(e) => {
-            setReason(e.target.value);
-            if (send.isError) {
-              send.reset();
-              setId(operationId());
-            }
-          }}
-        />
-        {send.error && <p role="alert">{errorMessage(send.error)}</p>}
-        <Button type="submit" disabled={reason.trim().length < 15}>
-          Confirmar em homologação
-        </Button>{' '}
-        <Button variant="outline" type="button" onClick={() => close(false)}>
-          Voltar
-        </Button>
-      </fieldset>
-    </form>
   );
 }
