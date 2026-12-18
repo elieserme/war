@@ -18,7 +18,11 @@ internal sealed class FiscalWorker(IServiceScopeFactory scopes,IConfiguration co
         if (state == null || NfeJurisdiction.Find(state) == null ||
             config.GetValue<bool>("Fiscal:EnableSpHomologation") && state != "SP")
             throw new InvalidOperationException("Invalid or conflicting Fiscal:IssuerState");
-        var scope = new DispatchScope(Required("TenantId"),Required("CompanyId"),Required("StoreId"),Required("WorkerId"),state);
+        var model = config["Fiscal:Model"] ?? "55";
+        if (model is not ("55" or "65") || model == "65" && (state != "SP" ||
+            !config.GetValue<bool>("Fiscal:EnableHomologation") || config.GetValue<bool>("Fiscal:EnableSpHomologation")))
+            throw new InvalidOperationException("Invalid Fiscal:Model for the selected issuer");
+        var scope = new DispatchScope(Required("TenantId"),Required("CompanyId"),Required("StoreId"),Required("WorkerId"),state,model == "65");
         while (!ct.IsCancellationRequested)
         {
             using var services = scopes.CreateScope();
@@ -52,7 +56,8 @@ internal sealed class NfeTransport : ISefazTransport
     public async Task<string> Exchange(FiscalPacket packet,FiscalAction action,CancellationToken ct)
     {
         var scope = packet.Scope;
-        if (NfeJurisdiction.FromKey(packet.Key)?.State != scope.State) throw new InvalidDataException();
+        if (NfeJurisdiction.DispatchRoute(packet.Key) is not { } route || route.State != scope.State ||
+            scope.Retail != (route.Authorizer == "SP65")) throw new InvalidDataException();
         var cnpj = packet.Key.Substring(6,14);
         var protector = keys.CreateProtector("Decisao.Fiscal.A1.v1",scope.TenantId.ToString(),scope.CompanyId.ToString(),
             scope.StoreId.ToString(),cnpj);

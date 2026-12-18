@@ -17,6 +17,10 @@ internal static class FiscalRoutes
     internal static void MapFiscal(this RouteGroupBuilder api)
     {
         var group = api.MapGroup("/fiscal/establishments/{storeId:guid}");
+        group.MapGet("/series/{id:guid}/offline-profile", (Guid storeId,Guid id,AuthFlow f) =>
+            f.Fiscal.OfflineProfileFor(storeId,id));
+        group.MapPost("/homologation/nfce/contingencies", (Guid storeId,Decisao.Nfce.OfflineNote note,AuthFlow f) =>
+            f.Fiscal.AcceptOffline(storeId,note));
         var jobs = group.MapGroup("/homologation/dispatches/{id:guid}");
         jobs.MapPost("", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.Dispatch(storeId,id,true));
         jobs.MapGet("", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.Dispatch(storeId,id,false));

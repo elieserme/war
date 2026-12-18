@@ -1,4 +1,4 @@
-using Decisao.Api.Fiscal.NFe;
+using Decisao.Nfce;
 using Decisao.Api.Auth;
 using Decisao.Infrastructure;
 using FastEndpoints;

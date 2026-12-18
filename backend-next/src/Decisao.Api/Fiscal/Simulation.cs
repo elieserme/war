@@ -1,5 +1,5 @@
-using static Decisao.Infrastructure.FiscalCertificate;
-using Decisao.Api.Fiscal.NFe;
+using static Decisao.Domain.Fiscal.FiscalCertificate;
+using Decisao.Nfce;
 using System.Xml.Schema;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;

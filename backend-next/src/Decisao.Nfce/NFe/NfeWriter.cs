@@ -9,9 +9,9 @@ using System.Xml.Linq;
 using Decisao.Api.Common.Validation;
 using Decisao.Domain.Fiscal;
 
-namespace Decisao.Api.Fiscal.NFe;
+namespace Decisao.Nfce;
 
-internal sealed record Street(string Name,string Number,string District,string City,string Municipality,string Zip);
+public sealed record Street(string Name,string Number,string District,string City,string Municipality,string Zip);
 internal sealed record Layout(Street IssuerAddress,Street? CustomerAddress = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PaymentDetail[]? Payments = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StateRegistration = null,
@@ -60,7 +60,7 @@ internal sealed partial class NfeWriter : INfeWriter
             E("indIEDest",buyer.Indicator),buyer.Registration == null ? null : E("IE",buyer.Registration));
     }
 
-    private static XElement Build(LocalDocument d)
+    private static XElement Build(LocalDocument d,RSA key)
     {
         var s = JsonSerializer.Deserialize<JsonElement>(d.Snapshot);
         var issuer = s.GetProperty("issuer");
@@ -80,14 +80,21 @@ internal sealed partial class NfeWriter : INfeWriter
         var date = TimeZoneInfo.ConvertTime(new DateTimeOffset(d.CreatedAt),Regions.Zone(state,municipality));
         if (DateOnly.FromDateTime(date.DateTime) != s.GetProperty("issueDate").Deserialize<DateOnly>()) throw new Unsupported("issueDate");
         var cnf = Text(extra,"numericCode");
-        var access = AccessKey(FormattableString.Invariant($"{code}{date:yyMM}{cnpj}{d.Model}{series:000}{number:000000000}1{cnf}"));
+        var offline = extra.TryGetProperty("contingency",out var detail) && detail.ValueKind == JsonValueKind.Object
+            ? detail.Deserialize<Contingency>(JsonSerializerOptions.Web) : null;
+        if (offline != null && (!retail || state != "SP" || !offline.Valid(date))) throw new Unsupported("contingency");
+        var mode = offline == null ? 1 : 9;
+        var access = AccessKey(FormattableString.Invariant($"{code}{date:yyMM}{cnpj}{d.Model}{series:000}{number:000000000}{mode}{cnf}"));
         var returning = d.Category == "return";
         var inbound = returning && s.GetProperty("saleReturnId").ValueKind == JsonValueKind.String;
         var operation = returning ? (inbound ? "DEVOLUCAO DE VENDA" : "DEVOLUCAO DE COMPRA") : "VENDA";
         var ide = E("ide",E("cUF",code),E("cNF",cnf),E("natOp",operation),E("mod",d.Model),E("serie",series),
             E("nNF",number),E("dhEmi",date.ToString("yyyy-MM-dd'T'HH:mm:sszzz",Inv)),E("tpNF",inbound ? 0 : 1),
-            E("idDest",buyer.State == state ? 1 : 2),E("cMunFG",municipality),E("tpImp",retail ? 4 : 1),E("tpEmis",1),E("cDV",access[^1].ToString()),
+            E("idDest",buyer.State == state ? 1 : 2),E("cMunFG",municipality),E("tpImp",retail ? 4 : 1),E("tpEmis",mode),E("cDV",access[^1].ToString()),
             E("tpAmb",2),E("finNFe",returning ? 4 : 1),E("indFinal",buyer.Final ? 1 : 0),E("indPres",returning ? 0 : 1),E("procEmi",0),E("verProc","Decisao-1"));
+        if (offline != null)
+            ide.Add(E("dhCont",offline.EnteredAt.ToOffset(date.Offset).ToString("yyyy-MM-dd'T'HH:mm:sszzz",Inv)),
+                E("xJust",offline.Reason));
         var emit = E("emit",E("CNPJ",cnpj),E("xNome",Text(extra,"legalName")),Address("enderEmit",layout.IssuerAddress,state),
             E("IE",Text(issuer,"stateRegistration")),E("CRT",Text(issuer,"regime") switch {
                 "mei" => 4, "simples_nacional" => 1, _ => throw new Unsupported("regime") }));
@@ -98,7 +105,15 @@ internal sealed partial class NfeWriter : INfeWriter
         if (retail)
         {
             var portal = Regions.Homologation(state);
-            root.Add(E("infNFeSupl",E("qrCode",portal.Qr+"?p="+access+"|3|2"),E("urlChave",portal.Lookup)));
+            var data = access+"|3|2";
+            if (offline != null)
+            {
+                var cpf = s.GetProperty("customerDocument").GetString();
+                data += "|"+date.ToString("dd",Inv)+"|"+Money(Amount(s,"total"))+"|"+(string.IsNullOrEmpty(cpf) ? "|" : "2|"+cpf);
+                var signature = key.SignData(System.Text.Encoding.UTF8.GetBytes(data),HashAlgorithmName.SHA1,RSASignaturePadding.Pkcs1);
+                data += "|"+Convert.ToBase64String(signature);
+            }
+            root.Add(E("infNFeSupl",E("qrCode",portal.Qr+"?p="+data),E("urlChave",portal.Lookup)));
         }
         return root;
     }
@@ -106,7 +121,7 @@ internal sealed partial class NfeWriter : INfeWriter
     public string Write(LocalDocument document,X509Certificate2 certificate,RSA key)
     {
         var xml = new XmlDocument { PreserveWhitespace = true,XmlResolver = null };
-        xml.LoadXml(Build(document).ToString(SaveOptions.DisableFormatting));
+        xml.LoadXml(Build(document,key).ToString(SaveOptions.DisableFormatting));
         var root = xml.DocumentElement!;
         var id = ((XmlElement)root.FirstChild!).GetAttribute("Id");
         var signature = new SignedXml(xml) { SigningKey = key };

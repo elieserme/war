@@ -1,7 +1,7 @@
 using System.Formats.Asn1;
 using System.Security.Cryptography.X509Certificates;
 
-namespace Decisao.Infrastructure;
+namespace Decisao.Domain.Fiscal;
 
 public static class FiscalCertificate
 {

@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using Decisao.Api.Fiscal.NFe;
+using Decisao.Nfce;
 using Decisao.Domain;
 using Decisao.Domain.Fiscal;
 using Microsoft.EntityFrameworkCore;

@@ -1,15 +1,39 @@
-using System.Text.Json;
-using System.Xml.Linq;
-using Decisao.Api.Commercial;
 using Decisao.Api.Common.Validation;
+using Decisao.Api.Commercial;
+using Decisao.Domain.Commercial;
 
-namespace Decisao.Api.Fiscal.NFe;
+using Decisao.Nfce;
 
-internal sealed record PaymentDetail(Guid PaymentId,string? PixType = null,int? Integration = null,
-    string? AcquirerCnpj = null);
-internal sealed record PaymentEntry(string Code,decimal Received,bool Deferred,int? Integration = null,
-    string? Acquirer = null,string? Brand = null,string? Authorization = null);
-internal sealed record Settlement(PaymentEntry[] Entries,decimal Change);
+namespace Decisao.Api.Fiscal;
+
+internal static class NfeBuyer
+{
+    internal static Buyer? Capture(DocumentInput input,Sale sale,string origin)
+    {
+        var layout = input.Nfe!;
+        var retail = input.Model == "65";
+        var interstate = input.Destination != origin;
+        var doc = sale.CustomerDocument;
+        var company = doc != null && Cnpj.IsValid(doc);
+        var cpf = doc != null && Cnpj.IsValidCpf(doc);
+        if (!company && !cpf && !(retail && string.IsNullOrEmpty(doc) && layout.CustomerAddress == null)) return null;
+        if (retail && (company || interstate || input.Recipient != "consumer" || sale.FreightAmount != 0 ||
+            sale.OtherAmount != 0 || layout.FreightMode is not (null or 9))) return null;
+        if (!retail && layout.CustomerAddress == null) return null;
+        if (layout.FreightMode is not (null or 0 or 1 or 2 or 3 or 4 or 9) ||
+            (sale.FreightAmount != 0 || interstate) && layout.FreightMode is null or 9) return null;
+        var ie = layout.StateRegistration?.Trim();
+        var indicator = input.Recipient switch
+        {
+            "taxpayer" when ie is { Length: >= 2 and <= 14 } && ie.All(char.IsAsciiDigit) => 1,
+            "exempt" when ie == null => 2,
+            "consumer" when ie == null && layout.FinalConsumer != false => 9,
+            _ => 0
+        };
+        if (indicator == 0 || indicator != 9 && layout.FinalConsumer == null) return null;
+        return new(input.Destination,indicator,layout.FinalConsumer ?? true,ie);
+    }
+}
 
 internal static class NfePayments
 {
@@ -58,26 +82,3 @@ internal static class NfePayments
     }
 }
 
-internal sealed partial class NfeWriter
-{
-    private static XElement Payments(JsonElement extra,decimal total)
-    {
-        // Before settlement snapshots, admission allowed exactly one cash payment without change.
-        var settlement = extra.TryGetProperty("settlement",out var raw)
-            ? raw.Deserialize<Settlement>(JsonSerializerOptions.Web)!
-            : new Settlement([new PaymentEntry("01",total,false)],0);
-        if (settlement.Entries.Sum(x => x.Received) - settlement.Change != total)
-            throw new Unsupported("payments");
-        var group = E("pag");
-        foreach (var p in settlement.Entries)
-        {
-            var detail = E("detPag",E("indPag",p.Deferred ? 1 : 0),E("tPag",p.Code),E("vPag",Money(p.Received)));
-            if (p.Integration.HasValue)
-                detail.Add(E("card",E("tpIntegra",p.Integration.Value),p.Acquirer == null ? null : E("CNPJ",p.Acquirer),
-                    p.Brand == null ? null : E("tBand",p.Brand),p.Authorization == null ? null : E("cAut",p.Authorization)));
-            group.Add(detail);
-        }
-        if (settlement.Change > 0) group.Add(E("vTroco",Money(settlement.Change)));
-        return group;
-    }
-}

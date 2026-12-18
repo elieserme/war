@@ -5,7 +5,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Xml.Linq;
 using Decisao.Api.Common.Validation;
-using Decisao.Api.Fiscal.NFe;
+using Decisao.Nfce;
 using Decisao.Domain;
 using Decisao.Domain.Fiscal;
 using Xunit;
@@ -53,7 +53,11 @@ public sealed partial class IdentityTests
             var xml = XElement.Parse(signed);
             var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(signed)));
             var access = SefazXml.Inspect(signed,digest,cnpj);
-            if (model == "65") Assert.Null(access);
+            if (model == "65")
+            {
+                if (state == "SP") Assert.NotNull(access);
+                else Assert.Null(access);
+            }
             else
             {
                 Assert.NotNull(access);

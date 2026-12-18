@@ -43,7 +43,8 @@ internal static class FiscalModel
         var job = model.Entity<FiscalDispatch>();
         job.ToTable("dispatch","fiscal", b => b.HasCheckConstraint("ck_dispatch",
             "status IN ('pending','lookup','authorized','rejected','review') AND attempts BETWEEN 0 AND 8 " +
-            "AND access_key ~ '^[0-9]{20}55[0-9]{12}1[0-9]{9}$' AND " + RouteConstraint +
+            "AND ((access_key ~ '^[0-9]{20}55[0-9]{12}1[0-9]{9}$' AND " + RouteConstraint +
+            ") OR (authorizer = 'SP65' AND NOT is_return AND access_key ~ '^35[0-9]{18}65[0-9]{12}[19][0-9]{9}$'))" +
             " AND (status <> 'authorized' OR (protocol IS NOT NULL AND protocol_xml IS NOT NULL))"));
         job.HasKey(x => new { x.TenantId, x.CompanyId, x.StoreId, x.DocumentId });
         job.HasOne<NumberReservation>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId, x.DocumentId }).OnDelete(DeleteBehavior.Restrict);

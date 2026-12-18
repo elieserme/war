@@ -1,0 +1,131 @@
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Xml.Linq;
+using Decisao.Api.Common.Validation;
+using Decisao.Nfce;
+using Decisao.Domain;
+using Decisao.Domain.Tax;
+using Decisao.Infrastructure;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using Xunit;
+
+namespace Decisao.Tests;
+
+public sealed partial class IdentityTests
+{
+    [Theory]
+    [InlineData("desktop","791044110001",null)]
+    [InlineData("mobile","791044120001","12345678909")]
+    public async Task OfflineNfceHandoff(string channel,string root,string? cpf)
+    {
+        using var configured = app.WithWebHostBuilder(b => b.ConfigureServices(s =>
+            s.AddKeyedSingleton<IDataProtectionProvider>("fiscal",TestKeys)));
+        using var c = configured.CreateClient();
+        var (fiscal,central) = await PrepareReturns(c,root);
+        var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        var pfx = SyntheticPfx(Cnpj.WithDigits(root),password);
+        using var cert = X509CertificateLoader.LoadPkcs12(pfx,password,X509KeyStorageFlags.EphemeralKeySet);
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(pfx),"file","test.pfx");
+        form.Add(new StringContent(password),"password");
+        (await c.PutAsync(fiscal+"/certificate",form)).EnsureSuccessStatusCode();
+        var (storeId,cash,paymentMethodId,_) = await Register(c);
+        var productId = await DocumentProduct(c);
+        await Call(c,fiscal+"/tax/rules",new { scenario = new Scenario("mei","SP","SP","sale","consumer","19059090",0,null,null),
+            validFrom = "2020-01-01",reference = "Synthetic",cfop = "5102",
+            components = new[] { new Component("icms","102",0,0,false),new Component("pis","07",0,0,false),
+                new Component("cofins","07",0,0,false) } },201);
+        var terminalId = Ids.New();
+        var seriesId = Id(await Call(c,fiscal+"/series",new { terminalId,model = 65,series = 17,environment = "homologation" },201));
+        var endpoint = fiscal+"/homologation/nfce/contingencies";
+        var profileUrl = fiscal+"/series/"+seriesId+"/offline-profile";
+        await Call(c,fiscal+"/series/"+central+"/offline-profile",status:422);
+        var profile = (await c.GetFromJsonAsync<OfflineProfile>(profileUrl))!;
+        var now = DateTimeOffset.UtcNow;
+        var offline = new Contingency(now.AddMinutes(-1),"Falha no acesso a internet");
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = Path.Combine(directory.FullName,"local.db");
+            var pos = new OfflineRegister(file,profile);
+            CashSale Sale() => new(Ids.New(),now,cpf,20,[new("PAO FRANCES","SIM","UN",null,"19059090",null,0,
+                "5102","102","07","07",10,2,0)]);
+            var first = Sale();
+            var second = Sale();
+            Assert.Empty(pos.Pending());
+            var one = pos.Issue(first,ReturnStreet,offline,cert);
+            var two = pos.Issue(second,ReturnStreet,offline,cert);
+            Assert.Equal(1,one.Number);
+            Assert.Equal(2,two.Number);
+            pos = new OfflineRegister(file,profile);
+            Assert.Equal(one,pos.Issue(first,ReturnStreet,offline,cert));
+            Assert.Throws<InvalidOperationException>(() => pos.Issue(first with { Total = 1 },ReturnStreet,offline,cert));
+            Assert.Equal(new[] { one,two },pos.Pending());
+            var xml = XElement.Parse(one.SignedXml);
+            string Field(string name) => xml.Descendants(xml.Name.Namespace+name).Single().Value;
+            Assert.Equal("9",Field("tpEmis"));
+            Assert.Equal(offline.Reason,Field("xJust"));
+            var key = xml.Element(xml.Name.Namespace+"infNFe")!.Attribute("Id")!.Value[3..];
+            Assert.Equal('9',key[34]);
+            var parts = Field("qrCode").Split("?p=")[1].Split('|');
+            Assert.Equal(8,parts.Length);
+            Assert.Equal(key,parts[0]);
+            Assert.Equal("20.00",parts[4]);
+            Assert.Equal(cpf == null ? "" : "2",parts[5]);
+            Assert.Equal(cpf ?? "",parts[6]);
+            using var rsa = cert.GetRSAPublicKey();
+            Assert.True(rsa!.VerifyData(Encoding.UTF8.GetBytes(string.Join('|',parts[..7])),
+                Convert.FromBase64String(parts[7]),HashAlgorithmName.SHA1,RSASignaturePadding.Pkcs1));
+            var print = ContingencyDanfe.Html(one);
+            Assert.Contains("Pendente de autorização",print);
+            Assert.Contains("data:image/png;base64,",print);
+            Assert.Contains(key,print);
+            await Call(c,endpoint,one,404);
+            foreach (var sale in new[] { first,second })
+                await Call(c,"../sales-orders",new { id = sale.SaleId,storeId,channel,offlineAt = now,complete = true,
+                    customerDocument = cpf,items = new[] { new { productId,quantity = 2 } },
+                    payments = new[] { new { paymentMethodId,amount = 20 } } },201);
+            var balance = await Current(c,cash);
+            await Call(c,endpoint,one with { TerminalId = Ids.New() },422);
+            await Call(c,endpoint,one with { SignedXml = one.SignedXml+" " },409);
+            await Call(c,endpoint,two,201);
+            await Call(c,endpoint,one with { Number = 2 },409);
+            await Call(c,endpoint,one,201);
+            var replay = await Call(c,endpoint,one);
+            Assert.Equal("validated",Value(replay,"status"));
+            Assert.Equal(one.SignedXml,await c.GetStringAsync(fiscal+"/simulation/documents/"+one.Id+"/xml"));
+            Assert.False(pos.Acknowledge(one.SaleId,two.Digest));
+            Assert.True(pos.Acknowledge(one.SaleId,Value(replay,"digest")));
+            Assert.Equal(two,Assert.Single(pos.Pending()));
+            Assert.Equal(two.Id,(await pos.TransferAsync(c,two.SaleId)).Id);
+            Assert.Empty(pos.Pending());
+            Assert.Equal(2,(await c.GetFromJsonAsync<OfflineProfile>(profileUrl))!.LastNumber);
+            Assert.Equal(balance,await Current(c,cash));
+            var path = fiscal+"/homologation/dispatches/"+two.Id;
+            Assert.Equal("SP65",Value(await Call(c,path),"authorizer"));
+            var cs = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN"))
+                { Database = new NpgsqlConnectionStringBuilder(db.Connection).Database,Pooling = false };
+            await using var owner = new NpgsqlConnection(cs.ConnectionString);
+            await owner.OpenAsync();
+            await using var cmd = new NpgsqlCommand("SELECT tenant_id,company_id FROM fiscal.dispatch WHERE document_id=@id",owner);
+            cmd.Parameters.AddWithValue("id",two.Id);
+            await using var reader = await cmd.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            var scope = new DispatchScope(reader.GetGuid(0),reader.GetGuid(1),storeId,Ids.New(),"SP",true);
+            var clock = new DispatchClock();
+            var transport = new TestAuthorizer("lost","homologacao.nfce.fazenda.sp.gov.br");
+            var queue = new FiscalQueue(db.Session,transport,clock);
+            Assert.False(await queue.RunOne(scope with { Retail = false },default));
+            for (var i=0;i<10 && await queue.RunOne(scope,default);i++) clock.Time = clock.Time.AddMinutes(5);
+            Assert.Equal(2,transport.Sends);
+            Assert.Equal(2,transport.Lookups);
+            Assert.Equal("authorized",Value(await Call(c,path),"status"));
+        }
+        finally { directory.Delete(true); }
+    }
+}

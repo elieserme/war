@@ -132,7 +132,13 @@ public sealed partial class IdentityTests
         var remainder = id[3..^1].Reverse().Zip(weights,(digit,w) => (digit-'0')*w).Sum()%11;
         Assert.Equal(remainder < 2 ? 0 : 11-remainder,id[^1]-'0');
         Assert.Equal(id[^1].ToString(),Field("cDV").InnerText);
-        if (model == "65") Assert.EndsWith("?p="+id[3..]+"|3|2",Field("qrCode").InnerText);
+        if (model == "65")
+        {
+            Assert.EndsWith("?p="+id[3..]+"|3|2",Field("qrCode").InnerText);
+            var dispatch = fiscal+"/homologation/dispatches/"+input.id;
+            Assert.Equal("SP65",Value(await Call(c,dispatch,new {},202),"authorizer"));
+            Assert.Equal(id[3..],Value(await Call(c,dispatch,new {}),"accessKey"));
+        }
         else Assert.Equal("12345678909",Field("CPF").InnerText);
         using var cert = X509CertificateLoader.LoadPkcs12(pfx,password,X509KeyStorageFlags.EphemeralKeySet);
         bool Verify()

@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
+    <TargetFramework Condition="'$(MSBuildProjectName)' != 'Decisao.Domain' and '$(MSBuildProjectName)' != 'Decisao.Nfce'">net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <PublishAot>false</PublishAot>

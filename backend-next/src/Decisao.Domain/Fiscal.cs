@@ -36,6 +36,12 @@ public sealed class NumberSeries : EstablishmentRow
     public Guid? TerminalId { get; init; }
     public int LastNumber { get; private set; }
 
+    public void ObserveTerminalNumber(int number)
+    {
+        if (Model != 65 || TerminalId == null || number is < 1 or > 999999999) throw new InvalidOperationException();
+        LastNumber = Math.Max(LastNumber,number);
+    }
+
     public int? Reserve() => LastNumber >= 999999999 ? null : ++LastNumber;
 }
 

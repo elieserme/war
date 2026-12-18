@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Xml.Linq;
 
-namespace Decisao.Api.Fiscal.NFe;
+namespace Decisao.Nfce;
 
 internal sealed partial class NfeWriter
 {

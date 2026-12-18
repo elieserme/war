@@ -22,7 +22,7 @@ internal sealed partial class FiscalService
             string? xml,digest;
             if (doc != null)
             {
-                if (doc.Model != "55" || doc.Status != "validated") return Error(409,"validated_nfe_required");
+                if (doc.Model is not ("55" or "65") || doc.Status != "validated") return Error(409,"validated_nfe_required");
                 xml = doc.SignedXml;
                 digest = doc.Digest;
             }
@@ -36,14 +36,15 @@ internal sealed partial class FiscalService
                 digest = ret.Digest;
             }
             if (xml == null || digest == null || SefazXml.Inspect(xml,digest,issuer.Cnpj) is not { } key ||
-                NfeJurisdiction.FromKey(key) != route)
+                NfeJurisdiction.DispatchRoute(key) is not { } selected || selected.State != route.State ||
+                key.Substring(20,2) != (doc?.Model ?? "55"))
                 return Error(409,"invalid_dispatch_archive");
             job = new FiscalDispatch { TenantId = Tenant,CompanyId = CompanyId,StoreId = store,DocumentId = id,
-                AccessKey = key,Authorizer = route.Authorizer,IsReturn = doc == null,Digest = digest };
+                AccessKey = key,Authorizer = selected.Authorizer,IsReturn = doc == null,Digest = digest };
             db.Add(job);
         }
         if (protocol) return job.ProtocolXml == null ? Missing() : Results.Content(job.ProtocolXml,"application/xml");
-        return Results.Json(new { job.DocumentId,job.IsReturn,job.Authorizer,issuerState = NfeJurisdiction.FromKey(job.AccessKey)?.State,job.AccessKey,job.Status,job.Attempts,job.Code,job.Protocol,
+        return Results.Json(new { job.DocumentId,job.IsReturn,job.Authorizer,model = job.AccessKey.Substring(20,2),issuerState = NfeJurisdiction.DispatchRoute(job.AccessKey)?.State,job.AccessKey,job.Status,job.Attempts,job.Code,job.Protocol,
             job.CheckedAt,job.ServiceCode,nextAttempt = job.Status is "lookup" or "pending" ? (DateTime?)job.NextAttempt : null,
             environment = "homologation" },statusCode:created ? 202 : 200);
     }

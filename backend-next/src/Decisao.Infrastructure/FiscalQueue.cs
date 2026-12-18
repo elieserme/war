@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Infrastructure;
 
-public sealed record DispatchScope(Guid TenantId,Guid CompanyId,Guid StoreId,Guid WorkerId,string State);
+public sealed record DispatchScope(Guid TenantId,Guid CompanyId,Guid StoreId,Guid WorkerId,string State,bool Retail = false);
 public sealed record FiscalPacket(DispatchScope Scope,string Key,string Xml,SigningCredential Credential);
 public interface ISefazTransport
 {
@@ -18,6 +18,11 @@ public sealed class FiscalQueue(CompanySession session,ISefazTransport transport
     public async Task<bool> RunOne(DispatchScope scope,CancellationToken ct)
     {
         var route = NfeJurisdiction.Find(scope.State) ?? throw new ArgumentException("Unknown issuer state");
+        if (scope.Retail)
+        {
+            if (scope.State != "SP") throw new ArgumentException("Unsupported retail state");
+            route = route with { Authorizer = "SP65" };
+        }
         var actor = new CompanyScope(scope.TenantId,scope.CompanyId,scope.WorkerId,Ids.New());
         var claim = await session.RunAsync(actor,async (db,token) =>
         {

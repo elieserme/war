@@ -38,6 +38,7 @@ internal static class NfeHomologation
             "PE" => "nfehomolog.sefaz.pe.gov.br/nfe-service/services/"+service,
             "PR" => "homologacao.nfe.sefa.pr.gov.br/nfe/"+service,
             "RS" => "nfe-homologacao.sefazrs.rs.gov.br/ws/"+rs,
+            "SP65" => "homologacao.nfce.fazenda.sp.gov.br/ws/"+service+".asmx",
             "SP" => "homologacao.nfe.fazenda.sp.gov.br/ws/"+service.ToLowerInvariant()+".asmx",
             "SVAN" => $"hom.sefazvirtual.fazenda.gov.br/{service}/{service}.asmx",
             "SVRS" => "nfe-homologacao.svrs.rs.gov.br/ws/"+rs,

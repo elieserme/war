@@ -1,5 +1,5 @@
 using System.Xml.Linq;
-using Decisao.Api.Fiscal.NFe;
+using Decisao.Nfce;
 
 namespace Decisao.Api.Commercial;
 

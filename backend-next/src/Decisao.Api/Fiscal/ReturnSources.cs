@@ -2,7 +2,7 @@ using System.Text.Json;
 using Decisao.Domain.Tax;
 using System.Xml.Linq;
 using Decisao.Api.Commercial;
-using Decisao.Api.Fiscal.NFe;
+using Decisao.Nfce;
 using Decisao.Domain.Commercial;
 using Decisao.Domain.Fiscal;
 using Microsoft.EntityFrameworkCore;

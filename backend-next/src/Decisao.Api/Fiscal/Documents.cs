@@ -1,5 +1,5 @@
 using System.Text.Json.Serialization;
-using Decisao.Api.Fiscal.NFe;
+using Decisao.Nfce;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Decisao.Api.Commercial;
@@ -50,16 +50,24 @@ internal sealed partial class FiscalService
     private IQueryable<Sale> Sources(Guid store) => db.Set<Sale>().Where(x => x.TenantId == Tenant &&
         x.CompanyId == CompanyId && x.StoreId == store);
 
-    internal async Task<IResult> RequestDocument(Guid store, DocumentInput input)
+    internal async Task<IResult> RequestDocument(Guid store, DocumentInput input, OfflineNote? offline = null)
     {
         if (await Check(store,"issue") is { } error) return error;
         if (!Ids.IsV7(input.Id) || input.Model is not ("55" or "65" or "nfse") ||
             input.SaleId.HasValue == input.ServiceOrderId.HasValue) return Error(422,"invalid_document");
-        var request = JsonSerializer.Serialize(input,Wire);
+        var request = offline == null ? JsonSerializer.Serialize(input,Wire) :
+            JsonSerializer.Serialize(new { input.Nfe,offline.Id,offline.SaleId,offline.SeriesId,offline.TerminalId,
+                offline.Number,offline.Revision,offline.NumericCode,offline.IssuedAt,offline.Contingency,offline.Digest },Wire);
         if (await Rows<DocumentEvent>(store).AnyAsync(x => x.Id == input.Id && x.DocumentId != input.Id,Ct))
             return Error(409,"event_conflict");
         if (await Rows<LocalDocument>(store).SingleOrDefaultAsync(x => x.Id == input.Id,Ct) is { } prior)
-            return prior.Request == request ? Results.Ok(Summary(prior)) : Error(409,"document_conflict");
+        {
+            if (prior.Request != request) return Error(409,"document_conflict");
+            if (offline != null && (prior.SignedXml != offline.SignedXml || prior.Digest != offline.Digest ||
+                !await Rows<DocumentEvent>(store).AnyAsync(x => x.DocumentId == input.Id && x.ActorId == db.Scope.ActorId &&
+                    x.Action == "accept_offline",Ct))) return Error(409,"offline_archive_mismatch");
+            return Results.Ok(Summary(prior));
+        }
         if (await Rows<FiscalReturn>(store).AnyAsync(x => x.Id == input.Id,Ct)) return Error(409,"document_conflict");
         var service = input.Model == "nfse";
         var category = service ? "service" : "goods";
@@ -87,20 +95,24 @@ internal sealed partial class FiscalService
         var selected = lines.Where(x => (kinds[x.Product.ProductId] == "service") == service).ToArray();
         if (selected.Length == 0 || sale.FreightAmount != 0 && kinds.Values.All(k => k == "service"))
             return Error(422,"unsupported_items");
-        var createdAt = DateTime.UtcNow;
+        var createdAt = offline?.IssuedAt.UtcDateTime ?? DateTime.UtcNow;
+        if (offline != null && (issuer.State != "SP" || issuer.Revision != offline.Revision ||
+            sale.SellerId != db.Scope.ActorId || sale.Channel is not ("desktop" or "mobile") ||
+            sale.OfflineAt is not DateTime sold || Math.Abs((sold-createdAt).TotalSeconds) > 300))
+            return Error(409,"offline_source_mismatch");
         object? nfe = null;
         if (input.Nfe != null)
         {
             if (service ||
                 input.Nfe.IssuerAddress == null || string.IsNullOrWhiteSpace(issuer.StateRegistration) ||
-                sale.Channel != "counter" || sale.OfflineAt.HasValue || selected.Length != lines.Length ||
+                offline == null && (sale.Channel != "counter" || sale.OfflineAt.HasValue) || selected.Length != lines.Length ||
                 sale.ServiceOrderId != null)
                 return Error(422,"unsupported_nfe_context");
             if (input.Nfe.IssuerAddress.Municipality != issuer.Municipality ||
                 !Regions.Matches(issuer.State,issuer.Municipality) ||
                 input.Nfe.CustomerAddress != null && !Regions.Matches(input.Destination,input.Nfe.CustomerAddress.Municipality))
                 return Error(422,"invalid_nfe_municipality");
-            var buyer = Buyer.Capture(input,sale,issuer.State);
+            var buyer = NfeBuyer.Capture(input,sale,issuer.State);
             if (buyer == null) return Error(422,"invalid_nfe_buyer_or_transport");
             var retained = input.Nfe.Retained ?? [];
             if (retained.Length > selected.Length || retained.Any(x => x == null || !x.Valid() ||
@@ -113,7 +125,8 @@ internal sealed partial class FiscalService
             if (settlement == null)
                 return Error(422,"unsupported_nfe_payment");
             nfe = new { layout = input.Nfe, company.LegalName, settlement, buyer,
-                numericCode = RandomNumberGenerator.GetInt32(10000000,100000000).ToString(System.Globalization.CultureInfo.InvariantCulture) };
+                contingency = offline?.Contingency,
+                numericCode = offline?.NumericCode ?? RandomNumberGenerator.GetInt32(10000000,100000000).ToString(System.Globalization.CultureInfo.InvariantCulture) };
         }
         var ticket = await Rows<NumberReservation>(store).SingleOrDefaultAsync(x => x.DocumentId == input.Id,Ct);
         int? seriesNumber = null;
@@ -121,9 +134,19 @@ internal sealed partial class FiscalService
         if (!service)
         {
             var series = await Rows<NumberSeries>(store).SingleOrDefaultAsync(x => x.Id == input.SeriesId,Ct);
-            if (series == null || series.Model.ToString() != input.Model || series.TerminalId.HasValue)
+            if (series == null || series.Model.ToString() != input.Model || series.TerminalId != offline?.TerminalId)
                 return Error(422,"invalid_series");
             seriesNumber = series.Series;
+            if (offline != null)
+            {
+                if (ticket != null || await db.Set<NumberReservation>().AnyAsync(x => x.TenantId == Tenant &&
+                    x.CompanyId == CompanyId && (x.DocumentId == input.Id || x.SeriesId == series.Id &&
+                    x.Number == offline.Number),Ct)) return Error(409,"offline_number_conflict");
+                series.ObserveTerminalNumber(offline.Number);
+                ticket = new NumberReservation { TenantId = Tenant,CompanyId = CompanyId,StoreId = store,
+                    DocumentId = input.Id,SeriesId = series.Id,Number = offline.Number,IssuerRevision = issuer.Revision };
+                db.Add(ticket);
+            }
             if (ticket != null && (ticket.SeriesId != series.Id || ticket.IssuerRevision != issuer.Revision))
                 return Error(409,"reservation_mismatch");
             if (ticket == null)
@@ -167,8 +190,9 @@ internal sealed partial class FiscalService
             Snapshot = JsonSerializer.Serialize(new { simulation = true, nfe, input.Id, input.Model, sale.IssueDate,
                 saleId = sale.Id, sale.ServiceOrderId, sale.CustomerName, sale.CustomerDocument, issuer = View(issuer),
                 series = seriesNumber, number = ticket?.Number, items, freight, other, total = subtotal + freight + other },Wire) };
+        if (offline != null && await ArchiveOffline(doc,offline,issuer.Cnpj) is { } issue) return issue;
         db.Add(doc);
-        Record(doc,input.Id,"request",request);
+        Record(doc,input.Id,offline == null ? "request" : "accept_offline",request);
         return Results.Json(Summary(doc),statusCode:201);
     }
 }

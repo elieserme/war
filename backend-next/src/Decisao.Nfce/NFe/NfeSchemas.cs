@@ -1,7 +1,7 @@
 using System.Xml;
 using System.Xml.Schema;
 
-namespace Decisao.Api.Fiscal.NFe;
+namespace Decisao.Nfce;
 
 // Isolate the provider and never resolve schema locations from a document or network.
 internal static class NfeSchemas

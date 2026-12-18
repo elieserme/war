@@ -474,7 +474,7 @@ O teste usa certificado autoassinado gerado em memória. A importação ainda n�
 ### Numeração de teste
 
 - POST `/series` exige `fiscal.manage`. Exemplo para a central — `{"environment":"homologation","model":55,"series":1}`. Os modelos 55 e 65 têm contadores independentes. A faixa de teste adotada é 1 a 889 para séries. Produção está bloqueada também no banco.
-- Para dedicar uma série do modelo 65 ao caixa offline, acrescente `terminalId` UUID v7. O servidor recusa reservas nessa série. Essa vinculação ainda não entrega uma fila de emissão ao dispositivo.
+- Para dedicar uma série do modelo 65 ao caixa offline, acrescente `terminalId` UUID v7. A API recusa reservas centrais nessa série e aceita números do terminal pela rota de contingência do modelo 65 em SP.
 - POST `/series/{id}/reservations` exige `fiscal.issue` e recebe `documentId` UUID v7 estável. A primeira reserva retorna 201. A repetição na mesma série devolve 200 com o número original. A troca de série para o mesmo documento retorna 409. A sequência começa em 1 e não reinicia ao atingir o limite.
 - A API serializa as escritas fiscais por estabelecimento dentro da transação PostgreSQL. O registro da reserva, o contador e a auditoria são confirmados juntos. Uma reserva guarda a revisão do perfil. A simulação de documentos usa essas reservas e conserva a memória tributária de cada item.
 
@@ -600,7 +600,7 @@ Use POST `/{id}/events` com um novo UUID v7 em `id` para cada ação. Por exempl
 
 A simulação de perda pressupõe que houve aceite. O estado uncertain impede reenvio, abandono e cancelamento até a consulta. Após rejeição, cancelamento ou abandono, uma nova simulação recebe outro ID e, para mercadorias, outro número. O estado queued é persistido e o avanço é manual.
 
-Para homologação externa ainda faltam validação tributária por cenário, validação da cadeia e política do certificado, integração com os autorizadores, processamento pelo worker, eventos oficiais e o fluxo offline nos aparelhos. A NFS-e continua no envelope de simulação.
+Para homologação externa ainda faltam validação tributária por cenário, validação da cadeia e política do certificado, teste real do Worker com os autorizadores, eventos oficiais e integração offline nos aparelhos. A NFS-e continua no envelope de simulação.
 
 ### NF-e e NFC-e 4.00 com validação local
 
@@ -629,7 +629,7 @@ O cenário implementado é restrito a estes dados de teste.
 - Venda presencial no canal `counter`, com data da solicitação no fuso local igual à data da venda. Apenas mercadorias com fator de embalagem 1 e preço positivo. O modelo 65 permanece restrito à operação interna com consumidor final, sem CNPJ, frete ou despesas adicionais. Dinheiro, PIX e cartões podem ser combinados conforme a seção seguinte. OS e vendas offline ficam fora deste adaptador.
 - Regra sintética com ICMS, PIS e COFINS a zero e sem deduções. O grupo de ICMS admite CSOSN 102, 103, 300, 400 ou 500. PIS e COFINS admitem CST de 04 a 09. O grupo de IBS e CBS é opcional na simulação. O enquadramento tributário deve ser validado pelo responsável fiscal antes de qualquer uso real.
 
-Envie o evento `sign` no ID. A API utiliza o número reservado, o código numérico gerado na solicitação, os valores do retrato, os dados de classificação e o certificado de teste do estabelecimento. O adaptador gera a chave de 44 dígitos com módulo 11 e assina `infNFe` por referência ao ID. RSA-SHA1 e SHA-1 ficam restritos ao padrão de assinatura do XSD deste leiaute. O resumo do arquivo armazenado continua em SHA-256.
+Envie o evento `sign` no ID. A API utiliza o número reservado, o código numérico gerado na solicitação, os valores do retrato, os dados de classificação e o certificado de teste do estabelecimento. O adaptador gera a chave de 44 dígitos com módulo 11 e assina `infNFe` por referência ao ID. RSA-SHA1 e SHA-1 ficam restritos à assinatura do XML e à assinatura do QR Code v3 offline. O resumo do arquivo armazenado continua em SHA-256.
 
 O adaptador carrega os XSD incorporados ao [Unimake.DFe 20261214.1700.25](https://www.nuget.org/packages/Unimake.DFe/20261214.1700.25) sem resolver recursos externos. A montagem do XML usa LINQ to XML e a assinatura usa SignedXml do .NET. A verificação criptográfica é repetida sobre a serialização final. Os testes usam certificado sintético e verificam que alterar o valor total invalida a assinatura.
 
@@ -740,7 +740,7 @@ O caixa, os títulos e o estoque mudam apenas na operação comercial. Se a etap
 
 ### Worker de homologação da NF-e por UF
 
-O envio externo fica desligado por padrão. O Worker cobre NF-e 55 de venda e devolução de venda com original autorizado pela mesma fila. A comunicação usa SOAP 1.2, certificado A1 do estabelecimento e lote síncrono unitário. Use apenas emitente de teste habilitado e documentos preparados para homologação. NFC-e, NFS-e, compras importadas, contingência e produção ficam fora deste fluxo.
+O envio externo fica desligado por padrão. O Worker cobre NF-e 55 de venda e devolução de venda com original autorizado pela mesma fila. A comunicação usa SOAP 1.2, certificado A1 do estabelecimento e lote síncrono unitário. Use apenas emitente de teste habilitado e documentos preparados para homologação. O modelo 65 tem fluxo próprio em SP, descrito abaixo. NFS-e, compras importadas, contingência de NF-e e produção ficam fora deste fluxo.
 
 A UF do emitente determina o serviço de status, autorização e consulta de protocolo. O destinatário pode estar em outra UF. O catálogo segue a [relação de serviços de homologação](https://hom.nfe.fazenda.gov.br/portal/WebServices.aspx?AspxAutoDetectCookieSupport=1) e a [distribuição por autorizador](https://www.nfe.fazenda.gov.br/portal/disponibilidade.aspx?AspxAutoDetectCookieSupport=1) consultadas em 17/12/2026.
 
@@ -756,7 +756,7 @@ Para atualizar o catálogo, revise `NfeJurisdiction` e os endereços HTTPS de `N
 
 #### Preparação
 
-Aplique as migrations até `MultiStateAuthorization` e o GRANT de `fiscal.dispatch` para a API. Para a execução fiscal, use um login próprio sem superusuário, propriedade das tabelas ou BYPASSRLS. Exemplo de permissões para um processo dedicado com o envio de e-mails desativado.
+Aplique as migrations até `NfceDispatch` e o GRANT de `fiscal.dispatch` para a API. Para a execução fiscal, use um login próprio sem superusuário, propriedade das tabelas ou BYPASSRLS. Exemplo de permissões para um processo dedicado com o envio de e-mails desativado.
 
 ```sql
 GRANT USAGE ON SCHEMA fiscal, simulation, audit TO decisao_fiscal_worker;
@@ -772,7 +772,7 @@ GRANT UPDATE (status, attempts, next_attempt, code, protocol, protocol_xml, chec
 
 Configure `ConnectionStrings__App` no Worker. Execute uma instância por estabelecimento e defina `Fiscal__TenantId`, `Fiscal__CompanyId` e `Fiscal__StoreId` com os UUIDs internos. Use um UUID estável e exclusivo em `Fiscal__WorkerId` para a auditoria. Monte em `Fiscal__KeyDirectory` o diretório persistente de proteção fiscal da API, em caminho absoluto, com leitura restrita. O Worker não gera novas chaves. 
 
-A migration atribui `SP` aos pedidos anteriores e exige um autorizador explícito nos novos registros. Pare o Worker antes da atualização e publique a API e o Worker compatíveis com a nova coluna. O retorno ao esquema anterior falha se houver pedidos de outras UFs.
+A migration `MultiStateAuthorization` atribui `SP` aos pedidos anteriores e exige um autorizador explícito nos novos registros. Pare o Worker antes da atualização e publique a API e o Worker compatíveis com a nova coluna. O retorno ao esquema anterior falha se houver pedidos de outras UFs.
 
 - Para manter os testes locais, deixe `Fiscal__EnableHomologation` e `Fiscal__EnableSpHomologation` desligados.
 - Para habilitar uma UF, configure `Fiscal__IssuerState` com a sigla em maiúsculas, por exemplo `RJ`. Confira certificado, permissões e pedidos pendentes antes de definir `Fiscal__EnableHomologation=true`. Essa opção habilita tráfego externo real de homologação, inclusive para pedidos já enfileirados.
@@ -798,3 +798,37 @@ Use a rota `/v1/fiscal/establishments/{storeId}/homologation/dispatches/{id}`. O
 O PostgreSQL usa RLS, bloqueio com `SKIP LOCKED` e reserva de dois minutos por tentativa. Cada chamada HTTP tem limite de 25 segundos. As esperas crescem de um minuto a uma hora, com até oito ciclos por pedido. O Worker libera a transação antes da chamada HTTP e descarta respostas tardias de uma tentativa vencida. Uma queda entre a gravação de `lookup` e a transmissão também leva à consulta. Se a nota continuar ausente, investigue a chave no ambiente de homologação antes de decidir qualquer nova emissão. Não há reabertura automática, cancelamento externo nem distribuição de XML processado nesta versão.
 
 Os testes de integração usam PostgreSQL e respostas SOAP sintéticas. Ainda é necessário validar a conexão mTLS, os serviços externos e as regras fiscais com credenciais de homologação antes de adotar o fluxo operacionalmente.
+
+### NFC-e 65 e contingência offline em São Paulo
+
+O projeto `src/Decisao.Nfce` compila para .NET 10 e 11. A biblioteca fornece o emissor, o arquivo SQLite, a impressão em HTML e a entrega ao servidor. O contrato está em `tests/Decisao.Tests/OfflineNfceTests.cs`. Os testes executam o código C# com vendas dos canais `desktop` e `mobile`. Ainda faltam conectar o Avalonia ao novo emissor e implementar o equivalente nativo no Expo. O formato antigo que transmite apenas a chave e o QR Code é insuficiente para este fluxo.
+
+#### Ambiente e série
+
+Use somente dados sintéticos e certificado de teste. Aplique a migration `NfceDispatch`. Ela mantém as verificações da NF-e e acrescenta o autorizador `SP65` para chaves paulistas de homologação processadas pela aplicação, com emissão normal ou offline. Antes de voltar ao esquema anterior, confira se há pedidos 65, pois a restrição anterior os impede.
+
+Use a base `/v1/fiscal/establishments/{storeId}`. Configure perfil SP, IE, A1, regras tributárias e uma série 65 de homologação para cada caixa com `terminalId` UUID v7. Use séries diferentes para emissão central e offline. Nunca copie a mesma série para dois caixas. O UUID identifica o terminal e não funciona como segredo de acesso.
+
+| Etapa | Procedimento |
+|---|---|
+| Preparação conectada | GET `/series/{seriesId}/offline-profile` com `fiscal.read`, `fiscal.issue` e `sales.offline`. Guarde a revisão, o identificador do certificado, a série e o maior número observado. O endpoint não fornece o A1. |
+| Venda offline | Persista o UUID da venda e a data com fuso. Chame `OfflineRegister.Issue` com o instantâneo da venda, endereço, início da contingência, justificativa e certificado local. Use o mesmo A1 provisionado na API. |
+| Impressão | Depois do commit, `ContingencyDanfe.Html(note)` gera um DANFE experimental em HTML para bobina de 80 mm. A impressão usa o QR arquivado e traz os avisos de contingência e homologação. |
+| Reconexão | Sincronize primeiro a venda em `POST /v1/sales-orders`. Para cada venda confirmada na lista `Pending()`, execute `TransferAsync(client, saleId)` com o cliente HTTP autenticado da mesma empresa. |
+| Entrega | POST `/homologation/nfce/contingencies` exige `fiscal.issue`, `sales.offline` e o operador original. A API arquiva, reserva o número e enfileira na mesma transação. Retorna 201 na primeira entrega e 200 na repetição idêntica. |
+| Autorização | GET `/homologation/dispatches/{id}` informa o estado externo. Consulte `/protocol` após autorização. GET `/simulation/documents/{id}/xml` devolve o XML original. |
+
+O terminal assina e valida o XML completo com `tpEmis=9` antes de imprimir. O QR Code v3 offline contém dia, valor, identificação opcional do consumidor e assinatura A1. Esta implementação não pede CSC para o QR v3. Consulte o [manual do DANFE NFC-e e QR Code, tabela 7](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?AspxAutoDetectCookieSupport=1&conteudo=Dw3K4SSf2zg%3D) e as [orientações de contingência da SEFAZ-SP](https://portal.fazenda.sp.gov.br/servicos/nfce/Paginas/Conting%C3%AAncia.aspx).
+
+O arquivo SQLite usa uma transação de escrita imediata para calcular o próximo número e persistir o XML. A repetição da mesma venda e do mesmo conteúdo recupera o arquivo. O perfil remoto fornece apenas o maior número já recebido. Após perda do banco local, não reinicie o caixa com esse número sem conciliar documentos ainda não enviados. Proteja o arquivo e seus backups com controle de acesso e criptografia do dispositivo. O SQLite deste protótipo não cifra os dados. Mantenha a chave privada e a senha fora do arquivo e dos logs.
+
+A API usa os dados comerciais sincronizados e as regras fiscais do servidor para reproduzir o XML com a versão fixada do emissor e o mesmo certificado. Só aceita igualdade byte a byte e preserva a entrada original. Divergências de cadastro, certificado, revisão, horário, série, valores ou assinatura exigem revisão. Preserve o arquivo local. Não gere outra chave para contornar o erro. Antes de renovar o certificado, alterar regras ou atualizar o emissor, concilie pendências de todos os dispositivos.
+
+A entrega pode ocorrer fora de ordem. O terminal só marca a transferência depois de conferir ID da nota, ID da venda, estado local e SHA-256. Em perda de resposta, repita a entrega do mesmo arquivo. A partir da confirmação, apenas o Worker consulta ou transmite à SEFAZ. O estado `validated` confirma a validação local e não equivale à autorização fiscal.
+
+#### Worker e limites
+
+- Para NFC-e normal em SP, use uma série central 65, o evento `sign` e POST `/homologation/dispatches/{id}`. Para contingência, a entrega do arquivo já cria o pedido.
+- O Worker padrão continua no modelo 55. Para testes externos de NFC-e, configure uma instância separada com os mesmos controles de escopo e chaves, `Fiscal__IssuerState=SP`, `Fiscal__Model=65`, `Fiscal__EnableSpHomologation=false` e `Fiscal__EnableHomologation=true`. Essa configuração habilita tráfego externo real, inclusive para notas pendentes. Os [serviços NFC-e de São Paulo](https://portal.fazenda.sp.gov.br/servicos/nfce/Paginas/WebServices.aspx) são separados dos de NF-e.
+- O emissor offline inicial atende vendas internas com itens de fator 1, pagamento único em dinheiro pelo valor exato, consumidor anônimo ou CPF e grupos tributários simples sem valores destacados. A diferença de até cinco minutos entre a venda e a emissão é um limite técnico deste protótipo. Não representa prazo legal.
+- A homologação externa, o controle dos prazos fiscais, a custódia e a renovação do A1 nos dispositivos, a política de contingência por UF e os testes de impressão física seguem pendentes.

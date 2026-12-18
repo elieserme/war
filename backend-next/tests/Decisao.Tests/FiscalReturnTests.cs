@@ -13,7 +13,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
-    private static readonly Decisao.Api.Fiscal.NFe.Street ReturnStreet =
+    private static readonly Decisao.Nfce.Street ReturnStreet =
         new("Rua Teste","1","Centro","Sao Paulo","3550308","01001000");
 
     private static async Task<(string Fiscal,Guid Series)> PrepareReturns(HttpClient c,string root,

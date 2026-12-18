@@ -1,7 +1,7 @@
 using Decisao.Domain.Fiscal;
 using System.Xml.Linq;
 
-namespace Decisao.Api.Fiscal.NFe;
+namespace Decisao.Nfce;
 
 internal static class Regions
 {

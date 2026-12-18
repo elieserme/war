@@ -32,10 +32,10 @@ public static class SefazXml
             var ide = info?.Element(N+"ide");
             var id = (string?)info?.Attribute("Id");
             if (root.Name != N+"NFe" || id is not { Length:47 } || !id.StartsWith("NFe",StringComparison.Ordinal) ||
-                NfeJurisdiction.FromKey(id[3..]) is not { } route || id.Substring(9,14) != cnpj ||
-                (string?)ide?.Element(N+"tpEmis") != "1" ||
+                NfeJurisdiction.DispatchRoute(id[3..]) is not { } route || id.Substring(9,14) != cnpj ||
+                (string?)ide?.Element(N+"tpEmis") != id[37].ToString() ||
                 (string?)info?.Element(N+"emit")?.Element(N+"enderEmit")?.Element(N+"UF") != route.State ||
-                (string?)ide?.Element(N+"tpAmb") != "2" || (string?)ide?.Element(N+"mod") != "55" ||
+                (string?)ide?.Element(N+"tpAmb") != "2" || (string?)ide?.Element(N+"mod") != id.Substring(23,2) ||
                 (string?)ide?.Element(N+"cUF") != route.Code || (string?)info?.Element(N+"emit")?.Element(N+"CNPJ") != cnpj ||
                 (string?)root.Element(Ds+"Signature")?.Element(Ds+"SignedInfo")?.Element(Ds+"Reference")?.Attribute("URI") != "#"+id)
                 return null;
@@ -53,7 +53,7 @@ public static class SefazXml
 
     public static HttpRequestMessage Request(FiscalAction action,string key,string xml)
     {
-        var route = NfeJurisdiction.FromKey(key) ?? throw new InvalidDataException();
+        var route = NfeJurisdiction.DispatchRoute(key) ?? throw new InvalidDataException();
         var (service,method,_) = Operation(action);
         var ns = $"{N}/wsdl/{service}";
         var data = action switch {
@@ -69,7 +69,7 @@ public static class SefazXml
 
     public static SefazReply Parse(FiscalAction action,string response,string key,string xml)
     {
-        var route = NfeJurisdiction.FromKey(key) ?? throw new InvalidDataException();
+        var route = NfeJurisdiction.DispatchRoute(key) ?? throw new InvalidDataException();
         var (service,_,result) = Operation(action);
         var root = Read(response);
         XElement One(XElement e,XName name) => e.Elements(name).Take(2).ToArray() is [var one] ? one : throw new InvalidDataException();
