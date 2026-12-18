@@ -809,6 +809,24 @@ O PostgreSQL usa RLS, bloqueio com `SKIP LOCKED` e reserva de dois minutos por t
 
 Os testes de integração usam PostgreSQL e respostas SOAP sintéticas. Ainda é necessário validar a conexão mTLS, os serviços externos e as regras fiscais com credenciais de homologação antes de adotar o fluxo operacionalmente.
 
+#### Revisão da autorização de NFC-e em SP
+
+A central fiscal usa as rotas abaixo com o prefixo `/v1/fiscal/establishments/{storeId}/homologation`. Elas acessam exclusivamente o ambiente de homologação.
+
+1. Com `fiscal.read`, consulte `GET /nfce/issues`. A resposta traz até 100 documentos em consulta, revisão ou rejeição. Use `?after={next}` para continuar enquanto houver cursor. Confira a venda, a chave, o código e o estado atual em `GET /dispatches/{id}`.
+2. Enquanto o estado for `lookup`, aguarde o Worker. Quando for `review` e `canRecheck` for verdadeiro, um usuário com `fiscal.manage` pode solicitar uma rodada adicional pelo endpoint `POST /dispatches/{id}/recheck`. Informe um UUID v7 novo para a solicitação e justifique a conferência em 10 a 500 caracteres. Exemplo de corpo em homologação
+
+   ```json
+   {"id":"019b07c1-35be-7219-b3b0-f97729bed109","reason":"Conferência após restabelecimento da comunicação com o autorizador"}
+   ```
+
+3. O HTTP 202 confirma o agendamento. Se a resposta se perder, o mesmo operador pode repetir o corpo com o mesmo ID. O HTTP 200 confirma a solicitação anterior, mesmo após a conclusão. Um ID reutilizado com outros dados ou um segundo pedido para a mesma nota retorna 409. O histórico em `GET /v1/fiscal/establishments/{storeId}/simulation/documents/{id}` registra o evento `recheck_sp65`, o operador e a justificativa.
+4. Acompanhe `GET /dispatches/{id}`. O contador de tentativas pertence à rodada atual. A rodada extra permite até oito consultas pela chave e nunca envia outra autorização. Só imprima como autorizada após conferir o protocolo e o XML em `GET /dispatches/{id}/receipt`.
+
+O perfil permite uma rodada extra por documento nos casos 103, 105, 204, 217, 539, 999 ou `exchange_failed`. Rejeições, código 656, inconsistências do arquivo ou certificado e demais casos continuam bloqueados. Se a situação permanecer indefinida, preserve o XML e a numeração para análise. A consulta não altera a venda, o estoque ou o caixa.
+
+Durante a sincronização, os PDVs voltam a verificar a situação na API a cada 15 minutos enquanto a revisão admitir nova consulta. O operador também pode atualizar a situação no aplicativo. Essa leitura do PDV não agenda chamadas à SEFAZ.
+
 ### NFC-e 65 e contingência offline em São Paulo
 
 O projeto `src/Decisao.Nfce` compila para .NET 10 e 11. A biblioteca fornece o emissor, o arquivo SQLite, a impressão em HTML e a entrega ao servidor. O contrato está em `tests/Decisao.Tests/OfflineNfceTests.cs`. Os testes executam o código C# com vendas dos canais `desktop` e `mobile`. O Avalonia usa a biblioteca em um perfil opcional de homologação. O Expo implementa o mesmo subconjunto em TypeScript. Consulte o [roteiro do aplicativo](../mobile/README.md#nfc-e-no-expo-em-homologação-sp). O formato antigo que transmite apenas a chave e o QR Code é insuficiente para este fluxo.
@@ -852,7 +870,7 @@ O desktop referencia a biblioteca do repositório pelo projeto Decisao.Desktop.C
 
 Na contingência, venda, baixa, número, XML, linhas de impressão e fila são gravados na mesma transação SQLite. Após o commit, use **Notas NFC-e** para reimprimir mesmo depois de reiniciar. A fila bloqueia descarte e conserva a identidade do documento nas tentativas. O aceite da entrega mantém a nota pendente até o resultado do autorizador. Após autorização, a API fornece o XML e o protocolo em `GET /homologation/dispatches/{id}/receipt`. O aplicativo confere venda, documento, chave, protocolo e SHA-256 antes de atualizar a impressão.
 
-Se houver divergência de cadastro, certificado ou caixa, preserve a base e verifique o conflito antes de repetir o envio. A reemissão pelo fluxo anterior fica bloqueada para esses documentos. A conciliação de rejeições requer intervenção. As bases sem perfil continuam usando o contrato anterior. Os testes em `desktop/tests/Decisao.Desktop.Tests/SignedNfceTests.cs` usam SQLite real e HTTP simulado. Os testes da API usam PostgreSQL e autorizador simulado.
+Se houver divergência de cadastro, certificado ou caixa, preserve a base e verifique o conflito antes de repetir o envio. A reemissão pelo fluxo anterior fica bloqueada para esses documentos. A conciliação de rejeições requer intervenção. Para autorizações incertas, siga a seção de revisão da autorização de NFC-e em SP. As bases sem perfil continuam usando o contrato anterior. Os testes em `desktop/tests/Decisao.Desktop.Tests/SignedNfceTests.cs` usam SQLite real e HTTP simulado. Os testes da API usam PostgreSQL e autorizador simulado.
 
 #### Worker e limites
 

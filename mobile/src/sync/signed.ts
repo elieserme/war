@@ -23,9 +23,9 @@ interface Job {
   normal?: {seriesId: string; address: Address; eventId: string};
   digest?: string; handedOff: boolean; authorizedXml?: string;
 }
-type Doc = FiscalDocument & {sp65?: boolean; digest?: string; protocol?: string};
+type Doc = FiscalDocument & {reviewAfter?: number; sp65?: boolean; digest?: string; protocol?: string};
 type Answer = {id: string; saleId: string; digest: string; status: string; signedXml: string; protocol: string};
-type Dispatch = {documentId: string; accessKey: string; authorizer: string; status: string; checkedAt: string; protocol: string; code: string};
+type Dispatch = {canRecheck?: boolean; documentId: string; accessKey: string; authorizer: string; status: string; checkedAt: string; protocol: string; code: string};
 
 async function load<T>(db: Db, key: string): Promise<T | null> {
   const raw = await getMeta(db, key);
@@ -181,9 +181,11 @@ export async function refreshSigned(db: Db, http: SyncHttp, doc: Doc): Promise<D
   const path = root(job.store) + '/homologation/dispatches/' + doc.id;
   const state = await http.request<Dispatch>('GET', path);
   if (state.documentId !== doc.id || state.authorizer !== 'SP65' || state.accessKey !== doc.accessKey) mismatch();
-  if (state.status === 'pending' || state.status === 'lookup') return doc;
   let updated: Doc;
-  if (state.status === 'authorized') {
+  if (state.status === 'pending' || state.status === 'lookup') {
+    if (doc.status !== 'error') return doc;
+    updated = {...doc, status: 'pending', reviewAfter: undefined, messages: []};
+  } else if (state.status === 'authorized') {
     const data = await http.request<Answer>('GET', path + '/receipt');
     const xml = data.signedXml;
     if (data.id !== doc.id || data.saleId !== doc.sourceId || !data.protocol || data.protocol !== state.protocol ||
@@ -191,12 +193,15 @@ export async function refreshSigned(db: Db, http: SyncHttp, doc: Doc): Promise<D
     const qr = xml.match(/<qrCode>([^<]+)<\/qrCode>/)?.[1];
     if (!qr?.includes('?p=' + state.accessKey + '|3|2')) mismatch();
     if (!job.note) job.authorizedXml = xml;
-    updated = {...doc, status: 'authorized', protocol: data.protocol, authorizedAt: state.checkedAt, qrCode: qr,
+    updated = {...doc, reviewAfter: undefined, messages: [], status: 'authorized', protocol: data.protocol, authorizedAt: state.checkedAt, qrCode: qr,
       consultUrl: xml.match(/<urlChave>([^<]+)</)?.[1] ?? null, number: String(Number(state.accessKey.slice(25, 34))),
       series: String(Number(state.accessKey.slice(22, 25)))};
   } else if (state.status === 'rejected' || state.status === 'review') {
     updated = {...doc, status: state.status === 'review' ? 'error' : 'rejected',
-      messages: [{code: String(state.code ?? ''), description: 'Revise na central fiscal.', correction: null}]} as Doc;
+      reviewAfter: state.canRecheck === false ? -1 : Date.now() + 900_000,
+      messages: [{code: String(state.code ?? ''), description: state.status === 'rejected'
+        ? 'NFC-e rejeitada. Confira a venda na central fiscal.'
+        : 'Autorização em revisão. Consulte a central fiscal antes de emitir outra nota.', correction: null}]} as Doc;
   } else mismatch();
   return db.transaction(async tx => {
     const current = await keptNfce(tx, doc.sourceId);
@@ -227,7 +232,8 @@ export async function signedPrint(db: Db, saleId: string) {
 
 export async function followSigned(db: Db, http: SyncHttp) {
   const pending = await db.all<{value: string}>(`select value from meta where key like 'nfce:%'
-    and json_extract(value,'$.sp65')=1 and json_extract(value,'$.status')='pending'`);
+    and json_extract(value,'$.sp65')=1 and (json_extract(value,'$.status')='pending' or
+      (json_extract(value,'$.status')='error' and coalesce(json_extract(value,'$.reviewAfter'),0) between 0 and ?))`, [Date.now()]);
   for (const row of pending) {
     try {
       await refreshSigned(db, http, JSON.parse(row.value));

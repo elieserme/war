@@ -43,7 +43,7 @@ export default function NfceCard({saleId, local, provisional, auto, onAuthorized
     queryKey: ['nfce', saleId],
     queryFn: async () => {
       let doc = await keptNfce(db, saleId);
-      if (doc && nfceWaiting(doc)) {
+      if (doc && (nfceWaiting(doc) || (isSigned(doc) && doc.status === 'error'))) {
         try {
           if (db && isSigned(doc)) doc = await refreshSigned(db, apiHttp, doc);
           else {
@@ -162,6 +162,11 @@ export default function NfceCard({saleId, local, provisional, auto, onAuthorized
       <>
         <Notice message={isSigned(doc) ? nfceMessage(doc) :
           t('nfce.failed', {status: t(`nfce.status.${doc.status}`), message: nfceMessage(doc) || '—'})} />
+        {isSigned(doc) && doc.status === 'error' && (
+          <Button outlined primary disabled={state.isFetching} onPress={() => void state.refetch()}>
+            <Text primary bold>Consultar situação</Text>
+          </Button>
+        )}
         {!isSigned(doc) && button(t('nfce.issueAgain'))}
       </>
     );

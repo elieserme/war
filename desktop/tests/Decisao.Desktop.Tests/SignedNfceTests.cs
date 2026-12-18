@@ -147,9 +147,22 @@ public class SignedNfceTests
         Assert.True(Nfce.OfSale(reopened, sale.Id)!.Waiting);
         if (!disconnected) return;
         Assert.Equal("1", reopened.Scalar("SELECT handed_off FROM nfce_archive"));
+        var pending = Nfce.OfSale(reopened, sale.Id)!;
+        var check = $"GET {root}/homologation/dispatches/{pending.Id}";
+        fake.On(check, Body(new { documentId = pending.Id, pending.AccessKey, authorizer = "SP65",
+            status = "review", code = "217", canRecheck = true }));
+        Assert.Equal(1, await sync.FollowAsync());
+        Assert.Equal("Em revisão", Nfce.OfSale(reopened, sale.Id)!.StatusText);
+        fake.On(check, Body(new { documentId = pending.Id, pending.AccessKey, authorizer = "SP65", status = "lookup" }));
+        Assert.Equal(0, await sync.FollowAsync());
+        reopened.Execute("UPDATE fiscal_document SET json=json_set(json,'$.reviewAfter',0)");
+        Assert.Equal(1, await sync.FollowAsync());
+        Assert.True(Nfce.OfSale(reopened, sale.Id)!.Waiting);
+        fake.On(check, Body(new { documentId = pending.Id, pending.AccessKey, authorizer = "SP65", status = "authorized", protocol = "123" }));
         Assert.Equal(1, await sync.FollowAsync());
         var final = Nfce.OfSale(reopened, sale.Id)!;
         Assert.True(final.Authorized);
+        Assert.Empty(final.Message);
         Assert.Contains("Protocolo 123", SignedNfce.Printed(reopened, final.Id)!);
     }
 }

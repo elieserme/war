@@ -195,8 +195,17 @@ public static class SignedNfce
         }
         doc["status"] = status switch { "lookup" or "pending" => "pending", "review" => "error",
             "authorized" or "rejected" => status, _ => throw Mismatch() };
+        doc.Remove("reviewAfter");
+        doc.Remove("messages");
+        if (status == "review")
+            doc["reviewAfter"] = job?["canRecheck"]?.GetValue<bool>() == false
+                ? -1L : DateTimeOffset.UtcNow.AddMinutes(15).ToUnixTimeSeconds();
         if (status is "review" or "rejected")
-            doc["messages"] = new JsonArray(Body(new { description = "Revisar na central fiscal", code = job.Str("code") }));
+        {
+            var description = status == "review" ? "Autorização em revisão. Consulte a central fiscal antes de emitir outra nota."
+                : "NFC-e rejeitada. Confira a venda na central fiscal.";
+            doc["messages"] = new JsonArray(Body(new { description, code = job.Str("code") }));
+        }
         return db.InTransaction(() => Read(db, id) is { } current && current.Str("status") == "authorized"
             ? NfceDoc.Of(current) : Nfce.Keep(db, doc));
     }

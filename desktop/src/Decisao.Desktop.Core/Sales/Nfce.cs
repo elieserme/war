@@ -33,7 +33,7 @@ public sealed record NfceDoc(string Id, string SaleId, string Status, string Ser
         "authorized" => "Autorizada",
         "rejected" => "Rejeitada",
         "denied" => "Denegada",
-        "error" => "Erro",
+        "error" => SignedMode ? "Em revisão" : "Erro",
         "cancelling" => "Cancelando",
         "cancelled" => "Cancelada",
         NfceContingency.Offline => "Em contingência",
@@ -143,7 +143,12 @@ public static class Nfce
     public static async Task<int> FollowAsync(LocalDb db, ApiClient api, CancellationToken ct = default)
     {
         var changed = 0;
-        var waiting = db.Rows("SELECT id, status FROM fiscal_document WHERE status IN ('pending', 'cancelling') AND (created_at > $since OR json_extract(json,'$.nextStore') IS NOT NULL)",
+        var waiting = db.Rows("""
+            SELECT id, status FROM fiscal_document
+            WHERE (status IN ('pending', 'cancelling') AND (created_at > $since OR json_extract(json,'$.nextStore') IS NOT NULL))
+               OR (status='error' AND json_extract(json,'$.nextStore') IS NOT NULL
+                   AND coalesce(json_extract(json,'$.reviewAfter'),0) BETWEEN 0 AND unixepoch())
+            """,
             r => (r.GetString(0), r.GetString(1)), "since", SyncEngine.UtcStamp(-86400));
         foreach (var (id, status) in waiting)
         {

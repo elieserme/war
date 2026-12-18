@@ -44,6 +44,8 @@ Use uma instalação de testes dedicada e um development build com SQLCipher. Ap
 
 A venda, a baixa, a numeração, o XML e as duas operações de envio são gravados na mesma transação SQLite. Um erro de emissão local desfaz a transação. Quando a conexão cai depois da escolha da série central, o aplicativo repete os pedidos com os mesmos identificadores. A fila bloqueia o descarte do documento e da venda de origem. Resolva pendências antes de sair, trocar de empresa ou revogar o aparelho. A revogação remota mantém a política de apagar a base local. Nunca copie a base nem reutilize a série de outro terminal.
 
+Se a autorização ficar em revisão, toque em **Consultar situação** para ler o estado atual na API. Um gestor pode solicitar uma nova consulta pela chave na API de homologação, conforme o [roteiro de revisão](../backend-next/README.md#revisão-da-autorização-de-nfc-e-em-sp). A sincronização volta a acompanhar a nota sem criar outra venda. Uma rejeição exige análise na central fiscal.
+
 O perfil C# é opcional. Sem ele, permanecem os contratos anteriores. O emissor TypeScript cobre o subconjunto fiscal documentado no [backend](../backend-next/README.md#nfc-e-65-e-contingência-offline-em-são-paulo). A API reconstrói e valida o XML ao receber. A validação XSD completa não roda no telefone.
 
 ### Testes

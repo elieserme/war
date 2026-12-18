@@ -162,6 +162,17 @@ describe('SP65 terminal', () => {
     await upsert(db, 'product', {id: product, name: 'Novo nome', active: true});
     const job = {documentId: doc.id, accessKey: doc.accessKey, authorizer: 'SP65', status: 'authorized', protocol: '123', checkedAt: now.toISOString()};
     const receipt = {id: doc.id, saleId: sale.id, digest: digest(xml), signedXml: xml, protocol: job.protocol};
+    const review = {...job, status: 'review', code: '217', canRecheck: true};
+    route = () => review;
+    await followSigned(db, http);
+    expect((await keptNfce(db, sale.id))?.status).toBe('error');
+    route = () => ({...job, status: 'lookup'});
+    await followSigned(db, http);
+    expect((await keptNfce(db, sale.id))?.status).toBe('error');
+    await db.run("update meta set value=json_set(value,'$.reviewAfter',0) where key like 'nfce:%'");
+    await followSigned(db, http);
+    expect((await keptNfce(db, sale.id))?.status).toBe('pending');
+    expect((await keptNfce(db, sale.id))?.messages).toEqual([]);
     route = path => path.endsWith('/receipt') ? {...receipt, signedXml: xml + ' '} : job;
     await followSigned(db, http);
     expect((await keptNfce(db, sale.id))?.status).toBe('pending');

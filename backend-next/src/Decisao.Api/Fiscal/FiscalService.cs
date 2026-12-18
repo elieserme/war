@@ -22,9 +22,13 @@ internal static class FiscalRoutes
             f.Fiscal.OfflineProfileFor(storeId,id));
         group.MapPost("/homologation/nfce/contingencies", (Guid storeId,Decisao.Nfce.OfflineNote note,AuthFlow f) =>
             f.Fiscal.AcceptOffline(storeId,note));
+        group.MapGet("/homologation/nfce/issues", (Guid storeId, Guid? after, AuthFlow f) =>
+            f.Fiscal.RetailIssues(storeId,after));
         var jobs = group.MapGroup("/homologation/dispatches/{id:guid}");
         jobs.MapPost("", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.Dispatch(storeId,id,true));
         jobs.MapGet("", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.Dispatch(storeId,id,false));
+        jobs.MapPost("/recheck", (Guid storeId, Guid id, RecheckInput input, AuthFlow f) =>
+            f.Fiscal.Recheck(storeId,id,input));
         jobs.MapGet("/receipt", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.RetailReceipt(storeId,id));
         jobs.MapGet("/protocol", (Guid storeId, Guid id, AuthFlow f) => f.Fiscal.Dispatch(storeId,id,false,true));
         var returns = group.MapGroup("/simulation/returns");

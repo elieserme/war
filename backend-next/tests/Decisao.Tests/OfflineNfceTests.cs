@@ -22,7 +22,10 @@ public sealed partial class IdentityTests
     [Theory]
     [InlineData("desktop","791044110001",null)]
     [InlineData("mobile","791044120001","12345678909")]
-    public async Task OfflineNfceHandoff(string channel,string root,string? cpf)
+    [InlineData("mobile","791044150001",null,"mismatch")]
+    [InlineData("desktop","791044160001",null,"225")]
+    [InlineData("mobile","791044170001",null,"656")]
+    public async Task OfflineNfceHandoff(string channel,string root,string? cpf,string scenario = "lost")
     {
         using var configured = app.WithWebHostBuilder(b => b.ConfigureServices(s =>
             s.AddKeyedSingleton<IDataProtectionProvider>("fiscal",TestKeys)));
@@ -121,12 +124,59 @@ public sealed partial class IdentityTests
             Assert.True(await reader.ReadAsync());
             var scope = new DispatchScope(reader.GetGuid(0),reader.GetGuid(1),storeId,Ids.New(),"SP",true);
             var clock = new DispatchClock();
-            var transport = new TestAuthorizer("lost","homologacao.nfce.fazenda.sp.gov.br");
+            var transport = new TestAuthorizer(scenario,"homologacao.nfce.fazenda.sp.gov.br");
             var queue = new FiscalQueue(db.Session,transport,clock);
             Assert.False(await queue.RunOne(scope with { Retail = false },default));
-            for (var i=0;i<10 && await queue.RunOne(scope,default);i++) clock.Time = clock.Time.AddMinutes(5);
+            var issues = fiscal+"/homologation/nfce/issues";
+            var action = path+"/recheck";
+            var input = new { id = Ids.New(),reason = "Conferência de autorização após falha de conexão" };
+            await Call(c,action,input,409);
+            for (var i=0;i<20 && await queue.RunOne(scope,default);i++) clock.Time = clock.Time.AddHours(1);
+            if (scenario is "225" or "656")
+            {
+                var state = await Call(c,path);
+                Assert.Equal(scenario == "225" ? "rejected" : "review",Value(state,"status"));
+                Assert.Equal(scenario,Value(state,"code"));
+                Assert.False(state.GetProperty("canRecheck").GetBoolean());
+                await Call(c,action,input,409);
+                await Call(c,path+"/receipt",status:404);
+                Assert.False(await queue.RunOne(scope,default));
+                Assert.Equal(2,transport.Sends);
+                Assert.Equal(0,transport.Lookups);
+                Assert.Equal(balance,await Current(c,cash));
+                return;
+            }
+            if (scenario == "mismatch")
+            {
+                var rows = (await Call(c,issues)).GetProperty("items");
+                Assert.Equal(2,rows.GetArrayLength());
+                Assert.True(rows[0].GetProperty("canRecheck").GetBoolean());
+                Assert.Single((await Call(c,issues+"?after="+Value(rows[0],"documentId"))).GetProperty("items").EnumerateArray());
+                Assert.Equal("review",Value(await Call(c,path),"status"));
+                await Call(c,action,new { input.id,reason = " " },422);
+                var responses = await Task.WhenAll(c.PostAsJsonAsync(action,input),c.PostAsJsonAsync(action,input));
+                Assert.Equal(new[] { 200,202 },responses.Select(x => (int)x.StatusCode).Order());
+                foreach (var response in responses) response.Dispose();
+                await Call(c,action,new { input.id,reason = "Justificativa modificada" },409);
+                await Call(c,action,new { id = Ids.New(),input.reason },409);
+                Assert.Equal("lookup",Value(await Call(c,path),"status"));
+                var restored = new TestAuthorizer("direct","homologacao.nfce.fazenda.sp.gov.br");
+                var recovery = new FiscalQueue(db.Session,restored,clock);
+                Assert.True(await recovery.RunOne(scope,default));
+                Assert.False(await recovery.RunOne(scope,default));
+                Assert.Equal(0,restored.Sends);
+                Assert.Equal(0,restored.Checks);
+                Assert.Equal(1,restored.Lookups);
+                await Call(c,action,input);
+                Assert.Single((await Call(c,issues)).GetProperty("items").EnumerateArray());
+                var detail = await Call(c,fiscal+"/simulation/documents/"+two.Id);
+                Assert.Single(detail.GetProperty("events").EnumerateArray(),e => Value(e,"action") == "recheck_sp65");
+                Assert.Equal(balance,await Current(c,cash));
+                Assert.Equal(2,(await c.GetFromJsonAsync<OfflineProfile>(profileUrl))!.LastNumber);
+            }
             Assert.Equal(2,transport.Sends);
-            Assert.Equal(2,transport.Lookups);
+            if (scenario == "lost") Assert.Equal(2,transport.Lookups);
+            await Call(c,action,new { id = Ids.New(),input.reason },409);
             Assert.Equal("authorized",Value(await Call(c,path),"status"));
             Assert.Equal(two.SignedXml,Value(await Call(c,path+"/receipt"),"signedXml"));
         }

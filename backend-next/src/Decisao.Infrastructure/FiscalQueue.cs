@@ -54,7 +54,9 @@ public sealed class FiscalQueue(CompanySession session,ISefazTransport transport
                 AND store_id={scope.StoreId} AND document_id={claim.DocumentId} FOR UPDATE
                 """).ToListAsync(token);
             var job = rows.Single();
-            if (job.Attempts != claim.Attempts || job.NextAttempt <= Now || job.Status is not ("lookup" or "pending"))
+            // Attempt numbers can repeat in a new lookup cycle. PostgreSQL stores microseconds.
+            if (job.Attempts != claim.Attempts || job.NextAttempt.Ticks / 10 != claim.NextAttempt.Ticks / 10 ||
+                job.NextAttempt <= Now || job.Status is not ("lookup" or "pending"))
                 return false;
             edit(job);
             return true;

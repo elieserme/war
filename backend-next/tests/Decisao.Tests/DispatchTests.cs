@@ -54,6 +54,7 @@ public sealed partial class IdentityTests
                 Sends++;
                 Assert.Contains(packet.Xml,content);
                 Assert.Contains("<indSinc>1</indSinc>",content);
+                if (scenario is "225" or "656") return Reply("NFeAutorizacao4","retEnviNFe",scenario,"");
                 if (scenario == "crash") throw new SimulatedCrash();
                 if (scenario == "lost") throw new HttpRequestException();
                 if (scenario == "mismatch") protocol = protocol.Replace(digest,"AAAAAAAAAAAAAAAAAAAAAAAAAAA=");
