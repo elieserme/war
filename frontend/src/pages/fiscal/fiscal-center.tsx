@@ -50,6 +50,7 @@ const labels: Record<string, string> = {
   awaiting_terminal: 'Aguardando terminal',
   invalidated: 'Inutilizado',
   validated: 'Validado',
+  dps_signed: 'DPS assinada localmente',
   sending: 'Em envio',
   signed: 'Assinado',
   draft: 'Rascunho',

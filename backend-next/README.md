@@ -569,7 +569,7 @@ Ainda faltam a homologação por operação, a validação das tabelas oficiais 
 
 A migration `LocalIssuance` cria `simulation.document` e `simulation.document_event`. Use os GRANTs acima. O perfil de aplicação pode acrescentar eventos e atualizar apenas o estado, a revisão, o XML, seu resumo e o protocolo. O retrato inicial e o histórico ficam preservados.
 
-**Use somente dados e certificados de teste.** Todos os resultados trazem contexto de simulação. Sem o campo opcional `nfe`, o arquivo contém um envelope próprio `Simulation` com marca `TEST_ONLY` e o retrato JSON assinado. Ele não segue os leiautes oficiais de NF-e, NFC-e ou NFS-e. Os protocolos começam por `SIM-` e não têm valor fiscal. Não há conexão com autorizadores externos.
+**Use somente dados e certificados de teste.** Todos os resultados trazem contexto de simulação. Na ação genérica `sign` sem o campo opcional `nfe`, o arquivo contém um envelope próprio `Simulation` com marca `TEST_ONLY` e o retrato JSON assinado. Ele não segue os leiautes oficiais de NF-e, NFC-e ou NFS-e. Os protocolos começam por `SIM-` e não têm valor fiscal. Não há conexão com autorizadores externos.
 
 ### Preparar a solicitação
 
@@ -612,7 +612,7 @@ Use POST `/{id}/events` com um novo UUID v7 em `id` para cada ação. Por exempl
 
 A simulação de perda pressupõe que houve aceite. O estado uncertain impede reenvio, abandono e cancelamento até a consulta. Após rejeição, cancelamento ou abandono, uma nova simulação recebe outro ID e, para mercadorias, outro número. O estado queued é persistido e o avanço é manual.
 
-Para homologação externa ainda faltam validação tributária por cenário, validação da cadeia e política do certificado, teste real do Worker com os autorizadores, eventos oficiais e integração offline nos aparelhos. A NFS-e continua no envelope de simulação.
+Para homologação externa ainda faltam validação tributária por cenário, validação da cadeia e política do certificado, teste real do Worker com os autorizadores, eventos oficiais e integração offline nos aparelhos. Para serviços, use a rota específica de DPS descrita na seção de NFS-e Nacional para gerar a declaração no leiaute 1.02.
 
 ### NF-e e NFC-e 4.00 com validação local
 
@@ -958,3 +958,26 @@ Envie `id` UUID v7, `action` igual a `correct` ou `cancel`, e `reason` com pelo 
 Os eventos 110110 e 110111 usam o A1 do estabelecimento, o ambiente 2 e a instância do Worker de NF-e SP. A API registra o envelope assinado em `simulation.document_event`. As revisões são imutáveis e o escopo inclui contratante, empresa e estabelecimento. O Worker reserva a revisão sob o bloqueio fiscal da loja. Antes de transmitir, confirma em banco a transição de `pending` para `lookup`. Uma perda de resposta só permite consultas por chave. O limite é de oito tentativas com intervalos de dois minutos. O resultado pode ser `accepted`, `rejected` ou `review`. Eventos sem resultado confirmado impedem nova solicitação. Uma revisão requer intervenção manual.
 
 O cancelamento aceito muda o documento local e preserva o protocolo original. O estorno comercial continua separado. Não há migração adicional. Atualize a API e o Worker juntos. As verificações locais usam PostgreSQL, certificado sintético e serviços simulados. A validação com o autorizador externo permanece pendente.
+
+### NFS-e Nacional e assinatura local da DPS 1.02
+
+Use somente dados sintéticos e A1 de teste. Esta etapa valida a Declaração de Prestação de Serviços (DPS) no ambiente 2. Não transmite à Sefin, não cria uma NFS-e autorizada e não emite protocolo. O projeto usa os esquemas nacionais 1.02 incorporados à dependência Unimake. Consulte a [documentação técnica do sistema nacional](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/).
+
+1. Cadastre o prestador como `national`. Confira o CNPJ, a UF, o código IBGE do município, o regime e a inscrição municipal quando aplicável. Configure uma regra de serviço e um código nacional de seis dígitos. Finalize uma venda ou entregue uma OS com venda vinculada.
+2. Use `POST /v1/fiscal/establishments/{storeId}/simulation/documents` com `model` igual a `nfse`. Envie UUID v7 em `id`, um de `saleId` ou `serviceOrderId`, a UF em `destination`, o código IBGE da prestação em `municipality` e o destinatário em `recipient`. Não informe série de mercadorias. A operação grava os serviços e seus cálculos em um retrato separado.
+3. Com `fiscal.issue`, `sales.read` e acesso à venda, envie `POST /v1/fiscal/establishments/{storeId}/simulation/documents/{id}/dps`. Use o ID do documento na URL e um novo UUID v7 de operação no corpo. Não use a ação genérica `sign` antes desse pedido.
+
+```json
+{
+  "id": "019bf1ee-6914-7bc9-bad4-96fa761887f4",
+  "series": 12,
+  "number": 345,
+  "assessmentMode": 1
+}
+```
+
+O exemplo ilustra ME/EPP com apuração federal e municipal pelo Simples Nacional. Para MEI, omita `assessmentMode` ou envie nulo. A simulação aceita série de 1 a 89999, número de 1 a 15 dígitos positivos e um código de serviço por declaração. O operador informa a numeração de teste. A empresa não pode repetir o mesmo identificador de DPS. Repita o mesmo corpo e o mesmo ID de operação após perda de resposta.
+
+A API verifica a venda, a competência arquivada, o valor bruto e os descontos. Gera a DPS com o CNPJ do prestador e o documento do tomador quando informado na venda. Valida o XML antes e depois da assinatura do elemento `infDPS`, verifica a assinatura e grava o resumo e o evento `sign_dps`. O estado `dps_signed` permite baixar o arquivo por `GET /v1/fiscal/establishments/{storeId}/simulation/documents/{id}/xml`. A gravação não altera saldos, recebimentos ou estoque.
+
+Escopo de teste limitado a serviço tributável sem retenção do ISS, sem regime especial, com desconto tratado como incondicional. O código valida a correspondência do prefixo do município com a UF. Não consulta o cadastro nacional, a adesão municipal ou a situação tributária real. O gerador não cobre retenções federais, IBS/CBS, exportações ou múltiplos códigos. Validar o XSD não substitui a verificação das regras de negócio pelo autorizador.

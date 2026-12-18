@@ -1,0 +1,98 @@
+import type { ReactNode } from 'react';
+import { api } from '@/api/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, expect, it, vi } from 'vitest';
+import { ArchiveService, Declaration } from './sale-dps';
+
+const host = document.createElement('div');
+let root: Root;
+const base = '/fiscal/establishments/store';
+const docs = base + '/simulation/documents';
+const refresh = vi.fn();
+const archive = {
+  base,
+  refresh,
+  saleId: 'sale',
+  serviceOrderId: 'order',
+  context: {
+    recipient: 'consumer',
+    destination: 'SP',
+    municipality: '3550308',
+  },
+  codes: ['140101'],
+};
+const doc = { base, refresh, id: 'document', status: 'requested', issue: true };
+async function mount(body: ReactNode) {
+  document.body.append(host);
+  root = createRoot(host);
+  root.render(
+    <QueryClientProvider client={new QueryClient()}>
+      {body}
+    </QueryClientProvider>,
+  );
+  await vi.waitFor(() => expect(host.textContent).not.toBe(''));
+}
+afterEach(() => {
+  root.unmount();
+  host.remove();
+  refresh.mockClear();
+});
+it('archives the OS by its ID without including goods or a sales ID', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ id: 'new' });
+  await mount(<ArchiveService {...archive} />);
+  expect(post).not.toHaveBeenCalled();
+  host.querySelector('button')!.click();
+  await vi.waitFor(() => expect(refresh).toHaveBeenCalledWith('new'));
+  expect(post).toHaveBeenCalledExactlyOnceWith(docs, {
+    id: expect.stringMatching(/-7...-/),
+    model: 'nfse',
+    serviceOrderId: 'order',
+    ...archive.context,
+  });
+});
+it('rejects a mix of national service codes', async () => {
+  await mount(<ArchiveService {...archive} codes={['140101', '140102']} />);
+  expect(host.querySelector('button')).toBeNull();
+  expect(host.textContent).toContain('único código nacional');
+});
+it.each(['mei', 'simples_nacional'])(
+  'signs %s only after confirmation and replays the same request after a lost reply',
+  async (regime) => {
+    const post = vi
+      .spyOn(api, 'post')
+      .mockRejectedValueOnce(new TypeError())
+      .mockResolvedValue({});
+    await mount(<Declaration {...doc} regime={regime} />);
+    const form = host.querySelector('form')!;
+    form.querySelector<HTMLInputElement>('[name=series]')!.value = '12';
+    form.querySelector<HTMLInputElement>('[name=number]')!.value = '345';
+    form.requestSubmit();
+    expect(post).not.toHaveBeenCalled();
+    form.querySelector<HTMLInputElement>('[name=confirm]')!.checked = true;
+    form.requestSubmit();
+    await vi.waitFor(() =>
+      expect(host.querySelector('[role=alert]')).toBeTruthy(),
+    );
+    form.requestSubmit();
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledWith('document'));
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls[0]).toEqual(post.mock.calls[1]);
+    expect(post).toHaveBeenCalledWith(docs + '/document/dps', {
+      series: 12,
+      number: 345,
+      assessmentMode: regime === 'mei' ? null : 1,
+      id: expect.stringMatching(/-7...-/),
+    });
+  },
+);
+it('does not let readers sign a declaration', async () => {
+  await mount(<Declaration {...doc} issue={false} regime="mei" />);
+  expect(host.querySelector('form')).toBeNull();
+});
+it('distinguishes a signed declaration from authorization', async () => {
+  await mount(<Declaration {...doc} status="dps_signed" numberId="DPS123" />);
+  expect(host.textContent).toContain('Sem transmissão ou autorização');
+  expect(host.textContent).toContain('DPS123');
+  expect(host.querySelector('button')?.textContent).toBe('Baixar DPS assinada');
+});

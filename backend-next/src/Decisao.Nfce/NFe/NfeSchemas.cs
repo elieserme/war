@@ -28,7 +28,12 @@ internal static class NfeSchemas
         Validate(envelope,Events.Value,"envEvento");
     }
 
-    private static XmlSchemaSet Compile(string schemaFile)
+    private static readonly Lazy<XmlSchemaSet> NationalDps = new(() => Compile("DPS_v1.02.xsd","NFSe.NACIONAL.1.02"));
+
+    internal static void ValidateDps(string xml) =>
+        Validate(xml,NationalDps.Value,"DPS","http://www.sped.fazenda.gov.br/nfse");
+
+    private static XmlSchemaSet Compile(string schemaFile,string group = "NFe")
     {
         var assembly = typeof(Unimake.Business.DFe.Xml.NFe.NFe).Assembly;
         var loaded = new Dictionary<string,XmlSchema>();
@@ -37,7 +42,7 @@ internal static class NfeSchemas
             if (loaded.TryGetValue(file,out var prior)) return prior;
             if (!file.EndsWith(".xsd",StringComparison.Ordinal) || file.Contains('/') || file.Contains('\\'))
                 throw new XmlSchemaException("Invalid schema resource");
-            using var stream = assembly.GetManifestResourceStream("Unimake.Business.DFe.Xml.Schemas.NFe." + file)
+            using var stream = assembly.GetManifestResourceStream("Unimake.Business.DFe.Xml.Schemas." + group + "." + file)
                 ?? throw new XmlSchemaException("Missing schema " + file);
             using var reader = XmlReader.Create(stream,new XmlReaderSettings { XmlResolver = null, DtdProcessing = DtdProcessing.Prohibit });
             var schema = XmlSchema.Read(reader,null)!;
@@ -60,13 +65,13 @@ internal static class NfeSchemas
         Validate(envelope,Events.Value,"envEvento");
     }
 
-    private static void Validate(string xml,XmlSchemaSet schemas,string root)
+    private static void Validate(string xml,XmlSchemaSet schemas,string root,string ns = "http://www.portalfiscal.inf.br/nfe")
     {
         var settings = new XmlReaderSettings { Schemas = schemas, ValidationType = ValidationType.Schema,
             XmlResolver = null, DtdProcessing = DtdProcessing.Prohibit };
         using var reader = XmlReader.Create(new StringReader(xml),settings);
         if (reader.MoveToContent() != XmlNodeType.Element || reader.LocalName != root ||
-            reader.NamespaceURI != "http://www.portalfiscal.inf.br/nfe") throw new XmlSchemaException("Unexpected root");
+            reader.NamespaceURI != ns) throw new XmlSchemaException("Unexpected root");
         while (reader.Read()) { }
     }
 }

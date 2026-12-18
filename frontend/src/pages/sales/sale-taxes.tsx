@@ -11,6 +11,7 @@ import {
   Result,
   type Snapshot,
 } from '../settings/tax-panel';
+import { ArchiveService, Declaration } from './sale-dps';
 import { ArchivedBuyer, type InvoiceArchive } from './sale-invoice-fields';
 import {
   RequestSaleDocument,
@@ -78,6 +79,7 @@ function Items({ data, saved }: { data: Lines; saved: boolean }) {
 }
 export function SaleTaxes({
   saleId,
+  serviceOrderId,
   storeId,
   completed,
   counter = false,
@@ -89,6 +91,7 @@ export function SaleTaxes({
 }: {
   saleId: string;
   storeId: string;
+  serviceOrderId?: string;
   completed: boolean;
   counter?: boolean;
   customerDocument?: string | null;
@@ -100,7 +103,7 @@ export function SaleTaxes({
   const { company, user, can } = useAuth();
   const client = useQueryClient();
   const issue = completed && can('fiscal.issue');
-  const [service, change] = useState(false);
+  const [service, change] = useState(!!serviceOrderId);
   const [docId, select] = useState('');
   const [open, toggle] = useState(false);
   const base = '/fiscal/establishments/' + storeId;
@@ -122,13 +125,23 @@ export function SaleTaxes({
     enabled: open && !!docId,
     retry: false,
     queryFn: async () => {
-      const { snapshot, document } = await api.get<{
-        snapshot: Lines & InvoiceArchive & { series?: number; number?: number };
+      const { snapshot, document, events } = await api.get<{
+        events?: { action: string; reason?: string }[];
+        snapshot: Lines &
+          InvoiceArchive & {
+            issuer?: { regime: string };
+            series?: number;
+            number?: number;
+          };
         document?: Doc;
       }>(base + '/simulation/documents/' + docId);
       if (snapshot.saleId !== saleId)
         throw new Error('Este documento pertence a outra venda.');
-      return { snapshot, document };
+      return {
+        snapshot,
+        document,
+        numberId: events?.find((e) => e.action === 'sign_dps')?.reason,
+      };
     },
   });
   const preview = useMutation({
@@ -155,7 +168,7 @@ export function SaleTaxes({
         onClick={() => {
           if (open) {
             preview.reset();
-            change(false);
+            change(!!serviceOrderId);
             select('');
           }
           toggle(!open);
@@ -232,6 +245,26 @@ export function SaleTaxes({
           ) : (
             <p>A prévia exige uma venda concluída.</p>
           )}
+          {issue &&
+            preview.data?.saleId === saleId &&
+            preview.variables?.operation === 'service' &&
+            preview.data.items.length > 0 &&
+            preview.data.items.every((i) => i.tax && !i.problem) &&
+            history.isSuccess &&
+            !history.data.some(
+              (d) =>
+                d.model === 'nfse' &&
+                !['cancelled', 'rejected', 'abandoned'].includes(d.status),
+            ) && (
+              <ArchiveService
+                base={base}
+                refresh={refresh}
+                saleId={saleId}
+                serviceOrderId={serviceOrderId}
+                context={preview.variables}
+                codes={preview.data.items.map((i) => i.tax?.item.serviceCode)}
+              />
+            )}
           {counter &&
             issue &&
             preview.data &&
@@ -305,6 +338,18 @@ export function SaleTaxes({
           {detail.isLoading && <p>Consultando itens…</p>}
           {detail.error && <p role="alert">{explain(detail.error)}</p>}
           {detail.data && <Items data={detail.data.snapshot} saved />}
+          {detail.data?.document?.model === 'nfse' && (
+            <Declaration
+              key={docId}
+              base={base}
+              refresh={refresh}
+              id={docId}
+              status={detail.data.document.status}
+              regime={detail.data.snapshot.issuer?.regime}
+              issue={issue}
+              numberId={detail.data.numberId}
+            />
+          )}
           {(detail.data?.document?.model === '65' ||
             detail.data?.document?.model === '55') &&
             detail.data.snapshot.nfe && (

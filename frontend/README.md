@@ -108,3 +108,13 @@ Para uma venda autorizada em SP, com o Worker de homologação do modelo 55 ativ
 - **Cancelar NF-e** exige também `sales.cancel`. Confirme que a mercadoria não saiu. O cancelamento fiscal e o estorno da venda são operações distintas.
 
 Confirme a ação e acompanhe o histórico. Em caso de resposta incerta, o Worker consulta a chave. Se o estado chegar a revisão, confira a situação no autorizador antes de qualquer intervenção. O histórico guarda os pedidos e protocolos. A CC-e não substitui os dados no XML original.
+
+### NFS-e Nacional pela ordem de serviço ou venda
+
+Com `VITE_FISCAL_NEXT=true`, abra uma OS entregue com venda vinculada ou uma venda concluída. Na OS, **Conferência tributária** começa em **Serviços**. Na venda, selecione a categoria. Informe a UF e o código IBGE da prestação e o perfil do destinatário. A consulta exige acesso à venda, `sales.read` e `fiscal.read`.
+
+Revise os itens e escolha **Arquivar serviços para DPS**. Uma OS pode ter peças e mão de obra. Só os serviços entram na DPS, e todos precisam ter o mesmo código nacional de seis dígitos. A assinatura com `fiscal.issue` usa o prestador nacional e o certificado A1 de teste do estabelecimento.
+
+Em **Documentos da venda**, abra o registro de serviço, informe série e número de teste, confira o regime e confirme o cenário sem retenção de ISS. A simulação atende MEI e ME/EPP com tributos federais e municipais apurados pelo Simples Nacional. Escolha **Assinar DPS com A1** e depois **Baixar DPS assinada**. Se houver falha de conexão, consulte o histórico antes de alterar a numeração.
+
+O XML 1.02 é uma declaração local. A tela não envia a DPS nem confirma autorização de NFS-e.

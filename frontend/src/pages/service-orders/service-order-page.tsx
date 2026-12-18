@@ -40,6 +40,7 @@ import { FormAlert } from '@/components/erp/form-alert';
 import { SafeImage } from '@/components/erp/safe-image';
 import { StatusBadge } from '@/components/erp/status-badge';
 import { PageToolbar } from '@/layouts/app/components/page-header';
+import { SaleTaxes } from '../sales/sale-taxes';
 import { FiscalSection } from '@/pages/fiscal/fiscal-document-card';
 import type { PartnerRow } from '@/pages/registry/partners/partners-page';
 import { ApprovalDialog, AssignDialog, CompleteDialog, DeliverDialog } from './service-order-dialogs';
@@ -323,10 +324,20 @@ export function ServiceOrderPage() {
                 </CardContent>
               </Card>
             )}
-            {can('fiscal.read') && <FiscalSection source="service_order" sourceId={order.id} sourceStatus={order.status} warnings={(settings) => serviceCodeWarnings(order, settings.nfse.nationalCode)} />}
-            {can('fiscal.read') && order.items.some((item) => item.kind === 'product') && (
-              <FiscalSection source="service_order_nfe" sourceId={order.id} sourceStatus={order.status} />
-            )}
+            {can('fiscal.read') && (import.meta.env.VITE_FISCAL_NEXT === 'true' ? (
+              order.salesOrderId && can('sales.read') ? (
+                <SaleTaxes key={order.salesOrderId + order.status} serviceOrderId={order.id} saleId={order.salesOrderId} storeId={order.storeId} completed={order.status === 'delivered'} />
+              ) : (
+                <p className="text-sm text-muted-foreground">{order.salesOrderId ? 'A conferência exige acesso às vendas.' : 'A conferência de serviços fica disponível após a entrega da OS com venda vinculada.'}</p>
+              )
+            ) : (
+              <>
+                <FiscalSection source="service_order" sourceId={order.id} sourceStatus={order.status} warnings={(settings) => serviceCodeWarnings(order, settings.nfse.nationalCode)} />
+                {order.items.some((item) => item.kind === 'product') && (
+                  <FiscalSection source="service_order_nfe" sourceId={order.id} sourceStatus={order.status} />
+                )}
+              </>
+            ))}
           </div>
         </TabsContent>
 

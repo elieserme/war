@@ -194,6 +194,97 @@ public sealed partial class IdentityTests
         Assert.Equal("130.00",await Current(c,account));
     }
 
+    [Theory]
+    [InlineData("mei","691012380001","2")]
+    [InlineData("simples_nacional","691012390001","3")]
+    public async Task NationalDpsSignsOnlyTheServiceShare(string regime,string root,string expected)
+    {
+        using var configured = app.WithWebHostBuilder(b => b.ConfigureServices(s =>
+            s.AddKeyedSingleton<IDataProtectionProvider>("fiscal", TestKeys)));
+        using var c = configured.CreateClient();
+        c.BaseAddress = new Uri("http://localhost/v1/auth/");
+        var cnpj = Cnpj.WithDigits(root);
+        Use(c,await Call(c,"signup",new { company = new { cnpj,legalName = "Demo",tradeName = "Demo",taxRegime = regime },
+            user = new { name = "Teste",email = Email(cnpj),password = Password,acceptTerms = true } },201));
+        var fiscal = await FiscalPath(c);
+        (await c.PutAsJsonAsync(fiscal,new { cnpj,state = "SP",municipality = "3550308",regime,serviceProvider = "national",revision = 0 })).EnsureSuccessStatusCode();
+        var (storeId,customerId) = await Desk(c);
+        var productId = await DocumentProduct(c);
+        var labor = await Create(c,"products",new { kind = "service",name = "Reparo",sku = "REP",serviceCode = "140101",
+            unitId = await UnitId(c,"HR"),salePrice = 120 });
+        var account = await AccountFor(c,storeId);
+        var paymentMethodId = await Create(c,"payment-methods",new { name = "Pix",kind = "pix",financialAccountId = account });
+        var serviceOrderId = await Create(c,"service-orders",new { storeId,customerId,
+            items = new[] { new { productId,quantity = 1 },new { productId = labor,quantity = 1 } } });
+        var path = "../service-orders/"+serviceOrderId;
+        await Call(c,path+"/status",new { status = "in_progress" });
+        await Call(c,path+"/complete",new { solution = "Teste" });
+        var delivery = await Call(c,path+"/deliver",new { payments = new[] { new { paymentMethodId,amount = 130 } } });
+
+        await Call(c,fiscal+"/tax/rules",new {
+            scenario = new Scenario(regime,"SP","SP","service","consumer","140101",null,null,"3550308"),
+            validFrom = "2020-01-01",reference = "Synthetic",components = new[] { new Component("iss","test",1,0,false) } },201);
+        var docs = fiscal+"/simulation/documents";
+        var service = new { id = Ids.New(),model = "nfse",serviceOrderId,municipality = "3550308",destination = "SP",recipient = "consumer" };
+        var previewPath = fiscal+"/tax/sales/"+delivery.GetProperty("salesOrderId").GetGuid()+"/preview";
+        var laborPreview = await Call(c,previewPath,new { operation = "service",service.municipality,service.destination,service.recipient });
+        Assert.Equal(1,laborPreview.GetProperty("excluded").GetInt32());
+        Assert.Equal(120m,Assert.Single(laborPreview.GetProperty("items").EnumerateArray()).GetProperty("tax").GetProperty("gross").GetDecimal());
+        await Call(c,docs,service,201);
+        var snapshot = (await Call(c,docs+"/"+service.id)).GetProperty("snapshot");
+        Assert.Equal(120m,snapshot.GetProperty("total").GetDecimal());
+        Assert.Single(snapshot.GetProperty("items").EnumerateArray());
+        var item = docs+"/"+service.id;
+        var dps = item+"/dps";
+        var input = new { id = Ids.New(),series = 12,number = 345,assessmentMode = regime == "mei" ? (int?)null : 1 };
+        await Call(c,dps,input with {series=90000},422);
+        await Call(c,dps,input with {assessmentMode=3},422);
+        await Call(c,dps,input,409);
+        var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(SyntheticPfx(cnpj,password)),"file","test.pfx");
+        form.Add(new StringContent(password),"password");
+        (await c.PutAsync(fiscal+"/certificate",form)).EnsureSuccessStatusCode();
+        Assert.Equal("dps_signed",Value(await Call(c,dps,input),"status"));
+        await Call(c,dps,input);
+        await Call(c,dps,input with {number=346},409);
+        await Call(c,item+"/events",new {id=Ids.New(),action="submit"},409);
+        var xml = new XmlDocument {PreserveWhitespace=true,XmlResolver=null};
+        xml.LoadXml(await c.GetStringAsync(item+"/xml"));
+        var check = new SignedXml(xml);
+        check.LoadXml((XmlElement)xml.DocumentElement!.LastChild!);
+        Assert.True(check.CheckSignature());
+        string Tag(string tag) => xml.GetElementsByTagName(tag)[0]!.InnerText;
+        Assert.Equal("DPS",xml.DocumentElement.LocalName);
+        Assert.Equal("1.02",xml.DocumentElement.GetAttribute("versao"));
+        Assert.Equal("2",Tag("tpAmb"));
+        Assert.Equal(expected,Tag("opSimpNac"));
+        Assert.Equal("140101",Tag("cTribNac"));
+        Assert.Equal("120.00",Tag("vServ"));
+        Assert.Equal("Reparo",Tag("xDescServ"));
+        Assert.Equal(regime == "mei" ? 0 : 1,xml.GetElementsByTagName("regApTribSN").Count);
+        Assert.Equal("130.00",await Current(c,account));
+        var nextSale = await Create(c,"sales-orders",new { storeId,complete=true,customerDocument="12345678909",
+            items=new[] {new {productId=labor,quantity=1}}, generalDiscountAmount=5,
+            payments=new[] {new {paymentMethodId,amount=115}} });
+        var second = new {id=Ids.New(),saleId=nextSale,service.model,service.municipality,service.destination,service.recipient};
+        await Call(c,docs,second,201);
+        var next = docs+"/"+second.id;
+        await Call(c,next+"/dps",input with {id=Ids.New()},409);
+        await Call(c,next+"/xml",status:404);
+        var sign = input with {id=Ids.New(),number=346};
+        var replies = await Task.WhenAll(c.PostAsJsonAsync(next+"/dps",sign),c.PostAsJsonAsync(next+"/dps",sign));
+        foreach (var reply in replies) { Assert.Equal(200,(int)reply.StatusCode); reply.Dispose(); }
+        xml.LoadXml(await c.GetStringAsync(next+"/xml"));
+        Assert.Equal("12345678909",Tag("CPF"));
+        Assert.Equal("5.00",Tag("vDescIncond"));
+        Assert.Equal("120.00",Tag("vServ"));
+        Assert.Equal("245.00",await Current(c,account));
+        using var other = await Shop(regime == "mei" ? "691012400001" : "691012410001");
+        await Call(other,next+"/xml",status:404);
+        await Call(other,next+"/dps",sign,404);
+    }
+
     [Fact]
     public async Task DocumentStorageIsScopedAndHistoryCannotBeEdited()
     {
