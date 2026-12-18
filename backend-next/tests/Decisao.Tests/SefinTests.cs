@@ -296,6 +296,7 @@ public sealed partial class IdentityTests
         Assert.Equal(id,Id(row));
         Assert.Equal(lost?"failed":"retry",Value(row,"mail"));
         Assert.DoesNotContain(send.recipient,monitored.ToString());
+        if (lost) await VerifyNotifications(scope);
         if(lost) await Call(c,mail,send with {id=Ids.New()},202);
         var delivered=Assert.Single(await Deliver());
         Assert.Equal("restricted_nfse",delivered.Template);

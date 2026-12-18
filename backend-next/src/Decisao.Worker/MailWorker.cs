@@ -7,7 +7,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-internal sealed class MailWorker(MailQueue queue, IConfiguration config, ILogger<MailWorker> log) : BackgroundService
+internal sealed class MailWorker(MailQueue queue, FiscalAlertSettings alerts, IConfiguration config, ILogger<MailWorker> log) : BackgroundService
 {
     private string Required(string name) => config["Mail:" + name]
         ?? throw new InvalidOperationException($"Missing Mail:{name}");
@@ -26,6 +26,12 @@ internal sealed class MailWorker(MailQueue queue, IConfiguration config, ILogger
             var m = JsonSerializer.Deserialize<MailMessageData>(protector.Unprotect(payload))!;
             using var smtp = new SmtpClient(host, config.GetValue("Mail:Port", 587))
                 { EnableSsl = true, Credentials = credentials };
+            if (m.Template=="fiscal_alert" && m.Alert!=null)
+            {
+                using var notice=m.Alert.Compose(from,m.Recipient,alerts.Targets);
+                await smtp.SendMailAsync(notice,token);
+                return;
+            }
             if (m.Template=="restricted_nfse")
             {
                 if (!config.GetValue<bool>("Mail:EnableRestrictedNfse") || m.Invoice==null)

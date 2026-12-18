@@ -21,6 +21,9 @@ if (builder.Configuration.GetValue<bool>("Fiscal:EnableSpHomologation") ||
     }
     builder.Services.AddHostedService<FiscalWorker>();
 }
+var alerts=FiscalAlertSettings.Read(builder.Configuration);
+builder.Services.AddSingleton(alerts);
+if (alerts.Targets.Length>0) builder.Services.AddHostedService<FiscalAlertWorker>();
 if (builder.Configuration.GetValue<bool>("Mail:Enabled"))
 {
     builder.Services.AddSingleton<MailQueue>();

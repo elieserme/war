@@ -2,7 +2,7 @@ using Npgsql;
 
 namespace Decisao.Infrastructure;
 
-public sealed record MailMessageData(string Recipient, string Template, string? Token,FiscalMail? Invoice=null)
+public sealed record MailMessageData(string Recipient, string Template, string? Token,FiscalMail? Invoice=null,FiscalNotice? Alert=null)
 {
     public const string Purpose = "decisao.mail.v1";
 }

@@ -1049,4 +1049,32 @@ O monitor calcula os alertas na leitura, sem criar novos pedidos. Os filtros aba
 - `mail_overdue` usa o mesmo limite de atraso para o próximo envio. `mail_repeated` identifica de três a cinco falhas. Na sexta falha, o pedido passa para `mail_failed`. Os indicadores de e-mail exigem gestão fiscal.
 - O alerta de rejeições usa `rejected`. Um documento pode acionar mais de um alerta. Os indicadores são recalculados em cada consulta e somem quando a condição deixa de existir.
 
-Os alertas são exibidos na interface enquanto a Central Fiscal está aberta. Não há serviço de notificação externa nem reenvio provocado pelo alerta.
+Os alertas são exibidos na interface enquanto a Central Fiscal está aberta. O envio opcional de avisos pelo Worker funciona independentemente da tela e não retransmite documentos.
+
+#### Notificações fiscais em segundo plano
+
+O Worker consulta as mesmas regras do monitor ao iniciar e a cada cinco minutos. A leitura inclui as vendas de todo o estabelecimento configurado. A Central Fiscal pode estar fechada. O envio fica desligado por padrão. Para testar, use um ambiente isolado, dados sintéticos e uma caixa de teste autorizada a acompanhar todo o estabelecimento.
+
+Configure o SMTP e as chaves de proteção da fila de e-mail conforme a seção de e-mail. Exemplo de variáveis adicionais do Worker com identificadores ilustrativos e domínio reservado para testes.
+
+```dotenv
+Mail__Enabled=true
+FiscalAlerts__Enabled=true
+FiscalAlerts__WorkerId=01960000-0000-7000-8000-000000000001
+FiscalAlerts__Targets__0__TenantId=01960000-0000-7000-8000-000000000002
+FiscalAlerts__Targets__0__CompanyId=01960000-0000-7000-8000-000000000003
+FiscalAlerts__Targets__0__StoreId=01960000-0000-7000-8000-000000000004
+FiscalAlerts__Targets__0__Recipient=fiscal@example.invalid
+FiscalAlerts__Targets__0__MinimumPriority=warning
+```
+
+Use os IDs reais do ambiente de teste. Para outra empresa ou loja, repita o bloco de destino com o índice seguinte. Cadastre um único destino por combinação de tenant, empresa e estabelecimento. A configuração é lida ao iniciar. Use os mesmos destinos em todos os Workers que consomem a fila compartilhada. A validação rejeita escopos duplicados, endereços inválidos e prioridades desconhecidas. O envio verifica novamente o destinatário, o escopo e a prioridade antes de chamar o SMTP.
+
+- `warning` inclui todos os avisos. O A1 que vence em até 30 dias, as tentativas fiscais sem resolução e as falhas repetidas de e-mail geram prioridade normal.
+- `critical` inclui apenas A1 ausente ou fora da validade, rejeições, filas fiscais ou de e-mail atrasadas e e-mails fiscais com tentativas esgotadas. O SMTP recebe prioridade alta. A ordem de processamento da fila permanece a mesma.
+
+O aviso informa a categoria, a contagem, o instante UTC e os IDs da empresa e da loja. Não há anexos, chaves de notas, valores ou dados dos clientes. A contagem reflete o momento da verificação. Confira a situação atual na Central Fiscal. O Worker não envia uma mensagem de resolução.
+
+O bloqueio transacional por estabelecimento e a chave estável da fila limitam a inclusão a um pedido por categoria, estabelecimento e dia UTC. Mudanças de contagem e reabertura da mesma condição no mesmo dia não geram outro pedido. Outra categoria pode gerar um aviso imediatamente na próxima verificação. Mantenha os registros da fila durante o dia UTC, mesmo após a limpeza do conteúdo. Uma condição persistente pode gerar novo aviso no dia seguinte.
+
+O SMTP usa a fila existente com até seis tentativas. Ainda pode haver duplicidade se o processo parar entre o aceite SMTP e a confirmação no banco. Uma indisponibilidade do próprio Worker, banco ou SMTP pode impedir os avisos. Monitore esses serviços também por um canal independente. Os testes usam a fila local com PostgreSQL e transporte simulado.

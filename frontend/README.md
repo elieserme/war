@@ -139,4 +139,4 @@ Abra **Detalhes** para consultar a transmissão de NF-e e NFC-e ou acessar os ar
 
 A **Central Fiscal** destaca o A1 ausente, vencido ou com até 30 dias de validade. Com permissão de leitura de vendas, os avisos de rejeição, atraso e tentativas repetidas aparecem acima das abas. Clique no aviso para abrir os documentos afetados. Em **Monitoramento**, os avisos acompanham o modelo selecionado.
 
-A fila é considerada atrasada 15 minutos após o horário previsto. Três tentativas sem conclusão pedem conferência. O aviso não confirma que o Worker parou. Confira o código de resposta e o histórico antes de intervir. O painel se atualiza a cada minuto com a Central aberta e ativa. Não envia notificações externas.
+A fila é considerada atrasada 15 minutos após o horário previsto. Três tentativas sem conclusão pedem conferência. O aviso não confirma que o Worker parou. Confira o código de resposta e o histórico antes de intervir. O painel se atualiza a cada minuto com a Central aberta e ativa. Com o Worker de alertas habilitado pelo administrador, os avisos por e-mail continuam mesmo com a Central fechada.
