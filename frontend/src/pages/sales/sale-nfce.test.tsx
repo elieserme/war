@@ -4,7 +4,7 @@ import { api, ApiError } from '@/api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
-import { NfceStatus, RequestNfce } from './sale-nfce';
+import { RequestSaleDocument, SaleDocumentStatus } from './sale-nfce';
 
 const host = document.createElement('div');
 let root: Root;
@@ -46,7 +46,7 @@ it('reserves only on submit and reuses the request after a lost response', async
     .mockRejectedValueOnce(new TypeError())
     .mockResolvedValue({ id: 'doc' });
   mount(
-    <RequestNfce
+    <RequestSaleDocument
       payments={[
         { kind: 'cash' },
         { kind: 'pix', id: 'pix' },
@@ -93,7 +93,7 @@ it('reserves only on submit and reuses the request after a lost response', async
 });
 it('signs without dispatching', async () => {
   const post = vi.spyOn(api, 'post').mockResolvedValue({});
-  mount(<NfceStatus {...props} id="doc" status="requested" issue />);
+  mount(<SaleDocumentStatus {...props} id="doc" status="requested" issue />);
   await vi.waitFor(() => expect(button('Assinar')).toBeTruthy());
   expect(post).not.toHaveBeenCalled();
   button('Assinar')!.click();
@@ -109,7 +109,7 @@ it('dispatches only after confirmation and reads the external protocol', async (
     .mockRejectedValueOnce(new ApiError(404, { status: 404 }))
     .mockResolvedValue({ status: 'authorized', protocol: '123', attempts: 1 });
   const post = vi.spyOn(api, 'post').mockResolvedValue({});
-  mount(<NfceStatus {...props} id="doc" status="validated" issue />);
+  mount(<SaleDocumentStatus {...props} id="doc" status="validated" issue />);
   await vi.waitFor(() => expect(button('Enviar')).toBeTruthy());
   expect(post).not.toHaveBeenCalled();
   button('Enviar')!.click();
@@ -119,7 +119,9 @@ it('dispatches only after confirmation and reads the external protocol', async (
 });
 it('keeps read-only access when the user cannot issue', async () => {
   vi.spyOn(api, 'get').mockRejectedValue(new ApiError(404, { status: 404 }));
-  mount(<NfceStatus {...props} id="doc" status="validated" issue={false} />);
+  mount(
+    <SaleDocumentStatus {...props} id="doc" status="validated" issue={false} />,
+  );
   await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith(dispatch));
   expect(button('Enviar')).toBeUndefined();
 });
@@ -142,15 +144,13 @@ const ready = {
   issue: false,
 };
 it('opens the matching DANFE without granting cancellation to a reader', async () => {
-  vi.spyOn(api, 'get')
-    .mockResolvedValueOnce(authorized)
-    .mockResolvedValue({
-      id: 'doc',
-      saleId: 'sale',
-      signedXml,
-      protocol: '123',
-    });
-  mount(<NfceStatus {...ready} />);
+  vi.spyOn(api, 'get').mockResolvedValueOnce(authorized).mockResolvedValue({
+    id: 'doc',
+    saleId: 'sale',
+    signedXml,
+    protocol: '123',
+  });
+  mount(<SaleDocumentStatus {...ready} />);
   await vi.waitFor(() => expect(button('Visualizar DANFE')).toBeTruthy());
   expect(button('Cancelar NFC-e')).toBeUndefined();
   button('Visualizar DANFE')!.click();
@@ -165,15 +165,13 @@ it('opens the matching DANFE without granting cancellation to a reader', async (
   );
 });
 it('does not print another sale even when the key matches', async () => {
-  vi.spyOn(api, 'get')
-    .mockResolvedValueOnce(authorized)
-    .mockResolvedValue({
-      id: 'doc',
-      saleId: 'other',
-      signedXml,
-      protocol: '123',
-    });
-  mount(<NfceStatus {...ready} />);
+  vi.spyOn(api, 'get').mockResolvedValueOnce(authorized).mockResolvedValue({
+    id: 'doc',
+    saleId: 'other',
+    signedXml,
+    protocol: '123',
+  });
+  mount(<SaleDocumentStatus {...ready} />);
   await vi.waitFor(() => expect(button('Visualizar DANFE')).toBeTruthy());
   button('Visualizar DANFE')!.click();
   await vi.waitFor(() =>
@@ -186,7 +184,7 @@ it('requests only the fiscal cancellation after explicit confirmation and polls 
     .mockResolvedValueOnce(authorized)
     .mockResolvedValue({ ...authorized, cancelStatus: 'pending' });
   const post = vi.spyOn(api, 'post').mockResolvedValue({});
-  mount(<NfceStatus {...ready} cancel />);
+  mount(<SaleDocumentStatus {...ready} cancel />);
   await vi.waitFor(() => expect(button('Cancelar NFC-e')).toBeTruthy());
   button('Cancelar NFC-e')!.click();
   await vi.waitFor(() => expect(host.querySelector('textarea')).toBeTruthy());
@@ -232,7 +230,7 @@ it.each([
   const original = URL.createObjectURL;
   URL.createObjectURL = () => 'blob:test';
   try {
-    mount(<NfceStatus {...ready} cancel />);
+    mount(<SaleDocumentStatus {...ready} cancel />);
     await vi.waitFor(() => expect(host.textContent).toContain('Protocolo 123'));
     expect(button('Cancelar NFC-e')).toBeUndefined();
     expect(button('Visualizar DANFE')).toBeUndefined();
@@ -245,4 +243,130 @@ it.each([
   } finally {
     URL.createObjectURL = original;
   }
+});
+
+const invoiceProfile = {
+  issuer: { state: 'SP', municipality: '3550308', stateRegistration: 'test' },
+  certificate: { validUntil: '2099-01-01' },
+  series: [
+    { model: 55, series: 1, id: 'central', environment: 'homologation' },
+    { model: 65, id: 'retail', series: 2, environment: 'homologation' },
+  ],
+};
+const invoiceProps = {
+  ...props,
+  saleId: 'sale',
+  destination: 'MG',
+  payments: [{ kind: 'cash' }],
+  buyer: { name: 'Cliente teste', document: '00000000000000', freight: false },
+};
+it.each(['taxpayer', 'exempt', 'consumer'])(
+  'creates interstate model 55 for %s with the sold line reference',
+  async (recipient) => {
+    vi.spyOn(api, 'get').mockResolvedValue(invoiceProfile);
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ id: 'doc' });
+    mount(
+      <RequestSaleDocument
+        {...invoiceProps}
+        retail={false}
+        recipient={recipient}
+        retained={[{ id: 'line', name: 'Item' }]}
+      />,
+    );
+    await vi.waitFor(() => expect(button('Preparar NF-e')).toBeTruthy());
+    button('Preparar NF-e')!.click();
+    await vi.waitFor(() => expect(host.querySelector('form')).toBeTruthy());
+    const form = host.querySelector('form')!;
+    expect(form.querySelector('option[value="9"]')).toBeNull();
+    expect(form.querySelector('option[value="retail"]')).toBeNull();
+    expect(!!form.querySelector('[name=registration]')).toBe(
+      recipient === 'taxpayer',
+    );
+    expect(!!form.querySelector('[name=final]')).toBe(recipient !== 'consumer');
+    const values: Record<string, string> = {
+      series: 'central',
+      zip: '01001000',
+      'buyer-zip': '30110001',
+      'buyer-municipality': '3106200',
+      registration: '123456789',
+      final: 'no',
+      freightMode: '0',
+      'line-basis': '12',
+      'line-rate': '18',
+      'line-substituteAmount': '1',
+      'line-retainedAmount': '1.16',
+    };
+    for (const field of form.querySelectorAll<
+      HTMLInputElement | HTMLSelectElement
+    >('input,select'))
+      field.value = values[field.name] ?? 'Teste';
+    expect(form.checkValidity()).toBe(true);
+    form.requestSubmit();
+    await vi.waitFor(() => expect(props.refresh).toHaveBeenCalledWith('doc'));
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      base + '/simulation/documents',
+      expect.objectContaining({
+        model: '55',
+        recipient,
+        destination: 'MG',
+        seriesId: 'central',
+        nfe: expect.objectContaining({
+          freightMode: 0,
+          finalConsumer: recipient === 'consumer',
+          stateRegistration: recipient === 'taxpayer' ? '123456789' : null,
+          customerAddress: expect.objectContaining({
+            municipality: '3106200',
+            zip: '30110001',
+          }),
+          retained: [
+            {
+              saleItemId: 'line',
+              basis: 12,
+              rate: 18,
+              substituteAmount: 1,
+              retainedAmount: 1.16,
+            },
+          ],
+        }),
+      }),
+    );
+  },
+);
+it('requires an identified buyer when retail is unavailable', async () => {
+  mount(
+    <RequestSaleDocument {...invoiceProps} retail={false} buyer={undefined} />,
+  );
+  await vi.waitFor(() => expect(host.textContent).toContain('CPF ou CNPJ'));
+  expect(button('Preparar')).toBeUndefined();
+});
+it('offers both models for an identified consumer and clears fields on a model change', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue(invoiceProfile);
+  mount(
+    <RequestSaleDocument
+      {...invoiceProps}
+      destination="SP"
+      buyer={{ document: '00000000000', freight: false }}
+    />,
+  );
+  await vi.waitFor(() => expect(host.querySelector('select')).toBeTruthy());
+  const select = host.querySelector('select')!;
+  select.value = '55';
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(() => expect(button('Preparar NF-e')).toBeTruthy());
+  button('Preparar NF-e')!.click();
+  await vi.waitFor(() =>
+    expect(host.querySelector('option[value="9"]')).toBeTruthy(),
+  );
+  select.value = '65';
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(() => expect(button('Preparar NFC-e')).toBeTruthy());
+  expect(host.querySelector('[name=freightMode]')).toBeNull();
+});
+it('keeps retail cancellation and printing away from model 55', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue(authorized);
+  mount(<SaleDocumentStatus {...ready} cancel model="55" />);
+  await vi.waitFor(() => expect(host.textContent).toContain('Protocolo 123'));
+  expect(button('Visualizar DANFE')).toBeUndefined();
+  expect(button('Cancelar NFC-e')).toBeUndefined();
+  expect(button('Baixar XML')).toBeTruthy();
 });

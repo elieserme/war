@@ -11,7 +11,12 @@ import {
   Result,
   type Snapshot,
 } from '../settings/tax-panel';
-import { NfceStatus, RequestNfce, type Tender } from './sale-nfce';
+import { ArchivedBuyer, type InvoiceArchive } from './sale-invoice-fields';
+import {
+  RequestSaleDocument,
+  SaleDocumentStatus,
+  type Tender,
+} from './sale-nfce';
 
 type Lines = {
   saleId: string;
@@ -76,12 +81,20 @@ export function SaleTaxes({
   storeId,
   completed,
   counter = false,
+  customerDocument,
+  customerName,
+  freight = false,
+  other = false,
   payments,
 }: {
   saleId: string;
   storeId: string;
   completed: boolean;
   counter?: boolean;
+  customerDocument?: string | null;
+  customerName?: string | null;
+  freight?: boolean;
+  other?: boolean;
   payments?: Tender[];
 }) {
   const { company, user, can } = useAuth();
@@ -110,7 +123,7 @@ export function SaleTaxes({
     retry: false,
     queryFn: async () => {
       const { snapshot, document } = await api.get<{
-        snapshot: Lines & { nfe?: unknown; series?: number; number?: number };
+        snapshot: Lines & InvoiceArchive & { series?: number; number?: number };
         document?: Doc;
       }>(base + '/simulation/documents/' + docId);
       if (snapshot.saleId !== saleId)
@@ -224,7 +237,6 @@ export function SaleTaxes({
             preview.data &&
             preview.data.saleId === saleId &&
             preview.variables?.operation === 'sale' &&
-            preview.variables.recipient === 'consumer' &&
             !preview.data.excluded &&
             preview.data.items.length > 0 &&
             preview.data.items.every((i) => i.tax && !i.problem) &&
@@ -234,7 +246,34 @@ export function SaleTaxes({
                 d.model !== 'nfse' &&
                 !['cancelled', 'rejected', 'abandoned'].includes(d.status),
             ) && (
-              <RequestNfce
+              <RequestSaleDocument
+                recipient={preview.variables.recipient!}
+                buyer={
+                  customerDocument
+                    ? {
+                        document: customerDocument,
+                        name: customerName,
+                        freight,
+                      }
+                    : undefined
+                }
+                retail={
+                  !freight &&
+                  !other &&
+                  preview.variables.recipient === 'consumer' &&
+                  (!customerDocument ||
+                    customerDocument.replace(/\D/g, '').length === 11)
+                }
+                retained={preview.data.items
+                  .filter((i) =>
+                    i.tax?.components.some(
+                      (c) => c.tax === 'icms' && c.code === '500',
+                    ),
+                  )
+                  .map((i) => ({
+                    id: i.id,
+                    name: i.product.sku + ' · ' + i.product.name,
+                  }))}
                 payments={payments}
                 base={base}
                 scope={key}
@@ -266,14 +305,19 @@ export function SaleTaxes({
           {detail.isLoading && <p>Consultando itens…</p>}
           {detail.error && <p role="alert">{explain(detail.error)}</p>}
           {detail.data && <Items data={detail.data.snapshot} saved />}
-          {detail.data?.document?.model === '65' &&
+          {(detail.data?.document?.model === '65' ||
+            detail.data?.document?.model === '55') &&
             detail.data.snapshot.nfe && (
               <>
                 <p>
                   Série {detail.data.snapshot.series} · Número{' '}
                   {detail.data.snapshot.number}
                 </p>
-                <NfceStatus
+                {detail.data.document.model === '55' && (
+                  <ArchivedBuyer snapshot={detail.data.snapshot} />
+                )}
+                <SaleDocumentStatus
+                  model={detail.data.document.model}
                   key={docId}
                   base={base}
                   scope={key}

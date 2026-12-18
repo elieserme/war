@@ -76,7 +76,7 @@ Em uma venda de balcão concluída no dia, sem frete nem despesas adicionais, co
 2. Confira os itens arquivados e escolha **Assinar XML com A1**. O estado local de XML validado ainda não indica autorização.
 3. **Enviar à SEFAZ em homologação** solicita o processamento pelo Worker. O painel consulta a situação a cada cinco segundos enquanto o envio ou a consulta pela chave estiverem pendentes. Confira o protocolo após autorização. Em caso de falha de comunicação use **Atualizar situação** antes de repetir qualquer ação.
 
-Para retomar, abra o documento em **Documentos da venda**. O envio depende da configuração do Worker e do ambiente de homologação. Este fluxo não atende Pix dinâmico, cartões integrados, NF-e modelo 55 ou NFS-e.
+Para retomar, abra o documento em **Documentos da venda**. O envio depende da configuração do Worker e do ambiente de homologação. Este fluxo não atende Pix dinâmico, cartões integrados ou NFS-e.
 
 ### Impressão, XML e cancelamento na venda
 
@@ -85,3 +85,13 @@ Na **Conferência tributária**, selecione a NFC-e em **Documentos da venda**. A
 Para uma NFC-e autorizada em SP, sem solicitação de cancelamento, **Visualizar DANFE** abre a prévia de homologação com os itens arquivados, QR Code e protocolo. Confira os dados e escolha **Imprimir**. A prévia é de teste e não tem valor fiscal.
 
 **Cancelar NFC-e** exige venda concluída, permissões `fiscal.manage` e `sales.cancel`, confirmação de que a mercadoria não saiu e justificativa de 15 a 255 caracteres. A API verifica o prazo de 30 minutos desde a autorização e bloqueia vendas com devolução. O pedido é assíncrono. Acompanhe a situação até aparecer a confirmação com o protocolo de cancelamento. Em caso de rejeição ou revisão, consulte a Central Fiscal. Cancelar a NFC-e não estorna a venda.
+
+### NF-e modelo 55 pela venda em homologação
+
+Na venda de balcão concluída no dia, abra **Conferência tributária**. Use uma venda de mercadorias com CPF ou CNPJ registrado, sem devolução, vínculo com OS ou origem offline. Informe a UF e o perfil do destinatário. Se os dois modelos estiverem disponíveis, selecione **NF-e · 55**.
+
+1. Escolha **Preparar NF-e de homologação**. Confira o A1 e selecione a série central 55. Preencha os endereços do emitente e do destinatário. A identificação do comprador vem da venda. Para contribuinte, informe a IE. Para contribuinte ou isento, indique se é consumidor final.
+2. Informe a modalidade do frete. A opção sem transporte só aparece para operação interna sem frete cobrado. A API usa o frete e as despesas da venda. Para CSOSN 500, informe os valores de ICMS retido de cada item. São aceitos dinheiro, Pix estático e cartão em máquina independente.
+3. Reserve o número. Confira os dados arquivados, assine com o A1 e solicite o envio em homologação. Acompanhe a situação do autorizador e o protocolo. O XML assinado fica disponível para download. Impressão de DANFE e cancelamento pela tela continuam restritos à NFC-e de SP.
+
+A API valida os documentos, a compatibilidade dos municípios, os pagamentos e o cenário tributário. A autorização externa depende do Worker e das configurações do ambiente de testes.

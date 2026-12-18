@@ -366,7 +366,16 @@ export function SalePage() {
                     id: payment.id,
                     kind: methods.data?.find((method) => method.id === payment.paymentMethodId)?.kind,
                   }))}
-                  counter={order.channel === 'counter' && !toNumber(order.freightAmount) && !toNumber(order.otherAmount)} key={order.id + order.status} saleId={order.id} storeId={order.storeId} completed={order.status === 'completed'} />
+                  counter={order.channel === 'counter' && !order.offlineAt && !order.serviceOrderId}
+                  customerDocument={order.customerDocument}
+                  customerName={order.customerName}
+                  freight={toNumber(order.freightAmount) > 0}
+                  other={toNumber(order.otherAmount) > 0}
+                  key={order.id + order.status}
+                  saleId={order.id}
+                  storeId={order.storeId}
+                  completed={order.status === 'completed'}
+                />
               ) : (
                 <>
                   <FiscalSection source="sales_order" sourceId={order.id} sourceStatus={order.status} />

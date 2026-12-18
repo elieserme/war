@@ -7,6 +7,14 @@ import { Confirmation } from '../fiscal/fiscal-confirmation';
 import { operationId, type Series } from '../fiscal/fiscal-next';
 import { downloadXml, Receipt, receipt } from '../fiscal/fiscal-receipt';
 import { explain } from '../settings/tax-panel';
+import {
+  InvoiceFields,
+  invoiceLayout,
+  RetainedFields,
+  retainedLayout,
+  type Buyer,
+  type RetainedItem,
+} from './sale-invoice-fields';
 
 export type Tender = { id?: string | null; kind?: string };
 type Profile = {
@@ -35,6 +43,11 @@ const labels: Record<string, string> = {
 };
 function failure(error: unknown) {
   const messages: Record<string, string> = {
+    invalid_nfe_buyer_or_transport:
+      'Confira CPF ou CNPJ, inscrição estadual, consumidor final e modalidade de frete.',
+    retained_tax_mismatch:
+      'Refaça a conferência e revise o ICMS retido de cada item.',
+    invalid_retained_tax: 'Confira os valores e a alíquota do ICMS retido.',
     unsupported_nfe_payment:
       'Confira o pagamento. Use dinheiro, Pix estático ou cartão em máquina independente.',
     unsupported_nfe_issueDate:
@@ -51,14 +64,68 @@ function failure(error: unknown) {
         explain(error))
     : explain(error);
 }
-export function RequestNfce({
+type RequestProps = Scope & {
+  saleId: string;
+  destination: string;
+  payments?: Tender[];
+  buyer?: Buyer;
+  recipient?: string;
+  retail?: boolean;
+  retained?: RetainedItem[];
+};
+export function RequestSaleDocument(props: RequestProps) {
+  const [choice, choose] = useState<'55' | '65'>();
+  const retail = props.retail ?? true;
+  const invoice = !!props.buyer;
+  if (!retail && !invoice)
+    return (
+      <p>
+        Para emitir NF-e modelo 55, a venda precisa de CPF ou CNPJ do
+        destinatário.
+      </p>
+    );
+  const model = retail && invoice ? choice : retail ? '65' : '55';
+  return (
+    <>
+      {retail && invoice && (
+        <label className="block">
+          Documento fiscal
+          <select
+            className="block w-full rounded-md border p-2"
+            value={choice ?? ''}
+            onChange={(e) =>
+              choose(
+                e.target.value === '55'
+                  ? '55'
+                  : e.target.value === '65'
+                    ? '65'
+                    : undefined,
+              )
+            }
+          >
+            <option value="">Selecione o modelo</option>
+            <option value="55">NF-e · 55</option>
+            <option value="65">NFC-e · 65</option>
+          </select>
+        </label>
+      )}
+      {model && <DocumentRequest key={model} {...props} model={model} />}
+    </>
+  );
+}
+function DocumentRequest({
+  model,
+  buyer,
+  recipient = 'consumer',
+  retained = [],
   base,
   scope,
   refresh,
   saleId,
   destination,
   payments = [],
-}: Scope & { saleId: string; destination: string; payments?: Tender[] }) {
+}: RequestProps & { model: '55' | '65' }) {
+  const title = model === '55' ? 'NF-e' : 'NFC-e';
   const [open, setOpen] = useState(false);
   const identity = useRef({ body: '', id: '' });
   const profile = useQuery({
@@ -77,7 +144,9 @@ export function RequestNfce({
   const series =
     data?.series.filter(
       (s) =>
-        s.model === 65 && !s.terminalId && s.environment === 'homologation',
+        s.model === Number(model) &&
+        !s.terminalId &&
+        s.environment === 'homologation',
     ) ?? [];
   const details = payments
     .filter((p) => p.kind !== 'cash')
@@ -107,12 +176,16 @@ export function RequestNfce({
     const value = (key: string) => String(fields.get(key) ?? '').trim();
     const body = {
       saleId,
-      model: '65',
+      model,
       seriesId: value('series'),
       destination,
-      recipient: 'consumer',
+      recipient,
       nfe: {
         payments: details,
+        ...(model === '55' ? invoiceLayout(value, recipient) : {}),
+        ...(retained.length
+          ? { retained: retainedLayout(value, retained) }
+          : {}),
         issuerAddress: {
           municipality: data.issuer.municipality,
           name: value('name'),
@@ -131,12 +204,12 @@ export function RequestNfce({
   if (!open)
     return (
       <Button type="button" variant="outline" onClick={() => setOpen(true)}>
-        Preparar NFC-e de homologação
+        Preparar {title} de homologação
       </Button>
     );
   if (profile.error) return <p role="alert">{failure(profile.error)}</p>;
   if (!data) return <p>Consultando estabelecimento…</p>;
-  if (destination !== data.issuer.state)
+  if (model === '65' && destination !== data.issuer.state)
     return <p>A NFC-e exige destino na UF do emitente.</p>;
   if (
     !data.issuer.stateRegistration ||
@@ -147,7 +220,7 @@ export function RequestNfce({
   )
     return (
       <p>
-        Confira a inscrição estadual, o A1 válido e a série central 65 em
+        Confira a inscrição estadual, o A1 válido e a série central {model} em
         Configurações fiscais.
       </p>
     );
@@ -157,10 +230,9 @@ export function RequestNfce({
         disabled={create.isPending || create.isSuccess}
         className="space-y-2"
       >
-        <legend>NFC-e de homologação · endereço do emitente</legend>
+        <legend>{title} de homologação · endereço do emitente</legend>
         <p>
-          Venda de balcão, sem frete ou despesas adicionais. Município{' '}
-          {data.issuer.municipality} · {data.issuer.state}
+          Município do emitente {data.issuer.municipality} · {data.issuer.state}
         </p>
         <label>
           Série central
@@ -201,11 +273,20 @@ export function RequestNfce({
             />
           </label>
         ))}
+        {model === '55' && buyer && (
+          <InvoiceFields
+            buyer={buyer}
+            destination={destination}
+            recipient={recipient}
+            origin={data.issuer.state}
+          />
+        )}
+        <RetainedFields items={retained} />
         <p>
           A solicitação recalcula os itens e reserva um número. Confira o
           documento antes de assinar.
         </p>
-        <Button type="submit">Reservar número e criar NFC-e</Button>
+        <Button type="submit">Reservar número e criar {title}</Button>
       </fieldset>
       {create.error && <p role="alert">{failure(create.error)}</p>}
       {create.isSuccess && (
@@ -217,7 +298,7 @@ export function RequestNfce({
   );
 }
 
-export function NfceStatus({
+export function SaleDocumentStatus({
   base,
   scope,
   refresh,
@@ -226,12 +307,14 @@ export function NfceStatus({
   issue,
   saleId,
   cancel = false,
+  model = '65',
 }: Scope & {
   id: string;
   status: string;
   issue: boolean;
   saleId?: string;
   cancel?: boolean;
+  model?: '55' | '65';
 }) {
   const url = base + '/homologation/dispatches/' + id;
   const [confirm, setConfirm] = useState(false);
@@ -275,6 +358,7 @@ export function NfceStatus({
   const j = job.data;
   const available =
     job.isSuccess &&
+    model === '65' &&
     j?.authorizer === 'SP65' &&
     j.status === 'authorized' &&
     !!j.protocol &&
@@ -307,7 +391,7 @@ export function NfceStatus({
   return (
     <div className="space-y-2">
       <p>
-        NFC-e · Homologação ·{' '}
+        {model === '55' ? 'NF-e · 55' : 'NFC-e'} · Homologação ·{' '}
         {status === 'requested'
           ? 'Aguardando assinatura'
           : status === 'validated'
