@@ -140,3 +140,7 @@ Abra **Detalhes** para consultar a transmissão de NF-e e NFC-e ou acessar os ar
 A **Central Fiscal** destaca o A1 ausente, vencido ou com até 30 dias de validade. Com permissão de leitura de vendas, os avisos de rejeição, atraso e tentativas repetidas aparecem acima das abas. Clique no aviso para abrir os documentos afetados. Em **Monitoramento**, os avisos acompanham o modelo selecionado.
 
 A fila é considerada atrasada 15 minutos após o horário previsto. Três tentativas sem conclusão pedem conferência. O aviso não confirma que o Worker parou. Confira o código de resposta e o histórico antes de intervir. O painel se atualiza a cada minuto com a Central aberta e ativa. Com o Worker de alertas habilitado pelo administrador, os avisos por e-mail continuam mesmo com a Central fechada.
+
+Em **Central Fiscal → Notificações**, selecione as caixas autorizadas para o estabelecimento, a prioridade mínima, as categorias e a janela diária de envio. Horários iguais liberam o dia inteiro. Das 22h às 6h, por exemplo, o envio fica permitido durante a noite. Os horários seguem Brasília e o limite diário continua em UTC.
+
+Use **Salvar preferências** para confirmar. Para pausar os avisos, desmarque **Permitir notificações por e-mail** e salve. Se outra pessoa tiver alterado a configuração, **Descartar e recarregar** busca a versão atual e remove as edições locais. A tela exige gestão fiscal e acesso às vendas de todos os vendedores. O envio depende da habilitação do Worker.

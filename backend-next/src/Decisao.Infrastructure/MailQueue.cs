@@ -27,6 +27,9 @@ public sealed record FiscalMail(string Key,string Xml,byte[] Pdf,DateTime Reques
     }
 }
 
+public sealed class OutsideAlertWindow : Exception;
+public sealed class SuppressedFiscalAlert : Exception;
+
 // A worker owns one job for the duration of a bounded send. Delivery is at least once.
 public sealed class MailQueue(NpgsqlDataSource source)
 {
@@ -51,6 +54,17 @@ public sealed class MailQueue(NpgsqlDataSource source)
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(20));
             await send(payload, timeout.Token);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested && ex is OutsideAlertWindow or SuppressedFiscalAlert)
+        {
+            // A suppressed alert must never look like an SMTP acceptance.
+            cmd.CommandText=ex is SuppressedFiscalAlert
+                ? "UPDATE identity.mail_outbox SET next_attempt='infinity', payload='' WHERE id=@id"
+                : "UPDATE identity.mail_outbox SET next_attempt=now()+interval '1 minute' WHERE id=@id";
+            cmd.Parameters.AddWithValue("id",id);
+            await cmd.ExecuteNonQueryAsync(ct);
+            await tx.CommitAsync(ct);
+            return true;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested) { failure = ex; }
         cmd.CommandText = failure is null

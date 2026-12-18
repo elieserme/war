@@ -1068,13 +1068,29 @@ FiscalAlerts__Targets__0__Recipient=fiscal@example.invalid
 FiscalAlerts__Targets__0__MinimumPriority=warning
 ```
 
-Use os IDs reais do ambiente de teste. Para outra empresa ou loja, repita o bloco de destino com o índice seguinte. Cadastre um único destino por combinação de tenant, empresa e estabelecimento. A configuração é lida ao iniciar. Use os mesmos destinos em todos os Workers que consomem a fila compartilhada. A validação rejeita escopos duplicados, endereços inválidos e prioridades desconhecidas. O envio verifica novamente o destinatário, o escopo e a prioridade antes de chamar o SMTP.
+Use os IDs reais do ambiente de teste. Para outra empresa ou loja, repita o bloco de destino com o índice seguinte. Cadastre um único bloco de destinos por combinação de tenant, empresa e estabelecimento. A configuração é lida ao iniciar. Use os mesmos destinos em todos os Workers que consomem a fila compartilhada. A validação rejeita escopos duplicados, endereços inválidos e prioridades desconhecidas. O envio verifica novamente o destinatário, o escopo e a prioridade antes de chamar o SMTP.
 
 - `warning` inclui todos os avisos. O A1 que vence em até 30 dias, as tentativas fiscais sem resolução e as falhas repetidas de e-mail geram prioridade normal.
 - `critical` inclui apenas A1 ausente ou fora da validade, rejeições, filas fiscais ou de e-mail atrasadas e e-mails fiscais com tentativas esgotadas. O SMTP recebe prioridade alta. A ordem de processamento da fila permanece a mesma.
 
 O aviso informa a categoria, a contagem, o instante UTC e os IDs da empresa e da loja. Não há anexos, chaves de notas, valores ou dados dos clientes. A contagem reflete o momento da verificação. Confira a situação atual na Central Fiscal. O Worker não envia uma mensagem de resolução.
 
-O bloqueio transacional por estabelecimento e a chave estável da fila limitam a inclusão a um pedido por categoria, estabelecimento e dia UTC. Mudanças de contagem e reabertura da mesma condição no mesmo dia não geram outro pedido. Outra categoria pode gerar um aviso imediatamente na próxima verificação. Mantenha os registros da fila durante o dia UTC, mesmo após a limpeza do conteúdo. Uma condição persistente pode gerar novo aviso no dia seguinte.
+O bloqueio transacional por estabelecimento e a chave estável da fila limitam a inclusão a um pedido por destinatário, categoria, estabelecimento e dia UTC. Mudanças de contagem e reabertura da mesma condição no mesmo dia não geram outro pedido. Outra categoria pode gerar um aviso imediatamente na próxima verificação. Mantenha os registros da fila durante o dia UTC, mesmo após a limpeza do conteúdo. Uma condição persistente pode gerar novo aviso no dia seguinte.
 
 O SMTP usa a fila existente com até seis tentativas. Ainda pode haver duplicidade se o processo parar entre o aceite SMTP e a confirmação no banco. Uma indisponibilidade do próprio Worker, banco ou SMTP pode impedir os avisos. Monitore esses serviços também por um canal independente. Os testes usam a fila local com PostgreSQL e transporte simulado.
+
+#### Administração dos alertas por estabelecimento
+
+Aplique primeiro a migração EF `20261218180000_FiscalAlertPreferences`. Ela acrescenta `alert_preferences` opcional ao emitente, sob as mesmas políticas de isolamento. Sem personalização, a loja continua com o destinatário principal, prioridade do servidor, todas as categorias e horário livre. A versão das preferências é independente da revisão cadastral do emitente.
+
+Para usar a tela, replique os blocos `FiscalAlerts__Targets` na API e em todos os Workers. Cada bloco permite uma caixa principal e até nove alternativas. Exemplo de caixa adicional para o primeiro bloco.
+
+```dotenv
+FiscalAlerts__Targets__0__AdditionalRecipients__0=supervisao@example.invalid
+```
+
+Somente as caixas autorizadas pelo servidor podem ser escolhidas. O Worker precisa estar habilitado para enviar mensagens. Uma alteração de lista no servidor requer reinicialização. Se uma caixa selecionada perder a autorização, a regra fica suspensa até a correção. A alteração feita na tela é lida diretamente do banco sem reiniciar o serviço.
+
+Use `GET` e `PUT /v1/fiscal/establishments/{storeId}/alert-settings` com acesso à loja e permissões `fiscal.read`, `fiscal.manage`, `sales.read` e `sales.view_all`. O GET fornece `policy`, `rules`, `allowed` e `timeZone`. Envie no PUT o objeto `policy` com a revisão recebida. Uma edição concorrente gera 409. Os campos `startMinute` e `endMinute` são minutos desde a meia-noite de Brasília, múltiplos de cinco. Início incluso e fim exclusivo. Horários iguais permitem o dia todo. Uma janela pode cruzar a meia-noite.
+
+O Worker aplica a política na verificação e antes do SMTP. Fora da janela, uma mensagem já enfileirada volta a ser avaliada após um minuto, sem gastar tentativa. Se a configuração bloquear o aviso, a fila limpa o conteúdo e registra `next_attempt='infinity'` sem preencher `sent_at`. A supressão preserva o limite diário. Não é possível interromper uma mensagem já entregue ao SMTP. O ajuste de prioridade afeta a seleção e a sinalização dos avisos, sem mudar a ordem da fila.

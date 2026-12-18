@@ -14,7 +14,8 @@ internal sealed record FiscalAlertSettings(Guid WorkerId,FiscalTarget[] Targets)
         var worker=section.GetValue<Guid>("WorkerId");
         var targets=section.GetSection("Targets").GetChildren().Select(s=>new FiscalTarget(
             s.GetValue<Guid>("TenantId"),s.GetValue<Guid>("CompanyId"),s.GetValue<Guid>("StoreId"),
-            s["Recipient"]??"",s["MinimumPriority"]??"warning")).ToArray();
+            s["Recipient"]??"",s["MinimumPriority"]??"warning",
+            s.GetSection("AdditionalRecipients").GetChildren().Select(x=>x.Value??"").ToArray())).ToArray();
         if (!config.GetValue<bool>("Mail:Enabled") || worker==Guid.Empty || targets.Length==0 ||
             targets.Any(t=>!t.Valid) || targets.DistinctBy(t=>(t.TenantId,t.CompanyId,t.StoreId)).Count()!=targets.Length)
             throw new InvalidOperationException("Check FiscalAlerts targets, WorkerId and Mail:Enabled.");

@@ -4,6 +4,7 @@ import { useAuth } from '@/auth/auth-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from '@/providers/store-provider';
 import { Button } from '@/components/ui/button';
+import { AlertSettings } from './alert-settings';
 import { CenterAlerts } from './fiscal-alerts';
 import { Confirmation, type Command } from './fiscal-confirmation';
 import { FiscalMonitor } from './fiscal-monitor';
@@ -78,6 +79,7 @@ const tabs = [
   'Numeração NFC-e',
   'Meus dispositivos',
   'Monitoramento',
+  'Notificações',
 ];
 function useRead<T>(scope: string, path: string, enabled = true) {
   return useQuery({
@@ -116,6 +118,8 @@ function Center({ scope, base }: { scope: string; base: string }) {
   const refresh = () =>
     cache.invalidateQueries({ queryKey: ['fiscal-next', scope] });
   const manage = can('fiscal.manage');
+  const settings =
+    manage && can('sales.read') && can('sales.view_all') && can('fiscal.read');
   const docsPath = base + '/simulation/documents';
   const dispatch = base + '/homologation/dispatches/' + selected;
   const profile = useRead<Profile>(scope, base);
@@ -214,7 +218,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
       )}
       <nav className="flex flex-wrap gap-2">
         {tabs.map((t, i) =>
-          i === 4 && !can('sales.read') ? null : (
+          (i === 5 && !settings) || (i === 4 && !can('sales.read')) ? null : (
             <Button
               key={t}
               disabled={!!command || file.isPending}
@@ -323,8 +327,9 @@ function Center({ scope, base }: { scope: string; base: string }) {
           dispatch={select}
         />
       )}
+      {tab === 5 && settings && <AlertSettings base={base} scope={scope} />}
       <fieldset
-        hidden={tab === 4}
+        hidden={tab >= 4}
         disabled={!!command || file.isPending}
         className="divide-y rounded-xl border px-4 [&>div]:flex [&>div]:flex-wrap [&>div]:items-center [&>div]:justify-between [&>div]:gap-2 [&>div]:py-3"
       >

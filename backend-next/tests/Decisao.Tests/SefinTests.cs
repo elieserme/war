@@ -128,7 +128,7 @@ public sealed partial class IdentityTests
         }
     }
 
-    private async Task ExerciseSefin(HttpClient c,HttpClient other,string fiscal,Guid store,Guid id,Guid sale,bool lost)
+    private async Task ExerciseSefin(HttpClient c,HttpClient other,string fiscal,Guid store,Guid id,Guid sale,bool lost,Microsoft.Extensions.Configuration.IConfiguration config)
     {
         var path=fiscal+"/homologation/nfse/"+id;
         var dps=fiscal+"/simulation/documents/"+id+"/xml";
@@ -297,6 +297,7 @@ public sealed partial class IdentityTests
         Assert.Equal(lost?"failed":"retry",Value(row,"mail"));
         Assert.DoesNotContain(send.recipient,monitored.ToString());
         if (lost) await VerifyNotifications(scope);
+        if (lost) await VerifyPreferences(c,other,fiscal,config,scope);
         if(lost) await Call(c,mail,send with {id=Ids.New()},202);
         var delivered=Assert.Single(await Deliver());
         Assert.Equal("restricted_nfse",delivered.Template);

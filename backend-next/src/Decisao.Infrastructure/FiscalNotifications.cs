@@ -9,9 +9,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Infrastructure;
 
-public sealed record FiscalTarget(Guid TenantId,Guid CompanyId,Guid StoreId,string Recipient,string MinimumPriority="warning")
+public sealed record FiscalTarget(Guid TenantId,Guid CompanyId,Guid StoreId,string Recipient,string MinimumPriority="warning",string[]? AdditionalRecipients=null)
 {
-    public bool Valid => TenantId!=Guid.Empty && CompanyId!=Guid.Empty && StoreId!=Guid.Empty &&
+    public string[] Allowed => [Recipient,.. AdditionalRecipients??[]];
+    public bool Valid => Allowed.Length<=10 && Allowed.All(FiscalMail.ValidAddress) &&
+        Allowed.Distinct(StringComparer.OrdinalIgnoreCase).Count()==Allowed.Length && TenantId!=Guid.Empty && CompanyId!=Guid.Empty && StoreId!=Guid.Empty &&
         FiscalMail.ValidAddress(Recipient) && MinimumPriority is "warning" or "critical";
 }
 
@@ -54,10 +56,11 @@ public sealed record FiscalNotice(Guid TenantId,Guid CompanyId,Guid StoreId,stri
     }
 
     // The outbox primary key survives payload cleanup. One id per store, rule and UTC day.
-    internal Guid DailyId()
+    internal Guid DailyId(string? additionalRecipient=null)
     {
         var day=new DateTimeOffset(ObservedAt.Date,TimeSpan.Zero);
         var identity=FormattableString.Invariant($"fiscal-alert-v1/{TenantId}/{CompanyId}/{StoreId}/{Kind}/{day:yyyyMMdd}");
+        if (additionalRecipient!=null) identity+="/"+additionalRecipient.ToUpperInvariant();
         var bytes=SHA256.HashData(Encoding.UTF8.GetBytes(identity)).AsSpan(0,16);
         Span<byte> timestamp=stackalloc byte[8];
         BinaryPrimitives.WriteInt64BigEndian(timestamp,day.ToUnixTimeMilliseconds());
@@ -70,6 +73,22 @@ public sealed record FiscalNotice(Guid TenantId,Guid CompanyId,Guid StoreId,stri
 
 public sealed class FiscalNotifications(CompanySession session,TimeProvider clock)
 {
+    public Task<MailMessage?> Prepare(FiscalTarget target,Guid worker,FiscalNotice notice,string recipient,string from,CancellationToken ct)
+    {
+        if (!target.Valid || target.TenantId!=notice.TenantId || target.CompanyId!=notice.CompanyId ||
+            target.StoreId!=notice.StoreId) throw new InvalidOperationException("Incorrect alert scope.");
+        var scope=new CompanyScope(target.TenantId,target.CompanyId,worker,Ids.New());
+        return session.RunAsync<MailMessage?>(scope,async (db,token)=>
+        {
+            if (!await db.Stores.AnyAsync(s=>s.Id==target.StoreId,token)) return null;
+            var policy=await FiscalPreferences.Load(db,target,token);
+            if (!policy.Valid(target) || !policy.Recipients.Contains(recipient) || !policy.Includes(notice.Kind)) return null;
+            if (!policy.Open(clock.GetUtcNow().UtcDateTime)) throw new OutsideAlertWindow();
+            return notice.Compose(from,recipient,[target with {Recipient=recipient,AdditionalRecipients=null,
+                MinimumPriority=policy.MinimumPriority}]);
+        },ct);
+    }
+
     public Task<int> Scan(FiscalTarget target,Guid worker,Func<string,string> protect,CancellationToken ct)
     {
         if (!target.Valid || worker==Guid.Empty) throw new ArgumentException("Invalid fiscal notification configuration.");
@@ -81,21 +100,24 @@ public sealed class FiscalNotifications(CompanySession session,TimeProvider cloc
             var lockKey=$"fiscal-alert:{scope.TenantId}:{scope.CompanyId}:{store}";
             await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey},0))",token);
             var now=clock.GetUtcNow().UtcDateTime;
+            var policy=await FiscalPreferences.Load(db,target,token);
+            if (!policy.Valid(target) || !policy.Enabled || !policy.Open(now)) return 0;
             var totals=await FiscalMonitoring.Totals(FiscalMonitoring.Rows(db,store,true,true,now),true,token);
             var cert=await db.Set<SigningCredential>().Where(c=>c.TenantId==scope.TenantId && c.CompanyId==scope.CompanyId &&
                 c.StoreId==store).Select(c=>new {c.ValidFrom,c.ValidUntil}).SingleOrDefaultAsync(token);
             if (FiscalNotice.Certificate(now,cert?.ValidFrom,cert?.ValidUntil) is { } kind) totals[kind]=1;
             var notices=FiscalNotice.Rules.Where(r=>totals.GetValueOrDefault(r.Key)>0 &&
-                (target.MinimumPriority=="warning" || r.Value.Critical))
+                policy.Includes(r.Key))
                 .Select(r=>new FiscalNotice(scope.TenantId,scope.CompanyId,store,r.Key,totals[r.Key],now))
-                .ToDictionary(n=>n.DailyId());
+                .SelectMany(n=>policy.Recipients.Select(recipient=>(Notice:n,Recipient:recipient)))
+                .ToDictionary(x=>x.Notice.DailyId(x.Recipient==target.Recipient?null:x.Recipient));
             if (notices.Count==0) return 0;
             var keys=notices.Keys.ToArray();
             var existing=await db.Set<PendingMail>().Where(j=>keys.Contains(j.Id)).Select(j=>j.Id).ToListAsync(token);
             foreach(var (id,notice) in notices)
             {
                 if (existing.Contains(id)) continue;
-                var mail=new MailMessageData(target.Recipient,"fiscal_alert",null,Alert:notice);
+                var mail=new MailMessageData(notice.Recipient,"fiscal_alert",null,Alert:notice.Notice);
                 db.Add(new PendingMail {Id=id,Payload=protect(JsonSerializer.Serialize(mail))});
             }
             return notices.Count-existing.Count;

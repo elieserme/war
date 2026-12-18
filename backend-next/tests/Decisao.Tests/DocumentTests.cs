@@ -284,7 +284,7 @@ public sealed partial class IdentityTests
         using var other = await Shop(regime == "mei" ? "691012400001" : "691012410001");
         await Call(other,next+"/xml",status:404);
         await Call(other,next+"/dps",sign,404);
-        await ExerciseSefin(c,other,fiscal,storeId,second.id,nextSale,regime=="mei");
+        await ExerciseSefin(c,other,fiscal,storeId,second.id,nextSale,regime=="mei",configured.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>());
         Assert.Equal("245.00",await Current(c,account));
         if (regime=="mei")
         {

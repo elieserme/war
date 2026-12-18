@@ -5,9 +5,10 @@ using Decisao.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-internal sealed class MailWorker(MailQueue queue, FiscalAlertSettings alerts, IConfiguration config, ILogger<MailWorker> log) : BackgroundService
+internal sealed class MailWorker(IServiceScopeFactory scopes, MailQueue queue, FiscalAlertSettings alerts, IConfiguration config, ILogger<MailWorker> log) : BackgroundService
 {
     private string Required(string name) => config["Mail:" + name]
         ?? throw new InvalidOperationException($"Missing Mail:{name}");
@@ -28,7 +29,13 @@ internal sealed class MailWorker(MailQueue queue, FiscalAlertSettings alerts, IC
                 { EnableSsl = true, Credentials = credentials };
             if (m.Template=="fiscal_alert" && m.Alert!=null)
             {
-                using var notice=m.Alert.Compose(from,m.Recipient,alerts.Targets);
+                var target=alerts.Targets.SingleOrDefault(t=>t.TenantId==m.Alert.TenantId &&
+                    t.CompanyId==m.Alert.CompanyId && t.StoreId==m.Alert.StoreId);
+                if (target==null) throw new InvalidOperationException("Alert destination disabled.");
+                using var scope=scopes.CreateScope();
+                var scanner=new FiscalNotifications(scope.ServiceProvider.GetRequiredService<CompanySession>(),TimeProvider.System);
+                using var notice=await scanner.Prepare(target,alerts.WorkerId,m.Alert,m.Recipient,from,token);
+                if (notice==null) throw new SuppressedFiscalAlert();
                 await smtp.SendMailAsync(notice,token);
                 return;
             }
