@@ -18,7 +18,9 @@ public sealed partial class IdentityTests
 {
     private sealed class TestSefin(bool lost) : ISefinTransport
     {
-        public int Posts,Reads;
+        public int Posts,Reads,CancelPosts;
+        public string? Event;
+        private string? cancellation;
         public bool Mismatch;
         public string? Archive;
         private static string Pack(string xml)
@@ -32,6 +34,40 @@ public sealed partial class IdentityTests
             var prefix = "https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional/";
             var cnpj = packet.Key.Substring(11,14);
             var key = "3550308"+"2"+"2"+cnpj+"0000000000007"+"2612"+"00012"+"1234"+"0";
+            var url=prefix+"nfse/"+key+"/eventos";
+            if (request.RequestUri!.AbsoluteUri.StartsWith(url,StringComparison.Ordinal))
+            {
+                if (request.Method==HttpMethod.Post)
+                {
+                    CancelPosts++;
+                    Assert.Equal(url,request.RequestUri.AbsoluteUri);
+                    var payloadJson=await request.Content!.ReadFromJsonAsync<JsonElement>(ct);
+                    using var stream=new GZipStream(new MemoryStream(Convert.FromBase64String(
+                        Value(payloadJson,"pedidoRegistroEventoXmlGZipB64"))),CompressionMode.Decompress);
+                    using var text=new StreamReader(stream);
+                    cancellation=await text.ReadToEndAsync(ct);
+                    Assert.Contains("PRE"+key+"101101",cancellation);
+                    if (lost) throw new IOException("Lost event response");
+                }
+                else Assert.Equal(url+"/101101/1",request.RequestUri.AbsoluteUri);
+                var eventId="EVT"+key+"101101001";
+                using var signer=X509CertificateLoader.LoadPkcs12(SyntheticPfx(cnpj,"test"),"test",X509KeyStorageFlags.EphemeralKeySet);
+                using var signingKey=signer.GetRSAPrivateKey();
+                var evt=new XmlDocument {PreserveWhitespace=true,XmlResolver=null};
+                evt.LoadXml($"""
+                    <evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02"><infEvento Id="{eventId}"><verAplic>Teste</verAplic><ambGer>2</ambGer><nSeqEvento>1</nSeqEvento><dhProc>2026-12-01T12:00:00-03:00</dhProc><nDFSe>123</nDFSe>{cancellation}</infEvento></evento>
+                    """);
+                var signed=new SignedXml(evt) {SigningKey=signingKey};
+                var target=new Reference("#"+eventId);
+                target.AddTransform(new XmlDsigEnvelopedSignatureTransform());
+                signed.AddReference(target);
+                signed.KeyInfo.AddClause(new KeyInfoX509Data(signer));
+                signed.ComputeSignature();
+                evt.DocumentElement!.AppendChild(evt.ImportNode(signed.GetXml(),true));
+                Event=evt.OuterXml;
+                return JsonSerializer.Serialize(new {tipoAmbiente=2,eventoXmlGZipB64=Pack(Mismatch?
+                    Event.Replace("<nDFSe>123","<nDFSe>456"):Event)});
+            }
             if (request.Method==HttpMethod.Post)
             {
                 Posts++;
@@ -123,5 +159,38 @@ public sealed partial class IdentityTests
         Assert.False(await queue.RunOne(scope,default));
         Assert.Equal(1,fake.Posts);
         Assert.Equal(lost?4:0,fake.Reads);
+        var cancel=path+"/cancellation";
+        var input=new {id=Ids.New(),code=2,reason="Serviço não prestado no teste"};
+        await Call(other,cancel,input,404);
+        await Call(c,cancel,input with {code=3},422);
+        await Call(c,cancel,input with {reason="curto"},422);
+        await Call(c,cancel,input,202);
+        await Call(c,cancel,input);
+        await Call(c,cancel,input with {code=1},409);
+        await Call(c,cancel,input with {id=Ids.New()},409);
+        await Call(c,cancel+"/xml",status:404);
+        await Call(c,"../sales-orders/"+sale+"/returns",new {id=Ids.New(),reason="Teste de conflito fiscal",
+            items=new[] {new {saleItemId=Ids.New(),quantity=1}}},409);
+        await Call(c,"../sales-orders/"+sale+"/cancel",new {reason="Teste de conflito fiscal"},409);
+        Assert.True(await queue.RunOne(scope,default));
+        if (lost)
+        {
+            Assert.Equal("nfse_cancel_lookup",Value(await Call(c,path),"status"));
+            clock.Time=clock.Time.AddMinutes(3);
+            fake.Mismatch=true;
+            Assert.True(await queue.RunOne(scope,default));
+            Assert.Equal("nfse_cancel_review",Value(await Call(c,path),"status"));
+            await Call(c,"../sales-orders/"+sale+"/cancel",new {reason="Teste de conflito fiscal"},409);
+            await Call(c,path+"/recheck",new {id=Ids.New(),reason="Conferir cancelamento"},202);
+            fake.Mismatch=false;
+            clock.Time=clock.Time.AddMinutes(3);
+            Assert.True(await queue.RunOne(scope,default));
+        }
+        Assert.Equal("nfse_cancelled",Value(await Call(c,path),"status"));
+        Assert.Equal(1,fake.CancelPosts);
+        Assert.Equal(fake.Event,await c.GetStringAsync(cancel+"/xml"));
+        Assert.Equal(fake.Archive,await c.GetStringAsync(path+"/xml"));
+        await Call(other,cancel+"/xml",status:404);
+        await Call(c,cancel,input);
     }
 }

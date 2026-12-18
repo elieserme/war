@@ -120,3 +120,7 @@ Em **Documentos da venda**, abra o registro de serviço, informe série e númer
 A assinatura gera apenas a DPS local. Com a integração habilitada e permissão de emissão, confira os dados de teste e confirme **Enviar em produção restrita**. O pedido bloqueia estornos e devoluções da venda, inclusive durante a revisão.
 
 Use **Atualizar situação** para acompanhar o processamento. Se a resposta se perder, aguarde as consultas do Worker. Em revisão, um gestor pode justificar uma nova consulta sem retransmitir a DPS. Após a autorização, baixe a NFS-e separadamente da declaração assinada.
+
+Para cancelar uma NFS-e autorizada em produção restrita, abra **Cancelar NFS-e**, escolha o motivo, justifique em 15 a 255 caracteres e confirme. É preciso ter permissão para gerenciar documentos fiscais e cancelar vendas. Se houver perda de resposta, acompanhe a consulta do evento. Em revisão, **Consultar cancelamento** solicita outra consulta sem reenviar o pedido.
+
+Após a confirmação, a tela oferece os arquivos da DPS, da NFS-e e do evento. O cancelamento fiscal remove o bloqueio da NFS-e. Registre o estorno ou a devolução separadamente se necessário.

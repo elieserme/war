@@ -207,7 +207,10 @@ internal sealed partial class CatalogService
 
     private Task<bool> HasNationalDispatch(Sale sale) => db.Set<LocalDocument>().AnyAsync(d =>
         d.TenantId == Tenant && d.CompanyId == Company && d.StoreId == sale.StoreId && d.SaleId == sale.Id &&
-        d.Model == "nfse" && d.Status.StartsWith("nfse_"),Ct);
+        d.Model == "nfse" && d.Status.StartsWith("nfse_") &&
+        (d.Status!="nfse_cancelled" || !db.Set<DocumentEvent>().Any(e=>e.TenantId==Tenant && e.CompanyId==Company &&
+            e.StoreId==sale.StoreId && e.DocumentId==d.Id && e.Revision==d.Revision && e.Action=="nfse_cancel_archive" &&
+            e.Status=="nfse_cancelled" && e.Protocol==d.Protocol)),Ct);
 
     private IQueryable<LocalDocument> InvoiceDocuments(Sale sale) => db.Set<LocalDocument>().Where(d =>
         d.TenantId == Tenant && d.CompanyId == Company && d.StoreId == sale.StoreId && d.Model == "55" && d.SaleId == sale.Id);

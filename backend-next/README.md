@@ -988,9 +988,17 @@ A integração com a [Sefin Nacional](https://www.gov.br/nfse/pt-br/biblioteca/d
 
 Em `/v1/fiscal/establishments/{storeId}/homologation/nfse/{id}`, use o ID do documento local. Todas as operações exigem acesso à venda e `sales.read`.
 
-- `POST` com `fiscal.issue` passa a DPS assinada para `nfse_pending`. A venda precisa estar concluída e sem devoluções. A partir do pedido ficam bloqueados estornos e devoluções, inclusive em revisão. Ainda não há cancelamento de NFS-e.
+- `POST` com `fiscal.issue` passa a DPS assinada para `nfse_pending`. A venda precisa estar concluída e sem devoluções. A partir do pedido ficam bloqueados estornos e devoluções, inclusive em revisão. A confirmação do cancelamento fiscal remove esse bloqueio.
 - `GET` com `fiscal.read` consulta a situação local. O Worker grava `nfse_lookup` antes de transmitir. Se houver interrupção, inclusive antes de sair o pedido, o Worker apenas consulta por identificador da DPS e chave da nota. Não há reenvio automático.
 - Em `nfse_review`, investigue o motivo. Com `fiscal.manage`, use `POST /recheck` com `id` UUIDv7 e `reason` de 10 a 500 caracteres para solicitar um único ciclo adicional de consulta.
 - Em `nfse_authorized`, use `GET /xml` com `fiscal.read` para obter a nota. A API verifica o resumo do arquivo. A DPS original permanece disponível pela rota de simulação.
 
 Os testes usam respostas simuladas. Antes do uso operacional, valide o contrato em homologação. A conferência da assinatura XML verifica integridade e não valida de forma independente a cadeia ICP-Brasil do signatário.
+
+#### Cancelamento em produção restrita
+
+Para uma nota em `nfse_authorized`, use `POST /cancellation` sob a mesma rota da NFS-e. Além de acesso à venda, são necessárias as permissões `sales.read`, `sales.cancel` e `fiscal.manage`. Informe `id` UUIDv7, `code` (1 para erro na emissão, 2 para serviço não prestado ou 9 para outros) e `reason` com 15 a 255 caracteres. Em caso de perda da resposta da API, repita o mesmo corpo e identificador.
+
+A API assina o pedido de evento 101101 com o A1 e valida o XML pelo esquema 1.02. O Worker registra a tentativa antes de transmitir. Em caso de dúvida, consulta o evento pela chave, tipo e sequência 1. O estado `nfse_cancel_review` permite um ciclo adicional por `POST /recheck`, independente da revisão da emissão. Uma rejeição ou um pedido sem confirmação mantém o bloqueio. Esta versão não substitui pedidos rejeitados nem trata cancelamento por análise fiscal.
+
+O Worker verifica a assinatura do evento e a correspondência com o pedido. Em `nfse_cancelled`, use `GET /cancellation/xml` para o evento e `GET /xml` para a nota original. O cancelamento não movimenta caixa ou estoque. As regras comerciais continuam valendo para estornos e devoluções. Os testes usam um simulador local, sem transmissão à Sefin.

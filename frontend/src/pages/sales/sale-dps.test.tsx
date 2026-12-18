@@ -183,3 +183,55 @@ it('does not show an unrelated authorization', async () => {
   expect(host.textContent).not.toContain('foreign');
   expect(button('Baixar XML da NFS-e')).toBeUndefined();
 });
+it('requires a reason and explicit confirmation before requesting cancellation', async () => {
+  vi.spyOn(api, 'get')
+    .mockResolvedValueOnce({
+      ...reply,
+      status: 'nfse_authorized',
+      key: 'test-key',
+      number: '7',
+      canCancel: true,
+    })
+    .mockResolvedValue({
+      ...reply,
+      status: 'nfse_cancel_pending',
+      key: 'test-key',
+      number: '7',
+    });
+  const post = vi.spyOn(api, 'post').mockResolvedValue({});
+  await mount(<Declaration {...doc} status="nfse_authorized" manage />);
+  await vi.waitFor(() => expect(button('Cancelar NFS-e')).toBeTruthy());
+  button('Cancelar NFS-e')!.click();
+  await vi.waitFor(() => expect(host.querySelector('select')).toBeTruthy());
+  const form = host.querySelector('form')!;
+  host.querySelector<HTMLSelectElement>('[name=code]')!.value = '2';
+  const reason = 'Serviço não prestado no teste';
+  host.querySelector<HTMLInputElement>('[name=reason]')!.value = reason;
+  form.requestSubmit();
+  expect(post).not.toHaveBeenCalled();
+  host.querySelector<HTMLInputElement>('[name=confirm]')!.checked = true;
+  form.requestSubmit();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('Cancelamento na fila'),
+  );
+  expect(post).toHaveBeenCalledExactlyOnceWith(path + '/cancellation', {
+    id: expect.stringMatching(/-7...-/),
+    reason,
+    code: 2,
+  });
+  expect(button('Baixar XML do cancelamento')).toBeUndefined();
+});
+it('retains invoice and event after cancellation without offering another send', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({
+    ...reply,
+    status: 'nfse_cancelled',
+    key: 'test-key',
+    number: '7',
+  });
+  await mount(<Declaration {...doc} status="nfse_cancelled" manage />);
+  await vi.waitFor(() =>
+    expect(button('Baixar XML do cancelamento')).toBeTruthy(),
+  );
+  expect(button('Baixar XML da NFS-e')).toBeTruthy();
+  expect(button('Cancelar NFS-e')).toBeUndefined();
+});

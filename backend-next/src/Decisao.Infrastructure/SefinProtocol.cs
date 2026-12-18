@@ -14,6 +14,7 @@ public interface ISefinTransport
     Task<string> Exchange(FiscalPacket packet,HttpRequestMessage request,CancellationToken ct);
 }
 
+public sealed record SefinCancellation(string Key,int Code,string Reason,string Xml,string Digest);
 public sealed record SefinArchive(string Key,string Number,string Xml,string Digest);
 
 public static class SefinProtocol
@@ -83,7 +84,7 @@ public static class SefinProtocol
         var check = new SignedXml(document);
         check.LoadXml(signatures[0]);
         if (check.SignedInfo?.References.Count!=1 || check.SignedInfo.References[0] is not Reference reference ||
-            reference.Uri!="#NFS"+key || !check.CheckSignature()) throw new InvalidDataException();
+            reference.Uri!="#"+key || !check.CheckSignature()) throw new InvalidDataException();
     }
 
     public static SefinArchive Decode(string json,FiscalPacket packet,string? expected = null)
@@ -92,6 +93,12 @@ public static class SefinProtocol
         var key = expected ?? response.ChaveAcesso;
         if (key == null || !ValidKey(key) || response.ChaveAcesso != null && response.ChaveAcesso != key ||
             response.NfseXmlGZipB64 is not { Length: > 0 and <= 1048576 } encoded) throw new InvalidDataException();
+        var xml=Inflate(encoded);
+        return Invoice(xml,key,packet);
+    }
+
+    private static string Inflate(string encoded)
+    {
         using var zip = new GZipStream(new MemoryStream(Convert.FromBase64String(encoded)),CompressionMode.Decompress);
         using var data = new MemoryStream();
         var chunk = new byte[8192];
@@ -101,7 +108,51 @@ public static class SefinProtocol
             if (data.Length+count > Limit) throw new InvalidDataException();
             data.Write(chunk,0,count);
         }
-        var xml = Utf8.GetString(data.ToArray());
+        return Utf8.GetString(data.ToArray());
+    }
+
+    internal static HttpRequestMessage Cancellation(FiscalPacket packet,SefinCancellation cancel,bool submit)
+    {
+        var key=cancel.Key;
+        if (!ValidKey(key) || key.Substring(9,14)!=packet.Key.Substring(11,14) || Digest(cancel.Xml)!=cancel.Digest)
+            throw new InvalidDataException();
+        var url=Base+"nfse/"+key+"/eventos";
+        if (!submit) return new(HttpMethod.Get,url+"/101101/1");
+        using var buffer=new MemoryStream();
+        using (var gzip=new GZipStream(buffer,CompressionLevel.Fastest,true)) gzip.Write(Utf8.GetBytes(cancel.Xml));
+        return new(HttpMethod.Post,url) { Content=JsonContent.Create(new {
+            pedidoRegistroEventoXmlGZipB64=Convert.ToBase64String(buffer.ToArray()) }) };
+    }
+
+    private sealed record EventResponse(int TipoAmbiente,string? EventoXmlGZipB64);
+    internal static SefinArchive Confirm(string json,SefinCancellation cancel)
+    {
+        var response=JsonSerializer.Deserialize<EventResponse>(json,JsonSerializerOptions.Web);
+        if (response is not {TipoAmbiente:2,EventoXmlGZipB64:{Length:>0 and <=1048576} encoded})
+            throw new InvalidDataException();
+        var xml=Inflate(encoded);
+        var root=Read(xml);
+        var info=One(root,"infEvento");
+        var request=One(info,"pedRegEvento");
+        var detail=One(request,"infPedReg");
+        var id="EVT"+cancel.Key+"101101001";
+        var number=One(info,"nDFSe").Value;
+        if (number.Length is <1 or >13 || !number.All(char.IsAsciiDigit) ||
+            !DateTimeOffset.TryParse(One(info,"dhProc").Value,System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,out _) || string.IsNullOrWhiteSpace(One(info,"verAplic").Value))
+            throw new InvalidDataException();
+        if (root.Name!=N+"evento" || (string?)root.Attribute("versao")!="1.02" ||
+            (string?)info.Attribute("Id")!=id || One(info,"ambGer").Value!="2" ||
+            One(info,"nSeqEvento").Value is not ("1" or "001") ||
+            (string?)request.Attribute("versao")!="1.02" || One(detail,"tpAmb").Value!="2" ||
+            One(detail,"chNFSe").Value!=cancel.Key || (string?)detail.Attribute("Id")!="PRE"+cancel.Key+"101101" ||
+            !XNode.DeepEquals(detail,One(Read(cancel.Xml),"infPedReg"))) throw new InvalidDataException();
+        Verify(xml,id);
+        return new(cancel.Key,number,xml,Digest(xml));
+    }
+
+    private static SefinArchive Invoice(string xml,string key,FiscalPacket packet)
+    {
         var root = Read(xml);
         var info = One(root,"infNFSe");
         var number = One(info,"nNFSe").Value;
@@ -113,7 +164,7 @@ public static class SefinProtocol
             One(One(info,"emit"),"CNPJ").Value != packet.Key.Substring(11,14) ||
             (string?)embedded.Attribute("versao")!="1.02" ||
             !XNode.DeepEquals(One(embedded,"infDPS"),One(Read(packet.Xml),"infDPS"))) throw new InvalidDataException();
-        Verify(xml,key);
+        Verify(xml,"NFS"+key);
         return new(key,number,xml,Digest(xml));
     }
 }

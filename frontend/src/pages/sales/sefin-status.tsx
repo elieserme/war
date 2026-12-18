@@ -15,9 +15,16 @@ type Reply = {
   key?: string;
   number?: string;
   canRecheck?: boolean;
+  canCancel?: boolean;
   problem?: string;
 };
 const messages: Record<string, string> = {
+  nfse_cancel_pending: 'Cancelamento na fila. A venda permanece bloqueada.',
+  nfse_cancel_lookup:
+    'Aguardando confirmação do cancelamento. A venda permanece bloqueada.',
+  nfse_cancel_review: 'Revise o cancelamento. A venda permanece bloqueada.',
+  nfse_cancelled:
+    'NFS-e cancelada em produção restrita. O estorno da venda é separado.',
   nfse_pending: 'Na fila para envio à Sefin.',
   nfse_lookup:
     'Aguardando confirmação. A consulta pela DPS não repete o envio.',
@@ -54,7 +61,9 @@ export function SefinStatus({
 }) {
   const path = base + '/homologation/nfse/' + id;
   const [confirm, setConfirm] = useState(false);
-  const identity = useRef({ id: '', reason: '' });
+  const cancellation = useRef({ id: '', code: 0, reason: '' });
+  const issueLookup = useRef({ id: '', reason: '' });
+  const eventLookup = useRef({ id: '', reason: '' });
   const job = useQuery({
     queryKey: [...scope, 'sefin', id],
 
@@ -66,14 +75,28 @@ export function SefinStatus({
       return data;
     },
     refetchInterval: (q) =>
-      ['nfse_lookup', 'nfse_pending'].includes(q.state.data?.status ?? '')
+      [
+        'nfse_lookup',
+        'nfse_pending',
+        'nfse_cancel_lookup',
+        'nfse_cancel_pending',
+      ].includes(q.state.data?.status ?? '')
         ? 10000
         : false,
   });
   const send = useMutation({
     retry: false,
-    mutationFn: (reason?: string) => {
+    mutationFn: (reason?: string | { code: number; reason: string }) => {
+      if (typeof reason === 'object') {
+        if (
+          cancellation.current.code !== reason.code ||
+          cancellation.current.reason !== reason.reason
+        )
+          cancellation.current = { id: operationId(), ...reason };
+        return api.post(path + '/cancellation', cancellation.current);
+      }
       if (!reason) return api.post(path);
+      const identity = cancelling ? eventLookup : issueLookup;
       if (identity.current.reason !== reason)
         identity.current = { id: operationId(), reason };
       return api.post(path + '/recheck', identity.current);
@@ -86,17 +109,34 @@ export function SefinStatus({
   });
   const file = useMutation({
     retry: false,
-    mutationFn: () => downloadXml(base + '/homologation/nfse', id),
+    mutationFn: (event: boolean) =>
+      event
+        ? downloadXml(path, 'cancellation')
+        : downloadXml(base + '/homologation/nfse', id),
   });
   const data = job.data;
   const current = data?.status ?? status;
-  const recheck = manage && data?.canRecheck && current === 'nfse_review';
+  const cancelling = current.startsWith('nfse_cancel');
+  const cancel = manage && data?.canCancel && current === 'nfse_authorized';
+  const recheck =
+    manage &&
+    data?.canRecheck &&
+    ['nfse_review', 'nfse_cancel_review'].includes(current);
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fields = new FormData(e.currentTarget);
     if (!data?.enabled || job.error) return;
     if (!fields.has('confirm') || send.isPending) return;
-    if (recheck) {
+    if (cancel) {
+      const code = Number(fields.get('code'));
+      const reason = String(fields.get('reason') ?? '').trim();
+      if (
+        [1, 2, 9].includes(code) &&
+        reason.length >= 15 &&
+        reason.length <= 255
+      )
+        send.mutate({ code, reason });
+    } else if (recheck) {
       const reason = String(fields.get('reason') ?? '').trim();
       if (reason.length >= 10) send.mutate(reason);
     } else if (issue && current === 'dps_signed') send.mutate(undefined);
@@ -120,7 +160,7 @@ export function SefinStatus({
             'Confira a situação com o responsável fiscal.'}
         </p>
       )}
-      {current === 'nfse_authorized' && data?.key && (
+      {(current === 'nfse_authorized' || cancelling) && data?.key && (
         <>
           <p className="break-all">
             NFS-e {data.number} · Chave {data.key}
@@ -128,42 +168,75 @@ export function SefinStatus({
           <Button
             type="button"
             disabled={file.isPending}
-            onClick={() => file.mutate()}
+            onClick={() => file.mutate(false)}
           >
             Baixar XML da NFS-e
           </Button>
+          {current === 'nfse_cancelled' && (
+            <Button
+              type="button"
+              disabled={file.isPending}
+              onClick={() => file.mutate(true)}
+            >
+              Baixar XML do cancelamento
+            </Button>
+          )}
         </>
       )}
       {data?.enabled === false && current === 'dps_signed' && (
         <p>O envio à Sefin está desativado neste ambiente.</p>
       )}
       {data?.enabled &&
-        ((issue && current === 'dps_signed') || recheck) &&
+        ((issue && current === 'dps_signed') || recheck || cancel) &&
         (!confirm ? (
           <Button
             type="button"
             disabled={send.isPending || !!job.error}
             onClick={() => setConfirm(true)}
           >
-            {recheck ? 'Consultar pela DPS' : 'Preparar envio à Sefin'}
+            {cancel
+              ? 'Cancelar NFS-e'
+              : recheck
+                ? cancelling
+                  ? 'Consultar cancelamento'
+                  : 'Consultar pela DPS'
+                : 'Preparar envio à Sefin'}
           </Button>
         ) : (
-          <form onSubmit={submit}>
+          <form key={current} onSubmit={submit}>
             <fieldset disabled={send.isPending} className="space-y-2">
-              {recheck ? (
+              {cancel && (
+                <label>
+                  Motivo do cancelamento
+                  <select
+                    name="code"
+                    required
+                    defaultValue=""
+                    className="block w-full rounded-md border p-2"
+                  >
+                    <option value="">Selecione o motivo</option>
+                    <option value="1">Erro na emissão</option>
+                    <option value="2">Serviço não prestado</option>
+                    <option value="9">Outros</option>
+                  </select>
+                </label>
+              )}
+              {recheck || cancel ? (
                 <label>
                   Justificativa
                   <input
                     required
                     name="reason"
                     className="block w-full rounded-md border p-2"
-                    minLength={10}
-                    maxLength={500}
+                    minLength={cancel ? 15 : 10}
+                    maxLength={cancel ? 255 : 500}
 
                     onChange={(e) =>
                       e.target.setCustomValidity(
-                        e.target.value.trim().length < 10
-                          ? 'Informe pelo menos 10 caracteres.'
+                        e.target.value.trim().length < (cancel ? 15 : 10)
+                          ? cancel
+                            ? 'Informe pelo menos 15 caracteres.'
+                            : 'Informe pelo menos 10 caracteres.'
                           : '',
                       )
                     }
@@ -178,12 +251,18 @@ export function SefinStatus({
               )}
               <label className="block">
                 <input type="checkbox" name="confirm" required />{' '}
-                {recheck
-                  ? 'Solicito apenas a consulta, sem retransmissão.'
-                  : 'Conferi a DPS e confirmo o uso de dados de teste.'}
+                {cancel
+                  ? 'Confirmo o cancelamento da NFS-e de teste. A venda não será estornada automaticamente.'
+                  : recheck
+                    ? 'Solicito apenas a consulta, sem retransmissão.'
+                    : 'Conferi a DPS e confirmo o uso de dados de teste.'}
               </label>
               <Button type="submit">
-                {recheck ? 'Confirmar consulta' : 'Enviar em produção restrita'}
+                {cancel
+                  ? 'Assinar e solicitar cancelamento'
+                  : recheck
+                    ? 'Confirmar consulta'
+                    : 'Enviar em produção restrita'}
               </Button>
               <Button
                 type="button"

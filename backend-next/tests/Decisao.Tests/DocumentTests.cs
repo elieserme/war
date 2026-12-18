@@ -285,6 +285,23 @@ public sealed partial class IdentityTests
         await Call(other,next+"/dps",sign,404);
         await ExerciseSefin(c,other,fiscal,storeId,second.id,nextSale,regime=="mei");
         Assert.Equal("245.00",await Current(c,account));
+        if (regime=="mei")
+        {
+            var cash=await Create(c,"financial-accounts",new {storeId,name="Caixa",kind="cash",openingBalance=150});
+            await Create(c,"cash-sessions/open",new {storeId,financialAccountId=cash,openingAmount=150});
+            var order=await Call(c,"../sales-orders/"+nextSale);
+            var refund=new {id=Ids.New(),reason="Devolução após cancelamento fiscal",
+                items=new[] {new {saleItemId=Id(FirstLine(order)),quantity=1}}};
+            await Call(c,"../sales-orders/"+nextSale+"/returns",refund,201);
+            await Call(c,"../sales-orders/"+nextSale+"/returns",refund);
+            Assert.Equal("35.00",await Current(c,cash));
+            Assert.Equal("245.00",await Current(c,account));
+        }
+        else
+        {
+            await Call(c,"../sales-orders/"+nextSale+"/cancel",new {reason="Estorno após cancelamento fiscal"});
+            Assert.Equal("130.00",await Current(c,account));
+        }
     }
 
     [Fact]

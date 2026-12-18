@@ -112,7 +112,8 @@ internal sealed partial class FiscalService
         signed.ComputeSignature();
         xml.DocumentElement!.AppendChild(xml.ImportNode(signed.GetXml(),true));
         var output = xml.OuterXml;
-        NfeSchemas.ValidateDps(output);
+        if (root.Name.LocalName=="pedRegEvento") NfeSchemas.ValidateNationalRequest(output);
+        else NfeSchemas.ValidateDps(output);
         var check = new SignedXml(xml);
         check.LoadXml((XmlElement)xml.DocumentElement.LastChild!);
         if (!check.CheckSignature(certificate,true)) throw new CryptographicException();

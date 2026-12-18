@@ -10,7 +10,7 @@ namespace Decisao.Infrastructure;
 public sealed class SefinQueue(CompanySession session,ISefinTransport transport,TimeProvider clock)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
-    private sealed record Claim(Guid Id,int Revision,bool Submit,int Attempt,FiscalPacket? Packet);
+    private sealed record Claim(Guid Id,int Revision,bool Submit,int Attempt,FiscalPacket? Packet,SefinCancellation? Cancel=null);
 
     public async Task<bool> RunOne(DispatchScope scope,CancellationToken ct)
     {
@@ -37,15 +37,18 @@ public sealed class SefinQueue(CompanySession session,ISefinTransport transport,
             var next = await (from d in Documents(db)
                 join e in db.Set<DocumentEvent>() on new {d.TenantId,d.CompanyId,d.StoreId,DocumentId=d.Id,d.Revision}
                   equals new {e.TenantId,e.CompanyId,e.StoreId,e.DocumentId,e.Revision}
-                where d.Status=="nfse_pending" || d.Status=="nfse_lookup" && e.CreatedAt<=cutoff
+                where d.Status=="nfse_pending" || d.Status=="nfse_cancel_pending" ||
+                    (d.Status=="nfse_lookup" || d.Status=="nfse_cancel_lookup") && e.CreatedAt<=cutoff
                 orderby e.CreatedAt select new {d,e}).FirstOrDefaultAsync(token);
             if (next == null) return null;
             var doc = next.d;
-            var submit = doc.Status=="nfse_pending";
-            int previous = next.e.Action=="nfse_attempt" ? int.Parse(next.e.Request,System.Globalization.CultureInfo.InvariantCulture) : 0;
+            var cancelling=doc.Status.StartsWith("nfse_cancel",StringComparison.Ordinal);
+            var prefix=cancelling?"nfse_cancel_":"nfse_";
+            var submit = doc.Status==prefix+"pending";
+            int previous = next.e.Action==prefix+"attempt" ? int.Parse(next.e.Request,System.Globalization.CultureInfo.InvariantCulture) : 0;
             Claim Review(string reason)
             {
-                Record(db,doc,"nfse_review","nfse_review","{}",reason);
+                Record(db,doc,prefix+"review",prefix+"review","{}",reason);
                 return new(doc.Id,doc.Revision,false,previous,null);
             }
             if (previous>=8) return Review("lookup_limit");
@@ -57,10 +60,18 @@ public sealed class SefinQueue(CompanySession session,ISefinTransport transport,
             var cert = await db.Set<SigningCredential>().SingleOrDefaultAsync(x => x.TenantId==scope.TenantId &&
                 x.CompanyId==scope.CompanyId && x.StoreId==scope.StoreId,token);
             if (cert == null || cert.ValidFrom>Now || cert.ValidUntil<=Now) return Review("certificate_required");
-            // Once committed even a process crash can only lead to a read by DPS ID.
-            Record(db,doc,"nfse_lookup","nfse_attempt",(previous+1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            SefinCancellation? cancel=null;
+            if (cancelling)
+            {
+                var stored=await db.Set<DocumentEvent>().SingleAsync(e=>e.TenantId==scope.TenantId &&
+                    e.CompanyId==scope.CompanyId && e.StoreId==scope.StoreId && e.DocumentId==doc.Id && e.Action=="nfse_cancel",token);
+                cancel=JsonSerializer.Deserialize<SefinCancellation>(stored.Request);
+                if (cancel==null || cancel.Key!=doc.Protocol) return Review("archive_mismatch");
+            }
+            // Commit the lookup state before any network call, including event submissions.
+            Record(db,doc,prefix+"lookup",prefix+"attempt",(previous+1).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 submit ? "submit" : "lookup");
-            return new Claim(doc.Id,doc.Revision,submit,previous+1,new FiscalPacket(scope,id,doc.SignedXml,cert));
+            return new Claim(doc.Id,doc.Revision,submit,previous+1,new FiscalPacket(scope,id,doc.SignedXml,cert),cancel);
         },ct);
         if (claim == null) return false;
         if (claim.Packet is not { } packet) return true;
@@ -70,9 +81,11 @@ public sealed class SefinQueue(CompanySession session,ISefinTransport transport,
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
             deadline.CancelAfter(TimeSpan.FromSeconds(40));
-            using var request = SefinProtocol.Request(packet,claim.Submit);
+            using var request = claim.Cancel==null ? SefinProtocol.Request(packet,claim.Submit)
+                : SefinProtocol.Cancellation(packet,claim.Cancel,claim.Submit);
             var response = await transport.Exchange(packet,request,deadline.Token);
-            if (claim.Submit) archive = SefinProtocol.Decode(response,packet);
+            if (claim.Cancel!=null) archive=SefinProtocol.Confirm(response,claim.Cancel);
+            else if (claim.Submit) archive = SefinProtocol.Decode(response,packet);
             else
             {
                 var key = SefinProtocol.AccessKey(response,packet.Key);
@@ -93,8 +106,11 @@ public sealed class SefinQueue(CompanySession session,ISefinTransport transport,
         {
             await Lock(db,token);
             var doc = await Documents(db).SingleAsync(d => d.Id==claim.Id,token);
-            if (doc.Revision!=claim.Revision || doc.Status!="nfse_lookup") return false;
-            if (archive==null) Record(db,doc,"nfse_review","nfse_review","{}",reason);
+            var prefix=claim.Cancel==null?"nfse_":"nfse_cancel_";
+            if (doc.Revision!=claim.Revision || doc.Status!=prefix+"lookup") return false;
+            if (archive==null) Record(db,doc,prefix+"review",prefix+"review","{}",reason);
+            else if (claim.Cancel!=null)
+                Record(db,doc,"nfse_cancelled","nfse_cancel_archive",JsonSerializer.Serialize(archive),archive.Number);
             else
             {
                 doc.Protocol=archive.Key;

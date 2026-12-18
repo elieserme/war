@@ -30,6 +30,10 @@ internal static class NfeSchemas
 
     private static readonly Lazy<XmlSchemaSet> NationalDps = new(() => Compile("DPS_v1.02.xsd","NFSe.NACIONAL.1.02"));
 
+    private static readonly Lazy<XmlSchemaSet> NationalRequest = new(() => Compile("pedRegEvento_v1.02.xsd","NFSe.NACIONAL.1.02"));
+    internal static void ValidateNationalRequest(string xml) =>
+        Validate(xml,NationalRequest.Value,"pedRegEvento","http://www.sped.fazenda.gov.br/nfse");
+
     internal static void ValidateDps(string xml) =>
         Validate(xml,NationalDps.Value,"DPS","http://www.sped.fazenda.gov.br/nfse");
 
