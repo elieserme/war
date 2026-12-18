@@ -59,7 +59,7 @@ public class SignedNfceTests
                 connection.Open();
                 using var tx = connection.BeginTransaction();
                 var note = register.IssueInTransaction(tx, sale,
-                    new("Rua Teste", "1", "Centro", "Sao Paulo", "", "01001000"),
+                    new("Rua Teste", "1", "Centro", "Sao Paulo", profile.Municipality, "01001000"),
                     new(now, "Conexao indisponivel"), cert);
                 tx.Commit();
                 return note;
