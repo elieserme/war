@@ -34,3 +34,11 @@ npm run typecheck
 npx playwright install chromium
 E2E_EMAIL=dono@... E2E_PASSWORD=demo1234 npx playwright test
 ```
+
+## Central Fiscal em homologação
+
+Defina `VITE_FISCAL_NEXT=true` e aponte `VITE_API_URL` para a base versionada da API C# antes de iniciar o Vite ou gerar o build. Sem a opção, a rota `/fiscal/documents` continua usando a página anterior. A URL da API é compartilhada por toda a aplicação.
+
+Selecione uma loja com permissão `fiscal.read`. A lista local traz até 100 simulações. Selecione uma para consultar o envio em homologação. A prévia para impressão usa o XML autorizado de NFC-e SP e serve para testes. O XML baixado é o documento assinado, sem o protocolo anexado. A validade do A1 gera aviso nos últimos 30 dias. Dispositivos pertencem ao usuário conectado.
+
+Com `fiscal.manage`, é possível solicitar reconsulta elegível ou inutilização individual de reserva central. O cancelamento exige também `sales.cancel` e confirmação de que a mercadoria não saiu. Não estorna a venda. Acompanhe o resultado assíncrono antes de repetir uma operação. Use apenas ambientes de teste com o envio externo controlado.

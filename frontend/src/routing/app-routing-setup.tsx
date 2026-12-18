@@ -206,7 +206,7 @@ const BillingPage = lazyPage(() =>
   import('@/pages/settings/billing-page').then((m) => m.BillingPage),
 );
 const FiscalDocumentsPage = lazyPage(() =>
-  import('@/pages/fiscal/fiscal-documents-page').then((m) => m.FiscalDocumentsPage),
+  import.meta.env.VITE_FISCAL_NEXT === 'true' ? import('@/pages/fiscal/fiscal-center').then((m)=>m.FiscalCenter) : import('@/pages/fiscal/fiscal-documents-page').then((m) => m.FiscalDocumentsPage),
 );
 const FiscalPage = lazyPage(() =>
   import('@/pages/settings/fiscal-page').then((m) => m.FiscalPage),
