@@ -17,6 +17,8 @@ import type {FiscalDocument} from '../../api/types';
 import {useTheme, useTranslation} from '../../hooks';
 import {useSyncHandles} from '../../sync/context';
 import type {OutboxError} from '../../sync/engine';
+import {apiHttp} from '../../sync/http';
+import {isSigned, refreshSigned, terminal} from '../../sync/signed';
 import {nfceOffline} from '../../sync/contingency';
 import {keepNfce, keptNfce, NFCE_KIND, nfceFailed, nfceMessage, nfcePath, nfceWaiting} from '../../sync/nfce';
 
@@ -43,15 +45,18 @@ export default function NfceCard({saleId, local, provisional, auto, onAuthorized
       let doc = await keptNfce(db, saleId);
       if (doc && nfceWaiting(doc)) {
         try {
-          doc = await api.post<FiscalDocument>(`/fiscal-documents/${doc.id}/refresh`, {});
-          await keepNfce(db, doc);
+          if (db && isSigned(doc)) doc = await refreshSigned(db, apiHttp, doc);
+          else {
+            doc = await api.post<FiscalDocument>(`/fiscal-documents/${doc.id}/refresh`, {});
+            await keepNfce(db, doc);
+          }
         } catch (error) {
           // Offline, or the API refused the consultation: the kept one is shown, asked again later
           if (!(error instanceof NetworkError) && !(error instanceof ApiError)) throw error;
         }
       }
       const queued = engine ? ((await engine.items(0)).find((item) => item.kind === NFCE_KIND && item.entity_id === saleId) ?? null) : null;
-      return {doc, queued};
+      return {doc, queued, signed: !!(db && await terminal(db))};
     },
     refetchInterval: (query) => {
       const data = query.state.data;
@@ -74,7 +79,7 @@ export default function NfceCard({saleId, local, provisional, auto, onAuthorized
   const tried = useRef(false);
   const data = state.data;
   useEffect(() => {
-    if (auto && !local && !tried.current && data && !data.doc && !data.queued) {
+    if (auto && !data?.signed && !local && !tried.current && data && !data.doc && !data.queued) {
       tried.current = true;
       issue.mutate();
     }
@@ -83,9 +88,9 @@ export default function NfceCard({saleId, local, provisional, auto, onAuthorized
   const doc = data?.doc ?? null;
   const authorized = doc?.status === 'authorized';
   useEffect(() => {
-    if (authorized) onAuthorized();
+    if (authorized || (doc && isSigned(doc) && nfceFailed(doc))) onAuthorized();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authorized]);
+  }, [authorized, doc?.status]);
 
   const button = (label: string) => (
     <Button outlined primary marginTop={sizes.s} disabled={issue.isPending || provisional} onPress={() => issue.mutate()}>
@@ -115,7 +120,7 @@ export default function NfceCard({saleId, local, provisional, auto, onAuthorized
       <Block flex={0} row align="center">
         <ActivityIndicator color={String(colors.primary)} />
         <Text size={14} marginLeft={sizes.s}>
-          {t('nfce.waiting')}
+          {isSigned(doc) ? 'Homologação • Aguardando autorização' : t('nfce.waiting')}
         </Text>
       </Block>
     );
@@ -129,7 +134,7 @@ export default function NfceCard({saleId, local, provisional, auto, onAuthorized
           <Notice message={t('nfce.refused', {message: refusal() || '—'})} />
         ) : (
           <Text size={12} gray>
-            {t('nfce.offlineHint')}
+            {isSigned(doc) ? 'Homologação sem valor fiscal. Aguardando envio à central.' : t('nfce.offlineHint')}
           </Text>
         )}
       </>
@@ -155,14 +160,16 @@ export default function NfceCard({saleId, local, provisional, auto, onAuthorized
   else if (doc && nfceFailed(doc))
     body = (
       <>
-        <Notice message={t('nfce.failed', {status: t(`nfce.status.${doc.status}`), message: nfceMessage(doc) || '—'})} />
-        {button(t('nfce.issueAgain'))}
+        <Notice message={isSigned(doc) ? nfceMessage(doc) :
+          t('nfce.failed', {status: t(`nfce.status.${doc.status}`), message: nfceMessage(doc) || '—'})} />
+        {!isSigned(doc) && button(t('nfce.issueAgain'))}
       </>
     );
   else if (doc) body = <Text size={14}>{t(`nfce.status.${doc.status}`)}</Text>;
   else if (data?.queued?.status === 'conflict') body = <Notice message={t('nfce.refused', {message: refusal() || '—'})} />;
   else if (data?.queued) body = <Text size={14} gray>{t('nfce.queued')}</Text>;
   else if (provisional) body = <Text size={14} gray>{t('nfce.afterSync')}</Text>;
+  else if (data?.signed) body = <Text>Ative a emissão nas configurações antes de concluir a venda.</Text>;
   else body = button(t('nfce.issue'));
 
   return (

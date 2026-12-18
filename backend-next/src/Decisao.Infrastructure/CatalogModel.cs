@@ -6,6 +6,23 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Decisao.Infrastructure;
 
+internal sealed class SyncDevice : ICompanyRow
+{
+    public Guid TenantId { get; init; }
+    public Guid CompanyId { get; init; }
+    public Guid UserId { get; init; }
+    public Guid Id { get; init; }
+    public int Number { get; init; }
+    public required string Platform { get; init; }
+    public string? Name { get; set; }
+    public string? AppVersion { get; set; }
+    public string? ProtectedPushToken { get; set; }
+    public int Pending { get; set; }
+    public DateTime CreatedAt { get; init; }
+    public DateTime LastSeenAt { get; set; }
+    public DateTime? RevokedAt { get; set; }
+}
+
 internal sealed class CatalogChange : ICompanyRow
 {
     public Guid TenantId { get; set; }
@@ -100,6 +117,15 @@ internal static class CatalogModel
         partners.HasIndex(x => new { x.TenantId, x.CompanyId, x.Name });
         Json(partners.Property(x => x.Addresses));
         Json(partners.Property(x => x.Contacts));
+        var device = model.Entity<SyncDevice>();
+        device.ToTable("sync_device", "catalog", t => t.HasCheckConstraint("ck_sync_device",
+            "number > 0 AND pending >= 0 AND platform IN ('android','ios','windows')"));
+        device.HasKey(x => new { x.TenantId, x.CompanyId, x.Id });
+        device.HasIndex(x => new { x.TenantId, x.CompanyId, x.Number }).IsUnique();
+        device.HasOne<CompanyUser>().WithMany().HasForeignKey(x => new { x.UserId, x.TenantId, x.CompanyId })
+            .OnDelete(DeleteBehavior.Restrict);
+        device.Property(x => x.Name).HasMaxLength(100);
+        device.Property(x => x.AppVersion).HasMaxLength(50);
         var feed = model.Entity<CatalogChange>();
         feed.ToTable("change", "catalog");
         feed.HasKey(x => new { x.TenantId, x.CompanyId, x.Position });

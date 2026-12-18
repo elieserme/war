@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 dotnet tool restore
 dotnet restore Decisao.slnx
-dotnet build Decisao.slnx --no-restore -c Release -p:ClientContracts="${CLIENT_CONTRACTS:-false}"
+dotnet build Decisao.slnx --no-restore -c Release -p:MobileFiscalContracts="${MOBILE_FISCAL_CONTRACTS:-false}" -p:ClientContracts="${CLIENT_CONTRACTS:-false}"
 dotnet ef migrations has-pending-model-changes --project src/Decisao.Infrastructure --configuration Release --no-build
 
 export POSTGRES_PASSWORD="$(openssl rand -hex 24)"

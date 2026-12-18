@@ -19,7 +19,7 @@ public sealed partial class IdentityTests
     private static async Task<(string Fiscal,Guid Series)> PrepareReturns(HttpClient c,string root,
         string state = "SP",string municipality = "3550308")
     {
-        c.BaseAddress = new Uri("http://localhost/v1/auth/");
+        c.BaseAddress = new Uri(c.BaseAddress!, "/v1/auth/");
         var cnpj = Cnpj.WithDigits(root);
         Use(c,await Call(c,"signup",Signup(cnpj),201));
         var fiscal = await FiscalPath(c);

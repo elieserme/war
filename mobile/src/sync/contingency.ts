@@ -37,6 +37,7 @@ const noteKey = (saleId: string) => `nfce_note:${saleId}`;
 
 /** The certificate kept on the phone: the private key (PEM) and what the settings show */
 interface KeptCertificate {
+  der?: string;
   key: string;
   info: CertificateInfo;
 }
@@ -54,7 +55,7 @@ export async function certificateKey(db: Db): Promise<string | null> {
 
 /** Keeps the certificate opened and checked (shared/certificate.ts openCertificate) */
 export async function keepCertificate(db: Db, certificate: KeptCertificate): Promise<void> {
-  await setMeta(db, CERTIFICATE_KEY, JSON.stringify({key: certificate.key, info: certificate.info}));
+  await setMeta(db, CERTIFICATE_KEY, JSON.stringify({key: certificate.key, info: certificate.info, der: certificate.der}));
 }
 
 /** Removes the certificate of the phone (the PDV stays at the API, without contingency here) */
@@ -76,6 +77,7 @@ export async function keptStation(db: Db): Promise<NfceStation | null> {
  */
 export async function refreshStation(db: Db, http: SyncHttp, deviceId: string, name: string): Promise<NfceStation | null> {
   await db.run('delete from meta where key = ?', [SINCE_KEY]);
+  if (await getMeta(db, 'sp65-profile')) return null;
   if (!(await getMeta(db, CERTIFICATE_KEY))) return null;
   let station: NfceStation;
   try {

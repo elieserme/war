@@ -23,7 +23,7 @@ function nfceBlock(data: SalesPrint, qrSvg: string): string {
   const line = '<div class="line"></div>';
   const homologation =
     nfce.environment !== 'producao' ? `${line}<div class="center bold">EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO<br>SEM VALOR FISCAL</div>` : '';
-  const extra = nfce as {issuedAt?: string | null; pending?: boolean};
+  const extra = nfce as {issuedAt?: string | null; pending?: boolean; protocol?: string};
   const contingency = nfce.contingency
     ? `${line}<div class="center bold">EMITIDA EM CONTINGÊNCIA${extra.pending ? '<br>Pendente de autorização' : ''}</div>`
     : '';
@@ -36,6 +36,7 @@ ${nfce.consultUrl ? `<div class="center wrap">${escape(nfce.consultUrl)}</div>` 
 <div class="center">${escape(keyGroups(nfce.accessKey ?? ''))}</div>
 ${line}<div class="center">${consumer}</div>
 <div class="center bold">NFC-e nº ${escape(nfce.number ?? '')} Série ${escape(nfce.series ?? '')} ${escape(formatDateTime(nfce.authorizedAt ?? extra.issuedAt ?? ''))}</div>
+${extra.protocol ? '<div class="center">Protocolo ' + escape(extra.protocol) + '</div>' : ''}
 ${qrSvg ? `<div class="qr">${qrSvg}</div>` : ''}`;
 }
 

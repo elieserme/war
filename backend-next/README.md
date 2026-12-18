@@ -58,6 +58,7 @@ GRANT SELECT, INSERT, UPDATE ON catalog.unit, catalog.category, catalog.brand, c
     catalog.size, catalog.product, catalog.product_variant, catalog.product_package,
     catalog.product_barcode, catalog.price_list, catalog.price, catalog.partner TO decisao_app;
 GRANT SELECT, INSERT ON catalog.change TO decisao_app;
+GRANT SELECT, INSERT, UPDATE ON catalog.sync_device TO decisao_app;
 GRANT USAGE ON SCHEMA saas, organization, inventory, audit, identity TO decisao_app;
 GRANT SELECT, INSERT ON saas.tenant, organization.company, organization.store,
     inventory.warehouse, audit.revision, identity.tenant_user, identity.company_user,
@@ -140,7 +141,7 @@ A prova opcional sobe Kestrel em loopback e usa os arquivos originais ApiClient 
 
 ### Limites
 
-Continuam pendentes a validação visual nos aplicativos, SMTP de homologação, autenticação social, gerenciamento de dispositivos de sincronização offline, equivalência completa de erros e filtros do legado e histórico detalhado nas telas. O controle de sessões identifica logins e não apaga dados locais de aparelhos. Antes de produção, revisar privilégios, proteção de chaves, limites distribuídos, retenção da fila e HTTPS. O limitador atual atua por IP e por processo. Não há migração de credenciais antigas, emissão fiscal ou sincronização comercial neste incremento.
+Continuam pendentes a validação visual nos aplicativos, SMTP de homologação, autenticação social, entrega de notificações push, equivalência completa de erros e filtros do legado e histórico detalhado nas telas. O controle de sessões identifica logins e não apaga dados locais de aparelhos. Antes de produção, revisar privilégios, proteção de chaves, limites distribuídos, retenção da fila e HTTPS. O limitador atual atua por IP e por processo. Não há migração de credenciais antigas, emissão fiscal ou sincronização comercial neste incremento.
 
 ## Fase 3 · Cadastros comerciais
 
@@ -172,6 +173,15 @@ A cotação verifica a loja, resolve variação e embalagem e procura a faixa v�
 
 A resposta é uma fotografia dos dados comerciais no momento da consulta. A cotação **não grava venda ou baixa de estoque**. O módulo de vendas persiste os campos históricos na linha confirmada para que uma alteração posterior do catálogo não mude uma reimpressão.
 
+### Registro de aparelhos
+
+A migration Code First `SyncDevices` cria `catalog.sync_device` com RLS forçada por tenant e empresa. A chave composta inclui o UUID v7 do aparelho. A referência ao operador usa a associação do usuário com a empresa. O número curto sequencial é único na empresa e identifica códigos provisórios. A série fiscal mantém numeração própria. A auditoria registra o identificador, o operador, o número, a quantidade pendente e a revogação. O token de push fica protegido pelo Data Protection e fora das respostas e do espelho comercial.
+
+- `PUT /v1/sync/devices/{id}` registra o aparelho com plataforma, nome, versão e quantidade pendente. A primeira chamada retorna 201 e as demais retornam 200 com o mesmo número. Omitir `pushToken` preserva o valor. Uma string vazia remove o token.
+- `GET /v1/sync/devices` lista os aparelhos do operador. A consulta por `userId` de terceiros ou por identificador de outro operador exige `users.read`.
+- `DELETE /v1/sync/devices/{id}` revoga o próprio aparelho ou exige `users.update` para terceiros. A operação é idempotente. O aparelho revogado recebe `401 device_revoked` ao tentar se registrar, sincronizar com seu identificador ou usar a série vinculada na contingência.
+- Para testar o contrato fiscal do Expo, instale as dependências com `npm ci` em `mobile` e use `MOBILE_FISCAL_CONTRACTS=true bash verify.sh` em `backend-next`. O teste interrompe o recebimento de respostas após o commit, repete o envio nas duas séries e confere a unicidade dos documentos e os saldos do caixa.
+
 ### Espelho offline
 
 - POST com UUID v7 informado pelo cliente reconhece nova tentativa do mesmo cadastro. A criação retorna 201, o reenvio idêntico retorna 200 com o cadastro atual e uma carga diferente retorna 409. Conserve o mesmo ID e corpo ao repetir. A garantia cobre criação de cadastros neste módulo.
@@ -183,7 +193,7 @@ A resposta é uma fotografia dos dados comerciais no momento da consulta. A cota
 
 `CLIENT_CONTRACTS=true bash verify.sh` inclui os módulos HTTP dos três clientes. O desktop cria um produto e consulta o feed. React e Expo verificam o lookup, a escala do preço e a continuação do cursor. Os testes também cobrem concorrência, isolamento, custo oculto, vínculo de loja, descontos, grade e exclusões. Use ambiente descartável.
 
-Ficam para os próximos incrementos a validação da fila de OS nos aparelhos, controle de dispositivos offline, preços automáticos por cliente, compartilhamento opcional de catálogos, restauração pela lixeira e paridade dos filtros e imagens do legado. Os aplicativos precisam de suporte específico para usar variações e tabelas novas no PDV offline. Não aponte um espelho de produção do sistema anterior para este feed parcial.
+Ficam para os próximos incrementos a validação da fila de OS nos aparelhos, eventos de sincronização em tempo real, preços automáticos por cliente, compartilhamento opcional de catálogos, restauração pela lixeira e paridade dos filtros e imagens do legado. Os aplicativos precisam de suporte específico para usar variações e tabelas novas no PDV offline. Não aponte um espelho de produção do sistema anterior para este feed parcial.
 
 ## Fase 3 · Estoque e kardex
 
@@ -801,11 +811,11 @@ Os testes de integração usam PostgreSQL e respostas SOAP sintéticas. Ainda é
 
 ### NFC-e 65 e contingência offline em São Paulo
 
-O projeto `src/Decisao.Nfce` compila para .NET 10 e 11. A biblioteca fornece o emissor, o arquivo SQLite, a impressão em HTML e a entrega ao servidor. O contrato está em `tests/Decisao.Tests/OfflineNfceTests.cs`. Os testes executam o código C# com vendas dos canais `desktop` e `mobile`. O Avalonia usa a biblioteca em um perfil opcional de homologação. A integração nativa no Expo segue pendente. O formato antigo que transmite apenas a chave e o QR Code é insuficiente para este fluxo.
+O projeto `src/Decisao.Nfce` compila para .NET 10 e 11. A biblioteca fornece o emissor, o arquivo SQLite, a impressão em HTML e a entrega ao servidor. O contrato está em `tests/Decisao.Tests/OfflineNfceTests.cs`. Os testes executam o código C# com vendas dos canais `desktop` e `mobile`. O Avalonia usa a biblioteca em um perfil opcional de homologação. O Expo implementa o mesmo subconjunto em TypeScript. Consulte o [roteiro do aplicativo](../mobile/README.md#nfc-e-no-expo-em-homologação-sp). O formato antigo que transmite apenas a chave e o QR Code é insuficiente para este fluxo.
 
 #### Ambiente e série
 
-Use somente dados sintéticos e certificado de teste. Aplique a migration `NfceDispatch`. Ela mantém as verificações da NF-e e acrescenta o autorizador `SP65` para chaves paulistas de homologação processadas pela aplicação, com emissão normal ou offline. Antes de voltar ao esquema anterior, confira se há pedidos 65, pois a restrição anterior os impede.
+Use somente dados sintéticos e certificado de teste. Aplique as migrations até `SyncDevices`. A migration `NfceDispatch` mantém as verificações da NF-e e acrescenta o autorizador `SP65` para chaves paulistas de homologação processadas pela aplicação, com emissão normal ou offline. Antes de voltar ao esquema anterior, confira se há pedidos 65, pois a restrição anterior os impede.
 
 Use a base `/v1/fiscal/establishments/{storeId}`. Configure perfil SP, IE, A1, regras tributárias e uma série 65 de homologação para cada caixa com `terminalId` UUID v7. Use séries diferentes para emissão central e offline. Nunca copie a mesma série para dois caixas. O UUID identifica o terminal e não funciona como segredo de acesso.
 

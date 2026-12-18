@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218093036_NfceDispatch";
+    public override string LastMigrationId => "20261218100502_SyncDevices";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4430,6 +4430,76 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("store_user", "identity");
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.SyncDevice", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("AppVersion")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("app_version");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTime>("LastSeenAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_seen_at");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("name");
+
+                b.Property<int>("Number")
+                    .HasColumnType("integer")
+                    .HasColumnName("number");
+
+                b.Property<int>("Pending")
+                    .HasColumnType("integer")
+                    .HasColumnName("pending");
+
+                b.Property<string>("Platform")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("platform");
+
+                b.Property<string>("ProtectedPushToken")
+                    .HasColumnType("text")
+                    .HasColumnName("protected_push_token");
+
+                b.Property<DateTime?>("RevokedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("revoked_at");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("TenantId", "CompanyId", "Id");
+
+                b.HasIndex("TenantId", "CompanyId", "Number")
+                    .IsUnique();
+
+                b.HasIndex("UserId", "TenantId", "CompanyId");
+
+                b.ToTable("sync_device", "catalog", t =>
+                    {
+                        t.HasCheckConstraint("ck_sync_device", "number > 0 AND pending >= 0 AND platform IN ('android','ios','windows')");
+                    });
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.TenantUser", b =>
             {
                 b.Property<Guid>("UserId")
@@ -5366,6 +5436,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
+                b.HasOne("Decisao.Infrastructure.CompanyUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId", "TenantId", "CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.SyncDevice", b =>
+            {
                 b.HasOne("Decisao.Infrastructure.CompanyUser", null)
                     .WithMany()
                     .HasForeignKey("UserId", "TenantId", "CompanyId")

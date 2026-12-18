@@ -5,6 +5,7 @@
  * write. Signing out erases the database (asking first when something did not arrive); a device
  * disconnected by its user or an admin erases it too and signs out (13 §4.4).
  */
+import {hasUnsent} from '../sync/signed';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {Alert, AppState, Platform} from 'react-native';
@@ -197,12 +198,16 @@ export function SyncProvider({children}: {children: React.ReactNode}) {
  * session ends.
  */
 export function useSignOut(): (allDevices?: boolean) => Promise<void> {
-  const {engine, erase} = useSyncHandles();
+  const {db, engine, erase} = useSyncHandles();
   const {signOut} = useAuth();
   const {t} = useTranslation();
   return useCallback(
     async (allDevices = false) => {
       const go = async (anyway = false) => {
+        if (db && await hasUnsent(db)) {
+          Alert.alert('NFC-e pendente', 'Sincronize as vendas e resolva os conflitos fiscais antes de apagar a base local.');
+          return;
+        }
         // The NFC-e printed off-line of the sales dropped: their numbers go to be inutilized
         if (anyway && engine) await engine.releaseNumbers().catch(() => undefined);
         await erase().catch(() => undefined);
@@ -224,7 +229,7 @@ export function useSignOut(): (allDevices?: boolean) => Promise<void> {
         },
       ]);
     },
-    [engine, erase, signOut, t],
+    [db, engine, erase, signOut, t],
   );
 }
 

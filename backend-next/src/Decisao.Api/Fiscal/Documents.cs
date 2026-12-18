@@ -55,6 +55,7 @@ internal sealed partial class FiscalService
         if (await Check(store,"issue") is { } error) return error;
         if (!Ids.IsV7(input.Id) || input.Model is not ("55" or "65" or "nfse") ||
             input.SaleId.HasValue == input.ServiceOrderId.HasValue) return Error(422,"invalid_document");
+        if (offline != null && await CheckRegisteredTerminal(offline.TerminalId) is { } denied) return denied;
         var request = offline == null ? JsonSerializer.Serialize(input,Wire) :
             JsonSerializer.Serialize(new { input.Nfe,offline.Id,offline.SaleId,offline.SeriesId,offline.TerminalId,
                 offline.Number,offline.Revision,offline.NumericCode,offline.IssuedAt,offline.Contingency,offline.Digest },Wire);
@@ -103,11 +104,11 @@ internal sealed partial class FiscalService
         object? nfe = null;
         if (input.Nfe != null)
         {
-            var desktop = input.Model == "65" && issuer.State == "SP" && sale.Channel == "desktop" &&
+            var terminalSale = input.Model == "65" && issuer.State == "SP" && sale.Channel is ("desktop" or "mobile") && sale.OfflineAt.HasValue &&
                 sale.SellerId == db.Scope.ActorId && can("sales.offline");
             if (service ||
                 input.Nfe.IssuerAddress == null || string.IsNullOrWhiteSpace(issuer.StateRegistration) ||
-                offline == null && !desktop && (sale.Channel != "counter" || sale.OfflineAt.HasValue) || selected.Length != lines.Length ||
+                offline == null && !terminalSale && (sale.Channel != "counter" || sale.OfflineAt.HasValue) || selected.Length != lines.Length ||
                 sale.ServiceOrderId != null)
                 return Error(422,"unsupported_nfe_context");
             if (input.Nfe.IssuerAddress.Municipality != issuer.Municipality ||

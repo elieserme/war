@@ -33,7 +33,9 @@ registerHooks({
   }
 });
 
-for (const name of ['frontend', 'mobile']) {
+if (process.argv[4] === 'nfce') {
+  await import('./mobile-fiscal.mjs');
+} else for (const name of ['frontend', 'mobile']) {
   const {api} = await import(new URL(name + '/src/api/client.ts', root));
   const session = await import(new URL(name + '/src/auth/session.ts', root));
   const auth = await api.post('/auth/signin', {email, password: process.env.TEST_ACCOUNT_PASSWORD}, {auth: false});

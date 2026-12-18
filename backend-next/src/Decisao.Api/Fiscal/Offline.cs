@@ -8,6 +8,16 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed partial class FiscalService
 {
+    // Standalone desktop terminals can have a series without a mobile sync registration.
+    private async Task<IResult?> CheckRegisteredTerminal(Guid terminal)
+    {
+        var device = await db.Set<SyncDevice>().SingleOrDefaultAsync(x =>
+            x.TenantId == Tenant && x.CompanyId == CompanyId && x.Id == terminal,Ct);
+        if (device == null) return null;
+        if (device.UserId != db.Scope.ActorId) return Error(409,"device_conflict");
+        return device.RevokedAt == null ? null : Error(401,"device_revoked");
+    }
+
     internal async Task<IResult> OfflineProfileFor(Guid store,Guid id)
     {
         if (await Check(store,"read") is { } error) return error;
@@ -18,6 +28,7 @@ internal sealed partial class FiscalService
         if (issuer.State != "SP" || string.IsNullOrWhiteSpace(issuer.StateRegistration) ||
             series is not { Model:65,Environment:"homologation",TerminalId:Guid terminal })
             return Error(422,"invalid_offline_series");
+        if (await CheckRegisteredTerminal(terminal) is { } denied) return denied;
         var cert = await Rows<SigningCredential>(store).SingleOrDefaultAsync(Ct);
         if (cert == null || cert.ValidFrom > DateTime.UtcNow || cert.ValidUntil <= DateTime.UtcNow)
             return Error(409,"certificate_required");

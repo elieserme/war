@@ -1,7 +1,7 @@
 # decisao.net — app mobile
 
 O app Expo (React Native) da decisao.net, para o balcão e o campo: consulta de estoque, venda
-rápida e ordens de serviço. Fala só com a API Go (`../api`). O plano está em
+rápida e ordens de serviço. O fluxo original usa a API Go. O perfil de homologação de NFC-e SP usa a API C# em `../backend-next`. O plano está em
 [`../docs/07-mobile-expo.md`](../docs/07-mobile-expo.md) e as fases em
 [`../docs/08-roadmap-e-aceite.md`](../docs/08-roadmap-e-aceite.md) (F9).
 
@@ -31,3 +31,21 @@ npx expo-doctor
 
 `src/api/openapi.ts` é gerado do documento OpenAPI da API, o mesmo arquivo do web:
 `npm run gen:api` (precisa do Go). A CI falha se ele for diferente de `frontend/src/api/openapi.ts`.
+
+## NFC-e no Expo em homologação SP
+
+Use uma instalação de testes dedicada e um development build com SQLCipher. Aponte `EXPO_PUBLIC_API_URL` para a API C# de teste, incluindo `/v1`. Use dados sintéticos e um A1 de teste. O perfil se aplica à base local do usuário na empresa e valida a loja em cada venda.
+
+1. Aplique as migrations até `SyncDevices`. Configure o emitente paulista, a IE, o A1 e as regras de revenda na API. O operador precisa de acesso à loja, ao caixa e às vendas, incluindo `sales.offline`, `products.read`, `fiscal.read` e `fiscal.issue`.
+2. Em **Configurações → Certificado A1**, importe o mesmo certificado usado na API. Se a importação é anterior a esta versão, repita-a para guardar também o certificado público necessário ao XML. Copie o identificador do aparelho.
+3. Cadastre uma série 65 de homologação exclusiva com esse `terminalId` e uma série central sem terminal. Informe os UUIDs das duas séries e o endereço na tela do certificado. Toque em **Ativar ou atualizar homologação**. Marque **Emitir a NFC-e de cada venda**.
+4. Abra o caixa do operador e sincronize antes de desconectar. Atualize o catálogo diariamente pelo horário de São Paulo e após mudar produtos ou regras. Teste uma venda de mercadoria com pagamento único em dinheiro pelo valor exato. A contingência admite consumidor anônimo ou CPF.
+5. Consulte o documento em **Venda concluída** ou abra **Fila de envio → Consultar venda e comprovante**. Ao reconectar, aguarde a sincronização da venda e da NFC-e. O aceite pela API mantém a autorização pendente. O DANFE de homologação é identificado como sem valor fiscal.
+
+A venda, a baixa, a numeração, o XML e as duas operações de envio são gravados na mesma transação SQLite. Um erro de emissão local desfaz a transação. Quando a conexão cai depois da escolha da série central, o aplicativo repete os pedidos com os mesmos identificadores. A fila bloqueia o descarte do documento e da venda de origem. Resolva pendências antes de sair, trocar de empresa ou revogar o aparelho. A revogação remota mantém a política de apagar a base local. Nunca copie a base nem reutilize a série de outro terminal.
+
+O perfil C# é opcional. Sem ele, permanecem os contratos anteriores. O emissor TypeScript cobre o subconjunto fiscal documentado no [backend](../backend-next/README.md#nfc-e-65-e-contingência-offline-em-são-paulo). A API reconstrói e valida o XML ao receber. A validação XSD completa não roda no telefone.
+
+### Testes
+
+Execute `npm ci`, `npm run typecheck` e `npm test -- --runInBand` em `mobile`. Para exercitar o cliente contra Kestrel e PostgreSQL descartáveis, execute `MOBILE_FISCAL_CONTRACTS=true CLIENT_CONTRACTS=true bash verify.sh` em `backend-next` com Node 24, .NET 11 e Docker. O teste usa o cliente TypeScript, SQLite em memória, certificado sintético e armazenamento de sessão simulado. Ainda é preciso validar Android e iOS físicos, o cofre do sistema, a impressão e a comunicação externa em homologação.

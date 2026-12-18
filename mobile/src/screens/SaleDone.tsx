@@ -18,6 +18,7 @@ import {Block, Button, Image, Text} from '../components';
 import Notice from '../components/erp/Notice';
 import NfceCard from '../components/erp/NfceCard';
 import {errorMessage} from '../api/client';
+import {signedPrint} from '../sync/signed';
 import {salePrint} from '../api/sales';
 import {useTheme, useTranslation} from '../hooks';
 import {sharePdf} from '../lib/sharePdf';
@@ -41,6 +42,10 @@ export default function SaleDone() {
   const print = useQuery({
     queryKey: ['sales-orders', id, 'print', local ? 'local' : 'api'],
     queryFn: async (): Promise<{data: SalesPrint; provisional: boolean}> => {
+      if (db) {
+        const saved = await signedPrint(db, id);
+        if (saved) return {data: saved, provisional: !!(saved.order as {provisional?: boolean}).provisional};
+      }
       if (local && db && engine) {
         const waiting = (await engine.items(0)).some((item) => item.entity_id === id);
         const kept = waiting ? await localPrint(db, id, {name: company?.tradeName ?? '', document: company?.cnpj ?? ''}) : null;
@@ -62,7 +67,9 @@ export default function SaleDone() {
     mutationFn: async () => {
       if (!print.data) return;
       // 80 mm at 72 points per inch
-      await sharePdf(await saleReceiptHtml(print.data.data, print.data.provisional), t('saleDone.share'), {width: 227});
+      // The background sync may have authorized or refused the document since this screen opened.
+      const latest = db ? await signedPrint(db, id) : null;
+      await sharePdf(await saleReceiptHtml(latest ?? print.data.data, print.data.provisional), t('saleDone.share'), {width: 227});
     },
   });
 

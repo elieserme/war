@@ -24,6 +24,11 @@ internal sealed partial class CatalogService
     internal async Task<IResult> Changes()
     {
         Require("products.read");
+        if (Filter("deviceId") is Guid deviceId && await Devices().SingleOrDefaultAsync(x => x.Id == deviceId, Ct) is { } device)
+        {
+            if (device.UserId != db.Scope.ActorId) throw Problem(409, "device_conflict");
+            if (device.RevokedAt != null) throw Problem(401, "device_revoked");
+        }
         var profile = Query("profile") ?? "desktop";
         if (profile is not ("desktop" or "mobile")) throw Invalid("profile");
         if (!int.TryParse(Query("limit") ?? "500", out var limit) || limit is < 1 or > 1000) throw Invalid("limit");

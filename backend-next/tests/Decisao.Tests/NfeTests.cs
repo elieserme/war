@@ -20,9 +20,10 @@ public sealed partial class IdentityTests
     [InlineData("65","791011120001",false)]
     [InlineData("65","791011130001",true)]
     [InlineData("55","791011140001",false,"simples_nacional")]
-    [InlineData("65","791011150001",false,"simples_nacional")]
+    [InlineData("65","791011150001",false,"simples_nacional",false,"desktop")]
+    [InlineData("65","791011170001",false,"mei",false,"mobile")]
     [InlineData("65","791011160001",false,"simples_nacional",true)]
-    public async Task NfeSignedHomologationLayout(string model,string root,bool badAddress,string regime = "mei",bool mixed = false)
+    public async Task NfeSignedHomologationLayout(string model,string root,bool badAddress,string regime = "mei",bool mixed = false,string channel = "counter")
     {
         using var configured = app.WithWebHostBuilder(b => b.ConfigureServices(s =>
             s.AddKeyedSingleton<IDataProtectionProvider>("fiscal",TestKeys)));
@@ -60,9 +61,8 @@ public sealed partial class IdentityTests
                 new { id = debit,paymentMethodId = await Method("debit_card"),amount = 4,cardBrand = "02" }
             ];
         }
-        var desktop = model == "65" && regime == "simples_nacional" && !mixed;
-        var saleId = await Create(c,"sales-orders",new { id = Ids.New(),storeId,complete = true,channel = desktop ? "desktop" : "counter",
-            offlineAt = desktop ? DateTimeOffset.UtcNow : (DateTimeOffset?)null,customerDocument = model == "55" ? "12345678909" : null,
+        var saleId = await Create(c,"sales-orders",new { id = Ids.New(),storeId,complete = true,channel,
+            offlineAt = channel != "counter" ? DateTimeOffset.UtcNow : (DateTimeOffset?)null,customerDocument = model == "55" ? "12345678909" : null,
             items = new[] { new { productId,quantity = 2 } },payments });
         var series = await Call(c,fiscal+"/series",new { model = int.Parse(model),series = 1,environment = "homologation" },201);
         await Call(c,fiscal+"/tax/rules",new { scenario = new Scenario(regime,"SP","SP","sale","consumer","19059090",0,null,null),

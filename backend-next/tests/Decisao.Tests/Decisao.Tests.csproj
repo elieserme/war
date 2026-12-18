@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup Condition="'$(MobileFiscalContracts)' == 'true'">
+    <DefineConstants>$(DefineConstants);MOBILE_FISCAL_CONTRACTS</DefineConstants>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(ClientContracts)' == 'true'">
     <DefineConstants>$(DefineConstants);CLIENT_CONTRACTS</DefineConstants>
   </PropertyGroup>

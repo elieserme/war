@@ -206,9 +206,13 @@ public sealed partial class IdentityTests
         var changes = (await Call(c, "../sync/changes")).GetProperty("changes");
         Assert.Single(changes.EnumerateArray(), row => Id(row) == body.id);
         await using var query = db.Source.CreateCommand("""
-            SELECT count(*) FROM pg_class c INNER JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'catalog' AND c.relkind = 'r' AND c.relrowsecurity AND c.relforcerowsecurity
+            SELECT count(*), bool_and(c.relrowsecurity AND c.relforcerowsecurity)
+            FROM pg_class c INNER JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'catalog' AND c.relkind = 'r'
             """);
-        Assert.Equal(17L, await query.ExecuteScalarAsync());
+        await using var rows = await query.ExecuteReaderAsync();
+        Assert.True(await rows.ReadAsync());
+        Assert.Equal(18L, rows.GetInt64(0));
+        Assert.True(rows.GetBoolean(1));
     }
 }

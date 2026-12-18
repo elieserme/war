@@ -13,6 +13,9 @@ import {getMeta, setMeta} from '../db/schema';
 import {cents, fromCents, parseDecimal} from '../shared/format';
 import {cartTotals, itemsBody, type Cart, type CartLine} from '../shared/sale';
 import {amountInWords} from '../shared/words';
+import {TerminalError} from './nfceXml';
+import {queueSigned, terminal, signedPrint} from './signed';
+import type {Random} from './uuid7';
 import type {SyncEngine} from './engine';
 import {read, upsert} from './mirror';
 import {contingencyBody, contingencyNote, issueContingency, withContingency} from './contingency';
@@ -53,6 +56,7 @@ export interface OfflineSale {
   now: Date;
   /** The NFC-e is asked too, behind the sale in the outbox (11 §14, nfce.ts) */
   nfce?: boolean;
+  signed?: {offline: boolean; random: Random};
   /**
    * With the certificate kept on the phone, the NFC-e is issued here in contingência off-line
    * (contingency.ts): the signature of its QR code and the random of its cNF
@@ -216,6 +220,17 @@ export async function recordSale(db: Db, engine: SyncEngine, sale: OfflineSale):
       tx,
     );
     if (sale.nfce) {
+      const setup = await terminal(tx);
+      if (setup || sale.signed) {
+        if (!setup || !sale.signed) throw new TerminalError('Atualize o perfil fiscal deste aparelho.');
+        if (change || sale.payments.length !== 1 ||
+            !(await posMethods(tx)).some(m => m.id === sale.payments[0].paymentMethodId && m.kind === 'cash'))
+          throw new TerminalError('A homologação exige pagamento único em dinheiro sem troco.');
+        const print = await localPrint(tx, sale.id, {name: setup.profile.legalName, document: setup.profile.cnpj});
+        if (!print) throw new Error('Venda indisponível para impressão.');
+        await queueSigned(tx, engine, setup, print, now, sale.signed.random, sale.signed.offline, cart.lines.map(x => x.sku));
+        return order as unknown as SalesOrder;
+      }
       const note = sale.contingency
         ? await issueContingency(tx, {
             saleId: sale.id,
@@ -276,6 +291,8 @@ export interface CompanyFallback {
 
 /** The receipt of a sale kept here (not sent yet): the layout of GET /sales-orders/{id}/print */
 export async function localPrint(db: Db, id: string, fallback: CompanyFallback): Promise<SalesPrint | null> {
+  const saved = await signedPrint(db, id);
+  if (saved) return saved;
   const order = await read<SalesOrder & {provisional?: boolean; payments: SalesPayment[]}>(db, 'sales_order', id);
   if (!order) return null;
   const text = await getMeta(db, 'receipt_heading');
