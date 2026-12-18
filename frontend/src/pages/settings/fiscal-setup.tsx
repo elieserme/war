@@ -6,6 +6,7 @@ import { useStore } from '@/providers/store-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { validity, type Series } from '../fiscal/fiscal-next';
+import { TaxPanel } from './tax-panel';
 
 type Issuer = {
   cnpj: string;
@@ -456,6 +457,13 @@ function Setup({
               </form>
             )}
           </section>
+          <TaxPanel
+            key={issuer.revision}
+            scope={scope}
+            base={base}
+            issuer={issuer}
+            states={states}
+          />
         </>
       )}
     </main>

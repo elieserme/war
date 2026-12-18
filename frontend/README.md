@@ -50,3 +50,12 @@ Com a mesma opção ativa, abra `/settings/fiscal` e selecione a loja. A consult
 O envio do A1 usa multipart com arquivo PFX/P12 e senha, limitado a 1 MiB no total. Use HTTPS e o serviço fiscal com proteção de chaves configurada. A tela limpa os campos ao enviar.
 
 Crie séries de 1 a 889 por modelo em homologação. Para reservar uma série exclusiva de NFC-e, selecione um terminal ativo da sua conta. O perfil offline exige emitente de SP com inscrição estadual e A1 válido. A vinculação da série não instala o certificado nem configura o aplicativo no dispositivo. Guarde o ID da série exibido para a configuração do cliente.
+
+### Tributação em homologação
+
+Em `/settings/fiscal`, selecione uma loja com emitente salvo e abra Tributação. A consulta exige `fiscal.read`. Para localizar o item de referência, a tela usa `products.read` e exibe até 50 resultados por busca e até 1.000 variações ativas.
+
+- **Regras** mostra as versões publicadas no estabelecimento. Confira o cenário completo ao expandir cada versão.
+- **Nova versão** exige `fiscal.manage`. O produto fornece a classificação. A regra alcança todos os itens que coincidirem com o cenário, inclusive regime, origem, destino e destinatário. O fim da vigência é exclusivo. A API rejeita sobreposição com um período fechado. Uma nova versão substitui a anterior a partir do início informado.
+- **Simular** envia a competência, o item, a variação e os valores para a API C#. A prévia não grava dados. **Calcular e arquivar** exige `fiscal.issue` e faz um novo cálculo com os dados disponíveis naquele momento. Compare o resultado se o cadastro ou as regras mudaram desde a prévia. Nenhuma das operações emite documento fiscal.
+- **Histórico** recupera um cálculo pelo UUID exibido após a gravação. Guarde esse ID. A consulta usa o registro arquivado, incluindo descrição, valores, versão da regra e componentes. A API atual não lista os cálculos.
