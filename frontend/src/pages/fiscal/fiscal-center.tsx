@@ -1,3 +1,4 @@
+import { TaxCoverage } from './tax-coverage';
 import { TaxBatch } from './tax-batch';
 import { TaxHistory } from './tax-history';
 import { TaxRules } from './tax-rules';
@@ -92,6 +93,7 @@ const tabs = [
   'Regras tributárias',
   'Histórico de simulações',
   'Simulação em lote',
+  'Cobertura tributária',
 ];
 function useRead<T>(scope: string, path: string, enabled = true) {
   return useQuery({
@@ -231,7 +233,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
       )}
       <nav className="flex flex-wrap gap-2">
         {tabs.map((t, i) =>
-          ([9, 10].includes(i) && !can('fiscal.read')) || ([8, 11].includes(i) && !simulate) || ([5, 6].includes(i) && !settings) || ([4, 7].includes(i) && !can('sales.read')) ? null : (
+          ([9, 10].includes(i) && !can('fiscal.read')) || ([8, 11, 12].includes(i) && !simulate) || ([5, 6].includes(i) && !settings) || ([4, 7].includes(i) && !can('sales.read')) ? null : (
             <Button
               key={t}
               disabled={!!command || file.isPending}
@@ -351,6 +353,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
       )}
       {tab === 10 && can('fiscal.read') && <TaxHistory base={base} scope={scope} />}
       {tab === 11 && simulate && <TaxBatch base={base} scope={scope} />}
+      {tab === 12 && simulate && <TaxCoverage base={base} scope={scope} />}
       <fieldset
         hidden={tab >= 4}
         disabled={!!command || file.isPending}

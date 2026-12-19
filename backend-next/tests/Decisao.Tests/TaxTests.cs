@@ -263,6 +263,51 @@ public sealed partial class IdentityTests
     }
 
     [Fact]
+    public async Task TaxCoverageFindsInteriorGapsAndNeverReactivatesExpiredRules()
+    {
+        const string root = "791012410001";
+        using var c = await Shop(root);
+        var path = await TaxPath(c,root);
+        var url = path+"/coverage?destination=SP&recipient=consumer";
+        var period = url+"&from=2027-01-01&to=2027-03-31";
+        Assert.Equal(0,(await Call(c,period)).GetProperty("total").GetInt32());
+        var unitId = await UnitId(c);
+        await Create(c,"products",new { name = "Continuous",sku = "CC1",unitId,salePrice = 10,ncm = "19059090" });
+        await Create(c,"products",new { name = "Gap",sku = "CC2",unitId,salePrice = 10,ncm = "19059091" });
+        await Create(c,"products",new { name = "No classification",sku = "CC3",unitId,salePrice = 10 });
+        await Create(c,"products",new { name = "Different CEST",sku = "CC4",unitId,salePrice = 10,ncm = "19059090",cest = "1234567" });
+        await Create(c,"products",new { name = "Unmatched",sku = "CC5",unitId,salePrice = 10,ncm = "19059092" });
+        async Task PublishRule(string ncm,string validFrom,string? validUntil)
+        {
+            var scenario = new Scenario("mei","SP","SP","sale","consumer",ncm,0,null,null);
+            await Call(c,path+"/rules",new { scenario,validFrom,validUntil,reference = "Synthetic",
+                cfop = "5102",components = new[] { new Component("pis","99",1,0,false) } },201);
+        }
+        await PublishRule("19059090","2026-01-01",null);
+        await PublishRule("19059090","2027-02-01","2027-04-01");
+        await PublishRule("19059091","2027-01-01","2027-02-01");
+        await PublishRule("19059091","2027-03-01",null);
+        var result = await Call(c,period+"&status=pending");
+        Assert.Equal(5,result.GetProperty("total").GetInt32());
+        Assert.Equal(4,result.GetProperty("matched").GetInt32());
+        Assert.Equal(20m,result.GetProperty("percent").GetDecimal());
+        foreach (var code in new[] { "covered","gap","ncm","different_cest","missing" })
+            Assert.Equal(1,result.GetProperty("counts").GetProperty(code).GetInt32());
+        var gap = Assert.Single((await Call(c,period+"&q=cc2")).GetProperty("items").EnumerateArray());
+        Assert.Equal("2027-02-01",Value(gap,"missingFrom"));
+        Assert.Equal("2027-02-28",Value(gap,"missingThrough"));
+        Assert.Equal("2027-03-01",Value(gap,"nextStart"));
+        var expired = await Call(c,url+"&from=2027-04-01&to=2027-04-01&status=expired");
+        Assert.Equal("CC1",Value(Assert.Single(expired.GetProperty("items").EnumerateArray()),"sku"));
+        var future = await Call(c,url+"&from=2026-12-31&to=2026-12-31&status=future");
+        Assert.Equal("CC2",Value(Assert.Single(future.GetProperty("items").EnumerateArray()),"sku"));
+        await Call(c,period+"&page=-1",status:422);
+        await Call(c,url+"&from=2026-01-01&to=2027-01-02",status:422);
+        using var other = await Shop("791012420001");
+        await Call(other,period,status:404);
+    }
+
+    [Fact]
     public async Task TaxTablesAreIsolatedAndAppendOnly()
     {
         await using var cmd = db.Source.CreateCommand("""

@@ -1,0 +1,102 @@
+using System.Text.Json;
+using Decisao.Domain.Commercial;
+using Decisao.Domain.Fiscal;
+using Decisao.Domain.Tax;
+using Microsoft.EntityFrameworkCore;
+
+namespace Decisao.Api.Fiscal;
+
+internal sealed partial class FiscalService
+{
+    private sealed record Window(DateOnly Start, DateOnly? End);
+    private sealed record CoverageStatus(string Status, DateOnly? MissingFrom = null,
+        DateOnly? MissingThrough = null, DateOnly? NextStart = null);
+
+    // Versions are ordered by start. A successor permanently replaces an open predecessor.
+    private static CoverageStatus CheckWindows(Window[] windows, DateOnly from, DateOnly to)
+    {
+        var cursor = from;
+        for (var i = 0; i < windows.Length; i++)
+        {
+            var current = windows[i];
+            if (current.Start > cursor)
+                return new(i == 0 ? "future" : "gap",cursor,
+                    current.Start > to ? to : current.Start.AddDays(-1),current.Start);
+            var next = i+1 < windows.Length ? windows[i+1].Start : (DateOnly?)null;
+            var end = current.End ?? next;
+            if (end == null || end > to) return new("covered");
+            if (end > cursor) cursor = end.Value;
+        }
+        return new("expired",cursor,to);
+    }
+
+    internal async Task<IResult> Coverage(Guid store, DateOnly from, DateOnly to, string destination,
+        string recipient, string? status, string? q, int page)
+    {
+        if (await Check(store,"read") is { } error) return error;
+        if (!can("products.read")) return Error(403,"forbidden");
+        http.Response.Headers.CacheControl = "private, no-store";
+        var search = q?.Trim() ?? "";
+        if (from == default || to < from || to.DayNumber - from.DayNumber >= 366 ||
+            !ValidContext("sale",destination,recipient,null) || search.Length > 150 || page is < 0 or > 1000000 ||
+            status is not (null or "pending" or "covered" or "ncm" or "cest" or "origin" or "unit" or "variant"
+                or "missing" or "different_cest" or "expired" or "gap" or "future"))
+            return Error(422,"invalid_coverage_filter");
+        var issuer = await Rows<Issuer>(store).SingleOrDefaultAsync(Ct);
+        if (issuer == null) return Error(409,"issuer_required");
+
+        var rules = await Rows<RuleVersion>(store).OrderBy(r => r.ValidFrom)
+            .Select(r => new { r.Selector,r.ValidFrom,r.ValidUntil }).ToListAsync(Ct);
+        var coverage = new Dictionary<Scenario,CoverageStatus>();
+        var classifications = new HashSet<(string,int?)>();
+        foreach (var group in rules.GroupBy(r => r.Selector))
+        {
+            var key = JsonSerializer.Deserialize<Scenario>(group.Key,Wire)!;
+            if (key.Operation != "sale" || key.Regime != issuer.Regime || key.State != issuer.State ||
+                key.Destination != destination || key.Recipient != recipient) continue;
+            classifications.Add((key.Classification,key.Origin));
+            coverage[key] = CheckWindows(group.Select(r => new Window(r.ValidFrom,r.ValidUntil)).ToArray(),from,to);
+        }
+
+        CoverageStatus Diagnose(string? ncm, string? cest, int origin, bool unit, bool variant)
+        {
+            if (!Digits(ncm,8)) return new("ncm");
+            if (cest != null && !Digits(cest,7)) return new("cest");
+            if (origin is < 0 or > 8) return new("origin");
+            if (!unit) return new("unit");
+            if (!variant) return new("variant");
+            var key = new Scenario(issuer.Regime,issuer.State,destination,"sale",recipient,ncm!,origin,cest,null);
+            if (coverage.TryGetValue(key,out var match)) return match;
+            return new(classifications.Contains((ncm!,origin)) ? "different_cest" : "missing",from,to);
+        }
+
+        var catalog = db.Set<Product>().Where(p => p.TenantId == Tenant && p.CompanyId == CompanyId &&
+            p.Active && !p.Deleted && p.Kind == "product").OrderBy(p => p.Name).ThenBy(p => p.Id)
+            .Select(p => new {
+                p.Id,p.Name,p.Sku,p.Ncm,p.Cest,p.Origin,
+                UnitActive = db.Set<Unit>().Any(u => u.TenantId == Tenant && u.CompanyId == CompanyId && u.Id == p.UnitId && !u.Deleted),
+                HasVariant = db.Set<Variant>().Any(v => v.TenantId == Tenant && v.CompanyId == CompanyId &&
+                    v.ProductId == p.Id && v.IsDefault && v.Active && !v.Deleted)
+            });
+        const int size = 25;
+        var counts = new Dictionary<string,int>();
+        var items = new List<object>();
+        var matched = 0;
+        await foreach (var product in catalog.AsAsyncEnumerable().WithCancellation(Ct))
+        {
+            var result = Diagnose(product.Ncm,product.Cest,product.Origin,product.UnitActive,product.HasVariant);
+            counts[result.Status] = counts.GetValueOrDefault(result.Status)+1;
+            if (status == "pending" ? result.Status == "covered" : status != null && result.Status != status) continue;
+            if (search.Length != 0 && !product.Name.Contains(search,StringComparison.OrdinalIgnoreCase) &&
+                !product.Sku.Contains(search,StringComparison.OrdinalIgnoreCase) &&
+                product.Ncm?.Contains(search) != true && product.Cest?.Contains(search) != true) continue;
+            if (matched++ < page*size || items.Count >= size) continue;
+            items.Add(new { product.Id,product.Name,product.Sku,product.Ncm,product.Cest,product.Origin,
+                result.Status,result.MissingFrom,result.MissingThrough,result.NextStart });
+        }
+        var total = counts.Values.Sum();
+        var covered = counts.GetValueOrDefault("covered");
+        decimal? percent = total == 0 ? null : decimal.Round(100m*covered/total,2,MidpointRounding.AwayFromZero);
+        return Results.Ok(new { total,covered,percent,counts,matched,items,more = matched > (page+1)*size });
+    }
+}
