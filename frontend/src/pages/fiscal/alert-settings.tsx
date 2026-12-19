@@ -181,6 +181,12 @@ export function AlertSettings({
         </p>
         <fieldset className="grid gap-3 rounded-lg border p-4 md:grid-cols-2">
           <legend className="px-1 font-medium">Categorias</legend>
+          {rules.some((rule) => rule.key.startsWith('reference_')) && (
+            <p className="text-sm md:col-span-2">
+              Os avisos de NCM e CEST dependem do monitor de referências. O e-mail inclui apenas totais.
+              Consulte os produtos na Central Fiscal. Uma alteração com produtos afetados gera um alerta crítico.
+            </p>
+          )}
           {rules.map((rule) => (
             <label key={rule.key} className="flex gap-2">
               <input

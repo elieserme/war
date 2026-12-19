@@ -11,7 +11,7 @@ public sealed record FiscalPreferences(int Revision,bool Enabled,string[] Recipi
     private static readonly TimeZoneInfo Zone=TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
 
     internal static FiscalPreferences Read(string? json,FiscalTarget target) =>
-        json==null ? new(0,true,[target.Recipient],target.MinimumPriority,0,0,FiscalNotice.Rules.Keys.ToArray())
+        json==null ? new(0,true,[target.Recipient],target.MinimumPriority,0,0,FiscalNotice.Rules.Keys.Where(k=>!ReferenceAlerts.IsCategory(k)).ToArray())
         : JsonSerializer.Deserialize<FiscalPreferences>(json)!;
 
     internal static async Task<FiscalPreferences> Load(AppDbContext db,FiscalTarget target,CancellationToken ct)

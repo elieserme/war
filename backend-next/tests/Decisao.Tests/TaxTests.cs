@@ -1,3 +1,7 @@
+using Decisao.Infrastructure;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Decisao.Infrastructure.References;
 using Npgsql;
 using System.IO.Compression;
@@ -17,6 +21,52 @@ public sealed partial class IdentityTests
         var path = await FiscalPath(client);
         (await client.PutAsJsonAsync(path,ProfileFor(root))).EnsureSuccessStatusCode();
         return path + "/tax";
+    }
+
+    private async Task CheckReferenceMail(HttpClient c,ReferenceTarget site,Guid worker,DateTimeOffset now,string path)
+    {
+        var target = new FiscalTarget(site.TenantId,site.CompanyId,site.StoreId,"refs@example.invalid");
+        var config = app.Services.GetRequiredService<IConfiguration>();
+        const string prefix = "FiscalAlerts:Targets:0:";
+        config[prefix+"TenantId"] = site.TenantId.ToString();
+        config[prefix+"CompanyId"] = site.CompanyId.ToString();
+        config[prefix+"StoreId"] = site.StoreId.ToString();
+        config[prefix+"Recipient"] = target.Recipient;
+        var route = await FiscalPath(c)+"/alert-settings";
+        var settings = await Call(c,route);
+        Assert.DoesNotContain("reference_products",settings.GetProperty("policy").GetProperty("categories").ToString());
+        var policy = new FiscalPreferences(0,true,[target.Recipient],"warning",0,0,
+            ["reference_products","reference_changes","reference_unavailable"]);
+        (await c.PutAsJsonAsync(route,policy)).EnsureSuccessStatusCode();
+        var clock = new DispatchClock { Time = now.AddMinutes(5) };
+        var sender = new FiscalNotifications(db.Session,clock);
+        var protector = TestKeys.CreateProtector(MailMessageData.Purpose);
+        Task<int> Queue() => sender.Scan(target,worker,x=>protector.Protect(x),default);
+        Assert.Equal(new[] { 0,1 },(await Task.WhenAll(Queue(),Queue())).Order());
+        var notice = Assert.Single(await Deliver(),x=>x.Recipient==target.Recipient).Alert!;
+        Assert.Equal("reference_products",notice.Kind);
+        Task<System.Net.Mail.MailMessage?> Prepare() =>
+            sender.Prepare(target,worker,notice,target.Recipient,"from@example.invalid",default);
+        using var message = await Prepare();
+        Assert.NotNull(message);
+        Assert.Equal(System.Net.Mail.MailPriority.High,message.Priority);
+        Assert.Contains("Produtos para conferir · 1",message.Body);
+        Assert.DoesNotContain("MON1",message.Body);
+        clock.Time = now.AddHours(12);
+        Assert.Equal(0,await Queue());
+        var catalog = await Call(c,path);
+        await Call(c,path,catalog);
+        Assert.Null(await Prepare());
+    }
+
+    [Fact]
+    public void ReferenceNoticeWarningsAreSeparateAndDoNotReportFalseRemovals()
+    {
+        var item = new ReferenceEvent(DateTimeOffset.UtcNow,"unavailable",1,0,0,0,0,0,[]);
+        Assert.Equal(("reference_unavailable",1),Assert.Single(ReferenceAlerts.Counts(item)));
+        Assert.Empty(ReferenceAlerts.Counts(item with { Kind = "checked" }));
+        Assert.Equal(("reference_changes",3),Assert.Single(ReferenceAlerts.Counts(
+            item with { Kind = "checked",Missing = 2,ExpiringCest = 1 })));
     }
 
     [Fact]
@@ -59,6 +109,7 @@ public sealed partial class IdentityTests
             Assert.Equal(1,history[0].GetProperty(field).GetInt32());
         Assert.Equal("MON1",history[0].GetProperty("skus")[0].GetString());
         Assert.Equal(1,(await Call(c,path)).GetProperty("revision").GetInt32());
+        await CheckReferenceMail(c,target,worker,now.AddHours(1),path);
         Assert.True(await Scan(24,rows));
         using var other = await Shop("791012520001");
         await Call(other,path+"/history",null,404);

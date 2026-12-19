@@ -86,3 +86,18 @@ it('requires a recipient and reports a concurrent change instead of overwriting 
   );
   expect(put).toHaveBeenCalledTimes(1);
 });
+
+it('keeps reference alerts opt-in and saves the selected category', async () => {
+  const rule = { key: 'reference_products', label: 'Produtos com alterações de NCM', critical: true };
+  vi.spyOn(api, 'get').mockResolvedValue({ ...settings, rules: [...settings.rules, rule] });
+  const put = vi.spyOn(api, 'put').mockResolvedValue(settings);
+  await mount();
+  expect(host.textContent).toContain('O e-mail inclui apenas totais');
+  expect(checks()[5].checked).toBe(false);
+  checks()[5].click();
+  await vi.waitFor(() => expect(button().disabled).toBe(false));
+  button().click();
+  await vi.waitFor(() => expect(put).toHaveBeenCalledWith('/store/alert-settings', {
+    ...policy, categories: [...policy.categories, rule.key],
+  }));
+});

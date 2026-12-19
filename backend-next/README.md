@@ -1222,4 +1222,14 @@ ReferenceMonitor__Targets__0__StoreId=<uuid>
 
 Desativado por padrão. Ao iniciar e na primeira verificação horária de cada dia de São Paulo, o Worker obtém uma cópia do JSON NCM do Siscomex para os alvos. Falhas permitem nova tentativa horária. O histórico evita duplicar resultados diários entre instâncias. A consulta exige HTTPS de saída. Ausência no arquivo não confirma revogação. Para CEST a análise local usa o vínculo mais recente já iniciado por par NCM/CEST, vencido ou com término nos próximos 30 dias. Não há consulta ao CONFAZ.
 
-Consulte Cobertura → Referências NCM e CEST. GET /tax/references/history exige fiscal.read e products.read. Os 60 eventos mais recentes incluem revisões salvas e verificações, com total de produtos ativos afetados e amostra de até 20 SKUs. Alertas são exibidos na tela, sem envio de e-mail. Para revisar mudanças use Atualizar tabelas de referência. O monitor não edita o catálogo.
+Consulte Cobertura → Referências NCM e CEST. GET /tax/references/history exige fiscal.read e products.read. Os 60 eventos mais recentes incluem revisões salvas e verificações, com total de produtos ativos afetados e amostra de até 20 SKUs. Os alertas aparecem na tela. Para receber e-mails, habilite as categorias abaixo. Para revisar mudanças use Atualizar tabelas de referência. O monitor não edita o catálogo.
+
+### E-mail de referências tributárias
+
+Configure ReferenceMonitor, FiscalAlerts e Mail para o mesmo estabelecimento. Nas preferências de alertas, selecione destinatários autorizados e as categorias desejadas. As três começam desmarcadas e respeitam a janela de envio e a prioridade mínima.
+
+- reference_products é crítico quando há produtos afetados.
+- reference_changes é um aviso quando há divergências de NCM ou vencimentos de CEST sem produtos afetados.
+- reference_unavailable avisa sobre falha de consulta da NCM. A análise local de CEST pode gerar outro alerta.
+
+O Worker consulta a última verificação do dia de São Paulo. O limite é um aviso por categoria, destinatário e estabelecimento por dia. Ao preparar a mensagem, o Worker confere novamente as preferências e a verificação. Uma atualização posterior do cadastro, uma nova verificação ou a mudança de dia invalida o aviso pendente. O resumo contém contagens, sem SKUs ou nomes de produtos. Confira o histórico de alertas para acompanhar a fila.

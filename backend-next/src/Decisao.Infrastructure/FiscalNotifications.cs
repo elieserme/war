@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Decisao.Domain;
+using Decisao.Infrastructure.References;
 using Decisao.Domain.Fiscal;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,6 +22,9 @@ public sealed record FiscalNotice(Guid TenantId,Guid CompanyId,Guid StoreId,stri
 {
     internal static readonly Dictionary<string,(bool Critical,string Label)> Rules=new()
     {
+        ["reference_products"]=(true,"Produtos com alterações de NCM ou vigências de CEST a conferir"),
+        ["reference_changes"]=(false,"Alterações de NCM ou vigências de CEST sem produtos afetados"),
+        ["reference_unavailable"]=(false,"Consulta da tabela NCM indisponível"),
         ["certificate_missing"]=(true,"Certificado A1 ausente"),
         ["certificate_invalid"]=(true,"Certificado A1 fora da validade"),
         ["certificate_expiring"]=(false,"Certificado A1 vence em até 30 dias"),
@@ -55,10 +59,13 @@ public sealed record FiscalNotice(Guid TenantId,Guid CompanyId,Guid StoreId,stri
             { Priority=rule.Critical?MailPriority.High:MailPriority.Normal };
     }
 
-    // The outbox primary key survives payload cleanup. One id per store, rule and UTC day.
+    // The outbox primary key survives payload cleanup. Reference checks follow the São Paulo calendar. Other rules retain UTC keys.
     internal Guid DailyId(string? additionalRecipient=null)
     {
-        var day=new DateTimeOffset(ObservedAt.Date,TimeSpan.Zero);
+        var date=ReferenceAlerts.IsCategory(Kind)
+            ? ReferenceHistory.Day(new DateTimeOffset(ObservedAt,TimeSpan.Zero)).ToDateTime(TimeOnly.MinValue)
+            : ObservedAt.Date;
+        var day=new DateTimeOffset(date,TimeSpan.Zero);
         var identity=FormattableString.Invariant($"fiscal-alert-v1/{TenantId}/{CompanyId}/{StoreId}/{Kind}/{day:yyyyMMdd}");
         if (additionalRecipient!=null) identity+="/"+additionalRecipient.ToUpperInvariant();
         var bytes=SHA256.HashData(Encoding.UTF8.GetBytes(identity)).AsSpan(0,16);
@@ -84,8 +91,14 @@ public sealed class FiscalNotifications(CompanySession session,TimeProvider cloc
             var policy=await FiscalPreferences.Load(db,target,token);
             if (!policy.Valid(target) || !policy.Recipients.Contains(recipient) || !policy.Includes(notice.Kind)) return null;
             if (!policy.Open(clock.GetUtcNow().UtcDateTime)) throw new OutsideAlertWindow();
-            return notice.Compose(from,recipient,[target with {Recipient=recipient,AdditionalRecipients=null,
+            var reference=ReferenceAlerts.IsCategory(notice.Kind)
+                ? await ReferenceAlerts.Latest(db,target,clock.GetUtcNow(),token) : null;
+            if (ReferenceAlerts.IsCategory(notice.Kind) &&
+                (reference==null || !ReferenceAlerts.Matches(reference,notice))) return null;
+            var message=notice.Compose(from,recipient,[target with {Recipient=recipient,AdditionalRecipients=null,
                 MinimumPriority=policy.MinimumPriority}]);
+            if (reference!=null) message.Body=ReferenceAlerts.Body(reference,notice);
+            return message;
         },ct);
     }
 
@@ -106,6 +119,9 @@ public sealed class FiscalNotifications(CompanySession session,TimeProvider cloc
             var cert=await db.Set<SigningCredential>().Where(c=>c.TenantId==scope.TenantId && c.CompanyId==scope.CompanyId &&
                 c.StoreId==store).Select(c=>new {c.ValidFrom,c.ValidUntil}).SingleOrDefaultAsync(token);
             if (FiscalNotice.Certificate(now,cert?.ValidFrom,cert?.ValidUntil) is { } kind) totals[kind]=1;
+            if (policy.Categories.Any(ReferenceAlerts.IsCategory) &&
+                await ReferenceAlerts.Latest(db,target,new DateTimeOffset(now),token) is { } latest)
+                foreach (var (category,count) in ReferenceAlerts.Counts(latest)) totals[category]=count;
             var notices=FiscalNotice.Rules.Where(r=>totals.GetValueOrDefault(r.Key)>0 &&
                 policy.Includes(r.Key))
                 .Select(r=>new FiscalNotice(scope.TenantId,scope.CompanyId,store,r.Key,totals[r.Key],now))
