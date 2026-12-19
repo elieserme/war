@@ -354,6 +354,71 @@ public sealed partial class IdentityTests
     }
 
     [Fact]
+    public async Task TaxBatchClassificationChecksEveryVersionBeforeWritingAndAuditsTogether()
+    {
+        const string root = "791012450001";
+        using var c = Client();
+        var login = await Call(c,"signup",Signup(Decisao.Api.Common.Validation.Cnpj.WithDigits(root)),201);
+        Use(c,login);
+        var actor = Id(login.GetProperty("user"));
+        var path = await TaxPath(c,root);
+        var unitId = await UnitId(c);
+        var first = await Create(c,"products",new { name = "First",sku = "BA1",unitId,salePrice = 11 });
+        var second = await Create(c,"products",new { name = "Second",sku = "BA2",unitId,salePrice = 23,
+            ncm = "19059090",cest = "1234567" });
+        var url = path+"/coverage";
+        var query = url+"?destination=SP&recipient=consumer&from=2027-01-01&to=2027-01-01";
+        var endpoint = url+"/classifications";
+        var items = (await Call(c,query)).GetProperty("items").EnumerateArray().ToDictionary(Id);
+        var fix = new { productVersion = items[first].GetProperty("version").GetUInt32(),
+            ncm = "19059091",cest = (string?)null,origin = 0 };
+        var a = new { productId = first,classification = fix };
+        var b = new { productId = second,classification = fix with {
+            productVersion = items[second].GetProperty("version").GetUInt32(),origin = 1 } };
+        using var other = await Shop("791012460001");
+        await Call(other,endpoint,new[] { a,b },404);
+        await Call(c,endpoint,Array.Empty<object>(),422);
+        await Call(c,endpoint,Enumerable.Repeat(a,101).ToArray(),422);
+        await Call(c,endpoint,new[] { a,a },422);
+        await Call(c,endpoint,new[] { a,b with { productId = Ids.New() } },404);
+        await Call(c,endpoint,new[] { a,b with { classification = fix with { ncm = "bad" } } },422);
+        var conflict = await Call(c,endpoint,new[] { a,b with { classification = fix with { productVersion = 0 } } },409);
+        Assert.Equal(second,Assert.Single(conflict.GetProperty("productIds").EnumerateArray()).GetGuid());
+        var unchanged = (await Call(c,query)).GetProperty("items").EnumerateArray().ToDictionary(Id);
+        Assert.Equal(fix.productVersion,unchanged[first].GetProperty("version").GetUInt32());
+        Assert.Equal("1234567",Value(unchanged[second],"cest"));
+        var outcome = await Call(c,endpoint,new[] { a,b });
+        Assert.Equal(2,outcome.GetProperty("updated").GetInt32());
+        var after = (await Call(c,query)).GetProperty("items").EnumerateArray().ToDictionary(Id);
+        Assert.Equal("19059091",Value(after[first],"ncm"));
+        Assert.Equal(1,after[second].GetProperty("origin").GetInt32());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null,after[second].GetProperty("cest").ValueKind);
+        Assert.Equal("BA2",Value(after[second],"sku"));
+        await Call(c,endpoint,new[] { a,b },409);
+
+        await using var conn = await db.Source.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.Parameters.AddWithValue("actor",actor);
+        cmd.CommandText = """
+            SELECT set_config('app.actor_id', @actor::text, true);
+            SELECT set_config('app.tenant_id',tenant_id::text,true),
+                   set_config('app.company_id',company_id::text,true) FROM identity.company_user;
+            """;
+        await cmd.ExecuteNonQueryAsync();
+        cmd.CommandText = """
+            SELECT changes::text FROM audit.revision WHERE actor_id = @actor
+            AND jsonb_array_length(changes) = 2 AND changes->0->>'entity' = 'Product'
+            AND changes->1->>'entity' = 'Product' AND changes->0->>'action' = 'Modified'
+            """;
+        var audit = Assert.IsType<string>(await cmd.ExecuteScalarAsync());
+        Assert.Contains(first.ToString(),audit);
+        Assert.Contains(second.ToString(),audit);
+        Assert.Contains("1234567",audit);
+        Assert.Contains("19059091",audit);
+    }
+
+    [Fact]
     public async Task TaxTablesAreIsolatedAndAppendOnly()
     {
         await using var cmd = db.Source.CreateCommand("""

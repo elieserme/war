@@ -7,30 +7,73 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed record ClassificationFix(uint ProductVersion, string Ncm, [property: JsonRequired] string? Cest,
     [property: JsonRequired] short Origin);
+internal sealed record ClassificationChange(Guid ProductId, ClassificationFix Classification);
 internal sealed record AssistedRule(uint ProductVersion, [property: JsonRequired] int ExpectedVersion, TaxPolicy Policy);
 
 internal sealed partial class FiscalService
 {
+    private static bool ValidClassification(ClassificationFix input) =>
+        Digits(input.Ncm,8) && (input.Cest == null || Digits(input.Cest,7)) && input.Origin is >= 0 and <= 8;
+
+    private IQueryable<Product> EditableProducts() => db.Set<Product>().AsTracking().Where(x =>
+        x.TenantId == Tenant && x.CompanyId == CompanyId && x.Active && !x.Deleted && x.Kind == "product");
+
     private async Task<Product?> CorrectionProduct(Guid id)
     {
         await CatalogService.LockCompany(db,CompanyId,Ct);
-        return await db.Set<Product>().AsTracking().SingleOrDefaultAsync(x => x.TenantId == Tenant &&
-            x.CompanyId == CompanyId && x.Id == id && x.Active && !x.Deleted && x.Kind == "product",Ct);
+        return await EditableProducts().SingleOrDefaultAsync(x => x.Id == id,Ct);
     }
 
     internal async Task<IResult> CorrectClassification(Guid store, Guid id, ClassificationFix input)
     {
         if (await Check(store,"read") is { } denied) return denied;
         if (!can("products.read") || !can("products.update")) return Error(403,"forbidden");
-        if (!Digits(input.Ncm,8) || input.Cest != null && !Digits(input.Cest,7) || input.Origin is < 0 or > 8)
+        if (!ValidClassification(input))
             return Error(422,"invalid_classification");
         var product = await CorrectionProduct(id);
         if (product == null) return Missing();
         if (product.Version != input.ProductVersion) return Error(409,"stale_product");
+        ApplyClassification(product,input);
+        return Results.Ok(new { product.Id,product.Ncm,product.Cest,product.Origin });
+    }
+
+    private static void ApplyClassification(Product product, ClassificationFix input)
+    {
         product.Ncm = input.Ncm;
         product.Cest = input.Cest;
         product.Origin = input.Origin;
-        return Results.Ok(new { product.Id,product.Ncm,product.Cest,product.Origin });
+    }
+
+    internal async Task<IResult> CorrectClassifications(Guid store, ClassificationChange[] input)
+    {
+        if (await Check(store,"read") is { } denied) return denied;
+        if (!can("products.read") || !can("products.update")) return Error(403,"forbidden");
+        if (input is not { Length: >= 1 and <= 100 } ||
+            input.Any(x => x == null || x.ProductId == Guid.Empty || x.Classification == null ||
+                !ValidClassification(x.Classification)))
+            return Error(422,"invalid_classification_batch");
+        var ids = input.Select(x => x.ProductId).ToArray();
+        if (ids.Distinct().Count() != ids.Length) return Error(422,"duplicate_product");
+
+        await CatalogService.LockCompany(db,CompanyId,Ct);
+        var products = await EditableProducts().Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id,Ct);
+        if (products.Count != ids.Length) return Missing();
+        // Check the entire selection before modifying any tracked entity.
+        var stale = input.Where(x => products[x.ProductId].Version != x.Classification.ProductVersion)
+            .Select(x => x.ProductId).ToArray();
+        if (stale.Length != 0)
+            return Results.Json(new { code = "stale_product", productIds = stale },statusCode:409);
+
+        var updated = 0;
+        foreach (var change in input)
+        {
+            var product = products[change.ProductId];
+            var values = change.Classification;
+            if (product.Ncm == values.Ncm && product.Cest == values.Cest && product.Origin == values.Origin) continue;
+            ApplyClassification(product,values);
+            updated++;
+        }
+        return Results.Ok(new { updated, unchanged = input.Length-updated });
     }
 
     internal async Task<IResult> PublishFromCoverage(Guid store, Guid id, AssistedRule input)

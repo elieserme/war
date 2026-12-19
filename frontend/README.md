@@ -186,3 +186,11 @@ A análise usa o cenário de venda e o perfil atual do emitente. Formato válido
 No diagnóstico de cobertura, **Corrigir classificação** permite revisar e alterar NCM, CEST e origem para todas as lojas da empresa com products.update. **Criar regra** usa o cenário da consulta e a classificação do produto. **Renovar regra** reaproveita os parâmetros da última versão e sugere o primeiro dia sem cobertura. Ambas exigem fiscal.manage e revisão antes da publicação. Confira se os parâmetros atendem a todos os produtos do mesmo cenário na loja.
 
 O filtro de vencimentos considera os 30 dias posteriores à data final consultada. Uma versão futura que já cobre o período evita alertas desnecessários. Se houver lacuna antes de uma versão futura, a tela indica a lacuna e preserva a sequência de versões. Após salvar, a consulta é refeita e o filtro é mantido. O diagnóstico não certifica a adequação dos códigos à legislação.
+
+### Correção de classificações em lote
+
+Em **Central Fiscal → Cobertura tributária**, selecione até 100 produtos com a permissão products.update. A seleção é acumulada entre páginas e filtros. **Selecionar página** inclui somente os resultados exibidos. Use **Limpar seleção** para reiniciar.
+
+Em **Corrigir em lote**, aplique NCM e origem comuns à tabela ou edite os campos por produto. Para o CEST, escolha manter, substituir ou remover. O preenchimento em comum só vale após **Aplicar à tabela**. Revise a tabela antes de confirmar. A revisão final exibe somente os produtos alterados. A gravação afeta todas as lojas da empresa, preserva o histórico fiscal e recalcula a cobertura com os filtros ativos.
+
+Se houver conflito, confira os SKUs indicados, recarregue o diagnóstico e refaça a seleção. Em caso de resposta perdida, consulte a cobertura atual antes de repetir o envio.

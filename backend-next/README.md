@@ -581,6 +581,21 @@ O resumo expiring e o filtro status=expiring consideram produtos cobertos no int
 
 Conflitos de produto ou regra retornam 409. Consulte novamente o diagnóstico antes de confirmar. O histórico de versões aceita apenas acréscimos cronológicos. Não há inserção retroativa antes de uma versão futura.
 
+#### Correção de classificações em lote
+
+`POST /tax/coverage/classifications` sob o estabelecimento exige fiscal.read, products.read e products.update. O corpo é uma lista de 1 a 100 produtos distintos. Use o campo version de cada linha do diagnóstico como productVersion. Exemplo fictício de remoção explícita do CEST.
+
+```json
+[
+  {
+    "productId": "019b07c1-35be-7219-b3b0-f97729bed082",
+    "classification": { "productVersion": 45, "ncm": "19059090", "cest": null, "origin": 0 }
+  }
+]
+```
+
+Envie a classificação final completa de cada item. A API verifica todas as versões sob o bloqueio do catálogo da empresa antes de alterar os produtos. Formato inválido ou duplicação retorna 422, produto indisponível retorna 404 e divergência de versão retorna 409 com stale_product e productIds. Nessas condições nenhum item é gravado. O sucesso retorna updated e unchanged. Produtos sem alteração não geram escrita. A mesma transação mantém uma revisão com os valores anteriores e novos e as mudanças para sincronização. A regra tributária e os cálculos anteriores não são alterados.
+
 ### Simulação de vendas em lote
 
 `POST /tax/batch` sob a rota do estabelecimento exige fiscal.read e products.read. O exemplo usa um identificador fictício.

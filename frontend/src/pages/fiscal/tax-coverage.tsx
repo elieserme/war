@@ -1,3 +1,4 @@
+import { ClassificationBatch, type BatchProduct } from './classification-batch';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, errorMessage } from '@/api/client';
@@ -54,6 +55,8 @@ export function TaxCoverage({ base, scope, manage, update }: {
 }) {
   const cache = useQueryClient();
   const [correction, edit] = useState<Correction>();
+  const [selection, select] = useState<BatchProduct[]>([]);
+  const [batch, editBatch] = useState(false);
   const [message, notify] = useState('');
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
   const [filter, apply] = useState<Filter>();
@@ -67,6 +70,18 @@ export function TaxCoverage({ base, scope, manage, update }: {
     staleTime: 0,
   });
   const report = query.data;
+  const selected = new Set(selection.map(p => p.id));
+  const available = report?.items.filter(item => !selected.has(item.id)) ?? [];
+  function finish(message?: string, reset = false) {
+    edit(undefined);
+    editBatch(false);
+    notify(message ?? '');
+    if (message || reset) {
+      select([]);
+      go(0);
+    }
+    void cache.invalidateQueries({ queryKey: ['fiscal-next', scope] });
+  }
   function actions(item: Item, criteria: Filter, data: Report) {
     const previous = data.rules?.find(rule => rule.id === item.latestId);
     const create = ['missing', 'different_cest'].includes(item.status);
@@ -88,13 +103,9 @@ export function TaxCoverage({ base, scope, manage, update }: {
     <section className="space-y-4 text-sm">
       <h2 className="text-base font-semibold">Cobertura tributária do catálogo</h2>
       <p>Verifique as regras de venda dos produtos ativos da empresa para este estabelecimento. A análise confere o formato dos códigos e a vigência cadastrada, sem validar tabelas oficiais.</p>
-      {correction && <CoverageCorrection base={base} correction={correction} close={notice => {
-        edit(undefined);
-        notify(notice ?? '');
-        if (notice) go(0);
-        void cache.invalidateQueries({ queryKey: ['fiscal-next', scope] });
-      }} />}
-      <div hidden={!!correction} className="space-y-4">
+      {correction && <CoverageCorrection base={base} correction={correction} close={finish} />}
+      {batch && update && <ClassificationBatch base={base} products={selection} close={finish} />}
+      <div hidden={!!correction || (batch && !!update)} className="space-y-4">
       {message && <p role="status">{message}</p>}
       <form className="grid items-end gap-3 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-4"
         onChange={() => { apply(undefined); warn(''); notify(''); }}
@@ -132,6 +143,16 @@ export function TaxCoverage({ base, scope, manage, update }: {
         </select></label>
         <Button type="submit" disabled={query.isFetching}>{query.isFetching ? 'Analisando…' : 'Verificar cobertura'}</Button>
       </form>
+      {update && (selection.length > 0 || !!report?.items.length) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <strong>{selection.length} de 100 selecionados</strong>
+          <Button variant="outline" disabled={!available.length || selection.length + available.length > 100}
+            onClick={() => select([...selection, ...available])}>Selecionar página</Button>
+          <Button variant="outline" disabled={!selection.length} onClick={() => select([])}>Limpar seleção</Button>
+          <Button disabled={!selection.length} onClick={() => editBatch(true)}>Corrigir em lote</Button>
+          <p className="w-full text-muted-foreground">A seleção inclui outras páginas e permanece ao trocar os filtros. Confira todos os itens na revisão.</p>
+        </div>
+      )}
       {warning && <p role="alert">{warning}</p>}
       {query.error && <p role="alert">{query.error instanceof ApiError && query.error.code === 'issuer_required'
         ? 'Cadastre o emitente antes de consultar a cobertura.' : errorMessage(query.error)}</p>}
@@ -159,7 +180,12 @@ export function TaxCoverage({ base, scope, manage, update }: {
             <thead className="bg-muted"><tr><th>Produto</th><th>Classificação</th><th>Situação</th><th>Diagnóstico</th>{(manage || update) && <th>Ações</th>}</tr></thead>
             <tbody className="divide-y">{report.items.map(item => (
               <tr key={item.id}>
-                <th scope="row">{item.name} · {item.sku}</th>
+                <th scope="row">
+                  {update && <input type="checkbox" aria-label={'Selecionar ' + item.sku}
+                    checked={selected.has(item.id)} disabled={!selected.has(item.id) && selection.length >= 100}
+                    onChange={() => select(selected.has(item.id) ? selection.filter(p => p.id !== item.id) : [...selection, item])} />}
+                  {' '}{item.name} · {item.sku}
+                </th>
                 <td>NCM {item.ncm || '—'} · CEST {item.cest || '—'} · Origem {item.origin}</td>
                 <td>{statuses[item.status]}</td><td><Guidance item={item} /></td>
                 {(manage || update) && <td>{actions(item, filter, report)}</td>}
