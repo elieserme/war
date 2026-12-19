@@ -82,6 +82,7 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                         before = new { Ncm = e.OriginalValues[nameof(Product.Ncm)], Cest = e.OriginalValues[nameof(Product.Cest)],
                             Origin = e.OriginalValues[nameof(Product.Origin)] },
                         after = new { p.Ncm,p.Cest,p.Origin } },
+                PartnerCatalog link when InScope(link, s) && e.State == EntityState.Added => new { link.CatalogId },
                 CatalogRow row when InScope(row, s) => new { row.Id, row.Deleted },
                 Account a when a.Id == s.ActorId => new { a.Id, Mfa = a.EnabledAt.HasValue },
                 LoginSession l when l.UserId == s.ActorId => new { l.Revoked },

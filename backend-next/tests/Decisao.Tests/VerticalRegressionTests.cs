@@ -51,6 +51,25 @@ public sealed partial class IdentityTests
     }
 
     [Fact]
+    public async Task PartnerSharingRejectsExistingCatalogAndKeepsBothIndependent()
+    {
+        var dest = Cnpj.WithDigits("861042360001");
+        var sibling = Cnpj.WithDigits("861042360002");
+        using var c = Client();
+        var signup = await Call(c,"signup",Signup(dest),201);
+        Use(c,signup);
+        await AddSiblingCompany(Id(signup.GetProperty("user")),sibling);
+        var person = await Supplier(c);
+        await Call(c,"../partners/share/"+sibling,new {},409);
+        Use(c,await Call(c,"switch-tenant",new { tenantId = sibling }));
+        await Call(c,"../partners/share/"+dest,new {},409);
+        await Call(c,"../partners/"+person,status:404);
+        var second = await Supplier(c);
+        Use(c,await Call(c,"switch-tenant",new { tenantId = dest }));
+        await Call(c,"../partners/"+second,status:404);
+    }
+
+    [Fact]
     public async Task VerticalXmlBoxesOfflineReplayAndThreeCompanyIsolation()
     {
         const string root = "861042330001";
@@ -61,6 +80,9 @@ public sealed partial class IdentityTests
         Use(c,signup);
         await AddSiblingCompany(Id(signup.GetProperty("user")),sibling);
         using var other = await Shop("861042340001");
+        await Call(other,"../partners/share/"+dest,new {},403);
+        await Call(c,"../partners/share/"+sibling,new {},204);
+        await Call(c,"../partners/share/"+sibling,new {},204);
         var (storeId,cash,method,session) = await Register(c);
         var warehouseId = Id((await Call(c,"../warehouses?isDefault=true"))[0]);
         var productId = await Create(c,"products",new { sku = "REG1",name = "Teste",unitId = await UnitId(c),
@@ -119,11 +141,22 @@ public sealed partial class IdentityTests
             Assert.Empty((await Call(client,"../financial-installments?sourceType=sales_order")).EnumerateArray());
             Assert.Empty((await Call(client,"../stock/balances")).EnumerateArray());
         }
+        var person = "../partners/"+supplierId;
+        await Call(other,person,status:404);
+        Assert.Equal(System.Net.HttpStatusCode.Conflict,(await c.DeleteAsync(person)).StatusCode);
         await Isolated(other);
         Use(c,await Call(c,"switch-tenant",new { tenantId = sibling }));
         Assert.Equal(sibling,Value((await Call(c,"me")).GetProperty("company"),"id"));
         await Isolated(c);
+        Assert.Equal(issuer,Value(await Call(c,person),"document"));
+        (await c.PutAsJsonAsync(person,new { name = "Updated", personType = "company", document = issuer,
+            isSupplier = true, creditLimit = 123, active = false })).EnsureSuccessStatusCode();
+        Assert.Equal("123.00",Value(await Call(c,person),"creditLimit"));
         Use(c,await Call(c,"switch-tenant",new { tenantId = dest }));
+        var original = await Call(c,person);
+        Assert.Equal("Updated",Value(original,"name"));
+        Assert.Equal("0.00",Value(original,"creditLimit"));
+        Assert.True(original.GetProperty("active").GetBoolean());
         Assert.Equal("21.0000",Value(await Balance(c,warehouseId,productId),"quantity"));
     }
 }

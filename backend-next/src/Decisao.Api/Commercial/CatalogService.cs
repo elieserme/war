@@ -80,7 +80,8 @@ internal sealed partial class CatalogService(AppDbContext db, HttpContext http, 
     {
         Require(permission + (id.HasValue ? ".update" : ".create"));
         if (input.Id != Guid.Empty && (id.HasValue ? input.Id != id : !Ids.IsV7(input.Id))) throw Invalid("id");
-        await Lock();
+        var peers = typeof(T) == typeof(Partner) ? await LockPartnerCatalog() : null;
+        if (peers == null) await Lock();
         var previous = id.HasValue ? await Find<T>(id.Value) : null;
         if (id == null && input.Id != Guid.Empty)
         {
@@ -104,6 +105,9 @@ internal sealed partial class CatalogService(AppDbContext db, HttpContext http, 
             input.CreateHash = previous.CreateHash;
             db.Entry(previous).CurrentValues.SetValues(input);
         }
+        if (input is Partner partner)
+            foreach (var peer in peers!)
+                await InPartnerCompany(peer, target => PublishPartner(target, partner, previous == null));
         return Results.Json(CatalogWire.Render(input, Costs), statusCode: id == null ? 201 : 200);
     }
 }
