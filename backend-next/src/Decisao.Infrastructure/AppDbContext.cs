@@ -26,6 +26,11 @@ public sealed class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+        BillingModel.Configure(model);
+        model.Entity<Subscription>().HasQueryFilter(x => x.TenantId == Scope.TenantId);
+        model.Entity<SeatReservation>().HasQueryFilter(x => x.TenantId == Scope.TenantId);
+        model.Entity<BillingInvoice>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);
+        model.Entity<ApprovedPayment>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);
         IdentityModel.Configure(model);
         CatalogModel.Configure(model);
         InventoryModel.Configure(model);

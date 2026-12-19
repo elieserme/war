@@ -1,0 +1,99 @@
+using System.Text.Json;
+using Decisao.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace Decisao.Infrastructure;
+
+// Immutable subscription terms for the first cycle. Never populated from a client request.
+internal sealed record Subscription(Guid TenantId, Guid PlanVersionId, int UserLimit) : ITenantRow;
+internal sealed record SeatReservation(Guid TenantId, Guid SubjectId, DateTime ExpiresAt) : ITenantRow;
+internal sealed record BillingInvoice(Guid TenantId, Guid CompanyId, Guid Id, decimal Total) : ICompanyRow;
+internal sealed record ApprovedPayment(Guid TenantId, Guid CompanyId, Guid InvoiceId,
+    Guid Id, string EventId, string PaymentId, decimal Amount, DateTime ApprovedAt) : ICompanyRow;
+
+internal static class BillingModel
+{
+    internal static void Configure(ModelBuilder model)
+    {
+        var plan = model.Entity<Subscription>();
+        plan.ToTable("subscription", "saas", t => t.HasCheckConstraint("ck_subscription_users", "user_limit > 0"));
+        plan.HasKey(x => x.TenantId);
+        plan.HasOne<Tenant>().WithOne().HasForeignKey<Subscription>(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+
+        var seat = model.Entity<SeatReservation>();
+        seat.ToTable("seat_reservation", "saas");
+        seat.HasKey(x => new { x.TenantId, x.SubjectId });
+        seat.HasIndex(x => new { x.TenantId, x.ExpiresAt });
+        seat.HasOne<Subscription>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+
+        var bill = model.Entity<BillingInvoice>();
+        bill.ToTable("invoice", "saas", t => t.HasCheckConstraint("ck_invoice_total", "total > 0"));
+        bill.HasKey(x => new { x.TenantId, x.CompanyId, x.Id });
+        bill.HasOne<Company>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId }).OnDelete(DeleteBehavior.Restrict);
+        bill.HasOne<Subscription>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        bill.Property(x => x.Total).HasPrecision(18, 2);
+
+        var paid = model.Entity<ApprovedPayment>();
+        paid.ToTable("payment", "saas", t => t.HasCheckConstraint("ck_payment_amount", "amount > 0"));
+        paid.HasKey(x => new { x.TenantId, x.CompanyId, x.Id });
+        paid.HasOne<BillingInvoice>().WithOne().HasForeignKey<ApprovedPayment>(x => new { x.TenantId, x.CompanyId, x.InvoiceId })
+            .OnDelete(DeleteBehavior.Restrict);
+        paid.HasIndex(x => x.EventId).IsUnique();
+        paid.HasIndex(x => x.PaymentId).IsUnique();
+        paid.Property(x => x.Amount).HasPrecision(18, 2);
+
+        foreach (var entity in new[] { plan.Metadata, seat.Metadata, bill.Metadata, paid.Metadata })
+            foreach (var property in entity.GetProperties())
+                property.SetColumnName(JsonNamingPolicy.SnakeCaseLower.ConvertName(property.Name));
+    }
+}
+
+internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
+{
+    private static Task Lock(AppDbContext db, CancellationToken ct) => db.Database.ExecuteSqlAsync(
+        $"SELECT pg_advisory_xact_lock(hashtextextended({db.Scope.TenantId.ToString()}, 75))", ct);
+
+    internal Task<bool> ReserveAsync(CompanyScope scope, Guid subject, DateTime expiresAt, CancellationToken ct = default) =>
+        session.RunAsync(scope, async (db, token) =>
+        {
+            await Lock(db, token);
+            var now = clock.GetUtcNow().UtcDateTime;
+            if (subject == Guid.Empty || expiresAt.Kind != DateTimeKind.Utc || expiresAt <= now)
+                throw new ArgumentException("Invalid seat reservation.");
+            expiresAt = expiresAt.AddTicks(-(expiresAt.Ticks % 10)); // PostgreSQL timestamps use microseconds.
+            if (expiresAt <= now) throw new ArgumentException("Invalid seat expiration.");
+            var seats = db.Set<SeatReservation>();
+            var current = await seats.SingleOrDefaultAsync(x => x.SubjectId == subject, token);
+            if (current != null && current.ExpiresAt >= expiresAt) return true;
+            var limit = await db.Set<Subscription>().Select(x => x.UserLimit).SingleAsync(token);
+            if (await seats.CountAsync(x => x.SubjectId != subject && x.ExpiresAt > now, token) >= limit) return false;
+            var next = new SeatReservation(scope.TenantId, subject, expiresAt);
+            if (current == null) db.Add(next);
+            else db.Entry(current).CurrentValues.SetValues(next);
+            return true;
+        }, ct);
+
+    // Only after provider verification. A payment is the settlement, never a mutable invoice flag.
+    internal Task<Guid> ApplyApprovedAsync(CompanyScope scope, Guid invoice, string eventId,
+        string paymentId, decimal amount, CancellationToken ct = default) =>
+        session.RunAsync(scope, async (db, token) =>
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
+            ArgumentException.ThrowIfNullOrWhiteSpace(paymentId);
+            await Lock(db, token);
+            var bill = await db.Set<BillingInvoice>().SingleAsync(x => x.Id == invoice, token);
+            if (bill.Total != amount) throw new InvalidOperationException("Payment amount mismatch.");
+            var prior = await db.Set<ApprovedPayment>().SingleOrDefaultAsync(x =>
+                x.EventId == eventId || x.PaymentId == paymentId || x.InvoiceId == invoice, token);
+            if (prior != null)
+            {
+                if (prior.InvoiceId != invoice || prior.PaymentId != paymentId || prior.Amount != amount)
+                    throw new InvalidOperationException("Conflicting payment.");
+                return prior.Id;
+            }
+            var result = new ApprovedPayment(scope.TenantId, scope.CompanyId, invoice, Ids.New(),
+                eventId, paymentId, amount, clock.GetUtcNow().UtcDateTime);
+            db.Add(result);
+            return result.Id;
+        }, ct);
+}

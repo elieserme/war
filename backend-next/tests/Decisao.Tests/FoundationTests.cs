@@ -132,7 +132,8 @@ public sealed class Database : IAsyncLifetime
             GRANT UPDATE ON identity.company_user, identity.store_user TO {name};
             GRANT SELECT, INSERT, UPDATE ON identity.account, identity.login_session TO {name};
             GRANT SELECT, INSERT ON identity.tenant_user, identity.company_user, identity.store_user, identity.registration TO {name};
-            GRANT SELECT, INSERT ON saas.tenant TO {name};
+            GRANT SELECT, INSERT ON saas.tenant, saas.subscription, saas.invoice, saas.payment, saas.seat_reservation TO {name};
+            GRANT UPDATE (expires_at) ON saas.seat_reservation TO {name};
             GRANT SELECT, INSERT, UPDATE ON organization.company, organization.store, inventory.warehouse TO {name};
             GRANT SELECT, INSERT ON audit.revision TO {name};
             """);
@@ -334,7 +335,7 @@ public sealed class FoundationTests(Database db) : IClassFixture<Database>
             """);
         await using var rows = await cmd.ExecuteReaderAsync();
         Assert.True(await rows.ReadAsync());
-        Assert.Equal(11L, rows.GetInt64(0));
+        Assert.Equal(15L, rows.GetInt64(0));
         Assert.True(rows.GetBoolean(1));
     }
 }
