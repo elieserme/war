@@ -33,6 +33,8 @@
 
 - D19 (19/12/2026). Por decisão do produto, a API de produção será a de [backend-next](../../backend-next/README.md). A compatibilidade com a API legada deixa de ser requisito. Substitui a exigência anterior do [plano](23-migration-plan.md) de manter um adaptador de borda para o contrato legado. A nova API pode usar `/v1` sem reproduzir os contratos anteriores. Atualizar e testar os consumidores que serão publicados com ela. Preservar os dados e reconciliar operações offline antes do corte. Verificar os fluxos ponta a ponta conforme [testes e aceite](22-testing.md). Esta decisão não executa a implantação.
 
+- D20 (19/12/2026). Por decisão do produto, todos os [relatórios](20-reporting.md) usam `America/Sao_Paulo` para interpretar períodos relativos e exibir instantes, inclusive consolidações entre lojas. Substitui a proposta de resolver períodos no fuso de cada loja. Datas comerciais já gravadas mantêm seu dia original. Validar virada do dia, troca de ano, fevereiro bissexto e clientes em outros fusos em [report-calendar.test.ts](../../frontend/src/pages/reports/report-calendar.test.ts).
+
 ## Validações em aberto
 
 | Tema | Evidência para fechar |

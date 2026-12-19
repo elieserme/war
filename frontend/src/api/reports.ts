@@ -5,7 +5,8 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/auth/auth-context';
-import { formatDate, formatDateTime, formatInteger, formatMoney, formatPercent, formatQuantity, today } from '@/shared/format';
+import { formatDate, formatInteger, formatMoney, formatPercent, formatQuantity } from '@/shared/format';
+import { reportDateTime, reportToday } from './report-calendar';
 import { api, rawRequest } from './client';
 import { SALES_STATUS } from './sales';
 import { MOVEMENT_REASON } from './stock';
@@ -54,20 +55,19 @@ export function valueLabel(report: string, param: string, value: string): string
   return VALUE_LABELS[`${report}.${param}`]?.[value] ?? VALUE_LABELS[param]?.[value] ?? value;
 }
 
-const monthStart = () => `${today().slice(0, 8)}01`;
-
 /** The value of a filter when the URL has none: the catalog default, the month for dates. */
-export function defaultOf(param: ReportParam): string {
+export function defaultOf(param: ReportParam, day = reportToday()): string {
   if (param.defaultValue != null) return param.defaultValue;
-  if (param.type === 'month') return today().slice(0, 7);
-  if (param.type === 'date' && param.required) return param.name === 'dateFrom' ? monthStart() : today();
+  if (param.type === 'month') return day.slice(0, 7);
+  if (param.type === 'date' && param.required) return param.name === 'dateFrom' ? day.slice(0, 8) + '01' : day;
   // A DRE asks the month or a period: the month goes by default
   return '';
 }
 
 /** The filters of a report: the URL over the defaults. */
 export function filtersOf(params: ReportParam[], url: URLSearchParams): Record<string, string> {
-  return Object.fromEntries(params.map((param) => [param.name, url.get(param.name) ?? defaultOf(param)]));
+  const day = reportToday();
+  return Object.fromEntries(params.map((param) => [param.name, url.get(param.name) ?? defaultOf(param, day)]));
 }
 
 /** The query of the API: the filters not blank. */
@@ -103,7 +103,7 @@ export function formatCell(type: ColumnType, value: unknown): string {
     case 'date':
       return formatDate(value);
     case 'datetime':
-      return formatDateTime(value);
+      return reportDateTime(value);
     default:
       return value == null || value === '' ? '—' : String(value);
   }

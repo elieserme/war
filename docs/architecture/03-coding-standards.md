@@ -20,6 +20,6 @@ Usar DTOs explícitos e validar a entrada antes de construir entidades. Um ident
 
 Usar `decimal` no domínio e PostgreSQL `numeric`. No transporte, preservar a representação decimal esperada pelos clientes. Testar qualquer conversão de escala no SQLite e no TypeScript. Especificar arredondamento no cálculo de origem. Rateios devem fechar exatamente com o total.
 
-Usar UTC para instantes e `DateOnly` para competência, vencimento e data comercial. Calcular o dia de operação segundo o fuso do estabelecimento. Não inferir data de venda pelo UUID.
+Usar UTC para instantes e `DateOnly` para competência, vencimento e data comercial. Calcular o dia de operação segundo o fuso do estabelecimento. Para períodos relativos e exibição de instantes em relatórios, usar sempre `America/Sao_Paulo` conforme [D20](DECISIONS.md). Não inferir data de venda pelo UUID.
 
 **Exemplo de revisão** — dividir R$ 10,00 entre três itens equivalentes resulta em R$ 3,34, R$ 3,33 e R$ 3,33 quando o primeiro item vence o desempate. Reprocessar a mesma entrada conserva a distribuição.
