@@ -52,6 +52,8 @@ internal sealed partial class CatalogService
                 if (index < 0) throw Invalid("variantId");
                 var line = lines[index];
                 var qty = await Units(pos, item);
+                if (item.ExpectedPending.HasValue && item.ExpectedPending != line.Quantity-line.Received-line.Lost)
+                    throw Conflict("stale_pending");
                 if (qty > line.Quantity - line.Received - line.Lost) throw Conflict("excess_receipt");
                 var batches = Slice(line.Lots, line.Received + line.Lost, qty);
                 details.Add(new Line(Ids.New(),item.ProductId,pos.Variant.Id,qty,batches,line.UnitCost));
@@ -78,6 +80,7 @@ internal sealed partial class CatalogService
 
     private static Batch[] Slice(Batch[] lines, decimal offset, decimal quantity)
     {
+        if (quantity <= 0) return [];
         var result = new List<Batch>();
         foreach (var lot in lines)
         {

@@ -25,6 +25,41 @@ public sealed partial class IdentityTests
         Assert.Single((await Call(c, $"../stock/balances?warehouseId={w}&productId={p}")).EnumerateArray());
 
     [Fact]
+    public async Task OpenInventorySerialTransitRejectsDuplicatesAndStaleLoss()
+    {
+        using var c = await Shop("820012360001");
+        var (fromWarehouseId,productId) = await StockItem(c,"serial");
+        var storeId = await Create(c,"stores",new { name = "Destino" });
+        var toWarehouseId = Id((await Call(c,"../warehouses?storeId="+storeId))[0]);
+        var one = new { code="SR1",quantity=1 };
+        var two = new { code="SR2",quantity=1 };
+        await Adjust(c,fromWarehouseId,productId,2,10,lots:[one,two]);
+        var count = await Create(c,"inventory-counts",new { warehouseId=fromWarehouseId,freeze=false });
+        var inventory = "../inventory-counts/"+count;
+        await Call(c,inventory+"/start",new {});
+        using var saved = await c.PutAsJsonAsync(inventory+"/items",new { items=new[] { new { productId,countedQuantity=2 } } });
+        saved.EnsureSuccessStatusCode();
+        var transfer = await Create(c,"stock/transfers",new { fromWarehouseId,toWarehouseId,
+            items=new[] { new { productId,quantity=2,lots=new[] { one,two } } } });
+        var path = "../stock/transfers/"+transfer;
+        await Call(c,path+"/dispatch",new {});
+        await Adjust(c,fromWarehouseId,productId,1,10,409,[one]);
+        var receipt = new { id=Ids.New(),items=new[] { new { productId,quantity=1,expectedPending=2 } } };
+        await Call(c,path+"/receive",receipt);
+        var retry = await Call(c,path+"/receive",receipt);
+        Assert.Equal("SR2",Value(Assert.Single(retry.GetProperty("items")[0].GetProperty("pendingLots").EnumerateArray()),"code"));
+        var loss = new { id=Ids.New(),notes="Perda documentada",items=new[] { new { productId,quantity=1,expectedPending=2,lots=new[] { two } } } };
+        await Call(c,path+"/loss",loss,409);
+        var confirmed = loss with { items=new[] { loss.items[0] with { expectedPending=1 } } };
+        await Call(c,path+"/loss",confirmed);
+        await Call(c,path+"/loss",confirmed);
+        await Call(c,inventory+"/close",new {});
+        Assert.Equal("0.0000",Value(await Balance(c,fromWarehouseId,productId),"quantity"));
+        Assert.Equal("1.0000",Value(await Balance(c,toWarehouseId,productId),"quantity"));
+        Assert.Equal("completed",Value(await Call(c,path),"status"));
+    }
+
+    [Fact]
     public async Task TransitLossClosesOnlyJustifiedRemainderWithoutCreditingDestination()
     {
         using var c = await Shop("820012350003");
@@ -92,11 +127,11 @@ public sealed partial class IdentityTests
         Assert.True(Assert.Single(alerts.EnumerateArray()).GetProperty("expiringSoon").GetBoolean());
         var id = await Create(c,"stock/reservations",new { warehouseId,items = new[] { new { productId,quantity=8 } } });
         var path = "../stock/reservations/"+id;
-        var part = new { id=Ids.New(),items=new[] { new { productId,quantity=5 } } };
+        var part = new { id=Ids.New(),items=new[] { new { productId,quantity=5,expectedPending=8 } } };
         await Call(c,path+"/consume",part);
         var retry = await Call(c,path+"/consume",part);
         Assert.Equal("3.0000",Value(retry.GetProperty("items")[0],"remaining"));
-        await Call(c,path+"/consume",part with { items=new[] { new { productId,quantity=2 } } },409);
+        await Call(c,path+"/consume",part with { items=new[] { new { productId,quantity=2,expectedPending=8 } } },409);
         await Call(c,path+"/consume",part with { id=Ids.New() },409);
         Assert.Equal("2.0000",Value(await Balance(c,warehouseId,productId),"available"));
         await Call(c,path+"/release",new {});

@@ -1254,3 +1254,9 @@ Use status=critical, attention, regular, reference_issue ou reference_expired pa
 Aplique a migration EF `20261219160000_ComplianceHistory` antes da API e do Worker. A coluna JSONB compliance_history herda o escopo do emitente. O Worker precisa atualizar a coluna e consultar regras, produtos, unidades e variantes. O ReferenceMonitor existente registra uma medição por estabelecimento por dia de São Paulo, mesmo quando o download NCM falha. O cálculo usa os dados locais de venda interna a consumidor final na data da execução. Não há preenchimento retroativo.
 
 Central Fiscal → Cobertura → Histórico de conformidade consulta GET /tax/coverage/history com fiscal.read e products.read. Filtros opcionais from e to inclusivos. Use excel=true para XLSX. Últimas 90 medições, percentual de regulares sobre produtos ativos, até 20 SKUs de exemplo por movimento. Novos críticos incluem novas entradas críticas. Resolvidos continuam ativos e deixaram de ser críticos, inclusive por mudança para atenção. Os movimentos usam a medição anterior mesmo fora do filtro. A primeira medição e mudanças de UF, regime ou ativação das referências reiniciam a comparação. Dias sem produtos não têm percentual.
+
+### Operações pendentes de estoque na web
+
+Em Saldos → Reservas ativas, use Consumir reserva para revisar a quantidade em unidades de estoque. Nas transferências entre lojas, use Expedir transferência e registre o recebimento ou extravio por linha. Confira a sequência de lotes e séries antes de confirmar. O extravio exige justificativa e permissão de ajuste.
+
+O documento informa pendingLots na ordem de alocação. Cada item pode informar expectedPending em unidades de estoque. O servidor compara o saldo sob a trava da empresa e responde 409 se ele mudou. Reenviar a mesma operação na tela de revisão preserva o UUID. Após fechar ou recarregar a página, consulte o documento antes de iniciar outra operação.

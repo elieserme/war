@@ -10,7 +10,8 @@ internal sealed record Batch(string Code, decimal Quantity = 1, DateOnly? Expira
     DateOnly? ManufacturingDate = null, Guid? LotId = null);
 internal sealed record Item(Guid ProductId, Guid? VariantId = null, decimal? Quantity = null,
     string? Direction = null, decimal? UnitCost = null, decimal? NewQuantity = null, string? Notes = null,
-    Batch[]? Lots = null, decimal? CountedQuantity = null, Guid? PackageId = null);
+    Batch[]? Lots = null, decimal? CountedQuantity = null, Guid? PackageId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ExpectedPending = null);
 internal sealed record Command(Guid WarehouseId = default, Item[]? Items = null, Guid? Id = null,
     string? Reason = null, string? Notes = null, Guid FromWarehouseId = default, Guid ToWarehouseId = default,
     string Scope = "full", Guid? CategoryId = null, bool Freeze = true, string? Reference = null,

@@ -30,6 +30,9 @@ internal sealed partial class CatalogService
             closedAt = doc.CompletedAt, doc.ExpiresAt, doc.Reference, doc.Freeze,
             items = lines.Select(l => new { l.Id, l.ProductId, l.VariantId, quantity = Qty(l.Quantity),
                 received = Qty(l.Received), lost = Qty(l.Lost), lossReason = l.Notes,
+                pendingLots = doc.Status == "in_transit"
+                    ? Slice(l.Lots,l.Received+l.Lost,l.Quantity-l.Received-l.Lost).Select(BatchView)
+                    : doc.Status == "active" ? Slice(l.Lots,l.Consumed,l.Quantity-l.Consumed).Select(BatchView) : null,
                 consumed = Qty(l.Consumed), remaining = Qty(doc.Status == "active" ? l.Quantity - l.Consumed : 0),
                 inTransit = Qty(doc.Status == "in_transit" ? l.Quantity - l.Received - l.Lost : 0),
                 expectedQuantity = Qty(hide ? null : l.Expected), countedQuantity = Qty(l.Counted), l.CountedAt, l.CountedBy,
@@ -124,6 +127,8 @@ internal sealed partial class CatalogService
             if (index < 0 || used.Any(x => x.VariantId == pos.Variant.Id)) throw Invalid("variantId");
             var line = lines[index];
             var qty = await Units(pos,item);
+            if (item.ExpectedPending.HasValue && item.ExpectedPending != line.Quantity-line.Consumed)
+                throw Conflict("stale_pending");
             if (qty > line.Quantity-line.Consumed) throw Conflict("excess_consumption");
             var batches = Slice(line.Lots,line.Consumed,qty);
             await Allocate(pos,qty,batches,"release",doc.Kind);

@@ -1,3 +1,4 @@
+import { PendingAction } from './pending-stock-actions';
 /**
  * Estoque > Transferências (04 §11.3): goods from one warehouse to another. A draft is edited;
  * completing it moves the stock out of the origin at its average cost and into the destination.
@@ -252,9 +253,12 @@ export function TransferPage() {
     invalidateStock(queryClient);
     toast.success(message);
   };
+  const origin = warehouses.data?.find(w => w.id === transfer?.fromWarehouseId);
+  const destination = warehouses.data?.find(w => w.id === transfer?.toWarehouseId);
+  const dispatch = origin && destination && origin.storeId !== destination.storeId && transfer?.items[0]?.inTransit != null;
   const complete = useMutation({
-    mutationFn: () => api.post<StockTransfer>(`/stock/transfers/${id}/complete`),
-    onSuccess: (next) => changed(next, 'Transferência concluída: estoque movido.'),
+    mutationFn: () => api.post<StockTransfer>(`/stock/transfers/${id}/${dispatch ? 'dispatch' : 'complete'}`),
+    onSuccess: (next) => changed(next, dispatch ? 'Transferência expedida.' : 'Transferência concluída.'),
     onError: (error) => toast.error(errorMessage(error)),
   });
 
@@ -280,8 +284,8 @@ export function TransferPage() {
               <Pencil /> Editar
             </Link>
           </Button>
-          <Button disabled={complete.isPending} onClick={() => complete.mutate()}>
-            <CheckCheck /> Concluir transferência
+          <Button disabled={complete.isPending || warehouses.isLoading} onClick={() => complete.mutate()}>
+            <CheckCheck /> {dispatch ? 'Expedir transferência' : 'Concluir transferência'}
           </Button>
           <Button
             variant="ghost"
@@ -335,7 +339,20 @@ export function TransferPage() {
                     <div className="text-xs text-muted-foreground">{names.get(item.productId)?.sku}</div>
                     {!!item.lots?.length && <div className="text-xs text-muted-foreground">Lotes/séries: {lotsSummary(item.lots)}</div>}
                   </TableCell>
-                  <TableCell className="text-end">{formatQuantity(item.quantity)}</TableCell>
+                  <TableCell className="text-end">
+                    {formatQuantity(item.quantity)}
+                    {item.received != null && !draft && <div className="text-sm">
+                      Recebido {formatQuantity(item.received)} · Em trânsito {formatQuantity(item.inTransit ?? '0')}
+                      {Number(item.lost) > 0 && <p>Extravio {formatQuantity(item.lost!)} · {item.lossReason}</p>}
+                    </div>}
+                    {manage && transfer.status === 'in_transit' && Number(item.inTransit) > 0 &&
+                      <div className="flex flex-wrap justify-end gap-2 py-2">
+                        <PendingAction<StockTransfer> line={item} operation="receive" path={'/stock/transfers/' + transfer.id}
+                          done={next => changed(next, 'Recebimento registrado.')} />
+                        {can('stock.adjust') && <PendingAction<StockTransfer> line={item} operation="loss"
+                          path={'/stock/transfers/' + transfer.id} done={next => changed(next, 'Extravio registrado.')} />}
+                      </div>}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

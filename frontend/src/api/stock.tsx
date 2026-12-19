@@ -61,7 +61,21 @@ export interface StockMovement {
   lots: { lotId: string; code: string; quantity: string }[];
 }
 
-export type TransferStatus = 'draft' | 'completed' | 'cancelled';
+export type TransferStatus = 'in_transit' | 'draft' | 'completed' | 'cancelled';
+
+export interface PendingLine {
+  id?: string;
+  productId: string;
+  variantId?: string;
+  quantity: string;
+  remaining?: string;
+  consumed?: string;
+  inTransit?: string;
+  received?: string;
+  lost?: string;
+  lossReason?: string;
+  pendingLots?: { code: string; quantity: string }[] | null;
+}
 
 export interface StockTransfer {
   id: string;
@@ -71,7 +85,7 @@ export interface StockTransfer {
   status: TransferStatus;
   completedAt: string | null;
   notes: string | null;
-  items: { id?: string; productId: string; quantity: string; lots?: import('./lots').LotInput[] }[];
+  items: (PendingLine & { lots?: import('./lots').LotInput[] })[];
   createdAt?: string;
 }
 
@@ -128,7 +142,7 @@ export const ADJUSTMENT_REASONS: { value: string; label: string; direction: Dire
   { value: 'initial', label: 'Saldo inicial', direction: 'in' },
 ];
 
-export const TRANSFER_STATUS: Record<TransferStatus, string> = { draft: 'Rascunho', completed: 'Concluída', cancelled: 'Cancelada' };
+export const TRANSFER_STATUS: Record<TransferStatus, string> = { in_transit: 'Em trânsito', draft: 'Rascunho', completed: 'Concluída', cancelled: 'Cancelada' };
 export const COUNT_STATUS: Record<CountStatus, string> = { pending_approval: 'Aguardando aprovação', open: 'Aberto', counting: 'Em contagem', closed: 'Fechado', cancelled: 'Cancelado' };
 export const COUNT_SCOPE: Record<CountScope, string> = { full: 'Todos os produtos', category: 'Uma categoria', selected: 'Produtos escolhidos' };
 

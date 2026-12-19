@@ -1,3 +1,4 @@
+import { ReservationPanel } from './pending-stock-actions';
 /** Estoque > Saldos (06 §5): the balance of each product in each warehouse, below the minimum in red. */
 import { useMemo } from 'react';
 import type { ColumnDef, HeaderContext } from '@/components/erp/data-table/table';
@@ -98,6 +99,7 @@ export function BalancesPage() {
   return (
     <div>
       <PageToolbar />
+      <ReservationPanel />
       <DataTable<StockBalanceRow>
         resource="/stock/balances"
         columns={columns}
