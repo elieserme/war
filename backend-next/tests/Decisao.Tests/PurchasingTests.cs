@@ -139,7 +139,13 @@ public sealed partial class IdentityTests
         await Call(c, preview, new { xml = "<!DOCTYPE NFe>" + xml }, 422);
         await Call(c, preview, new { xml = xml.Replace(dest, issuer) }, 422);
         await Call(c, preview, new { xml = xml.Replace(">23<", ">25<") }, 422);
-        var body = new { xml, supplierId, warehouseId, items = new[] { new { number = 1, productId } } };
+        var order = await Call(c, "../purchase-orders", new { supplierId, warehouseId,
+            items = new[] { new { productId, quantity = 4, unitCost = 10 } } }, 201);
+        var purchaseOrderId = Id(order);
+        var path = "../purchase-orders/" + purchaseOrderId;
+        await Call(c, path + "/send", new {});
+        var body = new { xml, supplierId, warehouseId, purchaseOrderId,
+            items = new[] { new { number = 1, productId, purchaseOrderItemId = Id(FirstLine(order)) } } };
         var draft = await Call(c, import, body, 201);
         await Call(c, import, body, 409);
         Assert.Equal(JsonValueKind.Null, FirstLine(await Call(c, preview, body)).GetProperty("product").ValueKind);
@@ -148,6 +154,27 @@ public sealed partial class IdentityTests
         Assert.Equal("supplier_code", Value(line, "match"));
         Assert.Equal(productId, Id(line.GetProperty("product")));
         Assert.Equal("11.5000", Value(await Balance(c, warehouseId, productId), "averageCost"));
+        Assert.Equal("partially_received", Value(await Call(c, path), "status"));
+        await Call(c, import, body, 409);
+        var secondPrefix = $"352612{issuer}55001000000002112345678";
+        var secondDigit = 11 - secondPrefix.Reverse().Select((ch,i) => (ch - '0') * (2 + i % 8)).Sum() % 11;
+        var secondXml = xml.Replace(key, secondPrefix + (secondDigit >= 10 ? 0 : secondDigit))
+            .Replace("<nNF>1</nNF>", "<nNF>2</nNF>").Replace("<vFrete>4", "<vFrete>6").Replace("<vNF>23", "<vNF>25");
+        var second = body with { xml = secondXml };
+        var next = await Call(c, import, second, 201);
+        await Call(c, $"../purchase-receipts/{Id(next)}/confirm", new {});
+        await Call(c, import, second, 409);
+        var received = await Call(c, path);
+        Assert.Equal("received", Value(received, "status"));
+        Assert.Equal("4.0000", Value(FirstLine(received), "receivedQuantity"));
+        var balance = await Balance(c, warehouseId, productId);
+        Assert.Equal("4.0000", Value(balance, "quantity"));
+        Assert.Equal("12.0000", Value(balance, "averageCost"));
+        var parts = (await Call(c, "../financial-installments?sourceType=purchase_receipt"))
+            .EnumerateArray().ToDictionary(x => x.GetProperty("sourceId").GetGuid(), x => Value(x, "amount"));
+        Assert.Equal(2, parts.Count);
+        Assert.Equal("23.00", parts[Id(draft)]);
+        Assert.Equal("25.00", parts[Id(next)]);
         await using var q = db.Source.CreateCommand("""
             SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
             WHERE n.nspname='purchasing' AND c.relkind='r' AND c.relrowsecurity AND c.relforcerowsecurity
