@@ -1,3 +1,4 @@
+import { ComplianceHistory } from './compliance-history';
 import { CompliancePanel, levels, referenceLabels, type Compliance } from './compliance-panel';
 import { TaxReferences } from './tax-references';
 import { ClassificationExcel } from './classification-excel';
@@ -115,6 +116,7 @@ export function TaxCoverage({ base, scope, manage, update }: {
       {correction && <CoverageCorrection base={base} correction={correction} close={finish} />}
       {batch && update && <ClassificationBatch base={base} products={imported ?? selection} imported={imported} close={finish} />}
       <div hidden={!!correction || (batch && !!update)} className="space-y-4">
+      {!batch && !correction && <ComplianceHistory key={scope} base={base} scope={scope} />}
       {!batch && !correction && <TaxReferences key={scope} base={base} manage={!!manage} scope={scope} today={today} />}
       {update && !batch && !correction && <ClassificationExcel base={base} products={selection}
         review={rows => { setImported(rows); editBatch(true); }} />}

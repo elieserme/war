@@ -298,3 +298,16 @@ it('filters the whole catalog from the compliance panel and shows reference impa
   expect(field('status').value).toBe('reference_expired');
   expect(button('Selecionar página')).toBeTruthy();
 });
+
+it('compares daily regular percentages and displays the resolved products', async () => {
+  const point = { state: 'SP', regime: 'mei', enforce: true, total: 2, attention: 0, openedSkus: [], resolvedSkus: [] };
+  vi.spyOn(api, 'get').mockResolvedValue([
+    { ...point, day: '2026-12-19', regular: 1, critical: 1, percent: 50, opened: null, resolved: null },
+    { ...point, day: '2026-12-20', regular: 2, critical: 0, percent: 100, opened: 0, resolved: 1, resolvedSkus: ['MON1'] },
+  ]);
+  await mount();
+  button('Histórico de conformidade')!.click();
+  await vi.waitFor(() => expect(host.textContent).toContain('+50 p.p.'));
+  expect(host.textContent).toContain('MON1');
+  expect(button('Exportar histórico (.xlsx)')?.disabled).toBe(false);
+});
