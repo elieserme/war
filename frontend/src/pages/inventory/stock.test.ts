@@ -1,3 +1,4 @@
+import { operationId, prepareLine } from './pending-stock';
 import { describe, expect, it } from 'vitest';
 import { addLine, itemsToLines, linesToReceiptItems, purchaseTotals } from '@/api/purchases';
 import { purchaseBody, emptyPurchase } from '@/pages/purchasing/purchase-form-page';
@@ -92,4 +93,17 @@ it('keeps inventory counts separate for variants of the same product', () => {
   expect(changedCounts(rows, { v1: '2', v2: '0' })).toEqual([
     { productId: 'a', variantId: 'v2', countedQuantity: '0' },
   ]);
+});
+
+it('reviews only the remaining batches with exact four-place quantities', () => {
+  const line = { productId: 'p', variantId: 'v', quantity: '9', inTransit: '1.2000', remaining: '0.1000',
+    pendingLots: [{ code: 'A', quantity: '0.1000' }, { code: 'B', quantity: '1.1000' }] };
+  const result = prepareLine(line, 'loss', '0,3001');
+  expect(result?.item.lots).toEqual([{ code: 'A', quantity: '0.1000' }, { code: 'B', quantity: '0.2001' }]);
+  expect(result?.after).toBe('0.8999');
+  expect(result?.item.expectedPending).toBe('1.2000');
+  expect(prepareLine(line, 'consume', '0.1')?.item.lots).toBeUndefined();
+  expect(prepareLine(line, 'consume', '0.2')).toBeNull();
+  for (const bad of ['0', '-1', '1.2001', '1e0', '0.00001']) expect(prepareLine(line, 'receive', bad)).toBeNull();
+  expect(operationId()).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
 });
