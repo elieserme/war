@@ -101,3 +101,22 @@ it('keeps reference alerts opt-in and saves the selected category', async () => 
     ...policy, categories: [...policy.categories, rule.key],
   }));
 });
+
+it('saves a stock expiry window for a tracked product', async () => {
+  const rule = { key: 'stock_expiry', label: 'Estoque com validade próxima', critical: false };
+  vi.spyOn(api, 'get').mockResolvedValueOnce({ ...settings, rules: [...settings.rules, rule] })
+    .mockResolvedValue({ products: [{ scope: 'product', id: 'item', label: 'Produto A' }], categories: [] });
+  const put = vi.spyOn(api, 'put').mockResolvedValue(settings);
+  await mount();
+  checks()[5].click();
+  await vi.waitFor(() => expect(host.textContent).toContain('Produto A'));
+  const picker = host.querySelector<HTMLSelectElement>('select[aria-label="Adicionar prazo"]')!;
+  picker.value = 'product/item';
+  picker.dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(() => expect(host.querySelector('input[type=number]')).toBeTruthy());
+  button().click();
+  await vi.waitFor(() => expect(put).toHaveBeenCalledWith('/store/alert-settings', {
+    ...policy, categories: [...policy.categories, rule.key],
+    expiryWindows: [{ scope: 'product', id: 'item', days: 30 }],
+  }));
+});

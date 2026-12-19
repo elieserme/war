@@ -68,6 +68,7 @@ export function LotsPage() {
         cell: ({ row }) => (
           <div className="min-w-0">
             <div className="truncate font-mono font-medium text-foreground">{row.original.code}</div>
+            {row.original.batchCode && <span>Lote {row.original.batchCode}</span>}
             <div className="text-xs text-muted-foreground">{TRACKING[row.original.kind]}</div>
           </div>
         ),
@@ -102,6 +103,8 @@ export function LotsPage() {
         onRowClick={(row) => navigate(`/inventory/lots/${row.id}`)}
         toolbar={
           <>
+            <Input aria-label="Lote de fabricação" placeholder="Lote de fabricação" className="h-8 w-44"
+              value={params.get('batchCode') ?? ''} onChange={event => setFilter('batchCode', event.target.value || null)} />
             <WarehouseFilter value={params.get('warehouseId')} onChange={(value) => setFilter('warehouseId', value)} />
             <Select value={params.get('kind') ?? ALL} onValueChange={(value) => setFilter('kind', value === ALL ? null : value)}>
               <SelectTrigger size="sm" className="w-40" aria-label="Tipo">
@@ -208,7 +211,7 @@ export function LotPage() {
       <PageToolbar
         title={
           <span className="flex items-center gap-3">
-            <span className="font-mono">{lot.code}</span> <Badge variant="secondary">{TRACKING[lot.kind]}</Badge>
+            <span className="font-mono">{lot.code}</span> {lot.batchCode && <Badge variant="secondary">Lote {lot.batchCode}</Badge>} <Badge variant="secondary">{TRACKING[lot.kind]}</Badge>
           </span>
         }
         description={

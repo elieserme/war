@@ -60,6 +60,69 @@ public sealed partial class IdentityTests
     }
 
     [Fact]
+    public async Task SerialBatchExpiryUsesProductOverrideAndSuppressesEmptyStock()
+    {
+        const string root = "820012370001";
+        using var c = await Shop(root);
+        var path = await TaxPath(c,root);
+        var store = (await Call(c,"me")).GetProperty("stores")[0].GetGuid();
+        var warehouse = Id((await Call(c,"../warehouses?isDefault=true"))[0]);
+        var categoryId = await Create(c,"product-categories",new { name="Perecíveis" });
+        var productId = await Create(c,"products",new { sku="SER",name="Teste",tracking="serial",
+            categoryId,salePrice=10,unitId=await UnitId(c) });
+        var now = DateTimeOffset.UtcNow;
+        var expirationDate = ReferenceHistory.Day(now).AddDays(40);
+        object[] serials = [new {code="S1",batchCode="B1",quantity=1,expirationDate},
+            new {code="S2",batchCode="B1",quantity=1,expirationDate}];
+        await Adjust(c,warehouse,productId,2,4,lots:serials);
+        var found = await Call(c,"../stock/lots?batchCode=b1");
+        Assert.Equal(2,found.GetArrayLength());
+        Assert.All(found.EnumerateArray(),x=>Assert.Equal("B1",Value(x,"batchCode")));
+        await Adjust(c,warehouse,productId,-1,status:409,lots:[new {code="S1",batchCode="B2",quantity=1}]);
+        var cs = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN"))
+            { Database = new NpgsqlConnectionStringBuilder(db.Connection).Database,Pooling = false };
+        await using var owner = new NpgsqlConnection(cs.ConnectionString);
+        await owner.OpenAsync();
+        await using var cmd = new NpgsqlCommand("SELECT tenant_id,company_id FROM fiscal.issuer WHERE store_id=@store",owner);
+        cmd.Parameters.AddWithValue("store",store);
+        await using var read = await cmd.ExecuteReaderAsync();
+        Assert.True(await read.ReadAsync());
+        var target = new FiscalTarget(read.GetGuid(0),read.GetGuid(1),store,"stock@example.invalid");
+        var worker = Ids.New();
+        var config = app.Services.GetRequiredService<IConfiguration>();
+        const string prefix = "FiscalAlerts:Targets:0:";
+        config[prefix+"TenantId"] = target.TenantId.ToString();
+        config[prefix+"CompanyId"] = target.CompanyId.ToString();
+        config[prefix+"StoreId"] = store.ToString();
+        config[prefix+"Recipient"] = target.Recipient;
+        var route = await FiscalPath(c)+"/alert-settings";
+        var options = await Call(c,route+"/expiry-options?term=SER");
+        Assert.Equal(productId,Id(Assert.Single(options.GetProperty("products").EnumerateArray())));
+        var category = new ExpiryWindow("category",categoryId,45);
+        var policy = new FiscalPreferences(0,true,[target.Recipient],"warning",0,0,
+            ["stock_expiry"],[category,new ExpiryWindow("product",productId,10)]);
+        using var invalid = await c.PutAsJsonAsync(route,policy with {ExpiryWindows=[category,category]});
+        Assert.Equal(422,(int)invalid.StatusCode);
+        (await c.PutAsJsonAsync(route,policy)).EnsureSuccessStatusCode();
+        var sender = new FiscalNotifications(db.Session,new DispatchClock {Time=now});
+        var protector = TestKeys.CreateProtector(MailMessageData.Purpose);
+        Task<int> Queue() => sender.Scan(target,worker,x=>protector.Protect(x),default);
+        Assert.Equal(0,await Queue());
+        (await c.PutAsJsonAsync(route,policy with {Revision=1,ExpiryWindows=[category]})).EnsureSuccessStatusCode();
+        Assert.Equal(1,await Queue());
+        Assert.Equal(0,await Queue());
+        var notice = Assert.Single(await Deliver(),x=>x.Recipient==target.Recipient).Alert!;
+        Assert.Equal(2,notice.Count);
+        Task<System.Net.Mail.MailMessage?> Prepare() =>
+            sender.Prepare(target,worker,notice,target.Recipient,"from@example.invalid",default);
+        using var draft = await Prepare();
+        Assert.NotNull(draft);
+        Assert.Contains("2 lotes",draft.Body);
+        await Adjust(c,warehouse,productId,-2,lots:serials);
+        Assert.Null(await Prepare());
+    }
+
+    [Fact]
     public void ReferenceNoticeWarningsAreSeparateAndDoNotReportFalseRemovals()
     {
         var item = new ReferenceEvent(DateTimeOffset.UtcNow,"unavailable",1,0,0,0,0,0,[]);

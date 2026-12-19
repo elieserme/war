@@ -7,7 +7,7 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
-    private static object BatchView(Batch b) => new { b.LotId, b.Code, quantity = Qty(b.Quantity), b.ExpirationDate, b.ManufacturingDate };
+    private static object BatchView(Batch b) => new { b.LotId, b.Code, b.BatchCode, quantity = Qty(b.Quantity), b.ExpirationDate, b.ManufacturingDate };
     private static DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "America/Sao_Paulo"));
 
     private async Task<Batch[]> Allocate(Position p, decimal delta, Batch[] input, string action, string reason)
@@ -52,6 +52,8 @@ internal sealed partial class CatalogService
         foreach (var pick in input)
         {
             var code = Text(pick.Code, "lots.code", 100).ToUpperInvariant();
+            var batchCode = pick.BatchCode == null ? null : Text(pick.BatchCode,"lots.batchCode",100).ToUpperInvariant();
+            if (!serial && batchCode != null) throw Invalid("lots.batchCode");
             if (!used.Add(code) || serial && pick.Quantity != 1 || pick.ExpirationDate < pick.ManufacturingDate)
                 throw Invalid("lots");
             await CheckQuantity(p, pick.Quantity);
@@ -60,12 +62,12 @@ internal sealed partial class CatalogService
             if (lot == null)
             {
                 if (!incoming) throw Conflict("lot_not_found");
-                lot = Record(new Lot { VariantId = variant, Code = code, Kind = kind,
+                lot = Record(new Lot { VariantId = variant, Code = code, Kind = kind, BatchCode = batchCode,
                     ExpirationDate = pick.ExpirationDate, ManufacturingDate = pick.ManufacturingDate });
             }
             else if (incoming && serial && reason is not ("transfer_in" or "reversal"))
                 throw Conflict("duplicate_serial");
-            if (pick.LotId != null && pick.LotId != lot.Id ||
+            if (batchCode != null && batchCode != lot.BatchCode || pick.LotId != null && pick.LotId != lot.Id ||
                 pick.ExpirationDate != null && pick.ExpirationDate != lot.ExpirationDate ||
                 pick.ManufacturingDate != null && pick.ManufacturingDate != lot.ManufacturingDate)
                 throw Conflict("lot_mismatch");
@@ -83,7 +85,7 @@ internal sealed partial class CatalogService
             else if (action == "hold") balance.Reserved += pick.Quantity;
             else balance.Quantity += incoming ? pick.Quantity : -pick.Quantity;
             if (balance.Quantity < balance.Reserved || balance.Reserved < 0) throw Conflict("insufficient_lot_stock");
-            result.Add(new Batch(code, pick.Quantity, lot.ExpirationDate, lot.ManufacturingDate, lot.Id));
+            result.Add(new Batch(code, pick.Quantity, lot.ExpirationDate, lot.ManufacturingDate, lot.Id, lot.BatchCode));
         }
         if (result.Sum(x => x.Quantity) != amount) throw Invalid("lots.quantity");
         return result.ToArray();
@@ -95,6 +97,7 @@ internal sealed partial class CatalogService
         var warehouse = Filter("warehouseId");
         var store = Filter("storeId");
         var product = Filter("productId");
+        var batch = Query("batchCode")?.Trim().ToUpperInvariant();
         var code = Query("code")?.ToUpperInvariant();
         DateOnly? cutoff = null;
         if (Query("expiresBefore") is string raw)
@@ -115,14 +118,14 @@ internal sealed partial class CatalogService
                     where (id == null || l.Id == id) && (warehouse == null || w.Id == warehouse) &&
                         (store == null || w.StoreId == store) && (product == null || p.Id == product) &&
                         (cutoff == null || l.ExpirationDate <= cutoff) && (!inStock || b.Quantity > 0) &&
-                        (code == null || l.Code == code)
+                        (batch == null || l.BatchCode == batch) && (code == null || l.Code == code)
                     orderby l.Code, l.Id
                     select new { l, b, w, s, v, p };
         var rows = await query.ToListAsync(Ct);
         var list = rows.GroupBy(x => x.l.Id).Select(g =>
         {
             var x = g.First();
-            return new { x.l.Id, productId = x.p.Id, x.l.VariantId, x.v.Sku, x.p.Name, x.l.Kind, x.l.Code,
+            return new { x.l.Id, productId = x.p.Id, x.l.VariantId, x.v.Sku, x.p.Name, x.l.Kind, x.l.Code, x.l.BatchCode,
                 x.l.ExpirationDate, x.l.ManufacturingDate, expired = x.l.ExpirationDate < today,
                 expiringSoon = x.l.ExpirationDate >= today && x.l.ExpirationDate <= horizon && g.Any(y => y.b.Quantity > 0), x.l.CreatedAt,
                 quantity = Qty(g.Sum(y => y.b.Quantity)), x.p.Location,

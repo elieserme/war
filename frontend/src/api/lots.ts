@@ -11,8 +11,8 @@ import { api } from './client';
 import type { Schema } from './types';
 
 export type Tracking = 'none' | 'serial' | 'lot';
-export type LotInput = Schema<'LotInput'>;
-export type StockLot = Schema<'StockLot'>;
+export type LotInput = Schema<'LotInput'> & { batchCode?: string | null };
+export type StockLot = Schema<'StockLot'> & { batchCode?: string | null };
 export type StockLotEvent = Schema<'StockLotEvent'>;
 export type StockLotTrace = Schema<'StockLotTrace'>;
 
@@ -25,6 +25,7 @@ export const TRACKING_HINT: Record<Tracking, string> = {
 
 /** A lot of a line as typed in a form: the quantity in pt-BR text. */
 export interface LotLine {
+  batchCode?: string;
   code: string;
   quantity: string;
   expirationDate: string;
@@ -39,6 +40,7 @@ const num = (text: string | null | undefined) => Number(text ?? 0) || 0;
 export function lotLines(lots: LotInput[] | null | undefined): LotLine[] {
   return (lots ?? []).map((lot) => ({
     code: lot.code,
+    ...(lot.batchCode ? { batchCode: lot.batchCode } : {}),
     quantity: lot.quantity ? String(Number(lot.quantity)).replace('.', ',') : '1',
     expirationDate: lot.expirationDate ?? '',
     manufacturingDate: lot.manufacturingDate ?? '',
@@ -51,6 +53,7 @@ export function lotsBody(lines: LotLine[] | undefined, tracking: Tracking = 'lot
     .filter((line) => line.code.trim())
     .map((line) => ({
       code: line.code.trim(),
+      ...(line.batchCode?.trim() ? { batchCode: line.batchCode.trim() } : {}),
       quantity: tracking === 'serial' ? '1' : (parseDecimal(line.quantity) ?? '1'),
       expirationDate: line.expirationDate || null,
       manufacturingDate: line.manufacturingDate || null,

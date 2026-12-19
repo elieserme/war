@@ -67,6 +67,7 @@ public sealed class Movement : StockRow
 
 public sealed class Lot : StockRow
 {
+    public string? BatchCode { get; set; }
     public Guid VariantId { get; set; }
     public required string Code { get; set; }
     public required string Kind { get; set; }

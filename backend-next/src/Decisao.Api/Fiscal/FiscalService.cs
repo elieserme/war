@@ -29,6 +29,8 @@ internal static class FiscalRoutes
             f.Fiscal.AlertHistory(storeId,before,filter));
         group.MapPost("/alert-history/{id:guid}/retry",(Guid storeId,Guid id,RecheckInput input,AuthFlow f) =>
             f.Fiscal.RetryAlert(storeId,id,input));
+        group.MapGet("/alert-settings/expiry-options", (Guid storeId,string? term,AuthFlow f) =>
+            f.Fiscal.ExpiryOptions(storeId,term));
         group.MapGet("/alert-settings", (Guid storeId,AuthFlow f) => f.Fiscal.AlertSettings(storeId));
         group.MapPut("/alert-settings", (Guid storeId,FiscalPreferences input,AuthFlow f) => f.Fiscal.AlertSettings(storeId,input));
         group.MapGet("/indicators", (Guid storeId,DateOnly from,DateOnly to,string? model,AuthFlow f) =>

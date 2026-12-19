@@ -7,7 +7,8 @@ internal sealed record NewStore(string Name);
 internal sealed record WarehouseInput(Guid StoreId, string Code, string Name, bool IsDefault = false,
     bool Active = true, bool AllowSale = true, string? Location = null);
 internal sealed record Batch(string Code, decimal Quantity = 1, DateOnly? ExpirationDate = null,
-    DateOnly? ManufacturingDate = null, Guid? LotId = null);
+    DateOnly? ManufacturingDate = null, Guid? LotId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BatchCode = null);
 internal sealed record Item(Guid ProductId, Guid? VariantId = null, decimal? Quantity = null,
     string? Direction = null, decimal? UnitCost = null, decimal? NewQuantity = null, string? Notes = null,
     Batch[]? Lots = null, decimal? CountedQuantity = null, Guid? PackageId = null,

@@ -48,3 +48,8 @@ test('each movement links to its document', () => {
   expect(documentPath('stock_adjustment', 'a1')).toBeNull();
   expect(documentPath('sales_order', null)).toBeNull();
 });
+
+test('preserves a manufacturing batch and expiry across serial input and editing', () => {
+  const lines = ['S1', 'S2'].map(code => ({ code, batchCode: 'B1', quantity: '1', expirationDate: '2028-01-01', manufacturingDate: '' }));
+  expect(lotLines(lotsBody(lines, 'serial'))).toEqual(lines);
+});
