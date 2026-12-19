@@ -124,6 +124,8 @@ public sealed partial class IdentityTests
             if (!page.GetProperty("more").GetBoolean()) break;
         }
         Assert.Equal(1, seen);
+        foreach (var invalid in new[] { "2026-12-19", "broken", new string('a',1025) })
+            Assert.Equal("sync_reset",Value(await Call(a,path+"&since="+invalid,status:410),"code"));
         await Call(b, path + "&since=" + cursor, status: 410);
         await Call(a, "../sync/changes?since=" + cursor, status: 410);
         Assert.Empty((await Call(a, path + "&since=" + cursor)).GetProperty("changes").EnumerateArray());
