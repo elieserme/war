@@ -100,13 +100,15 @@ internal sealed partial class CatalogService
         var newBalance = p.Balance.Quantity + delta;
         if (newBalance >= 100000000000000m) throw Invalid("quantity");
         if (p.Balance.Available + delta < 0) throw Conflict("insufficient_stock");
-        var cost = delta > 0 || reversal.HasValue ? inputCost ?? p.Cost.Average : p.Cost.Average;
+        // Multiple portions may reference one receipt. ReversalOf is unique for full reversals.
+        var reverseCost = reversal.HasValue || (type == "purchase" && reason == "purchase_return" && delta < 0);
+        var cost = delta > 0 || reverseCost ? inputCost ?? p.Cost.Average : p.Cost.Average;
         Number(cost, "unitCost", 4);
         var applied = await Allocate(p, delta, lots, "move", reason);
         if (!internalTransfer)
         {
             var before = p.Cost.Average;
-            try { p.Cost.Apply(delta, cost, reversal.HasValue && delta < 0); }
+            try { p.Cost.Apply(delta, cost, reverseCost && delta < 0); }
             catch (InvalidOperationException) { throw Conflict("cost_reconciliation_required"); }
             Number(p.Cost.Quantity, "quantity", 4);
             Number(p.Cost.Average, "unitCost", 4);

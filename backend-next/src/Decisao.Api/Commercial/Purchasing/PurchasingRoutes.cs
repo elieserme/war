@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Decisao.Api.Auth;
 
 namespace Decisao.Api.Commercial;
@@ -15,16 +16,21 @@ internal sealed record OrderShare(Guid OrderId, Guid OrderLineId, decimal BaseQu
 internal sealed record PurchaseItem(Guid ProductId, decimal Quantity, decimal UnitCost, Guid? Id = null,
     Guid? VariantId = null, Guid? PackageId = null, string? Description = null, string? SupplierSku = null,
     decimal DiscountAmount = 0, Guid? PurchaseOrderItemId = null, Batch[]? Lots = null,
-    bool UpdateSalePrice = false, decimal? NewSalePrice = null, OrderShare[]? Allocations = null);
+    bool UpdateSalePrice = false, decimal? NewSalePrice = null, OrderShare[]? Allocations = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? WeightKg = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? VolumeLiters = null);
 
 internal sealed record PurchaseLine(Guid Id, Guid ProductId, Guid VariantId, Guid PackageId, string Description,
     string Sku, string? SupplierSku, decimal Factor, decimal Quantity, decimal UnitCost, decimal DiscountAmount,
     decimal Total, Guid? PurchaseOrderItemId, Batch[] Lots, decimal? NewSalePrice, decimal ApportionedCosts = 0,
-    decimal ReceivedQuantity = 0, Guid? MovementId = null, OrderShare[]? Allocations = null, string? Unit = null)
+    decimal ReceivedQuantity = 0, Guid? MovementId = null, OrderShare[]? Allocations = null, string? Unit = null,
+    decimal? WeightKg = null, decimal? VolumeLiters = null, decimal ReturnedQuantity = 0, Guid? ReceiptLineId = null)
 {
     public decimal BaseQuantity => Quantity * Factor;
     public decimal LandedCost => decimal.Round((Total + ApportionedCosts) / BaseQuantity, 4, MidpointRounding.AwayFromZero);
 }
+
+internal sealed record ReceiptPortion(Guid LineId, decimal Quantity, decimal? ExpectedReturned, string Reason);
 
 internal sealed record PurchaseAction(string? Reason = null, Guid? PriceListId = null);
 
@@ -51,6 +57,9 @@ internal static class PurchasingRoutes
         foreach (var action in new[] { "confirm", "return", "approve-prices" })
             api.MapPost("/purchase-receipts/{id:guid}/" + action, (AuthFlow f, Guid id, PurchaseAction? body) =>
                 f.Commercial.PurchaseActionFor("receipt", id, action, body));
+        api.MapGet("/purchase-receipts/cost-measures", () => Results.Ok(new { enabled = true }));
+        api.MapPost("/purchase-receipts/{id:guid}/return-item", (AuthFlow f, Guid id, ReceiptPortion body) =>
+            f.Commercial.ReturnReceiptItem(id, body));
         api.MapGet("/purchase-returns", (AuthFlow f) => f.Commercial.ReadPurchases("return"));
         api.MapGet("/purchase-returns/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.ReadPurchases("return", id));
         api.MapPost("/purchase-receipts/parse-nfe-xml", (AuthFlow f, InvoiceInput body) => f.Commercial.Invoice(body, false));

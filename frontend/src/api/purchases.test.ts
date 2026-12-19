@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { initialChoices, nfeImportBody, nfeUnitCost, type NfePreview, unresolved } from './purchases';
+import { positiveMeasure, linesToReceiptItems, itemsToLines, type PurchaseReceiptItem, initialChoices, nfeImportBody, nfeUnitCost, type NfePreview, unresolved } from './purchases';
 
 const item = (number: number, extra: Partial<NfePreview['items'][number]> = {}): NfePreview['items'][number] => ({
   number,
@@ -58,4 +58,13 @@ describe('the import of the NF-e', () => {
     expect(nfeUnitCost(item(1), '0')).toBeNull();
     expect(nfeUnitCost(item(1), '')).toBeNull();
   });
+});
+
+test('receipt measures round-trip without changing the default payload', () => {
+  const lines = itemsToLines([{ productId: 'p', quantity: '2', unitCost: '10', weightKg: '1.2500' } as PurchaseReceiptItem]);
+  expect(lines[0].measure).toBe('1,25');
+  expect(linesToReceiptItems(lines)[0]).not.toHaveProperty('weightKg');
+  expect(linesToReceiptItems(lines, 'weightKg')[0]).toHaveProperty('weightKg', '1.25');
+  expect(linesToReceiptItems(lines, 'volumeLiters')[0]).toHaveProperty('volumeLiters', '1.25');
+  for (const value of ['', '0', '-1', '1,12345', '1.000,5', '100000000']) expect(positiveMeasure(value)).toBeNull();
 });

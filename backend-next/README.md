@@ -298,9 +298,25 @@ Para conferir um pedido de 100 unidades em três entregas, envie o corpo abaixo 
 
 Uma linha pode atender vários pedidos enviados do mesmo fornecedor, depósito e variação. Omita os dois campos de pedido do exemplo e preencha `items[].allocations` com objetos contendo `orderId`, `orderLineId` e `baseQuantity`. A soma precisa cobrir a linha inteira na unidade base. A confirmação registra os vínculos em `purchasing.receipt_allocation`. Um rascunho não reserva quantidades. A API confere os saldos novamente sob a trava da empresa e rejeita excesso ou uma segunda confirmação com HTTP 409.
 
+### Devolução por item
+
+Na tela do recebimento, use **Devolver mercadoria**, escolha uma linha e informe a quantidade na unidade da compra e o motivo. O servidor informa a disponibilidade em `canReturnItem`. A rota `POST /v1/purchase-receipts/{id}/return-item` recebe `lineId`, `quantity`, `expectedReturned` (quantidade já devolvida na linha, inicialmente zero) e `reason`. Quando o saldo mudou, consulte o recebimento antes de tentar novamente. O servidor recusa a repetição com saldo antigo (409).
+
+Cada operação gera uma devolução e uma saída pelo custo original. O pedido continua recebido. A partir da primeira parcela, use a mesma rota para o restante. A situação passa de `partially_returned` a `returned` ao esgotar todas as linhas. Consulte `returnedQuantity` no recebimento e `receiptLineId` na devolução.
+
+Disponível para recebimentos manuais sem chave, número de nota, XML, lotes, séries ou seguro. Aceita frete ou outras despesas isoladamente. O fluxo não emite documento fiscal. O estorno integral existente permanece disponível para recebimentos confirmados sem devoluções anteriores.
+
+### Abatimento e crédito com fornecedor
+
+Se a compra gerou título, a devolução reduz o saldo das parcelas por vencimento e número, preservando as baixas. O título e cada parcela exibem `creditedAmount` e `remaining`. Sem título, só há a saída de estoque. Cancelamentos continuam bloqueados quando há baixa.
+
+Uma compra de R$ 50 com R$ 30 pagos e R$ 30 devolvidos gera R$ 20 de abatimento e R$ 10 a receber. Se já foi quitada, os R$ 30 viram crédito. A base é o principal, sem reverter juros, descontos ou tarifas de pagamento. Cada devolução com excedente cria um recebível do fornecedor com vencimento na data da devolução. Consulte `GET /v1/financial-titles?sourceType=purchase_return`. O campo `sourceId` identifica a devolução e `originalReceiptId` identifica o recebimento.
+
+O lançamento reduz o estoque contra fornecedores e, no excedente, contra contas a receber. Não reconhece receita nem movimenta caixa. Registre a baixa do crédito ao receber o reembolso. O estorno de um pagamento da compra é bloqueado quando existe crédito gerado. Não há compensação automática em compras futuras.
+
 ### Custo e histórico
 
-A linha conserva descrição, SKU, unidade, embalagem, fator e valores. Duas caixas de 50 a R$ 15 cada dão 100 unidades a R$ 0,30. O desconto reduz a linha antes do rateio de frete, seguro e despesas pelo valor líquido. A diferença entre parcelas acumuladas arredondadas distribui os centavos. O custo por unidade base usa quatro casas. O estoque calcula a média por estabelecimento e variação. A sugestão de venda usa o valor informado com `updateSalePrice` ou a margem cadastrada sobre o custo da embalagem. Cancelar a compra não reverte um preço já aprovado.
+A linha conserva descrição, SKU, unidade, embalagem, fator e valores. Duas caixas de 50 a R$ 15 cada dão 100 unidades a R$ 0,30. O desconto reduz a linha antes do rateio de frete, seguro e despesas pelo valor líquido. No recebimento manual (`POST /v1/purchase-receipts` e edição de rascunho), informe em todos os itens `weightKg` em kg ou `volumeLiters` em litros para usar essa medida no lugar do valor líquido. Informe o total da linha, positivo, até 99999999 com até quatro casas. Não misture critérios. Por exemplo, 1 e 3 kg dividem R$ 1,01 em R$ 0,25 e R$ 0,76. Reenvie as medidas ao editar. Omitir ambas em todas as linhas restaura o padrão por valor. A diferença entre parcelas acumuladas arredondadas distribui os centavos. O custo por unidade base usa quatro casas. O estoque calcula a média por estabelecimento e variação. A sugestão de venda usa o valor informado com `updateSalePrice` ou a margem cadastrada sobre o custo da embalagem. Cancelar a compra não reverte um preço já aprovado.
 
 A confirmação grava movimentos, lotes, saldos, custo, vínculo fornecedor–código–embalagem, pedidos, parcelas, auditoria e alterações de sincronização em uma transação. Uma parcela de valor zero invalida a operação. Saldo indisponível, custo inconsistente ou parcelas com baixa impedem o estorno. Compras e títulos ficam fora do feed de catálogo.
 
@@ -310,7 +326,7 @@ A confirmação grava movimentos, lotes, saldos, custo, vínculo fornecedor–c�
 2. Cadastre previamente fornecedor e produtos ausentes. Envie o mesmo XML para POST `purchase-receipts/import-nfe` com `warehouseId` e `items`. Informe `number` e `productId` para cada linha. Confirme a embalagem em `packageId`, sobretudo quando a unidade do fornecedor difere da interna. Para rastreáveis informe `lots` em unidades base. O XML é lido em memória. O rascunho guarda os dados extraídos e a chave.
 3. Revise a entrada e confirme. Uma chave já usada em documento não cancelado impede a duplicação. Um código conhecido não pode passar para outra embalagem durante a confirmação.
 
-Esse fluxo trata o XML como dado de entrada. Faltam validação de assinatura e esquema fiscal, consulta à SEFAZ, distribuição por chave, manifestação, escrituração e emissão. A importação recusa notas que exigem outros componentes tributários para fechar o total ou cujo valor não pode ser reproduzido com quatro casas no custo unitário. O cadastro automático por XML, cotações, rateios por peso ou volume e devoluções parciais ficam para etapas posteriores. Ainda é necessário validar as telas e adaptar os clientes aos novos estados, incluindo `returned`.
+Esse fluxo trata o XML como dado de entrada. Faltam validação de assinatura e esquema fiscal, consulta à SEFAZ, distribuição por chave, manifestação, escrituração e emissão. A importação recusa notas que exigem outros componentes tributários para fechar o total ou cujo valor não pode ser reproduzido com quatro casas no custo unitário. O cadastro automático por XML, cotações, rateios por peso ou volume no XML e devoluções parciais de notas importadas ficam para etapas posteriores. Ainda é necessário validar as telas e adaptar os clientes aos novos estados, incluindo `returned`.
 
 ## Financeiro
 

@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { installmentsGap, moneyInput, reversibleTransaction, settlementTotal, titleSource } from '@/api/finance';
+import { outstanding, installmentsGap, moneyInput, reversibleTransaction, settlementTotal, titleSource } from '@/api/finance';
 import { closingDifference } from './cash-page';
 import { emptyTitle, titleBody } from './title-form-page';
 
 describe('finance', () => {
+  it('deducts credits once and links supplier refunds to the receipt', () => {
+    expect(outstanding('50', '30', { creditedAmount: '15' })).toBe(5);
+    expect(outstanding('50', '30', { creditedAmount: '20', remaining: '0.00' })).toBe(0);
+    expect(titleSource({ sourceType: 'purchase_receipt', sourceId: 'dev', originalReceiptId: 'rec' })?.to).toBe('/purchasing/receipts/rec');
+  });
+
   it('a settlement pays amount + interest + fine − discount', () => {
     expect(settlementTotal({ amount: '600,00', interest: '6', fine: '1,50', discount: '0,30' })).toBe(60720);
     expect(settlementTotal({ amount: '', interest: '', fine: '', discount: '' })).toBe(0);

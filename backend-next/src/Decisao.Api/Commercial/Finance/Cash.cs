@@ -23,7 +23,9 @@ internal sealed partial class CatalogService
     };
 
     private static void UpdateStatus(FinanceTitle title, Installment[] parts) =>
-        title.Status = parts.All(p => p.Remaining == 0) ? "paid" : parts.Any(p => p.Paid > 0) ? "partial" : "open";
+        title.Status = parts.All(p => p.Remaining == 0)
+            ? (parts.All(p => p.Credited == p.Amount) ? "credited" : "paid")
+            : parts.Any(p => p.Paid + p.Credited > 0) ? "partial" : "open";
 
     private async Task<(FinanceTitle Title, Installment[] Parts, Installment Part)> LoadDue(Guid id)
     {
@@ -166,6 +168,11 @@ internal sealed partial class CatalogService
                 var (title, parts, part) = await LoadDue(partId);
                 if (title.SaleId is Guid saleId && await Finance<Sale>().AnyAsync(x => x.Id == saleId && x.ReturnedAmount > 0, Ct))
                     throw Conflict("sale_has_returns");
+                var credits = Finance<FinanceTitle>().Where(t => t.Kind == "receivable");
+                if (title.Kind == "payable" && title.ReceiptId is Guid receiptId &&
+                    await Purchases<Purchase>().AnyAsync(r => r.Kind == "return" && r.OriginId == receiptId &&
+                        credits.Any(t => t.ReceiptId == r.Id), Ct))
+                    throw Conflict("purchase_has_supplier_credit");
                 part.Paid -= e.Principal;
                 UpdateStatus(title, parts);
             }

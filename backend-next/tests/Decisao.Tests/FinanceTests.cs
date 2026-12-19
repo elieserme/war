@@ -16,6 +16,73 @@ public sealed partial class IdentityTests
     private static Guid FirstDue(JsonElement title) => Id(title.GetProperty("installments")[0]);
 
     [Fact]
+    public async Task ReturnReducesOldestDueFirstAndPreservesCreditedBalanceOnSettlement()
+    {
+        using var c = await Shop("860012340007");
+        var (warehouseId, productId) = await StockItem(c);
+        var storeId = (await Call(c, "me")).GetProperty("stores")[0].GetGuid();
+        var accountId = await AccountFor(c, storeId, 100);
+        var supplierId = await Supplier(c);
+        var paymentTermId = await Create(c, "payment-terms", new { name = "30/60",
+            installments = new[] { new { days = 30, percent = 50 }, new { days = 60, percent = 50 } } });
+        var id = await Create(c, "purchase-receipts", new { warehouseId, supplierId, paymentTermId,
+            items = new[] { new { productId, quantity = 10, unitCost = 5 } } });
+        var path = "../purchase-receipts/" + id;
+        var lineId = Id(FirstLine(await Call(c, path + "/confirm", new {})));
+        var body = new { lineId, quantity = 6, expectedReturned = 0, reason = "Avaria" };
+        await Call(c, path + "/return-item", body);
+        await Call(c, path + "/return-item", body, 409);
+        var title = await Call(c, "../financial-titles/" + id);
+        Assert.Equal("30.00", Value(title, "creditedAmount"));
+        Assert.Equal("20.00", Value(title, "remaining"));
+        var parts = title.GetProperty("installments");
+        Assert.Equal("25.00", Value(parts[0], "creditedAmount"));
+        Assert.Equal("5.00", Value(parts[1], "creditedAmount"));
+        Assert.Equal("partial", Value(parts[1], "status"));
+        Assert.Empty((await Call(c, "../financial-titles?sourceType=purchase_return")).EnumerateArray());
+        await Call(c, $"../financial-installments/{Id(parts[1])}/settle", new { accountId, amount = 20 });
+        Assert.Equal("80.00", await Current(c, accountId));
+        Assert.Equal("0.00", Value(await Call(c, "../financial-titles/" + id), "remaining"));
+    }
+
+    [Theory]
+    [InlineData("860012340008", 30, "20.00", "10.00")]
+    [InlineData("860012340009", 50, "0.00", "30.00")]
+    public async Task ReturnCreatesOnlyExcessAsSupplierCredit(string tenant, int paid, string reduction, string excess)
+    {
+        using var c = await Shop(tenant);
+        var (warehouseId, productId) = await StockItem(c);
+        var storeId = (await Call(c, "me")).GetProperty("stores")[0].GetGuid();
+        var accountId = await AccountFor(c, storeId, 100);
+        var supplierId = await Supplier(c);
+        var id = await Create(c, "purchase-receipts", new { warehouseId, supplierId,
+            items = new[] { new { productId, quantity = 10, unitCost = 5 } } });
+        var path = "../purchase-receipts/" + id;
+        var lineId = Id(FirstLine(await Call(c, path + "/confirm", new {})));
+        var part = FirstDue(await Call(c, "../financial-titles/" + id));
+        await Call(c, $"../financial-installments/{part}/settle", new { accountId, amount = paid });
+        var payment = Id((await Call(c, "../financial-transactions"))[0]);
+        var before = await Current(c, accountId);
+        var body = new { lineId, quantity = 6, expectedReturned = 0, reason = "Avaria" };
+        await Call(c, path + "/return-item", body);
+        await Call(c, path + "/return-item", body, 409);
+        Assert.Equal(before, await Current(c, accountId));
+        var title = await Call(c, "../financial-titles/" + id);
+        Assert.Equal(reduction, Value(title, "creditedAmount"));
+        Assert.Equal("0.00", Value(title, "remaining"));
+        var credits = await Call(c, "../financial-titles?sourceType=purchase_return");
+        Assert.Equal(1, credits.GetArrayLength());
+        var credit = credits[0];
+        Assert.Equal("receivable", Value(credit, "kind"));
+        Assert.Equal(supplierId, credit.GetProperty("partnerId").GetGuid());
+        Assert.Equal(id, credit.GetProperty("originalReceiptId").GetGuid());
+        Assert.Equal(excess, Value(credit, "remaining"));
+        await Call(c, $"../financial-transactions/{payment}/reverse", new {}, 409);
+        await Call(c, $"../financial-installments/{FirstDue(credit)}/settle", new { accountId });
+        Assert.Equal("80.00", await Current(c, accountId));
+    }
+
+    [Fact]
     public async Task FinancePartialReplayAndReversal()
     {
         using var c = await Shop("860012340001");

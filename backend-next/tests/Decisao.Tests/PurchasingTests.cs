@@ -15,6 +15,56 @@ public sealed partial class IdentityTests
     private static JsonElement FirstLine(JsonElement d) => d.GetProperty("items")[0];
 
     [Fact]
+    public async Task ReturnItemRejectsStaleAndExcessAndClosesReceipt()
+    {
+        using var c = await Shop("850012340010");
+        var (warehouseId, productId) = await StockItem(c);
+        var supplierId = await Supplier(c);
+        var receipt = await Create(c, "purchase-receipts", new { supplierId, warehouseId, generatePayable = false,
+            items = new[] { new { productId, quantity = 3, unitCost = 10 } } });
+        var path = "../purchase-receipts/" + receipt;
+        var lineId = Id(FirstLine(await Call(c, path + "/confirm", new {})));
+        var body = new { lineId, quantity = 1, expectedReturned = 0, reason = "Avaria" };
+        var endpoint = path + "/return-item";
+        var first = await Call(c, endpoint, body);
+        Assert.Equal("partially_returned", Value(first, "status"));
+        Assert.Equal("1.0000", Value(FirstLine(first), "returnedQuantity"));
+        await Call(c, endpoint, body, 409);
+        await Call(c, endpoint, body with { expectedReturned = 1, quantity = 3 }, 422);
+        await Call(c, path + "/return", new { reason = "Avaria" }, 409);
+        await Call(c, path + "/cancel", new {}, 409);
+        Assert.Equal("2.0000", Value(await Balance(c, warehouseId, productId), "quantity"));
+        var last = await Call(c, endpoint, body with { expectedReturned = 1, quantity = 2 });
+        Assert.Equal("returned", Value(last, "status"));
+        Assert.Equal("0.0000", Value(await Balance(c, warehouseId, productId), "quantity"));
+        await Call(c, endpoint, body, 409);
+    }
+
+    [Fact]
+    public async Task ReceiptSharesCostsByTotalWeightOrVolume()
+    {
+        using var c = await Shop("850012340009");
+        var (warehouseId, productId) = await StockItem(c);
+        var supplierId = await Supplier(c);
+        const string path = "../purchase-receipts";
+        object Line(decimal? weightKg, decimal? volumeLiters, int quantity = 1) =>
+            new { productId, quantity, unitCost = 10, weightKg, volumeLiters };
+        object Body(params object[] items) => new { supplierId, warehouseId, freightAmount = 1.01m, items };
+        await Call(c, path, Body(Line(1, null), Line(null, null)), 422);
+        await Call(c, path, Body(Line(1, null), Line(null, 2)), 422);
+        await Call(c, path, Body(Line(null, 0)), 422);
+        await Call(c, path, Body(Line(0.00001m, null)), 422);
+        var id = await Create(c, "purchase-receipts", Body(Line(1, null, 2), Line(3, null)));
+        var draft = await Call(c, $"{path}/{id}");
+        Assert.Equal("0.25", Value(FirstLine(draft), "apportionedCosts"));
+        Assert.Equal("0.76", Value(draft.GetProperty("items")[1], "apportionedCosts"));
+        var other = await Create(c, "purchase-receipts", Body(Line(null, 3), Line(null, 1)));
+        var volume = await Call(c, $"{path}/{other}");
+        Assert.Equal("0.76", Value(FirstLine(volume), "apportionedCosts"));
+        Assert.Equal("31.01", Value(draft, "total"));
+    }
+
+    [Fact]
     public async Task PurchasePartialReceiptsRecheckPendingAndReverse()
     {
         using var c = await Shop("850012340001");

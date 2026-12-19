@@ -153,12 +153,73 @@ internal sealed partial class CatalogService
         }
     }
 
+    private static bool SupportsReceiptPortions(Purchase d) =>
+        d.InvoiceSnapshot == null && d.InvoiceKey == null &&
+        d.InvoiceNumber == null && d.InsuranceAmount == 0 && (d.FreightAmount == 0 || d.OtherCosts == 0) &&
+        Parse<PurchaseLine>(d.Lines).All(x => x.Lots.Length == 0);
+
+    internal async Task<IResult> ReturnReceiptItem(Guid id, ReceiptPortion input)
+    {
+        PermitPurchase("receipt", "confirm");
+        await Lock();
+        var d = await PurchaseById("receipt", id);
+        if (d.Status is not ("confirmed" or "partially_returned") || !SupportsReceiptPortions(d))
+            throw Conflict("receipt_not_eligible");
+        var reason = Text(input.Reason, "reason");
+        var lines = Parse<PurchaseLine>(d.Lines);
+        var index = Array.FindIndex(lines, line => line.Id == input.LineId);
+        if (index < 0) throw Invalid("lineId");
+        var x = lines[index];
+        var prior = x.ReturnedQuantity;
+        if (input.ExpectedReturned != prior) throw Conflict("return_quantity_changed");
+        if (input.Quantity <= 0 || input.Quantity > x.Quantity - prior || decimal.Round(input.Quantity, 4) != input.Quantity)
+            throw Invalid("quantity");
+        var units = input.Quantity * x.Factor;
+        if (decimal.Round(units, 4) != units) throw Invalid("quantity");
+        var pack = await Find<Package>(x.PackageId);
+        if (decimal.Round(input.Quantity, (await Find<Unit>(pack.UnitId)).Decimals) != input.Quantity)
+            throw Invalid("quantity");
+
+        var next = prior + input.Quantity;
+        decimal Portion(decimal amount)
+        {
+            decimal At(decimal q) => q == x.Quantity ? amount : Cents(amount * q / x.Quantity);
+            return At(next) - At(prior);
+        }
+        var net = Portion(x.Total);
+        var discount = Portion(x.DiscountAmount);
+        var costs = Portion(x.ApportionedCosts);
+        var warehouse = await SiteFor(d.WarehouseId);
+        await Expire(warehouse);
+        var source = RegisterPurchase(new Purchase
+        {
+            Kind = "return", Status = "confirmed", OriginId = d.Id, ActorId = db.Scope.ActorId, IssueDate = Today,
+            Number = 1 + (await Purchases<Purchase>().Where(row => row.Kind == "return").MaxAsync(row => (long?)row.Number, Ct) ?? 0),
+            Fingerprint = d.Fingerprint, WarehouseId = d.WarehouseId, StoreId = d.StoreId, SupplierId = d.SupplierId,
+            SupplierName = d.SupplierName, Notes = reason, Subtotal = net + discount, DiscountAmount = discount,
+            FreightAmount = d.FreightAmount > 0 ? costs : 0, OtherCosts = d.OtherCosts > 0 ? costs : 0, Total = net + costs
+        });
+        var pos = await PositionFor(warehouse, x.ProductId, x.VariantId);
+        var movement = await Move(pos, -units, x.LandedCost, "purchase_return", source.Id, "purchase", []);
+        source.Lines = Serialize(new[] { x with
+        {
+            Id = Ids.New(), ReceiptLineId = x.Id, MovementId = movement.Id, Quantity = input.Quantity,
+            Total = net, DiscountAmount = discount, ApportionedCosts = costs, ReturnedQuantity = 0,
+            WeightKg = null, VolumeLiters = null, Allocations = null, NewSalePrice = null
+        } });
+        await ApplyPurchaseCredit(d, source);
+        lines[index] = x with { ReturnedQuantity = next };
+        d.Lines = Serialize(lines);
+        d.Status = lines.All(line => line.ReturnedQuantity == line.Quantity) ? "returned" : "partially_returned";
+        return Results.Ok(PurchaseView(d));
+    }
+
     private async Task UndoReceipt(Purchase d, bool returned)
     {
-        if (d.GeneratePayable && d.Total > 0)
+        if (!returned && d.GeneratePayable && d.Total > 0)
         {
             var title = await Obligations().SingleOrDefaultAsync(x => x.ReceiptId == d.Id, Ct) ?? throw Missing();
-            await ReleaseTitle(title, returned, d.CancelReason);
+            await ReleaseTitle(title, false, d.CancelReason);
         }
         if (!returned) await ApplyOrder(d, -1);
         var warehouse = await SiteFor(d.WarehouseId);
@@ -175,6 +236,7 @@ internal sealed partial class CatalogService
                 FreightAmount = d.FreightAmount, InsuranceAmount = d.InsuranceAmount, OtherCosts = d.OtherCosts, Total = d.Total
             });
         }
+        if (returned) await ApplyPurchaseCredit(d, source);
         var reversed = new List<PurchaseLine>();
         foreach (var x in Parse<PurchaseLine>(d.Lines).Reverse())
         {

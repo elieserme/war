@@ -37,6 +37,9 @@ internal sealed partial class CatalogService
 
     private static object PurchaseView(Purchase d) => new
     {
+        supportsCostMeasures = d.Kind == "receipt",
+        canReturnItem = d.Kind == "receipt" && (d.Status is "confirmed" or "partially_returned") &&
+            SupportsReceiptPortions(d),
         d.Id, d.Number, code = PurchaseCode(d), d.Status, d.StoreId, d.WarehouseId, d.SupplierId, d.SupplierName,
         purchaseOrderId = d.Kind == "receipt" ? d.OriginId : null, requestId = d.Kind == "order" ? d.OriginId : null,
         receiptId = d.Kind == "return" ? d.OriginId : null,
@@ -47,10 +50,13 @@ internal sealed partial class CatalogService
         otherCosts = Money(d.OtherCosts), total = Money(d.Total),
         items = Parse<PurchaseLine>(d.Lines).Select((x,i) => new
         {
+            returnedQuantity = Qty(x.ReturnedQuantity), x.ReceiptLineId,
             x.Id, line = i + 1, x.ProductId, x.VariantId, x.PackageId, x.Description, x.Sku, x.SupplierSku, x.Unit,
             quantity = Qty(x.Quantity), receivedQuantity = Qty(x.ReceivedQuantity), baseQuantity = Qty(x.BaseQuantity),
             factor = Qty(x.Factor), unitCost = Qty(x.UnitCost), landedCost = Qty(x.LandedCost),
             discountAmount = Money(x.DiscountAmount), total = Money(x.Total), apportionedCosts = Money(x.ApportionedCosts),
+            weightKg = x.WeightKg is decimal kg ? Qty(kg) : null,
+            volumeLiters = x.VolumeLiters is decimal liters ? Qty(liters) : null,
             x.PurchaseOrderItemId, x.Allocations, x.MovementId, lots = x.Lots.Select(BatchView),
             updateSalePrice = x.NewSalePrice != null, newSalePrice = x.NewSalePrice is decimal price ? Money(price) : null
         })
@@ -190,7 +196,21 @@ internal sealed partial class CatalogService
         var costs = doc.FreightAmount + doc.InsuranceAmount + doc.OtherCosts;
         doc.Total = doc.Subtotal - doc.DiscountAmount + costs;
         Number(doc.Total, "total");
-        var shares = Shares(costs, lines.Select(x => x.Total).ToArray());
+        var byWeight = input.Items.Any(item => item.WeightKg.HasValue);
+        var byVolume = input.Items.Any(item => item.VolumeLiters.HasValue);
+        if (byWeight || byVolume)
+        {
+            if (kind != "receipt" || (byWeight && byVolume)) throw Invalid("items");
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var item = input.Items[i];
+                var measure = byWeight ? item.WeightKg : item.VolumeLiters;
+                if (measure is not (> 0 and <= 99999999) || decimal.Round(measure.Value, 4) != measure.Value)
+                    throw Invalid(byWeight ? "weightKg" : "volumeLiters");
+                lines[i] = lines[i] with { WeightKg = item.WeightKg, VolumeLiters = item.VolumeLiters };
+            }
+        }
+        var shares = Shares(costs, lines.Select(x => x.WeightKg ?? x.VolumeLiters ?? x.Total).ToArray());
         doc.Lines = Serialize(lines.Select((x,i) => x with { ApportionedCosts = shares[i] }));
         if (kind == "receipt") await ApplyOrder(doc, 0);
         if (id == null) http.Response.Headers.Location = $"/v1/purchase-{kind}s/{doc.Id}";

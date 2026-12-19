@@ -3,14 +3,14 @@
  * with the actions of its status: an order is sent, received (a draft receipt with what is left)
  * or cancelled; a receipt is confirmed (stock in, the cost apportioned, the payable) or cancelled.
  */
-import { ReactNode, useRef } from 'react';
+import { ReactNode, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, CheckCheck, PackageOpen, Pencil, Printer, Send, Trash2 } from '@/components/icons';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import { invalidateAfter } from '@/api/invalidate';
-import { ORDER_STATUS, type PurchaseOrder, type PurchaseOrderItem, type PurchaseReceipt, type PurchaseReceiptItem, RECEIPT_STATUS } from '@/api/purchases';
+import { positiveMeasure, ORDER_STATUS, type PurchaseOrder, type PurchaseOrderItem, type PurchaseReceipt, type PurchaseReceiptItem, RECEIPT_STATUS } from '@/api/purchases';
 import { usePaymentTerms } from '@/api/sales';
 import { usePartnerNames, useWarehouses, warehouseLabel } from '@/api/stock';
 import { useAuth } from '@/auth/auth-context';
@@ -18,6 +18,7 @@ import { useStore } from '@/providers/store-provider';
 import { formatDate, formatDateTime, formatMoney, formatQuantity, toNumber } from '@/shared/format';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -102,7 +103,7 @@ export function PurchasePage({ kind }: { kind: PurchaseKind }) {
   const statuses: Record<string, string> = kind === 'order' ? ORDER_STATUS : RECEIPT_STATUS;
   const perm = kind === 'order' ? 'purchase_orders' : 'purchase_receipts';
   const draft = doc.status === 'draft';
-  const cancellable = kind === 'order' ? (draft || doc.status === 'sent') && can('purchase_orders.approve') : doc.status !== 'cancelled' && can('purchase_receipts.confirm');
+  const cancellable = kind === 'order' ? (draft || doc.status === 'sent') && can('purchase_orders.approve') : (draft || doc.status === 'confirmed') && can('purchase_receipts.confirm');
   const supplier = suppliers.get(doc.supplierId) ?? '…';
   const term = terms.data?.find((each) => each.id === doc.paymentTermId)?.name ?? 'À vista';
 
@@ -189,6 +190,9 @@ export function PurchasePage({ kind }: { kind: PurchaseKind }) {
         )}
       </div>
 
+      {kind === 'receipt' && doc.canReturnItem && can('purchase_receipts.confirm') && (
+        <ReturnItem key={doc.id} doc={doc} changed={changed} />
+      )}
       {doc.cancelReason && (
         <div className="mb-5">
           <FormAlert message={`Cancelado em ${formatDateTime(doc.cancelledAt)}: ${doc.cancelReason}`} />
@@ -260,6 +264,9 @@ export function PurchasePage({ kind }: { kind: PurchaseKind }) {
                       <TableRow key={item.id ?? index}>
                         <TableCell>
                           <div className="font-medium text-foreground">{item.description}</div>
+                          {item.weightKg && <div>Peso total: {formatQuantity(item.weightKg)} kg</div>}
+                          {item.volumeLiters && <div>Volume total: {formatQuantity(item.volumeLiters)} L</div>}
+                          {Number(item.returnedQuantity) > 0 && <div>Devolvido: {formatQuantity(item.returnedQuantity)}</div>}
                           {item.updateSalePrice && <div className="text-xs text-muted-foreground">Novo preço de venda {formatMoney(item.newSalePrice)}</div>}
                         </TableCell>
                         <TableCell className="text-end">{formatQuantity(item.quantity)}</TableCell>
@@ -337,5 +344,52 @@ export function PurchasePage({ kind }: { kind: PurchaseKind }) {
         )}
       </Tabs>
     </div>
+  );
+}
+
+
+function ReturnItem({ doc, changed }: { doc: Doc; changed: (next: Doc, message: string) => void }) {
+  const [lineId, selectLine] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [reason, setReason] = useState('');
+  const remaining = (item: Doc['items'][number]) =>
+    Math.round((Number(item.quantity) - Number(item.returnedQuantity ?? 0)) * 10000) / 10000;
+  const line = doc.items.find((item) => item.id === lineId);
+  const amount = positiveMeasure(quantity);
+  const valid = line && amount && Number(amount) <= remaining(line) && reason.trim();
+  const submit = useMutation({
+    mutationFn: () => api.post<Doc>(`/purchase-receipts/${doc.id}/return-item`, {
+      lineId, quantity: Number(amount), expectedReturned: Number(line?.returnedQuantity ?? 0), reason: reason.trim(),
+    }),
+    onSuccess: (next) => {
+      selectLine('');
+      setReason('');
+      setQuantity('');
+      changed(next, 'Devolução registrada e estoque atualizado.');
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  return (
+    <details className="mb-5 rounded-lg border p-4">
+      <summary className="cursor-pointer font-medium">Devolver mercadoria</summary>
+      <fieldset disabled={submit.isPending} className="mt-3 space-y-3">
+        <select className="w-full rounded-md border bg-background p-2" aria-label="Item a devolver" value={lineId}
+          onChange={(event) => { selectLine(event.target.value); setQuantity(''); }}>
+          <option value="">Selecione o item</option>
+          {doc.items.map((item, index) => item.id && remaining(item) > 0 && (
+            <option key={item.id} value={item.id}>{index + 1}. {item.description} · saldo {formatQuantity(String(remaining(item)))}</option>
+          ))}
+        </select>
+        <Input aria-label="Quantidade a devolver" placeholder="Quantidade na unidade da compra" inputMode="decimal"
+          value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+        {line && quantity && (!amount || Number(amount) > remaining(line)) &&
+          <FormAlert message="Informe uma quantidade positiva até o saldo, com até quatro casas decimais." />}
+        <Textarea aria-label="Motivo da devolução" placeholder="Motivo da devolução" value={reason}
+          onChange={(event) => setReason(event.target.value)} />
+        <p className="text-sm">A confirmação retira a quantidade do estoque e mantém o pedido recebido.</p>
+        {doc.generatePayable && <p className="text-sm">O valor abate as parcelas por vencimento. O excedente fica em Contas a receber como crédito com o fornecedor.</p>}
+        <Button type="button" disabled={!valid || submit.isPending} onClick={() => submit.mutate()}>Confirmar devolução</Button>
+      </fieldset>
+    </details>
   );
 }

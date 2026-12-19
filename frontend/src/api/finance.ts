@@ -12,12 +12,21 @@ import { usePartnerNames } from './stock';
 import type { Schema } from './types';
 
 export type TitleKind = Schema<'FinancialTitle'>['kind'];
-export type TitleStatus = Schema<'FinancialTitle'>['status'];
+export type TitleStatus = Schema<'FinancialTitle'>['status'] | 'credited';
 export type Direction = Schema<'FinancialTransaction'>['direction'];
 
 export type TitleInstallment = Schema<'FinancialTitleInstallment'>;
 
-export type FinancialTitle = Schema<'FinancialTitle'>;
+type CreditBalance = { creditedAmount?: string; remaining?: string };
+export type FinancialTitle = Omit<Schema<'FinancialTitle'>, 'installments'> & CreditBalance & {
+  originalReceiptId?: string | null;
+  installments: (TitleInstallment & CreditBalance)[];
+};
+
+export function outstanding(total: string, paid: string | null | undefined, balance: CreditBalance) {
+  if (balance.remaining != null) return toNumber(balance.remaining);
+  return Math.max(0, Math.round((toNumber(total) - toNumber(paid) - toNumber(balance.creditedAmount)) * 100) / 100);
+}
 
 export type InstallmentView = Schema<'FinancialInstallmentView'>;
 
@@ -38,8 +47,8 @@ export type CashSessionView = Schema<'CashSession'>;
 export type CashSummary = Schema<'CashSummary'>;
 
 export const TITLE_KIND: Record<TitleKind, string> = { receivable: 'A receber', payable: 'A pagar' };
-export const TITLE_STATUS: Record<TitleStatus, string> = { open: 'Em aberto', partial: 'Pago em parte', paid: 'Pago', cancelled: 'Cancelado' };
-export const INSTALLMENT_STATUS: Record<TitleStatus, string> = { open: 'Em aberto', partial: 'Paga em parte', paid: 'Paga', cancelled: 'Cancelada' };
+export const TITLE_STATUS: Record<TitleStatus, string> = { open: 'Em aberto', credited: 'Abatido', partial: 'Parcial', paid: 'Pago', cancelled: 'Cancelado' };
+export const INSTALLMENT_STATUS: Record<TitleStatus, string> = { open: 'Em aberto', credited: 'Abatida', partial: 'Parcial', paid: 'Paga', cancelled: 'Cancelada' };
 export const TRANSACTION_KIND: Record<string, string> = {
   settlement: 'Baixa',
   manual: 'Lançamento avulso',
@@ -57,7 +66,8 @@ const NOT_REVERSIBLE = ['transfer', 'cash_opening', 'cash_withdrawal', 'cash_sup
 export const reversibleTransaction = (transaction: Pick<Transaction, 'kind' | 'reversedAt'>) => !NOT_REVERSIBLE.includes(transaction.kind) && !transaction.reversedAt;
 
 /** The page of the document behind a title. */
-export function titleSource(title: Pick<FinancialTitle, 'sourceType' | 'sourceId'>): { to: string; label: string } | null {
+export function titleSource(title: Pick<FinancialTitle, 'sourceType' | 'sourceId' | 'originalReceiptId'>): { to: string; label: string } | null {
+  if (title.originalReceiptId) return { to: `/purchasing/receipts/${title.originalReceiptId}`, label: 'Devolução de compra' };
   if (!title.sourceId) return null;
   if (title.sourceType === 'sales_order') return { to: `/sales/orders/${title.sourceId}`, label: 'Venda' };
   if (title.sourceType === 'service_order') return { to: `/service-orders/${title.sourceId}`, label: 'Ordem de serviço' };

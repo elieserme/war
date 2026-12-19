@@ -31,6 +31,41 @@ internal sealed partial class CatalogService
             Description = "Compra " + PurchaseCode(d) + (d.InvoiceNumber == null ? "" : $" (NF {d.InvoiceNumber})") });
     }
 
+    private async Task ApplyPurchaseCredit(Purchase receipt, Purchase returned)
+    {
+        if (!receipt.GeneratePayable || returned.Total == 0) return;
+        var title = await Obligations().SingleOrDefaultAsync(t => t.ReceiptId == receipt.Id, Ct) ?? throw Missing();
+        var parts = await Finance<Installment>().Where(i => i.TitleId == title.Id)
+            .OrderBy(i => i.DueDate).ThenBy(i => i.Number).ToArrayAsync(Ct);
+        if (title.Kind != "payable" || title.TotalAmount != receipt.Total || title.StoreId != receipt.StoreId ||
+            title.PartnerId != receipt.SupplierId || title.Status == "cancelled" || parts.Any(i => i.Cancelled) ||
+            parts.Sum(i => i.Amount) != receipt.Total) throw Conflict("purchase_title_mismatch");
+
+        var excess = returned.Total;
+        foreach (var part in parts)
+        {
+            var reduction = Math.Min(excess, part.Remaining);
+            part.Credited += reduction;
+            excess -= reduction;
+            if (excess == 0) break;
+        }
+        UpdateStatus(title, parts);
+        Pair(returned.Id, receipt.StoreId, Today, "purchase_return", "payable", "inventory", returned.Total - excess);
+        if (excess == 0) return;
+
+        // One receivable per return document. Only an actual refund posts to cash.
+        var credit = Book(new FinanceTitle
+        {
+            Id = returned.Id, ReceiptId = returned.Id, PartnerId = receipt.SupplierId, StoreId = receipt.StoreId,
+            Number = 1 + (await Finance<FinanceTitle>().MaxAsync(t => (long?)t.Number, Ct) ?? 0),
+            Kind = "receivable", IssueDate = Today, CompetenceDate = Today, TotalAmount = excess,
+            DocumentNumber = PurchaseCode(returned), Notes = returned.Notes,
+            Description = $"Crédito de fornecedor {PurchaseCode(returned)} · {PurchaseCode(receipt)}"
+        });
+        Book(new Installment { TitleId = credit.Id, Number = 1, Amount = excess, DueDate = Today });
+        Pair(returned.Id, receipt.StoreId, Today, "purchase_return", "receivable", "inventory", excess);
+    }
+
     private async Task ReleaseTitle(FinanceTitle title, bool returned, string? reason)
     {
         var parts = await Finance<Installment>().Where(x => x.TitleId == title.Id).ToListAsync(Ct);
@@ -102,18 +137,20 @@ internal sealed partial class CatalogService
     private static string TitleCode(FinanceTitle t) => $"TIT-{t.Number:D6}";
     private static object PartView(Installment x, FinanceTitle t, int count) => new
     {
-        x.Id, x.TitleId, titleCode = TitleCode(t), sourceId = t.ServiceOrderId ?? t.SaleId ?? t.ReceiptId, sourceType = t.ServiceOrderId != null ? "service_order" : t.SaleId != null ? "sales_order" : t.ReceiptId == null ? "manual" : "purchase_receipt",
+        x.Id, x.TitleId, titleCode = TitleCode(t), sourceId = t.ServiceOrderId ?? t.SaleId ?? t.ReceiptId, sourceType = t.ServiceOrderId != null ? "service_order" : t.SaleId != null ? "sales_order" : t.ReceiptId == null ? "manual" : t.Kind == "receivable" ? "purchase_return" : "purchase_receipt",
         t.Kind, t.Description, t.StoreId, t.PartnerId, t.CategoryId, t.CostCenterId, x.PaymentMethodId,
         x.Number, installmentNumber = x.Number, installmentsCount = count, x.DueDate, amount = Money(x.Amount),
         paidAmount = Money(x.Paid), creditedAmount = Money(x.Credited), openAmount = Money(x.Remaining),
         remaining = Money(x.Remaining), overdue = x.DueDate < Today && x.Remaining > 0,
-        status = x.Cancelled ? "cancelled" : x.Credited > 0 ? "credited" : x.Remaining == 0 ? "paid" : x.Paid > 0 ? "partial" : "open"
+        status = x.Cancelled ? "cancelled" : x.Remaining == 0 ? (x.Credited == x.Amount ? "credited" : "paid") :
+            x.Paid + x.Credited > 0 ? "partial" : "open"
     };
-    private static object TitleView(FinanceTitle t, Installment[] parts) => new
+    private static object TitleView(FinanceTitle t, Installment[] parts, Guid? originalReceiptId = null) => new
     {
         t.Id, t.Number, code = TitleCode(t), t.Kind, t.Description, t.Status, t.StoreId, t.PartnerId, t.CategoryId, t.CostCenterId,
         t.DocumentNumber, t.Notes, t.IssueDate, t.CompetenceDate, t.CancelReason, sourceId = t.ServiceOrderId ?? t.SaleId ?? t.ReceiptId,
-        sourceType = t.ServiceOrderId != null ? "service_order" : t.SaleId != null ? "sales_order" : t.ReceiptId == null ? "manual" : "purchase_receipt", totalAmount = Money(t.TotalAmount),
+        sourceType = t.ServiceOrderId != null ? "service_order" : t.SaleId != null ? "sales_order" : t.ReceiptId == null ? "manual" : t.Kind == "receivable" ? "purchase_return" : "purchase_receipt", totalAmount = Money(t.TotalAmount),
+        originalReceiptId, creditedAmount = Money(parts.Sum(x => x.Credited)),
         paidAmount = Money(parts.Sum(x => x.Paid)), remaining = Money(parts.Sum(x => x.Remaining)),
         installments = parts.OrderBy(x => x.Number).Select(x => PartView(x, t, parts.Length))
     };
@@ -130,7 +167,7 @@ internal sealed partial class CatalogService
         if (Filter("partnerId") is Guid partner) q = q.Where(x => x.PartnerId == partner);
         if (Filter("sourceId") is Guid source) q = q.Where(x => x.ServiceOrderId == source || x.ReceiptId == source || x.SaleId == source);
         if (Query("kind") is string kind) q = q.Where(x => x.Kind == kind);
-        if (Query("sourceType") is string type) q = q.Where(x => (x.ServiceOrderId != null ? "service_order" : x.SaleId != null ? "sales_order" : x.ReceiptId == null ? "manual" : "purchase_receipt") == type);
+        if (Query("sourceType") is string type) q = q.Where(x => (x.ServiceOrderId != null ? "service_order" : x.SaleId != null ? "sales_order" : x.ReceiptId == null ? "manual" : x.Kind == "receivable" ? "purchase_return" : "purchase_receipt") == type);
         return q;
     }
 
@@ -152,7 +189,10 @@ internal sealed partial class CatalogService
         var docs = id == null ? await StockPage(q.OrderByDescending(t => t.Number)) : await q.ToArrayAsync(Ct);
         var ids = docs.Select(x => x.Id).ToArray();
         var parts = (await Finance<Installment>().Where(x => ids.Contains(x.TitleId)).ToListAsync(Ct)).ToLookup(x => x.TitleId);
-        var result = docs.Select(t => TitleView(t, parts[t.Id].ToArray()));
+        var returns = docs.Where(t => t.ReceiptId.HasValue && t.Kind == "receivable").Select(t => t.Id).ToArray();
+        var origins = await DocumentsOf("return").Where(r => returns.Contains(r.Id))
+            .ToDictionaryAsync(r => r.Id, r => r.OriginId, Ct);
+        var result = docs.Select(t => TitleView(t, parts[t.Id].ToArray(), origins.GetValueOrDefault(t.Id)));
         return Results.Ok(id == null ? result : result.SingleOrDefault() ?? throw Missing());
     }
 
