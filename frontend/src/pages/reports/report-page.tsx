@@ -45,6 +45,7 @@ import { FormAlert } from '@/components/erp/form-alert';
 import { CustomerPicker, ProductSearch } from '@/components/erp/pickers';
 import { NotFoundPage } from '@/pages/errors/error-pages';
 import { PageToolbar } from '@/layouts/app/components/page-header';
+import { SalesBuilder } from './sales-builder';
 
 const ALL = '__all__';
 
@@ -416,6 +417,7 @@ function Report({ report }: { report: ReportEntry }) {
 
 export function ReportPage() {
   const { id } = useParams();
+  const { company, user } = useAuth();
   const catalog = useReportCatalog();
   const report = catalog.data?.find((each) => each.id === id);
   if (catalog.isLoading) {
@@ -433,6 +435,9 @@ export function ReportPage() {
         <FormAlert message={errorMessage(catalog.error)} />
       </div>
     );
+  }
+  if (report?.id === 'sales-item-totals') {
+    return <SalesBuilder key={JSON.stringify([company?.id, user?.id, report.columns])} report={report} Filter={ParamInput} />;
   }
   return report ? <Report key={report.id} report={report} /> : <NotFoundPage />;
 }

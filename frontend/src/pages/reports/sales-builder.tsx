@@ -1,0 +1,234 @@
+import { useState, type ComponentType } from 'react';
+import { api, errorMessage } from '@/api/client';
+import {
+  emitFile,
+  filtersOf,
+  formatCell,
+  reportQuery,
+  type ReportEntry,
+  type ReportParam,
+} from '@/api/reports';
+import { useAuth } from '@/auth/auth-context';
+import { PageToolbar } from '@/layouts/app/components/page-header';
+import { useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { FormAlert } from '@/components/erp/form-alert';
+
+type Values = Record<string, string>;
+type FilterProps = {
+  report: string;
+  param: ReportParam;
+  value: string;
+  values: Values;
+  onChange: (value: string) => void;
+};
+type Format = 'pdf' | 'csv' | 'xlsx';
+
+export function moveMetric(keys: string[], index: number, step: number) {
+  const next = [...keys];
+  const target = index + step;
+  if (target >= 0 && target < keys.length)
+    [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
+export function salesSelection(
+  values: Values,
+  keys: string[],
+  columns: ReportEntry['columns'],
+) {
+  const selected = keys.flatMap((key) =>
+    columns.filter((column) => column.key === key),
+  );
+  const valid =
+    !!values.dateFrom &&
+    !!values.dateTo &&
+    values.dateFrom <= values.dateTo &&
+    selected.length > 0;
+  return {
+    selected,
+    valid,
+    query: reportQuery({
+      ...values,
+      columns: selected.map((column) => column.key).join(','),
+    }),
+  };
+}
+
+export function SalesBuilder({
+  report,
+  Filter,
+}: {
+  report: ReportEntry;
+  Filter: ComponentType<FilterProps>;
+}) {
+  const { company, user } = useAuth();
+  const [values, setValues] = useState(() =>
+    filtersOf(report.params, new URLSearchParams()),
+  );
+  const [keys, setKeys] = useState(() =>
+    report.columns.map((column) => column.key),
+  );
+  const [busy, setBusy] = useState<Format | null>(null);
+  const { selected, valid, query } = salesSelection(
+    values,
+    keys,
+    report.columns,
+  );
+  const result = useQuery({
+    queryKey: ['reports', company?.id, user?.id, report.id, query],
+    queryFn: ({ signal }) =>
+      api.get<Record<string, string | number | null>>(
+        '/reports/' + report.id,
+        { ...query, format: 'json' },
+        { signal },
+      ),
+    enabled: valid,
+    gcTime: 0,
+    retry: false,
+  });
+  async function download(format: Format) {
+    setBusy(format);
+    try {
+      await emitFile(report.id, query, format);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div>
+      <PageToolbar title={report.title} description={report.description} />
+      <div className="grid gap-5 lg:grid-cols-[20rem_1fr]">
+        <Card>
+          <CardContent className="space-y-5 pt-5">
+            <h2 className="font-semibold">Período e loja</h2>
+            {report.params.map((param) => (
+              <div className="space-y-2" key={param.name}>
+                <Label htmlFor={'param-' + param.name}>{param.label}</Label>
+                <Filter
+                  report={report.id}
+                  param={param}
+                  values={values}
+                  value={values[param.name] ?? ''}
+                  onChange={(value) =>
+                    setValues((current) => ({
+                      ...current,
+                      [param.name]: value,
+                    }))
+                  }
+                />
+              </div>
+            ))}
+            <fieldset className="space-y-3 border-t pt-4">
+              <legend className="font-semibold">Indicadores</legend>
+              {report.columns.map((column) => (
+                <label
+                  key={column.key}
+                  className="flex items-center gap-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    checked={keys.includes(column.key)}
+                    onChange={(event) =>
+                      setKeys(
+                        event.target.checked
+                          ? [...keys, column.key]
+                          : keys.filter((key) => key !== column.key),
+                      )
+                    }
+                  />
+                  {column.label}
+                </label>
+              ))}
+            </fieldset>
+          </CardContent>
+        </Card>
+        <Card className="self-start">
+          <CardContent className="space-y-5 pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-semibold">Prévia</h2>
+              <div className="flex gap-2">
+                {(['csv', 'xlsx', 'pdf'] as const).map((format) => (
+                  <Button
+                    key={format}
+                    variant="outline"
+                    disabled={
+                      !valid || !result.isSuccess || result.isFetching || !!busy
+                    }
+                    onClick={() => download(format)}
+                  >
+                    {busy === format
+                      ? 'Gerando…'
+                      : format === 'xlsx'
+                        ? 'Excel'
+                        : format.toUpperCase()}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            {!valid ? (
+              <FormAlert
+                message={
+                  selected.length
+                    ? 'Informe um período válido.'
+                    : 'Selecione pelo menos um indicador.'
+                }
+              />
+            ) : result.isError ? (
+              <FormAlert message={errorMessage(result.error)} />
+            ) : (
+              <div
+                aria-busy={result.isFetching}
+                aria-live="polite"
+                className="divide-y"
+              >
+                {selected.map((column, index) => (
+                  <div
+                    key={column.key}
+                    className="flex flex-wrap items-center gap-3 py-4"
+                  >
+                    <span className="grow text-sm text-muted-foreground">
+                      {column.label}
+                    </span>
+                    <strong className="text-lg tabular-nums">
+                      {result.data
+                        ? formatCell(column.type, result.data[column.key])
+                        : '…'}
+                    </strong>
+                    <div className="flex">
+                      {[-1, 1].map((step) => (
+                        <Button
+                          key={step}
+                          variant="ghost"
+                          aria-label={
+                            (step < 0 ? 'Subir ' : 'Descer ') + column.label
+                          }
+                          disabled={
+                            index + step < 0 || index + step >= selected.length
+                          }
+                          onClick={() => setKeys(moveMetric(keys, index, step))}
+                        >
+                          {step < 0 ? '↑' : '↓'}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Itens após descontos e devoluções, sem frete nem acréscimos. A
+              exportação consulta os dados novamente.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

@@ -55,12 +55,30 @@ public sealed partial class IdentityTests
         using var book = new ClosedXML.Excel.XLWorkbook(stream);
         Assert.Equal(400,book.Worksheet(1).Cell("B3").GetDouble());
         Assert.Equal(17.5,book.Worksheet(1).Cell("B6").GetDouble());
+        const string selected = "../reports/sales-item-totals?columns=grossMargin,saleCount";
+        var projection = await Call(c, selected);
+        Assert.Equal(2, projection.EnumerateObject().Count());
+        Assert.Equal(2, projection.GetProperty("saleCount").GetInt32());
+        Assert.Equal("17.5000", Value(projection, "grossMargin"));
+        Assert.Equal("grossMargin,saleCount\r\n17.5000,2\r\n", await c.GetStringAsync(selected + "&format=csv"));
+        using var subset = UglyToad.PdfPig.PdfDocument.Open(await c.GetByteArrayAsync(selected + "&format=pdf"));
+        Assert.Contains("17.5000", subset.GetPage(1).Text);
+        Assert.DoesNotContain("400.00", subset.GetPage(1).Text);
+        using var data = new MemoryStream(await c.GetByteArrayAsync(selected + "&format=xlsx"));
+        using var workbook = new ClosedXML.Excel.XLWorkbook(data);
+        Assert.Equal("0.0000", workbook.Worksheet(1).Cell("B2").Style.NumberFormat.Format);
+        Assert.Equal(2, workbook.Worksheet(1).Cell("B3").GetDouble());
+        foreach (var invalid in new[] { "", "unknown", "netSales,netSales", "netSales&columns=grossMargin" })
+            await Call(c, "../reports/sales-item-totals?columns=" + invalid, status:422);
+        Assert.Equal(5, (await Call(c, "../reports"))[0].GetProperty("columns").GetArrayLength());
         var role = (await Call(c,"../roles")).EnumerateArray().Single(r => Value(r,"code") == "seller");
         var email = Email("report-seller");
         await Create(c,"users/invitations",new { email,roleIds = new[] { Id(role) },storeIds = new[] { storeId } });
         using var seller = Client();
         Use(seller,await Call(seller,"invitations/"+await Link(email,"invite")+"/accept",new { name = "Seller",password = Password }));
         await Call(seller,path,status:403);
+        await Call(seller, selected + "&profit=false", status:403);
+        Assert.Equal(3, (await Call(seller, "../reports"))[0].GetProperty("columns").GetArrayLength());
         foreach (var format in new[] { "pdf", "xlsx", "csv" })
             await Call(seller,path+"&format="+format,status:403);
         Assert.DoesNotContain("grossProfit",await seller.GetStringAsync("../reports/sales-item-totals?format=csv"));

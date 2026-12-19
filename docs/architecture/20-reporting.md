@@ -4,6 +4,10 @@
 
 **O construtor integra a primeira versão.** Preservar os 16 relatórios do [catálogo C#](../../backend/src/Decisao.Api/Features/Reports/ReportCatalog.cs), incluindo preços, estoque, Kardex, curva ABC, vendas, comissões, serviços, caixa, fluxo, títulos e DRE. Manter JSON, CSV e PDF e acrescentar Excel.
 
+## Entrega inicial do T12
+
+A [tela de vendas](../../frontend/src/pages/reports/sales-builder.tsx) em `/reports/sales-item-totals` consome o catálogo de `GET /v1/reports` da nova API. O leitor seleciona período, loja e indicadores e ordena a prévia. Cada exportação consulta os dados novamente com os mesmos filtros e indicadores. O catálogo inicial oferece somente o resumo de vendas. Os testes de tela usam respostas simuladas e os testes da API usam PostgreSQL descartável. Permanecem abertas as demais fontes, grupos E/OU, agrupamentos, fórmulas, salvamento, compartilhamento e comparação funcional.
+
 ## Experiência mínima
 
 O usuário escolhe fonte, colunas, filtros com grupos E/OU, período relativo ou absoluto, agrupamentos, totais, fórmulas e ordenação. Exibe tabela, subtotais, indicadores, gráfico ou tabela dinâmica. Salva versão, favoritos, filtros e visibilidade particular, por perfil, empresa ou tenant. A definição compartilhada é executada com os direitos do leitor.
