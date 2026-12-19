@@ -1,3 +1,4 @@
+import { TaxRules } from './tax-rules';
 import { TaxSimulator } from './tax-simulator';
 import { FiscalIndicators } from './fiscal-indicators';
 import { useState } from 'react';
@@ -14,7 +15,7 @@ import { FiscalMonitor } from './fiscal-monitor';
 import { eligible, validity, type Series, type Slot } from './fiscal-next';
 import { downloadXml, Receipt, receipt } from './fiscal-receipt';
 
-type Profile = { certificate?: { validUntil: string }; series: Series[] };
+type Profile = { issuer?: { regime: string; state: string }; certificate?: { validUntil: string }; series: Series[] };
 type Doc = {
   id: string;
   model: string;
@@ -86,6 +87,7 @@ const tabs = [
   'Histórico de alertas',
   'Indicadores',
   'Simulador tributário',
+  'Regras tributárias',
 ];
 function useRead<T>(scope: string, path: string, enabled = true) {
   return useQuery({
@@ -225,7 +227,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
       )}
       <nav className="flex flex-wrap gap-2">
         {tabs.map((t, i) =>
-          (i === 8 && !simulate) || ([5, 6].includes(i) && !settings) || ([4, 7].includes(i) && !can('sales.read')) ? null : (
+          (i === 9 && !can('fiscal.read')) || (i === 8 && !simulate) || ([5, 6].includes(i) && !settings) || ([4, 7].includes(i) && !can('sales.read')) ? null : (
             <Button
               key={t}
               disabled={!!command || file.isPending}
@@ -340,6 +342,9 @@ function Center({ scope, base }: { scope: string; base: string }) {
         <FiscalIndicators base={base} scope={scope} allSales={can('sales.view_all')} />
       )}
       {tab === 8 && simulate && <TaxSimulator base={base} />}
+      {tab === 9 && can('fiscal.read') && (
+        <TaxRules base={base} scope={scope} issuer={profile.data?.issuer} manage={manage} />
+      )}
       <fieldset
         hidden={tab >= 4}
         disabled={!!command || file.isPending}

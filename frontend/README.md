@@ -154,3 +154,9 @@ Na Central Fiscal, a aba **Histórico de alertas** usa as mesmas permissões de 
 Na Central Fiscal, a aba **Simulador tributário** exige `fiscal.read` e `products.read`. Busque o item ativo por nome, SKU ou código de barras e selecione o resultado. A simulação usa a variação padrão e o preço editável do cadastro. Informe a UF de destino e a competência. Serviços exigem o código municipal de sete dígitos. Use vírgula ou ponto decimal sem agrupamento de milhares.
 
 Com uma data a tela usa `/tax/simulate`. Uma segunda data posterior ativa `/tax/compare` e exibe as duas versões e a diferença por tributo. A comparação varia a vigência das regras sobre o mesmo cadastro atual. Um componente ausente não tem diferença calculada. Consulte a referência e os parâmetros nos detalhes de cada regra. São simulações internas sem gravação, emissão ou validação de legislação.
+
+### Regras tributárias
+
+Em Central Fiscal → Regras tributárias, consulte por classificação, referência ou tributo. A leitura exige fiscal.read. Para criar um cenário ou publicar nova versão também são necessários fiscal.manage e um emitente cadastrado. O regime e a UF vêm do emitente. As versões de um cenário conservam os mesmos critérios de seleção. A edição começa pela última versão, mesmo se futura.
+
+Revise os parâmetros antes de confirmar. A publicação afeta novas simulações e usa a versão esperada para evitar concorrência. O início é inclusivo e o fim exclusivo. Uma versão posterior substitui definitivamente a anterior na data de início. Um intervalo sem cobertura pode impedir simulações. As regras são internas e não comprovam validade legal.
