@@ -30,6 +30,8 @@ internal static class FiscalRoutes
             f.Fiscal.RetryAlert(storeId,id,input));
         group.MapGet("/alert-settings", (Guid storeId,AuthFlow f) => f.Fiscal.AlertSettings(storeId));
         group.MapPut("/alert-settings", (Guid storeId,FiscalPreferences input,AuthFlow f) => f.Fiscal.AlertSettings(storeId,input));
+        group.MapGet("/indicators", (Guid storeId,DateOnly from,DateOnly to,string? model,AuthFlow f) =>
+            f.Fiscal.Indicators(storeId,from,to,model));
         group.MapGet("/monitor", (Guid storeId,string? model,string? filter,Guid? before,AuthFlow f) =>
             f.Fiscal.Monitor(storeId,model,filter,before));
         var nfse = group.MapGroup("/homologation/nfse/{id:guid}");

@@ -2,7 +2,24 @@
 
 [Índice](00-overview.md) · [Decisões](DECISIONS.md) · [Próximo capítulo](DECISIONS.md)
 
-## Próxima entrega verificável
+## Revisão técnica após o [PR #119](https://github.com/elieserme/war/pull/119)
+
+O código em `backend-next` continua em banco separado. A tabela distingue o que já pode ser exercitado dos critérios para avançar. Consulte os [testes de aceite](22-testing.md) e os [comandos e limites por módulo](../../backend-next/README.md).
+
+| Frente | Implementação disponível | Evidência ainda necessária |
+|---|---|---|
+| Fundação e identidade | Escopo por empresa, RLS, auditoria, perfis e fila de e-mail | Testar o conjunto completo em PostgreSQL descartável, revisar privilégios com as contas reais de serviço e testar SMTP de homologação |
+| Comercial e estoque | Embalagens, entradas, kardex, lotes, séries e reservas | Executar a prova vertical abaixo e validar contagem cega, vencimentos e reservas parciais antes de habilitar esses fluxos |
+| Vendas e serviços | PDV, sincronização, devoluções e ordens de serviço | Repetir perda de resposta e troca de usuário em aparelhos reais. Conferir fila após reconstrução do espelho e visibilidade após reatribuição |
+| Financeiro | Títulos, baixas, estornos, pares contábeis e DRE gerencial com grupos fixos | Reconciliar estoque, caixa e resultado por competência. Validar fechamento e plano configurável separadamente |
+| Fiscal | Simulação por item, fluxos de homologação, contingência, monitor e histórico de alertas | Registrar aceite por modelo, UF, regime e cliente. Separar assinatura local, resposta de homologação e autorização de produção |
+| Relatórios e operação | Consultas operacionais e especificações do construtor | Executar T12 para o construtor e T14 com restauração e carga antes do piloto |
+
+### Próxima entrega fiscal
+
+Contar documentos de venda por dia de criação em São Paulo e mostrar a situação atual por modelo. Contar cada documento uma única vez, independentemente de destinatários, tentativas ou reprocessamentos. Identificar rejeições, revisão e atraso separadamente. Não somar categorias sobrepostas. Testar período vazio, virada de dia, filtros e isolamento. Para medir transições históricas será necessária uma série de eventos com data própria.
+
+## Prova vertical de regressão
 
 Criar uma prova vertical com duas empresas no mesmo tenant e uma terceira em outro. Compartilhar pessoas entre as duas primeiras, separar produtos, importar 2 CX de 12 UN, vender 3 UN offline e reenviar. Esperar 21 UN, um único efeito financeiro e ambos os códigos pesquisáveis. Repetir consulta em empresa distinta e conferir o isolamento. Executar com emissor simulado antes da homologação externa.
 

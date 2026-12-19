@@ -9,6 +9,7 @@ internal static class FiscalMonitoring
         public Guid Id {get;set;}
         public Guid SaleId {get;set;}
         public string Model {get;set;} = "";
+        public DateOnly LocalDay {get;set;}
         public DateTime CreatedAt {get;set;}
         public string Stage {get;set;} = "";
         public string State {get;set;} = "";
@@ -27,6 +28,7 @@ internal static class FiscalMonitoring
         var cutoff=now.AddMinutes(-15);
         return db.Database.SqlQuery<MonitorRow>($"""
             SELECT d.id AS "Id", d.sale_id AS "SaleId", d.model AS "Model", d.created_at AS "CreatedAt",
+              (d.created_at AT TIME ZONE 'America/Sao_Paulo')::date AS "LocalDay",
               j.document_id IS NOT NULL AS "Dispatched",
               coalesce(CASE
                 WHEN j.cancel_status IS NOT NULL THEN j.cancel_status IN ('pending','lookup') AND j.cancel_next<={cutoff}
