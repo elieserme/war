@@ -1,4 +1,4 @@
-import { api } from '@/api/client';
+import { api, ApiError } from '@/api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -115,4 +115,76 @@ it('prepares the precise sale scenario without granting product edits', async ()
         classification: '19059090', origin: 0, cest: null, municipality: null },
     }),
   }));
+});
+
+it('reviews changes across pages and preserves each original CEST before one submission', async () => {
+  const first = { ...item, cest: '1234567' };
+  const second = { ...item, id: 'p2', sku: 'P2', version: 52, origin: 1 };
+  const get = vi.spyOn(api, 'get').mockResolvedValueOnce({ ...data, items: [first], more: true })
+    .mockResolvedValueOnce({ ...data, items: [second] })
+    .mockResolvedValue({ ...data, items: [], matched: 0, covered: 2, total: 2, percent: 100 });
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ updated: 2, unchanged: 0 });
+  await mount(true);
+  submit();
+  await vi.waitFor(() => expect(button('Selecionar página')).toBeTruthy());
+  button('Selecionar página')!.click();
+  button('Próxima')!.click();
+  await vi.waitFor(() => expect(host.textContent).toContain('P2'));
+  host.querySelector<HTMLInputElement>('[aria-label="Selecionar P2"]')!.click();
+  await vi.waitFor(() => expect(host.textContent).toContain('2 de 100 selecionados'));
+  button('Corrigir em lote')!.click();
+  await vi.waitFor(() => expect(field('ncm')).toBeTruthy());
+  field('ncm').value = '01020304';
+  button('Aplicar à tabela')!.click();
+  await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('[aria-label="ncm P2"]')!.value).toBe('01020304'));
+  button('Revisar lote')!.click();
+  await vi.waitFor(() => expect(button('Confirmar lote')).toBeTruthy());
+  expect(host.textContent).toContain('Alterações em 2 de 2 produtos');
+  expect(post).not.toHaveBeenCalled();
+  button('Confirmar lote')!.click();
+  await vi.waitFor(() => expect(host.textContent).toContain('Lote concluído'));
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledWith('/store/tax/coverage/classifications', [
+    { productId: 'p1', classification: { productVersion: 45, ncm: '01020304', cest: '1234567', origin: 0 } },
+    { productId: 'p2', classification: { productVersion: 52, ncm: '01020304', cest: null, origin: 1 } },
+  ]);
+  await vi.waitFor(() => expect(host.textContent).toContain('100%'));
+  expect(get).toHaveBeenLastCalledWith('/store/tax/coverage', expect.objectContaining({ page: 0 }));
+});
+
+it('requires an explicit CEST removal and blocks repeated confirmation after a conflict', async () => {
+  const issue = { code: 'stale_product', status: 409, productIds: ['p1'] };
+  vi.spyOn(api, 'get').mockResolvedValue({ ...data, items: [{ ...item, ncm: '19059090', cest: '1234567' }] });
+  const post = vi.spyOn(api, 'post').mockRejectedValue(new ApiError(409, issue));
+  await mount(true);
+  submit();
+  await vi.waitFor(() => expect(button('Selecionar página')).toBeTruthy());
+  button('Selecionar página')!.click();
+  await vi.waitFor(() => expect(button('Corrigir em lote')!.disabled).toBe(false));
+  button('Corrigir em lote')!.click();
+  await vi.waitFor(() => expect(field('cestMode')).toBeTruthy());
+  button('Revisar lote')!.click();
+  await vi.waitFor(() => expect(host.textContent).toContain('Nenhum produto foi alterado'));
+  field('cestMode').value = 'remove';
+  field('cestMode').dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(() => expect(field('cestMode').value).toBe('remove'));
+  button('Aplicar à tabela')!.click();
+  await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('[aria-label="cest P1"]')!.value).toBe(''));
+  button('Revisar lote')!.click();
+  await vi.waitFor(() => expect(button('Confirmar lote')).toBeTruthy());
+  button('Confirmar lote')!.click();
+  await vi.waitFor(() => expect(host.textContent).toContain('produtos modificados. P1'));
+  expect(button('Confirmar lote')!.disabled).toBe(true);
+  expect(post).toHaveBeenCalledWith('/store/tax/coverage/classifications', [
+    { productId: 'p1', classification: { productVersion: 45, ncm: '19059090', cest: null, origin: 0 } },
+  ]);
+});
+
+it('does not show batch controls without product update permission', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue(data);
+  await mount(false, true);
+  submit();
+  await vi.waitFor(() => expect(host.querySelector('tbody')).toBeTruthy());
+  expect(button('Corrigir em lote')).toBeUndefined();
+  expect(host.querySelector('input[type=checkbox]')).toBeNull();
 });
