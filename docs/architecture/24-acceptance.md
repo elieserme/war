@@ -1,0 +1,54 @@
+# Matriz de aceite da migração
+
+[Arquitetura](00-overview.md) · [Critérios](22-testing.md) · [Plano de corte](23-migration-plan.md) · [Limites por módulo](../../backend-next/README.md)
+
+Base de revisão em 19/12/2026, após a [PR #137](https://github.com/elieserme/war/pull/137). A [PR #119](https://github.com/elieserme/war/pull/119) reúne a fundação e os módulos operacionais. A [PR #120](https://github.com/elieserme/war/pull/120) introduziu a verificação contínua do novo backend e dos contratos. Cada linha é uma unidade de aceite. Os testes associados cobrem partes do cenário. Todos os aceites finais seguem abertos até registrar evidência reproduzível.
+
+## Cenários mínimos
+
+| ID | Frente e evidência automatizada disponível | O que falta demonstrar |
+|---|---|---|
+| T01 | Banco • [FoundationTests.cs](../../backend-next/tests/Decisao.Tests/FoundationTests.cs) • ExistingWarehousesAreUpgradedAndPublishedOnce e AllFoundationTablesEnforceRls | Repetir instalação e atualização com privilégios de serviço, índices e políticas revisados. |
+| T02 | Isolamento • [FoundationTests.cs](../../backend-next/tests/Decisao.Tests/FoundationTests.cs) • RestrictsQueriesIncludingRawSqlAndReusedConnections e [IdentityTests.cs](../../backend-next/tests/Decisao.Tests/IdentityTests.cs) • CompanyScopeIsRecomputedAndStoresAreRestricted | Combinar troca de operador e loja, rollback, pool e agregados em todas as consultas de produção. |
+| T03 | Produtos • [CommercialTests.cs](../../backend-next/tests/Decisao.Tests/CommercialTests.cs) • ProductPackagePricingAndSnapshot e [SalesTests.cs](../../backend-next/tests/Decisao.Tests/SalesTests.cs) • SaleOfflineMixedReplayCostAndHistory | Alterar nome e embalagem depois da venda, conferir histórico e ranking por ID. |
+| T04 | Compras • [PurchasingTests.cs](../../backend-next/tests/Decisao.Tests/PurchasingTests.cs) • PurchasePartialReceiptsRecheckPendingAndReverse e PurchaseXmlMatchesOnlyAfterConfirmationAndChecksRecipient | Conciliar dois recebimentos parciais com XML repetido, títulos, custo e estoque no mesmo fluxo. |
+| T05 | Estoque • [InventoryTests.cs](../../backend-next/tests/Decisao.Tests/InventoryTests.cs) • StockConcurrencyAndOfflineReview | Disputar a última unidade em dois caixas e revisar a venda offline conflitante. |
+| T06 | Caixa • [SalesTests.cs](../../backend-next/tests/Decisao.Tests/SalesTests.cs) • SaleReturnPartialNoDoubleRefundAndLateCash e [VerticalRegressionTests.cs](../../backend-next/tests/Decisao.Tests/VerticalRegressionTests.cs) | Fechar o caixa entre a perda da resposta e o reenvio, comprovar conciliação tardia e efeito único. |
+| T07 | Inventário • [InventoryTests.cs](../../backend-next/tests/Decisao.Tests/InventoryTests.cs) • StockReservationAndOpenCountPreserveSubsequentMovements e StockFefoAndIndividualSerials | Combinar trânsito, inventário aberto e série duplicada, reconciliar lojas e testar contagem cega e reservas parciais. |
+| T08 | Financeiro • [FinanceTests.cs](../../backend-next/tests/Decisao.Tests/FinanceTests.cs) • FinancePartialReplayAndReversal | Bloquear competência encerrada, conferir débitos e créditos, DRE e estoque. Completar plano configurável e fechamento. |
+| T09 | Serviços • [WorkTests.cs](../../backend-next/tests/Decisao.Tests/WorkTests.cs) • WorkReservesOnceBillsOnceAndSupportsWarranty e WorkPhotosSignaturesAndTermDoNotDuplicateCharges | Repetir anexo e aplicação de peça com desconexão real, validar visibilidade após troca de técnico. |
+| T10 | Clientes • [SyncDeviceTests.cs](../../backend-next/tests/Decisao.Tests/SyncDeviceTests.cs) • SyncDeviceNumbersAreStableScopedAndRevocable e [CommercialTests.cs](../../backend-next/tests/Decisao.Tests/CommercialTests.cs) • SyncRetryIsolationAndTombstone | Testar versões antiga e nova com cursor inválido, mudança de escopo, reconstrução e fila pendente. |
+| T11 | Fiscal • [FiscalTests.cs](../../backend-next/tests/Decisao.Tests/FiscalTests.cs) • FiscalConcurrentReservationsAndOfflineOwnership e [TaxTests.cs](../../backend-next/tests/Decisao.Tests/TaxTests.cs) | Dois A1 em ARM64 e x64, timeout, consulta, contingência e recuperação de XML. Registrar modelo, UF, regime, plataforma e protocolo de homologação. |
+| T12 | Relatórios • consultas de caixa e DRE em [FinanceTests.cs](../../backend-next/tests/Decisao.Tests/FinanceTests.cs) | Concluir o [construtor](20-reporting.md). Conferir R$ 100 com cinco itens e dois pagamentos em tela, PDF, Excel e CSV, margem agrupada de 17,5% no cenário ampliado e restrição de custo. |
+| T13 | SaaS • [IdentityTests.cs](../../backend-next/tests/Decisao.Tests/IdentityTests.cs) • SignupAuditsOnlyApprovedFieldsAndRollsBackConflicts cobre apenas cadastro | Demonstrar um pagamento por webhook repetido e disputa simultânea da última licença. |
+| T14 | Recuperação • [roteiro operacional](21-infrastructure.md) | Restaurar banco e objetos em destino isolado, bloquear efeitos externos e medir RPO e RTO contra as metas de 5 e 60 minutos. |
+
+## Prova integrada
+
+[[VerticalRegressionTests.cs](../../backend-next/tests/Decisao.Tests/VerticalRegressionTests.cs)](../../backend-next/tests/Decisao.Tests/VerticalRegressionTests.cs) exercita duas empresas de um contratante e uma terceira de outro. O mesmo operador alterna entre as duas primeiras. O teste importa XML sintético de 2 CX × 12 UN, recusa a repetição, confere custo de R$ 4 por unidade e reenvia uma venda móvel marcada como offline de 3 UN. Verifica saldo de 21 UN, uma parcela de venda, caixa de R$ 50 para R$ 110 e prévia tributária de R$ 60. Confere isolamento antes de voltar à origem.
+
+Continuam em aberto o compartilhamento de pessoas do cadastro comercial, a pesquisa pelos códigos provisório e definitivo da venda e a repetição em aparelho com fila persistida. A busca por SKU e código de barras verifica as embalagens. A prévia tributária não transmite documentos.
+
+Para repetir, prepare o [banco descartável e as variáveis de teste](../../backend-next/README.md) e execute a partir de `backend-next`:
+
+```sh
+dotnet test tests/Decisao.Tests/Decisao.Tests.csproj -c Release --filter FullyQualifiedName~VerticalXmlBoxesOfflineReplayAndThreeCompanyIsolation
+```
+
+## Entregas fiscais desde a revisão inicial
+
+| Frente | PRs | Próxima evidência |
+|---|---|---|
+| Monitor e simulação | [#121](https://github.com/elieserme/war/pull/121), [#122](https://github.com/elieserme/war/pull/122), [#123](https://github.com/elieserme/war/pull/123), [#124](https://github.com/elieserme/war/pull/124), [#125](https://github.com/elieserme/war/pull/125), [#126](https://github.com/elieserme/war/pull/126), [#127](https://github.com/elieserme/war/pull/127) | Comparar cálculo, memória e XML por vigência, incluindo ST, FCP, DIFAL, retenções e transição. |
+| Cobertura e correção | [#128](https://github.com/elieserme/war/pull/128), [#129](https://github.com/elieserme/war/pull/129), [#130](https://github.com/elieserme/war/pull/130), [#131](https://github.com/elieserme/war/pull/131) | Exercitar permissões, planilha real, erros e edição concorrente. |
+| Referências e alertas | [#132](https://github.com/elieserme/war/pull/132), [#133](https://github.com/elieserme/war/pull/133), [#134](https://github.com/elieserme/war/pull/134), [#135](https://github.com/elieserme/war/pull/135) | Validar carga Siscomex, revisão CEST, execução do Worker e SMTP de homologação. |
+| Indicadores | [#136](https://github.com/elieserme/war/pull/136), [#137](https://github.com/elieserme/war/pull/137) | Aplicar migração, conferir permissões e comparar medições diárias de venda interna a consumidor final. |
+
+## Antes do piloto
+
+1. Identidade e contratos. Revisar permissões, autenticação, SMTP, compatibilidade v1, erros, escalas, paginação e mapeamento de IDs antigos.
+2. Operação. Validar regras comerciais de preços, descontos, comissões, devoluções e garantias. Registrar aprovação fiscal e contábil.
+3. Infraestrutura. Definir armazenamento de objetos, testar indisponibilidade da conexão e do servidor e medir vazão, p95, p99, CPU e memória com RLS multiempresa.
+4. Corte. Inventariar aparelhos, preservar filas e conciliar saldos, títulos e protocolos. Ensaiar retorno antes e depois de novas escritas conforme o plano.
+
+Para fechar uma linha, anexar data, SHA, comando, plataforma, versão do banco, dados sintéticos, resultado esperado e obtido, link da execução e responsável pelo aceite. Registrar falhas e reteste. Uma execução verde cobre somente os casos efetivamente executados.
