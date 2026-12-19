@@ -31,6 +31,8 @@
 
 - D18. Venda offline de competência fechada preserva a data original e recebe ajuste separado em competência aberta após autorização contábil. Substitui a pendência de política de 16/12 em [livro-razão](14-ledger.md). A autorização não altera sessões de caixa encerradas nem habilita a cobrança novamente. O teste ApprovedLateSalePostsOnceInOpenPeriodWithoutReopeningOrChangingOriginalDate cobre o reenvio.
 
+- D19 (19/12/2026). Por decisão do produto, a API de produção será a de [backend-next](../../backend-next/README.md). A compatibilidade com a API legada deixa de ser requisito. Substitui a exigência anterior do [plano](23-migration-plan.md) de manter um adaptador de borda para o contrato legado. A nova API pode usar `/v1` sem reproduzir os contratos anteriores. Atualizar e testar os consumidores que serão publicados com ela. Preservar os dados e reconciliar operações offline antes do corte. Verificar os fluxos ponta a ponta conforme [testes e aceite](22-testing.md). Esta decisão não executa a implantação.
+
 ## Validações em aberto
 
 | Tema | Evidência para fechar |

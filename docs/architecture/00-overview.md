@@ -3,6 +3,8 @@
 **Especificação para revisão • 16 de dezembro de 2026**  
 Base de comparação [main em a8a4ad2d](https://github.com/elieserme/war/tree/a8a4ad2dd08a26f3b0a1861b54ebe026e242ca5d). Os capítulos descrevem o destino da migração. Os recursos citados como existentes foram inspecionados no código ou na documentação. A entrega desta especificação não altera o sistema.
 
+O destino de produção é a API de [backend-next](../../backend-next/README.md). A [decisão D19](DECISIONS.md) dispensa compatibilidade com a API legada e prevalece sobre orientações anteriores de transição.
+
 ## Por onde começar
 
 Leia [Decisões](DECISIONS.md) e [Plano de migração](23-migration-plan.md). Para implementar uma funcionalidade, abra o capítulo do domínio, o contrato atual e os [cenários de aceite](22-testing.md). Os nomes físicos e limites operacionais propostos podem mudar durante a validação.
