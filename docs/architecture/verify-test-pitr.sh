@@ -48,14 +48,16 @@ pg_verifybackup base
 cp -a base restored
 cat >>restored/postgresql.conf <<EOF
 archive_mode = off
-restore_command = 'cp $work/archive/%f %p'
+# Wait for promotion before pg_ctl reports a usable database.
+hot_standby = off
+restore_command = 'cp $work/archive/%f %p && echo %f >> $work/replayed'
 recovery_target_name = 'before_change'
 recovery_target_action = 'promote'
 EOF
 touch restored/recovery.signal
 pg_ctl -D restored -l recovery.log -w start || { tail -20 recovery.log; exit 1; }
 [[ $(sql -c 'SELECT pg_is_in_recovery()') == f ]]
-grep -F "restored log file \"$segment\" from archive" recovery.log
+grep -Fx "$segment" replayed
 [[ $(sql -c "SELECT has_table_privilege('fixture_reader','manifest','UPDATE')") == f ]]
 reference=$(sql -c 'SET ROLE fixture_reader; SELECT id,digest FROM manifest')
 [[ $reference == "1|$digest" ]]
