@@ -9,7 +9,7 @@ import { FileCode, LoaderCircle, Save } from '@/components/icons';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
-import { type CostBasis, positiveMeasure, itemsToLines, linesToOrderItems, linesToReceiptItems, moneyText, type PurchaseLine, type PurchaseOrder, type PurchaseReceipt, type PurchaseReceiptItem, purchaseTotals } from '@/api/purchases';
+import { type CostBasis, positiveMeasure, itemsToLines, linesToOrderItems, linesToReceiptItems, moneyText, type PurchaseLine, type PurchaseOrder, type PurchaseReceipt, purchaseTotals } from '@/api/purchases';
 import { fromCents, usePaymentTerms } from '@/api/sales';
 import { usePartnerNames, useWarehouses } from '@/api/stock';
 import { useAuth } from '@/auth/auth-context';
@@ -144,8 +144,8 @@ export function PurchaseFormPage({ kind }: { kind: PurchaseKind }) {
       expectedDate: document.expectedDate ?? '',
       paymentTermId: document.paymentTermId ?? '',
       freight: moneyText(document.freightAmount),
-      basis: document.items.some((item) => (item as PurchaseReceiptItem).weightKg) ? 'weightKg'
-        : document.items.some((item) => (item as PurchaseReceiptItem).volumeLiters) ? 'volumeLiters' : 'value',
+      basis: document.items.some((item) => 'weightKg' in item && item.weightKg) ? 'weightKg'
+        : document.items.some((item) => 'volumeLiters' in item && item.volumeLiters) ? 'volumeLiters' : 'value',
       insurance: moneyText(document.insuranceAmount),
       other: moneyText(document.otherCosts),
       notes: document.notes ?? '',
