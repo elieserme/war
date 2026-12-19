@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, ApiError, errorMessage, rawRequest } from '@/api/client';
 import { Button } from '@/components/ui/button';
-import { date, field, recipients } from './tax-rule-view';
+import { date, field, recipients, taxes } from './tax-rule-view';
 
 type Product = { id: string; sku: string; name: string };
 type Selection = Product & { quantity: string };
@@ -10,13 +10,17 @@ type Input = {
   from: string; to: string; destination: string; recipient: string;
   allProducts: boolean; items: { productId: string; quantity: number }[];
 };
-type Value = { amount: number; version: number };
+type Value = { amount: number; version: number; components: Record<string, number> };
+type Impact = {
+  tax: string; retained: number; added: number; removed: number;
+  before: number; after: number; contribution: number;
+};
 type Row = Product & {
   quantity: number; price: number; before?: Value; after?: Value; delta: number | null; issue?: string;
 };
 type Result = {
   revision: string;
-  report: { from: string; to: string; rows: Row[]; covered: number; before: number; after: number; delta: number };
+  report: { from: string; to: string; rows: Row[]; impacts: Impact[]; covered: number; before: number; after: number; delta: number };
 };
 const states = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
 const issues: Record<string, string> = {
@@ -39,6 +43,62 @@ function problem(error: unknown) {
 }
 const money = (value: number | null) => value == null ? '—' :
   value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 4 });
+
+function Breakdown({ report }: { report: Result['report'] }) {
+  const [selected, select] = useState('');
+  const details = selected && report.rows.filter(row => !row.issue &&
+    (row.before?.components[selected] != null || row.after?.components[selected] != null));
+  return (
+    <section className="space-y-2 rounded-xl border p-3">
+      <h4 className="font-semibold">Impacto por tributo</h4>
+      <p>As contagens indicam em quantos produtos o tributo aparece nas duas datas, entra ou sai da regra.
+        Inclusões somam o valor final e remoções descontam o valor inicial.</p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-right whitespace-nowrap tabular-nums [&_th]:p-2 [&_td]:p-2">
+          <thead className="bg-muted"><tr>
+            <th className="text-left">Tributo</th><th>Nas duas</th><th>Incluído</th><th>Removido</th>
+            <th>{date(report.from)}</th><th>{date(report.to)}</th><th>Impacto</th>
+          </tr></thead>
+          <tbody className="divide-y">{report.impacts.map(item => (
+            <tr key={item.tax}>
+              <th scope="row" className="text-left">
+                <button className="cursor-pointer underline underline-offset-4" type="button"
+                  aria-expanded={selected === item.tax} onClick={() => select(selected === item.tax ? '' : item.tax)}>
+                  {taxes[item.tax]}
+                </button>
+              </th>
+              <td>{item.retained}</td><td>{item.added}</td><td>{item.removed}</td>
+              <td>{money(item.before)}</td><td>{money(item.after)}</td>
+              <td className="font-medium">{money(item.contribution)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      {details ? (
+        <div className="max-h-72 overflow-auto">
+          <table className="w-full text-left whitespace-nowrap tabular-nums [&_td]:p-2 [&_th]:p-2">
+            <caption className="p-2 text-left font-medium">Produtos com {taxes[selected]} · {details.length}</caption>
+            <thead className="bg-muted"><tr>
+              <th>Produto</th><th>{date(report.from)}</th><th>{date(report.to)}</th><th>Presença</th>
+            </tr></thead>
+            <tbody>{details.map(row => {
+              const before = row.before?.components[selected];
+              const after = row.after?.components[selected];
+              return (
+                <tr key={row.id}>
+                  <th scope="row">{row.name} · {row.sku}</th>
+                  <td>{before == null ? 'Ausente' : money(before)}</td>
+                  <td>{after == null ? 'Ausente' : money(after)}</td>
+                  <td>{before == null ? 'Incluído' : after == null ? 'Removido' : 'Nas duas'}</td>
+                </tr>
+              );
+            })}</tbody>
+          </table>
+        </div>
+      ) : <p className="text-muted-foreground">Selecione um tributo para consultar os produtos que compõem o total.</p>}
+    </section>
+  );
+}
 
 function Results({ result, path, input }: { result: Result; path: string; input: Input }) {
   const [pending, onlyPending] = useState(false);
@@ -67,6 +127,7 @@ function Results({ result, path, input }: { result: Result; path: string; input:
           ))}
         </div>
       )}
+      {report.impacts?.length > 0 && !pending && <Breakdown report={report} />}
       <div className="flex flex-wrap items-center gap-3">
         <label className="mr-auto"><input type="checkbox" checked={pending} onChange={e => onlyPending(e.target.checked)} /> Somente pendências ({report.rows.length - report.covered})</label>
         <Button variant="outline" disabled={download.isPending} onClick={() => download.mutate('pdf')}>PDF do lote completo</Button>

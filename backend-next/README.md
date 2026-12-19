@@ -583,6 +583,12 @@ O retorno contém report e revision. Cada linha soma os componentes parametrizad
 
 Repita o POST com o mesmo corpo e parâmetros de consulta format (pdf ou xlsx) e revision recebida. Uma alteração do resultado gera 409 com batch_changed. A planilha preserva nomes completos e o PDF abrevia nomes e SKUs longos.
 
+#### Impacto por tributo no lote
+
+Cada valor disponível em before ou after contém components, um mapa de tributo para valor simulado já arredondado por item. A chave com valor zero indica presença do tributo. A ausência da chave indica que a regra não inclui o componente. Quando uma competência não tem regra, o produto inteiro fica fora do consolidado.
+
+Em report.impacts, retained, added e removed contam produtos com o componente nas duas datas, apenas na final ou apenas na inicial. A contribuição de cada tributo é a soma final menos a soma inicial nos produtos comparáveis. Assim, uma inclusão contribui com o valor final e uma remoção com o valor inicial negativo. A soma das contribuições confere com report.delta. A contribuição mede a variação da soma configurada, sem atribuir alíquota zero a um tributo ausente.
+
 ### Consulta da memória gravada
 
 Rotas sob a mesma base fiscal de tributos, com fiscal.read e isolamento por estabelecimento.
