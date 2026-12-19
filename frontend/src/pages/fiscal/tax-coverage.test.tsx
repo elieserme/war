@@ -278,3 +278,23 @@ it('shows the last scan separately from a newer reference revision', async () =>
   expect(host.textContent).toContain('O cadastro mudou');
   expect(host.textContent).toContain('Confirme as ausências');
 });
+
+it('filters the whole catalog from the compliance panel and shows reference impact', async () => {
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    total: 3, covered: 2, percent: 66.67, matched: 1, more: false, counts: { covered: 2, gap: 1 },
+    compliance: { enforce: true, severity: { regular: 1, attention: 0, critical: 2 },
+      referenceExpired: 1, referenceIssues: 1, evolution: [{ at: '2026-12-19T10:00:00Z', productCount: 2, revision: 1 }] },
+    items: [{ id: 'id', name: 'Produto', sku: 'ABC', status: 'covered', reference: 'ncm_expired', origin: 0 }],
+  });
+  await mount(true);
+  field('q').value = 'ABC';
+  submit();
+  await vi.waitFor(() => expect(host.textContent).toContain('NCM vencido'));
+  expect(host.textContent).toContain('19/12/2026');
+  button('Referências vencidas · 1')!.click();
+  await vi.waitFor(() => expect(get).toHaveBeenLastCalledWith('/store/tax/coverage',
+    expect.objectContaining({ status: 'reference_expired', q: undefined, page: 0 })));
+  expect(field('q').value).toBe('');
+  expect(field('status').value).toBe('reference_expired');
+  expect(button('Selecionar página')).toBeTruthy();
+});

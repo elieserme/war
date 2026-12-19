@@ -1,8 +1,9 @@
+import { CompliancePanel, levels, referenceLabels, type Compliance } from './compliance-panel';
 import { TaxReferences } from './tax-references';
 import { ClassificationExcel } from './classification-excel';
 import type { ImportedProduct } from './classification-batch';
 import { ClassificationBatch, type BatchProduct } from './classification-batch';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { Button } from '@/components/ui/button';
@@ -24,11 +25,13 @@ const statuses = {
 };
 const states = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
 type Item = {
+  reference?: keyof typeof referenceLabels | null; level?: keyof typeof levels;
   version: number; expiresOn?: string; latestId?: string;
   id: string; name: string; sku: string; ncm?: string; cest?: string; origin: number;
   status: keyof typeof statuses; missingFrom?: string; missingThrough?: string; nextStart?: string;
 };
 type Report = {
+  compliance?: Compliance;
   issuer: Issuer; expiring: number; rules: Rule[];
   total: number; covered: number; percent: number | null;
   counts: Record<string, number>; matched: number; items: Item[]; more: boolean;
@@ -56,6 +59,7 @@ function Guidance({ item }: { item: Item }) {
 export function TaxCoverage({ base, scope, manage, update }: {
   base: string; scope: string; manage?: boolean; update?: boolean;
 }) {
+  const form = useRef<HTMLFormElement>(null);
   const cache = useQueryClient();
   const [correction, edit] = useState<Correction>();
   const [selection, select] = useState<BatchProduct[]>([]);
@@ -107,7 +111,7 @@ export function TaxCoverage({ base, scope, manage, update }: {
   return (
     <section className="space-y-4 text-sm">
       <h2 className="text-base font-semibold">Cobertura tributária do catálogo</h2>
-      <p>Verifique as regras de venda dos produtos ativos da empresa para este estabelecimento. A análise confere o formato dos códigos e a vigência cadastrada, sem validar tabelas oficiais.</p>
+      <p>Verifique as regras de venda dos produtos ativos da empresa para este estabelecimento. A análise usa as regras e referências cadastradas no estabelecimento.</p>
       {correction && <CoverageCorrection base={base} correction={correction} close={finish} />}
       {batch && update && <ClassificationBatch base={base} products={imported ?? selection} imported={imported} close={finish} />}
       <div hidden={!!correction || (batch && !!update)} className="space-y-4">
@@ -115,7 +119,7 @@ export function TaxCoverage({ base, scope, manage, update }: {
       {update && !batch && !correction && <ClassificationExcel base={base} products={selection}
         review={rows => { setImported(rows); editBatch(true); }} />}
       {message && <p role="status">{message}</p>}
-      <form className="grid items-end gap-3 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-4"
+      <form ref={form} className="grid items-end gap-3 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-4"
         onChange={() => { apply(undefined); warn(''); notify(''); }}
         onSubmit={event => {
           event.preventDefault();
@@ -145,7 +149,10 @@ export function TaxCoverage({ base, scope, manage, update }: {
         <label className="lg:col-span-2">Nome, SKU, NCM ou CEST<input className={field} name="q" maxLength={150} /></label>
         <label>Situação<select className={field} name="status">
           <option value="">Todas</option>
-          <option value="pending">Todas as pendências</option>
+          <option value="pending">Pendências de cobertura</option>
+          {Object.entries(levels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          <option value="reference_issue">Pendências de referência</option>
+          <option value="reference_expired">Referências vencidas</option>
           <option value="expiring">Cobertura termina em até 30 dias</option>
           {Object.entries(statuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
@@ -165,13 +172,23 @@ export function TaxCoverage({ base, scope, manage, update }: {
       {query.error && <p role="alert">{query.error instanceof ApiError && query.error.code === 'issuer_required'
         ? 'Cadastre o emitente antes de consultar a cobertura.' : errorMessage(query.error)}</p>}
       {filter && report && (report.total === 0 ? <p role="status">Nenhum produto ativo no catálogo.</p> : <>
+        {report.compliance && <CompliancePanel data={report.compliance} total={report.total} day={date(filter.to)}
+          current={filter.status} choose={status => {
+            const fields = form.current?.elements;
+            if (!fields) return;
+            (fields.namedItem('status') as HTMLSelectElement).value = status;
+            (fields.namedItem('q') as HTMLInputElement).value = '';
+            go(0);
+            apply({ ...filter, status, q: undefined });
+          }} />}
+        <h3 className="font-semibold">Cobertura das regras de venda</h3>
         <div className="grid gap-3 sm:grid-cols-3" role="status">
           <div className="rounded-xl border p-4">Cobertura integral
             <strong className="block text-2xl">{report.percent?.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%</strong>
             <progress className="w-full" aria-label="Produtos cobertos" value={report.covered} max={report.total} />
           </div>
           <div className="rounded-xl border p-4">Produtos cobertos<strong className="block text-2xl">{report.covered} de {report.total}</strong></div>
-          <div className="rounded-xl border p-4">Produtos com pendência<strong className="block text-2xl">{report.total - report.covered}</strong></div>
+          <div className="rounded-xl border p-4">Pendências de cobertura<strong className="block text-2xl">{report.total - report.covered}</strong></div>
         </div>
         {report.expiring > 0 && <p className="rounded-lg border border-amber-500 p-3">
           Produtos que perdem cobertura nos 30 dias após o período consultado · {report.expiring}
@@ -195,7 +212,9 @@ export function TaxCoverage({ base, scope, manage, update }: {
                   {' '}{item.name} · {item.sku}
                 </th>
                 <td>NCM {item.ncm || '—'} · CEST {item.cest || '—'} · Origem {item.origin}</td>
-                <td>{statuses[item.status]}</td><td><Guidance item={item} /></td>
+                <td>{statuses[item.status]}
+                  {item.reference && <p className="font-semibold text-red-700 dark:text-red-300">{referenceLabels[item.reference]}</p>}
+                </td><td><Guidance item={item} /></td>
                 {(manage || update) && <td>{actions(item, filter, report)}</td>}
               </tr>
             ))}</tbody>

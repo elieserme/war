@@ -1233,3 +1233,9 @@ Configure ReferenceMonitor, FiscalAlerts e Mail para o mesmo estabelecimento. Na
 - reference_unavailable avisa sobre falha de consulta da NCM. A análise local de CEST pode gerar outro alerta.
 
 O Worker consulta a última verificação do dia de São Paulo. O limite é um aviso por categoria, destinatário e estabelecimento por dia. Ao preparar a mensagem, o Worker confere novamente as preferências e a verificação. Uma atualização posterior do cadastro, uma nova verificação ou a mudança de dia invalida o aviso pendente. O resumo contém contagens, sem SKUs ou nomes de produtos. Confira o histórico de alertas para acompanhar a fila.
+
+### Painel de conformidade
+
+Na Central Fiscal → Cobertura, consulte um período, destino e destinatário. O GET /tax/coverage retorna compliance com totais do catálogo ativo da empresa. Cada produto entra em um único grupo. Crítico indica pendência de cadastro, cobertura incompleta ou divergência de referência. Atenção indica cobertura integral que termina nos 30 dias após o período, sem pendência crítica. Regular inclui os demais. A validação de referências segue a ativação da loja e considera o último dia do período (fim inclusivo). Não representa certificação fiscal.
+
+Use status=critical, attention, regular, reference_issue ou reference_expired para filtrar os resultados paginados. A busca não altera os totais. O gráfico mostra produtos afetados nas últimas sete verificações bem-sucedidas do monitor da loja, independente do cenário selecionado. Para correções em lote confira a seleção acumulada entre filtros.
