@@ -12,6 +12,7 @@ using Decisao.Desktop.Core.Sync;
 using Decisao.Desktop.Services;
 
 namespace Decisao.Desktop.ViewModels;
+using Nfce = Decisao.Desktop.Core.Sales.Nfce;
 
 /// <summary>
 /// The products and their stock (docs/12 §5.1), from what the sync kept, so it answers offline: the
@@ -208,6 +209,11 @@ public sealed partial class QueueViewModel(AppServices services, Action wake) : 
         if (Selected.Item.Kind is "sales_order" or Nfce.Kind)
         {
             using var db = Session.OpenDb();
+            if (SignedNfce.Protected(db, Selected.Item.EntityId))
+            {
+                await services.Dialogs.AlertAsync("NFC-e", "Concilie a emissão na central fiscal. O descarte está bloqueado.");
+                return;
+            }
             // A nota printed off-line: its number is inutilized at the SEFAZ (docs/12 §4.5)
             if (NfceContingency.NumberToDiscard(db, Selected.Item.EntityId) is { } discarded)
                 prompt += $" A NFC-e nº {discarded.Number.ToString(CultureInfo.InvariantCulture)}" +
@@ -255,7 +261,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPage
     [ObservableProperty] public partial bool IssueNfce { get; set; }
     public string NfceInfo => services.Session.Can("fiscal.issue")
         ? "A NFC-e é pedida com cada venda e o DANFE NFC-e sai com o QR code. Sem internet, sai em contingência com o certificado " +
-          "guardado aqui (abaixo); sem ele, a nota é emitida quando a conexão voltar."
+          "guardado aqui. Confira os requisitos do perfil abaixo."
         : "Você não tem a permissão de emitir notas (fiscal.issue): com ela ligada aqui, as suas vendas saem sem NFC-e.";
     [ObservableProperty] public partial string Message { get; set; } = "";
 
@@ -268,6 +274,37 @@ public sealed partial class SettingsViewModel : ObservableObject, IPage
     [ObservableProperty] public partial string ContingencyText { get; set; } = "";
     [ObservableProperty] public partial bool HasCertificate { get; set; }
 
+    [ObservableProperty] public partial string TerminalId { get; set; } = "";
+    [ObservableProperty] public partial string TerminalSeries { get; set; } = "";
+    [ObservableProperty] public partial string CentralSeries { get; set; } = "";
+    [ObservableProperty] public partial string StreetName { get; set; } = "";
+    [ObservableProperty] public partial string StreetNumber { get; set; } = "";
+    [ObservableProperty] public partial string District { get; set; } = "";
+    [ObservableProperty] public partial string City { get; set; } = "";
+    [ObservableProperty] public partial string Zip { get; set; } = "";
+
+    [RelayCommand]
+    async Task PrepareTerminal()
+    {
+        try
+        {
+            var session = services.Session;
+            using var db = session.OpenDb();
+            using var cert = NfceContingency.Open(db, session.Sealer)
+                ?? throw new InvalidOperationException("Guarde o A1 antes de preparar o terminal.");
+            if (!Guid.TryParse(TerminalSeries, out var series) || !Guid.TryParse(CentralSeries, out var central))
+                throw new InvalidOperationException("Informe os UUIDs das duas séries.");
+            await SignedNfce.PrepareAsync(db, session.Api, Guid.Parse(session.StoreId), series, central,
+                new(StreetName.Trim(), StreetNumber.Trim(), District.Trim(), City.Trim(), "", Zip.Trim()), cert);
+            ShowContingency();
+            Message = "Perfil atualizado. Marque a emissão de NFC-e e salve para emitir nas vendas.";
+        }
+        catch (Exception e)
+        {
+            Message = "Perfil fiscal não atualizado. " + e.Message;
+        }
+    }
+
     /// <summary>The certificate kept here and the PDV at the API (docs/12 §4.5).</summary>
     void ShowContingency()
     {
@@ -276,6 +313,20 @@ public sealed partial class SettingsViewModel : ObservableObject, IPage
         using var db = services.Session.OpenDb();
         var certificate = NfceContingency.Certificate(db);
         HasCertificate = certificate is not null;
+        TerminalId = NfceContingency.StationId(db);
+        if (SignedNfce.Setup(db) is { } setup)
+        {
+            TerminalSeries = setup.Profile.SeriesId.ToString();
+            CentralSeries = setup.Central.ToString();
+            StreetName = setup.Address.Name;
+            StreetNumber = setup.Address.Number;
+            District = setup.Address.District;
+            City = setup.Address.City;
+            Zip = setup.Address.Zip;
+            ContingencyText = $"SP • Homologação • Série {setup.Profile.Series} • {setup.Count} produtos em {setup.Date:dd/MM/yyyy}. " +
+                "Sem internet, a venda fiscal exige o A1 e o catálogo do dia. " + (HasCertificate ? "" : "A1 ausente.");
+            return;
+        }
         var station = NfceContingency.Station(db);
         var text = certificate is null
             ? "Sem o certificado, a NFC-e de uma venda sem internet espera a conexão."
@@ -325,8 +376,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPage
     [RelayCommand]
     async Task ForgetCertificate()
     {
-        if (!await services.Dialogs.ConfirmAsync("Certificado", "Remover o certificado deste computador? Sem ele, a NFC-e de uma venda " +
-                "sem internet espera a conexão."))
+        if (!await services.Dialogs.ConfirmAsync("Certificado", "Remover o certificado deste computador? A homologação offline exige o A1."))
             return;
         using (var db = services.Session.OpenDb())
             NfceContingency.Forget(db);

@@ -1,0 +1,41 @@
+# Registro de decisões e pendências
+
+[Índice](00-overview.md) · [Decisões](DECISIONS.md)
+
+**Versão de planejamento de 16/12/2026.** Uma decisão de produto define o comportamento esperado. Uma proposta técnica precisa ser verificada em implementação. A [linha histórica](../DECISIONS.md) permanece como evidência do sistema de origem.
+
+## Decisões de produto e arquitetura
+
+| ID | Decisão | Consequência |
+|---|---|---|
+| D01 | Monólito modular em ASP.NET Core 11 JIT, API e Worker | Reaproveitar FastEndpoints, domínio e testes de backend |
+| D02 | EF Core Code First, SQL especializado e PostgreSQL | Reaproveitar o modelo histórico seletivamente, sem Atlas no novo banco |
+| D03 | Banco compartilhado, schemas por domínio, RLS, filtros e FKs compostas | Validar isolamento no pool, no Worker e nas consultas gerenciais |
+| D04 | Tenant distinto de empresa, UUID v7 e documento alternativo | Adaptar vínculos, login, sincronização e armazenamento |
+| D05 | Catálogos independentes, copiáveis ou compartilhados | Configuração de preço e crédito por empresa |
+| D06 | Uma variação mínima por produto, embalagem e fator explícitos | Preservar o histórico comercial e fiscal. Kits agora, produção depois |
+| D07 | Saldo por depósito, custo por estabelecimento e variação | Manter reservas, trânsito, rastreabilidade, inventário e ajustes |
+| D08 | Preço por empresa com exceção de loja e compras conferidas | Aprovar reajustes e preservar condições históricas |
+| D09 | Pedido, financeiro, fiscal, estoque e entrega independentes | Trocas, entregas parciais e comissões vinculadas |
+| D10 | Razão por partidas dobradas e correções por reversão | Fechamentos e conciliação por período |
+| D11 | OS com estados internos e etapas configuráveis | Preservar checklists, agendamento, garantias e atendimento offline |
+| D12 | MEI e Simples Nacional primeiro | Motor próprio e adaptadores sujeitos a homologação |
+| D13 | Identidade global, perfis por vínculo e planos versionados | Cobrança por tenant, recursos adicionais e operadores separados |
+| D14 | Clientes offline compatíveis e operações idempotentes | Manter cursor e código local pesquisável |
+| D15 | Auditoria por revisão e eventos | SQL especializado também publica alterações |
+| D16 | Construtor de relatórios na primeira versão | Métricas controladas, permissões e quatro formatos |
+
+## Validações em aberto
+
+| Tema | Evidência para fechar |
+|---|---|
+| Código histórico | Build comparativo com os testes atuais e inspeção das diferenças |
+| Numeração e transição de IDs | Ensaiar duas estações e um cliente antigo com venda pendente |
+| Regras comerciais | Aprovar prioridades de preço, limites, tolerância, comissão e retenção |
+| Impostos e competência | Aprovação do responsável fiscal e contábil por cenário e vigência |
+| Aplicativos e fiscal | XML, impressão, assinatura A1, contingência e licenças por arquitetura |
+| Capacidade e continuidade | Carga, recuperação e orçamento reais antes do piloto comercial |
+
+## Como atualizar
+
+Manter o ID de cada decisão. Para uma mudança incompatível, adicionar nova linha com data, motivação, decisão substituída, efeito sobre contratos e teste associado. Atualizar o capítulo e o plano de transição no mesmo conjunto de mudanças.

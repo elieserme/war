@@ -9,6 +9,7 @@ using Decisao.Desktop.Services;
 using static Decisao.Desktop.Core.Sales.SaleMath;
 
 namespace Decisao.Desktop.ViewModels;
+using Nfce = Decisao.Desktop.Core.Sales.Nfce;
 
 public sealed record ProductRowView(ProductInfo Product)
 {
@@ -458,14 +459,20 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         SavedSale sale;
         var nfce = IssuesNfce;
         // Offline, a computer that keeps the certificate issues the NFC-e in contingência (docs/12 §4.5)
-        var certificate = nfce && !Session.Online ? OpenCertificate() : null;
+        var disconnected = !Session.Online;
+        System.Security.Cryptography.X509Certificates.X509Certificate2? certificate = null;
         try
         {
             using var db = Session.OpenDb();
-            var offline = certificate is not null && NfceContingency.Station(db) is { } station
+            var signed = nfce && SignedNfce.Setup(db) != null;
+            if (signed && (!Session.Can("fiscal.read") || !Session.Can("sales.offline")))
+                throw new InvalidOperationException("O terminal requer as permissões fiscal.read e sales.offline.");
+            if (nfce && disconnected)
+                certificate = signed ? NfceContingency.Open(db, Session.Sealer) : OpenCertificate();
+            var offline = !signed && certificate is not null && NfceContingency.Station(db) is { } station
                 ? (station, (Func<string, string>)(text => NfceContingency.Sign(certificate, text)))
                 : ((NfceStation, Func<string, string>)?)null;
-            sale = SaleStore.Save(db, draft, Session.StoreId, Session.Settings.Station, nfce, offline);
+            sale = SaleStore.Save(db, draft, Session.StoreId, Session.Settings.Station, nfce, offline, disconnected, certificate);
         }
         catch (Exception e)
         {
@@ -487,7 +494,14 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         draft.Clear();
         ShowCart();
         LoadProducts();
-        if (sale.Offline is { } issued)
+        if (sale.SignedLines is { } danfe)
+        {
+            lines = danfe;
+            saved();
+            NfceWarning = true;
+            NfceText = $"Venda {sale.Code} em contingência de homologação. Aguardando autorização.";
+        }
+        else if (sale.Offline is { } issued)
         {
             saved();
             NfceWarning = false;
@@ -550,6 +564,12 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         {
             try
             {
+                if (doc.SignedMode)
+                {
+                    using var db = Session.OpenDb();
+                    NfceText = $"NFC-e nº {doc.Number} autorizada em homologação.";
+                    return SignedNfce.Printed(db, doc.Id) ?? throw new FormatException("DANFE indisponível.");
+                }
                 var print = await Nfce.PrintDataAsync(Session.Api, sale.Id);
                 NfceText = $"NFC-e nº {doc.Number} da venda {sale.Code} autorizada.";
                 return Receipt.OfPrint(print, Session.UserName);

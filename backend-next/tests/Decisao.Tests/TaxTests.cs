@@ -1,0 +1,129 @@
+using System.Net.Http.Json;
+using Decisao.Domain;
+using Decisao.Domain.Tax;
+using Xunit;
+
+namespace Decisao.Tests;
+
+public sealed partial class IdentityTests
+{
+    private static async Task<string> TaxPath(HttpClient client, string root)
+    {
+        var path = await FiscalPath(client);
+        (await client.PutAsJsonAsync(path,ProfileFor(root))).EnsureSuccessStatusCode();
+        return path + "/tax";
+    }
+
+    [Fact]
+    public async Task TaxHistoryRetainsDescriptionAndRateAfterRevision()
+    {
+        const string root = "791012340001";
+        using var c = await Shop(root);
+        var path = await TaxPath(c,root);
+        var unitId = await UnitId(c);
+        var productId = await Create(c,"products",new { name = "PAO FRANCES",sku = "P1",unitId,salePrice = 10,ncm = "19059090" });
+        var scenario = new Scenario("mei","SP","SP","sale","consumer","19059090",0,null,null);
+        object Rule(string start,string? end,decimal rate) => new { scenario, validFrom = start, validUntil = end,
+            reference = "Synthetic rate", cfop = "5102", components = new[] { new Component("pis","99",rate,10,true) } };
+        var op = Ids.New();
+        object Request(Guid id,string competence) => new { id, competence, productId,operation = "sale",
+            destination = "SP",recipient = "consumer", amounts = new ItemAmounts(10,10,5,2) };
+        var first = Request(op,"2026-12-31");
+        await Call(c,path+"/rules",Rule("2026-01-01",null,5),201);
+        var result = await Call(c,path+"/calculations",first,201);
+        var component = result.GetProperty("components")[0];
+        Assert.Equal(87.30m,component.GetProperty("basis").GetDecimal());
+        Assert.Equal(4.37m,component.GetProperty("amount").GetDecimal());
+        await Call(c,path+"/rules",Rule("2027-01-01","2027-03-01",10),201);
+        await Call(c,path+"/rules",Rule("2027-02-01",null,20),409);
+        var next = await Call(c,path+"/simulate",Request(Ids.New(),"2027-01-01"));
+        Assert.Equal(2,next.GetProperty("rule").GetProperty("version").GetInt32());
+        Assert.Equal(8.73m,next.GetProperty("components")[0].GetProperty("amount").GetDecimal());
+        await Call(c,path+"/calculations/"+Id(next),status:404);
+        await Call(c,path+"/simulate",Request(Ids.New(),"2027-03-01"),422);
+        await Call(c,path+"/simulate",Request(Ids.New(),"2025-12-31"),422);
+        (await c.PutAsJsonAsync("../products/"+productId,new { name = "PAO FRANCES BASICO",sku = "P1",unitId,salePrice = 20 })).EnsureSuccessStatusCode();
+        var pending = await Call(c,path+"/simulate",first,422);
+        Assert.Equal("ncm",Value(pending,"field"));
+        var replay = await Call(c,path+"/calculations",first);
+        Assert.Equal("PAO FRANCES",Value(replay.GetProperty("item"),"name"));
+        await Call(c,path+"/calculations",Request(op,"2027-01-01"),409);
+        var stored = await Call(c,path+"/calculations/"+op);
+        Assert.Equal(1,stored.GetProperty("rule").GetProperty("version").GetInt32());
+        Assert.Equal(4.37m,stored.GetProperty("components")[0].GetProperty("amount").GetDecimal());
+        using var other = await Shop("791012350001");
+        await Call(other,path+"/calculations/"+op,status:404);
+    }
+
+    [Fact]
+    public async Task TaxServiceSeparatesMunicipalitiesAndRejectsInvalidComponents()
+    {
+        const string root = "791012360001";
+        using var c = await Shop(root);
+        var path = await TaxPath(c,root);
+        var productId = await Create(c,"products",new { name = "Reparo",kind = "service",sku = "REP",
+            unitId = await UnitId(c,"HR"),serviceCode = "140101",salePrice = 100 });
+        var scenario = new Scenario("mei","SP","SP","service","consumer","140101",null,null,"3550308");
+        object Rule(params Component[] components) => new { scenario, validFrom = "2026-01-01", reference = "Fixture", components };
+        var iss = new Component("iss","demo",2,0,false);
+        await Call(c,path+"/rules",Rule(iss,iss),422);
+        await Call(c,path+"/rules",Rule(iss with { Rate = -1 }),422);
+        await Call(c,path+"/rules",Rule(iss with { Tax = "unknown" }),422);
+        await Call(c,path+"/rules",Rule(iss with { IncludeFreight = true }),422);
+        await Call(c,path+"/rules",Rule(iss),201);
+        var request = new { id = Ids.New(),competence = "2026-02-01",operation = "service",productId,
+            municipality = "3550308",destination = "SP",recipient = "consumer",amounts = new ItemAmounts(1,100,0,0) };
+        var result = await Call(c,path+"/simulate",request);
+        Assert.Equal(2m,result.GetProperty("components")[0].GetProperty("amount").GetDecimal());
+        await Call(c,path+"/simulate",request with { municipality = "3509502" },422);
+        await Call(c,path+"/simulate",request with { amounts = new ItemAmounts(1,100,101,0) },422);
+        Assert.Single((await Call(c,path+"/rules")).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task TaxSimplesMatchesExactClassificationAndConcurrentRetries()
+    {
+        const string root = "791012370001";
+        using var c = Client();
+        var doc = Decisao.Api.Common.Validation.Cnpj.WithDigits(root);
+        Use(c,await Call(c,"signup",new { company = new { cnpj = doc, legalName = "Demo", tradeName = "Demo",
+            taxRegime = "simples_nacional" }, user = new { name = "Teste",email = Email(doc),password = Password,acceptTerms = true } },201));
+        var path = await FiscalPath(c);
+        (await c.PutAsJsonAsync(path,new { cnpj = doc, state = "SP", municipality = "3550308",
+            regime = "simples_nacional", revision = 0 })).EnsureSuccessStatusCode();
+        path += "/tax";
+        var productId = await Create(c,"products",new { name = "Teste",sku = "TAX1",unitId = await UnitId(c),
+            ncm = "19059090",cest = "1234567",salePrice = 12 });
+        var scenario = new Scenario("simples_nacional","SP","MG","sale","taxpayer","19059090",0,"1234567",null);
+        var input = new { scenario, validFrom = "2027-01-01",reference = "Simulation only",cfop = "6102",
+            components = new[] { new Component("icms","102",0,0,false),new Component("cbs","000",1,0,true,"000001") } };
+        await Call(c,path+"/rules",input with { cfop = "5102" },422);
+        await Call(c,path+"/rules",input,201);
+        await Call(c,path+"/rules",input,409);
+        var request = new { id = Ids.New(),competence = "2027-01-01",operation = "sale",productId,
+            destination = "MG",recipient = "taxpayer",amounts = new ItemAmounts(1,12,0,1) };
+        await Call(c,path+"/simulate",request with { recipient = "consumer" },422);
+        var results = await Task.WhenAll(c.PostAsJsonAsync(path+"/calculations",request),c.PostAsJsonAsync(path+"/calculations",request));
+        Assert.Equal(new[] { 200,201 },results.Select(r => (int)r.StatusCode).Order());
+        var saved = await Call(c,path+"/calculations/"+request.id);
+        var lines = saved.GetProperty("components");
+        Assert.Equal(12m,lines[0].GetProperty("basis").GetDecimal());
+        Assert.Equal(13m,lines[1].GetProperty("basis").GetDecimal());
+        Assert.Equal(0.13m,lines[1].GetProperty("amount").GetDecimal());
+    }
+
+    [Fact]
+    public async Task TaxTablesAreIsolatedAndAppendOnly()
+    {
+        await using var cmd = db.Source.CreateCommand("""
+            SELECT count(*),bool_and(relrowsecurity AND relforcerowsecurity
+                AND NOT has_table_privilege(c.oid,'UPDATE,DELETE'))
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'tax' AND c.relkind = 'r'
+            """);
+        await using var rows = await cmd.ExecuteReaderAsync();
+        Assert.True(await rows.ReadAsync());
+        Assert.Equal(2L,rows.GetInt64(0));
+        Assert.True(rows.GetBoolean(1));
+    }
+}

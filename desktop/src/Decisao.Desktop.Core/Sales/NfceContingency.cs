@@ -162,7 +162,7 @@ public static class NfceContingency
     public static async Task<NfceStation?> RefreshAsync(LocalDb db, ApiClient api, string name, CancellationToken ct = default)
     {
         db.DeleteMeta(SinceKey);
-        if (db.GetMeta(CertificateKey).Length == 0)
+        if (SignedNfce.Setup(db) != null || db.GetMeta(CertificateKey).Length == 0)
             return null;
         JsonNode? answer;
         try
@@ -208,7 +208,7 @@ public static class NfceContingency
             throw new InvalidOperationException(
                 $"O certificado vale de {certificate.NotBefore:dd/MM/yyyy} a {certificate.NotAfter:dd/MM/yyyy}.");
         var match = CnpjOfSubject.Match(certificate.Subject);
-        var cnpj = match.Success ? match.Groups[1].Value : "";
+        var cnpj = Decisao.Domain.Fiscal.FiscalCertificate.Holder(certificate) ?? (match.Success ? match.Groups[1].Value : "");
         var company = Normal(companyCnpj);
         if (cnpj.Length == 0 || company.Length < 8 || cnpj[..8] != company[..8])
             throw new InvalidOperationException("O certificado não é do CNPJ da empresa.");

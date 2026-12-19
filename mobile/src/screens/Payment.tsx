@@ -26,6 +26,11 @@ import {useAuth} from '../hooks/useAuth';
 import {useCart} from '../hooks/useCart';
 import {useStore} from '../hooks/useStore';
 import {useOfflineWriter} from '../hooks/useSync';
+import * as Crypto from 'expo-crypto';
+import {useOffline, useSyncHandles} from '../sync/context';
+import {TerminalError} from '../sync/nfceXml';
+import {CertificateError} from '../shared/certificate';
+import {terminal} from '../sync/signed';
 import {recordSale} from '../sync/sale';
 import {nfceAuto} from '../lib/nfcePreference';
 import {contingencyTools} from '../lib/certificate';
@@ -43,6 +48,7 @@ let sequence = 0;
 export default function Payment() {
   const {t} = useTranslation();
   const {can, user} = useAuth();
+  const {db} = useSyncHandles();
   const writer = useOfflineWriter('sales.offline');
   const {storeId} = useStore();
   const {cart, clear} = useCart();
@@ -54,7 +60,7 @@ export default function Payment() {
   const nfce = can('fiscal.issue') && autoNfce.data === true;
 
   const methods = usePaymentMethods();
-  const {server, error: calcError} = useServerTotals(cart, storeId);
+  const {server, error: calcError, calculating} = useServerTotals(cart, storeId);
   const total = server ? cents(server.total) : cartTotals(cart).total;
 
   const [rows, setRows] = useState<PaymentRow[]>([]);
@@ -69,15 +75,17 @@ export default function Payment() {
   const cashClosed = hasCash && cash.isSuccess && !cash.data;
   const needsCustomer = rows.find((row) => row.method.generatesReceivable) && !cart.customer;
   const badDue = rows.some((row) => row.method.generatesReceivable && !row.firstDueDate);
-  const offline = calcError instanceof NetworkError;
+  const disconnected = useOffline();
+  const offline = calcError instanceof NetworkError || (disconnected && !server && !calcError);
   const offlineSale = offline && !!writer;
   // Why the NFC-e of a sale kept waits for the connection (no certificate, the PDV not registered)
   const contingencyGap = useQuery({
     queryKey: ['nfce-contingency', 'unready'],
-    queryFn: () => unready(writer!.db, new Date()),
+    queryFn: async () => await terminal(writer!.db) ? null : unready(writer!.db, new Date()),
     enabled: offlineSale && nfce,
   });
   const ready =
+    (!can('fiscal.issue') || autoNfce.isSuccess) &&
     rows.length > 0 &&
     remaining === 0 &&
     !needsCustomer &&
@@ -104,7 +112,11 @@ export default function Payment() {
       // The id of the app: a sale sent again (the answer lost) is the same sale
       const body = {...cartToBody(cart, storeId as string), payments, complete: true};
       const id = saleId.of(body);
-      if (!offlineSale) {
+      if (nfce && !db) throw new TerminalError('Aguarde a abertura da base fiscal.');
+      const signed = nfce && db ? await terminal(db) : null;
+      if (signed && !offlineSale && (calculating || calcError)) throw calcError ?? new TerminalError('Aguarde o cálculo da venda.');
+      if (signed && (!writer || !can('fiscal.read'))) throw new TerminalError('Confira a sincronização, fiscal.read e sales.offline.');
+      if (!signed && !offlineSale) {
         try {
           return {order: await api.post<SalesOrder>('/sales-orders', {...body, id}), local: false};
         } catch (error) {
@@ -114,7 +126,7 @@ export default function Payment() {
       if (!writer || !user) throw new NetworkError();
       const now = new Date();
       // The NFC-e in contingência off-line, when the phone keeps the certificate
-      const contingency = nfce ? await contingencyTools(writer.db, now) : null;
+      const contingency = nfce && !signed ? await contingencyTools(writer.db, now) : null;
       const order = await recordSale(writer.db, writer.engine, {
         id,
         cart,
@@ -125,6 +137,7 @@ export default function Payment() {
         now,
         nfce,
         contingency: contingency ?? undefined,
+        signed: signed ? {offline: offlineSale, random: bytes => Crypto.getRandomValues(bytes)} : undefined,
       });
       writer.wake();
       return {order, local: true};
@@ -294,7 +307,8 @@ export default function Payment() {
       </Block>
 
       <Block flex={0} color={colors.card} padding={sizes.padding} style={{borderTopWidth: 1, borderTopColor: String(colors.border)}}>
-        <Notice message={finish.isError ? errorMessage(finish.error) : null} />
+        <Notice message={finish.error instanceof TerminalError || finish.error instanceof CertificateError
+          ? finish.error.message : finish.isError ? errorMessage(finish.error) : null} />
         <Button gradient={gradients.primary} disabled={!ready || finish.isPending} style={{opacity: ready ? 1 : 0.5}} onPress={() => finish.mutate()}>
           {finish.isPending ? (
             <ActivityIndicator color={String(colors.white)} />

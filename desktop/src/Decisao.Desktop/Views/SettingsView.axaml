@@ -26,6 +26,21 @@
             <Button Content="Guardar o certificado A1..." Command="{Binding KeepCertificateCommand}" />
             <Button Content="Remover" Command="{Binding ForgetCertificateCommand}" IsVisible="{Binding HasCertificate}" />
           </StackPanel>
+          <Expander Header="NFC-e SP • Homologação com a API C#">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Cadastre a série exclusiva com este identificador de terminal" TextWrapping="Wrap" />
+              <SelectableTextBlock Text="{Binding TerminalId}" />
+              <TextBox PlaceholderText="UUID da série do terminal" Text="{Binding TerminalSeries}" />
+              <TextBox PlaceholderText="UUID da série central" Text="{Binding CentralSeries}" />
+              <TextBox PlaceholderText="Logradouro do emitente" Text="{Binding StreetName}" />
+              <TextBox PlaceholderText="Número" Text="{Binding StreetNumber}" />
+              <TextBox PlaceholderText="Bairro" Text="{Binding District}" />
+              <TextBox PlaceholderText="Cidade" Text="{Binding City}" />
+              <TextBox PlaceholderText="CEP sem pontuação" Text="{Binding Zip}" />
+              <TextBlock Text="Ativa o perfil para esta base local. Aceita dinheiro com troco, Pix estático e cartões em maquininha independente. Confirme o recebimento antes de concluir. Atualize diariamente antes de operar offline." TextWrapping="Wrap" />
+              <Button Content="Ativar ou atualizar homologação" Command="{Binding PrepareTerminalCommand}" />
+            </StackPanel>
+          </Expander>
         </StackPanel>
       </Border>
       <Border Classes="card">

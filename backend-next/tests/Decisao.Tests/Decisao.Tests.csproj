@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup Condition="'$(MobileFiscalContracts)' == 'true'">
+    <DefineConstants>$(DefineConstants);MOBILE_FISCAL_CONTRACTS</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(ClientContracts)' == 'true'">
+    <DefineConstants>$(DefineConstants);CLIENT_CONTRACTS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ClientContracts)' == 'true'">
+    <Compile Include="../../../desktop/src/Decisao.Desktop.Core/Api/ApiClient.cs" Link="Desktop/ApiClient.cs" />
+    <Compile Include="../../../desktop/src/Decisao.Desktop.Core/Json.cs" Link="Desktop/Json.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <ProjectReference Include="../../src/Decisao.Api/Decisao.Api.csproj" />
+    <ProjectReference Include="../../src/Decisao.Infrastructure/Decisao.Infrastructure.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

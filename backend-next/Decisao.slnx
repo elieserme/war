@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="src/Decisao.Api/Decisao.Api.csproj" />
+  <Project Path="src/Decisao.Domain/Decisao.Domain.csproj" />
+  <Project Path="src/Decisao.Nfce/Decisao.Nfce.csproj" />
+  <Project Path="src/Decisao.Infrastructure/Decisao.Infrastructure.csproj" />
+  <Project Path="src/Decisao.Worker/Decisao.Worker.csproj" />
+  <Project Path="tests/Decisao.Tests/Decisao.Tests.csproj" />
+</Solution>

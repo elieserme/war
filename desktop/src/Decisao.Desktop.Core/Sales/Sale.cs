@@ -19,7 +19,10 @@ public sealed record SaleItem(string ProductId, string Name, string Sku, long Qu
     public string? LotsProblem => Stock.Lots.Problem(Tracking, Quantity, Lots);
 }
 
-public sealed record SalePayment(string MethodId, string MethodName, long Amount, long Received, int Installments);
+public sealed record SalePayment(string MethodId, string MethodName, long Amount, long Received, int Installments)
+{
+    public string Id { get; } = UuidV7.New();
+}
 
 public sealed record PaymentMethod(string Id, string Name, string Kind, bool AllowsChange, int MaxInstallments);
 
@@ -35,6 +38,7 @@ public sealed record CategoryInfo(string Id, string Name);
 
 public sealed record SavedSale(string Id, string Code, long Total, long Change)
 {
+    public List<string>? SignedLines { get; init; }
     /// <summary>The NFC-e issued off-line with the sale (contingência), or null.</summary>
     public ContingencyNote? Offline { get; init; }
 }
@@ -175,6 +179,7 @@ public sealed class SaleDraft
         foreach (var p in payments)
             pays.Add(new JsonObject
             {
+                ["id"] = p.Id,
                 ["paymentMethodId"] = p.MethodId,
                 ["amount"] = MoneyText(p.Amount),
                 ["installments"] = p.Installments,
@@ -378,7 +383,8 @@ public static class SaleStore
     /// certificate, <see cref="NfceContingency.Issue"/>).
     /// </summary>
     public static SavedSale Save(LocalDb db, SaleDraft draft, string storeId, string station, bool nfce = false,
-        (NfceStation Station, Func<string, string> Sign)? offline = null)
+        (NfceStation Station, Func<string, string> Sign)? offline = null, bool disconnected = false,
+        System.Security.Cryptography.X509Certificates.X509Certificate2? certificate = null)
     {
         if (draft.Count == 0)
             throw new InvalidOperationException("A venda não tem itens.");
@@ -413,6 +419,11 @@ public static class SaleStore
             TakeStock(db, draft, storeId);
             SyncEngine.Enqueue(db, "sales_order", id, body);
             ContingencyNote? note = null;
+            if (nfce && SignedNfce.Setup(db) is { } setup)
+                return new SavedSale(id, code, totals.Total, change)
+                {
+                    SignedLines = SignedNfce.Save(db, setup, storeId, id, draft, at, disconnected, certificate)
+                };
             if (nfce && offline is var (pdv, sign))
                 note = NfceContingency.Issue(db, pdv, sign, id, totals.Total, draft.Customer.Document, at);
             else if (nfce)

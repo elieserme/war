@@ -29,6 +29,7 @@ import { StatusBadge } from '@/components/erp/status-badge';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { FiscalSection } from '@/pages/fiscal/fiscal-document-card';
 import { NFCE_CHANNELS } from '@/api/fiscal';
+import { SaleTaxes } from './sale-taxes';
 import { PaymentDialog } from './payment-dialog';
 import { openPrint, WhatsAppButton } from './sale-done';
 
@@ -359,10 +360,30 @@ export function SalePage() {
                   </CardContent>
                 </Card>
               )}
-              {can('fiscal.read') && <FiscalSection source="sales_order" sourceId={order.id} sourceStatus={order.status} />}
-              {can('fiscal.read') && NFCE_CHANNELS.includes(order.channel) && (
-                <FiscalSection source="sales_order_nfce" sourceId={order.id} sourceStatus={order.status} />
-              )}
+              {can('fiscal.read') && (import.meta.env.VITE_FISCAL_NEXT === 'true' ? (
+                <SaleTaxes
+                  payments={order.payments.map((payment) => ({
+                    id: payment.id,
+                    kind: methods.data?.find((method) => method.id === payment.paymentMethodId)?.kind,
+                  }))}
+                  counter={order.channel === 'counter' && !order.offlineAt && !order.serviceOrderId}
+                  customerDocument={order.customerDocument}
+                  customerName={order.customerName}
+                  freight={toNumber(order.freightAmount) > 0}
+                  other={toNumber(order.otherAmount) > 0}
+                  key={order.id + order.status}
+                  saleId={order.id}
+                  storeId={order.storeId}
+                  completed={order.status === 'completed'}
+                />
+              ) : (
+                <>
+                  <FiscalSection source="sales_order" sourceId={order.id} sourceStatus={order.status} />
+                  {NFCE_CHANNELS.includes(order.channel) && (
+                    <FiscalSection source="sales_order_nfce" sourceId={order.id} sourceStatus={order.status} />
+                  )}
+                </>
+              ))}
             </div>
           </div>
         </TabsContent>

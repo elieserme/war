@@ -4,6 +4,9 @@
  * to discard) and the last items sent. "Sincronizar agora" wakes the sync.
  */
 import React, {useCallback, useEffect, useState} from 'react';
+import {useNavigation} from '@react-navigation/native';
+import type {StackNavigationProp} from '@react-navigation/stack';
+import type {AppStackParams} from '../navigation/types';
 import {Alert, RefreshControl} from 'react-native';
 
 import {Block, Button, Text} from '../components';
@@ -37,6 +40,7 @@ function errorOf(item: OutboxItem): OutboxError | null {
 export default function SyncQueue() {
   const {t} = useTranslation();
   const {colors, gradients, sizes} = useTheme();
+  const navigation = useNavigation<StackNavigationProp<AppStackParams>>();
   const {engine, state, wake} = useSync();
   const [items, setItems] = useState<OutboxItem[]>([]);
 
@@ -68,7 +72,10 @@ export default function SyncQueue() {
       {
         text: t('sync.discard'),
         style: 'destructive',
-        onPress: () => void engine?.discard(item.id).then(load),
+        onPress: () => void engine?.discard(item.id).then(async removed => {
+          if (!removed) Alert.alert('Fila de envio', 'Não foi possível descartar. Concilie as NFC-e pendentes na central fiscal.');
+          await load();
+        }),
       },
     ]);
 
@@ -101,6 +108,12 @@ export default function SyncQueue() {
           {t('sync.madeAt', {time: formatTime(Date.parse(item.created_at))})}
           {item.next_try_at && !refused ? ` · ${t('sync.retryAt', {time: formatTime(Date.parse(item.next_try_at))})}` : ''}
         </Text>
+        {item.kind === 'nfce' && item.path.startsWith('/fiscal/establishments/') ? (
+          <Button outlined primary marginTop={sizes.s}
+            onPress={() => navigation.navigate('SaleDone', {id: item.entity_id, local: true, nfce: true})}>
+            <Text primary semibold>Consultar venda e comprovante</Text>
+          </Button>
+        ) : null}
         {error && item.status !== 'sent' ? (
           <Block flex={0} marginTop={sizes.s}>
             <Notice tone={refused ? 'danger' : 'warning'} message={error.message} />

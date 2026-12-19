@@ -190,7 +190,7 @@ public static class Receipt
 
     /// <summary>The end of the DANFE NFC-e: the environment, the contingency, the consultation by the key, the
     /// consumer, the number and the QR code.</summary>
-    static void Danfe(List<string> lines, string environment, bool contingency, bool pending, string consultUrl, string key,
+    internal static void Danfe(List<string> lines, string environment, bool contingency, bool pending, string consultUrl, string key,
         string document, string name, string number, string series, string at, string qr)
     {
         if (environment != "producao")

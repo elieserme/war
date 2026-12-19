@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks Condition="$(NETCoreSdkVersion.StartsWith('10.'))">net10.0</TargetFrameworks>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Decisao.Api" />
+    <InternalsVisibleTo Include="Decisao.Tests" />
+    <ProjectReference Include="../Decisao.Domain/Decisao.Domain.csproj" />
+    <PackageReference Include="Unimake.DFe" />
+    <PackageReference Include="System.Security.Cryptography.Xml" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="QRCoder" />
+  </ItemGroup>
+</Project>

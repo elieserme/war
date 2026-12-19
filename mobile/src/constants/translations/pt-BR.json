@@ -183,7 +183,7 @@
       "biometricsHint": "Disponível ao entrar com \"Manter conectado\".",
       "biometricsConfirm": "Confirme para ativar a biometria",
       "nfce": "Emitir a NFC-e de cada venda",
-      "nfceHint": "A nota sai com a venda e o comprovante vira o DANFE NFC-e, com o QR code. Sem internet, a nota sai em contingência com o certificado A1 guardado no aparelho; sem ele, é emitida quando a conexão voltar.",
+      "nfceHint": "A nota sai com a venda e o comprovante vira o DANFE NFC-e, com o QR code. A homologação SP offline exige A1, caixa aberto e catálogo do dia.",
       "certificate": "Certificado A1 (contingência)"
     },
     "account": {
@@ -642,7 +642,7 @@
     "password": "Senha do certificado",
     "save": "Guardar",
     "forget": "Remover o certificado",
-    "forgetText": "Sem o certificado, a NFC-e da venda feita sem internet é emitida só quando a conexão voltar.",
+    "forgetText": "A homologação SP fica indisponível sem internet até você guardar o certificado de novo.",
     "forgetConfirm": "Remover"
   },
   "nfce": {

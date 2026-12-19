@@ -19,6 +19,7 @@ export interface CertificateInfo {
 /** The certificate opened: the private key in PEM and what the settings show */
 export interface OpenedCertificate {
   key: string;
+  der?: string;
   info: CertificateInfo;
 }
 
@@ -56,7 +57,7 @@ export function openCertificate(pfxBase64: string, password: string, companyCnpj
     throw new CertificateError(`O certificado vale de ${day(notBefore)} a ${day(notAfter)}.`);
   }
   const subject = String(certificate.subject.getField('CN')?.value ?? '');
-  const cnpj = CNPJ_OF_SUBJECT.exec(subject)?.[1] ?? '';
+  const cnpj = holder(certificate) ?? CNPJ_OF_SUBJECT.exec(subject)?.[1] ?? '';
   const company = normalDocument(companyCnpj);
   // The root (8 characters): the certificate of the head office serves a branch
   if (!cnpj || company.length < 8 || cnpj.slice(0, 8) !== company.slice(0, 8)) {
@@ -64,6 +65,7 @@ export function openCertificate(pfxBase64: string, password: string, companyCnpj
   }
   return {
     key: forge.pki.privateKeyToPem(key),
+    der: forge.util.encode64(forge.asn1.toDer(forge.pki.certificateToAsn1(certificate)).getBytes()),
     info: {subject, cnpj, validFrom: notBefore.toISOString(), validUntil: notAfter.toISOString()},
   };
 }
@@ -76,4 +78,35 @@ export function signer(keyPem: string): (text: string) => string {
     md.update(text, 'utf8');
     return forge.util.encode64(key.sign(md));
   };
+}
+
+// ICP-Brasil SAN otherName, matching FiscalCertificate.Holder in the C# issuer.
+function holder(cert: forge.pki.Certificate): string | undefined {
+  const san = cert.getExtension('subjectAltName') as {value: string} | undefined;
+  if (!san) return;
+  const entries = forge.asn1.fromDer(san.value).value;
+  if (!Array.isArray(entries)) return;
+  let found: string | undefined;
+  for (const entry of entries) {
+    if (entry.type !== 0 || entry.tagClass !== forge.asn1.Class.CONTEXT_SPECIFIC || !Array.isArray(entry.value)) continue;
+    const [oid, wrapper] = entry.value;
+    if (typeof oid?.value !== 'string' || forge.asn1.derToOid(oid.value) !== '2.16.76.1.3.3') continue;
+    const value = Array.isArray(wrapper?.value) ? wrapper.value[0]?.value : null;
+    if (found || typeof value !== 'string' || !/^[0-9A-Z]{14}$/.test(value)) throw new CertificateError('CNPJ inválido no A1.');
+    found = value;
+  }
+  return found;
+}
+
+export function checkTerminalCertificate(opened: OpenedCertificate, cnpj: string, fingerprint: string, now: Date) {
+  if (!opened?.der) throw new CertificateError('Importe novamente o A1 para assinar o XML.');
+  const bytes = forge.util.decode64(opened.der);
+  const cert = forge.pki.certificateFromAsn1(forge.asn1.fromDer(bytes));
+  const key = forge.pki.privateKeyFromPem(opened.key);
+  if (holder(cert) !== cnpj || forge.md.sha256.create().update(bytes).digest().toHex().toUpperCase() !== fingerprint ||
+      cert.validity.notBefore > now || cert.validity.notAfter <= now ||
+      !(cert.publicKey as forge.pki.rsa.PublicKey).n.equals(key.n)) {
+    throw new CertificateError('Confira o A1, o CNPJ e a validade do certificado deste terminal.');
+  }
+  return opened.der;
 }

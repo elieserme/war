@@ -13,12 +13,15 @@ import Notice from '../components/erp/Notice';
 import {useAuth} from '../hooks/useAuth';
 import {useTheme, useTranslation} from '../hooks';
 import {formatCnpj, roleLabel} from '../shared/labels';
-import {useSignOut} from '../hooks/useSync';
+import {useSignOut, useSyncHandles} from '../hooks/useSync';
+import {TerminalError} from '../sync/nfceXml';
+import {hasUnsent} from '../sync/signed';
 
 export default function SelectCompany() {
   const {t} = useTranslation();
   const {companies, company, choosingCompany, switchCompany} = useAuth();
   const signOut = useSignOut();
+  const {db} = useSyncHandles();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const {sizes} = useTheme();
@@ -30,10 +33,12 @@ export default function SelectCompany() {
     setError(null);
     try {
       const fromSettings = !choosingCompany;
+      if (db && tenantId !== company?.id && await hasUnsent(db))
+        throw new TerminalError('Sincronize as NFC-e pendentes antes de trocar de empresa.');
       await switchCompany(tenantId);
       if (fromSettings && navigation.canGoBack()) navigation.goBack();
     } catch (e) {
-      setError(errorMessage(e));
+      setError(e instanceof TerminalError ? e.message : errorMessage(e));
     } finally {
       setBusy(null);
     }

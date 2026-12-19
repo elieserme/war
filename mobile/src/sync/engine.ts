@@ -24,6 +24,7 @@ import {getMeta, setMeta} from '../db/schema';
 import {clearMirrors, knows, remove, upsert} from './mirror';
 import {discardItem, dropContingency, NFCE_DISCARD_KIND, refreshStation} from './contingency';
 import {keepNfce, NFCE_KIND} from './nfce';
+import {confirmSigned, isSigned, protectedSale, sendSigned, followSigned} from './signed';
 import {uuid7} from './uuid7';
 
 export type Query = Record<string, string | number | undefined>;
@@ -239,6 +240,13 @@ export class SyncEngine {
       await this.register(before.pending + before.conflicts);
       await this.station();
       const held = await this.push();
+      if (!held) {
+        try {
+          await followSigned(this.db, this.http);
+        } catch (error) {
+          this.fail(error);
+        }
+      }
       const after = await this.counts();
       if (after.pending + after.conflicts !== before.pending + before.conflicts) {
         await this.register(after.pending + after.conflicts);
@@ -324,7 +332,7 @@ export class SyncEngine {
         // here that is of a nota at the API (the sale arrived, its answer was lost) is not inutilized.
         if (
           error instanceof ApiError &&
-          ((item.kind === NFCE_KIND && error.code === 'fiscal_document_exists') ||
+          ((item.kind === NFCE_KIND && item.path.startsWith('/sales-orders/') && error.code === 'fiscal_document_exists') ||
             (item.kind === NFCE_DISCARD_KIND && error.code === 'fiscal_number_used'))
         ) {
           await this.db.run("update outbox set status = 'sent', sent_at = ?, error = null, next_try_at = null where id = ?", [
@@ -369,7 +377,9 @@ export class SyncEngine {
           await upsert(tx, item.kind, answer as Record<string, unknown>);
         }
         if (item.kind === NFCE_KIND && answer && typeof answer === 'object' && 'sourceId' in answer) {
-          await keepNfce(tx, answer as Parameters<typeof keepNfce>[1]);
+          const doc = answer as Parameters<typeof keepNfce>[1];
+          if (isSigned(doc)) await confirmSigned(tx, doc);
+          await keepNfce(tx, doc);
         }
       });
       await this.done(item);
@@ -409,6 +419,7 @@ export class SyncEngine {
   async discard(id: string): Promise<boolean> {
     const item = await this.db.first<OutboxItem>("select * from outbox where id = ? and status <> 'sent'", [id]);
     if (!item) return false;
+    if ((item.kind === NFCE_KIND || item.kind === 'sales_order') && await protectedSale(this.db, item.entity_id)) return false;
     await this.db.transaction(async (tx) => {
       await tx.run('delete from outbox where id = ?', [id]);
       // A sale that never arrived takes the NFC-e asked for it
@@ -458,6 +469,7 @@ export class SyncEngine {
 
   private send(item: OutboxItem): Promise<unknown> {
     const body = item.body === null ? undefined : JSON.parse(item.body);
+    if (item.kind === NFCE_KIND && body?.sp65) return sendSigned(this.db, this.http, item.entity_id, body.sp65);
     if (item.kind === 'photo') return this.http.upload(item.path, body);
     return this.http.request(item.method, item.path, {body});
   }
@@ -514,7 +526,7 @@ export class SyncEngine {
     );
     await this.db.run("delete from outbox where status = 'sent' and sent_at < ?", [since]);
     // The NFC-e kept for Venda concluída (nfce.ts)
-    await this.db.run("delete from meta where key like 'nfce:%' and json_extract(value, '$.createdAt') < ?", [since]);
+    await this.db.run("delete from meta where key like 'nfce:%' and json_extract(value, '$.sp65') is null and json_extract(value, '$.createdAt') < ?", [since]);
     await this.db.run("delete from meta where key like 'nfce_note:%' and json_extract(value, '$.createdAt') < ?", [since]);
   }
 
