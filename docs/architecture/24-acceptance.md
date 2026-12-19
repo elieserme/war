@@ -27,7 +27,7 @@ Base de revisão em 19/12/2026, após a [PR #137](https://github.com/elieserme/w
 
 [VerticalRegressionTests.cs](../../backend-next/tests/Decisao.Tests/VerticalRegressionTests.cs) exercita duas empresas de um contratante e uma terceira de outro. O mesmo operador alterna entre as duas primeiras. O teste importa XML sintético de 2 CX × 12 UN, recusa a repetição, confere custo de R$ 4 por unidade e reenvia uma venda móvel marcada como offline de 3 UN. Verifica saldo de 21 UN, uma parcela de venda, caixa de R$ 50 para R$ 110 e prévia tributária de R$ 60. Confere isolamento antes de voltar à origem.
 
-A prova também compartilha o fornecedor por ID entre duas empresas, preserva crédito e ativação locais e nega acesso ao outro tenant. Continuam em aberto a pesquisa pelos códigos provisório e definitivo da venda e a repetição em aparelho com fila persistida. A busca por SKU e código de barras verifica as embalagens. A prévia tributária não transmite documentos.
+A prova também compartilha o fornecedor por ID entre duas empresas, preserva crédito e ativação locais e nega acesso ao outro tenant. A pesquisa pelos códigos provisório e definitivo retorna o mesmo ID. Resta repetir em aparelho com fila persistida. A busca por SKU e código de barras verifica as embalagens. A prévia tributária não transmite documentos.
 
 Para repetir, prepare o [banco descartável e as variáveis de teste](../../backend-next/README.md) e execute a partir de `backend-next`:
 

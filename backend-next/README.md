@@ -1276,3 +1276,9 @@ O proprietário das duas empresas ativas no mesmo tenant pode chamar `POST /v1/p
 A tabela `catalog.partner_catalog` usa chave por tenant e empresa e índice por tenant e catálogo. RLS limita a leitura dos vínculos ao tenant e a inclusão à empresa em contexto. Não há política de atualização ou remoção. Empresas sem vínculo permanecem independentes.
 
 Criação e edição propagam identidade, registros, endereços e contatos na mesma transação, com revisão e sincronização por empresa. O ID é comum. Cliente e fornecedor são papéis inicialmente copiados. Depois, papéis, crédito, condição, código, notas, etiquetas e ativação são locais. Para retirar uma pessoa de uso, inative na empresa. Exclusão de pessoa compartilhada retorna 409.
+
+### Pesquisa de venda offline
+
+Os clientes podem enviar `provisionalCode` na criação da venda offline, como `M014-000031` no mobile ou `D03-000124` no desktop. O campo é opcional para preservar o reenvio das filas anteriores. O UUID da operação continua sendo a identidade da venda.
+
+Use `GET /v1/sales-orders?code=M014-000031` ou `GET /v1/sales-orders?code=PV-000001`. A pesquisa exata mantém os filtros de acesso, loja e vendedor. Códigos locais repetidos podem retornar mais de uma venda. Filtre por `storeId` para restringir à loja. Vendas enviadas sem código provisório continuam pesquisáveis pelo definitivo.

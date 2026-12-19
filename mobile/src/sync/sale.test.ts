@@ -90,6 +90,7 @@ describe('a sale made on the phone', () => {
       discountPercent: '10.0000',
       payments,
       complete: true,
+      provisionalCode: 'M014-000001',
       offlineAt: '2026-11-24T15:00:00.000Z',
     });
     // The next one takes the next number

@@ -113,6 +113,7 @@ public class SaleTests : IDisposable
         Assert.Equal("50.0000", db.Scalar("SELECT available FROM stock_balance WHERE id = 'b2'"));
         Assert.Equal("pending", db.Scalar("SELECT status FROM outbox"));
         var body = Json.Parse(db.Scalar("SELECT body FROM outbox")!);
+        Assert.Equal(saved.Code, body.Str("provisionalCode"));
         Assert.Equal(2, body.Array("items")!.Count);
         draft.Clear();
         draft.Add(Coffee);

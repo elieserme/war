@@ -18,6 +18,7 @@ public sealed class Sale : FinanceRow
     public string Fingerprint { get; set; } = "";
     public DateOnly IssueDate { get; set; }
     public DateOnly? ValidUntil { get; set; }
+    public string? ProvisionalCode { get; set; }
     public DateTime? OfflineAt { get; set; }
     public DateTime? ConfirmedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
