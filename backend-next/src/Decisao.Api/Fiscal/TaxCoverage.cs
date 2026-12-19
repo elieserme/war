@@ -8,12 +8,12 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed partial class FiscalService
 {
-    private sealed record Window(DateOnly Start, DateOnly? End);
+    private sealed record TaxRuleWindow(DateOnly Start, DateOnly? End);
     private sealed record CoverageStatus(string Status, DateOnly? MissingFrom = null,
         DateOnly? MissingThrough = null, DateOnly? NextStart = null);
 
     // Versions are ordered by start. A successor permanently replaces an open predecessor.
-    private static CoverageStatus CheckWindows(Window[] windows, DateOnly from, DateOnly to)
+    private static CoverageStatus CheckWindows(TaxRuleWindow[] windows, DateOnly from, DateOnly to)
     {
         var cursor = from;
         for (var i = 0; i < windows.Length; i++)
@@ -55,7 +55,7 @@ internal sealed partial class FiscalService
             if (key.Operation != "sale" || key.Regime != issuer.Regime || key.State != issuer.State ||
                 key.Destination != destination || key.Recipient != recipient) continue;
             classifications.Add((key.Classification,key.Origin));
-            coverage[key] = CheckWindows(group.Select(r => new Window(r.ValidFrom,r.ValidUntil)).ToArray(),from,to);
+            coverage[key] = CheckWindows(group.Select(r => new TaxRuleWindow(r.ValidFrom,r.ValidUntil)).ToArray(),from,to);
         }
 
         CoverageStatus Diagnose(string? ncm, string? cest, int origin, bool unit, bool variant)
