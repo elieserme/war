@@ -7,7 +7,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
-    private async Task AddSiblingCompany(Guid actor,string document)
+    private async Task<Guid> VerticalTenant(Guid actor)
     {
         await using var conn = await db.Source.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
@@ -19,6 +19,13 @@ public sealed partial class IdentityTests
         await cmd.ExecuteNonQueryAsync();
         cmd.CommandText = "SELECT tenant_id FROM identity.company_user WHERE user_id=@actor";
         var tenant = Assert.IsType<Guid>(await cmd.ExecuteScalarAsync());
+        await tx.CommitAsync();
+        return tenant;
+    }
+
+    private async Task AddSiblingCompany(Guid actor,string document)
+    {
+        var tenant = await VerticalTenant(actor);
         var scope = db.Scope(tenant) with { ActorId = actor };
         await db.Session.RunAsync(scope,(ctx,_) =>
         {
@@ -26,6 +33,12 @@ public sealed partial class IdentityTests
             ctx.Add(new Store(tenant,scope.CompanyId,"Loja B"));
             return Task.FromResult(true);
         });
+        await using var conn = await db.Source.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.Parameters.AddWithValue("actor",actor);
+        cmd.CommandText = "SELECT set_config('app.actor_id',@actor::text,true)";
+        await cmd.ExecuteNonQueryAsync();
         cmd.Parameters.AddWithValue("company",scope.CompanyId);
         cmd.Parameters.AddWithValue("doc",document);
         cmd.CommandText = """
