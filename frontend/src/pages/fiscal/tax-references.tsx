@@ -15,7 +15,7 @@ export function TaxReferences({ base, manage, scope, today }: Props) {
   const cache = useQueryClient();
   const queryKey = ['fiscal-next', scope, 'references'];
   const path = base + '/tax/references';
-  const query = useQuery({ queryKey, queryFn: () => api.get<Catalog>(path), enabled: open && editing === undefined });
+  const query = useQuery({ queryKey, queryFn: () => api.get<Catalog>(path), staleTime: 30_000, enabled: open && editing === undefined });
   const save = useMutation({
     mutationFn: (catalog: Catalog) => api.post<Catalog>(path, catalog),
     retry: false,
@@ -31,7 +31,10 @@ export function TaxReferences({ base, manage, scope, today }: Props) {
   const error = save.error;
   return (
     <section className="space-y-3 rounded-xl border p-4">
-      <Button variant="outline" type="button" aria-expanded={open} onClick={() => show(!open)}>Referências NCM e CEST</Button>
+      <Button variant="outline" type="button" aria-expanded={open} onClick={() => {
+        if (open && editing === undefined) void cache.invalidateQueries({ queryKey, refetchType: 'none' });
+        show(!open);
+      }}>Referências NCM e CEST</Button>
       {open && <>
         <p>Confira a descrição e o segmento na fonte oficial. O vínculo por código não determina sozinho o enquadramento fiscal.</p>
         {query.isLoading && <p>Carregando referências…</p>}
