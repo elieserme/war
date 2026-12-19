@@ -1,0 +1,53 @@
+name: backend-next
+
+on:
+  pull_request:
+    paths:
+      - 'backend-next/**'
+      - 'desktop/src/Decisao.Desktop.Core/**'
+      - 'frontend/**'
+      - 'mobile/**'
+      - '.github/workflows/backend-next.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend-next/**'
+      - 'desktop/src/Decisao.Desktop.Core/**'
+      - 'frontend/**'
+      - 'mobile/**'
+      - '.github/workflows/backend-next.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-next-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install mobile contract dependencies
+        working-directory: mobile
+        run: npm ci
+      - name: Build, check migrations and test against PostgreSQL 18
+        working-directory: backend-next
+        env:
+          CLIENT_CONTRACTS: 'true'
+          MOBILE_FISCAL_CONTRACTS: 'true'
+        run: bash verify.sh
