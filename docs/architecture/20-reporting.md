@@ -6,13 +6,21 @@
 
 ## Entrega inicial do T12
 
-A [tela de vendas](../../frontend/src/pages/reports/sales-builder.tsx) em `/reports/sales-item-totals` consome o catálogo de `GET /v1/reports` da nova API. O leitor seleciona período, loja e indicadores e ordena a prévia. Cada exportação consulta os dados novamente com os mesmos filtros e indicadores. O catálogo inicial oferece o resumo de vendas e subtotais por dia ou mês da emissão original. Cada venda com itens remanescentes entra uma vez no grupo e uma vez no total geral. Ticket e margem são recalculados sobre os valores acumulados. A consulta interativa admite até 366 grupos com vendas. Para um intervalo maior, agrupar por mês ou reduzir o período. Os testes de tela usam respostas simuladas e os testes da API usam PostgreSQL descartável. Permanecem abertas as demais fontes, grupos E/OU, outras dimensões de agrupamento, fórmulas, favoritos, compartilhamento e comparação funcional.
+A [tela de vendas](../../frontend/src/pages/reports/sales-builder.tsx) em `/reports/sales-item-totals` consome o catálogo de `GET /v1/reports` da nova API. O leitor seleciona período, loja e indicadores e ordena a prévia. Cada exportação consulta os dados novamente com os mesmos filtros e indicadores. O catálogo inicial oferece o resumo de vendas e subtotais por dia ou mês da emissão original. Cada venda com itens remanescentes entra uma vez no grupo e uma vez no total geral. Ticket e margem são recalculados sobre os valores acumulados. A consulta interativa admite até 366 grupos com vendas. Para um intervalo maior, agrupar por mês ou reduzir o período. Os testes de tela usam respostas simuladas e os testes da API usam PostgreSQL descartável. Permanecem abertas as demais fontes, grupos E/OU, outras dimensões de agrupamento, fórmulas, favoritos, publicação por perfil e comparação funcional.
 
 ### Versões particulares
 
 O [histórico](../../frontend/src/pages/reports/sales-versions.tsx) guarda uma definição imutável por revisão, com nome, datas absolutas, loja, agrupamento e indicadores ordenados. Reabrir consulta os dados atuais. Salvar cópia inicia outro histórico. Cada gravação informa o número da revisão esperada e um ID estável de operação. Repetir a mesma operação devolve a mesma revisão. Uma edição concorrente exige abrir a revisão mais recente ou salvar uma cópia. O ID de reenvio é mantido enquanto a tela permanecer aberta.
 
 A tabela `reporting.report_version` usa chave de tenant, empresa, proprietário, relatório e revisão. O índice único de operação inclui tenant, empresa e proprietário. As referências ao vínculo do usuário e à loja respeitam a empresa. EF e RLS forçado filtram pelo usuário autenticado, tenant e empresa, com leitura e inclusão. A auditoria registra identificadores e revisão. A definição é exclusiva da web e não integra o espelho offline. Ao listar, o servidor exclui definições sem permissão atual de loja ou custo. A apuração revalida as permissões na consulta e na exportação.
+
+### Publicação de versões
+
+Conforme [D21](DECISIONS.md), o autor escolhe uma revisão e confirma a publicação na empresa ou no tenant. Publicar no tenant exige propriedade ativa em todas as empresas e uma definição sem loja fixa, pois os identificadores de loja pertencem à empresa de origem. A consulta de propriedade considera inclusive empresas sem vínculo com o autor. Ao perder essa condição, as publicações para o tenant ficam suspensas enquanto faltar a autoridade. O autor pode revogar a publicação. Uma cópia já salva por outro leitor permanece independente.
+
+A tabela `reporting.report_share` identifica a publicação por tenant, empresa, proprietário e ID. A chave estrangeira identifica uma versão específica e o índice único parcial permite uma publicação ativa por revisão. O índice por tenant, alcance e data atende a listagem. As políticas de RLS forçado limitam a leitura ao alcance publicado e a escrita ao autor da empresa de origem. Apenas a data de revogação aceita atualização pelo papel da API. A auditoria registra identificadores, alcance e revogação. Não há sincronização offline dessas definições.
+
+O leitor recebe o modelo com nome, datas, agrupamento, loja quando aplicável e indicadores permitidos. A nova consulta usa somente as vendas acessíveis ao leitor em sua empresa. Compartilhar o modelo não compartilha dados de vendas, arquivos exportados nem direitos do autor.
 
 ## Experiência mínima
 
