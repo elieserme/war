@@ -1268,3 +1268,11 @@ Aplique a migration EF `20261219180000_SerialBatch` antes de atualizar a API e o
 Em Notificações fiscais por e-mail, selecione a categoria opcional de validade do estoque e prioridade de aviso. Exige também stock.read e products.read para configuração. Use o emitente e os destinatários autorizados de FiscalAlerts, com Mail habilitado. O Worker precisa de leitura em lotes, saldos por lote, depósitos, variações e produtos. Em expiryWindows, cada entrada informa scope (product ou category), id e days de 0 a 365. Até 200 exceções por estabelecimento. O produto prevalece sobre a categoria direta e depois se aplica o padrão de 30 dias. A listagem visual de lotes mantém sua sinalização padrão.
 
 O resumo diário de São Paulo conta uma vez cada lote ou série com saldo positivo no estabelecimento, inclusive vencidos. A fila protege o conteúdo e reconfere o saldo e a política no envio. O e-mail não contém SKUs ou números de série. Valide SMTP em homologação antes de ativar.
+
+### Compartilhamento de pessoas entre duas empresas
+
+O proprietário das duas empresas ativas no mesmo tenant pode chamar `POST /v1/partners/share/{document}` com o documento normalizado da outra empresa. Ambos os cadastros precisam estar vazios, inclusive a lixeira. A repetição do mesmo vínculo retorna 204. Vínculo incompatível ou cadastro existente retorna 409. A operação não migra cadastros existentes nem desfaz vínculos.
+
+A tabela `catalog.partner_catalog` usa chave por tenant e empresa e índice por tenant e catálogo. RLS limita a leitura dos vínculos ao tenant e a inclusão à empresa em contexto. Não há política de atualização ou remoção. Empresas sem vínculo permanecem independentes.
+
+Criação e edição propagam identidade, registros, endereços e contatos na mesma transação, com revisão e sincronização por empresa. O ID é comum. Cliente e fornecedor são papéis inicialmente copiados. Depois, papéis, crédito, condição, código, notas, etiquetas e ativação são locais. Para retirar uma pessoa de uso, inative na empresa. Exclusão de pessoa compartilhada retorna 409.

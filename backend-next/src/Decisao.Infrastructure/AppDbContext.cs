@@ -36,6 +36,7 @@ public sealed class AppDbContext : DbContext
         IssuanceModel.Configure(model);
         SalesModel.Configure(model);
         FinanceModel.Configure(model);
+        model.Entity<PartnerCatalog>().HasQueryFilter(x => x.TenantId == Scope.TenantId);
         model.Entity<Tenant>().HasQueryFilter(x => x.Id == Scope.TenantId);
         model.Entity<Company>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.Id == Scope.CompanyId);
         model.Entity<Store>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);

@@ -9,7 +9,8 @@ internal sealed partial class CatalogService
     internal async Task<IResult> Remove<T>(Guid id, string permission) where T : CatalogRow
     {
         Require(permission + ".delete");
-        await Lock();
+        if (typeof(T) != typeof(Partner)) await Lock();
+        else if ((await LockPartnerCatalog()).Length > 0) throw Problem(409, "in_use");
         var row = await Find<T>(id);
         var used = row switch
         {

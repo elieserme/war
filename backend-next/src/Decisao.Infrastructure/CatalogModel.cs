@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Decisao.Infrastructure;
 
+internal sealed record PartnerCatalog(Guid TenantId, Guid CompanyId, Guid CatalogId) : ICompanyRow;
+
 internal sealed class SyncDevice : ICompanyRow
 {
     public Guid TenantId { get; init; }
@@ -110,6 +112,13 @@ internal static class CatalogModel
             (amount IS NULL) <> (discount_percent IS NULL) AND amount >= 0 AND
             discount_percent BETWEEN 0 AND 100 AND min_quantity > 0 AND starts_at < ends_at
             """));
+
+        var membership = model.Entity<PartnerCatalog>();
+        membership.ToTable("partner_catalog", "catalog");
+        membership.HasKey(x => new { x.TenantId, x.CompanyId });
+        membership.HasIndex(x => new { x.TenantId, x.CatalogId });
+        membership.HasOne<Company>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId })
+            .OnDelete(DeleteBehavior.Restrict);
 
         var partners = Row<Partner>("partner");
         partners.HasIndex(x => new { x.TenantId, x.CompanyId, x.Document }).IsUnique();

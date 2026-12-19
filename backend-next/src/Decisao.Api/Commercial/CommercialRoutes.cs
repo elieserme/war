@@ -36,6 +36,7 @@ internal static class CommercialRoutes
         Resource<Barcode>("barcodes", "products");
         Resource<PriceList>("price-lists", "products");
         Resource<Price>("prices", "products");
+        api.MapPost("/partners/share/{document}", (AuthFlow f, string document) => f.SharePartners(document));
         Resource<Partner>("partners", "partners");
         api.MapGet("/product-categories/tree", (AuthFlow f) => f.Commercial.CategoryTree());
         api.MapGet("/products/lookup", (AuthFlow f, string? code) => f.Commercial.Lookup(code));
