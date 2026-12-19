@@ -31,7 +31,37 @@ internal sealed partial class FiscalService
         return Results.Content(snapshot,"application/json",statusCode:save ? 201 : 200);
     }
 
-    private async Task<(string? Snapshot, IResult? Failure)> Compute(Guid store, Assessment a, bool save = true)
+    internal async Task<IResult> CompareTax(Guid store, Assessment a, DateOnly compareTo)
+    {
+        if (await Check(store,"read") is { } error) return error;
+        if (!Ids.IsV7(a.Id)) return Pending(a,"invalid_item","id");
+        if (compareTo <= a.Competence) return Pending(a,"invalid_item","compareTo");
+        http.Response.Headers.CacheControl = "private, no-store";
+        var (snapshot, failure) = await Compute(store,a,save:false,compareTo:compareTo);
+        return failure ?? Results.Content(snapshot,"application/json");
+    }
+
+    private static string Comparison(Assessment a, DateOnly target, RuleVersion first, RuleVersion second,
+        Breakdown[] before, Breakdown[] after)
+    {
+        var left = before.ToDictionary(x => x.Tax);
+        var right = after.ToDictionary(x => x.Tax);
+        var changes = left.Keys.Union(right.Keys).Order(StringComparer.Ordinal).Select(tax =>
+        {
+            var previous = left.GetValueOrDefault(tax);
+            var current = right.GetValueOrDefault(tax);
+            return new { tax, before = previous, after = current,
+                status = previous == null ? "added" : current == null ? "removed" :
+                    previous == current ? "unchanged" : "changed",
+                basisDelta = current?.Basis - previous?.Basis,
+                amountDelta = current?.Amount - previous?.Amount };
+        });
+        return JsonSerializer.Serialize(new { simulation = true, input = a, compareTo = target,
+            beforeRule = Describe(first), afterRule = Describe(second), changes },Wire);
+    }
+
+    private async Task<(string? Snapshot, IResult? Failure)> Compute(Guid store, Assessment a, bool save = true,
+        DateOnly? compareTo = null)
     {
         if (a.Competence == default) return (null,Pending(a,"invalid_item","competence"));
         if (!ValidContext(a.Operation,a.Destination,a.Recipient,a.Municipality))
@@ -61,13 +91,29 @@ internal sealed partial class FiscalService
             (service ? item.ServiceCode : item.Ncm)!,service ? null : item.Origin,service ? null : item.Cest,a.Municipality);
         var key = JsonSerializer.Serialize(scenario,Wire);
         // Resolve the latest start first. An expired successor must never reactivate its predecessor.
-        var rule = await Rows<RuleVersion>(store).Where(x => x.Selector == key && x.ValidFrom <= a.Competence)
-            .OrderByDescending(x => x.ValidFrom).FirstOrDefaultAsync(Ct);
+        IQueryable<RuleVersion> Latest(DateOnly day) => Rows<RuleVersion>(store)
+            .Where(x => x.Selector == key && x.ValidFrom <= day)
+            .OrderByDescending(x => x.ValidFrom).Take(1);
+        // Resolve both versions in one statement so concurrent publication cannot split the comparison.
+        var query = Latest(a.Competence);
+        if (compareTo.HasValue) query = query.Concat(Latest(compareTo.Value));
+        var versions = await query.ToListAsync(Ct);
+        var rule = versions.Where(x => x.ValidFrom <= a.Competence).MaxBy(x => x.ValidFrom);
         if (rule == null || rule.ValidUntil <= a.Competence) return (null,Pending(a,"tax_rule_missing","scenario"));
         var policy = JsonSerializer.Deserialize<TaxPolicy>(rule.Policy,Wire)!;
         if (a.Amounts.Other != 0 && policy.Components.Any(c => c.IncludeOther == null))
             return (null,Pending(a,"tax_rule_incomplete","includeOther"));
         var results = policy.Components.Select(c => TaxCalculator.Evaluate(a.Amounts,c)).ToArray();
+        if (compareTo is { } target)
+        {
+            var next = versions.MaxBy(x => x.ValidFrom)!;
+            if (next.ValidUntil <= target) return (null,Pending(a,"tax_rule_missing","compareTo"));
+            var components = JsonSerializer.Deserialize<TaxPolicy>(next.Policy,Wire)!.Components;
+            if (a.Amounts.Other != 0 && components.Any(c => c.IncludeOther == null))
+                return (null,Pending(a,"tax_rule_incomplete","includeOther"));
+            var after = components.Select(c => TaxCalculator.Evaluate(a.Amounts,c)).ToArray();
+            return (Comparison(a,target,rule,next,results,after),null);
+        }
         var snapshot = JsonSerializer.Serialize(new { a.Id, simulation = true, algorithm = a.Amounts.Other == 0 ? TaxCalculator.Algorithm : "ad-valorem-v2",
             issuer = View(issuer), input = a, item, variant, rule = Describe(rule), gross = TaxCalculator.Gross(a.Amounts),
             components = results },Wire);
