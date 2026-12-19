@@ -39,6 +39,13 @@ public sealed partial class IdentityTests
         var next = await Call(c,path+"/simulate",Request(Ids.New(),"2027-01-01"));
         Assert.Equal(2,next.GetProperty("rule").GetProperty("version").GetInt32());
         Assert.Equal(8.73m,next.GetProperty("components")[0].GetProperty("amount").GetDecimal());
+        var comparison = await Call(c,path+"/compare?compareTo=2027-01-01",first);
+        var change = Assert.Single(comparison.GetProperty("changes").EnumerateArray());
+        Assert.Equal(4.36m,change.GetProperty("amountDelta").GetDecimal());
+        Assert.Equal("changed",Value(change,"status"));
+        await Call(c,path+"/compare?compareTo=2026-12-31",first,422);
+        var gap = await Call(c,path+"/compare?compareTo=2027-03-01",first,422);
+        Assert.Equal("compareTo",Value(gap,"field"));
         await Call(c,path+"/calculations/"+Id(next),status:404);
         await Call(c,path+"/simulate",Request(Ids.New(),"2027-03-01"),422);
         await Call(c,path+"/simulate",Request(Ids.New(),"2025-12-31"),422);
@@ -103,6 +110,20 @@ public sealed partial class IdentityTests
         var request = new { id = Ids.New(),competence = "2027-01-01",operation = "sale",productId,
             destination = "MG",recipient = "taxpayer",amounts = new ItemAmounts(1,12,0,1) };
         await Call(c,path+"/simulate",request with { recipient = "consumer" },422);
+        await Call(c,path+"/rules",input with { validFrom = "2027-02-01", components = new[] {
+            new Component("ibs_state","000",2,0,true,"000001"),
+            new Component("ibs_city","000",1,0,true,"000001"),
+            new Component("cbs","000",2,0,false,"000001") } },201);
+        var report = await Call(c,path+"/compare?compareTo=2027-02-01",request);
+        var changes = report.GetProperty("changes").EnumerateArray().ToDictionary(x => Value(x,"tax"));
+        Assert.Equal(4,changes.Count);
+        Assert.Equal("removed",Value(changes["icms"],"status"));
+        Assert.Equal("added",Value(changes["ibs_state"],"status"));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null,changes["ibs_city"].GetProperty("amountDelta").ValueKind);
+        Assert.Equal(0.26m,changes["ibs_state"].GetProperty("after").GetProperty("amount").GetDecimal());
+        Assert.Equal(-1m,changes["cbs"].GetProperty("basisDelta").GetDecimal());
+        Assert.Equal(0.11m,changes["cbs"].GetProperty("amountDelta").GetDecimal());
+        await Call(c,path+"/calculations/"+request.id,status:404);
         var results = await Task.WhenAll(c.PostAsJsonAsync(path+"/calculations",request),c.PostAsJsonAsync(path+"/calculations",request));
         Assert.Equal(new[] { 200,201 },results.Select(r => (int)r.StatusCode).Order());
         var saved = await Call(c,path+"/calculations/"+request.id);

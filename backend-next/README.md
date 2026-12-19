@@ -504,6 +504,7 @@ Todas as rotas usam a base `/v1/fiscal/establishments/{storeId}/tax`.
 |---|---|---|
 | POST `/rules` | `fiscal.manage` | Publica uma versão de teste com referência e vigência |
 | GET `/rules` | `fiscal.read` | Lista as versões, incluindo futuras e encerradas |
+| POST `/compare?compareTo=2027-01-01` | `fiscal.read` | Compara o mesmo item em duas competências sem gravar |
 | POST `/simulate` | `fiscal.read` | Calcula sem gravar |
 | POST `/calculations` | `fiscal.issue` | Calcula e guarda a memória de simulação |
 | GET `/calculations/{id}` | `fiscal.read` | Lê os dados guardados, sem recalcular |
@@ -560,6 +561,14 @@ O algoritmo `ad-valorem-v1` arredonda o bruto do item, subtrai o desconto e incl
 O primeiro registro responde 201. Repetir o mesmo conteúdo e ID devolve 200 com o retrato original. Mudar a entrada mantendo o ID gera 409. A memória preserva perfil fiscal e revisão, classificação, descrição, unidade, variação, parâmetros, versão e resultados. A competência seleciona a regra. Para uma nova simulação, o perfil e o catálogo são os atuais. Para consultar um cálculo anterior, use seu ID.
 
 Sem regra vigente ou classificação suficiente, a resposta 422 identifica o item, o campo e o motivo. Confira a situação da regra antes de reenviar. Nenhum componente é calculado implicitamente.
+
+### Comparação de vigências
+
+Envie o corpo de `/simulate` para `POST /compare?compareTo=2027-01-01`, usando o exemplo com competência inicial em 2026-12-31. Cadastre primeiro regras sintéticas que cubram ambas as datas. O parâmetro compareTo deve ser posterior à competência inicial. O perfil do emitente, o cadastro atual do item e os valores de entrada são os mesmos nos dois cálculos. A consulta varia somente a data de seleção das regras. Ela não reconstrói mudanças históricas do cadastro nem simula uma troca de regime.
+
+A resposta inclui as políticas e versões em `beforeRule` e `afterRule`. A lista `changes` vem em ordem de identificador do tributo. Cada linha apresenta os dois resultados e as diferenças de base e valor, calculadas como resultado posterior menos anterior após arredondar cada cenário. Por exemplo, 8,73 menos 4,37 resulta em 4,36. O estado `changed` ou `unchanged` compara os resultados do componente. Para `added` ou `removed`, o lado ausente e as diferenças são nulos. IBS estadual, IBS municipal e CBS aparecem separadamente quando configurados.
+
+Uma regra posterior expirada gera 422 com `tax_rule_missing` e campo `compareTo`. Não há retorno à versão anterior, gravação de memória, emissão de documento ou validação de alíquotas legais.
 
 ### Limites e homologação
 
