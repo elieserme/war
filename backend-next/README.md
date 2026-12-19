@@ -1277,6 +1277,12 @@ A tabela `catalog.partner_catalog` usa chave por tenant e empresa e índice por 
 
 Criação e edição propagam identidade, registros, endereços e contatos na mesma transação, com revisão e sincronização por empresa. O ID é comum. Cliente e fornecedor são papéis inicialmente copiados. Depois, papéis, crédito, condição, código, notas, etiquetas e ativação são locais. Para retirar uma pessoa de uso, inative na empresa. Exclusão de pessoa compartilhada retorna 409.
 
+### Fechamento gerencial por empresa
+
+`GET /v1/ledger/periods/2026-12` lista revisões em ordem decrescente. Uma lista vazia indica competência aberta e revisão zero. Use POST no mesmo caminho com `/close` ou `/reopen` e corpo como `{"id":"019b76da-a800-7000-8000-000000000001","expectedRevision":0,"reason":"Conferência concluída"}`. Gere um UUID v7 por ação e repita o mesmo corpo quando perder a resposta. A reabertura precisa de nova operação e revisão atual. Exige acesso a todas as lojas e a permissão correspondente, `ledger.close` ou `ledger.reopen`.
+
+`ledger.period` guarda transições imutáveis por tenant, empresa e operação. Índice único por tenant, empresa, mês e revisão. RLS forçado para consulta e inclusão no escopo atual. O histórico é auditado e consultado online. O papel de serviço precisa de `USAGE` no schema ledger e `SELECT, INSERT` na tabela period. O gatilho em finance.ledger_pair impede novos pares no mês fechado e devolve `409 period_closed` na API. A operação inteira é revertida. O cliente deve preservar a fila e a data original para revisão. A baixa tardia automática e o uso contábil oficial seguem pendentes de aprovação.
+
 ### T13 • Reserva de vaga e pagamento simulado
 
 `TenantBilling` é interno. O teste `RaceForLastSeatAndDeduplicateProviderApproval` usa conexões concorrentes e aprovações simuladas após a fronteira de verificação. O serviço não recebe notificações públicas, não movimenta dinheiro e não ativa limites em cadastros existentes. Faltam a integração aos convites, o ciclo da assinatura, o catálogo de planos, a verificação do provedor e o histórico completo de eventos. O identificador estável do ocupante deve ser resolvido pelo servidor.

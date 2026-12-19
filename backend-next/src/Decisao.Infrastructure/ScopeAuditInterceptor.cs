@@ -60,6 +60,8 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 StockDocument d when InScope(d, s) => new { d.Id, d.Kind, d.Status, d.WarehouseId },
                 StockBalance b when InScope(b, s) => new { b.Id, b.VariantId, b.WarehouseId, b.Quantity, b.Reserved, b.Blocked },
                 CashEntry cash when InScope(cash, s) && e.State == EntityState.Added => new { cash.Id, cash.OperationId, cash.Kind, cash.ReversalOf },
+                PeriodChange period when InScope(period, s) && period.ActorId == s.ActorId && e.State == EntityState.Added =>
+                    new { period.Id, period.Month, period.Revision, period.Closed },
                 LedgerPair pair when InScope(pair, s) && e.State == EntityState.Added => new { pair.Id, pair.EventId },
                 CashEntry or LedgerPair => throw new InvalidOperationException("Use a reversing entry."),
                 FinanceTitle title when InScope(title, s) => new { title.Id, title.Status, title.ReceiptId },
