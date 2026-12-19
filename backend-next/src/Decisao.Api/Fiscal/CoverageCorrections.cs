@@ -33,6 +33,7 @@ internal sealed partial class FiscalService
         var product = await CorrectionProduct(id);
         if (product == null) return Missing();
         if (product.Version != input.ProductVersion) return Error(409,"stale_product");
+        if ((await References(store)).Problem(input,ReferenceDay()) is { } problem) return Error(422,problem);
         ApplyClassification(product,input);
         return Results.Ok(new { product.Id,product.Ncm,product.Cest,product.Origin });
     }
@@ -63,6 +64,12 @@ internal sealed partial class FiscalService
             .Select(x => x.ProductId).ToArray();
         if (stale.Length != 0)
             return Results.Json(new { code = "stale_product", productIds = stale },statusCode:409);
+
+        var catalog = await References(store);
+        var day = ReferenceDay();
+        foreach (var change in input)
+            if (catalog.Problem(change.Classification,day) is { } problem)
+                return Results.Json(new { code = problem, productIds = new[] { change.ProductId } },statusCode:422);
 
         var updated = 0;
         foreach (var change in input)

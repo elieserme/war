@@ -1,16 +1,18 @@
+import { referenceProblems } from './reference-problems';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError, errorMessage, rawRequest } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import type { BatchProduct, ImportedProduct } from './classification-batch';
 
 const reasons = {
+  ...referenceProblems,
   cell: 'Use apenas valores, sem fórmulas.',
   product: 'Confira a loja e o produto.',
   duplicate: 'Produto repetido.',
   stale: 'Dados originais alterados. Exporte novamente.',
   classification: 'Confira NCM (8 dígitos), CEST (7 dígitos ou REMOVER) e origem (0 a 8).',
 };
-type Preview = { errors: { line: number; code: keyof typeof reasons }[]; changes: ImportedProduct[]; unchanged: number };
+type Preview = { referenceValidation?: boolean; errors: { line: number; code: keyof typeof reasons }[]; changes: ImportedProduct[]; unchanged: number };
 
 export function ClassificationExcel({ base, products, review }: {
   base: string; products: BatchProduct[]; review: (rows: ImportedProduct[]) => void;
@@ -53,6 +55,7 @@ export function ClassificationExcel({ base, products, review }: {
       {preview.isPending && <p role="status">Validando planilha…</p>}
       {error && <p role="alert">{error instanceof RangeError || (error instanceof ApiError && error.status === 422)
         ? 'Confira o modelo exportado, o limite de 100 produtos e o tamanho do arquivo.' : errorMessage(error)}</p>}
+      {result?.referenceValidation === false && <p>Validação pelas referências da loja desativada. Confira os códigos antes de confirmar.</p>}
       {result && (result.errors.length ? <ul role="alert">
         {result.errors.map(e => <li key={e.line}>Linha {e.line} · {reasons[e.code]}</li>)}
       </ul> : <>

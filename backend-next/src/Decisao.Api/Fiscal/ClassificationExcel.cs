@@ -46,6 +46,8 @@ internal sealed partial class FiscalService
         var seen = new HashSet<Guid>();
         var errors = new List<object>();
         var changes = new List<object>();
+        var catalog = await References(store);
+        var day = ReferenceDay();
         int unchanged = 0;
         foreach (var (line,c) in rows)
         {
@@ -65,10 +67,11 @@ internal sealed partial class FiscalService
                 var classification = new ClassificationFix(p.Version,ncm ?? "",cest,origin);
                 if (ncm == p.Ncm && cest == p.Cest && origin == p.Origin) unchanged++;
                 else if (!ValidClassification(classification)) errors.Add(new { line,code = "classification" });
+                else if (catalog.Problem(classification,day) is { } code) errors.Add(new { line,code });
                 else changes.Add(new { p.Id,p.Version,p.Name,p.Sku,p.Ncm,p.Cest,p.Origin,classification });
             }
         }
         if (errors.Count > 0) changes.Clear();
-        return Results.Ok(new { errors,changes,unchanged });
+        return Results.Ok(new { errors,changes,unchanged,referenceValidation = catalog.Enforce });
     }
 }

@@ -1,3 +1,4 @@
+import { referenceProblems } from './reference-problems';
 import { useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError, errorMessage } from '@/api/client';
@@ -22,6 +23,7 @@ function problem(error: unknown, products: BatchProduct[]) {
       return 'Este envio não alterou o catálogo. Recarregue a seleção e confira os produtos modificados. ' + names.join(', ');
     }
     if (error.status === 404) return 'Há produto indisponível. Recarregue a seleção.';
+    if (error.status === 422 && error.code && referenceProblems[error.code]) return referenceProblems[error.code];
     if (error.status === 422) return 'Confira os códigos e a origem de cada produto.';
   }
   return errorMessage(error) + ' Confira o histórico e a cobertura antes de repetir o envio.';

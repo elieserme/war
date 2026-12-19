@@ -42,6 +42,9 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 LocalDocument docRow when InScope(docRow, s) => new { docRow.Id, docRow.StoreId, docRow.Status, docRow.Revision, docRow.SaleId, docRow.Digest },
                 FiscalReturn ret when InScope(ret, s) && e.State == EntityState.Added => new { ret.Id, ret.StoreId, ret.SaleReturnId, ret.PurchaseReturnId, ret.Digest },
                 DocumentEvent evt when InScope(evt, s) && e.State == EntityState.Added => new { evt.Id, evt.DocumentId, evt.Action, evt.Status, evt.Revision },
+                Issuer referenceIssuer when InScope(referenceIssuer,s) && e.State == EntityState.Modified && e.Property("ClassificationReferences").IsModified =>
+                    new { referenceIssuer.StoreId, ClassificationReferencesChanged=true,
+                        CatalogRevision=JsonSerializer.Deserialize<JsonElement>((string)e.Property("ClassificationReferences").CurrentValue!).GetProperty("Revision").GetInt32() },
                 Issuer siteIssuer when InScope(siteIssuer,s) && e.Property(FiscalPreferences.Column).IsModified =>
                     new {siteIssuer.StoreId, AlertPreferencesChanged=true},
                 Issuer issuer when InScope(issuer, s) => new { issuer.StoreId, issuer.Revision, issuer.Regime, issuer.State },

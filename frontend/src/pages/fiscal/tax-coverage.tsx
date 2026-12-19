@@ -1,3 +1,4 @@
+import { TaxReferences } from './tax-references';
 import { ClassificationExcel } from './classification-excel';
 import type { ImportedProduct } from './classification-batch';
 import { ClassificationBatch, type BatchProduct } from './classification-batch';
@@ -110,6 +111,7 @@ export function TaxCoverage({ base, scope, manage, update }: {
       {correction && <CoverageCorrection base={base} correction={correction} close={finish} />}
       {batch && update && <ClassificationBatch base={base} products={imported ?? selection} imported={imported} close={finish} />}
       <div hidden={!!correction || (batch && !!update)} className="space-y-4">
+      {!batch && !correction && <TaxReferences key={scope} base={base} manage={!!manage} scope={scope} today={today} />}
       {update && !batch && !correction && <ClassificationExcel base={base} products={selection}
         review={rows => { setImported(rows); editBatch(true); }} />}
       {message && <p role="status">{message}</p>}
