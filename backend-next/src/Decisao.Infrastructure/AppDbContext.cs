@@ -48,6 +48,8 @@ public sealed class AppDbContext : DbContext
         model.Entity<Store>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);
         model.Entity<Warehouse>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);
         model.Entity<LateSaleApproval>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);
+        model.Entity<ReportVersion>().HasQueryFilter(x => x.TenantId == Scope.TenantId &&
+            x.CompanyId == Scope.CompanyId && x.OwnerId == Scope.ActorId);
         model.Entity<PeriodChange>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);
         model.Entity<Revision>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);
     }

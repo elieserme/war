@@ -19,7 +19,7 @@ export type ReportParam = Schema<'ReportParam'>;
 
 export type ReportColumn = Schema<'ReportColumn'>;
 
-export type ReportEntry = Schema<'ReportEntry'>;
+export type ReportEntry = Schema<'ReportEntry'> & { privateVersions?: boolean };
 
 export type ReportRow = Record<string, unknown> & { group?: string };
 

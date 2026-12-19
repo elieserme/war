@@ -17,6 +17,65 @@ public sealed partial class IdentityTests
     }
 
     [Fact]
+    public async Task SalesVersionsArePrivateAndAppendOnlyAcrossLostResponses()
+    {
+        using var owner = await Shop("870012340029");
+        var storeId = (await Call(owner, "me")).GetProperty("stores")[0].GetGuid();
+        const string route = "../reports/sales-item-totals/versions";
+        var input = new {
+            reportId = Ids.New(), operationId = Ids.New(), expectedRevision = 0,
+            name = "Monthly sales", columns = new[] { "netSales", "saleCount" }, groupBy = "month",
+            dateFrom = "2024-01-01", dateTo = "2024-02-29", storeId
+        };
+        var writes = await Task.WhenAll(Call(owner, route, input), Call(owner, route, input));
+        Assert.Equal(writes[0].GetRawText(), writes[1].GetRawText());
+        await Call(owner, route, input with { name = "Changed" }, 409);
+        await Call(owner, route, input with { operationId = Ids.New() }, 409);
+        var next = input with { operationId = Ids.New(), expectedRevision = 1, columns = new[] { "grossMargin" } };
+        Assert.Equal(2, (await Call(owner, route, next)).GetProperty("revision").GetInt32());
+        Assert.Equal(1, (await Call(owner, route, input)).GetProperty("revision").GetInt32());
+        var rows = (await Call(owner, route)).GetProperty("items");
+        Assert.Equal(2, rows.GetArrayLength());
+        Assert.Equal("grossMargin", rows[0].GetProperty("columns")[0].GetString());
+        await Call(owner, route, input with { storeId = Ids.New() }, 422);
+        await Call(owner, route, input with { columns = new[] { "unknown" } }, 422);
+        var role = (await Call(owner, "../roles")).EnumerateArray().Single(r => Value(r, "code") == "seller");
+        var email = Email("private-reports");
+        await Create(owner, "users/invitations", new { email, roleIds = new[] { Id(role) }, storeIds = new[] { storeId } });
+        using var reader = Client();
+        Use(reader, await Call(reader, "invitations/" + await Link(email, "invite") + "/accept", new { name = "Reader", password = Password }));
+        Assert.Empty((await Call(reader, route)).GetProperty("items").EnumerateArray());
+        await Call(reader, route, next, 403);
+        await Call(reader, route, input);
+        Assert.Single((await Call(reader, route)).GetProperty("items").EnumerateArray());
+        // Exercise PostgreSQL policies without EF's actor filter.
+        await using var connection = await db.Source.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using var command = connection.CreateCommand();
+        command.Parameters.AddWithValue("owner", Id((await Call(owner, "me")).GetProperty("user")));
+        command.Parameters.AddWithValue("reader", Id((await Call(reader, "me")).GetProperty("user")));
+        command.Parameters.AddWithValue("report", input.reportId);
+        command.CommandText = "SELECT set_config('app.actor_id', @owner::text, true)";
+        await command.ExecuteNonQueryAsync();
+        command.CommandText = """
+            SELECT set_config('app.tenant_id', tenant_id::text, true), set_config('app.company_id', company_id::text, true)
+            FROM identity.company_user WHERE user_id = @owner
+            """;
+        await command.ExecuteNonQueryAsync();
+        const string count = "SELECT count(*) FROM reporting.report_version WHERE report_id = @report";
+        command.CommandText = count;
+        Assert.Equal(2L, await command.ExecuteScalarAsync());
+        command.CommandText = "SELECT set_config('app.actor_id', @reader::text, true)";
+        await command.ExecuteNonQueryAsync();
+        command.CommandText = count;
+        Assert.Equal(1L, await command.ExecuteScalarAsync());
+        command.CommandText = "SELECT set_config('app.company_id', '', true)";
+        await command.ExecuteNonQueryAsync();
+        command.CommandText = count;
+        Assert.Equal(0L, await command.ExecuteScalarAsync());
+    }
+
+    [Fact]
     public async Task SaleReportKeepsPaymentsSeparateAndWeightsMarginByRevenue()
     {
         using var c = await Shop("870012340011");

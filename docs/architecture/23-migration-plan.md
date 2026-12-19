@@ -13,7 +13,7 @@ O código em `backend-next` continua em banco separado. A tabela distingue o que
 | Vendas e serviços | PDV, sincronização, devoluções e ordens de serviço | Repetir perda de resposta e troca de usuário em aparelhos reais. Conferir fila após reconstrução do espelho e visibilidade após reatribuição |
 | Financeiro | Títulos, baixas, estornos, pares, DRE com grupos fixos, fechamento mensal e autorização de ajuste tardio | Completar plano configurável, reconciliar por competência e obter aceite contábil |
 | Fiscal | Simulação por item, fluxos de homologação, contingência, monitor e histórico de alertas | Registrar aceite por modelo, UF, regime e cliente. Separar assinatura local, resposta de homologação e autorização de produção |
-| Relatórios e operação | Ranking por produto, totais em quatro formatos, restauração lógica e ensaio físico com WAL em dados sintéticos | Expandir a tela de indicadores para agrupamentos, fórmulas, versões e outras fontes. Validar armazenamento externo, carga e recuperação completa antes do piloto |
+| Relatórios e operação | Ranking por produto, totais em quatro formatos, restauração lógica e ensaio físico com WAL em dados sintéticos | Expandir os agrupamentos e versões particulares para fórmulas, compartilhamento e outras fontes. Validar armazenamento externo, carga e recuperação completa antes do piloto |
 
 ### Acompanhamento fiscal e aceite
 

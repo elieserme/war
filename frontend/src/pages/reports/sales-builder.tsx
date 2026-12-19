@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { FormAlert } from '@/components/erp/form-alert';
+import { SalesVersions } from './sales-versions';
 
 type Values = Record<string, string>;
 type Metrics = Record<string, string | number | null>;
@@ -114,6 +115,16 @@ export function SalesBuilder({
   return (
     <div>
       <PageToolbar title={report.title} description={report.description} />
+      {report.privateVersions && (
+        <SalesVersions
+          query={query}
+          valid={valid}
+          apply={(filters, columns) => {
+            setValues(filters);
+            setKeys(columns);
+          }}
+        />
+      )}
       <div className="grid gap-5 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <Card>
           <CardContent className="space-y-5 pt-5">
