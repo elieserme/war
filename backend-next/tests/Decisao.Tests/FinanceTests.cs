@@ -16,6 +16,48 @@ public sealed partial class IdentityTests
     private static Guid FirstDue(JsonElement title) => Id(title.GetProperty("installments")[0]);
 
     [Fact]
+    public async Task FinancePeriodSerializesClosingAndRollsBackOfflinePosting()
+    {
+        using var c = await Shop("860012340091");
+        var (storeId, cash, method, _) = await Register(c);
+        var (warehouse, productId) = await StockItem(c);
+        await Adjust(c,warehouse,productId,2,4);
+        var offlineAt = DateTimeOffset.UtcNow;
+        var month = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(offlineAt,"America/Sao_Paulo").ToString("yyyy-MM");
+        var path = "../ledger/periods/" + month;
+        var close = new { id = Ids.New(), expectedRevision = 0, reason = "Reviewed" };
+        var concurrent = await Task.WhenAll(c.PostAsJsonAsync(path+"/close", close),
+            c.PostAsJsonAsync(path+"/close", close with { id = Ids.New() }));
+        Assert.Equal(new[] { 200,409 }, concurrent.Select(x => (int)x.StatusCode).Order());
+        var first = Assert.Single((await Call(c,path)).EnumerateArray());
+        var key = close with { id = Id(first) };
+        await Call(c,path+"/close",key);
+        var input = new { id = Ids.New(), storeId, channel = "mobile", offlineAt, complete = true,
+            items = new[] { new { productId,quantity = 1,unitPrice = 20 } },
+            payments = new[] { new { paymentMethodId = method, amount = 20 } } };
+        const string sales = "../sales-orders";
+        Assert.Equal("period_closed",Value(await Call(c,sales,input,409),"code"));
+        await Call(c,sales+"/"+input.id,status:404);
+        Assert.Equal("2.0000",Value(await Balance(c,warehouse,productId),"quantity"));
+        Assert.Equal("50.00",await Current(c,cash));
+        Assert.Empty((await Call(c,"../financial-installments?sourceType=sales_order")).EnumerateArray());
+        using var other = await Shop("860012340092");
+        Assert.Empty((await Call(other,path)).EnumerateArray());
+        var reopen = new { id = Ids.New(), expectedRevision = 1, reason = "Late sale reconciled" };
+        await Call(c,path+"/reopen",reopen with { reason = " " },422);
+        await Call(c,path+"/reopen",reopen with { expectedRevision = 0 },409);
+        await Call(c,path+"/reopen",reopen);
+        await Call(c,path+"/close",key);
+        Assert.Equal(2,(await Call(c,path)).GetArrayLength());
+        await Call(c,sales,input,201);
+        await Call(c,path+"/close",close with { id = Ids.New(), expectedRevision = 2 });
+        Assert.Equal(input.id,Id(await Call(c,sales,input)));
+        Assert.Equal("1.0000",Value(await Balance(c,warehouse,productId),"quantity"));
+        Assert.Equal("70.00",await Current(c,cash));
+        Assert.Equal("16.00",Value(await Call(c,"../reports/dre"),"result"));
+    }
+
+    [Fact]
     public async Task FinancePartialReplayAndReversal()
     {
         using var c = await Shop("860012340001");
