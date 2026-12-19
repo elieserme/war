@@ -17,9 +17,6 @@ public static class FiscalEndpoints
     {
         var group = routes.MapGroup("/v1/fiscal").WithTags("Fiscal");
 
-        group.MapGet("/status", GetEngineStatusAsync)
-            .WithSummary("Check local NFS-e (OpenAC.Net) and NF-e/NFC-e (FiscalWorker/Unimake.DFe) status");
-
         group.MapGet("/settings", GetSettingsAsync)
             .WithSummary("Get company fiscal settings");
 
@@ -34,9 +31,6 @@ public static class FiscalEndpoints
 
         group.MapGet("/cities/{ibge}", LookupCityAsync)
             .WithSummary("Lookup municipality NFS-e provider locally via OpenAC.Net.NFSe");
-
-        group.MapPost("/danfse/preview", PreviewDanfsePdfAsync)
-            .WithSummary("Generate an in-memory DANFSe PDF using PDFsharp 6.x (Native AOT)");
     }
 
     private static async Task<IResult> GetEngineStatusAsync(

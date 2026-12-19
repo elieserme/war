@@ -2,10 +2,12 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using Decisao.Core.Api.Features.Contracts;
 using Decisao.Core.Api.Features.Finance;
 using Decisao.Core.Api.Features.Fiscal;
 using Decisao.Core.Api.Features.Registers;
@@ -182,82 +184,16 @@ public static partial class PurchasesParityEndpoints
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "purchase_orders.read", ct);
 
-        var data = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
+        var payload = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             var order = await GenericCrudEngine.FindRecordAsync(conn, null, caller.CompanyId, PurchasesEndpoints.OrderSpec, id, false, token)
                 ?? throw ProblemException.NotFound();
 
             caller.RequireStoreAccess(order.GetGuid("storeId"));
 
-            string companyName = string.Empty;
-            string? companyPhone = null, companyEmail = null, companyAddress = null;
-            await using (var cmd = new NpgsqlCommand("""
-                select coalesce(nullif(trade_name, ''), legal_name), phone, email,
-                       street, number, district, city, state, zip_code
-                from company where id = $1
-                """, conn))
-            {
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                await using var r = await cmd.ExecuteReaderAsync(token);
-                if (await r.ReadAsync(token))
-                {
-                    companyName = r.GetString(0);
-                    companyPhone = r.IsDBNull(1) ? null : r.GetString(1);
-                    companyEmail = r.IsDBNull(2) ? null : r.GetString(2);
-                    companyAddress = FormatAddress(
-                        r.IsDBNull(3) ? null : r.GetString(3),
-                        r.IsDBNull(4) ? null : r.GetString(4),
-                        r.IsDBNull(5) ? null : r.GetString(5),
-                        r.IsDBNull(6) ? null : r.GetString(6),
-                        r.IsDBNull(7) ? null : r.GetString(7),
-                        r.IsDBNull(8) ? null : r.GetString(8));
-                }
-            }
-
-            string? storeName = null;
-            var storeId = order.GetGuid("storeId");
-            if (storeId.HasValue)
-            {
-                await using var cmd = new NpgsqlCommand("select name from store where tenant_id = $1 and id = $2", conn);
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                cmd.Parameters.AddWithValue(storeId.Value);
-                storeName = await cmd.ExecuteScalarAsync(token) as string;
-            }
-
-            string supplierName = "-", supplierDoc = "-";
-            string? supplierPhone = null, supplierEmail = null, supplierAddress = null;
-            var supplierId = order.GetGuid("supplierId");
-            if (supplierId.HasValue)
-            {
-                await using (var cmd = new NpgsqlCommand("""
-                    select p.name, p.document, coalesce(p.phone, p.mobile), p.email,
-                           a.street, a.number, a.district, a.city, a.state, a.zip_code
-                    from partner p
-                    left join partner_address a on a.tenant_id = p.tenant_id and a.partner_id = p.id
-                    where p.tenant_id = $1 and p.id = $2
-                    order by a.is_default desc nulls last, a.id
-                    limit 1
-                    """, conn))
-                {
-                    cmd.Parameters.AddWithValue(caller.CompanyId);
-                    cmd.Parameters.AddWithValue(supplierId.Value);
-                    await using var r = await cmd.ExecuteReaderAsync(token);
-                    if (await r.ReadAsync(token))
-                    {
-                        supplierName = r.GetString(0);
-                        supplierDoc = r.IsDBNull(1) ? "-" : r.GetString(1);
-                        supplierPhone = r.IsDBNull(2) ? null : r.GetString(2);
-                        supplierEmail = r.IsDBNull(3) ? null : r.GetString(3);
-                        supplierAddress = FormatAddress(
-                            r.IsDBNull(4) ? null : r.GetString(4),
-                            r.IsDBNull(5) ? null : r.GetString(5),
-                            r.IsDBNull(6) ? null : r.GetString(6),
-                            r.IsDBNull(7) ? null : r.GetString(7),
-                            r.IsDBNull(8) ? null : r.GetString(8),
-                            r.IsDBNull(9) ? null : r.GetString(9));
-                    }
-                }
-            }
+            var company = await ContractsEndpoints.LoadCompanyPartyAsync(conn, caller.CompanyId, token);
+            var store = await ContractsEndpoints.LoadStorePartyAsync(conn, caller.CompanyId, order.GetGuid("storeId"), token);
+            var supplier = await ContractsEndpoints.LoadPartnerPartyAsync(conn, caller.CompanyId, order.GetGuid("supplierId"), token);
 
             string? paymentTermName = null;
             var termId = order.GetGuid("paymentTermId");
@@ -269,44 +205,18 @@ public static partial class PurchasesParityEndpoints
                 paymentTermName = await cmd.ExecuteScalarAsync(token) as string;
             }
 
-            var itemSpec = PurchasesEndpoints.OrderSpec.Children[0];
-            var pids = order.Children[0].Select(i => (Guid)i.Get(itemSpec, "productId")!).Distinct().ToArray();
-            var productMeta = new Dictionary<Guid, (string Sku, string Unit)>(pids.Length);
-            if (pids.Length > 0)
+            return new JsonObject
             {
-                await using var cmd = new NpgsqlCommand("""
-                    select p.id, p.sku, coalesce(u.code, 'UN')
-                    from product p
-                    left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
-                    where p.tenant_id = $1 and p.id = any($2)
-                    """, conn);
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                cmd.Parameters.AddWithValue(pids);
-                await using var r = await cmd.ExecuteReaderAsync(token);
-                while (await r.ReadAsync(token))
-                    productMeta[r.GetGuid(0)] = (r.GetString(1), r.GetString(2));
-            }
-
-            return new PurchaseOrderPdfContext(
-                Order: order,
-                CompanyName: companyName,
-                CompanyDoc: caller.CompanyId,
-                CompanyPhone: companyPhone,
-                CompanyEmail: companyEmail,
-                CompanyAddress: companyAddress,
-                StoreName: storeName,
-                SupplierName: supplierName,
-                SupplierDoc: supplierDoc,
-                SupplierPhone: supplierPhone,
-                SupplierEmail: supplierEmail,
-                SupplierAddress: supplierAddress,
-                PaymentTermName: paymentTermName,
-                ProductMeta: productMeta);
+                ["company"] = company,
+                ["store"] = store,
+                ["supplier"] = supplier,
+                ["order"] = GenericCrudEngine.PresentRecord(caller, order, ctx.RequestServices),
+                ["paymentTerm"] = paymentTermName,
+                ["totalInWords"] = InWords.Of(order.GetDecimal("total"))
+            };
         }, ct);
 
-        var code = data.Order.GetString("code") ?? id.ToString("N");
-        var pdfBytes = RenderPurchaseOrderPdf(data);
-        return Results.File(pdfBytes, "application/pdf", $"pedido-compra-{code}.pdf");
+        return Results.Text(payload.ToJsonString(), "application/json");
     }
 
     private static byte[] RenderPurchaseOrderPdf(PurchaseOrderPdfContext ctx)

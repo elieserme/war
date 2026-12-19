@@ -15,14 +15,22 @@ public sealed record SalesPeriodFigure(
 
 public sealed record DashboardSalesSection(
     [property: JsonPropertyName("current")] SalesPeriodFigure Current,
-    [property: JsonPropertyName("previous")] SalesPeriodFigure Previous);
+    [property: JsonPropertyName("previous")] SalesPeriodFigure Previous,
+    [property: JsonPropertyName("totalChangePercent")] string? TotalChangePercent);
 
-public sealed record DashboardFinanceSummary(
-    [property: JsonPropertyName("receivableDueToday")] string ReceivableDueToday,
-    [property: JsonPropertyName("receivableOverdue")] string ReceivableOverdue,
-    [property: JsonPropertyName("payableDueToday")] string PayableDueToday,
-    [property: JsonPropertyName("payableOverdue")] string PayableOverdue,
-    [property: JsonPropertyName("totalBalance")] string TotalBalance);
+public sealed record DashboardStatusCount(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("count")] long Count);
+
+public sealed record DashboardDueTotals(
+    [property: JsonPropertyName("today")] string Today,
+    [property: JsonPropertyName("overdue")] string Overdue);
+
+public sealed record DashboardAccountBalance(
+    [property: JsonPropertyName("id")] Guid Id,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("balance")] string Balance);
 
 public sealed record TopProductItem(
     [property: JsonPropertyName("productId")] Guid ProductId,
@@ -34,10 +42,13 @@ public sealed record TopProductItem(
 public sealed record DashboardSummaryResponse(
     [property: JsonPropertyName("dateFrom")] string DateFrom,
     [property: JsonPropertyName("dateTo")] string DateTo,
-    [property: JsonPropertyName("sales")] DashboardSalesSection? Sales,
-    [property: JsonPropertyName("serviceOrders")] Dictionary<string, long>? ServiceOrders,
-    [property: JsonPropertyName("finance")] DashboardFinanceSummary? Finance,
-    [property: JsonPropertyName("lowStockCount")] long? LowStockCount,
+    [property: JsonPropertyName("sales")] DashboardSalesSection Sales,
+    [property: JsonPropertyName("serviceOrders")] DashboardStatusCount[]? ServiceOrders,
+    [property: JsonPropertyName("receivable")] DashboardDueTotals? Receivable,
+    [property: JsonPropertyName("payable")] DashboardDueTotals? Payable,
+    [property: JsonPropertyName("accounts")] DashboardAccountBalance[]? Accounts,
+    [property: JsonPropertyName("lowStock")] long LowStock,
+    [property: JsonPropertyName("salesToReview")] long SalesToReview,
     [property: JsonPropertyName("topProducts")] TopProductItem[] TopProducts);
 
 public sealed record SalesChartPoint(
@@ -119,6 +130,13 @@ public static class DashboardEndpoints
                     """, caller, from, to, storeId);
                 topQb.Push(" group by i.product_id, p.sku, p.name order by sum(i.total) desc limit 10");
                 batch.BatchCommands.Add(topQb.BuildBatchCommand());
+
+                var revQb = new SqlQueryBuilder("select count(*) from sales_order o where o.tenant_id = ")
+                    .Bind(caller.CompanyId).Push(" and o.stock_review = true and o.status <> 'cancelled'");
+                if (storeId.HasValue) revQb.Push(" and o.store_id = ").Bind(storeId.Value);
+                else if (caller.HasStoreRestriction) revQb.Push(" and o.store_id = any(").Bind(caller.Access.StoreIds).Push(")");
+                if (!caller.Can("sales.view_all")) revQb.Push(" and o.seller_id = ").Bind(caller.UserId);
+                batch.BatchCommands.Add(revQb.BuildBatchCommand());
             }
 
             if (canOs)
@@ -151,7 +169,12 @@ public static class DashboardEndpoints
 
             if (canAccounts)
             {
-                var bCmd = new NpgsqlBatchCommand("select coalesce(sum(current_balance), 0) from financial_account where tenant_id = $1 and active");
+                var bCmd = new NpgsqlBatchCommand("""
+                    select id, name, kind, current_balance
+                    from financial_account
+                    where tenant_id = $1 and active
+                    order by name, id
+                    """);
                 bCmd.Parameters.AddWithValue(caller.CompanyId);
                 batch.BatchCommands.Add(bCmd);
             }
@@ -169,11 +192,15 @@ public static class DashboardEndpoints
                 batch.BatchCommands.Add(qb.BuildBatchCommand());
             }
 
-            DashboardSalesSection? salesSection = null;
+            var zeroFig = new SalesPeriodFigure(0, "0.00", "0.00");
+            var salesSection = new DashboardSalesSection(zeroFig, zeroFig, null);
             var topProducts = Array.Empty<TopProductItem>();
-            Dictionary<string, long>? osCounts = null;
-            DashboardFinanceSummary? finSection = null;
-            long? lowStock = null;
+            long salesToReview = 0;
+            DashboardStatusCount[]? osCounts = null;
+            DashboardDueTotals? receivable = null;
+            DashboardDueTotals? payable = null;
+            DashboardAccountBalance[]? accounts = null;
+            long lowStock = 0;
 
             if (batch.BatchCommands.Count > 0)
             {
@@ -189,11 +216,14 @@ public static class DashboardEndpoints
                 if (canSales)
                 {
                     await AdvanceAsync();
-                    var curr = await ReadSalesFigureAsync(r, token);
+                    var (curr, currTotal) = await ReadSalesFigureAsync(r, token);
 
                     await AdvanceAsync();
-                    var prev = await ReadSalesFigureAsync(r, token);
-                    salesSection = new DashboardSalesSection(curr, prev);
+                    var (prev, prevTotal) = await ReadSalesFigureAsync(r, token);
+                    string? changePct = prevTotal > 0m
+                        ? FinanceLedgerService.Scale2(((currTotal - prevTotal) / prevTotal) * 100m).ToString("0.00", CultureInfo.InvariantCulture)
+                        : null;
+                    salesSection = new DashboardSalesSection(curr, prev, changePct);
 
                     await AdvanceAsync();
                     var list = new List<TopProductItem>(10);
@@ -205,38 +235,41 @@ public static class DashboardEndpoints
                             Money(r.GetDecimal(4))));
                     }
                     topProducts = list.Count == 0 ? [] : [.. list];
+
+                    await AdvanceAsync();
+                    salesToReview = await r.ReadAsync(token) ? r.GetInt64(0) : 0L;
                 }
 
                 if (canOs)
                 {
                     await AdvanceAsync();
-                    osCounts = new Dictionary<string, long>(StringComparer.Ordinal);
-                    while (await r.ReadAsync(token)) osCounts[r.GetString(0)] = r.GetInt64(1);
+                    var byStatus = new Dictionary<string, long>(StringComparer.Ordinal);
+                    while (await r.ReadAsync(token)) byStatus[r.GetString(0)] = r.GetInt64(1);
+                    osCounts = OpenServiceOrderStatuses.Select(st => new DashboardStatusCount(st, byStatus.GetValueOrDefault(st))).ToArray();
                 }
 
-                if (canTitles || canAccounts)
+                if (canTitles)
                 {
-                    decimal recToday = 0m, recOverdue = 0m, payToday = 0m, payOverdue = 0m, totalBal = 0m;
-                    if (canTitles)
+                    await AdvanceAsync();
+                    decimal recToday = 0m, recOverdue = 0m, payToday = 0m, payOverdue = 0m;
+                    if (await r.ReadAsync(token))
                     {
-                        await AdvanceAsync();
-                        if (await r.ReadAsync(token))
-                        {
-                            recToday = r.GetDecimal(0);
-                            recOverdue = r.GetDecimal(1);
-                            payToday = r.GetDecimal(2);
-                            payOverdue = r.GetDecimal(3);
-                        }
+                        recToday = r.GetDecimal(0);
+                        recOverdue = r.GetDecimal(1);
+                        payToday = r.GetDecimal(2);
+                        payOverdue = r.GetDecimal(3);
                     }
+                    receivable = new DashboardDueTotals(Money(recToday), Money(recOverdue));
+                    payable = new DashboardDueTotals(Money(payToday), Money(payOverdue));
+                }
 
-                    if (canAccounts)
-                    {
-                        await AdvanceAsync();
-                        if (await r.ReadAsync(token))
-                            totalBal = r.GetDecimal(0);
-                    }
-
-                    finSection = new DashboardFinanceSummary(Money(recToday), Money(recOverdue), Money(payToday), Money(payOverdue), Money(totalBal));
+                if (canAccounts)
+                {
+                    await AdvanceAsync();
+                    var accList = new List<DashboardAccountBalance>();
+                    while (await r.ReadAsync(token))
+                        accList.Add(new DashboardAccountBalance(r.GetGuid(0), r.GetString(1), r.GetString(2), Money(r.GetDecimal(3))));
+                    accounts = [.. accList];
                 }
 
                 if (canStock)
@@ -249,7 +282,7 @@ public static class DashboardEndpoints
             return new DashboardSummaryResponse(
                 from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                salesSection, osCounts, finSection, lowStock, topProducts);
+                salesSection, osCounts, receivable, payable, accounts, lowStock, salesToReview, topProducts);
         }, ct);
 
         return Results.Ok(result);
@@ -307,7 +340,7 @@ public static class DashboardEndpoints
         return Results.Ok(points);
     }
 
-    private static async Task<SalesPeriodFigure> ReadSalesFigureAsync(NpgsqlDataReader r, CancellationToken ct)
+    private static async Task<(SalesPeriodFigure Figure, decimal Total)> ReadSalesFigureAsync(NpgsqlDataReader r, CancellationToken ct)
     {
         long count = 0;
         decimal total = 0m;
@@ -317,7 +350,7 @@ public static class DashboardEndpoints
             total = r.GetDecimal(1);
         }
         var avg = count > 0 ? FinanceLedgerService.Scale2(total / count) : 0m;
-        return new SalesPeriodFigure(count, Money(total), Money(avg));
+        return (new SalesPeriodFigure(count, Money(total), Money(avg)), total);
     }
 
     private static SqlQueryBuilder BuildSalesWhere(string selectFrom, CallerContext caller, DateOnly from, DateOnly to, Guid? storeId)

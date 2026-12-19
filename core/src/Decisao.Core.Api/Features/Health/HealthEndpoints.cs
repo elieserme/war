@@ -34,21 +34,18 @@ public static class HealthEndpoints
                 : Results.Json(response, AppJsonContext.Default.HealthResponse, statusCode: StatusCodes.Status503ServiceUnavailable);
         }).WithSummary("Readiness probe");
 
-        group.MapGet("", async (NpgsqlDataSource dataSource, IFileStorage storage, FiscalWorkerClient fiscalWorker, CancellationToken ct) =>
+        group.MapGet("", async (NpgsqlDataSource dataSource, IFileStorage storage, CancellationToken ct) =>
         {
             var dbUp = await PingDatabaseAsync(dataSource, ct);
             var storageUp = await storage.PingAsync(ct);
-            var workerUp = await fiscalWorker.PingAsync(ct);
 
             var dbStatus = dbUp ? "UP" : "DOWN";
             var storageStatus = storageUp ? "UP" : "DOWN";
-            var workerStatus = workerUp ? "UP" : "DEGRADED";
             var overall = dbUp && storageUp ? "UP" : "DOWN";
 
             var response = new HealthResponse(overall, [
                 new HealthCheckItem("Database connections health check", dbStatus),
-                new HealthCheckItem("Storage health check", storageStatus),
-                new HealthCheckItem("Local NF-e/NFC-e fiscal worker health check", workerStatus)
+                new HealthCheckItem("Storage health check", storageStatus)
             ]);
 
             return overall == "UP"

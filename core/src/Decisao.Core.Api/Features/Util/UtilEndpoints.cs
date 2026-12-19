@@ -1,8 +1,11 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Decisao.Core.Api.Infrastructure.Configuration;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
+using Decisao.Core.Api.Infrastructure.Serialization;
 
 namespace Decisao.Core.Api.Features.Util;
 
@@ -25,7 +28,9 @@ public sealed record IbgeCityResponse(
 
 public sealed record BankLookupResponse(
     [property: JsonPropertyName("code")] string Code,
-    [property: JsonPropertyName("name")] string Name);
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("fullName")] string FullName,
+    [property: JsonPropertyName("ispb")] string Ispb);
 
 public sealed record ServiceCodeItem(
     [property: JsonPropertyName("code")] string Code,
@@ -43,7 +48,8 @@ public static class UtilEndpoints
     };
 
     private static readonly ConcurrentDictionary<string, IbgeCityResponse[]> CitiesCache = new(StringComparer.Ordinal);
-    private static BankLookupResponse[]? _banksCache;
+    private static readonly ConcurrentDictionary<string, BankLookupResponse[]> BanksCache = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, JsonObject> CnpjCache = new(StringComparer.Ordinal);
     private static readonly Lazy<ServiceCodeItem[]> ServiceCodesCache = new(LoadServiceCodes);
 
     private static ServiceCodeItem[] LoadServiceCodes()
@@ -161,94 +167,238 @@ public static class UtilEndpoints
         return Results.Ok(found);
     }
 
-    private static async Task<IResult> LookupCepAsync(string cep, IHttpClientFactory httpFactory, CancellationToken ct)
+    private static void RequireLookupsEnabled(AppSettings settings)
+    {
+        if (!settings.ExternalLookupsEnabled)
+            throw ProblemException.Unavailable("lookups_disabled", "Consulta externa desabilitada", "As consultas externas estão desabilitadas.");
+    }
+
+    private static async Task<IResult> LookupCepAsync(string cep, AppSettings settings, IHttpClientFactory httpFactory, CancellationToken ct)
     {
         var digits = DocumentValidator.DigitsOnly(cep);
         if (digits.Length != 8)
             throw ProblemException.Invalid("cep", "CEP deve ter 8 dígitos.");
 
+        RequireLookupsEnabled(settings);
         var client = httpFactory.CreateClient("ExternalLookups");
-        using var resp = await client.GetAsync($"https://viacep.com.br/ws/{digits}/json/", ct);
-        if (!resp.IsSuccessStatusCode) throw ProblemException.NotFound("CEP não encontrado.");
 
-        using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-        var root = doc.RootElement;
-        if (root.TryGetProperty("erro", out var err) && err.ValueKind == JsonValueKind.True)
-            throw ProblemException.NotFound("CEP não encontrado.");
+        // Primary: BrasilAPI v2
+        try
+        {
+            using var brResp = await client.GetAsync($"{settings.BrasilApiUrl}/cep/v2/{digits}", ct);
+            if (brResp.StatusCode == System.Net.HttpStatusCode.NotFound)
+                throw ProblemException.NotFound("CEP não encontrado.");
+            if (brResp.IsSuccessStatusCode)
+            {
+                using var doc = await JsonDocument.ParseAsync(await brResp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+                var root = doc.RootElement;
+                string? ibge = null;
+                if (root.TryGetProperty("ibge", out var ibgeProp))
+                {
+                    if (ibgeProp.ValueKind == JsonValueKind.Object && ibgeProp.TryGetProperty("city", out var cityCode))
+                        ibge = cityCode.ValueKind == JsonValueKind.String ? cityCode.GetString() : cityCode.ToString();
+                    else if (ibgeProp.ValueKind == JsonValueKind.String)
+                        ibge = ibgeProp.GetString();
+                }
+                return Results.Ok(new CepLookupResponse(
+                    digits,
+                    GetStr(root, "street"),
+                    GetStr(root, "neighborhood"),
+                    GetStr(root, "city"),
+                    GetStr(root, "state"),
+                    ibge));
+            }
+        }
+        catch (ProblemException) { throw; }
+        catch { /* fallback to ViaCEP */ }
 
-        return Results.Ok(new CepLookupResponse(
-            digits,
-            GetStr(root, "logradouro"),
-            GetStr(root, "bairro"),
-            GetStr(root, "localidade"),
-            GetStr(root, "uf"),
-            GetStr(root, "ibge")));
+        // Fallback: ViaCEP
+        try
+        {
+            using var resp = await client.GetAsync($"{settings.ViaCepUrl}/ws/{digits}/json/", ct);
+            if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
+                throw ProblemException.NotFound("CEP não encontrado.");
+            if (!resp.IsSuccessStatusCode)
+                throw ProblemException.Unavailable("lookup_unavailable", "Serviço de CEP indisponível", "Não foi possível consultar o CEP no momento.");
+
+            using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("erro", out var err) &&
+                (err.ValueKind == JsonValueKind.True || (err.ValueKind == JsonValueKind.String && err.GetString() == "true")))
+            {
+                throw ProblemException.NotFound("CEP não encontrado.");
+            }
+
+            return Results.Ok(new CepLookupResponse(
+                digits,
+                GetStr(root, "logradouro"),
+                GetStr(root, "bairro"),
+                GetStr(root, "localidade"),
+                GetStr(root, "uf"),
+                GetStr(root, "ibge")));
+        }
+        catch (ProblemException) { throw; }
+        catch
+        {
+            throw ProblemException.Unavailable("lookup_unavailable", "Serviço de CEP indisponível", "Não foi possível consultar o CEP no momento.");
+        }
     }
 
-    private static async Task<IResult> LookupCnpjAsync(string cnpj, IHttpClientFactory httpFactory, CancellationToken ct)
+    private static async Task<IResult> LookupCnpjAsync(string cnpj, AppSettings settings, IHttpClientFactory httpFactory, CancellationToken ct)
     {
         var normalized = DocumentValidator.NormalizeCnpj(cnpj);
         if (!DocumentValidator.IsValidCnpj(normalized))
             throw ProblemException.Invalid("cnpj", "CNPJ inválido.");
 
-        var client = httpFactory.CreateClient("ExternalLookups");
-        using var resp = await client.GetAsync($"https://brasilapi.com.br/api/cnpj/v1/{normalized}", ct);
-        if (!resp.IsSuccessStatusCode) throw ProblemException.NotFound("CNPJ não encontrado.");
+        RequireLookupsEnabled(settings);
+        var cacheKey = $"{settings.BrasilApiUrl}|{normalized}";
+        if (CnpjCache.TryGetValue(cacheKey, out var cached))
+            return Results.Json(cached, AppJsonContext.Default.JsonObject);
 
-        var raw = await resp.Content.ReadAsStringAsync(ct);
-        return Results.Text(raw, "application/json");
+        var client = httpFactory.CreateClient("ExternalLookups");
+        try
+        {
+            using var resp = await client.GetAsync($"{settings.BrasilApiUrl}/cnpj/v1/{normalized}", ct);
+            if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
+                throw ProblemException.NotFound("CNPJ não encontrado.");
+            if (!resp.IsSuccessStatusCode)
+                throw ProblemException.Unavailable("lookup_unavailable", "Serviço de CNPJ indisponível", "Não foi possível consultar o CNPJ no momento.");
+
+            using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            var root = doc.RootElement;
+
+            var streetType = GetStr(root, "descricao_tipo_de_logradouro");
+            var streetRaw = GetStr(root, "logradouro");
+            var street = string.IsNullOrWhiteSpace(streetType)
+                ? streetRaw
+                : string.IsNullOrWhiteSpace(streetRaw) ? streetType : $"{streetType} {streetRaw}";
+
+            string? ibge = null;
+            if (root.TryGetProperty("codigo_municipio_ibge", out var ibgeEl) && ibgeEl.ValueKind != JsonValueKind.Null)
+                ibge = ibgeEl.ValueKind == JsonValueKind.String ? ibgeEl.GetString() : ibgeEl.ToString();
+
+            JsonObject? cnaeObj = null;
+            if (root.TryGetProperty("cnae_fiscal", out var cnaeEl) && cnaeEl.ValueKind != JsonValueKind.Null)
+            {
+                var cnaeCode = cnaeEl.ValueKind == JsonValueKind.String ? cnaeEl.GetString() : cnaeEl.ToString();
+                if (!string.IsNullOrWhiteSpace(cnaeCode))
+                {
+                    cnaeObj = new JsonObject
+                    {
+                        ["code"] = cnaeCode,
+                        ["description"] = GetStr(root, "cnae_fiscal_descricao"),
+                    };
+                }
+            }
+
+            var result = new JsonObject
+            {
+                ["cnpj"] = DocumentValidator.NormalizeCnpj(GetStr(root, "cnpj") ?? normalized),
+                ["legalName"] = GetStr(root, "razao_social"),
+                ["tradeName"] = GetStr(root, "nome_fantasia"),
+                ["status"] = GetStr(root, "descricao_situacao_cadastral"),
+                ["openedAt"] = GetStr(root, "data_inicio_atividade"),
+                ["cnae"] = cnaeObj,
+                ["email"] = GetStr(root, "email"),
+                ["phone"] = GetStr(root, "ddd_telefone_1"),
+                ["address"] = new JsonObject
+                {
+                    ["zipCode"] = GetStr(root, "cep"),
+                    ["street"] = street,
+                    ["number"] = GetStr(root, "numero"),
+                    ["complement"] = GetStr(root, "complemento"),
+                    ["district"] = GetStr(root, "bairro"),
+                    ["city"] = GetStr(root, "municipio"),
+                    ["cityIbgeCode"] = ibge,
+                    ["state"] = GetStr(root, "uf"),
+                },
+            };
+
+            CnpjCache[cacheKey] = result;
+            return Results.Json(result, AppJsonContext.Default.JsonObject);
+        }
+        catch (ProblemException) { throw; }
+        catch
+        {
+            throw ProblemException.Unavailable("lookup_unavailable", "Serviço de CNPJ indisponível", "Não foi possível consultar o CNPJ no momento.");
+        }
     }
 
-    private static async Task<IResult> LookupIbgeCitiesAsync(HttpContext ctx, IHttpClientFactory httpFactory, CancellationToken ct)
+    private static async Task<IResult> LookupIbgeCitiesAsync(HttpContext ctx, AppSettings settings, IHttpClientFactory httpFactory, CancellationToken ct)
     {
         await AuthHelpers.AuthenticateAsync(ctx, ct);
         var uf = (ctx.Request.Query["state"].FirstOrDefault() ?? string.Empty).Trim().ToUpperInvariant();
         if (!ValidStates.Contains(uf))
             throw ProblemException.Invalid("state", "UF inválida.");
 
-        if (CitiesCache.TryGetValue(uf, out var cached))
+        RequireLookupsEnabled(settings);
+        var cacheKey = $"{settings.IbgeUrl}|{uf}";
+        if (CitiesCache.TryGetValue(cacheKey, out var cached))
             return Results.Ok(cached);
 
         var client = httpFactory.CreateClient("ExternalLookups");
-        using var resp = await client.GetAsync($"https://servicodados.ibge.gov.br/api/v1/localidades/estados/{uf}/municipios?orderBy=nome", ct);
-        resp.EnsureSuccessStatusCode();
-
-        using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-        var list = new List<IbgeCityResponse>();
-        foreach (var item in doc.RootElement.EnumerateArray())
+        try
         {
-            var code = item.TryGetProperty("id", out var idProp) ? idProp.ToString() : string.Empty;
-            var name = GetStr(item, "nome") ?? string.Empty;
-            list.Add(new IbgeCityResponse(code, name, uf));
-        }
+            using var resp = await client.GetAsync($"{settings.IbgeUrl}/api/v1/localidades/estados/{uf}/municipios?orderBy=nome", ct);
+            if (!resp.IsSuccessStatusCode)
+                throw ProblemException.Unavailable("lookup_unavailable", "Serviço IBGE indisponível", "Não foi possível consultar municípios.");
 
-        var arr = list.ToArray();
-        CitiesCache[uf] = arr;
-        return Results.Ok(arr);
+            using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            var list = new List<IbgeCityResponse>();
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                var code = item.TryGetProperty("id", out var idProp) ? idProp.ToString() : string.Empty;
+                var name = GetStr(item, "nome") ?? string.Empty;
+                list.Add(new IbgeCityResponse(code, name, uf));
+            }
+
+            var arr = list.OrderBy(c => c.Name, StringComparer.Ordinal).ToArray();
+            CitiesCache[cacheKey] = arr;
+            return Results.Ok(arr);
+        }
+        catch (ProblemException) { throw; }
+        catch
+        {
+            throw ProblemException.Unavailable("lookup_unavailable", "Serviço IBGE indisponível", "Não foi possível consultar municípios.");
+        }
     }
 
-    private static async Task<IResult> LookupBanksAsync(HttpContext ctx, IHttpClientFactory httpFactory, CancellationToken ct)
+    private static async Task<IResult> LookupBanksAsync(HttpContext ctx, AppSettings settings, IHttpClientFactory httpFactory, CancellationToken ct)
     {
         await AuthHelpers.AuthenticateAsync(ctx, ct);
-        if (_banksCache is not null)
-            return Results.Ok(_banksCache);
+        RequireLookupsEnabled(settings);
+        var cacheKey = settings.BrasilApiUrl;
+        if (BanksCache.TryGetValue(cacheKey, out var cached))
+            return Results.Ok(cached);
 
         var client = httpFactory.CreateClient("ExternalLookups");
-        using var resp = await client.GetAsync("https://brasilapi.com.br/api/banks/v1", ct);
-        resp.EnsureSuccessStatusCode();
-
-        using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-        var list = new List<BankLookupResponse>();
-        foreach (var item in doc.RootElement.EnumerateArray())
+        try
         {
-            if (!item.TryGetProperty("code", out var codeProp) || codeProp.ValueKind != JsonValueKind.Number) continue;
-            var code = codeProp.GetInt32().ToString("D3");
-            var name = GetStr(item, "fullName") ?? GetStr(item, "name") ?? string.Empty;
-            if (name.Length > 0) list.Add(new BankLookupResponse(code, name));
-        }
+            using var resp = await client.GetAsync($"{settings.BrasilApiUrl}/banks/v1", ct);
+            if (!resp.IsSuccessStatusCode)
+                throw ProblemException.Unavailable("lookup_unavailable", "Serviço de bancos indisponível", "Não foi possível consultar bancos.");
 
-        _banksCache = list.OrderBy(b => b.Code, StringComparer.Ordinal).ToArray();
-        return Results.Ok(_banksCache);
+            using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            var list = new List<BankLookupResponse>();
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                if (!item.TryGetProperty("code", out var codeProp) || codeProp.ValueKind != JsonValueKind.Number) continue;
+                var code = codeProp.GetInt32().ToString("D3");
+                var name = GetStr(item, "name") ?? GetStr(item, "fullName") ?? string.Empty;
+                var fullName = GetStr(item, "fullName") ?? name;
+                var ispb = GetStr(item, "ispb") ?? string.Empty;
+                if (name.Length > 0) list.Add(new BankLookupResponse(code, name, fullName, ispb));
+            }
+
+            var arr = list.OrderBy(b => b.Code, StringComparer.Ordinal).ToArray();
+            BanksCache[cacheKey] = arr;
+            return Results.Ok(arr);
+        }
+        catch (ProblemException) { throw; }
+        catch
+        {
+            throw ProblemException.Unavailable("lookup_unavailable", "Serviço de bancos indisponível", "Não foi possível consultar bancos.");
+        }
     }
 
     private static string? GetStr(JsonElement root, string name) =>

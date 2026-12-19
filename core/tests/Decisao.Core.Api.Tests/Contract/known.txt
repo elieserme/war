@@ -1,0 +1,2 @@
+# Rules of the contract this API breaks (Infrastructure/Contract.cs).
+# Goal: keep this file empty.

@@ -130,8 +130,12 @@ public static class StockDocumentsEndpoints
         await StockService.RequireWarehouseAsync(tx, toId, "toWarehouseId", ct);
 
         var childSpec = TransferSpec.Children[0];
+        await StockService.CheckItemLotsAsync(tx, transfer, 0, required: true, ct);
         var lines = transfer.Children[0]
-            .Select(r => new StockLine((Guid)r.Get(childSpec, "productId")!, (decimal)r.Get(childSpec, "quantity")!))
+            .Select(r => new StockLine(
+                (Guid)r.Get(childSpec, "productId")!,
+                (decimal)r.Get(childSpec, "quantity")!,
+                Lots: StockService.ItemLots(childSpec, r)))
             .ToArray();
 
         // Lock origin & destination in deterministic (warehouse_id, product_id) order to prevent A->B / B->A deadlocks
@@ -435,6 +439,7 @@ public static class StockDocumentsEndpoints
                 throw ProblemException.Invalid("items", "Máximo de 500 itens.");
 
             await ValidateDocumentItemsAsync(tx, record, "transferência", forbidTracked: false, ct);
+            await StockService.CheckItemLotsAsync(tx, record, 0, required: false, ct);
         }
 
         public Task BeforeDeleteAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct)
@@ -500,15 +505,25 @@ public static class StockDocumentsEndpoints
             foreach (var node in arr)
             {
                 if (node is not JsonObject item) continue;
-                if (item["countedQuantity"] is JsonValue cv && cv.TryGetValue<decimal>(out var counted) &&
-                    item["expectedQuantity"] is JsonValue ev && ev.TryGetValue<decimal>(out var expected))
+                if (TryGetDec(item["countedQuantity"], out var counted) &&
+                    TryGetDec(item["expectedQuantity"], out var expected))
                 {
-                    item["difference"] = Math.Round(counted - expected, 4, MidpointRounding.AwayFromZero);
+                    item["difference"] = Math.Round(counted - expected, 4, MidpointRounding.AwayFromZero)
+                        .ToString("F4", CultureInfo.InvariantCulture);
                 }
                 else
                 {
                     item["difference"] = null;
                 }
+            }
+
+            static bool TryGetDec(JsonNode? n, out decimal val)
+            {
+                val = 0m;
+                if (n is not JsonValue jv) return false;
+                if (jv.TryGetValue<decimal>(out val)) return true;
+                return jv.TryGetValue<string>(out var s) &&
+                       decimal.TryParse(s, NumberStyles.Number, CultureInfo.InvariantCulture, out val);
             }
         }
 
@@ -518,7 +533,8 @@ public static class StockDocumentsEndpoints
             if (row.Get(child, "countedQuantity") is decimal counted &&
                 row.Get(child, "expectedQuantity") is decimal expected)
             {
-                writer.WriteNumber("difference", Math.Round(counted - expected, 4, MidpointRounding.AwayFromZero));
+                writer.WriteString("difference", Math.Round(counted - expected, 4, MidpointRounding.AwayFromZero)
+                    .ToString("F4", CultureInfo.InvariantCulture));
             }
             else
             {

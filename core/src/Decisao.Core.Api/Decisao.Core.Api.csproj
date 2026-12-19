@@ -26,6 +26,9 @@
     <PackageReference Include="PDFsharp" Version="6.2.4" />
     <PackageReference Include="Riok.Mapperly" Version="4.3.1" />
     <PackageReference Include="Scalar.AspNetCore" Version="3.5.1" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+    <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
   </ItemGroup>
 
   <ItemGroup>
@@ -33,6 +36,8 @@
     <EmbeddedResource Include="../../../api/db/migrations/*.sql" LogicalName="Decisao.Core.Api.Db.migrations.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../../api/db/migrations/atlas.sum" LogicalName="Decisao.Core.Api.Db.migrations.atlas.sum" />
     <EmbeddedResource Include="Features/Util/servicecodes.json" LogicalName="Decisao.Core.Api.Features.Util.servicecodes.json" />
+    <EmbeddedResource Include="Infrastructure/Http/openapi.json" LogicalName="Decisao.Core.Api.Infrastructure.Http.openapi.json" />
+    <EmbeddedResource Include="Infrastructure/Http/NotFound.html" LogicalName="Decisao.Core.Api.Infrastructure.Http.NotFound.html" />
   </ItemGroup>
 
 </Project>

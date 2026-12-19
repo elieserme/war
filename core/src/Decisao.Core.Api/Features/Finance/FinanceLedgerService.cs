@@ -18,7 +18,11 @@ public sealed record FinancePosting(
     Guid? InstallmentId = null,
     Guid? TransferId = null,
     Guid? CashSessionId = null,
-    Guid? ReversalOf = null);
+    Guid? ReversalOf = null,
+    decimal? PrincipalAmount = null,
+    decimal? InterestAmount = null,
+    decimal? FineAmount = null,
+    decimal? DiscountAmount = null);
 
 public sealed record TitleCreateRequest(
     string Kind, // "receivable" | "payable"
@@ -79,8 +83,9 @@ public static class FinanceLedgerService
             insert into financial_transaction (
                 tenant_id, id, created_at, created_by, account_id, direction, amount, transaction_date,
                 description, category_id, cost_center_id, partner_id, installment_id, transfer_id,
-                cash_session_id, kind, reversal_of, reconciled, balance_after)
-            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, false, $18)
+                cash_session_id, kind, reversal_of, reconciled, balance_after,
+                principal_amount, interest_amount, fine_amount, discount_amount)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, false, $18, $19, $20, $21, $22)
             """);
         ins.Parameters.AddWithValue(tx.TenantId);
         ins.Parameters.AddWithValue(id);
@@ -100,6 +105,10 @@ public static class FinanceLedgerService
         ins.Parameters.AddWithValue(entry.Kind);
         ins.Parameters.AddWithValue(entry.ReversalOf.HasValue ? (object)entry.ReversalOf.Value : DBNull.Value);
         ins.Parameters.AddWithValue(nextBalance);
+        ins.Parameters.AddWithValue(entry.PrincipalAmount.HasValue ? (object)Scale2(entry.PrincipalAmount.Value) : DBNull.Value);
+        ins.Parameters.AddWithValue(entry.InterestAmount.HasValue ? (object)Scale2(entry.InterestAmount.Value) : DBNull.Value);
+        ins.Parameters.AddWithValue(entry.FineAmount.HasValue ? (object)Scale2(entry.FineAmount.Value) : DBNull.Value);
+        ins.Parameters.AddWithValue(entry.DiscountAmount.HasValue ? (object)Scale2(entry.DiscountAmount.Value) : DBNull.Value);
         batch.BatchCommands.Add(ins);
 
         var upd = new NpgsqlBatchCommand("""
@@ -197,7 +206,7 @@ public static class FinanceLedgerService
             {
                 var paid = r.GetDecimal(2);
                 if (paid > 0m)
-                    throw ProblemException.Conflict("title_has_payments", "O título já tem baixas; estorne os lançamentos antes de cancelar.");
+                    throw ProblemException.Conflict("title_has_settlements", "O título já tem baixas; estorne os lançamentos antes de cancelar.");
                 ids.Add(r.GetGuid(0));
             }
         }
@@ -269,16 +278,17 @@ public static class FinanceLedgerService
         if (list.Count == 0)
             return [(baseDate.AddDays(30), total, null)];
 
-        var result = new (DateOnly, decimal, Guid?)[list.Count];
+        var result = new (DateOnly DueDate, decimal Amount, Guid? PaymentMethodId)[list.Count];
         var allocated = 0m;
         for (var i = 0; i < list.Count; i++)
         {
-            var amt = i == list.Count - 1
-                ? Scale2(total - allocated)
-                : Scale2(total * (list[i].Percent / 100m));
+            var amt = Math.Truncate(total * (list[i].Percent / 100m) * 100m) / 100m;
             allocated += amt;
             result[i] = (baseDate.AddDays(list[i].Days), amt, null);
         }
+        var diff = Scale2(total - allocated);
+        if (diff != 0m)
+            result[0] = (result[0].DueDate, Scale2(result[0].Amount + diff), result[0].PaymentMethodId);
         return result;
     }
 
@@ -296,7 +306,7 @@ public static class FinanceLedgerService
 
         for (var i = 0; i < n; i++)
         {
-            var amt = i == n - 1 ? Scale2(baseShare + remainder) : baseShare;
+            var amt = i == 0 ? Scale2(baseShare + remainder) : baseShare;
             result[i] = (firstDueDate.AddMonths(i), amt, paymentMethodId);
         }
         return result;

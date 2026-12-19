@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Decisao.Core.Api.Features.Sync;
 using Decisao.Core.Api.Infrastructure.Configuration;
 using Decisao.Core.Api.Infrastructure.Http;
 using Npgsql;
@@ -164,6 +165,7 @@ public sealed class DbWriteTx : IAsyncDisposable
     public bool Auditing { get; set; } = true;
 
     private readonly IDisposable? _slot;
+    private readonly HashSet<string> _touchedEntities = new(StringComparer.Ordinal);
     private long? _revisionId;
     private bool _committed;
     private bool _disposed;
@@ -177,7 +179,12 @@ public sealed class DbWriteTx : IAsyncDisposable
         ActorId = actorId;
     }
 
-    public NpgsqlCommand CreateCommand(string sql) => new(sql, Connection, Transaction);
+    public NpgsqlCommand CreateCommand(string sql)
+    {
+        if (!string.IsNullOrEmpty(TenantId))
+            SyncedTables.Note(sql, _touchedEntities);
+        return new NpgsqlCommand(sql, Connection, Transaction);
+    }
 
     public async Task<(long Number, string Code)> NextDocumentNumberAsync(string sequenceKey, CancellationToken ct)
     {
@@ -246,6 +253,14 @@ public sealed class DbWriteTx : IAsyncDisposable
     {
         try
         {
+            if (!string.IsNullOrEmpty(TenantId) && _touchedEntities.Count > 0)
+            {
+                var payload = TenantId + "|" + string.Join(",", _touchedEntities.Order(StringComparer.Ordinal));
+                await using var notify = new NpgsqlCommand("select pg_notify($1, $2)", Connection, Transaction);
+                notify.Parameters.AddWithValue(SyncedTables.Channel);
+                notify.Parameters.AddWithValue(payload);
+                await notify.ExecuteNonQueryAsync(ct);
+            }
             await Transaction.CommitAsync(ct);
             _committed = true;
         }

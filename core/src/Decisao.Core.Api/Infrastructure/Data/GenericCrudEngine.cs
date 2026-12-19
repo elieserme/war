@@ -36,7 +36,8 @@ public sealed record FieldSpec(
     bool DefaultToday = false,
     Func<string, string?>? Transform = null,
     bool ExactFilter = false,
-    string? ReadPermission = null)
+    string? ReadPermission = null,
+    bool AllowBlankElements = false)
 {
     private Regex? _compiledPattern;
     private JsonEncodedText? _encodedJsonName;
@@ -88,6 +89,9 @@ public sealed class CrudRecord
     public List<ChildRow>[] Children { get; }
     private HashSet<string>? _providedFields;
     public HashSet<string> ProvidedFields => _providedFields ??= new(StringComparer.Ordinal);
+    public JsonObject? RawBody { get; set; }
+    public object? Preloaded { get; set; }
+    public IServiceProvider? Services { get; set; }
 
     public CrudRecord(ResourceSpec spec)
     {
@@ -170,7 +174,12 @@ public interface IResourceHooks
     Task ValidateAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CrudRecord? existing, CancellationToken ct) => Task.CompletedTask;
     Task AfterCreateAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct) => Task.CompletedTask;
     Task BeforeDeleteAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct) => Task.CompletedTask;
+    void AfterCommit(CallerContext caller, CrudRecord record, IServiceProvider services) { }
     void Filter(IQueryCollection query, SqlQueryBuilder where, string tenantId) { }
+    void Scope(CallerContext caller, SqlQueryBuilder where) { }
+    bool CanSee(CallerContext caller, CrudRecord record) => true;
+    Task PreloadAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, CallerContext caller, List<CrudRecord> records, CancellationToken ct) => Task.CompletedTask;
+    bool ShouldMaskChildField(CallerContext caller, CrudRecord record, ChildSpec child, FieldSpec field) => false;
     void Present(CallerContext caller, CrudRecord record, JsonObject view) { }
     void Present(CallerContext caller, CrudRecord record, JsonObject view, IServiceProvider services) => Present(caller, record, view);
     void WriteExtraProperties(CallerContext caller, CrudRecord record, Utf8JsonWriter writer, IServiceProvider? services) { }
@@ -300,6 +309,7 @@ public static class GenericCrudEngine
 
             var where = new SqlQueryBuilder(" where tenant_id = ").Bind(caller.CompanyId);
             ApplyStoreScope(caller, spec, where);
+            spec.Hooks.Scope(caller, where);
             where.ApplyFilters(filterCols, queryParams, spec.SearchSqlColumns(), spec.ExtraFilterParams);
             spec.Hooks.Filter(ctx.Request.Query, where, caller.CompanyId);
             var orderBy = SqlQueryBuilder.BuildOrderBy(filterCols, queryParams, "id");
@@ -331,6 +341,9 @@ public static class GenericCrudEngine
                     var list = new List<CrudRecord>((int)Math.Min(paging.Size, 64));
                     while (await reader.ReadAsync(token))
                         list.Add(ReadRecordRow(reader, spec));
+                    await reader.CloseAsync();
+                    if (list.Count > 0)
+                        await spec.Hooks.PreloadAsync(conn, null, caller, list, token);
                     return (list, count);
                 }
 
@@ -371,14 +384,18 @@ public static class GenericCrudEngine
                         batch.BatchCommands.Add(childCmd);
                     }
 
-                    await using var reader = await batch.ExecuteReaderAsync(token);
-                    var count = await reader.ReadAsync(token) ? reader.GetInt64(0) : 0L;
-
-                    for (var c = 0; c < spec.Children.Count; c++)
+                    long count;
+                    await using (var reader = await batch.ExecuteReaderAsync(token))
                     {
-                        await reader.NextResultAsync(token);
-                        await ReadChildrenFromReaderAsync(reader, spec.Children[c], c, byId, token);
+                        count = await reader.ReadAsync(token) ? reader.GetInt64(0) : 0L;
+
+                        for (var c = 0; c < spec.Children.Count; c++)
+                        {
+                            await reader.NextResultAsync(token);
+                            await ReadChildrenFromReaderAsync(reader, spec.Children[c], c, byId, token);
+                        }
                     }
+                    await spec.Hooks.PreloadAsync(conn, null, caller, rows, token);
                     return (rows, count);
                 }
 
@@ -392,6 +409,7 @@ public static class GenericCrudEngine
                 }
 
                 await LoadChildrenAsync(conn, caller.CompanyId, rows, token);
+                await spec.Hooks.PreloadAsync(conn, null, caller, rows, token);
                 return (rows, (long)paging.Offset + rows.Count);
             }, ct);
 
@@ -404,6 +422,7 @@ public static class GenericCrudEngine
             var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, spec.ActionPermission("read"), ct);
             var where = new SqlQueryBuilder($"select count(*) from {spec.Table} where tenant_id = ").Bind(caller.CompanyId);
             ApplyStoreScope(caller, spec, where);
+            spec.Hooks.Scope(caller, where);
 
             var total = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
             {
@@ -422,6 +441,7 @@ public static class GenericCrudEngine
 
             var where = new SqlQueryBuilder(" where tenant_id = ").Bind(caller.CompanyId);
             ApplyStoreScope(caller, spec, where);
+            spec.Hooks.Scope(caller, where);
             where.ApplyFilters(filterCols, queryParams, spec.SearchSqlColumns(), spec.ExtraFilterParams);
             spec.Hooks.Filter(ctx.Request.Query, where, caller.CompanyId);
             var orderBy = SqlQueryBuilder.BuildOrderBy(filterCols, queryParams, "id");
@@ -436,9 +456,11 @@ public static class GenericCrudEngine
             }, ct);
 
             var format = (ctx.Request.Query["format"].FirstOrDefault() ?? "csv").Trim().ToLowerInvariant();
+            if (format is not ("csv" or "json"))
+                throw ProblemException.Invalid("format", "Use csv ou json.");
             if (format == "json")
             {
-                ctx.Response.Headers["Content-Disposition"] = $"attachment; filename=\"{spec.Table}.json\"";
+                ctx.Response.Headers["Content-Disposition"] = $"attachment; filename=\"{spec.Table}-{DateOnly.FromDateTime(DateTimeOffset.UtcNow.AddHours(-3).DateTime):yyyy-MM-dd}.json\"";
                 return WriteRecordsResult(caller, records, ctx.RequestServices);
             }
 
@@ -458,6 +480,8 @@ public static class GenericCrudEngine
             static string CsvEscape(string? raw)
             {
                 if (string.IsNullOrEmpty(raw)) return string.Empty;
+                if (raw[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+                    raw = "'" + raw;
                 if (raw.IndexOfAny([';', '"', '\r', '\n']) < 0) return raw;
                 return "\"" + raw.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
             }
@@ -474,7 +498,7 @@ public static class GenericCrudEngine
                     {
                         ColumnKind.Date => ((DateOnly)val).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                         ColumnKind.Instant => ((DateTimeOffset)val).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
-                        ColumnKind.Decimal => Math.Round((decimal)val, f.DecimalScale, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture),
+                        ColumnKind.Decimal => Math.Round((decimal)val, f.DecimalScale, MidpointRounding.AwayFromZero).ToString($"F{f.DecimalScale}", CultureInfo.InvariantCulture).Replace(".", ",", StringComparison.Ordinal),
                         ColumnKind.Bool => (bool)val ? "true" : "false",
                         ColumnKind.TextList => string.Join(",", (string[])val),
                         _ => Convert.ToString(val, CultureInfo.InvariantCulture)
@@ -485,7 +509,8 @@ public static class GenericCrudEngine
             }
 
             var payload = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
-            return Results.File(payload, "text/csv; charset=utf-8", $"{spec.Table}.csv");
+            var exportDate = DateOnly.FromDateTime(DateTimeOffset.UtcNow.AddHours(-3).DateTime).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            return Results.File(payload, "text/csv; charset=utf-8", $"{spec.Table}-{exportDate}.csv");
         }).WithSummary($"Export {spec.Entity} as CSV or JSON");
 
         group.MapGet("/trash", async (HttpContext ctx, DbSession db, CancellationToken ct) =>
@@ -498,7 +523,7 @@ public static class GenericCrudEngine
                 const string baseCte = """
                     with latest as (
                         select distinct on (ar.entity_id)
-                            ar.entity_id, ar.rev_type, ar.data, rev."timestamp", rev.user_id
+                            ar.revision_id, ar.rev_type, ar.entity_id, ar.data, rev."timestamp", rev.user_id
                         from public.audit_record ar
                         join public.audit_revision rev on rev.tenant_id = ar.tenant_id and rev.id = ar.revision_id
                         where ar.tenant_id = $1 and ar.entity_type = $2
@@ -506,33 +531,39 @@ public static class GenericCrudEngine
                     )
                     """;
 
-                await using var countCmd = new NpgsqlCommand(baseCte + " select count(*) from latest where rev_type = 2", conn);
-                countCmd.Parameters.AddWithValue(caller.CompanyId);
-                countCmd.Parameters.AddWithValue(spec.Entity);
-                var count = (long)(await countCmd.ExecuteScalarAsync(token))!;
-
                 await using var listCmd = new NpgsqlCommand(
-                    baseCte + " select entity_id, data, \"timestamp\", user_id from latest where rev_type = 2 order by \"timestamp\" desc, entity_id desc offset $3 limit $4",
+                    baseCte + " select revision_id, rev_type, \"timestamp\", user_id, data from latest where rev_type = 2 order by revision_id desc, entity_id desc",
                     conn);
                 listCmd.Parameters.AddWithValue(caller.CompanyId);
                 listCmd.Parameters.AddWithValue(spec.Entity);
-                listCmd.Parameters.AddWithValue(paging.Offset);
-                listCmd.Parameters.AddWithValue(paging.Size);
+
+                var visible = new List<JsonObject>();
+                await using (var reader = await listCmd.ExecuteReaderAsync(token))
+                {
+                    while (await reader.ReadAsync(token))
+                    {
+                        var dataJson = reader.GetString(4);
+                        var parsed = JsonNode.Parse(dataJson) as JsonObject;
+                        if (parsed is not null)
+                        {
+                            var rec = HydrateFromSnapshot(spec, parsed);
+                            if (!CanCallerSee(caller, spec, rec)) continue;
+                            visible.Add(new JsonObject
+                            {
+                                ["revision"] = reader.GetInt64(0),
+                                ["type"] = "delete",
+                                ["timestamp"] = DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(2)).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
+                                ["userId"] = reader.IsDBNull(3) ? null : reader.GetGuid(3).ToString(),
+                                ["data"] = PresentRecord(caller, rec, ctx.RequestServices)
+                            });
+                        }
+                    }
+                }
 
                 var arr = new JsonArray();
-                await using var reader = await listCmd.ExecuteReaderAsync(token);
-                while (await reader.ReadAsync(token))
-                {
-                    var obj = new JsonObject
-                    {
-                        ["id"] = reader.GetGuid(0).ToString(),
-                        ["deletedAt"] = DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(2)).ToString("O"),
-                        ["deletedBy"] = reader.IsDBNull(3) ? null : reader.GetGuid(3).ToString(),
-                        ["snapshot"] = JsonNode.Parse(reader.GetString(1))
-                    };
+                foreach (var obj in visible.Skip((int)paging.Offset).Take((int)paging.Size))
                     arr.Add((JsonNode)obj);
-                }
-                return (arr, count);
+                return (arr, (long)visible.Count);
             }, ct);
 
             PaginationHeaders.Apply(ctx, paging, total);
@@ -545,12 +576,16 @@ public static class GenericCrudEngine
             var uuid = ParsePathGuid(id);
 
             var record = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
-                await FindRecordAsync(conn, null, caller.CompanyId, spec, uuid, forUpdate: false, token), ct);
+            {
+                var found = await FindRecordAsync(conn, null, caller.CompanyId, spec, uuid, forUpdate: false, token);
+                if (found is not null)
+                    await spec.Hooks.PreloadAsync(conn, null, caller, [found], token);
+                return found;
+            }, ct);
 
-            if (record is null)
+            if (record is null || !CanCallerSee(caller, spec, record))
                 throw ProblemException.NotFound();
 
-            EnforceRecordStoreScope(caller, spec, record);
             return WriteRecordResult(caller, record, ctx.RequestServices);
         }).WithSummary($"Get {spec.Entity} by id");
 
@@ -566,31 +601,55 @@ public static class GenericCrudEngine
                     from public.audit_record ar
                     join public.audit_revision rev on rev.tenant_id = ar.tenant_id and rev.id = ar.revision_id
                     where ar.tenant_id = $1 and ar.entity_type = $2 and ar.entity_id = $3
-                    order by ar.revision_id desc
+                    order by ar.revision_id asc
                     """, conn);
                 cmd.Parameters.AddWithValue(caller.CompanyId);
                 cmd.Parameters.AddWithValue(spec.Entity);
                 cmd.Parameters.AddWithValue(uuid);
 
                 var list = new JsonArray();
-                await using var reader = await cmd.ExecuteReaderAsync(token);
-                while (await reader.ReadAsync(token))
+                CrudRecord? latestRec = null;
+                await using (var reader = await cmd.ExecuteReaderAsync(token))
                 {
-                    var revType = reader.GetInt16(1) switch
+                    while (await reader.ReadAsync(token))
                     {
-                        0 => "CREATE",
-                        1 => "UPDATE",
-                        2 => "DELETE",
-                        _ => "UNKNOWN"
-                    };
-                    list.Add((JsonNode)new JsonObject
-                    {
-                        ["revision"] = reader.GetInt64(0),
-                        ["type"] = revType,
-                        ["timestamp"] = DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(2)).ToString("O"),
-                        ["userId"] = reader.IsDBNull(3) ? null : reader.GetGuid(3).ToString(),
-                        ["data"] = JsonNode.Parse(reader.GetString(4))
-                    });
+                        var revType = reader.GetInt16(1) switch
+                        {
+                            0 => "create",
+                            1 => "update",
+                            2 => "delete",
+                            _ => "unknown"
+                        };
+                        var dataJson = reader.GetString(4);
+                        JsonNode? presented;
+                        if (JsonNode.Parse(dataJson) is JsonObject parsedObj)
+                        {
+                            latestRec = HydrateFromSnapshot(spec, parsedObj);
+                            presented = PresentRecord(caller, latestRec, ctx.RequestServices);
+                        }
+                        else
+                        {
+                            presented = JsonNode.Parse(dataJson);
+                        }
+                        list.Add((JsonNode)new JsonObject
+                        {
+                            ["revision"] = reader.GetInt64(0),
+                            ["type"] = revType,
+                            ["timestamp"] = DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(2)).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
+                            ["userId"] = reader.IsDBNull(3) ? null : reader.GetGuid(3).ToString(),
+                            ["data"] = presented
+                        });
+                    }
+                }
+                if (list.Count == 0)
+                {
+                    var current = await FindRecordAsync(conn, null, caller.CompanyId, spec, uuid, false, token);
+                    if (current is null || !CanCallerSee(caller, spec, current))
+                        throw ProblemException.NotFound();
+                }
+                else if (latestRec is not null && !CanCallerSee(caller, spec, latestRec))
+                {
+                    throw ProblemException.NotFound();
                 }
                 return list;
             }, ct);
@@ -603,6 +662,8 @@ public static class GenericCrudEngine
             var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
             var body = await ReadJsonObjectAsync(ctx, ct);
             var record = ParseAndValidateRecord(spec, body);
+            record.RawBody = body;
+            record.Services = ctx.RequestServices;
 
             if (record.Id.HasValue && !DocumentValidator.IsUuidV7(record.Id.Value))
                 throw ProblemException.BadRequest("JSON inválido: " + DocumentValidator.NotUuidV7Message(record.Id.Value));
@@ -617,7 +678,9 @@ public static class GenericCrudEngine
                 var existing = await FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, spec, record.Id.Value, false, ct);
                 if (existing is not null)
                 {
-                    EnforceRecordStoreScope(caller, spec, existing);
+                    if (!CanCallerSee(caller, spec, existing))
+                        throw ProblemException.NotFound();
+                    await spec.Hooks.PreloadAsync(tx.Connection, tx.Transaction, caller, [existing], ct);
                     return Results.Text(PresentRecord(caller, existing, ctx.RequestServices).ToJsonString(), "application/json");
                 }
             }
@@ -626,9 +689,15 @@ public static class GenericCrudEngine
             await InsertRecordAsync(tx, record, ct);
             await spec.Hooks.AfterCreateAsync(tx, caller, record, ct);
             await tx.CommitAsync(ct);
+            spec.Hooks.AfterCommit(caller, record, ctx.RequestServices);
 
             var saved = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
-                await FindRecordAsync(conn, null, caller.CompanyId, spec, record.Id!.Value, false, token), ct);
+            {
+                var found = await FindRecordAsync(conn, null, caller.CompanyId, spec, record.Id!.Value, false, token);
+                if (found is not null)
+                    await spec.Hooks.PreloadAsync(conn, null, caller, [found], token);
+                return found;
+            }, ct);
 
             var location = $"{ctx.Request.Scheme}://{ctx.Request.Host}{ctx.Request.Path.Value?.TrimEnd('/')}/{record.Id!.Value}";
             ctx.Response.Headers.Location = location;
@@ -645,6 +714,8 @@ public static class GenericCrudEngine
 
             var body = await ReadJsonObjectAsync(ctx, ct);
             var record = ParseAndValidateRecord(spec, body);
+            record.RawBody = body;
+            record.Services = ctx.RequestServices;
             record.Id = uuid;
 
             await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
@@ -662,7 +733,8 @@ public static class GenericCrudEngine
             else
             {
                 caller.Require(spec.ActionPermission("update"));
-                EnforceRecordStoreScope(caller, spec, existing!);
+                if (!CanCallerSee(caller, spec, existing!))
+                    throw ProblemException.NotFound();
                 KeepNonWritableFields(existing!, record);
                 EnforceRecordStoreScope(caller, spec, record);
                 await spec.Hooks.ValidateAsync(tx, caller, record, existing, ct);
@@ -670,12 +742,18 @@ public static class GenericCrudEngine
             }
 
             await tx.CommitAsync(ct);
+            spec.Hooks.AfterCommit(caller, record, ctx.RequestServices);
 
             if (!created)
                 return Results.NoContent();
 
             var saved = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
-                await FindRecordAsync(conn, null, caller.CompanyId, spec, uuid, false, token), ct);
+            {
+                var found = await FindRecordAsync(conn, null, caller.CompanyId, spec, uuid, false, token);
+                if (found is not null)
+                    await spec.Hooks.PreloadAsync(conn, null, caller, [found], token);
+                return found;
+            }, ct);
 
             var location = $"{ctx.Request.Scheme}://{ctx.Request.Host}{ctx.Request.Path}";
             ctx.Response.Headers.Location = location;
@@ -689,13 +767,13 @@ public static class GenericCrudEngine
 
             await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
             var existing = await FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, spec, uuid, forUpdate: true, ct);
-            if (existing is null)
+            if (existing is null || !CanCallerSee(caller, spec, existing))
                 throw ProblemException.NotFound();
 
-            EnforceRecordStoreScope(caller, spec, existing);
             await spec.Hooks.BeforeDeleteAsync(tx, caller, existing, ct);
             await DeleteRecordAsync(tx, existing, ct);
             await tx.CommitAsync(ct);
+            spec.Hooks.AfterCommit(caller, existing, ctx.RequestServices);
 
             return Results.NoContent();
         }).WithSummary($"Delete {spec.Entity}");
@@ -708,7 +786,7 @@ public static class GenericCrudEngine
             await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
             var existing = await FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, spec, uuid, forUpdate: true, ct);
             if (existing is not null)
-                throw ProblemException.Conflict("already_exists", "O registro já está ativo.");
+                throw new DbConflictException();
 
             await using var cmd = tx.CreateCommand("""
                 select rev_type, data
@@ -740,14 +818,21 @@ public static class GenericCrudEngine
 
             var restored = ParseAndValidateRecord(spec, node, restoreMode: true);
             restored.Id = uuid;
-            EnforceRecordStoreScope(caller, spec, restored);
+            if (!CanCallerSee(caller, spec, restored))
+                throw ProblemException.NotFound();
             await spec.Hooks.ValidateAsync(tx, caller, restored, null, ct);
             await InsertRecordAsync(tx, restored, ct);
             await spec.Hooks.AfterCreateAsync(tx, caller, restored, ct);
             await tx.CommitAsync(ct);
+            spec.Hooks.AfterCommit(caller, restored, ctx.RequestServices);
 
             var saved = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
-                await FindRecordAsync(conn, null, caller.CompanyId, spec, uuid, false, token), ct);
+            {
+                var found = await FindRecordAsync(conn, null, caller.CompanyId, spec, uuid, false, token);
+                if (found is not null)
+                    await spec.Hooks.PreloadAsync(conn, null, caller, [found], token);
+                return found;
+            }, ct);
 
             return Results.Text(PresentRecord(caller, saved ?? restored, ctx.RequestServices).ToJsonString(), "application/json");
         }).WithSummary($"Restore deleted {spec.Entity}");
@@ -886,7 +971,10 @@ public static class GenericCrudEngine
             for (var c = 0; c < spec.Children.Count; c++)
                 await MergeChildrenAsync(tx, spec.Children[c], id, existing.Children[c], record.Children[c], ct);
 
-            await tx.AuditAsync(spec.Entity, id, AuditRevType.Update, BuildSnapshotJson(record), ct);
+            var beforeJson = BuildSnapshotJson(existing);
+            var afterJson = BuildSnapshotJson(record);
+            if (!string.Equals(beforeJson, afterJson, StringComparison.Ordinal))
+                await tx.AuditAsync(spec.Entity, id, AuditRevType.Update, afterJson, ct);
         }
         catch (PostgresException pg) when (pg.SqlState.StartsWith("23", StringComparison.Ordinal))
         {
@@ -1146,6 +1234,12 @@ public static class GenericCrudEngine
                 {
                     var cf = child.Fields[i];
                     if (cf.Mode == FieldMode.Hidden) continue;
+                    if ((!isOwner && !string.IsNullOrEmpty(cf.ReadPermission) && !caller.Can(cf.ReadPermission)) ||
+                        spec.Hooks.ShouldMaskChildField(caller, record, child, cf))
+                    {
+                        writer.WriteNull(cf.EncodedJsonName);
+                        continue;
+                    }
                     WriteTypedProperty(writer, cf, row.Values[i]);
                 }
                 spec.Hooks.WriteChildExtraProperties(child, row, writer);
@@ -1187,7 +1281,10 @@ public static class GenericCrudEngine
                 writer.WriteNumber(f.EncodedJsonName, (long)value);
                 break;
             case ColumnKind.Decimal:
-                writer.WriteNumber(f.EncodedJsonName, Math.Round((decimal)value, f.DecimalScale, MidpointRounding.AwayFromZero));
+                writer.WriteString(
+                    f.EncodedJsonName,
+                    Math.Round((decimal)value, f.DecimalScale, MidpointRounding.AwayFromZero)
+                        .ToString($"F{f.DecimalScale}", CultureInfo.InvariantCulture));
                 break;
             case ColumnKind.Date:
             {
@@ -1249,6 +1346,12 @@ public static class GenericCrudEngine
                 {
                     var cf = child.Fields[i];
                     if (cf.Mode == FieldMode.Hidden) continue;
+                    if ((!string.IsNullOrEmpty(cf.ReadPermission) && !caller.Can(cf.ReadPermission)) ||
+                        spec.Hooks.ShouldMaskChildField(caller, record, child, cf))
+                    {
+                        childObj[cf.JsonName] = null;
+                        continue;
+                    }
                     childObj[cf.JsonName] = ToJsonNode(cf, row.Values[i]);
                 }
                 arr.Add((JsonNode)childObj);
@@ -1263,7 +1366,7 @@ public static class GenericCrudEngine
         return obj;
     }
 
-    private static string BuildSnapshotJson(CrudRecord record)
+    public static string BuildSnapshotJson(CrudRecord record)
     {
         var obj = new JsonObject { ["id"] = record.Id?.ToString() };
         for (var i = 0; i < record.Spec.Fields.Count; i++)
@@ -1284,6 +1387,74 @@ public static class GenericCrudEngine
         }
 
         return obj.ToJsonString();
+    }
+
+    private static JsonNode? PresentSnapshot(ResourceSpec spec, CallerContext caller, string snapshotJson, IServiceProvider? services)
+    {
+        var parsed = JsonNode.Parse(snapshotJson);
+        if (parsed is not JsonObject obj)
+            return parsed;
+
+        var rec = HydrateFromSnapshot(spec, obj);
+        return PresentRecord(caller, rec, services);
+    }
+
+    private static CrudRecord HydrateFromSnapshot(ResourceSpec spec, JsonObject obj)
+    {
+        var record = new CrudRecord(spec);
+        var ignoredErrors = new ValidationErrors();
+        if (obj.TryGetPropertyValue("id", out var idNode) && idNode is JsonValue idVal &&
+            idVal.TryGetValue<string>(out var idStr) && Guid.TryParse(idStr, out var gid))
+        {
+            record.Id = gid;
+        }
+
+        for (var i = 0; i < spec.Fields.Count; i++)
+        {
+            var f = spec.Fields[i];
+            if (obj.TryGetPropertyValue(f.JsonName, out var node))
+            {
+                try { record.Values[i] = ParseFieldValue(f, node, f.JsonName, ignoredErrors, allowNullPrimitive: true); }
+                catch { record.Values[i] = ResolveDefault(f); }
+            }
+            else
+            {
+                record.Values[i] = ResolveDefault(f);
+            }
+        }
+
+        for (var c = 0; c < spec.Children.Count; c++)
+        {
+            var child = spec.Children[c];
+            if (!obj.TryGetPropertyValue(child.JsonName, out var childNode) || childNode is not JsonArray arr)
+                continue;
+            for (var r = 0; r < arr.Count; r++)
+            {
+                if (arr[r] is not JsonObject itemObj) continue;
+                var row = new ChildRow(child.Fields.Count);
+                if (itemObj.TryGetPropertyValue("id", out var cidNode) && cidNode is JsonValue cjv &&
+                    cjv.TryGetValue<string>(out var cidStr) && Guid.TryParse(cidStr, out var cid))
+                {
+                    row.Id = cid;
+                }
+                for (var fi = 0; fi < child.Fields.Count; fi++)
+                {
+                    var cf = child.Fields[fi];
+                    if (itemObj.TryGetPropertyValue(cf.JsonName, out var fn))
+                    {
+                        try { row.Values[fi] = ParseFieldValue(cf, fn, cf.JsonName, ignoredErrors, allowNullPrimitive: true); }
+                        catch { row.Values[fi] = ResolveDefault(cf); }
+                    }
+                    else
+                    {
+                        row.Values[fi] = ResolveDefault(cf);
+                    }
+                }
+                record.Children[c].Add(row);
+            }
+        }
+
+        return record;
     }
 
     private static CrudRecord ParseAndValidateRecord(ResourceSpec spec, JsonObject body, bool restoreMode = false)
@@ -1325,6 +1496,8 @@ public static class GenericCrudEngine
             var child = spec.Children[c];
             if (!body.TryGetPropertyValue(child.JsonName, out var childNode) || childNode is null)
                 continue;
+
+            record.ProvidedFields.Add(child.JsonName);
 
             if (childNode is not JsonArray arr)
                 throw ProblemException.BadRequest($"JSON inválido: o valor de '{child.JsonName}' deve ser uma lista.");
@@ -1368,9 +1541,17 @@ public static class GenericCrudEngine
         return f.DefaultValue;
     }
 
-    private static object? ParseFieldValue(FieldSpec f, JsonNode? node, string path, ValidationErrors errors)
+    private static object? ParseFieldValue(FieldSpec f, JsonNode? node, string path, ValidationErrors errors, bool allowNullPrimitive = false)
     {
-        if (node is null) return null;
+        if (node is null)
+        {
+            if (!allowNullPrimitive && f.DefaultValue is not null &&
+                f.Kind is ColumnKind.SmallInt or ColumnKind.Int or ColumnKind.BigInt or ColumnKind.Bool)
+            {
+                throw ProblemException.BadRequest($"JSON inválido: o valor de '{path}' não pode ser nulo.");
+            }
+            return null;
+        }
 
         switch (f.Kind)
         {
@@ -1438,9 +1619,12 @@ public static class GenericCrudEngine
                         throw ProblemException.BadRequest($"JSON inválido: '{path}[{idx}]' deve ser um texto.");
                     var trimmed = item.Trim();
                     if (trimmed.Length == 0)
-                        errors.Add($"{path}[{idx}]", "não deve estar em branco");
+                    {
+                        if (!f.AllowBlankElements)
+                            errors.Add($"{path}[{idx}].<list element>", "não deve estar em branco");
+                    }
                     else if (f.MaxLength.HasValue && trimmed.Length > f.MaxLength.Value)
-                        errors.Add($"{path}[{idx}]", $"deve ter no máximo {f.MaxLength.Value} caracteres");
+                        errors.Add($"{path}[{idx}].<list element>", $"deve ter no máximo {f.MaxLength.Value} caracteres");
                     list.Add(trimmed);
                 }
                 return list.ToArray();
@@ -1536,7 +1720,9 @@ public static class GenericCrudEngine
             ColumnKind.SmallInt => JsonValue.Create((short)value),
             ColumnKind.Int => JsonValue.Create((int)value),
             ColumnKind.BigInt => JsonValue.Create((long)value),
-            ColumnKind.Decimal => JsonValue.Create(Math.Round((decimal)value, f.DecimalScale, MidpointRounding.AwayFromZero)),
+            ColumnKind.Decimal => JsonValue.Create(
+                Math.Round((decimal)value, f.DecimalScale, MidpointRounding.AwayFromZero)
+                    .ToString($"F{f.DecimalScale}", CultureInfo.InvariantCulture)),
             ColumnKind.Date => JsonValue.Create(((DateOnly)value).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
             ColumnKind.Instant => JsonValue.Create(((DateTimeOffset)value).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)),
             ColumnKind.Json => JsonNode.Parse((string)value),
@@ -1590,6 +1776,17 @@ public static class GenericCrudEngine
         where.Push($" and {spec.Fields[idx].SqlColumn} = any(").Bind(caller.Access.StoreIds).Push(")");
     }
 
+    private static bool CanCallerSee(CallerContext caller, ResourceSpec spec, CrudRecord record)
+    {
+        if (!string.IsNullOrEmpty(spec.StoreJsonField) && caller.HasStoreRestriction)
+        {
+            var storeId = record.GetGuid(spec.StoreJsonField);
+            if (!storeId.HasValue || !caller.Access.StoreIds.Contains(storeId.Value))
+                return false;
+        }
+        return spec.Hooks.CanSee(caller, record);
+    }
+
     private static void EnforceRecordStoreScope(CallerContext caller, ResourceSpec spec, CrudRecord record)
     {
         if (string.IsNullOrEmpty(spec.StoreJsonField) || !caller.HasStoreRestriction) return;
@@ -1612,7 +1809,7 @@ public static class GenericCrudEngine
         using var reader = new StreamReader(ctx.Request.Body, Encoding.UTF8);
         var raw = await reader.ReadToEndAsync(ct);
         if (string.IsNullOrWhiteSpace(raw))
-            throw ProblemException.Invalid("request", "não deve ser nulo");
+            throw ProblemException.Invalid("entity", "não deve ser nulo");
 
         JsonNode? parsed;
         try

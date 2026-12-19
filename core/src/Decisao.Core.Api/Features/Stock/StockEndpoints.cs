@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Decisao.Core.Api.Features.Registers;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
@@ -84,8 +86,8 @@ public static class StockEndpoints
         var reason = (ctx.Request.Query["reason"].FirstOrDefault() ?? string.Empty).Trim();
         var direction = (ctx.Request.Query["direction"].FirstOrDefault() ?? string.Empty).Trim();
         var sourceType = (ctx.Request.Query["sourceType"].FirstOrDefault() ?? string.Empty).Trim();
-        var fromDate = ParseOptionalDate(ctx.Request.Query, "from");
-        var toDate = ParseOptionalDate(ctx.Request.Query, "to");
+        var fromDate = ParseOptionalDate(ctx.Request.Query, "dateFrom") ?? ParseOptionalDate(ctx.Request.Query, "from");
+        var toDate = ParseOptionalDate(ctx.Request.Query, "dateTo") ?? ParseOptionalDate(ctx.Request.Query, "to");
 
         var (items, total) = await QueryMovementsAsync(
             db, caller.CompanyId, productId, warehouseId, sourceId, reason, direction, sourceType, fromDate, toDate, null, paging, withCost, ct);
@@ -112,44 +114,261 @@ public static class StockEndpoints
         return Results.Ok(items);
     }
 
-    private static async Task<IResult> CreateAdjustmentAsync(HttpContext ctx, StockAdjustmentRequest req, DbSession db, CancellationToken ct)
+    private static async Task<IResult> CreateAdjustmentAsync(HttpContext ctx, DbSession db, CancellationToken ct)
     {
-        var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "stock.adjust", ct);
+        var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
+        JsonObject? body;
+        try
+        {
+            using var sr = new StreamReader(ctx.Request.Body, leaveOpen: true);
+            var raw = (await sr.ReadToEndAsync(ct)).Trim();
+            if (raw.Length == 0)
+                throw ProblemException.Invalid("adjustment", "Corpo da requisição obrigatório.");
+            body = JsonNode.Parse(raw) as JsonObject;
+        }
+        catch (ProblemException) { throw; }
+        catch (JsonException)
+        {
+            throw ProblemException.BadRequest("JSON inválido.");
+        }
+        if (body is null)
+            throw ProblemException.Invalid("adjustment", "Objeto JSON esperado.");
 
         var errors = new ValidationErrors();
-        if (req.ProductId is null) errors.Add("productId", "não deve ser nulo");
-        if (req.WarehouseId is null) errors.Add("warehouseId", "não deve ser nulo");
-        if (req.Direction is not (StockService.DirectionIn or StockService.DirectionOut))
-            errors.Add("direction", "Use 'in' ou 'out'.");
-        if (req.Quantity is null || req.Quantity <= 0m)
-            errors.Add("quantity", "A quantidade deve ser maior que zero.");
-        if (req.UnitCost.HasValue && req.UnitCost.Value < 0m)
-            errors.Add("unitCost", "O custo unitário não pode ser negativo.");
+        Guid? warehouseId = null;
+        if (body["warehouseId"] is JsonValue wVal && wVal.TryGetValue<string>(out var wStr) && Guid.TryParse(wStr, out var wGuid))
+            warehouseId = wGuid;
+        else
+            errors.Add("warehouseId", "não deve ser nulo");
+
+        var reason = (body["reason"] as JsonValue)?.TryGetValue<string>(out var rStr) == true ? rStr?.Trim() : null;
+        if (reason is not ("adjustment" or "loss" or "internal_use" or "initial"))
+            errors.Add("reason", "Use adjustment, loss, internal_use ou initial.");
+
+        var itemsArr = body["items"] as JsonArray;
+        if (itemsArr is null || itemsArr.Count == 0)
+            errors.Add("items", "não deve estar vazio");
+        else if (itemsArr.Count > 500)
+            errors.Add("items", "tamanho deve ser entre 0 e 500");
+
+        var parsedItems = new List<(int Index, Guid ProductId, string? Direction, decimal? Quantity, decimal? NewQuantity, decimal? UnitCost, string? Notes, JsonNode? LotsNode)>();
+        if (itemsArr is not null)
+        {
+            for (var i = 0; i < itemsArr.Count; i++)
+            {
+                var path = $"items[{i}]";
+                if (itemsArr[i] is not JsonObject itemObj)
+                {
+                    errors.Add(path, "não deve ser nulo");
+                    continue;
+                }
+
+                Guid? pid = null;
+                if (itemObj["productId"] is JsonValue pVal && pVal.TryGetValue<string>(out var pStr) && Guid.TryParse(pStr, out var pGuid))
+                    pid = pGuid;
+                else
+                    errors.Add($"{path}.productId", "não deve ser nulo");
+
+                string? dir = null;
+                if (itemObj["direction"] is JsonValue dVal && dVal.TryGetValue<string>(out var dStr) && !string.IsNullOrWhiteSpace(dStr))
+                {
+                    dir = dStr.Trim();
+                    if (dir is not (StockService.DirectionIn or StockService.DirectionOut))
+                        errors.Add($"{path}.direction", "Use 'in' ou 'out'.");
+                }
+
+                decimal? qty = null;
+                if (TryReadOptionalDecimal(itemObj, "quantity", out var qParsed))
+                {
+                    qty = qParsed;
+                    if (qty.HasValue && qty.Value <= 0m)
+                        errors.Add($"{path}.quantity", "deve ser maior que 0");
+                }
+                else
+                {
+                    errors.Add($"{path}.quantity", "valor decimal inválido");
+                }
+
+                decimal? newQty = null;
+                if (TryReadOptionalDecimal(itemObj, "newQuantity", out var nqParsed))
+                {
+                    newQty = nqParsed;
+                    if (newQty.HasValue && newQty.Value < 0m)
+                        errors.Add($"{path}.newQuantity", "não pode ser negativo");
+                }
+                else
+                {
+                    errors.Add($"{path}.newQuantity", "valor decimal inválido");
+                }
+
+                decimal? unitCost = null;
+                if (TryReadOptionalDecimal(itemObj, "unitCost", out var ucParsed))
+                {
+                    unitCost = ucParsed;
+                    if (unitCost.HasValue && unitCost.Value < 0m)
+                        errors.Add($"{path}.unitCost", "não pode ser negativo");
+                }
+                else
+                {
+                    errors.Add($"{path}.unitCost", "valor decimal inválido");
+                }
+
+                string? notes = null;
+                if (itemObj["notes"] is JsonValue nVal && nVal.TryGetValue<string>(out var nStr))
+                {
+                    notes = nStr;
+                    if (notes.Length > 5000)
+                        errors.Add($"{path}.notes", "máximo de 5000 caracteres");
+                }
+
+                itemObj.TryGetPropertyValue("lots", out var lotsNode);
+
+                if (pid.HasValue)
+                    parsedItems.Add((i, pid.Value, dir, qty, newQty, unitCost, notes, lotsNode));
+            }
+        }
         errors.ThrowIfAny();
 
-        var reason = string.IsNullOrWhiteSpace(req.Reason) ? "adjustment" : req.Reason.Trim();
-        Guid movementId;
+        caller.Require("stock.adjust");
+
+        var adjustmentId = Guid.CreateVersion7();
+        var madeIds = new List<Guid>();
 
         await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
         {
-            await StockService.RequireWarehouseAsync(tx, req.WarehouseId, "warehouseId", ct);
-            var productMap = await StockService.LoadProductsAsync(tx, [req.ProductId!.Value], ct);
-            if (!productMap.TryGetValue(req.ProductId.Value, out var product))
-                throw ProblemException.Invalid("productId", "Produto não encontrado.");
-            if (!product.IsStocked)
-                throw ProblemException.Invalid("productId", $"{product.Sku} não controla estoque.");
+            await StockService.RequireWarehouseAsync(tx, warehouseId, "warehouseId", ct);
+            var productMap = await StockService.LoadProductsAsync(tx, parsedItems.Select(p => p.ProductId), ct);
 
-            var source = new StockMoveSource(reason, "manual", null, null);
-            var line = new StockLine(req.ProductId.Value, req.Quantity!.Value, req.UnitCost, req.Notes);
-            var moved = await StockService.MoveLinesAsync(tx, req.WarehouseId!.Value, req.Direction, source, [line], allowNegative: false, ct);
-            movementId = moved[0]!.MovementId;
+            // Deterministic ordering by ProductId to prevent deadlocks
+            var ordered = parsedItems.OrderBy(p => p.ProductId).ThenBy(p => p.Index).ToList();
+            var shortages = new Dictionary<string, string[]>(StringComparer.Ordinal);
+
+            foreach (var item in ordered)
+            {
+                var field = $"items[{item.Index}]";
+                if (!productMap.TryGetValue(item.ProductId, out var product))
+                    throw ProblemException.Invalid($"{field}.productId", "Produto não encontrado.");
+                if (!product.IsStocked)
+                    throw ProblemException.Invalid($"{field}.productId", $"{product.Sku} não controla estoque.");
+
+                var direction = reason switch
+                {
+                    "loss" or "internal_use" => StockService.DirectionOut,
+                    "initial" => StockService.DirectionIn,
+                    _ => item.Direction ?? string.Empty
+                };
+
+                if (!string.IsNullOrEmpty(item.Direction) && !string.IsNullOrEmpty(direction) && item.Direction != direction)
+                    throw ProblemException.Invalid($"{field}.direction", $"Este motivo só permite {direction}.");
+
+                var quantity = item.Quantity;
+                if (item.NewQuantity.HasValue)
+                {
+                    var balances = await StockService.LockBalancesAsync(tx, [product.Id], warehouseId!.Value, ct);
+                    var currentQty = balances[product.Id].Quantity;
+                    var diff = item.NewQuantity.Value - currentQty;
+                    if (diff == 0m)
+                        continue;
+
+                    var byDiff = diff > 0m ? StockService.DirectionIn : StockService.DirectionOut;
+                    if (!string.IsNullOrEmpty(direction) && direction != byDiff)
+                        throw ProblemException.Invalid($"{field}.newQuantity", $"Este motivo só permite {direction}.");
+                    direction = byDiff;
+                    quantity = Math.Abs(diff);
+                }
+                else if (string.IsNullOrEmpty(direction) || !quantity.HasValue)
+                {
+                    throw ProblemException.Invalid(field, "Informe newQuantity, ou direction e quantity.");
+                }
+
+                var unitCost = item.UnitCost;
+                if (!unitCost.HasValue && direction == StockService.DirectionIn)
+                {
+                    var balances = await StockService.LockBalancesAsync(tx, [product.Id], warehouseId!.Value, ct);
+                    var bal = balances[product.Id];
+                    unitCost = bal.AverageCost > 0m ? bal.AverageCost : product.CostPrice;
+                }
+
+                var lots = StockService.LotsOf(item.LotsNode, $"{field}.lots");
+                if (!product.IsTracked && lots.Count > 0)
+                    throw ProblemException.Invalid($"{field}.lots", $"{product.Sku} não é rastreado por lote ou série.");
+
+                try
+                {
+                    var source = new StockMoveSource(reason!, "manual", adjustmentId, null);
+                    var line = new StockLine(product.Id, quantity.Value, unitCost, item.Notes, lots);
+                    var moved = await StockService.MoveLinesAsync(tx, warehouseId!.Value, direction, source, [line], allowNegative: false, ct);
+                    if (moved[0] is not null)
+                        madeIds.Add(moved[0]!.MovementId);
+                }
+                catch (ProblemException ex) when (ex.Code == "insufficient_stock")
+                {
+                    if (ex.FieldErrors is not null && ex.FieldErrors.Count > 0)
+                    {
+                        foreach (var (k, v) in ex.FieldErrors)
+                            shortages[k.Replace("items[0]", field, StringComparison.Ordinal)] = v;
+                    }
+                    else
+                    {
+                        shortages[field] = [ex.Detail];
+                    }
+                }
+                catch (ProblemException ex) when (ex.Status == 422 && ex.FieldErrors is not null)
+                {
+                    var remapped = new Dictionary<string, string[]>(StringComparer.Ordinal);
+                    foreach (var (k, v) in ex.FieldErrors)
+                        remapped[k.Replace("items[0]", field, StringComparison.Ordinal)] = v;
+                    throw new ProblemException(ex.Status, ex.Code, ex.Title, ex.Detail, remapped);
+                }
+            }
+
+            if (shortages.Count > 0)
+                throw new ProblemException(409, "insufficient_stock", "Estoque insuficiente", "Estoque insuficiente para concluir a operação.", shortages);
+
             await tx.CommitAsync(ct);
         }
 
-        var (items, _) = await QueryMovementsAsync(
-            db, caller.CompanyId, null, null, null, string.Empty, string.Empty, string.Empty, null, null, [movementId], null, caller.Can(ProductsEndpoints.ViewCostPermission), ct);
+        StockMovementItemResponse[] movements = [];
+        if (madeIds.Count > 0)
+        {
+            var (loaded, _) = await QueryMovementsAsync(
+                db, caller.CompanyId, null, null, null, string.Empty, string.Empty, string.Empty, null, null, madeIds.ToArray(), null, caller.Can(ProductsEndpoints.ViewCostPermission), ct);
+            var byId = loaded.ToDictionary(m => m.Id);
+            movements = madeIds.Where(byId.ContainsKey).Select(id => byId[id]).ToArray();
+        }
 
-        return Results.Json(items[0], AppJsonContext.Default.StockMovementItemResponse, statusCode: StatusCodes.Status201Created);
+        var responseObj = new JsonObject
+        {
+            ["id"] = adjustmentId.ToString(),
+            ["movements"] = JsonSerializer.SerializeToNode(movements, AppJsonContext.Default.StockMovementItemResponseArray)
+        };
+        return Results.Json(responseObj, AppJsonContext.Default.JsonObject, statusCode: StatusCodes.Status201Created);
+    }
+
+    private static bool TryReadOptionalDecimal(JsonObject obj, string key, out decimal? value)
+    {
+        value = null;
+        if (!obj.TryGetPropertyValue(key, out var node) || node is null)
+            return true;
+        if (node is JsonValue v)
+        {
+            if (v.TryGetValue<string>(out var s))
+            {
+                if (string.IsNullOrWhiteSpace(s)) return true;
+                if (decimal.TryParse(s.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var d))
+                {
+                    value = d;
+                    return true;
+                }
+                return false;
+            }
+            if (v.TryGetValue<decimal>(out var dec))
+            {
+                value = dec;
+                return true;
+            }
+        }
+        return false;
     }
 
     private static async Task<IResult> ReverseMovementAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
@@ -200,12 +419,13 @@ public static class StockEndpoints
             }
 
             var opposite = direction == StockService.DirectionIn ? StockService.DirectionOut : StockService.DirectionIn;
+            var movLots = await StockService.LoadMovementLotsAsync(tx, [id], ct);
             var moved = await StockService.MoveLinesAsync(
                 tx,
                 warehouseId,
                 opposite,
-                new StockMoveSource("reversal", "manual", sourceId, id),
-                [new StockLine(productId, quantity, unitCost, "Estorno")],
+                new StockMoveSource("reversal", "manual", sourceId, id, LotsOptional: true),
+                [new StockLine(productId, quantity, unitCost, "Estorno", movLots.TryGetValue(id, out var ml) ? ml : null)],
                 allowNegative: false,
                 ct);
 
@@ -225,107 +445,236 @@ public static class StockEndpoints
         var paging = PageRequest.Parse(ctx.Request.Query);
         var productId = ParseOptionalGuid(ctx.Request.Query, "productId");
         var warehouseId = ParseOptionalGuid(ctx.Request.Query, "warehouseId");
+        var storeId = ParseOptionalGuid(ctx.Request.Query, "storeId");
+        var q = (ctx.Request.Query["q"].FirstOrDefault() ?? string.Empty).Trim();
+        var code = (ctx.Request.Query["code"].FirstOrDefault() ?? string.Empty).Trim();
+        var kind = (ctx.Request.Query["kind"].FirstOrDefault() ?? string.Empty).Trim();
+        var inStock = IsFlagTrue(ctx.Request.Query, "inStock");
+        var expiresBefore = ParseOptionalDate(ctx.Request.Query, "expiresBefore");
+        if (kind.Length > 0 && kind is not ("lot" or "serial"))
+            throw ProblemException.BadRequest("Valor inválido no filtro 'kind'.");
 
-        var (items, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
-        {
-            var where = new SqlQueryBuilder(" where l.tenant_id = ").Bind(caller.CompanyId);
-            if (productId.HasValue) where.Push(" and l.product_id = ").Bind(productId.Value);
-
-            var countQb = new SqlQueryBuilder("select count(*) from stock_lot l").Push(where.Sql);
-            await using var countCmd = new NpgsqlCommand(countQb.Sql, conn);
-            foreach (var p in where.Parameters) countCmd.Parameters.AddWithValue(p ?? DBNull.Value);
-            var count = (long)(await countCmd.ExecuteScalarAsync(token))!;
-
-            var balSub = warehouseId.HasValue
-                ? "coalesce((select sum(lb.quantity) from stock_lot_balance lb where lb.tenant_id = l.tenant_id and lb.lot_id = l.id and lb.warehouse_id = " + $"${where.Parameters.Count + 1}), 0)"
-                : "coalesce((select sum(lb.quantity) from stock_lot_balance lb where lb.tenant_id = l.tenant_id and lb.lot_id = l.id), 0)";
-
-            var selQb = new SqlQueryBuilder($"""
-                select l.id, l.product_id, p.sku, p.name, l.code, l.kind, l.manufactured_at, l.expires_at, {balSub}
-                from stock_lot l
-                join product p on p.tenant_id = l.tenant_id and p.id = l.product_id
-                """).Push(where.Sql).Push($" order by l.expires_at asc nulls last, l.code, l.id offset {paging.Offset} limit {paging.Size}");
-
-            await using var selCmd = new NpgsqlCommand(selQb.Sql, conn);
-            foreach (var p in where.Parameters) selCmd.Parameters.AddWithValue(p ?? DBNull.Value);
-            if (warehouseId.HasValue) selCmd.Parameters.AddWithValue(warehouseId.Value);
-
-            var list = new List<StockLotItemResponse>();
-            await using var r = await selCmd.ExecuteReaderAsync(token);
-            while (await r.ReadAsync(token))
-            {
-                list.Add(new StockLotItemResponse(
-                    r.GetGuid(0),
-                    r.GetGuid(1),
-                    r.GetString(2),
-                    r.GetString(3),
-                    r.GetString(4),
-                    r.GetString(5),
-                    r.IsDBNull(6) ? null : r.GetFieldValue<DateOnly>(6).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                    r.IsDBNull(7) ? null : r.GetFieldValue<DateOnly>(7).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                    FormatScale(r.GetDecimal(8), 4)));
-            }
-            return (list.ToArray(), count);
-        }, ct);
+        var (items, total) = await QueryLotsAsync(
+            db, caller.CompanyId, productId, warehouseId, storeId, q, code, kind, inStock, expiresBefore, null, paging, ct);
 
         PaginationHeaders.Apply(ctx, paging, total);
-        return Results.Ok(items);
+        return Results.Json(items, AppJsonContext.Default.JsonArray);
     }
 
     private static async Task<IResult> GetLotAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "stock.read", ct);
-        var item = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
-        {
-            await using var cmd = new NpgsqlCommand("""
-                select l.id, l.product_id, p.sku, p.name, l.code, l.kind, l.manufactured_at, l.expires_at,
-                       coalesce((select sum(lb.quantity) from stock_lot_balance lb where lb.tenant_id = l.tenant_id and lb.lot_id = l.id), 0)
-                from stock_lot l
-                join product p on p.tenant_id = l.tenant_id and p.id = l.product_id
-                where l.tenant_id = $1 and l.id = $2
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(token);
-            if (!await r.ReadAsync(token)) return null;
-            return new StockLotItemResponse(
-                r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5),
-                r.IsDBNull(6) ? null : r.GetFieldValue<DateOnly>(6).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                r.IsDBNull(7) ? null : r.GetFieldValue<DateOnly>(7).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                FormatScale(r.GetDecimal(8), 4));
-        }, ct);
-
-        return item is null ? throw ProblemException.NotFound() : Results.Ok(item);
+        var (items, _) = await QueryLotsAsync(
+            db, caller.CompanyId, null, null, null, string.Empty, string.Empty, string.Empty, false, null, [id], null, ct);
+        if (items.Count == 0) throw ProblemException.NotFound();
+        return Results.Json(items[0]!.AsObject(), AppJsonContext.Default.JsonObject);
     }
 
     private static async Task<IResult> TraceLotAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "stock.read", ct);
-        var withCost = caller.Can(ProductsEndpoints.ViewCostPermission);
+        var (items, _) = await QueryLotsAsync(
+            db, caller.CompanyId, null, null, null, string.Empty, string.Empty, string.Empty, false, null, [id], null, ct);
+        if (items.Count == 0) throw ProblemException.NotFound();
+        var lot = items[0]!.DeepClone();
 
-        var movementIds = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
+        var events = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var existsCmd = new NpgsqlCommand("select exists (select 1 from stock_lot where tenant_id = $1 and id = $2)", conn);
-            existsCmd.Parameters.AddWithValue(caller.CompanyId);
-            existsCmd.Parameters.AddWithValue(id);
-            if (!(bool)(await existsCmd.ExecuteScalarAsync(token))!)
-                throw ProblemException.NotFound();
-
-            await using var cmd = new NpgsqlCommand("select movement_id from stock_movement_lot where tenant_id = $1 and lot_id = $2", conn);
+            await using var cmd = new NpgsqlCommand("""
+                select m.id, m.occurred_at, m.direction, m.reason, ml.quantity, m.warehouse_id, w.code, w.name,
+                       w.store_id, s.name, m.source_type, m.source_id, m.reversal_of, m.notes, m.created_by,
+                       coalesce(pr.code, so.code, os.code, st.code, ic.code),
+                       case when pr.id is not null then 'supplier' when so.id is not null or os.id is not null then 'customer' end,
+                       coalesce(pr.supplier_id, so.customer_id, os.customer_id),
+                       coalesce(sp.name, cs.name, so.customer_name, oc.name),
+                       coalesce(sp.document, cs.document, so.customer_document, oc.document)
+                from stock_movement_lot ml
+                join stock_movement m on m.tenant_id = ml.tenant_id and m.id = ml.movement_id
+                join warehouse w on w.tenant_id = m.tenant_id and w.id = m.warehouse_id
+                join store s on s.tenant_id = w.tenant_id and s.id = w.store_id
+                left join purchase_receipt pr on m.source_type = 'purchase_receipt' and pr.tenant_id = m.tenant_id and pr.id = m.source_id
+                left join partner sp on sp.tenant_id = pr.tenant_id and sp.id = pr.supplier_id
+                left join sales_order so on m.source_type = 'sales_order' and so.tenant_id = m.tenant_id and so.id = m.source_id
+                left join partner cs on cs.tenant_id = so.tenant_id and cs.id = so.customer_id
+                left join service_order os on m.source_type = 'service_order' and os.tenant_id = m.tenant_id and os.id = m.source_id
+                left join partner oc on oc.tenant_id = os.tenant_id and oc.id = os.customer_id
+                left join stock_transfer st on m.source_type = 'stock_transfer' and st.tenant_id = m.tenant_id and st.id = m.source_id
+                left join inventory_count ic on m.source_type = 'inventory_count' and ic.tenant_id = m.tenant_id and ic.id = m.source_id
+                where ml.tenant_id = $1 and ml.lot_id = $2
+                order by m.occurred_at, m.id
+                """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
             cmd.Parameters.AddWithValue(id);
-            var ids = new List<Guid>();
+
+            var arr = new JsonArray();
             await using var r = await cmd.ExecuteReaderAsync(token);
-            while (await r.ReadAsync(token)) ids.Add(r.GetGuid(0));
-            return ids.ToArray();
+            while (await r.ReadAsync(token))
+            {
+                arr.Add((JsonNode)new JsonObject
+                {
+                    ["movementId"] = r.GetGuid(0).ToString(),
+                    ["occurredAt"] = r.GetFieldValue<DateTimeOffset>(1).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
+                    ["direction"] = r.GetString(2),
+                    ["reason"] = r.GetString(3),
+                    ["quantity"] = FormatScale(r.GetDecimal(4), 4),
+                    ["warehouseId"] = r.GetGuid(5).ToString(),
+                    ["warehouseCode"] = r.GetString(6),
+                    ["warehouseName"] = r.GetString(7),
+                    ["storeId"] = r.GetGuid(8).ToString(),
+                    ["storeName"] = r.GetString(9),
+                    ["sourceType"] = r.IsDBNull(10) ? null : r.GetString(10),
+                    ["sourceId"] = r.IsDBNull(11) ? null : r.GetGuid(11).ToString(),
+                    ["documentCode"] = r.IsDBNull(15) ? null : r.GetString(15),
+                    ["partnerRole"] = r.IsDBNull(16) ? null : r.GetString(16),
+                    ["partnerId"] = r.IsDBNull(17) ? null : r.GetGuid(17).ToString(),
+                    ["partnerName"] = r.IsDBNull(18) ? null : r.GetString(18),
+                    ["partnerDocument"] = r.IsDBNull(19) ? null : r.GetString(19),
+                    ["reversalOf"] = r.IsDBNull(12) ? null : r.GetGuid(12).ToString(),
+                    ["notes"] = r.IsDBNull(13) ? null : r.GetString(13),
+                    ["createdBy"] = r.IsDBNull(14) ? null : r.GetGuid(14).ToString(),
+                });
+            }
+            return arr;
         }, ct);
 
-        if (movementIds.Length == 0)
-            return Results.Ok(Array.Empty<StockMovementItemResponse>());
+        return Results.Json(new JsonObject { ["lot"] = lot, ["events"] = events }, AppJsonContext.Default.JsonObject);
+    }
 
-        var (items, _) = await QueryMovementsAsync(
-            db, caller.CompanyId, null, null, null, string.Empty, string.Empty, string.Empty, null, null, movementIds, null, withCost, ct);
-        return Results.Ok(items);
+    private static async Task<(JsonArray Items, long Total)> QueryLotsAsync(
+        DbSession db,
+        string tenantId,
+        Guid? productId,
+        Guid? warehouseId,
+        Guid? storeId,
+        string q,
+        string code,
+        string kind,
+        bool inStock,
+        DateOnly? expiresBefore,
+        Guid[]? ids,
+        PageRequest? paging,
+        CancellationToken ct)
+    {
+        const string fromSql = " from stock_lot l join product p on p.tenant_id = l.tenant_id and p.id = l.product_id";
+        return await db.ReadAsync(tenantId, async (conn, token) =>
+        {
+            var where = new SqlQueryBuilder(" where l.tenant_id = ").Bind(tenantId);
+            if (productId.HasValue) where.Push(" and l.product_id = ").Bind(productId.Value);
+            if (kind.Length > 0) where.Push(" and l.kind = ").Bind(kind);
+            if (code.Length > 0) where.Push(" and l.code = ").Bind(code);
+            if (q.Length > 0)
+            {
+                var pattern = SqlQueryBuilder.SearchPattern(q);
+                where.Push(" and (public.search_text(l.code) like public.search_text(").Bind(pattern)
+                     .Push(") escape '!' or public.search_text(p.name) like public.search_text(").Bind(pattern)
+                     .Push(") escape '!' or public.search_text(p.sku) like public.search_text(").Bind(pattern)
+                     .Push(") escape '!' or public.search_text(p.barcode) like public.search_text(").Bind(pattern)
+                     .Push(") escape '!')");
+            }
+            if (expiresBefore.HasValue)
+                where.Push(" and l.expiration_date <= ").Bind(expiresBefore.Value);
+            if (ids is { Length: > 0 })
+                where.Push(" and l.id = any(").Bind(ids).Push(")");
+            if (inStock || warehouseId.HasValue || storeId.HasValue)
+            {
+                where.Push(" and exists (select 1 from stock_lot_balance lb join warehouse w on w.tenant_id = lb.tenant_id and w.id = lb.warehouse_id where lb.tenant_id = l.tenant_id and lb.lot_id = l.id");
+                if (warehouseId.HasValue) where.Push(" and lb.warehouse_id = ").Bind(warehouseId.Value);
+                if (storeId.HasValue) where.Push(" and w.store_id = ").Bind(storeId.Value);
+                where.Push(inStock ? " and lb.quantity > 0)" : " and lb.quantity <> 0)");
+            }
+
+            await using var countCmd = new NpgsqlCommand("select count(*)" + fromSql + where.Sql, conn);
+            foreach (var p in where.Parameters) countCmd.Parameters.AddWithValue(p ?? DBNull.Value);
+            var total = (long)(await countCmd.ExecuteScalarAsync(token))!;
+
+            var limitSql = paging.HasValue ? $" offset {paging.Value.Offset} limit {paging.Value.Size}" : string.Empty;
+            await using var selCmd = new NpgsqlCommand($"""
+                select l.id, l.product_id, p.sku, p.name, p.location, l.kind, l.code, l.expiration_date,
+                       l.manufacturing_date, l.created_at
+                {fromSql}{where.Sql}
+                order by l.expiration_date nulls last, p.name, l.code, l.id{limitSql}
+                """, conn);
+            foreach (var p in where.Parameters) selCmd.Parameters.AddWithValue(p ?? DBNull.Value);
+
+            var rows = new List<(Guid Id, Guid ProductId, string Sku, string Name, string? Location, string Kind, string Code, DateOnly? Exp, DateOnly? Man, DateTimeOffset CreatedAt)>();
+            await using (var r = await selCmd.ExecuteReaderAsync(token))
+            {
+                while (await r.ReadAsync(token))
+                {
+                    rows.Add((
+                        r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3),
+                        r.IsDBNull(4) ? null : r.GetString(4),
+                        r.GetString(5), r.GetString(6),
+                        r.IsDBNull(7) ? null : r.GetFieldValue<DateOnly>(7),
+                        r.IsDBNull(8) ? null : r.GetFieldValue<DateOnly>(8),
+                        r.GetFieldValue<DateTimeOffset>(9)));
+                }
+            }
+
+            var balancesByLot = new Dictionary<Guid, List<(Guid WarehouseId, string Code, string Name, Guid StoreId, string StoreName, decimal Qty)>>();
+            if (rows.Count > 0)
+            {
+                await using var bCmd = new NpgsqlCommand("""
+                    select lb.lot_id, lb.warehouse_id, w.code, w.name, w.store_id, s.name, lb.quantity
+                    from stock_lot_balance lb
+                    join warehouse w on w.tenant_id = lb.tenant_id and w.id = lb.warehouse_id
+                    join store s on s.tenant_id = w.tenant_id and s.id = w.store_id
+                    where lb.tenant_id = $1 and lb.lot_id = any($2) and lb.quantity <> 0
+                    order by lb.lot_id, w.code, lb.id
+                    """, conn);
+                bCmd.Parameters.AddWithValue(tenantId);
+                bCmd.Parameters.AddWithValue(rows.Select(x => x.Id).ToArray());
+                await using var br = await bCmd.ExecuteReaderAsync(token);
+                while (await br.ReadAsync(token))
+                {
+                    var lid = br.GetGuid(0);
+                    if (!balancesByLot.TryGetValue(lid, out var list)) balancesByLot[lid] = list = [];
+                    list.Add((br.GetGuid(1), br.GetString(2), br.GetString(3), br.GetGuid(4), br.GetString(5), br.GetDecimal(6)));
+                }
+            }
+
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var arr = new JsonArray();
+            foreach (var l in rows)
+            {
+                var qty = 0m;
+                var balArr = new JsonArray();
+                if (balancesByLot.TryGetValue(l.Id, out var bList))
+                {
+                    foreach (var b in bList)
+                    {
+                        qty += b.Qty;
+                        balArr.Add((JsonNode)new JsonObject
+                        {
+                            ["warehouseId"] = b.WarehouseId.ToString(),
+                            ["warehouseCode"] = b.Code,
+                            ["warehouseName"] = b.Name,
+                            ["storeId"] = b.StoreId.ToString(),
+                            ["storeName"] = b.StoreName,
+                            ["quantity"] = FormatScale(b.Qty, 4)
+                        });
+                    }
+                }
+                arr.Add((JsonNode)new JsonObject
+                {
+                    ["id"] = l.Id.ToString(),
+                    ["productId"] = l.ProductId.ToString(),
+                    ["sku"] = l.Sku,
+                    ["name"] = l.Name,
+                    ["kind"] = l.Kind,
+                    ["code"] = l.Code,
+                    ["expirationDate"] = l.Exp?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    ["manufacturingDate"] = l.Man?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    ["expired"] = l.Exp.HasValue && l.Exp.Value < today,
+                    ["quantity"] = FormatScale(qty, 4),
+                    ["location"] = l.Location,
+                    ["balances"] = balArr,
+                    ["createdAt"] = l.CreatedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)
+                });
+            }
+
+            return (arr, total);
+        }, ct);
     }
 
     private static async Task<(StockBalanceItemResponse[] Items, long Total)> QueryBalancesAsync(

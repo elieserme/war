@@ -1,10 +1,14 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Decisao.Core.Api.Infrastructure.Configuration;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
 using Decisao.Core.Api.Infrastructure.Serialization;
+using Decisao.Core.Api.Infrastructure.Storage;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace Decisao.Core.Api.Features.Auth;
 
@@ -39,24 +43,67 @@ public static class AuthEndpoints
 
     private static async Task<IResult> SignupAsync(
         HttpContext ctx,
-        SignupRequest req,
         DbSession db,
         PasswordHasher hasher,
         JwtService jwt,
         AppSettings settings,
+        ImageService images,
         CancellationToken ct)
     {
-        var cnpj = DocumentValidator.NormalizeCnpj(req.Company.Cnpj);
-        var email = DocumentValidator.NormalizeEmail(req.User.Email);
-        var taxRegime = string.IsNullOrWhiteSpace(req.Company.TaxRegime) ? "simples_nacional" : req.Company.TaxRegime.Trim();
+        SignupRequest? req;
+        try
+        {
+            if (ctx.Request.ContentLength is 0)
+                throw ProblemException.Invalid("request", "Corpo da requisição obrigatório.");
+            using var sr = new StreamReader(ctx.Request.Body, leaveOpen: true);
+            var raw = (await sr.ReadToEndAsync(ct)).Trim();
+            if (raw.Length == 0)
+                throw ProblemException.Invalid("request", "Corpo da requisição obrigatório.");
+            req = JsonSerializer.Deserialize(raw, AppJsonContext.Default.SignupRequest);
+        }
+        catch (ProblemException) { throw; }
+        catch (JsonException)
+        {
+            throw ProblemException.BadRequest("JSON inválido.");
+        }
+        if (req is null)
+            throw ProblemException.Invalid("request", "Corpo da requisição obrigatório.");
 
         var errors = new ValidationErrors();
-        if (!DocumentValidator.IsValidCnpj(cnpj))
+        if (req.User is null)
+            errors.Add("user", "não deve ser nulo");
+        if (req.Company is null)
+            errors.Add("company", "não deve ser nulo");
+        errors.ThrowIfAny();
+
+        if (string.IsNullOrWhiteSpace(req.User!.Name))
+            errors.Add("user.name", "não deve estar em branco");
+        if (!DocumentValidator.IsValidEmail(req.User.Email))
+            errors.Add("user.email", "E-mail inválido.");
+        if (string.IsNullOrEmpty(req.User.Password))
+            errors.Add("user.password", "não deve estar em branco");
+        if (string.IsNullOrWhiteSpace(req.Company!.Cnpj))
+            errors.Add("company.cnpj", "não deve estar em branco");
+        if (string.IsNullOrWhiteSpace(req.Company.LegalName))
+            errors.Add("company.legalName", "não deve estar em branco");
+        if (string.IsNullOrWhiteSpace(req.Company.TradeName))
+            errors.Add("company.tradeName", "não deve estar em branco");
+        if (!string.IsNullOrWhiteSpace(req.Company.Email) && !DocumentValidator.IsValidEmail(req.Company.Email))
+            errors.Add("company.email", "E-mail inválido.");
+
+        var cnpj = DocumentValidator.NormalizeCnpj(req.Company.Cnpj ?? string.Empty);
+        var email = DocumentValidator.NormalizeEmail(req.User.Email ?? string.Empty);
+        var taxRegime = string.IsNullOrWhiteSpace(req.Company.TaxRegime) ? "simples_nacional" : req.Company.TaxRegime.Trim();
+
+        if (!string.IsNullOrWhiteSpace(req.Company.Cnpj) && !DocumentValidator.IsValidCnpj(cnpj))
             errors.Add("company.cnpj", "CNPJ inválido.");
         if (!req.User.AcceptTerms)
             errors.Add("user.acceptTerms", "É preciso aceitar os termos de uso.");
-        foreach (var msg in PasswordHasher.PolicyErrors(req.User.Password, email))
-            errors.Add("user.password", msg);
+        if (!string.IsNullOrEmpty(req.User.Password))
+        {
+            foreach (var msg in PasswordHasher.PolicyErrors(req.User.Password, email))
+                errors.Add("user.password", msg);
+        }
         if (!ValidTaxRegimes.Contains(taxRegime))
             errors.Add("company.taxRegime", "Regime tributário inválido.");
         errors.ThrowIfAny();
@@ -162,40 +209,100 @@ public static class AuthEndpoints
                 await ucCmd.ExecuteNonQueryAsync(ct);
             }
 
+            // Create initial trial subscription from default plan (if present)
+            await using (var subCmd = tx.CreateCommand("""
+                insert into public.subscription (company_id, plan_id, status, trial_ends_at, created_at, updated_at)
+                select $1, p.id, 'trialing', $2, $3, $3
+                from public.plan p
+                where p.is_default = true
+                limit 1
+                on conflict (company_id) do nothing
+                """))
+            {
+                subCmd.Parameters.AddWithValue(cnpj);
+                subCmd.Parameters.AddWithValue(tx.Now.AddDays(settings.BillingTrialDays));
+                subCmd.Parameters.AddWithValue(tx.Now);
+                await subCmd.ExecuteNonQueryAsync(ct);
+            }
+
+            // Audit membership creation
+            var membershipSnap = new JsonObject
+            {
+                ["id"] = membershipId.ToString(),
+                ["userId"] = userId.ToString(),
+                ["status"] = "active",
+                ["isOwner"] = true,
+                ["joinedAt"] = FormatInstant(tx.Now),
+            };
+            await tx.AuditAsync("Membership", membershipId, AuditRevType.Create, membershipSnap.ToJsonString(), ct);
+
+            // Enqueue welcome e-mail
+            await using (var mailCmd = tx.CreateCommand("""
+                insert into public.email_outbox (id, company_id, to_email, template, payload, status, attempts, send_after, created_at)
+                values ($1, $2, $3, 'welcome', $4, 'pending', 0, $5, $5)
+                """))
+            {
+                var payload = new JsonObject
+                {
+                    ["name"] = req.User.Name.Trim(),
+                    ["company"] = req.Company.TradeName.Trim(),
+                    ["link"] = settings.WebUrl.TrimEnd('/') + "/",
+                };
+                mailCmd.Parameters.AddWithValue(Guid.CreateVersion7());
+                mailCmd.Parameters.AddWithValue(cnpj);
+                mailCmd.Parameters.AddWithValue(email);
+                mailCmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = payload.ToJsonString() });
+                mailCmd.Parameters.AddWithValue(tx.Now);
+                await mailCmd.ExecuteNonQueryAsync(ct);
+            }
+
             await tx.CommitAsync(ct);
         }
 
-        var response = await IssueTokensAsync(ctx, db, jwt, settings, userId, cnpj, null, ct);
+        var response = await IssueTokensAsync(ctx, db, jwt, settings, images, userId, cnpj, null, ct);
         return Results.Json(response, AppJsonContext.Default.AuthResponse, statusCode: StatusCodes.Status201Created);
     }
 
     private static async Task<IResult> SigninAsync(
         HttpContext ctx,
-        SigninRequest req,
         DbSession db,
         PasswordHasher hasher,
         JwtService jwt,
         AppSettings settings,
+        ImageService images,
         CancellationToken ct)
     {
-        var email = DocumentValidator.NormalizeEmail(req.Email);
+        var body = await AuthParitySupport.ReadJsonObjectAsync(ctx, allowEmpty: false, ct);
+        var emailRaw = AuthParitySupport.GetOptionalString(body, "email") ?? string.Empty;
+        var password = AuthParitySupport.GetOptionalString(body, "password") ?? string.Empty;
+        var reqTenantId = AuthParitySupport.GetOptionalString(body, "tenantId");
+
+        var errors = new ValidationErrors();
+        if (string.IsNullOrWhiteSpace(emailRaw))
+            errors.Add("email", "não deve estar em branco");
+        if (string.IsNullOrEmpty(password))
+            errors.Add("password", "não deve estar em branco");
+        errors.ThrowIfAny();
+
+        var email = DocumentValidator.NormalizeEmail(emailRaw);
         var now = DateTimeOffset.UtcNow;
 
         var user = await db.GlobalAsync(async (conn, token) => await FindUserByEmailAsync(conn, email, token), ct);
         if (user is null)
         {
-            await hasher.VerifyDummyAsync(req.Password, ct);
+            await hasher.VerifyDummyAsync(password, ct);
             throw ProblemException.Unauthorized("invalid_credentials", "E-mail ou senha inválidos.");
         }
 
         if (user.LockedUntil.HasValue && user.LockedUntil.Value > now)
-            throw ProblemException.Forbidden("account_locked", "Conta temporariamente bloqueada por excesso de tentativas.");
+            throw ProblemException.Unauthorized("account_locked", "Conta temporariamente bloqueada por excesso de tentativas.");
 
-        var valid = await hasher.VerifyAsync(req.Password, user.PasswordHash, ct);
+        var valid = await hasher.VerifyAsync(password, user.PasswordHash, ct);
         if (!valid)
         {
             var nextFailed = user.FailedLoginCount + 1;
             DateTimeOffset? lockedUntil = nextFailed >= MaxFailedLogins ? now.AddMinutes(15) : null;
+            if (lockedUntil.HasValue) nextFailed = 0;
             await using var failTx = await db.BeginWriteAsync(string.Empty, user.Id, ct);
             await using var failCmd = failTx.CreateCommand("update public.custom_user set failed_login_count = $1, locked_until = $2 where id = $3");
             failCmd.Parameters.AddWithValue(nextFailed);
@@ -206,8 +313,14 @@ public static class AuthEndpoints
             throw ProblemException.Unauthorized("invalid_credentials", "E-mail ou senha inválidos.");
         }
 
+        if (user.MfaEnabled)
+        {
+            var challenge = AuthParityEndpoints.IssueMfaChallengeForSignin(settings, user.Id, reqTenantId, now);
+            return Results.Json(challenge, AppJsonContext.Default.JsonObject);
+        }
+
         var newHash = PasswordHasher.NeedsRehash(user.PasswordHash)
-            ? await hasher.HashAsync(req.Password, ct)
+            ? await hasher.HashAsync(password, ct)
             : user.PasswordHash;
 
         string targetTenant;
@@ -229,9 +342,9 @@ public static class AuthEndpoints
             if (companies.Length == 0)
                 throw ProblemException.Forbidden("membership_inactive", "O acesso a esta empresa está suspenso.");
 
-            if (!string.IsNullOrWhiteSpace(req.TenantId))
+            if (!string.IsNullOrWhiteSpace(reqTenantId))
             {
-                var requested = DocumentValidator.NormalizeCnpj(req.TenantId);
+                var requested = DocumentValidator.NormalizeCnpj(reqTenantId);
                 if (!companies.Any(c => c.TenantId == requested))
                     throw ProblemException.Forbidden("membership_inactive", "O acesso a esta empresa está suspenso.");
                 targetTenant = requested;
@@ -248,19 +361,24 @@ public static class AuthEndpoints
             await tx.CommitAsync(ct);
         }
 
-        var response = await IssueTokensAsync(ctx, db, jwt, settings, user.Id, targetTenant, null, ct);
+        var response = await IssueTokensAsync(ctx, db, jwt, settings, images, user.Id, targetTenant, null, ct);
         return Results.Ok(response);
     }
 
     private static async Task<IResult> RefreshAsync(
         HttpContext ctx,
-        RefreshRequest req,
         DbSession db,
         JwtService jwt,
         AppSettings settings,
+        ImageService images,
         CancellationToken ct)
     {
-        var hash = PasswordHasher.HashOpaqueToken(req.RefreshToken);
+        var body = await AuthParitySupport.ReadJsonObjectAsync(ctx, allowEmpty: false, ct);
+        var rawToken = AuthParitySupport.GetOptionalString(body, "refreshToken");
+        if (string.IsNullOrWhiteSpace(rawToken))
+            throw ProblemException.Invalid("refreshToken", "não deve estar em branco");
+
+        var hash = PasswordHasher.HashOpaqueToken(rawToken);
         Guid userId;
         string companyId;
         Guid familyId;
@@ -319,87 +437,134 @@ public static class AuthEndpoints
             await tx.CommitAsync(ct);
         }
 
-        var response = await IssueTokensAsync(ctx, db, jwt, settings, userId, companyId, familyId, ct);
+        var response = await IssueTokensAsync(ctx, db, jwt, settings, images, userId, companyId, familyId, ct);
         return Results.Ok(response);
     }
 
-    private static async Task<IResult> SignoutAsync(HttpContext ctx, SignoutRequest? req, DbSession db, CancellationToken ct)
+    private static async Task<IResult> SignoutAsync(HttpContext ctx, DbSession db, CancellationToken ct)
     {
-        if (!string.IsNullOrWhiteSpace(req?.RefreshToken))
+        var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
+        var body = await AuthParitySupport.ReadJsonObjectAsync(ctx, allowEmpty: true, ct);
+        var refreshToken = AuthParitySupport.GetOptionalString(body, "refreshToken");
+
+        await using var tx = await db.BeginWriteAsync(string.Empty, caller.UserId, ct);
+        if (!string.IsNullOrWhiteSpace(refreshToken))
         {
-            var hash = PasswordHasher.HashOpaqueToken(req.RefreshToken);
-            await using var tx = await db.BeginWriteAsync(string.Empty, Guid.Empty, ct);
+            var hash = PasswordHasher.HashOpaqueToken(refreshToken);
             await using var cmd = tx.CreateCommand("""
                 update public.refresh_token
                 set revoked_at = now()
-                where family_id = (select family_id from public.refresh_token where token_hash = $1 limit 1)
+                where family_id = (select family_id from public.refresh_token where token_hash = $1 and user_id = $2 limit 1)
                   and revoked_at is null
                 """);
             cmd.Parameters.AddWithValue(hash);
+            cmd.Parameters.AddWithValue(caller.UserId);
             await cmd.ExecuteNonQueryAsync(ct);
-            await tx.CommitAsync(ct);
         }
+        else if (caller.SessionId.HasValue)
+        {
+            await using var cmd = tx.CreateCommand("""
+                update public.refresh_token
+                set revoked_at = now()
+                where family_id = $1 and user_id = $2 and revoked_at is null
+                """);
+            cmd.Parameters.AddWithValue(caller.SessionId.Value);
+            cmd.Parameters.AddWithValue(caller.UserId);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        await tx.CommitAsync(ct);
         return Results.NoContent();
     }
 
-    private static async Task<IResult> GetMeAsync(HttpContext ctx, DbSession db, CancellationToken ct)
+    private static async Task<IResult> GetMeAsync(HttpContext ctx, DbSession db, ImageService images, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
-        var result = await db.GlobalAsync(async (conn, token) =>
+        var result = await BuildMeResponseAsync(db, images, caller, ct);
+        return Results.Ok(result);
+    }
+
+    private static async Task<MeResponse> BuildMeResponseAsync(DbSession db, ImageService images, CallerContext caller, CancellationToken ct)
+    {
+        return await db.GlobalAsync(async (conn, token) =>
         {
             var user = await FindUserByIdAsync(conn, null, caller.UserId, token) ?? throw ProblemException.Unauthorized("unauthorized", "Usuário não encontrado.");
             var company = await FindCompanyByIdAsync(conn, null, caller.CompanyId, token) ?? throw ProblemException.NotFound();
             var companies = await GetActiveCompaniesAsync(conn, null, caller.UserId, token);
             return new MeResponse(
-                AuthMapper.ToSummary(user),
-                AuthMapper.ToSummary(company),
+                AuthMapper.ToSummary(user, images.UrlOf(user.AvatarPath), images.ThumbUrlOf(user.AvatarPath)),
+                AuthMapper.ToSummary(company, images.UrlOf(company.LogoPath), images.ThumbUrlOf(company.LogoPath)),
                 caller.Access.Roles,
                 caller.Access.VisiblePermissions(),
+                caller.Access.StoreIds,
                 companies);
         }, ct);
-
-        return Results.Ok(result);
     }
 
-    private static async Task<IResult> UpdateMeAsync(HttpContext ctx, UpdateMeRequest req, DbSession db, CancellationToken ct)
+    private static async Task<IResult> UpdateMeAsync(HttpContext ctx, DbSession db, ImageService images, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
-        await using var tx = await db.BeginWriteAsync(string.Empty, caller.UserId, ct);
-        await using var cmd = tx.CreateCommand("""
-            update public.custom_user
-            set name = $1, phone = $2, locale = coalesce($3, locale), updated_at = now()
-            where id = $4
-            """);
-        cmd.Parameters.AddWithValue(req.Name.Trim());
-        cmd.Parameters.AddWithValue((object?)req.Phone ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)req.Locale ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(caller.UserId);
-        await cmd.ExecuteNonQueryAsync(ct);
-        var updated = await FindUserByIdAsync(tx.Connection, tx.Transaction, caller.UserId, ct) ?? throw ProblemException.NotFound();
-        await tx.CommitAsync(ct);
+        var body = await AuthParitySupport.ReadJsonObjectAsync(ctx, allowEmpty: false, ct);
+        var name = AuthParitySupport.GetOptionalString(body, "name");
+        var phone = AuthParitySupport.GetOptionalString(body, "phone");
+        var locale = AuthParitySupport.GetOptionalString(body, "locale");
 
-        return Results.Ok(AuthMapper.ToSummary(updated));
+        var errors = new ValidationErrors();
+        if (string.IsNullOrWhiteSpace(name))
+            errors.Add("name", "não deve estar em branco");
+        else if (name.Trim().Length > 255)
+            errors.Add("name", "máximo de 255 caracteres");
+        if (phone is not null && phone.Length > 30)
+            errors.Add("phone", "máximo de 30 caracteres");
+        errors.ThrowIfAny();
+
+        await using (var tx = await db.BeginWriteAsync(string.Empty, caller.UserId, ct))
+        {
+            await using var cmd = tx.CreateCommand("""
+                update public.custom_user
+                set name = $1, phone = $2, locale = coalesce($3, locale), updated_at = now()
+                where id = $4
+                """);
+            cmd.Parameters.AddWithValue(name!.Trim());
+            cmd.Parameters.AddWithValue(string.IsNullOrWhiteSpace(phone) ? DBNull.Value : phone.Trim());
+            cmd.Parameters.AddWithValue(string.IsNullOrWhiteSpace(locale) ? DBNull.Value : locale.Trim());
+            cmd.Parameters.AddWithValue(caller.UserId);
+            await cmd.ExecuteNonQueryAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+
+        var me = await BuildMeResponseAsync(db, images, caller, ct);
+        return Results.Ok(me);
     }
 
     private static async Task<IResult> ChangePasswordAsync(
         HttpContext ctx,
-        ChangePasswordRequest req,
         DbSession db,
         PasswordHasher hasher,
         CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
+        var body = await AuthParitySupport.ReadJsonObjectAsync(ctx, allowEmpty: false, ct);
+        var currentPassword = AuthParitySupport.GetOptionalString(body, "currentPassword") ?? string.Empty;
+        var newPassword = AuthParitySupport.GetOptionalString(body, "newPassword") ?? string.Empty;
+
+        var errors = new ValidationErrors();
+        if (string.IsNullOrEmpty(currentPassword))
+            errors.Add("currentPassword", "não deve estar em branco");
+        if (string.IsNullOrEmpty(newPassword))
+            errors.Add("newPassword", "não deve estar em branco");
+        errors.ThrowIfAny();
+
         var user = await db.GlobalAsync((conn, token) => FindUserByIdAsync(conn, null, caller.UserId, token), ct)
             ?? throw ProblemException.Unauthorized("unauthorized", "Usuário não encontrado.");
 
-        if (!await hasher.VerifyAsync(req.CurrentPassword, user.PasswordHash, ct))
+        if (!await hasher.VerifyAsync(currentPassword, user.PasswordHash, ct))
             throw ProblemException.Invalid("currentPassword", "Senha atual incorreta.");
 
-        var policyErrors = PasswordHasher.PolicyErrors(req.NewPassword, user.Email);
+        var policyErrors = PasswordHasher.PolicyErrors(newPassword, user.Email);
         if (policyErrors.Count > 0)
             throw ProblemException.Validation(new Dictionary<string, List<string>> { ["newPassword"] = policyErrors });
 
-        var newHash = await hasher.HashAsync(req.NewPassword, ct);
+        var newHash = await hasher.HashAsync(newPassword, ct);
         await using var tx = await db.BeginWriteAsync(string.Empty, caller.UserId, ct);
         await using (var cmd = tx.CreateCommand("update public.custom_user set password_hash = $1, password_changed_at = now(), updated_at = now() where id = $2"))
         {
@@ -419,15 +584,36 @@ public static class AuthEndpoints
 
     private static async Task<IResult> SwitchTenantAsync(
         HttpContext ctx,
-        SwitchTenantRequest req,
         DbSession db,
         JwtService jwt,
         AppSettings settings,
+        ImageService images,
         CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
-        var target = DocumentValidator.NormalizeCnpj(req.TenantId);
-        var response = await IssueTokensAsync(ctx, db, jwt, settings, caller.UserId, target, caller.SessionId, ct);
+        var body = await AuthParitySupport.ReadJsonObjectAsync(ctx, allowEmpty: false, ct);
+        var tenantId = AuthParitySupport.GetOptionalString(body, "tenantId");
+        if (string.IsNullOrWhiteSpace(tenantId))
+            throw ProblemException.Invalid("tenantId", "não deve estar em branco");
+
+        // Ensure current session family has not been revoked (signout / password change / session end)
+        if (caller.SessionId.HasValue)
+        {
+            var alive = await db.GlobalAsync(async (conn, token) =>
+            {
+                await using var check = new NpgsqlCommand(
+                    "select exists (select 1 from public.refresh_token where user_id = $1 and family_id = $2 and revoked_at is null and expires_at > now())",
+                    conn);
+                check.Parameters.AddWithValue(caller.UserId);
+                check.Parameters.AddWithValue(caller.SessionId.Value);
+                return (bool)(await check.ExecuteScalarAsync(token))!;
+            }, ct);
+            if (!alive)
+                throw ProblemException.Unauthorized("token_invalid", "Sessão encerrada. Entre de novo.");
+        }
+
+        var target = DocumentValidator.NormalizeCnpj(tenantId);
+        var response = await IssueTokensAsync(ctx, db, jwt, settings, images, caller.UserId, target, existingFamilyId: null, revokeFamilyId: caller.SessionId, ct);
         return Results.Ok(response);
     }
 
@@ -437,9 +623,9 @@ public static class AuthEndpoints
         var sessions = await db.GlobalAsync(async (conn, token) =>
         {
             await using var cmd = new NpgsqlCommand("""
-                select t.family_id, t.company_id, c.trade_name,
+                select t.family_id, t.company_id, coalesce(c.trade_name, ''),
                        (select min(s.created_at) from public.refresh_token s where s.user_id = t.user_id and s.family_id = t.family_id)::timestamptz as started_at,
-                       t.created_at, t.expires_at, t.user_agent, t.ip
+                       t.created_at, t.expires_at, coalesce(t.user_agent, ''), coalesce(t.ip, '')
                 from public.refresh_token t
                 left join public.company c on c.id = t.company_id
                 where t.user_id = $1 and t.revoked_at is null and t.expires_at > now()
@@ -455,12 +641,12 @@ public static class AuthEndpoints
                 list.Add(new SessionResponse(
                     familyId,
                     reader.GetString(1),
-                    reader.IsDBNull(2) ? null : reader.GetString(2),
+                    reader.GetString(2),
                     FormatInstant(reader.GetFieldValue<DateTimeOffset>(3)),
                     FormatInstant(reader.GetFieldValue<DateTimeOffset>(4)),
                     FormatInstant(reader.GetFieldValue<DateTimeOffset>(5)),
-                    reader.IsDBNull(6) ? null : reader.GetString(6),
-                    reader.IsDBNull(7) ? null : reader.GetString(7),
+                    reader.GetString(6),
+                    reader.GetString(7),
                     caller.SessionId == familyId));
             }
             return list.ToArray();
@@ -528,13 +714,49 @@ public static class AuthEndpoints
     private static async Task<IResult> UpdateCurrentCompanyAsync(HttpContext ctx, UpdateCompanyRequest req, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "company.update", ct);
-        if (!ValidTaxRegimes.Contains(req.TaxRegime))
-            throw ProblemException.Invalid("taxRegime", "Regime tributário inválido.");
+        var errors = new ValidationErrors();
+        string? taxRegime = string.IsNullOrWhiteSpace(req.TaxRegime) ? null : req.TaxRegime.Trim();
+        if (taxRegime is not null && !ValidTaxRegimes.Contains(taxRegime))
+            errors.Add("taxRegime", "Regime tributário inválido.");
+
+        string? normalizedCnae = null;
+        if (!string.IsNullOrWhiteSpace(req.Cnae))
+        {
+            var digits = DocumentValidator.DigitsOnly(req.Cnae);
+            if (digits.Length != 7)
+                errors.Add("cnae", "Informe o CNAE com 7 dígitos.");
+            else
+                normalizedCnae = digits;
+        }
+
+        string? normalizedWebsite = null;
+        if (!string.IsNullOrWhiteSpace(req.Website))
+        {
+            var rawSite = req.Website.Trim();
+            if (!rawSite.Contains("://", StringComparison.Ordinal))
+                rawSite = "https://" + rawSite;
+            if (!Uri.TryCreate(rawSite, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+                string.IsNullOrWhiteSpace(uri.Host) ||
+                !uri.Host.Contains('.', StringComparison.Ordinal) ||
+                uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                errors.Add("website", "URL do site inválida.");
+            }
+            else
+            {
+                normalizedWebsite = rawSite;
+            }
+        }
+        errors.ThrowIfAny();
+
+        var stateReg = string.IsNullOrWhiteSpace(req.StateRegistration) ? null : req.StateRegistration.Trim();
+        var munReg = string.IsNullOrWhiteSpace(req.MunicipalRegistration) ? null : req.MunicipalRegistration.Trim();
 
         await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
         await using var cmd = tx.CreateCommand("""
             update public.company
-            set legal_name = $1, trade_name = $2, tax_regime = $3, state_registration = $4,
+            set legal_name = $1, trade_name = $2, tax_regime = coalesce($3, tax_regime), state_registration = $4,
                 municipal_registration = $5, email = $6, phone = $7, zip_code = $8, street = $9,
                 number = $10, complement = $11, district = $12, city = $13, city_ibge_code = $14,
                 state = $15, cnae = $16, website = $17, updated_at = $18, updated_by = $19
@@ -542,9 +764,9 @@ public static class AuthEndpoints
             """);
         cmd.Parameters.AddWithValue(req.LegalName.Trim());
         cmd.Parameters.AddWithValue(req.TradeName.Trim());
-        cmd.Parameters.AddWithValue(req.TaxRegime);
-        cmd.Parameters.AddWithValue((object?)req.StateRegistration ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)req.MunicipalRegistration ?? DBNull.Value);
+        cmd.Parameters.AddWithValue((object?)taxRegime ?? DBNull.Value);
+        cmd.Parameters.AddWithValue((object?)stateReg ?? DBNull.Value);
+        cmd.Parameters.AddWithValue((object?)munReg ?? DBNull.Value);
         cmd.Parameters.AddWithValue(string.IsNullOrWhiteSpace(req.Email) ? DBNull.Value : DocumentValidator.NormalizeEmail(req.Email));
         cmd.Parameters.AddWithValue((object?)req.Phone ?? DBNull.Value);
         cmd.Parameters.AddWithValue((object?)req.ZipCode ?? DBNull.Value);
@@ -555,8 +777,8 @@ public static class AuthEndpoints
         cmd.Parameters.AddWithValue((object?)req.City ?? DBNull.Value);
         cmd.Parameters.AddWithValue((object?)req.CityIbgeCode ?? DBNull.Value);
         cmd.Parameters.AddWithValue((object?)req.State?.Trim().ToUpperInvariant() ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)req.Cnae ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)req.Website ?? DBNull.Value);
+        cmd.Parameters.AddWithValue((object?)normalizedCnae ?? DBNull.Value);
+        cmd.Parameters.AddWithValue((object?)normalizedWebsite ?? DBNull.Value);
         cmd.Parameters.AddWithValue(tx.Now);
         cmd.Parameters.AddWithValue(caller.UserId);
         cmd.Parameters.AddWithValue(caller.CompanyId);
@@ -566,14 +788,28 @@ public static class AuthEndpoints
         return await GetCurrentCompanyAsync(ctx, db, ct);
     }
 
+    private static Task<AuthResponse> IssueTokensAsync(
+        HttpContext ctx,
+        DbSession db,
+        JwtService jwt,
+        AppSettings settings,
+        ImageService images,
+        Guid userId,
+        string companyId,
+        Guid? existingFamilyId,
+        CancellationToken ct) =>
+        IssueTokensAsync(ctx, db, jwt, settings, images, userId, companyId, existingFamilyId, null, ct);
+
     private static async Task<AuthResponse> IssueTokensAsync(
         HttpContext ctx,
         DbSession db,
         JwtService jwt,
         AppSettings settings,
+        ImageService images,
         Guid userId,
         string companyId,
         Guid? existingFamilyId,
+        Guid? revokeFamilyId,
         CancellationToken ct)
     {
         await using var tx = await db.BeginWriteAsync(string.Empty, userId, ct);
@@ -603,6 +839,15 @@ public static class AuthEndpoints
             throw ProblemException.Forbidden("membership_inactive", "O acesso a esta empresa está suspenso.");
 
         var now = DateTimeOffset.UtcNow;
+        if (revokeFamilyId.HasValue)
+        {
+            await using var revOld = tx.CreateCommand(
+                "update public.refresh_token set revoked_at = $1 where user_id = $2 and family_id = $3 and revoked_at is null");
+            revOld.Parameters.AddWithValue(now);
+            revOld.Parameters.AddWithValue(userId);
+            revOld.Parameters.AddWithValue(revokeFamilyId.Value);
+            await revOld.ExecuteNonQueryAsync(ct);
+        }
         var refreshToken = PasswordHasher.GenerateOpaqueToken();
         var refreshId = Guid.CreateVersion7();
         var sessionId = existingFamilyId ?? Guid.CreateVersion7();
@@ -654,8 +899,8 @@ public static class AuthEndpoints
             AccessTokenExpiresAt: FormatInstant(accessExpires),
             RefreshToken: refreshToken,
             RefreshTokenExpiresAt: FormatInstant(refreshExpires),
-            User: AuthMapper.ToSummary(user),
-            Company: AuthMapper.ToSummary(company),
+            User: AuthMapper.ToSummary(user, images.UrlOf(user.AvatarPath), images.ThumbUrlOf(user.AvatarPath)),
+            Company: AuthMapper.ToSummary(company, images.UrlOf(company.LogoPath), images.ThumbUrlOf(company.LogoPath)),
             Roles: access.Roles,
             Permissions: access.VisiblePermissions(),
             Companies: companies);

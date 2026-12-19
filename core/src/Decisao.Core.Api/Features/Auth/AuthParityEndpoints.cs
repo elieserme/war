@@ -32,6 +32,9 @@ public static class AuthParityEndpoints
     private static readonly TimeSpan DiscountApprovalTtl = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan TokenLeeway = TimeSpan.FromSeconds(60);
 
+    internal static JsonObject IssueMfaChallengeForSignin(AppSettings settings, Guid userId, string? tenant, DateTimeOffset now) =>
+        SpecialJwtHelper.IssueMfaChallenge(settings, userId, tenant, now);
+
     public static void MapAuthParityEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/v1/auth").WithTags("Auth");
@@ -218,7 +221,7 @@ public static class AuthParityEndpoints
             userId = existing.Id;
         }
 
-        await using (var tx = await db.BeginWriteAsync(invitation.CompanyId, caller?.UserId ?? Guid.Empty, ct))
+        await using (var tx = await db.BeginWriteAsync(invitation.CompanyId, caller?.UserId ?? userId, ct))
         {
             if (newPasswordHash is not null)
             {
@@ -375,10 +378,10 @@ public static class AuthParityEndpoints
     {
         var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
         var bytes = await AuthParitySupport.ReadUploadBytesAsync(ctx.Request, settings.MaxUploadBytes, ct);
-        var (ext, contentType) = ImageService.DetectImageFormat(bytes);
+        var processed = ImageProcessor.Process(bytes);
 
-        var key = $"users/{caller.UserId}/avatar/{Guid.CreateVersion7()}{ext}";
-        await AuthParitySupport.UploadWithThumbAsync(images, key, bytes, contentType, ct);
+        var key = $"users/{caller.UserId}/avatar/{Guid.CreateVersion7()}.{processed.Extension}";
+        await AuthParitySupport.UploadProcessedAsync(images, key, processed, ct);
 
         string? previousPath;
         await using (var tx = await db.BeginWriteAsync(string.Empty, caller.UserId, ct))
@@ -1267,6 +1270,9 @@ public static class AuthParityEndpoints
         });
     }
 
+    internal static Guid VerifyApprovalToken(AppSettings settings, string token, Guid sellerId, string tenantId) =>
+        SpecialJwtHelper.VerifyApprovalToken(settings, token, sellerId, tenantId);
+
     // -------------------------------------------------------------------------
     // Internal Helpers (User, Session, MFA, Social, Special JWTs)
     // -------------------------------------------------------------------------
@@ -1980,6 +1986,26 @@ public static class AuthParityEndpoints
             return (Sign(settings, payload), expiresAt);
         }
 
+        public static Guid VerifyApprovalToken(AppSettings settings, string token, Guid sellerId, string tenantId)
+        {
+            var (payload, err) = Verify(settings, token, settings.JwtAudience + "/approval");
+            if (err is not null || payload is null)
+                throw ProblemException.Forbidden("approval_invalid", "Aprovação de desconto inválida ou expirada.");
+
+            var sub = AuthParitySupport.GetOptionalString(payload, "sub");
+            var forSeller = AuthParitySupport.GetOptionalString(payload, "for");
+            var tid = AuthParitySupport.GetOptionalString(payload, "tid");
+            if (!Guid.TryParse(sub, out var managerId) ||
+                !Guid.TryParse(forSeller, out var targetSeller) ||
+                targetSeller != sellerId ||
+                !string.Equals(tid, tenantId, StringComparison.Ordinal))
+            {
+                throw ProblemException.Forbidden("approval_invalid", "Aprovação de desconto inválida ou expirada.");
+            }
+
+            return managerId;
+        }
+
         private static string Sign(AppSettings settings, JsonObject payload)
         {
             var (_, priv) = ResolveKeys(settings);
@@ -2135,22 +2161,22 @@ public static class AuthParityEndpoints
 
             if (provider == "google")
             {
-                AddCsv(settings.GoogleClientId);
-                AddCsv(Environment.GetEnvironmentVariable("GOOGLE_CLIENT_IDS"));
+                foreach (var id in settings.GoogleClientIds)
+                    AddCsv(id);
             }
             else if (provider == "apple")
             {
-                AddCsv(settings.AppleClientId);
-                AddCsv(Environment.GetEnvironmentVariable("APPLE_CLIENT_IDS"));
+                foreach (var id in settings.AppleClientIds)
+                    AddCsv(id);
             }
 
             return [.. list];
         }
 
-        private static string JwksUrlFor(string provider) => provider switch
+        private static string JwksUrlFor(AppSettings settings, string provider) => provider switch
         {
-            "google" => Environment.GetEnvironmentVariable("GOOGLE_JWKS_URL") is { Length: > 0 } u ? u : "https://www.googleapis.com/oauth2/v3/certs",
-            "apple" => Environment.GetEnvironmentVariable("APPLE_JWKS_URL") is { Length: > 0 } u ? u : "https://appleid.apple.com/auth/keys",
+            "google" => settings.GoogleJwksUrl,
+            "apple" => settings.AppleJwksUrl,
             _ => string.Empty
         };
 
@@ -2182,7 +2208,7 @@ public static class AuthParityEndpoints
                     $"O login com {DisplayName(provider)} não está disponível.");
             }
 
-            var verified = await VerifyTokenCoreAsync(httpClientFactory, provider, clientIds, idToken, nonce, ct);
+            var verified = await VerifyTokenCoreAsync(settings, httpClientFactory, provider, clientIds, idToken, nonce, ct);
             if (verified is null)
             {
                 throw ProblemException.Unauthorized(
@@ -2194,6 +2220,7 @@ public static class AuthParityEndpoints
         }
 
         private static async Task<SocialIdentity?> VerifyTokenCoreAsync(
+            AppSettings settings,
             IHttpClientFactory httpClientFactory,
             string provider,
             string[] clientIds,
@@ -2235,7 +2262,7 @@ public static class AuthParityEndpoints
             if (string.IsNullOrEmpty(kid))
                 return null;
 
-            var rsaParams = await ResolveKeyAsync(httpClientFactory, JwksUrlFor(provider), kid, ct);
+            var rsaParams = await ResolveKeyAsync(httpClientFactory, JwksUrlFor(settings, provider), kid, ct);
             if (!rsaParams.HasValue)
                 return null;
 
@@ -2429,6 +2456,18 @@ internal static class AuthParitySupport
         return arr;
     }
 
+    public static Task<JsonObject> ReadJsonObjectAsync(HttpContext ctx, CancellationToken ct) =>
+        ReadJsonObjectAsync(ctx, allowEmpty: true, ct);
+
+    public static string? OptionalString(JsonObject obj, string property)
+    {
+        if (!obj.TryGetPropertyValue(property, out var node) || node is null)
+            return null;
+        if (node is JsonValue jv && jv.TryGetValue<string>(out var s))
+            return s;
+        throw ProblemException.BadRequest($"JSON inválido: o valor de '{property}' deve ser um texto.");
+    }
+
     public static async Task<JsonObject> ReadJsonObjectAsync(HttpContext ctx, bool allowEmpty, CancellationToken ct)
     {
         var contentType = ctx.Request.ContentType?.ToLowerInvariant() ?? string.Empty;
@@ -2456,6 +2495,13 @@ internal static class AuthParitySupport
         catch (JsonException ex)
         {
             throw ProblemException.BadRequest($"JSON inválido: {ex.Message}");
+        }
+
+        if (parsed is null)
+        {
+            if (allowEmpty)
+                return new JsonObject();
+            throw ProblemException.Invalid("request", "não deve ser nulo");
         }
 
         if (parsed is not JsonObject obj)
@@ -2548,35 +2594,25 @@ internal static class AuthParitySupport
 
     public static async Task<byte[]> ReadUploadBytesAsync(HttpRequest request, long maxUploadBytes, CancellationToken ct)
     {
-        if (request.HasFormContentType)
-        {
-            var form = await request.ReadFormAsync(ct);
-            var file = form.Files.GetFile("file") ?? form.Files.FirstOrDefault()
-                ?? throw ProblemException.Invalid("file", "Envie uma imagem.");
-            if (file.Length <= 0)
-                throw ProblemException.Invalid("file", "Arquivo vazio.");
-            if (file.Length > maxUploadBytes)
-                throw ProblemException.TooLarge();
-            await using var ms = new MemoryStream((int)file.Length);
-            await file.CopyToAsync(ms, ct);
-            return ms.ToArray();
-        }
-        else
-        {
-            await using var ms = new MemoryStream();
-            await request.Body.CopyToAsync(ms, ct);
-            if (ms.Length <= 0)
-                throw ProblemException.Invalid("file", "Arquivo vazio.");
-            if (ms.Length > maxUploadBytes)
-                throw ProblemException.TooLarge();
-            return ms.ToArray();
-        }
+        if (!request.HasFormContentType)
+            throw ProblemException.UnsupportedMediaType();
+
+        var form = await request.ReadFormAsync(ct);
+        var file = form.Files.GetFile("file")
+            ?? throw ProblemException.Invalid("file", "Envie uma imagem.");
+        if (file.Length <= 0)
+            throw ProblemException.Invalid("file", "Arquivo vazio.");
+        if (file.Length > maxUploadBytes)
+            throw new ProblemException(StatusCodes.Status413PayloadTooLarge, "payload_too_large", "Arquivo muito grande", "A imagem passa do limite de 10 MB.");
+        await using var ms = new MemoryStream((int)file.Length);
+        await file.CopyToAsync(ms, ct);
+        return ms.ToArray();
     }
 
     public static string ThumbKeyOf(string path)
     {
         var dot = path.LastIndexOf('.');
-        return dot > 0 ? $"{path[..dot]}-thumb{path[dot..]}" : $"{path}-thumb";
+        return dot > 0 ? $"{path[..dot]}_thumb{path[dot..]}" : $"{path}_thumb";
     }
 
     public static async Task UploadWithThumbAsync(
@@ -2585,6 +2621,14 @@ internal static class AuthParitySupport
         const string cacheControl = "public, max-age=31536000, immutable";
         await images.Storage.PutAsync(key, bytes, contentType, cacheControl, ct);
         await images.Storage.PutAsync(ThumbKeyOf(key), bytes, contentType, cacheControl, ct);
+    }
+
+    public static async Task UploadProcessedAsync(
+        ImageService images, string key, ProcessedImage processed, CancellationToken ct)
+    {
+        const string cacheControl = "public, max-age=31536000, immutable";
+        await images.Storage.PutAsync(key, processed.Image, processed.ContentType, cacheControl, ct);
+        await images.Storage.PutAsync(ThumbKeyOf(key), processed.Thumbnail, processed.ContentType, cacheControl, ct);
     }
 
     public static async Task DeleteWithThumbSafeAsync(ImageService images, string key, CancellationToken ct)

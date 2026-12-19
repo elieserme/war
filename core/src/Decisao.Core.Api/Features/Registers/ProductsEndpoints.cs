@@ -212,6 +212,10 @@ public static class ProductsEndpoints
     private static async Task<IResult> UploadMainImageAsync(HttpContext ctx, Guid id, DbSession db, ImageService images, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, ProductSpec.ActionPermission("update"), ct);
+        var exists = await db.ReadAsync(caller.CompanyId, (conn, token) =>
+            GenericCrudEngine.ExistsAsync(conn, null, caller.CompanyId, ProductSpec, id, token), ct);
+        if (!exists) throw ProblemException.NotFound();
+
         var key = await images.UploadAsync(ctx.Request, caller.CompanyId, "products", id, ct);
 
         await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
@@ -250,8 +254,16 @@ public static class ProductsEndpoints
     private static async Task<IResult> AddGalleryImageAsync(HttpContext ctx, Guid id, DbSession db, ImageService images, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, ProductSpec.ActionPermission("update"), ct);
-        var key = await images.UploadAsync(ctx.Request, caller.CompanyId, "products", id, ct);
-        var altText = ctx.Request.Query["altText"].FirstOrDefault();
+        var exists = await db.ReadAsync(caller.CompanyId, (conn, token) =>
+            GenericCrudEngine.ExistsAsync(conn, null, caller.CompanyId, ProductSpec, id, token), ct);
+        if (!exists) throw ProblemException.NotFound();
+
+        var (key, form) = await images.UploadWithFormAsync(ctx.Request, caller.CompanyId, "products", id, ct);
+        var altText = form["altText"].FirstOrDefault();
+        if (string.IsNullOrEmpty(altText))
+            altText = ctx.Request.Query["altText"].FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(altText))
+            altText = null;
 
         var imageId = Guid.CreateVersion7();
         int sortOrder;

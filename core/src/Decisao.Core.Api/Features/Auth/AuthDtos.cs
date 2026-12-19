@@ -63,7 +63,7 @@ public sealed record UpdateMeRequest(
 public sealed record UpdateCompanyRequest(
     [property: Required, StringLength(255)] string LegalName,
     [property: Required, StringLength(255)] string TradeName,
-    [property: Required] string TaxRegime,
+    string? TaxRegime,
     [property: StringLength(255)] string? StateRegistration,
     [property: StringLength(255)] string? MunicipalRegistration,
     [property: EmailAddress, StringLength(255)] string? Email,
@@ -149,17 +149,18 @@ public sealed record MeResponse(
     [property: JsonPropertyName("company")] CompanySummaryResponse Company,
     [property: JsonPropertyName("roles")] string[] Roles,
     [property: JsonPropertyName("permissions")] string[] Permissions,
+    [property: JsonPropertyName("stores")] Guid[] Stores,
     [property: JsonPropertyName("companies")] TenantMembershipSummary[] Companies);
 
 public sealed record SessionResponse(
     [property: JsonPropertyName("familyId")] Guid FamilyId,
     [property: JsonPropertyName("companyId")] string CompanyId,
-    [property: JsonPropertyName("tradeName")] string? TradeName,
+    [property: JsonPropertyName("companyName")] string CompanyName,
     [property: JsonPropertyName("startedAt")] string StartedAt,
-    [property: JsonPropertyName("lastRefreshedAt")] string LastRefreshedAt,
+    [property: JsonPropertyName("lastUsedAt")] string LastUsedAt,
     [property: JsonPropertyName("expiresAt")] string ExpiresAt,
-    [property: JsonPropertyName("userAgent")] string? UserAgent,
-    [property: JsonPropertyName("ip")] string? Ip,
+    [property: JsonPropertyName("userAgent")] string UserAgent,
+    [property: JsonPropertyName("ip")] string Ip,
     [property: JsonPropertyName("current")] bool Current);
 
 public sealed record CompanyDetailResponse(

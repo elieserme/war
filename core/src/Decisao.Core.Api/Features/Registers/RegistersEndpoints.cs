@@ -72,7 +72,7 @@ public static class RegistersEndpoints
             new("models", "brand_model", "brand_id", "id",
                 [new("name", "name", ColumnKind.Text, NotBlank: true, MaxLength: 255, Transform: TrimUpper)])
         ],
-        SearchJsonFields = ["name"]
+        SearchJsonFields = []
     };
 
     public static readonly ResourceSpec StoreSpec = new()
@@ -161,7 +161,8 @@ public static class RegistersEndpoints
             new("sortOrder", "sort_order", ColumnKind.Int, DefaultValue: 0),
             new("active", "active", ColumnKind.Bool, DefaultValue: true),
         ],
-        SearchJsonFields = ["name"]
+        SearchJsonFields = ["name"],
+        Hooks = new PaymentMethodHooks()
     };
 
     public static readonly ResourceSpec PaymentTermSpec = new()
@@ -175,7 +176,8 @@ public static class RegistersEndpoints
             new("installments", "installments", ColumnKind.Json, Required: true),
             new("active", "active", ColumnKind.Bool, DefaultValue: true),
         ],
-        SearchJsonFields = ["name"]
+        SearchJsonFields = ["name"],
+        Hooks = new PaymentTermHooks()
     };
 
     public static readonly ResourceSpec CostCenterSpec = new()
@@ -307,7 +309,7 @@ public static class RegistersEndpoints
                 var children = byParent.TryGetValue(id, out var sub) ? Build(sub) : new JsonArray();
                 arr.Add((JsonNode)new JsonObject
                 {
-                    ["data"] = GenericCrudEngine.PresentRecord(caller, r),
+                    ["data"] = GenericCrudEngine.PresentRecord(caller, r, ctx.RequestServices),
                     ["children"] = children
                 });
             }
@@ -395,6 +397,10 @@ public static class RegistersEndpoints
             if (!string.IsNullOrEmpty(cnpj) && !DocumentValidator.IsValidCnpj(cnpj))
                 throw ProblemException.Invalid("cnpj", "CNPJ inválido.");
 
+            var email = record.GetString("email");
+            if (!string.IsNullOrEmpty(email) && !DocumentValidator.IsValidEmail(email))
+                throw ProblemException.Invalid("email", "Informe um e-mail válido.");
+
             if (record.GetBool("isHeadquarters"))
             {
                 record.Id ??= Guid.CreateVersion7();
@@ -433,6 +439,21 @@ public static class RegistersEndpoints
             wh.Set("allowSale", true);
             wh.Set("active", true);
             await GenericCrudEngine.InsertRecordAsync(tx, wh, ct);
+        }
+
+        public async Task BeforeDeleteAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct)
+        {
+            try
+            {
+                await using var cmd = tx.CreateCommand("delete from warehouse where tenant_id = $1 and store_id = $2");
+                cmd.Parameters.AddWithValue(tx.TenantId);
+                cmd.Parameters.AddWithValue(record.Id!.Value);
+                await cmd.ExecuteNonQueryAsync(ct);
+            }
+            catch (PostgresException pg) when (pg.SqlState.StartsWith("23", StringComparison.Ordinal))
+            {
+                throw new DbConflictException();
+            }
         }
 
         public void Present(CallerContext caller, CrudRecord record, JsonObject view, IServiceProvider services)
@@ -478,6 +499,111 @@ public static class RegistersEndpoints
                 cmd.Parameters.AddWithValue(self);
                 await cmd.ExecuteNonQueryAsync(ct);
             }
+        }
+
+        public async Task BeforeDeleteAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct)
+        {
+            if (record.GetBool("isDefault"))
+                throw ProblemException.Conflict("default_warehouse", "O depósito padrão da loja não pode ser excluído.");
+
+            await using var cmd = tx.CreateCommand("""
+                select exists (
+                    select 1 from stock_balance
+                    where tenant_id = $1 and warehouse_id = $2 and (quantity <> 0 or reserved_quantity <> 0)
+                )
+                """);
+            cmd.Parameters.AddWithValue(tx.TenantId);
+            cmd.Parameters.AddWithValue(record.Id!.Value);
+            if ((bool)(await cmd.ExecuteScalarAsync(ct))!)
+                throw ProblemException.Conflict("warehouse_not_empty", "O depósito possui estoque e não pode ser excluído.");
+        }
+    }
+
+    private sealed class PaymentMethodHooks : IResourceHooks
+    {
+        public async Task ValidateAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CrudRecord? existing, CancellationToken ct)
+        {
+            var accountId = record.GetGuid("financialAccountId");
+            if (accountId.HasValue && !await GenericCrudEngine.ExistsAsync(tx.Connection, tx.Transaction, tx.TenantId, FinancialAccountSpec, accountId.Value, ct))
+                throw ProblemException.Invalid("financialAccountId", "Conta financeira não encontrada.");
+        }
+    }
+
+    private sealed class PaymentTermHooks : IResourceHooks
+    {
+        public Task ValidateAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CrudRecord? existing, CancellationToken ct)
+        {
+            var raw = record.GetString("installments");
+            JsonNode? parsed = null;
+            if (!string.IsNullOrWhiteSpace(raw))
+            {
+                try { parsed = JsonNode.Parse(raw); }
+                catch { parsed = null; }
+            }
+
+            if (parsed is not JsonArray arr || arr.Count == 0)
+                throw ProblemException.Invalid("installments", "Informe ao menos uma parcela.");
+
+            var errors = new ValidationErrors();
+            var normalized = new JsonArray();
+            var sum = 0m;
+            int? prevDays = null;
+
+            for (var i = 0; i < arr.Count; i++)
+            {
+                var path = $"installments[{i}]";
+                if (arr[i] is not JsonObject item)
+                {
+                    errors.Add(path, "Objeto inválido.");
+                    continue;
+                }
+
+                int? days = null;
+                if (item.TryGetPropertyValue("days", out var daysNode) && daysNode is JsonValue dv)
+                {
+                    if (dv.TryGetValue<int>(out var dInt))
+                        days = dInt;
+                    else if (dv.TryGetValue<string>(out var dStr) && int.TryParse(dStr.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var dParsed))
+                        days = dParsed;
+                }
+                if (!days.HasValue || days.Value < 0)
+                    errors.Add($"{path}.days", "Informe um número de dias válido (>= 0).");
+                else if (prevDays.HasValue && days.Value <= prevDays.Value)
+                    errors.Add($"{path}.days", "Os dias das parcelas devem ser crescentes.");
+                else
+                    prevDays = days.Value;
+
+                decimal? percent = null;
+                if (item.TryGetPropertyValue("percent", out var pctNode) && pctNode is JsonValue pv)
+                {
+                    if (pv.TryGetValue<decimal>(out var pDec))
+                        percent = pDec;
+                    else if (pv.TryGetValue<string>(out var pStr) && decimal.TryParse(pStr.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var pParsed))
+                        percent = pParsed;
+                }
+                if (!percent.HasValue || percent.Value <= 0m)
+                    errors.Add($"{path}.percent", "O percentual deve ser maior que 0.");
+                else
+                    sum += percent.Value;
+
+                if (days.HasValue && percent.HasValue && percent.Value > 0m)
+                {
+                    var pctStr = percent.Value.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+                    normalized.Add((JsonNode)new JsonObject
+                    {
+                        ["days"] = days.Value,
+                        ["percent"] = pctStr
+                    });
+                }
+            }
+
+            errors.ThrowIfAny();
+
+            if (sum != 100m)
+                throw ProblemException.Invalid("installments", $"A soma dos percentuais deve ser 100 (hoje {sum.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}).");
+
+            record.Set("installments", normalized.ToJsonString());
+            return Task.CompletedTask;
         }
     }
 
@@ -550,8 +676,20 @@ public static class RegistersEndpoints
             if (parent.GetString("kind") != record.GetString("kind"))
                 throw ProblemException.Invalid("parentId", "A categoria pai deve ser do mesmo tipo.");
 
-            if (record.Id.HasValue && parentId.Value == record.Id.Value)
-                throw ProblemException.Invalid("parentId", "A categoria não pode ficar abaixo dela mesma.");
+            if (record.Id.HasValue)
+            {
+                Guid? cursor = parentId;
+                while (cursor.HasValue)
+                {
+                    if (cursor.Value == record.Id.Value)
+                        throw ProblemException.Invalid("parentId", "A categoria não pode ficar abaixo dela mesma.");
+                    await using var pCmd = tx.CreateCommand("select parent_id from financial_category where tenant_id = $1 and id = $2");
+                    pCmd.Parameters.AddWithValue(tx.TenantId);
+                    pCmd.Parameters.AddWithValue(cursor.Value);
+                    var val = await pCmd.ExecuteScalarAsync(ct);
+                    cursor = val is Guid g ? g : null;
+                }
+            }
         }
 
         public Task BeforeDeleteAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct)

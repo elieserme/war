@@ -70,30 +70,30 @@ builder.WebHost.ConfigureKestrel(options =>
     options.Limits.KeepAliveTimeout = TimeSpan.FromMinutes(2);
     options.Limits.RequestHeadersTimeout = TimeSpan.FromMinutes(1);
     if (isSeedDemo)
+    {
         options.Listen(IPAddress.Loopback, 0);
+    }
     else
-        options.Listen(IPAddress.Any, settings.Port);
+    {
+        options.ListenAnyIP(settings.Port, listen =>
+        {
+            if (settings.TlsCertFile.Length > 0)
+            {
+                listen.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1AndHttp2;
+                listen.UseHttps(new TlsListener(settings).Options());
+            }
+            else
+            {
+                listen.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1;
+            }
+        });
+    }
 });
 
 // Zero-reflection JSON serializer context
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.TypeInfoResolverChain.Insert(0, AppJsonContext.Default);
-});
-
-// Native .NET 10 DataAnnotations validation via Source Generator
-builder.Services.AddValidation();
-
-// Built-in OpenAPI + Scalar docs (no Swashbuckle)
-builder.Services.AddOpenApi("v1", options =>
-{
-    options.AddDocumentTransformer((doc, _, _) =>
-    {
-        doc.Info.Title = "decisao.net Core API (Native AOT)";
-        doc.Info.Version = "v1";
-        doc.Info.Description = "ASP.NET Core 10 Native AOT port of decisao.net API (Npgsql + Minimal APIs + Local OpenAC.Net/Unimake.DFe).";
-        return Task.CompletedTask;
-    });
 });
 
 // CORS (only when enabled + origins configured)
@@ -132,7 +132,9 @@ builder.Services.AddSingleton(_ =>
 builder.Services.AddSingleton(_ => SecretSealer.FromSettings(settings));
 builder.Services.AddSingleton<AccessCache>();
 builder.Services.AddSingleton<LocalNfseService>();
-builder.Services.AddSingleton<SyncEventHub>();
+builder.Services.AddSingleton<Changes>();
+builder.Services.AddHostedService<ChangeListener>();
+builder.Services.AddHostedService<PushService>();
 builder.Services.AddCoreCompression();
 
 if (settings.MailMock)
@@ -165,7 +167,8 @@ builder.Services.AddHttpClient("ExternalLookups", client => client.Timeout = Tim
 // Resilient HTTP client (Polly v8) for local isolated NF-e/NFC-e JIT worker
 builder.Services.AddHttpClient<FiscalWorkerClient>(client =>
 {
-    client.BaseAddress = new Uri(settings.FiscalWorkerUrl);
+    if (!string.IsNullOrEmpty(settings.FiscalWorkerUrl))
+        client.BaseAddress = new Uri(settings.FiscalWorkerUrl);
     client.Timeout = TimeSpan.FromSeconds(30);
 }).AddStandardResilienceHandler();
 
@@ -202,76 +205,17 @@ if (isPlatformOperator)
     return;
 }
 
-if (!string.IsNullOrEmpty(settings.MetricsAddr))
-    CoreMetrics.Use(app);
+CoreMetrics.Use(app);
 
 app.UseResponseCompression();
 app.UseCoreApiMiddlewares(hasTls: !string.IsNullOrEmpty(settings.TlsCertFile));
 if (settings.CorsEnabled && settings.AllowedCorsOrigins().Length > 0)
     app.UseCors();
 
-// Cached OpenAPI JSON (generated once on first request) + Scalar interactive UI
-byte[]? cachedOpenApiV1 = null;
-var openApiGate = new SemaphoreSlim(1, 1);
-app.Use(async (context, next) =>
-{
-    if (HttpMethods.IsGet(context.Request.Method) &&
-        context.Request.Path.Equals("/openapi/v1.json", StringComparison.Ordinal))
-    {
-        var cached = Volatile.Read(ref cachedOpenApiV1);
-        if (cached is not null)
-        {
-            context.Response.ContentType = "application/json; charset=utf-8";
-            context.Response.ContentLength = cached.Length;
-            await context.Response.Body.WriteAsync(cached, context.RequestAborted);
-            return;
-        }
-
-        await openApiGate.WaitAsync(context.RequestAborted);
-        try
-        {
-            cached = Volatile.Read(ref cachedOpenApiV1);
-            if (cached is null)
-            {
-                var originalBody = context.Response.Body;
-                await using var ms = new MemoryStream(256 * 1024);
-                context.Response.Body = ms;
-                try
-                {
-                    await next(context);
-                }
-                finally
-                {
-                    context.Response.Body = originalBody;
-                }
-
-                cached = ms.ToArray();
-                if (context.Response.StatusCode == StatusCodes.Status200OK && cached.Length > 0)
-                    Volatile.Write(ref cachedOpenApiV1, cached);
-
-                context.Response.ContentLength = cached.Length;
-                await originalBody.WriteAsync(cached, context.RequestAborted);
-                return;
-            }
-        }
-        finally
-        {
-            openApiGate.Release();
-        }
-
-        context.Response.ContentType = "application/json; charset=utf-8";
-        context.Response.ContentLength = cached.Length;
-        await context.Response.Body.WriteAsync(cached, context.RequestAborted);
-        return;
-    }
-
-    await next(context);
-});
-
-app.MapOpenApi("/openapi/{documentName}.json");
+app.MapGet("/openapi/v1.json", OpenApiFile.Serve).ExcludeFromDescription();
 app.MapScalarApiReference("/docs", options =>
 {
-    options.WithTitle("decisao.net Core API")
+    options.WithTitle("decisao.net API")
            .WithOpenApiRoutePattern("/openapi/{documentName}.json");
 });
 

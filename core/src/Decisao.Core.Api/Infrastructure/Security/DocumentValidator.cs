@@ -75,6 +75,29 @@ public static partial class DocumentValidator
         return (cnpj[12] - '0') == d1 && (cnpj[13] - '0') == d2;
     }
 
+    public static string CnpjWithDigits(string body12)
+    {
+        var clean = NormalizeCnpj(body12);
+        if (clean.Length != 12)
+            throw new ArgumentException("CNPJ body must be 12 alphanumeric characters", nameof(body12));
+
+        static int Digit(ReadOnlySpan<char> slice, ReadOnlySpan<int> weights)
+        {
+            var sum = 0;
+            for (var i = 0; i < weights.Length; i++)
+                sum += (slice[i] - '0') * weights[i];
+            var rem = sum % 11;
+            return rem < 2 ? 0 : 11 - rem;
+        }
+
+        ReadOnlySpan<int> w1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+        ReadOnlySpan<int> w2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+        var d1 = Digit(clean, w1);
+        var withD1 = clean + (char)('0' + d1);
+        var d2 = Digit(withD1, w2);
+        return withD1 + (char)('0' + d2);
+    }
+
     public static bool IsValidCpf(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
@@ -121,7 +144,7 @@ public static partial class DocumentValidator
     }
 
     public static string NotUuidV7Message(Guid id) =>
-        $"O identificador '{id}' deve ser um UUID v7.";
+        $"O identificador '{id}' deve ser um UUID version 7 (UUIDv7).";
 
     /// <summary>
     /// Folds accents and produces lowercase hyphenated slugs matching Go's registers.SlugOf.

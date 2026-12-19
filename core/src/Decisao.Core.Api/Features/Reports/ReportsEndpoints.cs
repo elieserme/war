@@ -10,6 +10,7 @@ using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
 using Decisao.Core.Api.Infrastructure.Serialization;
+using Decisao.Core.Api.Infrastructure.Storage;
 using Npgsql;
 
 namespace Decisao.Core.Api.Features.Reports;
@@ -17,8 +18,16 @@ namespace Decisao.Core.Api.Features.Reports;
 public sealed record ReportColumnDef(
     [property: JsonPropertyName("key")] string Key,
     [property: JsonPropertyName("label")] string Label,
-    [property: JsonPropertyName("kind")] string Kind,
-    [property: JsonPropertyName("total")] bool Total = false);
+    [property: JsonPropertyName("type")] string Kind,
+    [property: JsonPropertyName("sum")] bool Total = false);
+
+public sealed record ReportParamDef(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("label")] string Label,
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("required")] bool Required = false,
+    [property: JsonPropertyName("defaultValue")] string? DefaultValue = null,
+    [property: JsonPropertyName("values")] string[]? Values = null);
 
 public sealed record ReportCatalogEntry(
     [property: JsonPropertyName("id")] string Id,
@@ -27,15 +36,26 @@ public sealed record ReportCatalogEntry(
     [property: JsonPropertyName("permission")] string Permission,
     [property: JsonPropertyName("orientation")] string Orientation,
     [property: JsonPropertyName("columns")] ReportColumnDef[] Columns,
-    [property: JsonPropertyName("formats")] string[] Formats);
+    [property: JsonPropertyName("formats")] string[] Formats,
+    [property: JsonIgnore] ReportParamDef[]? RawParams = null,
+    [property: JsonIgnore] string? Slug = null)
+{
+    [JsonPropertyName("params")]
+    public ReportParamDef[] Params => RawParams ?? [];
+
+    [JsonIgnore]
+    public string FileSlug => string.IsNullOrEmpty(Slug) ? Id : Slug;
+}
 
 public sealed record ReportDataResponse(
-    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("report")] string Id,
     [property: JsonPropertyName("title")] string Title,
     [property: JsonPropertyName("generatedAt")] string GeneratedAt,
     [property: JsonPropertyName("columns")] ReportColumnDef[] Columns,
     [property: JsonPropertyName("rows")] Dictionary<string, string?>[] Rows,
-    [property: JsonPropertyName("totals")] Dictionary<string, string> Totals);
+    [property: JsonPropertyName("totals")] Dictionary<string, string> Totals,
+    [property: JsonPropertyName("filters")] string[] Filters,
+    [property: JsonPropertyName("notes")] string[] Notes);
 
 /// <summary>
 /// Full parity port of backend ReportCatalog (all 16 operational, stock, sales, and financial reports +
@@ -78,7 +98,17 @@ public static class ReportsEndpoints
             new("available", "Disponível", "quantity"),
             new("cost", "Custo médio", "money"),
             new("margin", "Margem %", "percent")
-        ], SupportedFormats),
+        ], SupportedFormats,
+        [
+            new("categoryId", "Categoria", "uuid"),
+            new("brandId", "Marca", "uuid"),
+            new("kind", "Tipo", "enum", false, "all", ["product", "service", "all"]),
+            new("activeOnly", "Somente ativos", "boolean", false, "true"),
+            new("withStock", "Com estoque", "boolean", false, "false"),
+            new("storeId", "Loja (estoque)", "uuid"),
+            new("withCost", "Com custo", "boolean", false, "false"),
+            new("orderBy", "Ordem", "enum", false, "name", ["name", "sku", "category"])
+        ], "lista-de-precos"),
 
         new("stock-position", "Posição de estoque", "Físico, reservado e disponível por depósito.", "reports.stock", "landscape",
         [
@@ -91,7 +121,13 @@ public static class ReportsEndpoints
             new("available", "Disponível", "quantity", Total: true),
             new("minStock", "Mínimo", "quantity"),
             new("location", "Localização", "text")
-        ], SupportedFormats),
+        ], SupportedFormats,
+        [
+            new("warehouseId", "Depósito", "uuid"),
+            new("categoryId", "Categoria", "uuid"),
+            new("nonZero", "Sem saldo zero", "boolean", false, "true"),
+            new("belowMin", "Abaixo do mínimo", "boolean", false, "false")
+        ], "posicao-de-estoque"),
 
         new("stock-valuation", "Valorização do estoque", "Estoque ao custo médio, por categoria.", "reports.stock", "portrait",
         [
@@ -102,7 +138,11 @@ public static class ReportsEndpoints
             new("quantity", "Quantidade", "quantity", Total: true),
             new("averageCost", "Custo médio", "money"),
             new("total", "Total", "money", Total: true)
-        ], SupportedFormats),
+        ], SupportedFormats,
+        [
+            new("warehouseId", "Depósito", "uuid"),
+            new("categoryId", "Categoria", "uuid")
+        ], "valorizacao-do-estoque"),
 
         new("stock-movements", "Movimentação de estoque (kardex)", "Saldo inicial, movimentos e saldo final.", "reports.stock", "landscape",
         [
@@ -115,7 +155,14 @@ public static class ReportsEndpoints
             new("out", "Saída", "quantity"),
             new("balance", "Saldo", "quantity"),
             new("averageCost", "Custo médio", "money")
-        ], SupportedFormats),
+        ], SupportedFormats,
+        [
+            new("productId", "Produto", "uuid"),
+            new("warehouseId", "Depósito", "uuid"),
+            new("dateFrom", "De", "date", Required: true),
+            new("dateTo", "Até", "date", Required: true),
+            new("reason", "Motivo", "enum")
+        ], "movimentacao-de-estoque"),
 
         new("low-stock", "Estoque baixo", "Abaixo do mínimo, com sugestão de compra.", "reports.stock", "portrait",
         [
@@ -126,7 +173,10 @@ public static class ReportsEndpoints
             new("minStock", "Mínimo", "quantity"),
             new("maxStock", "Máximo", "quantity"),
             new("suggestion", "Comprar", "quantity", Total: true)
-        ], SupportedFormats),
+        ], SupportedFormats,
+        [
+            new("warehouseId", "Depósito", "uuid")
+        ], "estoque-baixo"),
 
         new("inventory-count-sheet", "Folha de contagem", "Itens do inventário para a contagem manual.", "stock.inventory", "portrait",
         [
@@ -136,7 +186,10 @@ public static class ReportsEndpoints
             new("unit", "Un.", "text"),
             new("location", "Localização", "text"),
             new("counted", "Contado", "text")
-        ], SupportedFormats),
+        ], SupportedFormats,
+        [
+            new("countId", "Inventário", "uuid", Required: true)
+        ], "folha-de-contagem"),
 
         new("abc-curve", "Curva ABC", "Produtos por faturamento, quantidade ou margem, nas classes A, B e C.", "reports.sales", "landscape",
         [
@@ -149,7 +202,17 @@ public static class ReportsEndpoints
             new("percent", "%", "percent"),
             new("cumulative", "% acumulado", "percent"),
             new("abcClass", "Classe", "text")
-        ], SupportedFormats),
+        ], SupportedFormats,
+        [
+            new("dateFrom", "De", "date", Required: true),
+            new("dateTo", "Até", "date", Required: true),
+            new("criterion", "Critério", "enum", false, "revenue", ["revenue", "quantity", "margin"]),
+            new("storeId", "Loja", "uuid"),
+            new("categoryId", "Categoria", "uuid"),
+            new("thresholdA", "Limite A (%)", "number", false, "80"),
+            new("thresholdB", "Limite B (%)", "number", false, "95"),
+            new("includeZero", "Incluir sem venda", "boolean", false, "false")
+        ], "curva-abc"),
 
         new("sales", "Vendas", "Vendas concluídas agregadas por dia, produto, vendedor e outros.", "reports.sales", "landscape",
         [
@@ -160,7 +223,13 @@ public static class ReportsEndpoints
             new("cost", "Custo", "money", Total: true),
             new("margin", "Margem", "money", Total: true),
             new("marginPercent", "Margem %", "percent")
-        ], SupportedFormats),
+        ], SupportedFormats,
+        [
+            new("dateFrom", "De", "date", Required: true),
+            new("dateTo", "Até", "date", Required: true),
+            new("groupBy", "Agrupar por", "enum", false, "day", ["day", "product", "category", "seller", "customer", "payment_method"]),
+            new("storeId", "Loja", "uuid")
+        ], "vendas"),
 
         new("sales-orders", "Vendas detalhadas", "Cada venda com cliente, vendedor e pagamentos.", "reports.sales", "landscape",
         [
@@ -172,7 +241,15 @@ public static class ReportsEndpoints
             new("methods", "Pagamento", "text"),
             new("discount", "Desconto", "money", Total: true),
             new("total", "Total", "money", Total: true)
-        ], SupportedFormats),
+        ], SupportedFormats,
+        [
+            new("dateFrom", "De", "date", Required: true),
+            new("dateTo", "Até", "date", Required: true),
+            new("status", "Situação", "enum"),
+            new("sellerId", "Vendedor", "uuid"),
+            new("customerId", "Cliente", "uuid"),
+            new("storeId", "Loja", "uuid")
+        ], "vendas-detalhadas"),
 
         new("commissions", "Comissões", "Comissões de vendedores e técnicos no período.", "reports.sales", "portrait",
         [
@@ -182,14 +259,24 @@ public static class ReportsEndpoints
             new("base", "Base", "money", Total: true),
             new("percent", "% médio", "percent"),
             new("commission", "Comissão", "money", Total: true)
-        ], SupportedFormats),
+        ], SupportedFormats,
+        [
+            new("dateFrom", "De", "date", Required: true),
+            new("dateTo", "Até", "date", Required: true),
+            new("userId", "Vendedor ou técnico", "uuid")
+        ], "comissoes"),
 
         new("service-orders", "Ordens de serviço", "OS por situação, tempo médio e faturamento.", "reports.sales", "portrait",
         [
             new("status", "Situação", "text"),
             new("count", "Quantidade", "integer", Total: true),
             new("total", "Valor", "money", Total: true)
-        ], SupportedFormats),
+        ], SupportedFormats,
+        [
+            new("dateFrom", "De", "date", Required: true),
+            new("dateTo", "Até", "date", Required: true),
+            new("technicianId", "Técnico", "uuid")
+        ], "ordens-de-servico"),
 
         new("financial-titles", "Contas a pagar e receber", "Parcelas por vencimento, com totais por situação.", "reports.financial", "landscape",
         [
@@ -202,7 +289,14 @@ public static class ReportsEndpoints
             new("amount", "Valor", "money", Total: true),
             new("paid", "Pago", "money", Total: true),
             new("remaining", "Saldo", "money", Total: true)
-        ], SupportedFormats),
+        ], SupportedFormats,
+        [
+            new("kind", "Tipo", "enum", Required: true, Values: ["receivable", "payable"]),
+            new("dateFrom", "De", "date", Required: true),
+            new("dateTo", "Até", "date", Required: true),
+            new("status", "Situação", "enum", false, Values: ["open", "partial", "paid", "cancelled"]),
+            new("partnerId", "Parceiro", "uuid")
+        ], "contas"),
 
         new("cash-flow", "Fluxo de caixa", "Entradas, saídas e saldo por dia.", "reports.financial", "portrait",
         [
@@ -211,14 +305,25 @@ public static class ReportsEndpoints
             new("outflow", "Saídas", "money", Total: true),
             new("net", "Resultado", "money", Total: true),
             new("balance", "Saldo", "money")
-        ], SupportedFormats),
+        ], SupportedFormats,
+        [
+            new("dateFrom", "De", "date", Required: true),
+            new("dateTo", "Até", "date", Required: true),
+            new("accountId", "Conta", "uuid"),
+            new("mode", "Modo", "enum", false, "realized", ["realized", "projected"])
+        ], "fluxo-de-caixa"),
 
         new("dre", "DRE simplificado", "Demonstração do resultado por competência.", "reports.financial", "portrait",
         [
             new("line", "Conta", "text"),
             new("amount", "Valor", "money"),
             new("percent", "% da receita", "percent")
-        ], SupportedFormats),
+        ], SupportedFormats,
+        [
+            new("month", "Mês", "month"),
+            new("dateFrom", "De", "date"),
+            new("dateTo", "Até", "date")
+        ], "dre"),
 
         new("aging", "Vencidos por faixa", "Saldo vencido por parceiro, por dias de atraso.", "reports.financial", "portrait",
         [
@@ -228,13 +333,19 @@ public static class ReportsEndpoints
             new("days90", "61–90 dias", "money", Total: true),
             new("over90", "Mais de 90", "money", Total: true),
             new("total", "Total", "money", Total: true)
-        ], SupportedFormats),
+        ], SupportedFormats,
+        [
+            new("kind", "Tipo", "enum", Required: true, Values: ["receivable", "payable"])
+        ], "vencidos-por-faixa"),
 
         new("cash-session", "Fechamento de caixa", "Vendas por forma de pagamento e conferência do dinheiro.", "cash_sessions.open", "portrait",
         [
             new("method", "Forma de pagamento", "text"),
             new("amount", "Valor", "money", Total: true)
-        ], SupportedFormats),
+        ], SupportedFormats,
+        [
+            new("sessionId", "Sessão de caixa", "uuid", Required: true)
+        ], "fechamento-de-caixa"),
     ];
 
     // Legacy report IDs preserved for backward compatibility with existing Core API clients
@@ -348,17 +459,53 @@ public static class ReportsEndpoints
             .WithSummary("Execute a report in JSON, CSV, or PDF (PDFsharp 6.x)");
     }
 
-    private static async Task<IResult> RunReportAsync(HttpContext ctx, string reportId, DbSession db, CancellationToken ct)
+    private static readonly HashSet<string> PeriodReports = new(StringComparer.Ordinal)
+    {
+        "stock-movements", "abc-curve", "sales", "sales-orders", "commissions", "service-orders", "financial-titles", "cash-flow"
+    };
+
+    private sealed record ReportQueryResult(
+        ReportColumnDef[] Columns,
+        Dictionary<string, string?>[] Rows,
+        List<string>? Filters = null,
+        List<string>? Notes = null,
+        Dictionary<string, string>? ExtraTotals = null);
+
+    private static async Task<IResult> RunReportAsync(HttpContext ctx, string reportId, DbSession db, IFileStorage storage, CancellationToken ct)
     {
         var def = FindReportDefinition(reportId) ?? throw ProblemException.NotFound("Relatório não encontrado.");
         var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
         RequireReportAccess(caller, def);
 
+        ctx.Response.Headers.CacheControl = "no-store";
+
         var query = ctx.Request.Query;
         var format = ResolveFormat(query["format"].FirstOrDefault(), ctx.Request.Headers.Accept.FirstOrDefault());
 
-        var explicitTo = ParseDate(query["dateTo"].FirstOrDefault(), "dateTo");
         var explicitFrom = ParseDate(query["dateFrom"].FirstOrDefault(), "dateFrom");
+        var explicitTo = ParseDate(query["dateTo"].FirstOrDefault(), "dateTo");
+
+        if (PeriodReports.Contains(def.Id))
+        {
+            if (!explicitFrom.HasValue)
+                throw ProblemException.Invalid("dateFrom", "Obrigatório.");
+            if (!explicitTo.HasValue)
+                throw ProblemException.Invalid("dateTo", "Obrigatório.");
+        }
+        else if (def.Id == "dre")
+        {
+            var monthRaw = query["month"].FirstOrDefault()?.Trim();
+            if (string.IsNullOrEmpty(monthRaw))
+            {
+                if (!explicitFrom.HasValue && !explicitTo.HasValue)
+                    throw ProblemException.Invalid("month", "Informe o mês ou o período.");
+                if (!explicitFrom.HasValue)
+                    throw ProblemException.Invalid("dateFrom", "Obrigatório.");
+                if (!explicitTo.HasValue)
+                    throw ProblemException.Invalid("dateTo", "Obrigatório.");
+            }
+        }
+
         if (explicitFrom.HasValue && explicitTo.HasValue)
         {
             if (explicitTo.Value < explicitFrom.Value)
@@ -367,35 +514,88 @@ public static class ReportsEndpoints
                 throw ProblemException.Invalid("dateTo", $"O período é de no máximo {MaxPeriodDays} dias.");
         }
 
-        var to = explicitTo ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var to = explicitTo ?? DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3));
         var from = explicitFrom ?? to.AddDays(-29);
 
-        var (columns, rows) = await db.ReadAsync(caller.CompanyId, (conn, token) =>
-            ExecuteReportQueryAsync(conn, caller, def, query, from, to, token), ct);
+        var (result, companyName, logoPath, userName) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
+        {
+            var qr = await ExecuteReportQueryAsync(conn, caller, def, query, from, to, token);
+            string cName = caller.CompanyId;
+            string? cLogo = null;
+            string? uName = null;
+            if (format == "pdf")
+            {
+                await using (var cCmd = new NpgsqlCommand(
+                    "select coalesce(nullif(trade_name, ''), legal_name), logo_path from public.company where id = $1", conn))
+                {
+                    cCmd.Parameters.AddWithValue(caller.CompanyId);
+                    await using var r = await cCmd.ExecuteReaderAsync(token);
+                    if (await r.ReadAsync(token))
+                    {
+                        cName = r.GetString(0);
+                        cLogo = r.IsDBNull(1) ? null : r.GetString(1);
+                    }
+                }
+                await using (var uCmd = new NpgsqlCommand("select name from public.custom_user where id = $1", conn))
+                {
+                    uCmd.Parameters.AddWithValue(caller.UserId);
+                    uName = await uCmd.ExecuteScalarAsync(token) as string;
+                }
+            }
+            return (qr, cName, cLogo, uName);
+        }, ct);
 
-        var totals = ComputeTotals(columns, rows);
+        var totals = ComputeTotals(result.Columns, result.Rows);
+        if (result.ExtraTotals is not null)
+        {
+            foreach (var (k, v) in result.ExtraTotals)
+                totals[k] = v;
+        }
+
         var report = new ReportDataResponse(
             def.Id,
             def.Title,
             DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
-            columns,
-            rows,
-            totals);
+            result.Columns,
+            result.Rows,
+            totals,
+            result.Filters?.ToArray() ?? [],
+            result.Notes?.ToArray() ?? []);
 
-        return format switch
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        if (format == "csv")
+            return Results.File(RenderCsv(report), "text/csv; charset=utf-8", $"{def.FileSlug}-{today}.csv");
+
+        if (format == "pdf")
         {
-            "csv" => Results.File(RenderCsv(report), "text/csv; charset=utf-8", $"{def.Id}.csv"),
-            "pdf" => Results.File(PdfDocumentRenderer.RenderTabularReport(report, def.Orientation == "landscape"), "application/pdf", $"{def.Id}.pdf"),
-            _ => Results.Ok(report)
-        };
+            byte[]? logoBytes = null;
+            if (!string.IsNullOrWhiteSpace(logoPath))
+            {
+                try { logoBytes = await storage.ReadAsync(logoPath, ct); } catch { logoBytes = null; }
+            }
+            var header = new PdfCompanyHeader(companyName, caller.CompanyId, logoBytes, userName);
+            return Results.File(
+                PdfDocumentRenderer.RenderTabularReport(report, def.Orientation == "landscape", header),
+                "application/pdf",
+                $"{def.FileSlug}-{today}.pdf");
+        }
+
+        return Results.Ok(report);
     }
 
     public static byte[] RenderCsv(ReportDataResponse report)
     {
         var sb = new StringBuilder();
-        sb.AppendLine(string.Join(';', report.Columns.Select(c => EscapeCsv(c.Label))));
+        sb.Append(string.Join(';', report.Columns.Select(c => EscapeCsv(c.Label)))).Append("\r\n");
         foreach (var row in report.Rows)
-            sb.AppendLine(string.Join(';', report.Columns.Select(c => EscapeCsv(row.TryGetValue(c.Key, out var v) ? v ?? string.Empty : string.Empty))));
+        {
+            sb.Append(string.Join(';', report.Columns.Select(c =>
+            {
+                var raw = row.TryGetValue(c.Key, out var v) ? v : null;
+                return EscapeCsv(Cells.FormatCsvCell(raw, c.Kind));
+            }))).Append("\r\n");
+        }
 
         var utf8Bom = Encoding.UTF8.GetPreamble();
         var bodyBytes = Encoding.UTF8.GetBytes(sb.ToString());
@@ -407,6 +607,8 @@ public static class ReportsEndpoints
 
     private static string EscapeCsv(string value)
     {
+        if (value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+            value = "'" + value;
         if (value.Contains(';') || value.Contains('"') || value.Contains('\n') || value.Contains('\r'))
             return $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
         return value;
@@ -436,7 +638,7 @@ public static class ReportsEndpoints
         return totals;
     }
 
-    private static async Task<(ReportColumnDef[] Columns, Dictionary<string, string?>[] Rows)> ExecuteReportQueryAsync(
+    private static async Task<ReportQueryResult> ExecuteReportQueryAsync(
         NpgsqlConnection conn,
         CallerContext caller,
         ReportCatalogEntry def,
@@ -445,34 +647,38 @@ public static class ReportsEndpoints
         DateOnly to,
         CancellationToken ct)
     {
+        var periodFilter = $"Período: {Cells.Day(from)} a {Cells.Day(to)}";
         return def.Id switch
         {
             "price-list" => await QueryPriceListAsync(conn, caller, def.Columns, query, ct),
-            "stock-position" => (def.Columns, await QueryStockPositionAsync(conn, caller, query, ct)),
-            "stock-valuation" => (def.Columns, await QueryStockValuationAsync(conn, caller, query, ct)),
-            "stock-movements" => await QueryStockMovementsAsync(conn, caller, def.Columns, query, from, to, ct),
-            "low-stock" => (def.Columns, await QueryLowStockAsync(conn, caller, query, ct)),
-            "inventory-count-sheet" => (def.Columns, await QueryInventoryCountSheetAsync(conn, caller, query, ct)),
+            "stock-position" => new(def.Columns, await QueryStockPositionAsync(conn, caller, query, ct)),
+            "stock-valuation" => new(def.Columns, await QueryStockValuationAsync(conn, caller, query, ct)),
+            "stock-movements" => Wrap(await QueryStockMovementsAsync(conn, caller, def.Columns, query, from, to, ct), [periodFilter]),
+            "low-stock" => new(def.Columns, await QueryLowStockAsync(conn, caller, query, ct)),
+            "inventory-count-sheet" => new(def.Columns, await QueryInventoryCountSheetAsync(conn, caller, query, ct)),
             "abc-curve" => await QueryAbcCurveAsync(conn, caller, def.Columns, query, from, to, ct),
-            "sales" => await QuerySalesAsync(conn, caller, def.Columns, query, from, to, ct),
-            "sales-orders" => (def.Columns, await QuerySalesOrdersAsync(conn, caller, query, from, to, ct)),
-            "commissions" => (def.Columns, await QueryCommissionsAsync(conn, caller, query, from, to, ct)),
-            "service-orders" => (def.Columns, await QueryServiceOrdersAsync(conn, caller, query, from, to, ct)),
-            "financial-titles" => (def.Columns, await QueryFinancialTitlesAsync(conn, caller, query, from, to, ct)),
-            "cash-flow" => (def.Columns, await QueryCashFlowAsync(conn, caller, query, from, to, ct)),
-            "dre" => (def.Columns, await QueryDreAsync(conn, caller, query, from, to, ct)),
-            "aging" => (def.Columns, await QueryAgingAsync(conn, caller, query, ct)),
-            "cash-session" => (def.Columns, await QueryCashSessionAsync(conn, caller, query, ct)),
-            "sales-by-period" => (def.Columns, await QueryLegacySalesByPeriodAsync(conn, caller, from, to, ct)),
-            "financial-installments" => (def.Columns, await QueryLegacyFinancialInstallmentsAsync(conn, caller, from, to, ct)),
-            "dre-summary" => (def.Columns, await QueryLegacyDreSummaryAsync(conn, caller, from, to, ct)),
-            _ => (def.Columns, [])
+            "sales" => Wrap(await QuerySalesAsync(conn, caller, def.Columns, query, from, to, ct), [periodFilter]),
+            "sales-orders" => new(def.Columns, await QuerySalesOrdersAsync(conn, caller, query, from, to, ct), [periodFilter]),
+            "commissions" => new(def.Columns, await QueryCommissionsAsync(conn, caller, query, from, to, ct), [periodFilter]),
+            "service-orders" => new(def.Columns, await QueryServiceOrdersAsync(conn, caller, query, from, to, ct), [periodFilter]),
+            "financial-titles" => new(def.Columns, await QueryFinancialTitlesAsync(conn, caller, query, from, to, ct), [periodFilter]),
+            "cash-flow" => new(def.Columns, await QueryCashFlowAsync(conn, caller, query, from, to, ct), [periodFilter]),
+            "dre" => await QueryDreAsync(conn, caller, def.Columns, query, from, to, ct),
+            "aging" => new(def.Columns, await QueryAgingAsync(conn, caller, query, ct)),
+            "cash-session" => await QueryCashSessionAsync(conn, caller, def.Columns, query, ct),
+            "sales-by-period" => new(def.Columns, await QueryLegacySalesByPeriodAsync(conn, caller, from, to, ct), [periodFilter]),
+            "financial-installments" => new(def.Columns, await QueryLegacyFinancialInstallmentsAsync(conn, caller, from, to, ct), [periodFilter]),
+            "dre-summary" => new(def.Columns, await QueryLegacyDreSummaryAsync(conn, caller, from, to, ct), [periodFilter]),
+            _ => new(def.Columns, [])
         };
     }
 
+    private static ReportQueryResult Wrap((ReportColumnDef[] Cols, Dictionary<string, string?>[] Rows) tuple, List<string> filters) =>
+        new(tuple.Cols, tuple.Rows, filters);
+
     // ---- 1. price-list
 
-    private static async Task<(ReportColumnDef[], Dictionary<string, string?>[])> QueryPriceListAsync(
+    private static async Task<ReportQueryResult> QueryPriceListAsync(
         NpgsqlConnection conn, CallerContext caller, ReportColumnDef[] allColumns, IQueryCollection query, CancellationToken ct)
     {
         var categoryId = ParseGuid(query["categoryId"].FirstOrDefault(), "categoryId");
@@ -570,11 +776,25 @@ public static class ReportsEndpoints
             }
         }
 
+        var filters = new List<string>();
+        if (categoryId.HasValue)
+        {
+            await using var catCmd = new NpgsqlCommand("select name from product_category where tenant_id = $1 and id = $2", conn);
+            catCmd.Parameters.AddWithValue(caller.CompanyId);
+            catCmd.Parameters.AddWithValue(categoryId.Value);
+            if (await catCmd.ExecuteScalarAsync(ct) is string catName)
+                filters.Add($"Categoria: {catName}");
+        }
+
         var hidden = new HashSet<string>(StringComparer.Ordinal);
         if (!withStock) hidden.Add("available");
         if (!withCost) { hidden.Add("cost"); hidden.Add("margin"); }
         var cols = hidden.Count == 0 ? allColumns : allColumns.Where(c => !hidden.Contains(c.Key)).ToArray();
-        return (cols, [.. rows]);
+        var extraTotals = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["count"] = rows.Count.ToString(CultureInfo.InvariantCulture)
+        };
+        return new(cols, [.. rows], filters, null, extraTotals);
     }
 
     // ---- 2. stock-position
@@ -690,8 +910,8 @@ public static class ReportsEndpoints
         var reason = query["reason"].FirstOrDefault()?.Trim();
         var showCost = caller.Can(ProductsEndpoints.ViewCostPermission);
 
-        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
+        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
 
         var qb = new SqlQueryBuilder("""
             select m.product_id, m.warehouse_id, m.direction, m.reason, m.quantity, m.balance_after,
@@ -908,7 +1128,7 @@ public static class ReportsEndpoints
 
     // ---- 7. abc-curve
 
-    private static async Task<(ReportColumnDef[], Dictionary<string, string?>[])> QueryAbcCurveAsync(
+    private static async Task<ReportQueryResult> QueryAbcCurveAsync(
         NpgsqlConnection conn, CallerContext caller, ReportColumnDef[] allColumns, IQueryCollection query, DateOnly from, DateOnly to, CancellationToken ct)
     {
         var criterion = (query["criterion"].FirstOrDefault() ?? "revenue").Trim().ToLowerInvariant();
@@ -929,8 +1149,8 @@ public static class ReportsEndpoints
         var categoryId = ParseGuid(query["categoryId"].FirstOrDefault(), "categoryId");
         var includeZero = ParseBool(query["includeZero"].FirstOrDefault(), "includeZero", defaultValue: false);
 
-        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
+        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
 
         var qb = new SqlQueryBuilder("""
             select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount),
@@ -997,6 +1217,8 @@ public static class ReportsEndpoints
         var lastNonZero = Math.Max(items.Count - 1, 0);
         while (lastNonZero > 0 && Metric(items[lastNonZero]) == 0m) lastNonZero--;
 
+        var aCount = 0;
+        var aSum = 0m;
         var cumulative = 0m;
         var rows = new List<Dictionary<string, string?>>(items.Count);
         for (var i = 0; i < items.Count; i++)
@@ -1010,6 +1232,11 @@ public static class ReportsEndpoints
                     : Math.Round((val * 100m) / total, 2, MidpointRounding.AwayFromZero);
             cumulative = Math.Round(cumulative + pct, 2, MidpointRounding.AwayFromZero);
             var abc = val == 0m ? "C" : (i == 0 || cumulative <= thresholdA ? "A" : cumulative <= thresholdB ? "B" : "C");
+            if (abc == "A")
+            {
+                aCount++;
+                aSum += val;
+            }
 
             var row = new Dictionary<string, string?>(StringComparer.Ordinal)
             {
@@ -1026,8 +1253,26 @@ public static class ReportsEndpoints
             rows.Add(row);
         }
 
+        var criterionLabel = criterion switch
+        {
+            "quantity" => "quantidade",
+            "margin" => "margem",
+            _ => "faturamento"
+        };
+        var filters = new List<string>
+        {
+            $"Período: {Cells.Day(from)} a {Cells.Day(to)}",
+            $"Critério: {criterionLabel}"
+        };
+        var notes = new List<string>();
+        if (items.Count > 0 && aCount > 0)
+        {
+            var noun = aCount == 1 ? "produto" : "produtos";
+            notes.Add($"Classe A: {aCount} {noun} ({Cells.Share(aCount, items.Count)} dos itens, {Cells.Share(aSum, total)} do valor)");
+        }
+
         var cols = canCost ? allColumns : allColumns.Where(c => c.Key != "margin").ToArray();
-        return (cols, [.. rows]);
+        return new(cols, [.. rows], filters, notes);
     }
 
     // ---- 8. sales (aggregated)
@@ -1042,8 +1287,8 @@ public static class ReportsEndpoints
         var storeId = ParseGuid(query["storeId"].FirstOrDefault(), "storeId");
         if (storeId.HasValue) caller.RequireStoreAccess(storeId.Value);
 
-        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
+        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
         var showCost = caller.Can(ProductsEndpoints.ViewCostPermission) && groupBy != "payment_method";
 
         void AppendSalesScope(SqlQueryBuilder qb)
@@ -1260,8 +1505,8 @@ public static class ReportsEndpoints
         var sellerFilter = caller.Can(SalesViewAllPermission) ? reqUser : caller.UserId;
         var techFilter = caller.Can(ServiceOrdersViewAllPermission) ? reqUser : caller.UserId;
 
-        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
+        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
 
         var memberPercents = new Dictionary<Guid, decimal>();
         var userNames = new Dictionary<Guid, string>();
@@ -1372,8 +1617,8 @@ public static class ReportsEndpoints
             ? ParseGuid(query["technicianId"].FirstOrDefault(), "technicianId")
             : caller.UserId;
 
-        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
+        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
 
         var qb = new SqlQueryBuilder("""
             select o.status, count(*), coalesce(sum(o.total), 0)
@@ -1572,8 +1817,8 @@ public static class ReportsEndpoints
 
     // ---- 14. dre
 
-    private static async Task<Dictionary<string, string?>[]> QueryDreAsync(
-        NpgsqlConnection conn, CallerContext caller, IQueryCollection query, DateOnly from, DateOnly to, CancellationToken ct)
+    private static async Task<ReportQueryResult> QueryDreAsync(
+        NpgsqlConnection conn, CallerContext caller, ReportColumnDef[] columns, IQueryCollection query, DateOnly from, DateOnly to, CancellationToken ct)
     {
         var monthRaw = query["month"].FirstOrDefault()?.Trim();
         if (!string.IsNullOrEmpty(monthRaw))
@@ -1685,7 +1930,7 @@ public static class ReportsEndpoints
         }
         PushLine("= Resultado líquido", running);
 
-        return [.. rows];
+        return new(columns, [.. rows], [$"Período: {Cells.Day(from)} a {Cells.Day(to)}"]);
     }
 
     // ---- 15. aging
@@ -1744,15 +1989,16 @@ public static class ReportsEndpoints
 
     // ---- 16. cash-session
 
-    private static async Task<Dictionary<string, string?>[]> QueryCashSessionAsync(
-        NpgsqlConnection conn, CallerContext caller, IQueryCollection query, CancellationToken ct)
+    private static async Task<ReportQueryResult> QueryCashSessionAsync(
+        NpgsqlConnection conn, CallerContext caller, ReportColumnDef[] columns, IQueryCollection query, CancellationToken ct)
     {
         var sessionId = ParseGuid(query["sessionId"].FirstOrDefault(), "sessionId")
             ?? throw ProblemException.Invalid("sessionId", "Obrigatório.");
 
         Guid storeId, operatorId;
+        decimal openingAmount;
         await using (var sCmd = new NpgsqlCommand(
-            "select store_id, operator_id from cash_session where tenant_id = $1 and id = $2", conn))
+            "select store_id, operator_id, opening_amount from cash_session where tenant_id = $1 and id = $2", conn))
         {
             sCmd.Parameters.AddWithValue(caller.CompanyId);
             sCmd.Parameters.AddWithValue(sessionId);
@@ -1761,6 +2007,7 @@ public static class ReportsEndpoints
                 throw ProblemException.NotFound("Sessão de caixa não encontrada.");
             storeId = r.GetGuid(0);
             operatorId = r.GetGuid(1);
+            openingAmount = r.GetDecimal(2);
         }
 
         caller.RequireStoreAccess(storeId);
@@ -1788,7 +2035,7 @@ public static class ReportsEndpoints
                 ["amount"] = Money(reader.GetDecimal(1))
             });
         }
-        return [.. rows];
+        return new(columns, [.. rows], null, [$"Abertura: {Cells.Brl(openingAmount)}"]);
     }
 
     // ---- Legacy report queries preserved

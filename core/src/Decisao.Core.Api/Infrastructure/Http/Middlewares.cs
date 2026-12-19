@@ -1,10 +1,46 @@
 using System.Diagnostics;
+using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Decisao.Core.Api.Infrastructure.Configuration;
 using Decisao.Core.Api.Infrastructure.Logging;
 using Decisao.Core.Api.Infrastructure.Serialization;
+using Microsoft.AspNetCore.Http.Features;
 
 namespace Decisao.Core.Api.Infrastructure.Http;
+
+public sealed class LimitedBodyStream(Stream inner, long limit) : Stream
+{
+    private long _read;
+
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => _read; set => throw new NotSupportedException(); }
+
+    public override int Read(byte[] buffer, int offset, int count) => Count(inner.Read(buffer, offset, count));
+
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) =>
+        Count(await inner.ReadAsync(buffer, ct));
+
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>
+        ReadAsync(buffer.AsMemory(offset, count), ct).AsTask();
+
+    private int Count(int n)
+    {
+        _read += n;
+        if (_read > limit)
+            throw new BadHttpRequestException("Request body too large.", StatusCodes.Status413PayloadTooLarge);
+        return n;
+    }
+
+    public override void Flush() { }
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+}
 
 public static partial class HttpPipelineExtensions
 {
@@ -27,8 +63,9 @@ public static partial class HttpPipelineExtensions
     public static void UseCoreApiMiddlewares(this WebApplication app, bool hasTls)
     {
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Decisao.Core.Http");
+        var settings = app.Services.GetRequiredService<AppSettings>();
 
-        // 1. Request ID + Security Headers + Timing + Problem+JSON error handling
+        // 1. Request ID + Security Headers + BodyLimit + Timing + Problem+JSON error handling
         app.Use(async (context, next) =>
         {
             var debugLog = logger.IsEnabled(LogLevel.Debug);
@@ -43,23 +80,33 @@ public static partial class HttpPipelineExtensions
             context.Items[RequestIdItemKey] = requestId;
             context.Response.Headers["X-Request-Id"] = requestId;
 
-            // Baseline HTTP security headers (matching api/internal/server/server.go)
-            context.Response.Headers["X-Content-Type-Options"] = "nosniff";
-            context.Response.Headers["X-Frame-Options"] = "DENY";
-            context.Response.Headers["Referrer-Policy"] = "no-referrer";
-            context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
-            if (hasTls)
-                context.Response.Headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
-
             var path = context.Request.Path.Value ?? string.Empty;
-            if (path.StartsWith("/v1/auth/", StringComparison.Ordinal) ||
-                path.StartsWith("/v1/platform/auth/", StringComparison.Ordinal))
+            context.Response.OnStarting(() =>
             {
-                context.Response.Headers["Cache-Control"] = "no-store";
-            }
+                var headers = context.Response.Headers;
+                headers["X-Request-Id"] = requestId;
+                headers["X-Content-Type-Options"] = "nosniff";
+                headers["X-Frame-Options"] = "DENY";
+                headers["Referrer-Policy"] = "no-referrer";
+                headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+                if (hasTls)
+                    headers["Strict-Transport-Security"] = "max-age=31536000";
+                if (path.StartsWith("/v1/auth/", StringComparison.Ordinal) ||
+                    path.StartsWith("/v1/platform/auth/", StringComparison.Ordinal))
+                {
+                    headers["Cache-Control"] = "no-store";
+                }
+                return Task.CompletedTask;
+            });
 
             try
             {
+                var maxBody = settings.MaxBodyBytes;
+                if (context.Request.ContentLength > maxBody)
+                    throw ProblemException.TooLarge();
+                if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is not { IsReadOnly: false })
+                    context.Request.Body = new LimitedBodyStream(context.Request.Body, maxBody);
+
                 await next(context);
 
                 if (!context.Response.HasStarted &&
@@ -87,9 +134,12 @@ public static partial class HttpPipelineExtensions
             }
             catch (BadHttpRequestException badReq)
             {
-                var problem = badReq.StatusCode == StatusCodes.Status413PayloadTooLarge
-                    ? ProblemException.TooLarge()
-                    : ProblemException.BadRequest(badReq.Message);
+                var problem = badReq.StatusCode switch
+                {
+                    StatusCodes.Status413PayloadTooLarge => ProblemException.TooLarge(),
+                    StatusCodes.Status415UnsupportedMediaType => ProblemException.UnsupportedMediaType(),
+                    _ => ProblemException.BadRequest(badReq.Message)
+                };
                 if (!context.Response.HasStarted)
                     await WriteProblemAsync(context, problem, requestId);
             }
@@ -115,8 +165,43 @@ public static partial class HttpPipelineExtensions
         });
     }
 
+    private static readonly Lazy<string> NotFoundHtmlTemplate = new(() =>
+    {
+        using var stream = typeof(HttpPipelineExtensions).Assembly.GetManifestResourceStream("Decisao.Core.Api.Infrastructure.Http.NotFound.html");
+        if (stream is null) return "<!doctype html><html><body><h1>Página não encontrada</h1><code>{{RequestId}}</code></body></html>";
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return reader.ReadToEnd();
+    });
+
+    private static bool WantsHtmlNotFound(HttpContext context)
+    {
+        var method = context.Request.Method;
+        if (!HttpMethods.IsGet(method) && !HttpMethods.IsHead(method))
+            return false;
+        var accept = context.Request.Headers.Accept.ToString();
+        return accept.Contains("text/html", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static Task WriteHtmlNotFoundAsync(HttpContext context, string requestId)
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        context.Response.ContentType = "text/html; charset=utf-8";
+        context.Response.Headers["Cache-Control"] = "no-store";
+        if (HttpMethods.IsHead(context.Request.Method))
+            return Task.CompletedTask;
+        var pathEncoded = WebUtility.HtmlEncode(context.Request.Path.Value ?? "/");
+        var idEncoded = WebUtility.HtmlEncode(requestId);
+        var html = NotFoundHtmlTemplate.Value
+            .Replace("{{Path}}", pathEncoded, StringComparison.Ordinal)
+            .Replace("{{RequestId}}", idEncoded, StringComparison.Ordinal);
+        return context.Response.WriteAsync(html, Encoding.UTF8, context.RequestAborted);
+    }
+
     private static Task WriteProblemAsync(HttpContext context, ProblemException problem, string requestId)
     {
+        if (problem.Status == StatusCodes.Status404NotFound && WantsHtmlNotFound(context))
+            return WriteHtmlNotFoundAsync(context, requestId);
+
         context.Response.StatusCode = problem.Status;
         context.Response.ContentType = "application/problem+json";
         if (problem.Status == StatusCodes.Status503ServiceUnavailable)

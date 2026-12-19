@@ -489,31 +489,38 @@ public static class UsersParityEndpoints
             cmd.Parameters.AddWithValue(id);
 
             var arr = new JsonArray();
-            await using var r = await cmd.ExecuteReaderAsync(ct2);
-            while (await r.ReadAsync(ct2))
+            await using (var r = await cmd.ExecuteReaderAsync(ct2))
             {
-                var revType = r.GetInt16(1) switch
+                while (await r.ReadAsync(ct2))
                 {
-                    0 => "CREATE",
-                    1 => "UPDATE",
-                    2 => "DELETE",
-                    _ => "UNKNOWN"
-                };
+                    var revType = r.GetInt16(1) switch
+                    {
+                        0 => "create",
+                        1 => "update",
+                        2 => "delete",
+                        _ => "unknown"
+                    };
 
-                arr.Add((JsonNode)new JsonObject
-                {
-                    ["revision"] = r.GetInt64(0),
-                    ["timestamp"] = AuthParitySupport.FormatInstant(DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(2))),
-                    ["userId"] = r.IsDBNull(3) ? null : r.GetGuid(3).ToString(),
-                    ["type"] = revType,
-                    ["data"] = JsonNode.Parse(r.GetString(4))
-                });
+                    arr.Add((JsonNode)new JsonObject
+                    {
+                        ["revision"] = r.GetInt64(0),
+                        ["timestamp"] = AuthParitySupport.FormatInstant(DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(2))),
+                        ["userId"] = r.IsDBNull(3) ? null : r.GetGuid(3).ToString(),
+                        ["type"] = revType,
+                        ["data"] = JsonNode.Parse(r.GetString(4))
+                    });
+                }
+            }
+            if (arr.Count == 0)
+            {
+                await using var existsCmd = new NpgsqlCommand("select exists (select 1 from membership where tenant_id = $1 and id = $2)", conn);
+                existsCmd.Parameters.AddWithValue(caller.CompanyId);
+                existsCmd.Parameters.AddWithValue(id);
+                if (!(bool)(await existsCmd.ExecuteScalarAsync(ct2))!)
+                    throw ProblemException.NotFound();
             }
             return arr;
         }, ct);
-
-        if (revisions.Count == 0)
-            throw ProblemException.NotFound();
 
         return AuthParitySupport.JsonResult(revisions);
     }

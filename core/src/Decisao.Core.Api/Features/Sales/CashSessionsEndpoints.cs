@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Decisao.Core.Api.Features.Auth;
 using Decisao.Core.Api.Features.Finance;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
@@ -23,24 +25,32 @@ public sealed record CashMovementRequest(
     [property: StringLength(255)] string? Description);
 
 public sealed record CloseCashSessionRequest(
-    [property: Required] decimal? DeclaredAmount,
-    [property: StringLength(1000)] string? Notes);
+    decimal? ClosingAmountDeclared = null,
+    decimal? DeclaredAmount = null,
+    [property: StringLength(1000)] string? Notes = null);
 
 public sealed record CashMethodTotal(
     [property: JsonPropertyName("paymentMethodId")] Guid PaymentMethodId,
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("kind")] string Kind,
-    [property: JsonPropertyName("total")] string Total,
-    [property: JsonPropertyName("count")] long Count);
+    [property: JsonPropertyName("amount")] string Amount);
+
+public sealed record PendingDeviceItem(
+    [property: JsonPropertyName("id")] Guid Id,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("platform")] string Platform,
+    [property: JsonPropertyName("pending")] int Pending);
 
 public sealed record CashSessionSummaryResponse(
-    [property: JsonPropertyName("sessionId")] Guid SessionId,
+    [property: JsonPropertyName("id")] Guid Id,
+    [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("openingAmount")] string OpeningAmount,
     [property: JsonPropertyName("cashSales")] string CashSales,
     [property: JsonPropertyName("supplies")] string Supplies,
     [property: JsonPropertyName("withdrawals")] string Withdrawals,
-    [property: JsonPropertyName("expectedAmount")] string ExpectedAmount,
-    [property: JsonPropertyName("byMethod")] CashMethodTotal[] ByMethod);
+    [property: JsonPropertyName("expected")] string Expected,
+    [property: JsonPropertyName("methods")] CashMethodTotal[] Methods,
+    [property: JsonPropertyName("pendingDevices")] PendingDeviceItem[] PendingDevices);
 
 public sealed record CashSessionResponse(
     [property: JsonPropertyName("id")] Guid Id,
@@ -54,6 +64,7 @@ public sealed record CashSessionResponse(
     [property: JsonPropertyName("closingAmountDeclared")] string? ClosingAmountDeclared,
     [property: JsonPropertyName("closingAmountExpected")] string? ClosingAmountExpected,
     [property: JsonPropertyName("difference")] string? Difference,
+    [property: JsonPropertyName("closingSummary")] JsonNode? ClosingSummary,
     [property: JsonPropertyName("notes")] string? Notes,
     [property: JsonPropertyName("lateCash")] string LateCash);
 
@@ -110,7 +121,7 @@ public static class CashSessionsEndpoints
 
             var sel = new NpgsqlBatchCommand($"""
                 select id, store_id, financial_account_id, operator_id, status, opened_at, opening_amount,
-                       closed_at, closing_amount_declared, closing_amount_expected, difference, notes, late_cash
+                       closed_at, closing_amount_declared, closing_amount_expected, difference, closing_summary::text, notes, late_cash
                 from cash_session
                 {whereSql}
                 order by opened_at desc, id desc
@@ -143,7 +154,7 @@ public static class CashSessionsEndpoints
         {
             await using var cmd = new NpgsqlCommand("""
                 select id, store_id, financial_account_id, operator_id, status, opened_at, opening_amount,
-                       closed_at, closing_amount_declared, closing_amount_expected, difference, notes, late_cash
+                       closed_at, closing_amount_declared, closing_amount_expected, difference, closing_summary::text, notes, late_cash
                 from cash_session
                 where tenant_id = $1 and store_id = $2 and operator_id = $3 and status = 'open'
                 order by opened_at desc limit 1
@@ -183,7 +194,7 @@ public static class CashSessionsEndpoints
                 dup.Parameters.AddWithValue(req.StoreId.Value);
                 dup.Parameters.AddWithValue(caller.UserId);
                 if ((bool)(await dup.ExecuteScalarAsync(ct))!)
-                    throw ProblemException.Conflict("session_already_open", "Já existe um caixa aberto para este operador nesta loja.");
+                    throw ProblemException.Conflict("cash_session_open", "Já existe um caixa aberto para este operador nesta loja.");
             }
 
             await using (var acc = tx.CreateCommand("select kind from financial_account where tenant_id = $1 and id = $2 and active"))
@@ -216,6 +227,7 @@ public static class CashSessionsEndpoints
         }
 
         var created = await FindSessionAsync(db, caller, id, ct);
+        ctx.Response.Headers.Location = $"{ctx.Request.Scheme}://{ctx.Request.Host}/v1/cash-sessions/{id}";
         return Results.Json(created, AppJsonContext.Default.CashSessionResponse, statusCode: StatusCodes.Status201Created);
     }
 
@@ -233,38 +245,51 @@ public static class CashSessionsEndpoints
         if (req.Amount is null || req.Amount <= 0m)
             throw ProblemException.Invalid("amount", "O valor deve ser maior que zero.");
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
-        Guid accountId, storeId, operatorId;
-        string status;
-        await using (var sel = tx.CreateCommand("select financial_account_id, store_id, operator_id, status from cash_session where tenant_id = $1 and id = $2 for update"))
+        Guid txId;
+        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
         {
-            sel.Parameters.AddWithValue(caller.CompanyId);
-            sel.Parameters.AddWithValue(id);
-            await using var r = await sel.ExecuteReaderAsync(ct);
-            if (!await r.ReadAsync(ct)) throw ProblemException.NotFound();
-            accountId = r.GetGuid(0);
-            storeId = r.GetGuid(1);
-            operatorId = r.GetGuid(2);
-            status = r.GetString(3);
+            Guid accountId, storeId, operatorId;
+            string status;
+            await using (var sel = tx.CreateCommand("select financial_account_id, store_id, operator_id, status from cash_session where tenant_id = $1 and id = $2 for update"))
+            {
+                sel.Parameters.AddWithValue(caller.CompanyId);
+                sel.Parameters.AddWithValue(id);
+                await using var r = await sel.ExecuteReaderAsync(ct);
+                if (!await r.ReadAsync(ct)) throw ProblemException.NotFound();
+                accountId = r.GetGuid(0);
+                storeId = r.GetGuid(1);
+                operatorId = r.GetGuid(2);
+                status = r.GetString(3);
+            }
+
+            caller.RequireStoreAccess(storeId);
+            if (operatorId != caller.UserId && !caller.Can(ReadAllPermission))
+                throw ProblemException.NotFound();
+            if (status != "open")
+                throw ProblemException.Conflict("invalid_status", "O caixa já está fechado.");
+
+            var desc = string.IsNullOrWhiteSpace(req.Description) ? defaultLabel : $"{defaultLabel}: {req.Description.Trim()}";
+            txId = await FinanceLedgerService.PostTransactionAsync(tx, new FinancePosting(
+                AccountId: accountId,
+                Direction: direction,
+                Amount: req.Amount.Value,
+                Kind: kind,
+                Description: desc,
+                CashSessionId: id), ct);
+
+            await tx.CommitAsync(ct);
         }
 
-        caller.RequireStoreAccess(storeId);
-        if (operatorId != caller.UserId && !caller.Can(ReadAllPermission))
-            throw ProblemException.Forbidden("forbidden", "Sem acesso a este caixa.");
-        if (status != "open")
-            throw ProblemException.Conflict("session_closed", "O caixa já está fechado.");
+        var createdTx = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
+        {
+            await using var cmd = new NpgsqlCommand($"select {FinanceEndpoints.TransactionSelectCols} from financial_transaction where tenant_id = $1 and id = $2", conn);
+            cmd.Parameters.AddWithValue(caller.CompanyId);
+            cmd.Parameters.AddWithValue(txId);
+            await using var r = await cmd.ExecuteReaderAsync(token);
+            return await r.ReadAsync(token) ? FinanceEndpoints.ReadTransaction(r) : null;
+        }, ct);
 
-        var desc = string.IsNullOrWhiteSpace(req.Description) ? defaultLabel : req.Description.Trim();
-        await FinanceLedgerService.PostTransactionAsync(tx, new FinancePosting(
-            AccountId: accountId,
-            Direction: direction,
-            Amount: req.Amount.Value,
-            Kind: kind,
-            Description: desc,
-            CashSessionId: id), ct);
-
-        await tx.CommitAsync(ct);
-        return Results.NoContent();
+        return Results.Ok(createdTx);
     }
 
     private static async Task<IResult> GetSummaryAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
@@ -273,16 +298,29 @@ public static class CashSessionsEndpoints
         var session = await FindSessionAsync(db, caller, id, ct);
 
         var summary = await db.ReadAsync(caller.CompanyId, (conn, token) =>
-            ComputeSummaryAsync(conn, null, caller.CompanyId, id, decimal.Parse(session.OpeningAmount, CultureInfo.InvariantCulture), token), ct);
+            ComputeSummaryAsync(conn, null, caller.CompanyId, id, session.Status, session.OperatorId, decimal.Parse(session.OpeningAmount, CultureInfo.InvariantCulture), token), ct);
 
         return Results.Ok(summary);
     }
 
-    private static async Task<IResult> CloseSessionAsync(HttpContext ctx, Guid id, CloseCashSessionRequest req, DbSession db, CancellationToken ct)
+    private static async Task<IResult> CloseSessionAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "cash_sessions.close", ct);
-        if (req.DeclaredAmount is null || req.DeclaredAmount < 0m)
-            throw ProblemException.Invalid("declaredAmount", "Informe o valor conferido (>= 0).");
+        var body = await AuthParitySupport.ReadJsonObjectAsync(ctx, ct);
+
+        decimal? declaredVal = null;
+        foreach (var field in new[] { "closingAmountDeclared", "declaredAmount" })
+        {
+            if (body.TryGetPropertyValue(field, out var node) && node is JsonValue jv)
+            {
+                if (jv.TryGetValue<decimal>(out var d)) { declaredVal = d; break; }
+                if (jv.TryGetValue<string>(out var s) && decimal.TryParse(s, NumberStyles.Number, CultureInfo.InvariantCulture, out var dp)) { declaredVal = dp; break; }
+            }
+        }
+        var notes = AuthParitySupport.OptionalString(body, "notes");
+
+        if (declaredVal is null || declaredVal < 0m)
+            throw ProblemException.Invalid("closingAmountDeclared", "Informe o valor conferido (>= 0).");
 
         await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
         {
@@ -304,13 +342,13 @@ public static class CashSessionsEndpoints
 
             caller.RequireStoreAccess(storeId);
             if (operatorId != caller.UserId && !caller.Can(ReadAllPermission))
-                throw ProblemException.Forbidden("forbidden", "Sem acesso a este caixa.");
+                throw ProblemException.NotFound();
             if (status != "open")
-                throw ProblemException.Conflict("session_closed", "O caixa já está fechado.");
+                throw ProblemException.Conflict("invalid_status", "O caixa já está fechado.");
 
-            var summary = await ComputeSummaryAsync(tx.Connection, tx.Transaction, caller.CompanyId, id, openingAmount, ct);
-            var expected = decimal.Parse(summary.ExpectedAmount, CultureInfo.InvariantCulture);
-            var declared = FinanceLedgerService.Scale2(req.DeclaredAmount.Value);
+            var summary = await ComputeSummaryAsync(tx.Connection, tx.Transaction, caller.CompanyId, id, status, operatorId, openingAmount, ct);
+            var expected = decimal.Parse(summary.Expected, CultureInfo.InvariantCulture);
+            var declared = FinanceLedgerService.Scale2(declaredVal.Value);
             var diff = FinanceLedgerService.Scale2(declared - expected);
 
             if (diff != 0m)
@@ -326,7 +364,7 @@ public static class CashSessionsEndpoints
                     CashSessionId: id), ct);
             }
 
-            var summaryJson = JsonSerializer.Serialize(summary.ByMethod, AppJsonContext.Default.CashMethodTotalArray);
+            var summaryJson = JsonSerializer.Serialize(summary.Methods, AppJsonContext.Default.CashMethodTotalArray);
             await using (var upd = tx.CreateCommand("""
                 update cash_session
                 set status = 'closed', closed_at = $1, closing_amount_declared = $2,
@@ -340,7 +378,7 @@ public static class CashSessionsEndpoints
                 upd.Parameters.AddWithValue(expected);
                 upd.Parameters.AddWithValue(diff);
                 upd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = summaryJson });
-                upd.Parameters.AddWithValue((object?)req.Notes ?? DBNull.Value);
+                upd.Parameters.AddWithValue((object?)notes ?? DBNull.Value);
                 upd.Parameters.AddWithValue(caller.UserId);
                 upd.Parameters.AddWithValue(caller.CompanyId);
                 upd.Parameters.AddWithValue(id);
@@ -359,11 +397,13 @@ public static class CashSessionsEndpoints
         NpgsqlTransaction? tx,
         string tenantId,
         Guid sessionId,
+        string status,
+        Guid operatorId,
         decimal openingAmount,
         CancellationToken ct)
     {
         decimal supplies = 0m, withdrawals = 0m, cashSales = 0m;
-        var byMethod = new List<CashMethodTotal>();
+        var methods = new List<CashMethodTotal>();
 
         await using (var txCmd = new NpgsqlCommand("""
             select coalesce(sum(amount) filter (where kind = 'cash_supply'), 0),
@@ -383,13 +423,13 @@ public static class CashSessionsEndpoints
         }
 
         await using (var salesCmd = new NpgsqlCommand("""
-            select pm.id, pm.name, pm.kind, coalesce(sum(p.amount), 0), count(*)
+            select pm.id, pm.name, pm.kind, coalesce(sum(p.amount), 0)
             from sales_order_payment p
             join sales_order o on o.tenant_id = p.tenant_id and o.id = p.sales_order_id
             join payment_method pm on pm.tenant_id = p.tenant_id and pm.id = p.payment_method_id
             where p.tenant_id = $1 and o.cash_session_id = $2 and o.status = 'completed'
             group by pm.id, pm.name, pm.kind
-            order by pm.name
+            order by pm.kind, pm.name
             """, conn, tx))
         {
             salesCmd.Parameters.AddWithValue(tenantId);
@@ -400,19 +440,36 @@ public static class CashSessionsEndpoints
                 var kind = r.GetString(2);
                 var total = r.GetDecimal(3);
                 if (kind == "cash") cashSales += total;
-                byMethod.Add(new CashMethodTotal(r.GetGuid(0), r.GetString(1), kind, Money(total), r.GetInt64(4)));
+                methods.Add(new CashMethodTotal(r.GetGuid(0), r.GetString(1), kind, Money(total)));
             }
+        }
+
+        var pendingDevices = new List<PendingDeviceItem>();
+        await using (var devCmd = new NpgsqlCommand("""
+            select id, coalesce(name, ''), platform, pending
+            from sync_device
+            where tenant_id = $1 and user_id = $2 and revoked_at is null and pending > 0
+            order by number, id
+            """, conn, tx))
+        {
+            devCmd.Parameters.AddWithValue(tenantId);
+            devCmd.Parameters.AddWithValue(operatorId);
+            await using var r = await devCmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+                pendingDevices.Add(new PendingDeviceItem(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3)));
         }
 
         var expected = FinanceLedgerService.Scale2(openingAmount + cashSales + supplies - withdrawals);
         return new CashSessionSummaryResponse(
             sessionId,
+            status,
             Money(openingAmount),
             Money(cashSales),
             Money(supplies),
             Money(withdrawals),
             Money(expected),
-            [.. byMethod]);
+            [.. methods],
+            [.. pendingDevices]);
     }
 
     private static async Task<CashSessionResponse> FindSessionAsync(DbSession db, CallerContext caller, Guid id, CancellationToken ct)
@@ -421,7 +478,7 @@ public static class CashSessionsEndpoints
         {
             await using var cmd = new NpgsqlCommand("""
                 select id, store_id, financial_account_id, operator_id, status, opened_at, opening_amount,
-                       closed_at, closing_amount_declared, closing_amount_expected, difference, notes, late_cash
+                       closed_at, closing_amount_declared, closing_amount_expected, difference, closing_summary::text, notes, late_cash
                 from cash_session where tenant_id = $1 and id = $2
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
@@ -432,12 +489,12 @@ public static class CashSessionsEndpoints
 
         caller.RequireStoreAccess(session.StoreId);
         if (session.OperatorId != caller.UserId && !caller.Can(ReadAllPermission))
-            throw ProblemException.Forbidden("forbidden", "Sem acesso a este caixa.");
+            throw ProblemException.NotFound();
 
         return session;
     }
 
-    private static CashSessionResponse ReadSession(NpgsqlDataReader r) => new(
+    internal static CashSessionResponse ReadSession(NpgsqlDataReader r) => new(
         r.GetGuid(0),
         r.GetGuid(1),
         r.GetGuid(2),
@@ -449,8 +506,9 @@ public static class CashSessionsEndpoints
         r.IsDBNull(8) ? null : Money(r.GetDecimal(8)),
         r.IsDBNull(9) ? null : Money(r.GetDecimal(9)),
         r.IsDBNull(10) ? null : Money(r.GetDecimal(10)),
-        r.IsDBNull(11) ? null : r.GetString(11),
-        Money(r.GetDecimal(12)));
+        r.IsDBNull(11) ? null : JsonNode.Parse(r.GetString(11)),
+        r.IsDBNull(12) ? null : r.GetString(12),
+        Money(r.GetDecimal(13)));
 
     private static Guid? TryGuid(string? raw, string name)
     {

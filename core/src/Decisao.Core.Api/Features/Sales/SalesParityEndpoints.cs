@@ -1,8 +1,11 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Decisao.Core.Api.Features.Contracts;
 using Decisao.Core.Api.Features.Finance;
 using Decisao.Core.Api.Features.Purchases;
+using Decisao.Core.Api.Features.Registers;
 using Decisao.Core.Api.Features.Reports;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
@@ -258,18 +261,75 @@ public static class SalesParityEndpoints
         var totalDisc = FinanceLedgerService.Scale2(itemDiscounts + genDisc);
         var total = FinanceLedgerService.Scale2(subtotal - totalDisc + freight + other);
 
-        var resp = new CalculateSalesOrderResponse(
-            Id: req.Id,
-            Subtotal: FinanceLedgerService.Scale2(subtotal),
-            DiscountPercent: effectiveGenPct,
-            GeneralDiscountAmount: genDisc,
-            DiscountAmount: totalDisc,
-            FreightAmount: freight,
-            OtherAmount: other,
-            Total: total,
-            Items: responseItems);
+        var itemsArr = new JsonArray();
+        for (var i = 0; i < computed.Length; i++)
+        {
+            var c = computed[i];
+            itemsArr.Add((JsonNode)new JsonObject
+            {
+                ["id"] = null,
+                ["line"] = c.Line,
+                ["productId"] = c.ProductId.ToString(),
+                ["description"] = c.Desc,
+                ["unitCode"] = c.UnitCode,
+                ["quantity"] = c.Qty.ToString("F4", CultureInfo.InvariantCulture),
+                ["unitPrice"] = c.UnitPrice.ToString("F2", CultureInfo.InvariantCulture),
+                ["discountPercent"] = c.DiscPct.ToString("F4", CultureInfo.InvariantCulture),
+                ["discountAmount"] = c.DiscAmt.ToString("F2", CultureInfo.InvariantCulture),
+                ["apportionedDiscount"] = apportioned[i].ToString("F2", CultureInfo.InvariantCulture),
+                ["total"] = c.Total.ToString("F2", CultureInfo.InvariantCulture),
+                ["unitCost"] = caller.Can(ProductsEndpoints.ViewCostPermission) ? "0.0000" : null,
+                ["commissionPercent"] = c.CommPct.ToString("F4", CultureInfo.InvariantCulture),
+                ["notes"] = c.Notes,
+                ["lots"] = new JsonArray()
+            });
+        }
 
-        return Results.Ok(resp);
+        var draft = new JsonObject
+        {
+            ["id"] = null,
+            ["number"] = null,
+            ["code"] = null,
+            ["channel"] = "counter",
+            ["status"] = "draft",
+            ["customerId"] = req.CustomerId?.ToString(),
+            ["customerName"] = null,
+            ["customerDocument"] = null,
+            ["storeId"] = req.StoreId?.ToString(),
+            ["warehouseId"] = null,
+            ["sellerId"] = caller.UserId.ToString(),
+            ["cashSessionId"] = null,
+            ["serviceOrderId"] = null,
+            ["issueDate"] = DateOnly.FromDateTime(DateTimeOffset.UtcNow.AddHours(-3).DateTime).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ["validUntil"] = null,
+            ["deliveryDate"] = null,
+            ["paymentTermId"] = null,
+            ["subtotal"] = FinanceLedgerService.Scale2(subtotal).ToString("F2", CultureInfo.InvariantCulture),
+            ["discountPercent"] = effectiveGenPct.ToString("F4", CultureInfo.InvariantCulture),
+            ["generalDiscountAmount"] = genDisc.ToString("F2", CultureInfo.InvariantCulture),
+            ["discountAmount"] = totalDisc.ToString("F2", CultureInfo.InvariantCulture),
+            ["freightAmount"] = freight.ToString("F2", CultureInfo.InvariantCulture),
+            ["otherAmount"] = other.ToString("F2", CultureInfo.InvariantCulture),
+            ["total"] = total.ToString("F2", CultureInfo.InvariantCulture),
+            ["totalCost"] = caller.Can(ProductsEndpoints.ViewCostPermission) ? "0.00" : null,
+            ["paidAmount"] = "0.00",
+            ["changeAmount"] = "0.00",
+            ["shippingAddress"] = null,
+            ["notes"] = null,
+            ["internalNotes"] = null,
+            ["approvedDiscountBy"] = null,
+            ["confirmedAt"] = null,
+            ["completedAt"] = null,
+            ["cancelledAt"] = null,
+            ["cancelReason"] = null,
+            ["offlineAt"] = null,
+            ["stockReview"] = false,
+            ["lateEntry"] = false,
+            ["items"] = itemsArr,
+            ["payments"] = new JsonArray()
+        };
+
+        return Results.Text(draft.ToJsonString(), "application/json");
     }
 
     private static async Task<IResult> ReviewOrderAsync(
@@ -309,79 +369,46 @@ public static class SalesParityEndpoints
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "sales.read", ct);
 
-        var data = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
+        var payload = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             var order = await GenericCrudEngine.FindRecordAsync(conn, null, caller.CompanyId, SalesEndpoints.OrderSpec, id, false, token)
                 ?? throw ProblemException.NotFound();
 
             caller.RequireStoreAccess(order.GetGuid("storeId"));
+            if (!SalesEndpoints.OrderSpec.Hooks.CanSee(caller, order))
+                throw ProblemException.NotFound();
 
-            string companyName = string.Empty, companyDoc = caller.CompanyId;
-            string? companyPhone = null, companyAddress = null;
-            await using (var cmd = new NpgsqlCommand("""
-                select coalesce(nullif(trade_name, ''), legal_name), phone, street, number, district, city, state, zip_code
-                from company where id = $1
-                """, conn))
-            {
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                await using var r = await cmd.ExecuteReaderAsync(token);
-                if (await r.ReadAsync(token))
-                {
-                    companyName = r.GetString(0);
-                    companyPhone = r.IsDBNull(1) ? null : r.GetString(1);
-                    companyAddress = FormatAddress(
-                        r.IsDBNull(2) ? null : r.GetString(2),
-                        r.IsDBNull(3) ? null : r.GetString(3),
-                        r.IsDBNull(4) ? null : r.GetString(4),
-                        r.IsDBNull(5) ? null : r.GetString(5),
-                        r.IsDBNull(6) ? null : r.GetString(6),
-                        r.IsDBNull(7) ? null : r.GetString(7));
-                }
-            }
+            var company = await ContractsEndpoints.LoadCompanyPartyAsync(conn, caller.CompanyId, token);
+            var store = await ContractsEndpoints.LoadStorePartyAsync(conn, caller.CompanyId, order.GetGuid("storeId"), token);
 
-            string? storeName = null;
-            var storeId = order.GetGuid("storeId");
-            if (storeId.HasValue)
-            {
-                await using var cmd = new NpgsqlCommand("select name from store where tenant_id = $1 and id = $2", conn);
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                cmd.Parameters.AddWithValue(storeId.Value);
-                storeName = await cmd.ExecuteScalarAsync(token) as string;
-            }
-
-            string? sellerName = null;
-            var sellerId = order.GetGuid("sellerId");
-            if (sellerId.HasValue)
-            {
-                await using var cmd = new NpgsqlCommand("select name from custom_user where id = $1", conn);
-                cmd.Parameters.AddWithValue(sellerId.Value);
-                sellerName = await cmd.ExecuteScalarAsync(token) as string;
-            }
-
-            string? customerPhone = null, customerEmail = null;
+            string? customerEmail = null, customerPhone = null;
             var customerId = order.GetGuid("customerId");
-            var customerName = order.GetString("customerName");
-            var customerDoc = order.GetString("customerDocument");
             if (customerId.HasValue)
             {
-                await using var cmd = new NpgsqlCommand("select name, document, coalesce(mobile, phone), email from partner where tenant_id = $1 and id = $2", conn);
+                await using var cmd = new NpgsqlCommand("select email, phone from partner where tenant_id = $1 and id = $2", conn);
                 cmd.Parameters.AddWithValue(caller.CompanyId);
                 cmd.Parameters.AddWithValue(customerId.Value);
                 await using var r = await cmd.ExecuteReaderAsync(token);
                 if (await r.ReadAsync(token))
                 {
-                    if (string.IsNullOrWhiteSpace(customerName)) customerName = r.GetString(0);
-                    if (string.IsNullOrWhiteSpace(customerDoc) && !r.IsDBNull(1)) customerDoc = r.GetString(1);
-                    customerPhone = r.IsDBNull(2) ? null : r.GetString(2);
-                    customerEmail = r.IsDBNull(3) ? null : r.GetString(3);
+                    customerEmail = r.IsDBNull(0) ? null : r.GetString(0);
+                    customerPhone = r.IsDBNull(1) ? null : r.GetString(1);
                 }
             }
 
+            var cName = order.GetString("customerName");
+            var cDoc = order.GetString("customerDocument");
+            var customer = new JsonObject
+            {
+                ["name"] = string.IsNullOrWhiteSpace(cName) ? "Consumidor final" : cName,
+                ["document"] = string.IsNullOrWhiteSpace(cDoc) ? null : cDoc,
+                ["email"] = customerEmail,
+                ["phone"] = customerPhone,
+                ["address"] = null
+            };
+
             var paySpec = SalesEndpoints.OrderSpec.Children[1];
-            var pmIds = order.Children[1]
-                .Select(p => (Guid)p.Get(paySpec, "paymentMethodId")!)
-                .Distinct()
-                .ToArray();
+            var pmIds = order.Children[1].Select(p => (Guid)p.Get(paySpec, "paymentMethodId")!).Distinct().ToArray();
             var pmNames = new Dictionary<Guid, string>(pmIds.Length);
             if (pmIds.Length > 0)
             {
@@ -393,12 +420,32 @@ public static class SalesParityEndpoints
                     pmNames[r.GetGuid(0)] = r.GetString(1);
             }
 
-            string? nfceInfo = null;
+            var paymentsArr = new JsonArray();
+            var methodSummaries = new List<string>();
+            foreach (var p in order.Children[1])
+            {
+                var pmId = (Guid)p.Get(paySpec, "paymentMethodId")!;
+                var pmName = pmNames.GetValueOrDefault(pmId, string.Empty);
+                var amt = (decimal)(p.Get(paySpec, "amount") ?? 0m);
+                var inst = (short)(p.Get(paySpec, "installments") ?? (short)1);
+                var rec = p.Get(paySpec, "receivedAmount") as decimal?;
+                paymentsArr.Add((JsonNode)new JsonObject
+                {
+                    ["method"] = pmName,
+                    ["amount"] = FinanceLedgerService.Scale2(amt).ToString("F2", CultureInfo.InvariantCulture),
+                    ["installments"] = inst,
+                    ["receivedAmount"] = FinanceLedgerService.Scale2(rec ?? amt).ToString("F2", CultureInfo.InvariantCulture)
+                });
+                var mLabel = inst > 1 ? $"{pmName} em {inst}x" : pmName;
+                methodSummaries.Add($"{mLabel.Trim()}: {ContractsEndpoints.FormatMoneyPtBr(amt)}");
+            }
+
+            JsonObject? nfceObj = null;
             await using (var cmd = new NpgsqlCommand("""
-                select series, number, access_key, environment
+                select series, number, access_key, qr_code, consult_url, environment, authorized_at, contingency is not null
                 from fiscal_document
                 where tenant_id = $1 and source_type = 'sales_order' and source_id = $2
-                  and kind in ('nfce', 'nfe') and status = 'authorized'
+                  and kind = 'nfce' and status = 'authorized'
                 order by created_at desc limit 1
                 """, conn))
             {
@@ -407,33 +454,67 @@ public static class SalesParityEndpoints
                 await using var r = await cmd.ExecuteReaderAsync(token);
                 if (await r.ReadAsync(token))
                 {
-                    var s = r.IsDBNull(0) ? "1" : r.GetString(0);
-                    var n = r.IsDBNull(1) ? "-" : r.GetString(1);
-                    var k = r.IsDBNull(2) ? "-" : r.GetString(2);
-                    var env = r.GetString(3);
-                    nfceInfo = $"Doc. Fiscal: Nº {n} Série {s} ({env}) — Chave: {k}";
+                    nfceObj = new JsonObject
+                    {
+                        ["series"] = r.IsDBNull(0) ? null : r.GetString(0),
+                        ["number"] = r.IsDBNull(1) ? null : r.GetString(1),
+                        ["accessKey"] = r.IsDBNull(2) ? null : r.GetString(2),
+                        ["qrCode"] = r.IsDBNull(3) ? null : r.GetString(3),
+                        ["consultUrl"] = r.IsDBNull(4) ? null : r.GetString(4),
+                        ["environment"] = r.GetString(5),
+                        ["authorizedAt"] = r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
+                        ["contingency"] = r.GetBoolean(7)
+                    };
                 }
             }
 
-            return new SalePdfContext(
-                Order: order,
-                CompanyName: companyName,
-                CompanyDoc: companyDoc,
-                CompanyPhone: companyPhone,
-                CompanyAddress: companyAddress,
-                StoreName: storeName,
-                SellerName: sellerName,
-                CustomerName: string.IsNullOrWhiteSpace(customerName) ? "Consumidor Final" : customerName,
-                CustomerDoc: customerDoc,
-                CustomerPhone: customerPhone,
-                CustomerEmail: customerEmail,
-                PaymentMethodNames: pmNames,
-                FiscalInfo: nfceInfo);
+            var itemSpec = SalesEndpoints.OrderSpec.Children[0];
+            var itemDescList = new List<string>(order.Children[0].Count);
+            foreach (var row in order.Children[0])
+            {
+                var qty = (decimal)(row.Get(itemSpec, "quantity") ?? 0m);
+                var qtyStr = qty.ToString("0.####", CultureInfo.InvariantCulture).Replace(".", ",", StringComparison.Ordinal);
+                var unit = row.Get(itemSpec, "unitCode") as string ?? string.Empty;
+                var desc = row.Get(itemSpec, "description") as string ?? string.Empty;
+                itemDescList.Add(string.Join(" ", new[] { qtyStr, unit, desc }.Where(s => !string.IsNullOrWhiteSpace(s))));
+            }
+
+            var total = order.GetDecimal("total");
+            var totalInWords = InWords.Of(total);
+            var extraValues = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["venda.numero"] = order.GetString("code") ?? string.Empty,
+                ["venda.data"] = order.Get("issueDate") is DateOnly idate ? idate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : string.Empty,
+                ["venda.entrega"] = order.Get("deliveryDate") is DateOnly ddate ? ddate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : string.Empty,
+                ["venda.itens"] = string.Join("; ", itemDescList),
+                ["venda.pagamento"] = string.Join("; ", methodSummaries),
+                ["venda.total"] = ContractsEndpoints.FormatMoneyPtBr(total),
+                ["venda.total_extenso"] = totalInWords
+            };
+            if (!string.IsNullOrWhiteSpace(cName))
+                extraValues["cliente.nome"] = cName;
+            else if (customerId is null)
+                extraValues["cliente.nome"] = "Consumidor final";
+            if (!string.IsNullOrWhiteSpace(cDoc))
+                extraValues["cliente.documento"] = ContractsEndpoints.FormatDocument(cDoc);
+
+            var contract = await ContractsEndpoints.BuildPrintContractAsync(
+                conn, caller.CompanyId, ContractsEndpoints.KindSale, order.GetGuid("storeId"), customerId, extraValues, token);
+
+            return new JsonObject
+            {
+                ["company"] = company,
+                ["store"] = store,
+                ["customer"] = customer,
+                ["order"] = GenericCrudEngine.PresentRecord(caller, order, ctx.RequestServices),
+                ["payments"] = paymentsArr,
+                ["totalInWords"] = totalInWords,
+                ["contract"] = contract,
+                ["nfce"] = nfceObj
+            };
         }, ct);
 
-        var code = data.Order.GetString("code") ?? id.ToString("N");
-        var pdfBytes = RenderSaleOrderPdf(data);
-        return Results.File(pdfBytes, "application/pdf", $"venda-{code}.pdf");
+        return Results.Text(payload.ToJsonString(), "application/json");
     }
 
     private static byte[] RenderSaleOrderPdf(SalePdfContext ctx)

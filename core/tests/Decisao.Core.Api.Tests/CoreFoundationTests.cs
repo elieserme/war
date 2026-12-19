@@ -275,9 +275,9 @@ public sealed class CoreFoundationTests
     {
         var insts = FinanceLedgerService.SplitEqualInstallments(new DateOnly(2026, 12, 16), 3, 100.00m, null);
         Assert.Equal(3, insts.Length);
-        Assert.Equal(33.33m, insts[0].Amount);
+        Assert.Equal(33.34m, insts[0].Amount);
         Assert.Equal(33.33m, insts[1].Amount);
-        Assert.Equal(33.34m, insts[2].Amount);
+        Assert.Equal(33.33m, insts[2].Amount);
         Assert.Equal(new DateOnly(2027, 2, 16), insts[2].DueDate);
     }
 
@@ -310,7 +310,9 @@ public sealed class CoreFoundationTests
             "2026-12-16T00:00:00.000Z",
             [new("code", "Código", "text"), new("customer", "Cliente", "text"), new("total", "Total", "money", true)],
             [new Dictionary<string, string?> { ["code"] = "PV-000001", ["customer"] = "Loja; \"A\"", ["total"] = "150.00" }],
-            new Dictionary<string, string> { ["total"] = "150.00" });
+            new Dictionary<string, string> { ["total"] = "150.00" },
+            [],
+            []);
 
         var bytes = ReportsEndpoints.RenderCsv(report);
         Assert.Equal(0xEF, bytes[0]);
@@ -400,29 +402,17 @@ public sealed class CoreFoundationTests
     }
 
     [Fact]
-    public async Task SyncEventHub_IsolatesEventsPerTenant()
+    public async Task SyncChanges_IsolatesEventsPerTenant()
     {
-        var hub = new SyncEventHub();
-        var (subA, readerA) = hub.Subscribe("11111111000111");
-        var (subB, readerB) = hub.Subscribe("22222222000122");
+        var hub = new Changes();
+        using var subA = hub.Subscribe("11111111000111");
+        using var subB = hub.Subscribe("22222222000122");
 
-        try
-        {
-            hub.Publish("11111111000111", "product", "update", "abc");
+        hub.Deliver("11111111000111", ["product"]);
 
-            Assert.True(await readerA.WaitToReadAsync());
-            Assert.True(readerA.TryRead(out var ev));
-            Assert.Equal("product", ev!.Entity);
-            Assert.Equal("update", ev.Action);
-            Assert.Equal("abc", ev.Id);
-
-            Assert.False(readerB.TryRead(out _));
-        }
-        finally
-        {
-            hub.Unsubscribe("11111111000111", subA);
-            hub.Unsubscribe("22222222000122", subB);
-        }
+        await subA.Ready(CancellationToken.None);
+        Assert.Equal(["product"], subA.Take());
+        Assert.Empty(subB.Take());
     }
 
     [Fact]

@@ -4,11 +4,55 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.Extensions.Primitives;
+using Microsoft.Net.Http.Headers;
 
 namespace Decisao.Core.Api.Infrastructure.Http;
 
+public static class Compression
+{
+    public static readonly string[] Encodings = ["zstd", "br", "gzip"];
+
+    public static string? Choose(StringValues acceptEncoding, IReadOnlyList<string> encodings)
+    {
+        if (!StringWithQualityHeaderValue.TryParseList(acceptEncoding, out var accepted))
+            return null;
+
+        string? best = null;
+        var bestQuality = 0.0;
+        foreach (var encoding in encodings)
+        {
+            double? quality = null;
+            foreach (var value in accepted)
+            {
+                if (value.Value.Equals(encoding, StringComparison.OrdinalIgnoreCase))
+                {
+                    quality = value.Quality ?? 1.0;
+                    break;
+                }
+                if (value.Value == "*")
+                    quality ??= value.Quality ?? 1.0;
+            }
+            if (quality > bestQuality)
+            {
+                best = encoding;
+                bestQuality = quality.Value;
+            }
+        }
+        return best;
+    }
+}
+
+public sealed class ZstdCompressionProvider : ICompressionProvider
+{
+    public const int Level = 1;
+    public string EncodingName => "zstd";
+    public bool SupportsFlush => true;
+    public Stream CreateStream(Stream outputStream) => new ZstdSharp.CompressionStream(outputStream, Level, leaveOpen: true);
+}
+
 /// <summary>
-/// Built-in Brotli + Gzip response compression and Prometheus /metrics listener (METRICS_ADDR).
+/// Built-in Zstd + Brotli + Gzip response compression and Prometheus /metrics listener (METRICS_ADDR).
 /// Zero reflection, 100% Native AOT compatible.
 /// </summary>
 public static class CoreCompressionAndMetrics
@@ -18,6 +62,7 @@ public static class CoreCompressionAndMetrics
         services.AddResponseCompression(options =>
         {
             options.EnableForHttps = true;
+            options.Providers.Add<ZstdCompressionProvider>();
             options.Providers.Add<BrotliCompressionProvider>();
             options.Providers.Add<GzipCompressionProvider>();
             options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(

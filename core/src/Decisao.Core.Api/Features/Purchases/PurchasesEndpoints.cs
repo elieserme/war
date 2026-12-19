@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Decisao.Core.Api.Features.Auth;
 using Decisao.Core.Api.Features.Finance;
 using Decisao.Core.Api.Features.Registers;
 using Decisao.Core.Api.Features.Stock;
@@ -197,9 +198,16 @@ public static class PurchasesEndpoints
         return Results.Text(GenericCrudEngine.PresentRecord(caller, updated, ctx.RequestServices).ToJsonString(), "application/json");
     }
 
-    private static async Task<IResult> CancelOrderAsync(HttpContext ctx, Guid id, ReasonRequest req, DbSession db, CancellationToken ct)
+    private static async Task<IResult> CancelOrderAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
-        var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "purchase_orders.update", ct);
+        var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "purchase_orders.approve", ct);
+        var body = await AuthParitySupport.ReadJsonObjectAsync(ctx, ct);
+        var reason = AuthParitySupport.OptionalString(body, "reason")?.Trim();
+        if (string.IsNullOrWhiteSpace(reason))
+            throw ProblemException.Invalid("reason", "não deve estar em branco");
+        if (reason.Length > 1000)
+            throw ProblemException.Invalid("reason", "deve ter no máximo 1000 caracteres");
+
         await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, OrderSpec, id, true, ct)
             ?? throw ProblemException.NotFound();
@@ -212,7 +220,7 @@ public static class PurchasesEndpoints
         var updated = existing.Clone();
         updated.Set("status", "cancelled");
         updated.Set("cancelledAt", tx.Now);
-        updated.Set("cancelReason", req.Reason.Trim());
+        updated.Set("cancelReason", reason);
         await GenericCrudEngine.UpdateRecordAsync(tx, existing, updated, ct);
         await tx.CommitAsync(ct);
 
@@ -231,6 +239,14 @@ public static class PurchasesEndpoints
         if (status is not ("sent" or "partially_received"))
             throw GenericCrudEngine.InvalidDocumentStatus(status, "receber");
 
+        bool hasConfirmed;
+        await using (var chk = tx.CreateCommand("select exists (select 1 from purchase_receipt where tenant_id = $1 and purchase_order_id = $2 and status = 'confirmed')"))
+        {
+            chk.Parameters.AddWithValue(caller.CompanyId);
+            chk.Parameters.AddWithValue(id);
+            hasConfirmed = (bool)(await chk.ExecuteScalarAsync(ct))!;
+        }
+
         var orderItemSpec = OrderSpec.Children[0];
         var receiptItemSpec = ReceiptSpec.Children[0];
         var receipt = new CrudRecord(ReceiptSpec);
@@ -238,8 +254,8 @@ public static class PurchasesEndpoints
         receipt.Set("supplierId", order.GetGuid("supplierId"));
         receipt.Set("warehouseId", order.GetGuid("warehouseId"));
         receipt.Set("paymentTermId", order.GetGuid("paymentTermId"));
-        receipt.Set("freightAmount", 0m);
-        receipt.Set("otherCosts", 0m);
+        receipt.Set("freightAmount", hasConfirmed ? 0m : order.GetDecimal("freightAmount"));
+        receipt.Set("otherCosts", hasConfirmed ? 0m : order.GetDecimal("otherCosts"));
         receipt.Set("generatePayable", true);
 
         foreach (var item in order.Children[0])
@@ -249,13 +265,17 @@ public static class PurchasesEndpoints
             var remaining = StockService.Scale(qty - rec, 4);
             if (remaining <= 0m) continue;
 
+            var itemDisc = (decimal)(item.Get(orderItemSpec, "discountAmount") ?? 0m);
+            var propDisc = qty > 0m ? FinanceLedgerService.Scale2(itemDisc * remaining / qty) : 0m;
+
             var row = new ChildRow(receiptItemSpec.Fields.Count);
             row.Set(receiptItemSpec, "purchaseOrderItemId", item.Id);
             row.Set(receiptItemSpec, "productId", item.Get(orderItemSpec, "productId"));
             row.Set(receiptItemSpec, "description", item.Get(orderItemSpec, "description"));
             row.Set(receiptItemSpec, "quantity", remaining);
             row.Set(receiptItemSpec, "unitCost", item.Get(orderItemSpec, "unitCost"));
-            row.Set(receiptItemSpec, "discountAmount", 0m);
+            row.Set(receiptItemSpec, "discountAmount", propDisc);
+            row.Set(receiptItemSpec, "apportionedCosts", 0m);
             row.Set(receiptItemSpec, "updateSalePrice", false);
             row.Set(receiptItemSpec, "lots", "[]");
             receipt.Children[0].Add(row);
@@ -270,7 +290,7 @@ public static class PurchasesEndpoints
 
         var location = $"{ctx.Request.Scheme}://{ctx.Request.Host}/v1/purchase-receipts/{receipt.Id!.Value}";
         ctx.Response.Headers.Location = location;
-        return Results.Text(GenericCrudEngine.PresentRecord(caller, receipt, ctx.RequestServices).ToJsonString(), "application/json", statusCode: StatusCodes.Status201Created);
+        return GenericCrudEngine.WriteRecordResult(caller, receipt, ctx.RequestServices, StatusCodes.Status201Created);
     }
 
     private static async Task<IResult> ConfirmReceiptAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
@@ -287,6 +307,7 @@ public static class PurchasesEndpoints
         var receipt = existing.Clone();
         var warehouseId = receipt.GetGuid("warehouseId")!.Value;
         await StockService.RequireWarehouseAsync(tx, warehouseId, "warehouseId", ct);
+        await StockService.CheckItemLotsAsync(tx, receipt, 0, required: true, ct);
 
         var itemSpec = ReceiptSpec.Children[0];
         var extraCosts = receipt.GetDecimal("freightAmount") + receipt.GetDecimal("otherCosts");
@@ -306,7 +327,7 @@ public static class PurchasesEndpoints
             var totalWithCosts = itemTotals[i] + apportioned[i];
             var effectiveUnitCost = StockService.Scale(totalWithCosts / qty, 4);
 
-            lines.Add(new StockLine(pid, qty, effectiveUnitCost, $"Recebimento {receipt.GetString("code")}"));
+            lines.Add(new StockLine(pid, qty, effectiveUnitCost, $"Recebimento {receipt.GetString("code")}", StockService.ItemLots(itemSpec, row)));
             var updateSale = row.Get(itemSpec, "updateSalePrice") is true;
             var newSale = row.Get(itemSpec, "newSalePrice") as decimal?;
             costUpdates.Add((pid, effectiveUnitCost, updateSale && newSale.HasValue ? newSale.Value : null));
@@ -347,17 +368,21 @@ public static class PurchasesEndpoints
             {
                 var baseDate = receipt.Get("invoiceDate") as DateOnly? ?? DateOnly.FromDateTime(DateTime.UtcNow);
                 var installments = await FinanceLedgerService.BuildInstallmentsFromTermAsync(tx, receipt.GetGuid("paymentTermId"), baseDate, total, ct);
+                var invNum = receipt.GetString("invoiceNumber");
+                var titleDesc = string.IsNullOrWhiteSpace(invNum)
+                    ? $"Compra {receipt.GetString("code")}"
+                    : $"Compra {receipt.GetString("code")} (NF {invNum.Trim()})";
                 await FinanceLedgerService.CreateTitleAsync(tx, new TitleCreateRequest(
                     Kind: "payable",
                     PartnerId: receipt.GetGuid("supplierId"),
-                    Description: $"Compra {receipt.GetString("code")}",
+                    Description: titleDesc,
                     CategoryId: categoryId.Value,
                     StoreId: null,
                     IssueDate: baseDate,
                     TotalAmount: total,
                     SourceType: "purchase_receipt",
                     SourceId: id,
-                    DocumentNumber: receipt.GetString("invoiceNumber"),
+                    DocumentNumber: invNum,
                     Installments: installments), ct);
             }
         }
@@ -388,7 +413,11 @@ public static class PurchasesEndpoints
             var itemSpec = ReceiptSpec.Children[0];
             var notes = $"Cancelamento de {receipt.GetString("code")}";
             var lines = receipt.Children[0]
-                .Select(r => new StockLine((Guid)r.Get(itemSpec, "productId")!, (decimal)r.Get(itemSpec, "quantity")!, Notes: notes))
+                .Select(r => new StockLine(
+                    (Guid)r.Get(itemSpec, "productId")!,
+                    (decimal)r.Get(itemSpec, "quantity")!,
+                    Notes: notes,
+                    Lots: StockService.ItemLots(itemSpec, r)))
                 .ToArray();
 
             await StockService.MoveLinesAsync(
@@ -415,19 +444,30 @@ public static class PurchasesEndpoints
         if (existingOrder is null) return;
 
         var order = existingOrder.Clone();
+        if (sign > 0)
+        {
+            var orderStatus = order.GetString("status") ?? string.Empty;
+            if (orderStatus is not ("sent" or "partially_received"))
+                throw ProblemException.Conflict("invalid_status", $"O pedido {order.GetString("code")} está em {orderStatus} e não pode ser recebido.");
+        }
         var orderItemSpec = OrderSpec.Children[0];
         var receiptItemSpec = ReceiptSpec.Children[0];
 
-        foreach (var rItem in receipt.Children[0])
+        for (var i = 0; i < receipt.Children[0].Count; i++)
         {
+            var rItem = receipt.Children[0][i];
             var orderItemId = rItem.Get(receiptItemSpec, "purchaseOrderItemId") as Guid?;
             if (orderItemId is null) continue;
             var target = order.Children[0].FirstOrDefault(o => o.Id == orderItemId.Value);
             if (target is null) continue;
 
+            var ordered = (decimal)target.Get(orderItemSpec, "quantity")!;
             var current = (decimal)target.Get(orderItemSpec, "receivedQuantity")!;
             var delta = (decimal)rItem.Get(receiptItemSpec, "quantity")! * sign;
-            target.Set(orderItemSpec, "receivedQuantity", Math.Max(StockService.Scale(current + delta, 4), 0m));
+            var next = current + delta;
+            if (sign > 0 && next > ordered)
+                throw ProblemException.Invalid($"items[{i}].quantity", $"Recebimento maior que o saldo do pedido ({StockService.Scale(ordered - current, 4)}).");
+            target.Set(orderItemSpec, "receivedQuantity", Math.Max(StockService.Scale(next, 4), 0m));
         }
 
         var allReceived = order.Children[0].All(o => (decimal)o.Get(orderItemSpec, "receivedQuantity")! >= (decimal)o.Get(orderItemSpec, "quantity")!);
@@ -552,6 +592,16 @@ public static class PurchasesEndpoints
             await RequireActiveSupplierAsync(tx, record.GetGuid("supplierId"), ct);
             await StockService.RequireWarehouseAsync(tx, record.GetGuid("warehouseId"), "warehouseId", ct);
             await ComputeTotalsAndNamesAsync(tx, record, ReceiptSpec.Children[0], assignLineNumbers: false, ct);
+
+            var itemSpec = ReceiptSpec.Children[0];
+            var extraCosts = record.GetDecimal("freightAmount") + record.GetDecimal("otherCosts");
+            var itemTotals = record.Children[0].Select(r => (decimal)r.Get(itemSpec, "total")!).ToArray();
+            var itemQtys = record.Children[0].Select(r => (decimal)r.Get(itemSpec, "quantity")!).ToArray();
+            var apportioned = Apportion(extraCosts, itemTotals, itemQtys);
+            for (var i = 0; i < record.Children[0].Count; i++)
+                record.Children[0][i].Set(itemSpec, "apportionedCosts", apportioned[i]);
+
+            await StockService.CheckItemLotsAsync(tx, record, 0, required: false, ct);
         }
 
         public Task BeforeDeleteAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct)

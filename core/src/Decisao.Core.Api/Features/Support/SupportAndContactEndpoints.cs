@@ -68,9 +68,6 @@ public static class SupportAndContactEndpoints
         support.MapPost("/tickets/{id:guid}/messages", ReplyTicketAsync)
             .WithSummary("Reply to an open support ticket");
 
-        support.MapPost("/tickets/{id:guid}/close", CloseTicketAsync)
-            .WithSummary("Close a support ticket");
-
         routes.MapPost("/v1/contact", SubmitContactAsync)
             .WithTags("Contact")
             .WithSummary("Public marketing website contact form submission");

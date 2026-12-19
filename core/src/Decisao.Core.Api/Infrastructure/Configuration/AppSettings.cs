@@ -61,9 +61,22 @@ public sealed class AppSettings
     public string MercadoPagoPublicKey { get; init; } = string.Empty;
     public string MercadoPagoWebhookSecret { get; init; } = string.Empty;
     public string MercadoPagoNotificationUrl { get; init; } = string.Empty;
+    public string MercadoPagoApiUrl { get; init; } = "https://api.mercadopago.com";
     public string ExpoPushAccessToken { get; init; } = string.Empty;
+    public string ExpoPushApiUrl { get; init; } = "https://exp.host/--/api/v2/push/send";
     public string GoogleClientId { get; init; } = string.Empty;
     public string AppleClientId { get; init; } = string.Empty;
+    public string[] GoogleClientIds { get; init; } = [];
+    public string[] AppleClientIds { get; init; } = [];
+    public string GoogleJwksUrl { get; init; } = "https://www.googleapis.com/oauth2/v3/certs";
+    public string AppleJwksUrl { get; init; } = "https://appleid.apple.com/auth/keys";
+
+    // External lookups + SQL tenant guard
+    public bool ExternalLookupsEnabled { get; init; } = true;
+    public string BrasilApiUrl { get; init; } = "https://brasilapi.com.br/api";
+    public string ViaCepUrl { get; init; } = "https://viacep.com.br";
+    public string IbgeUrl { get; init; } = "https://servicodados.ibge.gov.br";
+    public bool TenantSqlCheck { get; init; }
 
     // Local Fiscal Worker (JIT isolated process for NF-e / NFC-e via Unimake.DFe)
     public string FiscalWorkerUrl { get; init; } = "http://127.0.0.1:8085";
@@ -175,9 +188,21 @@ public sealed class AppSettings
             MercadoPagoPublicKey = (get("MERCADOPAGO_PUBLIC_KEY") ?? string.Empty).Trim(),
             MercadoPagoWebhookSecret = (get("MERCADOPAGO_WEBHOOK_SECRET") ?? string.Empty).Trim(),
             MercadoPagoNotificationUrl = (get("MERCADOPAGO_NOTIFICATION_URL") ?? string.Empty).Trim(),
+            MercadoPagoApiUrl = Text("MERCADOPAGO_API_URL", "https://api.mercadopago.com").TrimEnd('/'),
             ExpoPushAccessToken = (get("EXPO_PUSH_ACCESS_TOKEN") ?? string.Empty).Trim(),
-            GoogleClientId = (get("GOOGLE_CLIENT_ID") ?? string.Empty).Trim(),
-            AppleClientId = (get("APPLE_CLIENT_ID") ?? string.Empty).Trim(),
+            ExpoPushApiUrl = Text("EXPO_PUSH_API_URL", "https://exp.host/--/api/v2/push/send").TrimEnd('/'),
+            GoogleClientId = (get("GOOGLE_CLIENT_IDS") ?? get("GOOGLE_CLIENT_ID") ?? string.Empty).Trim(),
+            AppleClientId = (get("APPLE_CLIENT_IDS") ?? get("APPLE_CLIENT_ID") ?? string.Empty).Trim(),
+            GoogleClientIds = ParseCsv(get("GOOGLE_CLIENT_IDS") ?? get("GOOGLE_CLIENT_ID")),
+            AppleClientIds = ParseCsv(get("APPLE_CLIENT_IDS") ?? get("APPLE_CLIENT_ID")),
+            GoogleJwksUrl = Text("GOOGLE_JWKS_URL", "https://www.googleapis.com/oauth2/v3/certs").Trim(),
+            AppleJwksUrl = Text("APPLE_JWKS_URL", "https://appleid.apple.com/auth/keys").Trim(),
+
+            ExternalLookupsEnabled = Flag("EXTERNAL_LOOKUPS_ENABLED", true),
+            BrasilApiUrl = Text("BRASILAPI_URL", "https://brasilapi.com.br/api").TrimEnd('/'),
+            ViaCepUrl = Text("VIACEP_URL", "https://viacep.com.br").TrimEnd('/'),
+            IbgeUrl = Text("IBGE_URL", "https://servicodados.ibge.gov.br").TrimEnd('/'),
+            TenantSqlCheck = Flag("TENANT_SQL_CHECK", false),
 
             FiscalWorkerUrl = Text("FISCAL_WORKER_URL", "http://127.0.0.1:8085").TrimEnd('/'),
             FiscalWorkerSecret = (get("FISCAL_WORKER_SECRET") ?? string.Empty).Trim(),
@@ -226,41 +251,58 @@ public sealed class AppSettings
         return [.. origins];
     }
 
+    private static string[] ParseCsv(string? raw) =>
+        string.IsNullOrWhiteSpace(raw)
+            ? []
+            : raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                 .Where(s => s.Length > 0)
+                 .ToArray();
+
     public string BuildNpgsqlConnectionString()
     {
-        var uri = new Uri(DatabaseUrl);
-        var userInfo = uri.UserInfo.Split(':', 2);
-        var builder = new Npgsql.NpgsqlConnectionStringBuilder
+        Npgsql.NpgsqlConnectionStringBuilder builder;
+        if (DatabaseUrl.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) ||
+            DatabaseUrl.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
         {
-            Host = uri.Host,
-            Port = uri.Port > 0 ? uri.Port : 5432,
-            Database = uri.AbsolutePath.TrimStart('/'),
-            Username = userInfo.Length > 0 ? Uri.UnescapeDataString(userInfo[0]) : string.Empty,
-            Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty,
-            MaxPoolSize = Math.Max(DatabaseMaxConnections, 1),
-            Timeout = Math.Max((int)Math.Ceiling(DatabaseAcquisitionTimeout.TotalSeconds), 1),
-            NoResetOnClose = true,
-            // Prepare a statement on a connection from its second use, as pgx does by default: without
-            // it PostgreSQL plans every statement on every request (up to half the time of the dashboard).
-            // Keep offset/limit as literals in the text: PostgreSQL never caches a generic plan for a
-            // parameter offset, and a page seen once is never prepared (min usages 2), so they do not churn it.
-            MaxAutoPrepare = 256,
-            AutoPrepareMinUsages = 2,
-            IncludeErrorDetail = false
-        };
-
-        if (!string.IsNullOrEmpty(uri.Query))
-        {
-            foreach (var pair in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+            var uri = new Uri(DatabaseUrl);
+            var userInfo = uri.UserInfo.Split(':', 2);
+            builder = new Npgsql.NpgsqlConnectionStringBuilder
             {
-                var kv = pair.Split('=', 2);
-                if (kv.Length == 2 && kv[0].Equals("sslmode", StringComparison.OrdinalIgnoreCase))
+                Host = uri.Host,
+                Port = uri.Port > 0 ? uri.Port : 5432,
+                Database = uri.AbsolutePath.TrimStart('/'),
+                Username = userInfo.Length > 0 ? Uri.UnescapeDataString(userInfo[0]) : string.Empty,
+                Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty,
+            };
+
+            if (!string.IsNullOrEmpty(uri.Query))
+            {
+                foreach (var pair in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
                 {
-                    if (Enum.TryParse<Npgsql.SslMode>(kv[1], ignoreCase: true, out var mode))
-                        builder.SslMode = mode;
+                    var kv = pair.Split('=', 2);
+                    if (kv.Length == 2 && kv[0].Equals("sslmode", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (Enum.TryParse<Npgsql.SslMode>(kv[1], ignoreCase: true, out var mode))
+                            builder.SslMode = mode;
+                    }
                 }
             }
         }
+        else
+        {
+            builder = new Npgsql.NpgsqlConnectionStringBuilder(DatabaseUrl);
+        }
+
+        builder.MaxPoolSize = Math.Max(DatabaseMaxConnections, 1);
+        builder.Timeout = Math.Max((int)Math.Ceiling(DatabaseAcquisitionTimeout.TotalSeconds), 1);
+        builder.NoResetOnClose = true;
+        // Prepare a statement on a connection from its second use, as pgx does by default: without
+        // it PostgreSQL plans every statement on every request (up to half the time of the dashboard).
+        // Keep offset/limit as literals in the text: PostgreSQL never caches a generic plan for a
+        // parameter offset, and a page seen once is never prepared (min usages 2), so they do not churn it.
+        builder.MaxAutoPrepare = 256;
+        builder.AutoPrepareMinUsages = 2;
+        builder.IncludeErrorDetail = false;
 
         return builder.ConnectionString;
     }

@@ -51,10 +51,10 @@ public static class CompanyParityEndpoints
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "company.update", ct);
         var bytes = await AuthParitySupport.ReadUploadBytesAsync(ctx.Request, settings.MaxUploadBytes, ct);
-        var (ext, contentType) = ImageService.DetectImageFormat(bytes);
+        var processed = ImageProcessor.Process(bytes);
 
-        var key = $"{caller.CompanyId}/company/logo/{Guid.CreateVersion7()}{ext}";
-        await AuthParitySupport.UploadWithThumbAsync(images, key, bytes, contentType, ct);
+        var key = $"{caller.CompanyId}/company/logo/{Guid.CreateVersion7()}.{processed.Extension}";
+        await AuthParitySupport.UploadProcessedAsync(images, key, processed, ct);
 
         string? previousPath;
         CompanyRow updated;
@@ -150,12 +150,20 @@ public static class CompanyParityEndpoints
     // Company Settings (company.settings JSONB)
     // -------------------------------------------------------------------------
 
-    private readonly record struct ParsedSettings(
+    internal readonly record struct ParsedSettings(
         decimal MaxDiscountPercentWithoutApproval,
         int QuoteValidityDays,
         int DefaultWarrantyDays,
         bool AllowNegativeStock,
         bool RequireCashSession);
+
+    internal static async Task<ParsedSettings> LoadSettingsAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, string tenantId, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("select settings::text from public.company where id = $1", conn, tx);
+        cmd.Parameters.AddWithValue(tenantId);
+        var raw = await cmd.ExecuteScalarAsync(ct) as string;
+        return ParseSettings(raw);
+    }
 
     private static async Task<IResult> GetSettingsAsync(HttpContext ctx, DbSession db, CancellationToken ct)
     {

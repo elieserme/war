@@ -274,37 +274,47 @@ public sealed class ImageService
     public string? ThumbUrlOf(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
+        return Storage.GetUrl(ThumbKeyOf(path), _presignTtl);
+    }
+
+    public static string ThumbKeyOf(string path)
+    {
         var dot = path.LastIndexOf('.');
-        var thumbPath = dot > 0 ? $"{path[..dot]}-thumb{path[dot..]}" : $"{path}-thumb";
-        return Storage.GetUrl(thumbPath, _presignTtl);
+        return dot > 0 ? $"{path[..dot]}_thumb{path[dot..]}" : $"{path}_thumb";
     }
 
     public async Task<string> UploadAsync(HttpRequest request, string tenantId, string folder, Guid entityId, CancellationToken ct)
     {
+        var (key, _) = await UploadWithFormAsync(request, tenantId, folder, entityId, ct);
+        return key;
+    }
+
+    public async Task<(string Key, IFormCollection Form)> UploadWithFormAsync(HttpRequest request, string tenantId, string folder, Guid entityId, CancellationToken ct)
+    {
+        if (!request.HasFormContentType)
+            throw ProblemException.UnsupportedMediaType();
+
+        var form = await request.ReadFormAsync(ct);
+        var file = form.Files.GetFile("file")
+            ?? throw ProblemException.Invalid("file", "Envie uma imagem no campo 'file'.");
+        if (file.Length <= 0)
+            throw ProblemException.Invalid("file", "Arquivo vazio.");
+        if (file.Length > _maxUploadBytes)
+            throw new ProblemException(StatusCodes.Status413PayloadTooLarge, "payload_too_large", "Arquivo muito grande", "A imagem passa do limite de 10 MB.");
+
         byte[] bytes;
-        if (request.HasFormContentType)
+        await using (var ms = new MemoryStream((int)file.Length))
         {
-            var form = await request.ReadFormAsync(ct);
-            var file = form.Files.FirstOrDefault() ?? throw ProblemException.Invalid("file", "Envie uma imagem.");
-            if (file.Length <= 0) throw ProblemException.Invalid("file", "Arquivo vazio.");
-            if (file.Length > _maxUploadBytes) throw ProblemException.TooLarge();
-            await using var ms = new MemoryStream((int)file.Length);
             await file.CopyToAsync(ms, ct);
             bytes = ms.ToArray();
         }
-        else
-        {
-            await using var ms = new MemoryStream();
-            await request.Body.CopyToAsync(ms, ct);
-            if (ms.Length <= 0) throw ProblemException.Invalid("file", "Arquivo vazio.");
-            if (ms.Length > _maxUploadBytes) throw ProblemException.TooLarge();
-            bytes = ms.ToArray();
-        }
 
-        var (ext, contentType) = DetectImageFormat(bytes);
-        var key = $"{tenantId}/{folder}/{entityId}/{Guid.CreateVersion7()}{ext}";
-        await Storage.PutAsync(key, bytes, contentType, "public, max-age=31536000, immutable", ct);
-        return key;
+        var processed = ImageProcessor.Process(bytes);
+        var key = $"{tenantId}/{folder}/{entityId}/{Guid.CreateVersion7()}.{processed.Extension}";
+        const string cacheControl = "public, max-age=31536000, immutable";
+        await Storage.PutAsync(key, processed.Image, processed.ContentType, cacheControl, ct);
+        await Storage.PutAsync(ThumbKeyOf(key), processed.Thumbnail, processed.ContentType, cacheControl, ct);
+        return (key, form);
     }
 
     public static (string Ext, string ContentType) DetectImageFormat(ReadOnlySpan<byte> data)

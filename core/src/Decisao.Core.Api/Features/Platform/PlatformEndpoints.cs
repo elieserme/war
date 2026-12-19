@@ -68,12 +68,6 @@ public static class PlatformEndpoints
         group.MapGet("/companies", ListCompaniesAsync)
             .WithSummary("List all tenant companies across the platform (operator only)");
 
-        group.MapPost("/companies/{id}/suspend", SuspendCompanyAsync)
-            .WithSummary("Suspend a tenant company (operator only)");
-
-        group.MapPost("/companies/{id}/activate", ActivateCompanyAsync)
-            .WithSummary("Reactivate a suspended tenant company (operator only)");
-
         group.MapGet("/plans", ListAllPlansAsync)
             .WithSummary("List all billing plans including private/inactive (operator only)");
 
@@ -86,20 +80,30 @@ public static class PlatformEndpoints
 
     private static async Task<IResult> SigninAsync(
         HttpContext ctx,
-        PlatformSigninRequest req,
         DbSession db,
         PasswordHasher hasher,
         JwtService jwt,
+        SecretSealer sealer,
         CancellationToken ct)
     {
-        var email = req.Email.Trim().ToLowerInvariant();
-        var ip = ctx.Connection.RemoteIpAddress?.ToString();
-        var ua = ctx.Request.Headers.UserAgent.ToString();
+        var body = await PlatformShared.ReadJsonObjectAsync(ctx, ct);
+        var emailRaw = PlatformShared.GetString(body, "email")?.Trim() ?? string.Empty;
+        var password = PlatformShared.GetString(body, "password") ?? string.Empty;
 
-        var result = await db.WriteGlobalAsync(async (conn, tx, token) =>
+        var errors = new ValidationErrors();
+        if (!DocumentValidator.IsValidEmail(emailRaw))
+            errors.Add("email", "E-mail inválido.");
+        if (string.IsNullOrWhiteSpace(password))
+            errors.Add("password", "não deve estar em branco");
+        errors.ThrowIfAny();
+
+        var email = DocumentValidator.NormalizeEmail(emailRaw);
+
+        var (response, failureError) = await db.WriteGlobalAsync(async (conn, tx, token) =>
         {
             await using var cmd = new NpgsqlCommand("""
-                select id, email, name, password_hash, role, status, failed_login_count, locked_until
+                select id, email, name, password_hash, role, status, failed_login_count, locked_until,
+                       totp_secret, totp_enabled_at
                 from platform_account
                 where lower(email) = $1
                 for update
@@ -109,12 +113,13 @@ public static class PlatformEndpoints
             Guid id;
             string accEmail, name, passwordHash, role, status;
             int failedCount;
-            DateTimeOffset? lockedUntil;
+            DateTimeOffset? lockedUntil, totpEnabledAt;
+            string? sealedSecret;
 
             await using (var r = await cmd.ExecuteReaderAsync(token))
             {
                 if (!await r.ReadAsync(token))
-                    throw ProblemException.Unauthorized("invalid_credentials", "Credenciais inválidas.");
+                    return ((System.Text.Json.Nodes.JsonObject?)null, ProblemException.Unauthorized("invalid_credentials", "Credenciais inválidas."));
                 id = r.GetGuid(0);
                 accEmail = r.GetString(1);
                 name = r.GetString(2);
@@ -123,19 +128,26 @@ public static class PlatformEndpoints
                 status = r.GetString(5);
                 failedCount = r.GetInt32(6);
                 lockedUntil = r.IsDBNull(7) ? null : r.GetFieldValue<DateTimeOffset>(7);
+                sealedSecret = r.IsDBNull(8) ? null : r.GetString(8);
+                totpEnabledAt = r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9);
             }
 
             var now = DateTimeOffset.UtcNow;
-            if (status != "active")
-                throw ProblemException.Forbidden("account_blocked", "Conta de plataforma bloqueada.");
             if (lockedUntil.HasValue && lockedUntil.Value > now)
-                throw ProblemException.Unauthorized("account_locked", "Conta temporariamente bloqueada por excesso de tentativas.");
+                return ((System.Text.Json.Nodes.JsonObject?)null, ProblemException.Unauthorized("account_locked", "Conta bloqueada por excesso de tentativas. Tente de novo em alguns minutos."));
+            if (status != "active")
+                return ((System.Text.Json.Nodes.JsonObject?)null, ProblemException.Forbidden("account_blocked", "Esta conta está bloqueada."));
 
-            var valid = await hasher.VerifyAsync(req.Password, passwordHash, token);
+            var valid = await hasher.VerifyAsync(password, passwordHash, token);
             if (!valid)
             {
                 var nextFailed = failedCount + 1;
-                DateTimeOffset? nextLock = nextFailed >= 5 ? now.AddMinutes(15) : null;
+                DateTimeOffset? nextLock = null;
+                if (nextFailed >= PlatformShared.MaxFailedLogins)
+                {
+                    nextFailed = 0;
+                    nextLock = now.AddMinutes(15);
+                }
                 await using var failCmd = new NpgsqlCommand(
                     "update platform_account set failed_login_count = $1, locked_until = $2, updated_at = $3 where id = $4",
                     conn, tx);
@@ -144,53 +156,60 @@ public static class PlatformEndpoints
                 failCmd.Parameters.AddWithValue(now);
                 failCmd.Parameters.AddWithValue(id);
                 await failCmd.ExecuteNonQueryAsync(token);
-                throw ProblemException.Unauthorized("invalid_credentials", "Credenciais inválidas.");
+                return ((System.Text.Json.Nodes.JsonObject?)null, ProblemException.Unauthorized("invalid_credentials", "Credenciais inválidas."));
             }
 
-            var sessionId = Guid.CreateVersion7();
-            var familyId = Guid.CreateVersion7();
-            var rawToken = RandomNumberGenerator.GetBytes(32);
-            var tokenHash = Convert.ToHexString(SHA256.HashData(rawToken)).ToLowerInvariant();
-            var expiresAt = now.AddHours(8);
-
-            await using var sessCmd = new NpgsqlCommand("""
-                insert into platform_session (id, account_id, family_id, token_hash, expires_at, user_agent, ip, created_at)
-                values ($1, $2, $3, $4, $5, $6, $7, $8)
-                """, conn, tx);
-            sessCmd.Parameters.AddWithValue(sessionId);
-            sessCmd.Parameters.AddWithValue(id);
-            sessCmd.Parameters.AddWithValue(familyId);
-            sessCmd.Parameters.AddWithValue(tokenHash);
-            sessCmd.Parameters.AddWithValue(expiresAt);
-            sessCmd.Parameters.AddWithValue(string.IsNullOrEmpty(ua) ? DBNull.Value : ua[..Math.Min(ua.Length, 500)]);
-            sessCmd.Parameters.AddWithValue((object?)ip ?? DBNull.Value);
-            sessCmd.Parameters.AddWithValue(now);
-            await sessCmd.ExecuteNonQueryAsync(token);
-
-            await using var updCmd = new NpgsqlCommand(
-                "update platform_account set failed_login_count = 0, locked_until = null, last_login_at = $1, updated_at = $1 where id = $2",
-                conn, tx);
-            updCmd.Parameters.AddWithValue(now);
-            updCmd.Parameters.AddWithValue(id);
-            await updCmd.ExecuteNonQueryAsync(token);
-
-            var accessToken = jwt.Issue(
+            var challengeExp = now.AddMinutes(5);
+            var challenge = jwt.Issue(
                 userId: id,
                 email: accEmail,
                 roles: [$"platform:{role}"],
-                companyId: PlatformTenantMarker,
+                companyId: PlatformShared.PlatformChallengeMarker,
                 membershipId: id,
-                sessionId: sessionId,
+                sessionId: Guid.CreateVersion7(),
                 issuedAt: now,
-                expiresAt: expiresAt);
+                expiresAt: challengeExp);
 
-            return new PlatformAuthResponse(
-                accessToken,
-                FormatInstant(expiresAt),
-                new PlatformAccountDto(id.ToString(), accEmail, name, role));
+            var payload = new System.Text.Json.Nodes.JsonObject
+            {
+                ["step"] = totpEnabledAt.HasValue ? "totp" : "setup",
+                ["challenge"] = challenge,
+                ["challengeExpiresAt"] = FormatInstant(challengeExp),
+            };
+
+            if (!totpEnabledAt.HasValue)
+            {
+                string plainSecret;
+                if (!string.IsNullOrEmpty(sealedSecret))
+                {
+                    try { plainSecret = sealer.UnsealString(sealedSecret); }
+                    catch { plainSecret = TotpHelper.GenerateSecretBase32(); }
+                }
+                else
+                {
+                    plainSecret = TotpHelper.GenerateSecretBase32();
+                }
+
+                var newSealed = sealer.SealString(plainSecret);
+                await using var saveSecret = new NpgsqlCommand(
+                    "update platform_account set totp_secret = $1, updated_at = $2 where id = $3",
+                    conn, tx);
+                saveSecret.Parameters.AddWithValue(newSealed);
+                saveSecret.Parameters.AddWithValue(now);
+                saveSecret.Parameters.AddWithValue(id);
+                await saveSecret.ExecuteNonQueryAsync(token);
+
+                payload["secret"] = plainSecret;
+                payload["otpauthUrl"] = TotpHelper.BuildOtpAuthUri("decisao.net admin", accEmail, plainSecret);
+            }
+
+            return (payload, (ProblemException?)null);
         }, ct);
 
-        return Results.Json(result, AppJsonContext.Default.PlatformAuthResponse);
+        if (failureError is not null)
+            throw failureError;
+
+        return PlatformShared.JsonOk(response!);
     }
 
     private static async Task<IResult> ListCompaniesAsync(HttpContext ctx, DbSession db, CancellationToken ct)

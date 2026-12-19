@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Decisao.Core.Api.Features.Contracts;
 using Decisao.Core.Api.Features.Finance;
 using Decisao.Core.Api.Features.Fiscal;
 using Decisao.Core.Api.Features.Reports;
@@ -266,6 +267,13 @@ public static partial class ServiceOrdersParityEndpoints
         var storageKey = $"{caller.CompanyId}/service-orders/{id}/attachments/{attachmentId}{ext}";
         await storage.PutAsync(storageKey, data, mimeType, "private, max-age=86400", ct);
 
+        string? thumbKey = null;
+        if (!isPdf)
+        {
+            thumbKey = ImageService.ThumbKeyOf(storageKey);
+            await storage.PutAsync(thumbKey, data, mimeType, "private, max-age=86400", ct);
+        }
+
         var checksum = Convert.ToHexStringLower(SHA256.HashData(data));
         ServiceOrderAttachmentResponse created;
 
@@ -292,7 +300,7 @@ public static partial class ServiceOrdersParityEndpoints
                     tenant_id, id, entity_type, entity_id, kind, path, thumb_path,
                     file_name, mime_type, size_bytes, checksum_sha256, description,
                     created_at, created_by, updated_at, updated_by)
-                values ($1, $2, $3, $4, $5, $6, null, $7, $8, $9, $10, $11, $12, $13, $12, $13)
+                values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $13, $14)
                 """))
             {
                 ins.Parameters.AddWithValue(caller.CompanyId);
@@ -301,6 +309,7 @@ public static partial class ServiceOrdersParityEndpoints
                 ins.Parameters.AddWithValue(id);
                 ins.Parameters.AddWithValue(kind);
                 ins.Parameters.AddWithValue(storageKey);
+                ins.Parameters.AddWithValue((object?)thumbKey ?? DBNull.Value);
                 ins.Parameters.AddWithValue(fileName);
                 ins.Parameters.AddWithValue(mimeType);
                 ins.Parameters.AddWithValue(data.Length);
@@ -321,13 +330,14 @@ public static partial class ServiceOrdersParityEndpoints
                 Size: data.Length,
                 Description: description,
                 Url: images.UrlOf(storageKey),
-                ThumbUrl: null,
+                ThumbUrl: thumbKey is null ? null : images.UrlOf(thumbKey),
                 CreatedAt: FormatInstant(tx.Now),
                 CreatedBy: caller.UserId);
         }
         catch (Exception ex) when (hasClientId && ex is DbConflictException or PostgresException)
         {
             await SafeDeleteStorageAsync(storage, storageKey);
+            if (thumbKey is not null) await SafeDeleteStorageAsync(storage, thumbKey);
             var replay = await db.ReadAsync(caller.CompanyId, (conn, token) =>
                 FindAttachmentAsync(conn, null, caller.CompanyId, id, attachmentId, images, token), ct);
             if (replay is not null) return Results.Ok(replay);
@@ -336,6 +346,7 @@ public static partial class ServiceOrdersParityEndpoints
         catch
         {
             await SafeDeleteStorageAsync(storage, storageKey);
+            if (thumbKey is not null) await SafeDeleteStorageAsync(storage, thumbKey);
             throw;
         }
 
@@ -463,7 +474,7 @@ public static partial class ServiceOrdersParityEndpoints
         await GenericCrudEngine.UpdateRecordAsync(tx, existing, updated, ct);
         await tx.CommitAsync(ct);
 
-        return GenericCrudEngine.WriteRecordResult(caller, updated, ctx.RequestServices);
+        return await ServiceOrdersEndpoints.ReturnPresentedAsync(ctx, db, caller, id, ct);
     }
 
     // ---- 5. PUT /v1/service-orders/{id}/items
@@ -506,10 +517,6 @@ public static partial class ServiceOrdersParityEndpoints
         GenericCrudEngine.RequireEditableStatus(existing, EditableStatuses);
 
         var itemSpec = ServiceOrdersEndpoints.OrderSpec.Children[1];
-        var previousReservedParts = existing.GetBool("stockReserved")
-            ? ExtractUnappliedPartLines(existing, itemSpec)
-            : [];
-
         var updated = existing.Clone();
         updated.Children[1].Clear();
 
@@ -527,23 +534,13 @@ public static partial class ServiceOrdersParityEndpoints
             updated.Children[1].Add(row);
         }
 
-        // Recompute line numbers, product/service kinds, descriptions, prices, subtotals, and total
+        // Recompute line numbers, product/service kinds, descriptions, prices, subtotals, total, and rebalance reservations
         await ServiceOrdersEndpoints.OrderSpec.Hooks.ValidateAsync(tx, caller, updated, existing, ct);
-
-        if (updated.GetBool("stockReserved"))
-        {
-            var warehouseId = updated.GetGuid("warehouseId")!.Value;
-            if (previousReservedParts.Length > 0)
-                await StockService.ReleaseAsync(tx, warehouseId, previousReservedParts, ct);
-            var newParts = ExtractUnappliedPartLines(updated, itemSpec);
-            if (newParts.Length > 0)
-                await StockService.ReserveAsync(tx, warehouseId, newParts, ct);
-        }
 
         await GenericCrudEngine.UpdateRecordAsync(tx, existing, updated, ct);
         await tx.CommitAsync(ct);
 
-        return GenericCrudEngine.WriteRecordResult(caller, updated, ctx.RequestServices);
+        return await ServiceOrdersEndpoints.ReturnPresentedAsync(ctx, db, caller, id, ct);
     }
 
     // ---- 6. POST /v1/service-orders/{id}/nfe
@@ -842,113 +839,114 @@ public static partial class ServiceOrdersParityEndpoints
         HttpContext ctx,
         Guid id,
         DbSession db,
-        IFileStorage storage,
         CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "service_orders.read", ct);
 
-        var data = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
+        var payload = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             var order = await GenericCrudEngine.FindRecordAsync(conn, null, caller.CompanyId, ServiceOrdersEndpoints.OrderSpec, id, false, token)
                 ?? throw ProblemException.NotFound();
 
             EnforceOrderVisibility(caller, order);
+            await ServiceOrdersEndpoints.OrderSpec.Hooks.PreloadAsync(conn, null, caller, [order], token);
 
-            string companyName = string.Empty;
-            string? companyPhone = null, companyAddress = null;
-            await using (var cmd = new NpgsqlCommand("""
-                select coalesce(nullif(trade_name, ''), legal_name), phone, street, number, district, city, state, zip_code
-                from company where id = $1
-                """, conn))
+            var company = await ContractsEndpoints.LoadCompanyPartyAsync(conn, caller.CompanyId, token);
+            var store = await ContractsEndpoints.LoadStorePartyAsync(conn, caller.CompanyId, order.GetGuid("storeId"), token);
+
+            JsonObject? customer = null;
+            string? customerAddr = null;
+            var custId = order.GetGuid("customerId");
+            if (custId.HasValue)
             {
+                await using var cmd = new NpgsqlCommand("""
+                    select p.name, p.document, p.email, coalesce(p.phone, p.mobile),
+                           a.street, a.number, a.complement, a.district, a.city, a.state
+                    from partner p
+                    left join lateral (
+                        select street, number, complement, district, city, state
+                        from partner_address
+                        where tenant_id = p.tenant_id and partner_id = p.id
+                        order by is_default desc, (kind = 'main') desc, id
+                        limit 1
+                    ) a on true
+                    where p.tenant_id = $1 and p.id = $2
+                    """, conn);
                 cmd.Parameters.AddWithValue(caller.CompanyId);
+                cmd.Parameters.AddWithValue(custId.Value);
                 await using var r = await cmd.ExecuteReaderAsync(token);
                 if (await r.ReadAsync(token))
                 {
-                    companyName = r.GetString(0);
-                    companyPhone = r.IsDBNull(1) ? null : r.GetString(1);
-                    companyAddress = FormatAddress(
-                        r.IsDBNull(2) ? null : r.GetString(2),
-                        r.IsDBNull(3) ? null : r.GetString(3),
+                    var phone = order.GetString("contactPhone");
+                    if (string.IsNullOrWhiteSpace(phone) && !r.IsDBNull(3)) phone = r.GetString(3);
+                    customerAddr = ContractsEndpoints.FormatAddress(
                         r.IsDBNull(4) ? null : r.GetString(4),
                         r.IsDBNull(5) ? null : r.GetString(5),
                         r.IsDBNull(6) ? null : r.GetString(6),
-                        r.IsDBNull(7) ? null : r.GetString(7));
+                        r.IsDBNull(7) ? null : r.GetString(7),
+                        r.IsDBNull(8) ? null : r.GetString(8),
+                        r.IsDBNull(9) ? null : r.GetString(9));
+                    customer = new JsonObject
+                    {
+                        ["name"] = r.GetString(0),
+                        ["document"] = r.IsDBNull(1) ? null : r.GetString(1),
+                        ["email"] = r.IsDBNull(2) ? null : r.GetString(2),
+                        ["phone"] = phone,
+                        ["address"] = customerAddr
+                    };
                 }
             }
 
-            string? storeName = null;
-            if (order.GetGuid("storeId") is { } storeId)
+            var eqSpec = ServiceOrdersEndpoints.OrderSpec.Children[0];
+            var eqList = new List<string>(order.Children[0].Count);
+            foreach (var row in order.Children[0])
             {
-                await using var cmd = new NpgsqlCommand("select name from store where tenant_id = $1 and id = $2", conn);
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                cmd.Parameters.AddWithValue(storeId);
-                storeName = await cmd.ExecuteScalarAsync(token) as string;
-            }
-
-            string customerName = "-", customerDoc = "-";
-            string? customerPhone = order.GetString("contactPhone"), customerEmail = null;
-            if (order.GetGuid("customerId") is { } custId)
-            {
-                await using var cmd = new NpgsqlCommand(
-                    "select name, document, coalesce(mobile, phone), email from partner where tenant_id = $1 and id = $2", conn);
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                cmd.Parameters.AddWithValue(custId);
-                await using var r = await cmd.ExecuteReaderAsync(token);
-                if (await r.ReadAsync(token))
+                var parts = new List<string>(3);
+                foreach (var fn in new[] { "equipmentType", "brand", "model" })
                 {
-                    customerName = r.GetString(0);
-                    customerDoc = r.IsDBNull(1) ? "-" : r.GetString(1);
-                    if (string.IsNullOrWhiteSpace(customerPhone) && !r.IsDBNull(2)) customerPhone = r.GetString(2);
-                    customerEmail = r.IsDBNull(3) ? null : r.GetString(3);
+                    if (row.Get(eqSpec, fn) is string s && !string.IsNullOrWhiteSpace(s))
+                        parts.Add(s.Trim());
                 }
+                var equipment = string.Join(" ", parts);
+                var marks = new List<string>(2);
+                if (row.Get(eqSpec, "serialNumber") is string sn && !string.IsNullOrWhiteSpace(sn))
+                    marks.Add("série " + sn.Trim());
+                if (row.Get(eqSpec, "imei") is string im && !string.IsNullOrWhiteSpace(im))
+                    marks.Add("IMEI " + im.Trim());
+                if (marks.Count > 0)
+                    equipment += " (" + string.Join(", ", marks) + ")";
+                eqList.Add(equipment);
             }
 
-            string? techName = null;
-            if (order.GetGuid("technicianId") is { } techId)
+            var total = order.GetDecimal("total");
+            var totalInWords = InWords.Of(total);
+            var extraValues = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                await using var cmd = new NpgsqlCommand("select name from custom_user where id = $1", conn);
-                cmd.Parameters.AddWithValue(techId);
-                techName = await cmd.ExecuteScalarAsync(token) as string;
-            }
+                ["os.numero"] = order.GetString("code") ?? string.Empty,
+                ["os.abertura"] = order.GetInstant("openedAt") is { } oa ? oa.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture) : string.Empty,
+                ["os.previsao"] = order.GetInstant("promisedAt") is { } pa ? pa.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : string.Empty,
+                ["os.problema"] = order.GetString("reportedIssue") ?? string.Empty,
+                ["os.equipamentos"] = string.Join("; ", eqList),
+                ["os.garantia_dias"] = ((int)(order.Get("warrantyDays") ?? 90)).ToString(CultureInfo.InvariantCulture),
+                ["os.total"] = ContractsEndpoints.FormatMoneyPtBr(total),
+                ["os.total_extenso"] = totalInWords
+            };
 
-            string? attName = null;
-            if (order.GetGuid("attendantId") is { } attId)
+            var contract = await ContractsEndpoints.BuildPrintContractAsync(
+                conn, caller.CompanyId, ContractsEndpoints.KindServiceOrder, order.GetGuid("storeId"), custId, extraValues, token);
+
+            return new JsonObject
             {
-                await using var cmd = new NpgsqlCommand("select name from custom_user where id = $1", conn);
-                cmd.Parameters.AddWithValue(attId);
-                attName = await cmd.ExecuteScalarAsync(token) as string;
-            }
-
-            return new ServiceOrderPdfContext(
-                Order: order,
-                CompanyName: companyName,
-                CompanyDoc: caller.CompanyId,
-                CompanyPhone: companyPhone,
-                CompanyAddress: companyAddress,
-                StoreName: storeName,
-                CustomerName: customerName,
-                CustomerDoc: customerDoc,
-                CustomerPhone: customerPhone,
-                CustomerEmail: customerEmail,
-                TechnicianName: techName,
-                AttendantName: attName,
-                CustomerSignatureBytes: null,
-                TechnicianSignatureBytes: null);
+                ["company"] = company,
+                ["store"] = store,
+                ["customer"] = customer,
+                ["order"] = GenericCrudEngine.PresentRecord(caller, order, ctx.RequestServices),
+                ["totalInWords"] = totalInWords,
+                ["contract"] = contract
+            };
         }, ct);
 
-        byte[]? custSig = null;
-        if (data.Order.GetString("customerSignaturePath") is { Length: > 0 } cPath)
-            custSig = await SafeReadStorageAsync(storage, cPath, ct);
-
-        byte[]? techSig = null;
-        if (data.Order.GetString("technicianSignaturePath") is { Length: > 0 } tPath)
-            techSig = await SafeReadStorageAsync(storage, tPath, ct);
-
-        var enriched = data with { CustomerSignatureBytes = custSig, TechnicianSignatureBytes = techSig };
-        var code = data.Order.GetString("code") ?? id.ToString("N");
-        var pdfBytes = RenderServiceOrderPdf(enriched);
-        return Results.File(pdfBytes, "application/pdf", $"os-{code}.pdf");
+        return Results.Text(payload.ToJsonString(), "application/json");
     }
 
     private static byte[] RenderServiceOrderPdf(ServiceOrderPdfContext ctx)
@@ -1344,7 +1342,7 @@ public static partial class ServiceOrdersParityEndpoints
         if (!string.IsNullOrWhiteSpace(previousKey))
             await SafeDeleteStorageAsync(storage, previousKey);
 
-        return GenericCrudEngine.WriteRecordResult(caller, updated, ctx.RequestServices);
+        return await ServiceOrdersEndpoints.ReturnPresentedAsync(ctx, db, caller, id, ct);
     }
 
     // ---- Shared helpers

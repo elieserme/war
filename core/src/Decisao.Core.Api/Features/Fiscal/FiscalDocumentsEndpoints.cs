@@ -16,32 +16,6 @@ public static class FiscalDocumentsEndpoints
 {
     public static void MapFiscalDocumentEndpoints(this IEndpointRouteBuilder routes)
     {
-        var fiscal = routes.MapGroup("/v1/fiscal").WithTags("Fiscal");
-
-        fiscal.MapGet("/documents", ListDocumentsAsync)
-            .WithSummary("List fiscal documents (NF-e, NFC-e, NFS-e)");
-
-        fiscal.MapGet("/documents/{id:guid}", GetDocumentAsync)
-            .WithSummary("Get fiscal document details");
-
-        fiscal.MapGet("/documents/{id:guid}/xml", GetDocumentXmlAsync)
-            .WithSummary("Download fiscal document XML");
-
-        fiscal.MapGet("/documents/{id:guid}/pdf", GetDocumentPdfAsync)
-            .WithSummary("Download or render DANFE / DANFSe PDF in memory via PDFsharp 6.x");
-
-        fiscal.MapPost("/documents/{id:guid}/cancel", CancelDocumentAsync)
-            .WithSummary("Cancel an authorized fiscal document via local Unimake.DFe worker or OpenAC.Net.NFSe");
-
-        fiscal.MapPost("/documents/{id:guid}/cce", SendCartaCorrecaoAsync)
-            .WithSummary("Register a Carta de Correção Eletrônica (CC-e) for an authorized NF-e");
-
-        fiscal.MapPost("/inutilizacoes", InutilizarNumeracaoAsync)
-            .WithSummary("Register an NF-e/NFC-e numbering inutilização via local Unimake.DFe worker");
-
-        fiscal.MapGet("/events", ListEventsAsync)
-            .WithSummary("List fiscal events (CC-e and inutilizações)");
-
         routes.MapPost("/v1/sales-orders/{id:guid}/nfe", EmitNfeAsync)
             .WithTags("Fiscal")
             .WithSummary("Emit NF-e (model 55) for a sales order via local Unimake.DFe worker");
