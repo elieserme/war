@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219204502_ReportSharing";
+    public override string LastMigrationId => "20261219213140_AnnualSeatProration";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4226,6 +4226,37 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("alert_record", "fiscal");
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.AnnualSeatCycle", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<DateOnly>("StartDate")
+                    .HasColumnType("date")
+                    .HasColumnName("start_date");
+
+                b.Property<decimal>("AnnualUnitPrice")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("annual_unit_price");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<DateOnly>("RenewalDate")
+                    .HasColumnType("date")
+                    .HasColumnName("renewal_date");
+
+                b.HasKey("TenantId", "StartDate");
+
+                b.ToTable("annual_seat_cycle", "saas", t =>
+                    {
+                        t.HasCheckConstraint("ck_annual_seat_cycle", "annual_unit_price > 0 AND renewal_date = (start_date + INTERVAL '1 year')::date");
+                    });
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.ApprovedPayment", b =>
             {
                 b.Property<Guid>("TenantId")
@@ -4991,6 +5022,55 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "CompanyId", "CreatedAt");
 
                 b.ToTable("revision", "audit");
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.SeatAddon", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("OperationId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("operation_id");
+
+                b.Property<DateOnly>("ActivationDate")
+                    .HasColumnType("date")
+                    .HasColumnName("activation_date");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid?>("InvoiceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("invoice_id");
+
+                b.Property<int>("Quantity")
+                    .HasColumnType("integer")
+                    .HasColumnName("quantity");
+
+                b.Property<DateOnly>("RenewalDate")
+                    .HasColumnType("date")
+                    .HasColumnName("renewal_date");
+
+                b.Property<DateOnly>("StartDate")
+                    .HasColumnType("date")
+                    .HasColumnName("start_date");
+
+                b.HasKey("TenantId", "OperationId");
+
+                b.HasIndex("TenantId", "CompanyId", "InvoiceId")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "RenewalDate", "ActivationDate");
+
+                b.HasIndex("TenantId", "CompanyId", "StartDate", "RenewalDate");
+
+                b.ToTable("seat_addon", "saas", t =>
+                    {
+                        t.HasCheckConstraint("ck_seat_addon", "quantity > 0 AND activation_date >= start_date AND activation_date < renewal_date");
+                    });
             });
 
         modelBuilder.Entity("Decisao.Infrastructure.SeatClaim", b =>
@@ -6055,6 +6135,21 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.AnnualSeatCycle", b =>
+            {
+                b.HasOne("Decisao.Infrastructure.Subscription", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Decisao.Domain.Company", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.ApprovedPayment", b =>
             {
                 b.HasOne("Decisao.Infrastructure.BillingInvoice", null)
@@ -6192,6 +6287,21 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId", "StoreId")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.SeatAddon", b =>
+            {
+                b.HasOne("Decisao.Infrastructure.BillingInvoice", null)
+                    .WithOne()
+                    .HasForeignKey("Decisao.Infrastructure.SeatAddon", "TenantId", "CompanyId", "InvoiceId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Decisao.Infrastructure.AnnualSeatCycle", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "StartDate", "RenewalDate")
+                    .HasPrincipalKey("TenantId", "CompanyId", "StartDate", "RenewalDate")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Decisao.Infrastructure.SeatClaim", b =>

@@ -139,6 +139,8 @@ public sealed class Database : IAsyncLifetime
             GRANT SELECT, INSERT, UPDATE ON identity.account, identity.login_session TO {name};
             GRANT SELECT, INSERT ON identity.tenant_user, identity.company_user, identity.store_user, identity.registration TO {name};
             GRANT SELECT, INSERT ON saas.tenant, saas.subscription, saas.invoice, saas.payment, saas.seat_reservation TO {name};
+            GRANT SELECT, INSERT ON saas.annual_seat_cycle, saas.seat_addon TO {name};
+            GRANT EXECUTE ON FUNCTION saas.additional_seats(date) TO {name};
             GRANT SELECT, INSERT ON saas.seat_claim TO {name};
             GRANT UPDATE (expires_at) ON saas.seat_reservation, saas.seat_claim TO {name};
             GRANT SELECT, INSERT, UPDATE ON organization.company, organization.store, inventory.warehouse TO {name};

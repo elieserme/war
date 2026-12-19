@@ -1304,6 +1304,12 @@ A projeção adicional `saas.seat_claim` acompanha a mesma transação das alter
 
 As quatro tabelas têm RLS forçado e gravações auditadas. Não integram o espelho comercial dos aparelhos. O papel descartável dos testes recebe SELECT e INSERT nas quatro tabelas e UPDATE apenas da expiração da vaga. O provisionamento de planos e faturas em produção exige separar os privilégios da plataforma.
 
+### Vagas anuais proporcionais
+
+A [regra D22](../docs/architecture/07-saas.md) usa o ciclo anual imutável e a empresa pagadora provisionados pela plataforma. A [migration](src/Decisao.Infrastructure/Migrations/20261219213140_AnnualSeatProration.cs) requer `btree_gist` para impedir ciclos sobrepostos. O proprietário da função `saas.additional_seats(date)` precisa conseguir ler o conjunto completo dos adicionais com RLS forçado. A API continua sem BYPASSRLS. Conceder ao papel da API `SELECT` em `saas.annual_seat_cycle`, `SELECT, INSERT` em `saas.seat_addon` e `EXECUTE` em `saas.additional_seats(date)` e `reporting.owns_all_companies(uuid)`. Restringir a inclusão de ciclos ao provisionamento auditado da plataforma. O teste usa papel próprio com permissão de criar dados sintéticos.
+
+Em `/settings/billing`, a [tela](../frontend/src/pages/settings/annual-seats.tsx) usa `GET /v1/billing/annual-seats/quote?quantity=2`. Apenas o proprietário ativo de todas as empresas do tenant na pagadora pode simular e confirmar. O POST em `/v1/billing/annual-seats` recebe um UUID estável `operationId` e os campos da simulação `quantity`, `annualUnitPrice`, `activationDate`, `renewalDate` e `expectedTotal` (valor de `total`). A resposta traz a memória de cálculo e o ID da fatura local, nulo se o total arredondar para zero. Um reenvio idêntico devolve o mesmo resultado. Simulação vencida ou reutilização divergente do ID retorna 409. Assinaturas existentes não recebem preço anual presumido. Não há envio ao provedor neste fluxo.
+
 ### Pesquisa de venda offline
 
 Os clientes podem enviar `provisionalCode` na criação da venda offline, como `M014-000031` no mobile ou `D03-000124` no desktop. O campo é opcional para preservar o reenvio das filas anteriores. O UUID da operação continua sendo a identidade da venda.

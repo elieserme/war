@@ -37,6 +37,8 @@
 
 - D21 (19/12/2026). Qualquer autor pode publicar a própria versão de relatório dentro da empresa. Para publicar entre empresas, o administrador do tenant é o usuário ativo com papel de proprietário em todas as empresas desse tenant. Verificar o conjunto completo na publicação e na leitura. A definição é executada no contexto e com os direitos do leitor. Complementa [relatórios](20-reporting.md) e mantém versões particulares por padrão. O [teste entre empresas](../../backend-next/tests/Decisao.Tests/ReportSharingTests.cs) cobre revogação, outro tenant e perda de autoridade ao cadastrar nova empresa.
 
+- D22 (19/12/2026). Na [assinatura anual](07-saas.md), cobrar vagas adicionais pelos dias restantes do ciclo, incluindo a ativação e excluindo o dia da renovação. Manter o vencimento original. Só pode confirmar o proprietário ativo de todas as empresas do tenant na sessão da empresa pagadora. A regra substitui a pendência de proporcionalidade anual e amplia a capacidade disponível para a contagem de D17. A autorização usa o critério de propriedade de D21 por decisão explícita para cobrança. Os [testes](../../backend-next/tests/Decisao.Tests/AnnualSeatTests.cs) cobrem ano bissexto, limites, concorrência e perda de autoridade.
+
 ## Validações em aberto
 
 | Tema | Evidência para fechar |

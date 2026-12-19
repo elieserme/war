@@ -5,7 +5,8 @@
  * the owner); ?pay=<invoice> opens the payment (the banner). Also the banner of every page.
  */
 import { useState } from 'react';
-import { api, errorMessage } from '@/api/client';
+import { api, ApiError, errorMessage } from '@/api/client';
+import { AnnualSeats, type SeatQuote } from './annual-seats';
 import { useAuth } from '@/auth/auth-context';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { formatCnpj } from '@/shared/documents';
@@ -365,6 +366,47 @@ function Invoices({ manage }: { manage: boolean }) {
 export const planPrice = (price: string) => (Number(price) === 0 ? 'Grátis' : `${formatMoney(price)} por mês`);
 
 export function BillingPage() {
+  const { company, user } = useAuth();
+  const quote = useQuery({
+    queryKey: ['annual-seats', company?.id, user?.id],
+    queryFn: ({ signal }) =>
+      api.get<SeatQuote>(
+        '/billing/annual-seats/quote',
+        { quantity: 1 },
+        { signal },
+      ),
+    retry: false,
+    gcTime: 0,
+  });
+  if (quote.error instanceof ApiError && quote.error.status === 404)
+    return <PlanBillingPage />;
+  return (
+    <>
+      <PageToolbar description="Vagas adicionais da assinatura anual." />
+      {quote.isLoading && <Skeleton className="h-48 w-full" />}
+      {quote.isError && (
+        <FormAlert
+          message={
+            quote.error instanceof ApiError &&
+            quote.error.code === 'annual_cycle_unavailable'
+              ? 'Não há um ciclo anual ativo para esta empresa pagadora.'
+              : errorMessage(quote.error)
+          }
+        />
+      )}
+      {quote.isSuccess && (
+        <AnnualSeats
+          key={JSON.stringify([company?.id, user?.id])}
+          storageKey={JSON.stringify(['annual-seat-order', company?.id, user?.id])}
+          initial={quote.data}
+          payer={company?.tradeName ?? ''}
+        />
+      )}
+    </>
+  );
+}
+
+function PlanBillingPage() {
   const { can } = useAuth();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
