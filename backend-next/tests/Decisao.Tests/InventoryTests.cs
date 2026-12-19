@@ -28,9 +28,17 @@ public sealed partial class IdentityTests
     public async Task OpenInventorySerialTransitRejectsDuplicatesAndStaleLoss()
     {
         using var c = await Shop("820012360001");
+        var origin = (await Call(c,"me")).GetProperty("stores")[0].GetGuid();
         var (fromWarehouseId,productId) = await StockItem(c,"serial");
         var storeId = await Create(c,"stores",new { name = "Destino" });
         var toWarehouseId = Id((await Call(c,"../warehouses?storeId="+storeId))[0]);
+        var role = (await Call(c,"../roles")).EnumerateArray().Single(x => Value(x,"code") == "admin");
+        var email = Email("transfer-receiver");
+        await Create(c,"users/invitations",new { email,roleIds = new[] { Id(role) },storeIds = new[] { origin,storeId } });
+        using var receiver = Client();
+        var auth = await Call(receiver,"invitations/"+await Link(email,"invite")+"/accept",
+            new { name = "Receiver",password = Password });
+        Use(receiver,auth);
         var one = new { code="SR1",quantity=1 };
         var two = new { code="SR2",quantity=1 };
         await Adjust(c,fromWarehouseId,productId,2,10,lots:[one,two]);
@@ -45,8 +53,27 @@ public sealed partial class IdentityTests
         await Call(c,path+"/dispatch",new {});
         await Adjust(c,fromWarehouseId,productId,1,10,409,[one]);
         var receipt = new { id=Ids.New(),items=new[] { new { productId,quantity=1,expectedPending=2 } } };
-        await Call(c,path+"/receive",receipt);
-        var retry = await Call(c,path+"/receive",receipt);
+        await Call(receiver,path+"/receive",receipt);
+        var retry = await Call(receiver,path+"/receive",receipt);
+        await using (var connection = await db.Source.OpenConnectionAsync())
+        await using (var tx = await connection.BeginTransactionAsync())
+        await using (var cmd = connection.CreateCommand())
+        {
+            cmd.Parameters.AddWithValue("actor",Id(auth.GetProperty("user")));
+            cmd.Parameters.AddWithValue("receipt",receipt.id);
+            cmd.CommandText = """
+                SELECT set_config('app.actor_id', @actor::text, true);
+                SELECT set_config('app.tenant_id',tenant_id::text,true),
+                       set_config('app.company_id',company_id::text,true) FROM identity.company_user;
+                """;
+            await cmd.ExecuteNonQueryAsync();
+            cmd.CommandText = """
+                SELECT count(*) FROM audit.revision r, jsonb_array_elements(r.changes) AS item
+                WHERE r.actor_id = @actor AND item->>'entity' = 'StockDocument'
+                  AND item->'snapshot'->>'Id' = @receipt::text AND item->>'action' = 'Added'
+                """;
+            Assert.Equal(1L,await cmd.ExecuteScalarAsync());
+        }
         Assert.Equal("SR2",Value(Assert.Single(retry.GetProperty("items")[0].GetProperty("pendingLots").EnumerateArray()),"code"));
         var loss = new { id=Ids.New(),notes="Perda documentada",items=new[] { new { productId,quantity=1,expectedPending=2,lots=new[] { two } } } };
         await Call(c,path+"/loss",loss,409);
