@@ -1282,3 +1282,7 @@ Criação e edição propagam identidade, registros, endereços e contatos na me
 Os clientes podem enviar `provisionalCode` na criação da venda offline, como `M014-000031` no mobile ou `D03-000124` no desktop. O campo é opcional para preservar o reenvio das filas anteriores. O UUID da operação continua sendo a identidade da venda.
 
 Use `GET /v1/sales-orders?code=M014-000031` ou `GET /v1/sales-orders?code=PV-000001`. A pesquisa exata mantém os filtros de acesso, loja e vendedor. Códigos locais repetidos podem retornar mais de uma venda. Filtre por `storeId` para restringir à loja. Vendas enviadas sem código provisório continuam pesquisáveis pelo definitivo.
+
+### Ranking de produtos
+
+`GET /v1/reports/product-ranking` exige `reports.sales` e respeita a visibilidade de vendas, `storeId`, `sellerId`, `dateFrom` e `dateTo`. O período padrão é o mês atual. O relatório agrega vendas comerciais concluídas por ID do produto, desconta devoluções e ordena pela quantidade líquida em unidades base antes de paginar. Exibe o nome da última venda com quantidade remanescente pela sequência de numeração. O total considera os descontos dos itens e o rateio do desconto geral.

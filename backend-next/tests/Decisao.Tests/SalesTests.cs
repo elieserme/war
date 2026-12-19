@@ -17,6 +17,102 @@ public sealed partial class IdentityTests
     }
 
     [Fact]
+    public async Task SaleRankingUsesStableIdAndPreservesSoldPackage()
+    {
+        using var c = await Shop("870012340007");
+        var (storeId, _, method, _) = await Register(c);
+        var (w, productId) = await StockItem(c);
+        await Adjust(c, w, productId, 30, 4);
+        var variantId = Id((await Call(c, "../variants?productId=" + productId))[0]);
+        var unitId = await UnitId(c, "CX");
+        async Task<Guid> Sell(int factor)
+        {
+            var packageId = await Create(c, "packages", new { variantId, unitId, factor });
+            var amount = factor * 20;
+            return await Create(c, "sales-orders", new { storeId, complete = true,
+                items = new[] { new { productId, packageId, quantity = 1, unitPrice = amount } },
+                payments = new[] { new { paymentMethodId = method, amount, receivedAmount = amount } } });
+        }
+        var first = await Sell(12);
+        (await c.PutAsJsonAsync("../products/" + productId, new { name = "Updated", sku = "ST-none",
+            unitId = await UnitId(c), salePrice = 20 })).EnsureSuccessStatusCode();
+        unitId = await UnitId(c, "PC");
+        await Sell(6);
+        var original = FirstLine((await Call(c, $"../sales-orders/{first}/print")).GetProperty("order"));
+        Assert.Equal("Teste", Value(original, "description"));
+        Assert.Equal("12.0000", Value(original, "factor"));
+        const string report = "../reports/product-ranking";
+        var product = Assert.Single((await Call(c, report)).EnumerateArray());
+        Assert.Equal(productId, product.GetProperty("productId").GetGuid());
+        Assert.Equal("Updated", Value(product, "name"));
+        Assert.Equal("18.0000", Value(product, "baseQuantity"));
+        Assert.Equal("360.00", Value(product, "total"));
+        await Call(c, $"../sales-orders/{first}/cancel", new { reason = "Test" });
+        Assert.Equal("6.0000", Value((await Call(c, report))[0], "baseQuantity"));
+        using var other = await Shop("870012340008");
+        Assert.Empty((await Call(other, report)).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task SaleLastUnitAcrossRegistersAndOfflineRetry()
+    {
+        using var c = await Shop("870012340009");
+        var (storeId, _, method, _) = await Register(c);
+        var (w, productId) = await StockItem(c);
+        await Adjust(c, w, productId, 1, 4);
+        var role = (await Call(c, "../roles")).EnumerateArray().Single(r => Value(r, "code") == "admin");
+        var email = Email("second-register");
+        await Create(c, "users/invitations", new { email, roleIds = new[] { Id(role) }, storeIds = new[] { storeId } });
+        using var second = Client();
+        Use(second, await Call(second, "invitations/" + await Link(email, "invite") + "/accept",
+            new { name = "Operator", password = Password }));
+        var account = await Create(c, "financial-accounts", new { storeId, name = "Second", kind = "cash", openingBalance = 50 });
+        await Create(second, "cash-sessions/open", new { storeId, financialAccountId = account, openingAmount = 50 });
+        var sale = new { id = Ids.New(), storeId, complete = true,
+            items = new[] { new { productId, quantity = 1, unitPrice = 20 } },
+            payments = new[] { new { paymentMethodId = method, amount = 20 } } };
+        const string path = "../sales-orders";
+        var replies = await Task.WhenAll(c.PostAsJsonAsync(path, sale), second.PostAsJsonAsync(path, sale with { id = Ids.New() }));
+        Assert.Equal(new[] { 201, 409 }, replies.Select(x => (int)x.StatusCode).Order());
+        var offline = new { id = Ids.New(), storeId, sale.complete, sale.items, sale.payments,
+            channel = "mobile", offlineAt = DateTimeOffset.UtcNow };
+        Assert.Equal("insufficient_stock", Value(await Call(c, path, offline, 409), "code"));
+        await Call(c, path + "/" + offline.id, status: 404);
+        Assert.Single((await Call(c, "../financial-installments?sourceType=sales_order")).EnumerateArray());
+        await Adjust(c, w, productId, 1, 4);
+        await Call(c, path, offline, 201);
+        Assert.Equal(offline.id, Id(await Call(c, path, offline)));
+        Assert.Equal("0.0000", Value(await Balance(c, w, productId), "quantity"));
+        Assert.Equal(2, (await Call(c, "../financial-installments?sourceType=sales_order")).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task SaleReplayAfterCloseKeepsOriginalRegisterAndRejectsLatePosting()
+    {
+        using var c = await Shop("870012340010");
+        var (storeId, cash, method, session) = await Register(c);
+        var (w, productId) = await StockItem(c);
+        await Adjust(c, w, productId, 2, 4);
+        var sale = new { id = Ids.New(), storeId, complete = true, channel = "desktop",
+            provisionalCode = "D03-000124", offlineAt = DateTimeOffset.UtcNow,
+            items = new[] { new { productId, quantity = 1, unitPrice = 20 } },
+            payments = new[] { new { paymentMethodId = method, amount = 20 } } };
+        const string path = "../sales-orders";
+        await Call(c, path, sale, 201);
+        await Call(c, $"../cash-sessions/{session}/close", new { closingAmountDeclared = 70 });
+        var next = await Create(c, "cash-sessions/open", new { storeId, financialAccountId = cash, openingAmount = 70 });
+        var replay = await Call(c, path, sale);
+        Assert.Equal(session, replay.GetProperty("cashSessionId").GetGuid());
+        Assert.Equal(sale.id, Id(Assert.Single((await Call(c, path + "?code=D03-000124")).EnumerateArray())));
+        var late = sale with { id = Ids.New(), provisionalCode = "D03-000125" };
+        Assert.Equal("cash_session_review", Value(await Call(c, path, late, 409), "code"));
+        Assert.Equal("70.00", Value(await Call(c, $"../cash-sessions/{next}/summary"), "expected"));
+        Assert.Equal("70.00", await Current(c, cash));
+        Assert.Equal("1.0000", Value(await Balance(c, w, productId), "quantity"));
+        Assert.Single((await Call(c, "../financial-installments?sourceType=sales_order")).EnumerateArray());
+    }
+
+    [Fact]
     public async Task SaleOfflineMixedReplayCostAndHistory()
     {
         using var c = await Shop("870012340001");
