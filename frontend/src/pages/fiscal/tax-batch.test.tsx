@@ -22,8 +22,12 @@ async function mount() {
   vi.spyOn(api, 'page').mockResolvedValueOnce({ rows: [a], total: 11 }).mockResolvedValue({ rows: [b], total: 11 });
   const post = vi.spyOn(api, 'post').mockResolvedValue({
     revision: 'stamp',
-    report: { ...dates, covered: 1, before: 1, after: 2, delta: 1, rows: [
-      { ...a, price: 10, quantity: 1, before: { amount: 1, version: 1 }, after: { amount: 2, version: 2 }, delta: 1 },
+    report: { ...dates, covered: 1, before: 1, after: 2, delta: 1, impacts: [
+      { tax: 'pis', retained: 1, added: 0, removed: 0, before: 1, after: 1, contribution: 0 },
+      { tax: 'cbs', retained: 0, added: 1, removed: 0, before: 0, after: 1, contribution: 1 },
+      { tax: 'ipi', retained: 0, added: 0, removed: 1, before: 0, after: 0, contribution: 0 },
+    ], rows: [
+      { ...a, price: 10, quantity: 1, before: { amount: 1, version: 1, components: { pis: 1, ipi: 0 } }, after: { amount: 2, version: 2, components: { pis: 1, cbs: 1 } }, delta: 1 },
       { ...b, price: 10, quantity: 1, issue: 'both', delta: null },
     ] },
   });
@@ -74,4 +78,21 @@ it('validates dates and checks the reviewed revision for a full export', async (
   expect(rawRequest).toHaveBeenCalledWith('/store/tax/batch', {
     method: 'POST', body: { ...dates, allProducts: true, items: [] }, query: { format: 'pdf', revision: 'stamp' },
   });
+});
+
+it('distinguishes a removed zero amount from an absent component', async () => {
+  await mount();
+  controls()[0].click();
+  await vi.waitFor(() => expect(host.querySelector('[name=query]')).toBeNull());
+  button('Simular lote').click();
+  await vi.waitFor(() => expect(button('IPI')).toBeTruthy());
+  button('IPI').click();
+  await vi.waitFor(() => expect(host.textContent).toContain('Produtos com IPI · 1'));
+  const cells = () => Array.from(host.querySelector('caption')!.closest('table')!.querySelectorAll('tbody td'), el => el.textContent);
+  expect(cells()[0]).toContain('0,00');
+  expect(cells().slice(1)).toEqual(['Ausente', 'Removido']);
+  button('CBS').click();
+  await vi.waitFor(() => expect(cells()[2]).toBe('Incluído'));
+  expect(cells()[0]).toBe('Ausente');
+  expect(cells()[1]).toContain('1,00');
 });

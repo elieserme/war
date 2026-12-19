@@ -10,14 +10,23 @@ namespace Decisao.Api.Fiscal;
 internal sealed record BatchSelection(Guid ProductId, decimal Quantity);
 internal sealed record BatchInput(DateOnly From, DateOnly To, string Destination, string Recipient,
     bool AllProducts, BatchSelection[] Items);
-internal sealed record BatchValue(int Version, decimal Amount);
+internal sealed record BatchValue(int Version, Dictionary<string,decimal> Components)
+{
+    public decimal Amount => Components.Values.Sum();
+}
+
+internal sealed record TaxImpact(string Tax, int Retained, int Added, int Removed, decimal Before, decimal After)
+{
+    // Contributions reconcile to the change in the batch total, including entries and exits.
+    public decimal Contribution => After - Before;
+}
 internal sealed record BatchRow(Guid Id, string Sku, string Name, decimal Quantity, decimal Price,
     BatchValue? Before, BatchValue? After, string? Issue)
 {
     public decimal? Delta => After?.Amount - Before?.Amount;
 }
 internal sealed record BatchResult(DateOnly From, DateOnly To, string Destination, string Recipient,
-    Guid StoreId, BatchRow[] Rows, int Covered, decimal Before, decimal After)
+    Guid StoreId, BatchRow[] Rows, int Covered, decimal Before, decimal After, TaxImpact[] Impacts)
 {
     public decimal Delta => After - Before;
 }
@@ -78,7 +87,8 @@ internal sealed partial class FiscalService
                 var rule = rules[selectors[p.Id]].Where(r => r.ValidFrom <= day).MaxBy(r => r.ValidFrom);
                 if (rule == null || rule.ValidUntil <= day) return null;
                 var policy = JsonSerializer.Deserialize<TaxPolicy>(rule.Policy,Wire)!;
-                return new(rule.Version,policy.Components.Sum(c => TaxCalculator.Evaluate(amounts,c).Amount));
+                return new(rule.Version,policy.Components.OrderBy(c => c.Tax,StringComparer.Ordinal)
+                    .ToDictionary(c => c.Tax,c => TaxCalculator.Evaluate(amounts,c).Amount));
             }
             var before = Evaluate(input.From);
             var after = Evaluate(input.To);
@@ -86,8 +96,19 @@ internal sealed partial class FiscalService
             return new BatchRow(p.Id,p.Sku,p.Name,quantity,p.SalePrice,before,after,issue);
         }).ToArray();
         var covered = rows.Where(r => r.Issue == null).ToArray();
+        var impacts = covered.SelectMany(r =>
+        {
+            var left = r.Before!.Components;
+            var right = r.After!.Components;
+            return left.Keys.Union(right.Keys).Select(tax => new {
+                Tax = tax, Before = left.GetValueOrDefault(tax), After = right.GetValueOrDefault(tax),
+                Added = !left.ContainsKey(tax), Removed = !right.ContainsKey(tax)
+            });
+        }).GroupBy(x => x.Tax).OrderBy(g => g.Key,StringComparer.Ordinal)
+            .Select(g => new TaxImpact(g.Key,g.Count(x => !x.Added && !x.Removed),g.Count(x => x.Added),
+                g.Count(x => x.Removed),g.Sum(x => x.Before),g.Sum(x => x.After))).ToArray();
         var report = new BatchResult(input.From,input.To,input.Destination,input.Recipient,store,rows,
-            covered.Length,covered.Sum(r => r.Before!.Amount),covered.Sum(r => r.After!.Amount));
+            covered.Length,covered.Sum(r => r.Before!.Amount),covered.Sum(r => r.After!.Amount),impacts);
         var stamp = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(report,Wire)));
         if (format == null) return Results.Ok(new { report, revision = stamp });
         if (revision != stamp) return Error(409,"batch_changed");

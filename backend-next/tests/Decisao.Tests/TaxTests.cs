@@ -216,6 +216,53 @@ public sealed partial class IdentityTests
     }
 
     [Fact]
+    public async Task TaxBatchReconcilesEntriesExitsAndZeroAmounts()
+    {
+        const string root = "791012400001";
+        using var client = await Shop(root);
+        var path = await TaxPath(client,root);
+        var unitId = await UnitId(client);
+        await Create(client,"products",new { name = "Covered",sku = "IMP1",unitId,salePrice = 10,ncm = "19059090" });
+        await Create(client,"products",new { name = "Expired",sku = "IMP2",unitId,salePrice = 100,ncm = "19059091" });
+        var scenario = new Scenario("mei","SP","SP","sale","consumer","19059090",0,null,null);
+        var first = new { scenario, validFrom = "2026-01-01", reference = "Synthetic",cfop = "5102",
+            components = new[] { new Component("pis","99",5,0,false),new Component("ipi","99",0,0,false),
+                new Component("cofins","99",3,0,false) } };
+        await Call(client,path+"/rules",first,201);
+        await Call(client,path+"/rules",first with { validFrom = "2027-01-01", components = [
+            new Component("pis","99",2,0,false),new Component("cbs","000",8,0,false,"000001")] },201);
+        await Call(client,path+"/rules",new { scenario = scenario with { Classification = "19059091" },
+            first.validFrom,validUntil = "2027-01-01",first.reference,first.cfop,first.components },201);
+        var input = new { from = "2026-12-31",to = "2027-01-01",destination = "SP",recipient = "consumer",
+            allProducts = true,items = Array.Empty<object>() };
+        var result = await Call(client,path+"/batch",input);
+        var report = result.GetProperty("report");
+        var impacts = report.GetProperty("impacts").EnumerateArray().ToDictionary(x => Value(x,"tax"));
+        Assert.Equal(4,impacts.Count);
+        Assert.Equal(1,report.GetProperty("covered").GetInt32());
+        Assert.Equal(1,impacts["ipi"].GetProperty("removed").GetInt32());
+        Assert.Equal(0m,impacts["ipi"].GetProperty("contribution").GetDecimal());
+        Assert.Equal(1,impacts["pis"].GetProperty("retained").GetInt32());
+        Assert.Equal(-0.30m,impacts["pis"].GetProperty("contribution").GetDecimal());
+        Assert.Equal(-0.30m,impacts["cofins"].GetProperty("contribution").GetDecimal());
+        Assert.Equal(1,impacts["cbs"].GetProperty("added").GetInt32());
+        Assert.Equal(0.80m,impacts["cbs"].GetProperty("contribution").GetDecimal());
+        Assert.Equal(0.20m,report.GetProperty("delta").GetDecimal());
+        Assert.Equal(report.GetProperty("delta").GetDecimal(),impacts.Values.Sum(x => x.GetProperty("contribution").GetDecimal()));
+        var export = path+"/batch?revision="+Value(result,"revision")+"&format=";
+        using var pdf = await client.PostAsJsonAsync(export+"pdf",input);
+        pdf.EnsureSuccessStatusCode();
+        Assert.Contains(Convert.ToHexString("COFINS"u8),System.Text.Encoding.ASCII.GetString(await pdf.Content.ReadAsByteArrayAsync()));
+        using var book = await client.PostAsJsonAsync(export+"xlsx",input);
+        book.EnsureSuccessStatusCode();
+        using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(await book.Content.ReadAsByteArrayAsync()));
+        using var sheet = archive.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var xml = System.Xml.Linq.XDocument.Load(sheet);
+        Assert.Contains("Removido",xml.Root!.Value);
+        Assert.Contains("CBS",xml.Root.Value);
+    }
+
+    [Fact]
     public async Task TaxTablesAreIsolatedAndAppendOnly()
     {
         await using var cmd = db.Source.CreateCommand("""

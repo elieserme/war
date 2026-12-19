@@ -172,3 +172,5 @@ Em **Histórico de simulações**, filtre por nome ou SKU arquivado, competênci
 Na Central Fiscal, selecione **Simulação em lote** com fiscal.read e products.read. Escolha produtos ativos em várias páginas e ajuste quantidades ou marque todo o catálogo para usar uma unidade por produto. São aceitos até 1.000 produtos por consulta. Catálogos maiores exigem dividir a seleção manualmente. Informe duas competências, destino e destinatário. O preço é o de venda atual do cadastro, sem desconto, frete ou despesas.
 
 O total considera apenas os produtos com regra nas duas datas. Confira a lista de pendências, inclusive os itens sem NCM. As exportações PDF e Excel incluem o lote completo, mesmo com o filtro de pendências ativo. Se o resultado mudar, refaça a comparação antes de baixar.
+
+Em **Impacto por tributo**, selecione o nome de um tributo para ver os produtos que formam os totais. Um valor zero indica componente presente na regra. A marcação “Ausente” indica que a regra daquela data não inclui esse tributo. Produtos com pendência ficam fora do resumo. O PDF apresenta os impactos consolidados e a planilha acrescenta o detalhamento por produto e tributo.
