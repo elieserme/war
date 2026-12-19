@@ -308,6 +308,52 @@ public sealed partial class IdentityTests
     }
 
     [Fact]
+    public async Task TaxCoverageCorrectionsAreScopedVersionedAndRechecked()
+    {
+        const string root = "791012430001";
+        using var c = await Shop(root);
+        using var other = await Shop("791012440001");
+        var path = await TaxPath(c,root);
+        var id = await Create(c,"products",new { name = "Assisted",sku = "ASSIST1",unitId = await UnitId(c),salePrice = 15 });
+        var url = path+"/coverage";
+        var query = url+"?destination=SP&recipient=consumer&from=2027-01-01&to=2027-01-31";
+        var row = (await Call(c,query)).GetProperty("items")[0];
+        Assert.Equal("ncm",Value(row,"status"));
+        var fix = new { productVersion = row.GetProperty("version").GetUInt32(),ncm = "19059090",cest = (string?)null,origin = 0 };
+        var endpoint = url+"/"+id+"/classification";
+        await Call(other,endpoint,fix,404);
+        await Call(c,endpoint,fix with { ncm = "123" },422);
+        await Call(c,endpoint,fix with { origin = 9 },422);
+        await Call(c,endpoint,fix with { cest = "123" },422);
+        await Call(c,endpoint,fix);
+        await Call(c,endpoint,fix with { origin = 1 },409);
+        var updated = (await Call(c,query)).GetProperty("items")[0];
+        Assert.Equal("missing",Value(updated,"status"));
+        Assert.Equal("ASSIST1",Value(updated,"sku"));
+        var scenario = new Scenario("mei","SP","SP","sale","consumer","19059090",0,null,null);
+        var policy = new { scenario,validFrom = "2027-01-01",validUntil = "2027-02-15",reference = "Synthetic",
+            cfop = "5102",components = new[] { new Component("pis","99",1,0,false) } };
+        var publish = url+"/"+id+"/rules";
+        var request = new { productVersion = updated.GetProperty("version").GetUInt32(),expectedVersion = 0,policy };
+        await Call(other,publish,request,404);
+        await Call(c,publish,request with { productVersion = fix.productVersion },409);
+        await Call(c,publish,request with { policy = policy with { scenario = scenario with { Origin = 1 } } },409);
+        await Call(c,publish,request,201);
+        await Call(c,publish,request,409);
+        var alert = await Call(c,query+"&status=expiring");
+        Assert.Equal(1,alert.GetProperty("covered").GetInt32());
+        Assert.Equal(1,alert.GetProperty("expiring").GetInt32());
+        Assert.Equal("2027-02-15",Value(alert.GetProperty("items")[0],"expiresOn"));
+        Assert.Equal(1,alert.GetProperty("rules")[0].GetProperty("version").GetInt32());
+        await Call(c,publish,request with { expectedVersion = 1,
+            policy = policy with { validFrom = "2027-02-15",validUntil = "2028-01-01" } },201);
+        var renewed = await Call(c,query+"&status=expiring");
+        Assert.Equal(0,renewed.GetProperty("matched").GetInt32());
+        Assert.Equal(0,renewed.GetProperty("expiring").GetInt32());
+        Assert.Equal(100m,renewed.GetProperty("percent").GetDecimal());
+    }
+
+    [Fact]
     public async Task TaxTablesAreIsolatedAndAppendOnly()
     {
         await using var cmd = db.Source.CreateCommand("""

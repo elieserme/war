@@ -572,6 +572,15 @@ O numerador exige NCM de oito dígitos, CEST de sete quando informado, origem v�
 
 Parâmetros opcionais: q busca nome, SKU, NCM ou CEST. status aceita pending para todas as pendências ou uma chave de counts. page começa em zero, com 25 itens por página. matched e more refletem os filtros da lista. total, covered, percent e counts permanecem relativos ao catálogo completo.
 
+#### Correções pelo diagnóstico
+
+O resumo expiring e o filtro status=expiring consideram produtos cobertos no intervalo que ficarão sem regra nos 30 dias seguintes à data final. expiresOn é o primeiro dia descoberto. Versões contíguas mantêm a cobertura. O retorno inclui o perfil fiscal mínimo e as últimas regras necessárias para renovar os cenários da página.
+
+- `POST /tax/coverage/{id}/classification` recebe productVersion (version da linha), ncm, cest (sete dígitos ou null explícito) e origin (0 a 8). Exige fiscal.read, products.read e products.update. Atualiza somente os três campos no produto da empresa. O interceptor registra os valores anteriores e novos na revisão e publica a alteração no fluxo de sincronização.
+- `POST /tax/coverage/{id}/rules` recebe productVersion, expectedVersion e policy com o contrato de publicação. Exige fiscal.read, products.read e fiscal.manage. O servidor confere a classificação do produto e a versão do cenário antes de publicar. O registro imutável da regra é referenciado na auditoria. O efeito vale para o cenário inteiro naquele estabelecimento.
+
+Conflitos de produto ou regra retornam 409. Consulte novamente o diagnóstico antes de confirmar. O histórico de versões aceita apenas acréscimos cronológicos. Não há inserção retroativa antes de uma versão futura.
+
 ### Simulação de vendas em lote
 
 `POST /tax/batch` sob a rota do estabelecimento exige fiscal.read e products.read. O exemplo usa um identificador fictício.

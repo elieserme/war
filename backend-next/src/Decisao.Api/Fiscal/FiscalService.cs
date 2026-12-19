@@ -82,6 +82,10 @@ internal static class FiscalRoutes
         group.MapPost("/tax/rules", (Guid storeId, TaxPolicy input, int? expectedVersion, AuthFlow f) =>
             f.Fiscal.Publish(storeId,input,expectedVersion));
         group.MapGet("/tax/rules", (Guid storeId, AuthFlow f) => f.Fiscal.Rules(storeId));
+        group.MapPost("/tax/coverage/{id:guid}/classification", (Guid storeId, Guid id, ClassificationFix input, AuthFlow f) =>
+            f.Fiscal.CorrectClassification(storeId,id,input));
+        group.MapPost("/tax/coverage/{id:guid}/rules", (Guid storeId, Guid id, AssistedRule input, AuthFlow f) =>
+            f.Fiscal.PublishFromCoverage(storeId,id,input));
         group.MapGet("/tax/coverage", (Guid storeId, DateOnly from, DateOnly to, string destination,
             string recipient, string? status, string? q, int? page, AuthFlow f) =>
             f.Fiscal.Coverage(storeId,from,to,destination,recipient,status,q,page ?? 0));

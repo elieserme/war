@@ -353,7 +353,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
       )}
       {tab === 10 && can('fiscal.read') && <TaxHistory base={base} scope={scope} />}
       {tab === 11 && simulate && <TaxBatch base={base} scope={scope} />}
-      {tab === 12 && simulate && <TaxCoverage base={base} scope={scope} />}
+      {tab === 12 && simulate && <TaxCoverage base={base} scope={scope} manage={manage} update={can('products.update')} />}
       <fieldset
         hidden={tab >= 4}
         disabled={!!command || file.isPending}

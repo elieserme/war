@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { date, describe, field, Parameters, recipients, regime, taxes } from './tax-rule-view';
-import type { Component, Issuer, Policy, Rule } from './tax-rule-view';
+import type { Component, Issuer, Policy, Rule, Scenario } from './tax-rule-view';
 
 const states = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
 const lengths: Record<string, number> = { icms: 3, ipi: 2, pis: 2, cofins: 2, ibs_city: 3, ibs_state: 3, cbs: 3 };
@@ -46,15 +46,17 @@ function percentage(value: string) {
 type Props = {
   issuer: Issuer;
   previous?: Rule;
+  seed?: Scenario;
+  start?: string;
   busy: boolean;
   cancel: () => void;
   publish: (policy: Policy) => void;
   error: string;
 };
 
-export function RuleEditor({ issuer, previous, busy, cancel, publish, error }: Props) {
+export function RuleEditor({ issuer, previous, seed, start, busy, cancel, publish, error }: Props) {
   const prior = previous?.policy;
-  const [operation, setOperation] = useState(prior?.scenario.operation ?? 'sale');
+  const [operation, setOperation] = useState(prior?.scenario.operation ?? seed?.operation ?? 'sale');
   const [draft, review] = useState<Policy>();
   const [warning, warn] = useState('');
   const service = operation === 'service';
@@ -70,7 +72,7 @@ export function RuleEditor({ issuer, previous, busy, cancel, publish, error }: P
     if (validUntil && validUntil <= validFrom) return warn('O fim deve ser posterior ao início.');
     if (prior && (validFrom <= prior.validFrom || (prior.validUntil && validFrom < prior.validUntil)))
       return warn('O início deve ser posterior ao início anterior e respeitar o fim da última versão.');
-    const scenario = prior?.scenario ?? {
+    const scenario = prior?.scenario ?? seed ?? {
       ...issuer, operation, destination: read('destination'), recipient: read('recipient'),
       classification: read('classification'), origin: service ? null : Number(read('origin')),
       cest: read('cest') || null, municipality: read('municipality') || null,
@@ -95,10 +97,10 @@ export function RuleEditor({ issuer, previous, busy, cancel, publish, error }: P
       <h3 className="font-semibold">{previous ? 'Nova versão a partir da versão ' + previous.version : 'Novo cenário tributário'}</h3>
       {prior ? <p>{describe(prior.scenario)} · Início anterior em {date(prior.validFrom)}
         {prior.validUntil && ' · Fim exclusivo em ' + date(prior.validUntil)}</p>
-        : <p>Emitente · {regime(issuer.regime)} · {issuer.state}</p>}
+        : seed ? <p>{describe(seed)}</p> : <p>Emitente · {regime(issuer.regime)} · {issuer.state}</p>}
       <form hidden={!!draft} onSubmit={prepare} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {!prior && <>
+          {!prior && !seed && <>
             <label>Operação<select className={field} name="operation" value={operation} onChange={e => setOperation(e.target.value)}>
               <option value="sale">Venda</option><option value="service">Serviço</option>
             </select></label>
@@ -120,7 +122,7 @@ export function RuleEditor({ issuer, previous, busy, cancel, publish, error }: P
               </>}
           </>}
           {!service && <label>CFOP<input className={field} name="cfop" required pattern="[0-9]{4}" defaultValue={prior?.cfop ?? ''} /></label>}
-          <label>Início<input className={field} name="validFrom" type="date" required /></label>
+          <label>Início<input className={field} name="validFrom" type="date" required defaultValue={start} /></label>
           <label>Fim exclusivo (opcional)<input className={field} name="validUntil" type="date" /></label>
           <label>Referência<input className={field} name="reference" required pattern=".*\S.*" maxLength={500} defaultValue={prior?.reference} /></label>
         </div>
