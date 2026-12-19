@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219191321_TenantBilling";
+    public override string LastMigrationId => "20261219191617_LedgerPeriod";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4629,6 +4629,57 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("mail_outbox", "identity");
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.PeriodChange", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("ActorId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("actor_id");
+
+                b.Property<bool>("Closed")
+                    .HasColumnType("boolean")
+                    .HasColumnName("closed");
+
+                b.Property<DateOnly>("Month")
+                    .HasColumnType("date")
+                    .HasColumnName("month");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("reason");
+
+                b.Property<DateTime>("RecordedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("recorded_at");
+
+                b.Property<int>("Revision")
+                    .HasColumnType("integer")
+                    .HasColumnName("revision");
+
+                b.HasKey("TenantId", "CompanyId", "Id");
+
+                b.HasIndex("TenantId", "CompanyId", "Month", "Revision")
+                    .IsUnique();
+
+                b.ToTable("period", "ledger", t =>
+                    {
+                        t.HasCheckConstraint("ck_period", "extract(day from month) = 1 AND revision > 0 AND length(trim(reason)) > 0");
+                    });
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.Profile", b =>
             {
                 b.Property<Guid>("TenantId")
@@ -5833,6 +5884,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("Decisao.Infrastructure.PartnerCatalog", b =>
+            {
+                b.HasOne("Decisao.Domain.Company", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.PeriodChange", b =>
             {
                 b.HasOne("Decisao.Domain.Company", null)
                     .WithMany()

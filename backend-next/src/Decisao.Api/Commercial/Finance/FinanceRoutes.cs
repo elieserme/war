@@ -23,6 +23,11 @@ internal static class FinanceRoutes
 {
     internal static void MapFinance(this RouteGroupBuilder api)
     {
+        api.MapGet("/ledger/periods/{month}", (AuthFlow f, string month) => f.Commercial.PeriodHistory(month));
+        api.MapPost("/ledger/periods/{month}/close", (AuthFlow f, string month, PeriodInput input) =>
+            f.Commercial.ChangePeriod(month, input, true));
+        api.MapPost("/ledger/periods/{month}/reopen", (AuthFlow f, string month, PeriodInput input) =>
+            f.Commercial.ChangePeriod(month, input, false));
         void Register<T>(string name) where T : FinanceRow
         {
             var group = api.MapGroup("/" + name);
