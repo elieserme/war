@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219185939_SaleProvisionalCode";
+    public override string LastMigrationId => "20261219191321_TenantBilling";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4226,6 +4226,87 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("alert_record", "fiscal");
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.ApprovedPayment", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("amount");
+
+                b.Property<DateTime>("ApprovedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("approved_at");
+
+                b.Property<string>("EventId")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("event_id");
+
+                b.Property<Guid>("InvoiceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("invoice_id");
+
+                b.Property<string>("PaymentId")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("payment_id");
+
+                b.HasKey("TenantId", "CompanyId", "Id");
+
+                b.HasIndex("EventId")
+                    .IsUnique();
+
+                b.HasIndex("PaymentId")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "CompanyId", "InvoiceId")
+                    .IsUnique();
+
+                b.ToTable("payment", "saas", t =>
+                    {
+                        t.HasCheckConstraint("ck_payment_amount", "amount > 0");
+                    });
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.BillingInvoice", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<decimal>("Total")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("total");
+
+                b.HasKey("TenantId", "CompanyId", "Id");
+
+                b.ToTable("invoice", "saas", t =>
+                    {
+                        t.HasCheckConstraint("ck_invoice_total", "total > 0");
+                    });
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.CatalogChange", b =>
             {
                 b.Property<Guid>("TenantId")
@@ -4657,6 +4738,27 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("revision", "audit");
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.SeatReservation", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("SubjectId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("subject_id");
+
+                b.Property<DateTime>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.HasKey("TenantId", "SubjectId");
+
+                b.HasIndex("TenantId", "ExpiresAt");
+
+                b.ToTable("seat_reservation", "saas");
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.StoreUser", b =>
             {
                 b.Property<Guid>("UserId")
@@ -4684,6 +4786,28 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "CompanyId", "StoreId");
 
                 b.ToTable("store_user", "identity");
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.Subscription", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("PlanVersionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("plan_version_id");
+
+                b.Property<int>("UserLimit")
+                    .HasColumnType("integer")
+                    .HasColumnName("user_limit");
+
+                b.HasKey("TenantId");
+
+                b.ToTable("subscription", "saas", t =>
+                    {
+                        t.HasCheckConstraint("ck_subscription_users", "user_limit > 0");
+                    });
             });
 
         modelBuilder.Entity("Decisao.Infrastructure.SyncDevice", b =>
@@ -5642,6 +5766,30 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.ApprovedPayment", b =>
+            {
+                b.HasOne("Decisao.Infrastructure.BillingInvoice", null)
+                    .WithOne()
+                    .HasForeignKey("Decisao.Infrastructure.ApprovedPayment", "TenantId", "CompanyId", "InvoiceId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.BillingInvoice", b =>
+            {
+                b.HasOne("Decisao.Infrastructure.Subscription", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Decisao.Domain.Company", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.CatalogChange", b =>
             {
                 b.HasOne("Decisao.Domain.Company", null)
@@ -5711,6 +5859,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.SeatReservation", b =>
+            {
+                b.HasOne("Decisao.Infrastructure.Subscription", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.StoreUser", b =>
             {
                 b.HasOne("Decisao.Domain.Store", null)
@@ -5722,6 +5879,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Decisao.Infrastructure.CompanyUser", null)
                     .WithMany()
                     .HasForeignKey("UserId", "TenantId", "CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.Subscription", b =>
+            {
+                b.HasOne("Decisao.Domain.Tenant", null)
+                    .WithOne()
+                    .HasForeignKey("Decisao.Infrastructure.Subscription", "TenantId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
