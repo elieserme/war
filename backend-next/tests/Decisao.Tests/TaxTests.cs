@@ -18,6 +18,29 @@ public sealed partial class IdentityTests
     }
 
     [Fact]
+    public async Task ReferenceCatalogChecksValidityOverlapRevisionAndScope()
+    {
+        const string root = "791012480001";
+        using var c = await Shop(root);
+        var path = await TaxPath(c,root)+"/references";
+        using var other = await Shop("791012490001");
+        var code = new { ncm = "01012100",cest = (string?)null,description = "Teste",source = "Fixture",
+            from = "2020-01-01",until = (string?)null };
+        var link = code with { ncm = "01",cest = "0123456" };
+        var catalog = new { revision = 0,enforce = true,entries = new[] { code,link } };
+        Assert.False((await Call(c,path)).GetProperty("enforce").GetBoolean());
+        await Call(c,path,catalog with { entries = new[] { code,code with { from = "2021-01-01" } } },422);
+        await Call(c,path,catalog with { entries = new[] { code with { until = "2019-12-31" } } },422);
+        await Call(c,path,catalog with { entries = new[] { code,link with { cest = "123" } } },422);
+        await Call(c,path,catalog);
+        await Call(c,path,catalog,409);
+        Assert.Equal(1,(await Call(c,path)).GetProperty("revision").GetInt32());
+        await Call(other,path,null,404);
+        var otherPath = await TaxPath(other,"791012490001")+"/references";
+        Assert.Empty((await Call(other,otherPath)).GetProperty("entries").EnumerateArray());
+    }
+
+    [Fact]
     public async Task ClassificationExcelRequiresReviewAndRejectsStaleRows()
     {
         const string root = "791012470001";
@@ -63,7 +86,26 @@ public sealed partial class IdentityTests
         Assert.Equal("01012100",fix.GetProperty("ncm").GetString());
         Assert.Equal(JsonValueKind.Null,fix.GetProperty("cest").ValueKind);
         Assert.Equal(1,(await Preview(bytes)).GetProperty("unchanged").GetInt32());
-        await Call(c,path+"/classifications",new[] { new { productId = id,classification = fix } });
+        var references = path.Replace("/coverage","/references");
+        var row = new { ncm = "19059090",cest = (string?)null,description = "Teste",source = "Fixture",from = "2020-01-01" };
+        var settings = new { revision = 0,enforce = true,entries = new[] { row } };
+        await Call(c,references,settings);
+        var batch = new[] { new { productId = id,classification = fix } };
+        await Call(c,path+"/classifications",batch,422);
+        Assert.Equal("ncm_unknown",(await Preview(edited)).GetProperty("errors")[0].GetProperty("code").GetString());
+        await Call(c,references,settings with { revision = 1, entries = new[] { row with { ncm = "01012100" } } });
+        var linked = new { productId = id,classification = new { productVersion = fix.GetProperty("productVersion").GetUInt32(),
+            ncm = "01012100",cest = "0123456",origin = 0 } };
+        await Call(c,path+"/classifications",new[] { linked },422);
+        var ncm = row with { ncm = "01012100" };
+        var link = row with { ncm = "02",cest = "0123456" };
+        await Call(c,references,settings with { revision = 2,entries = new[] { ncm,link } });
+        await Call(c,path+"/classifications",new[] { linked },422);
+        await Call(c,references,new { revision = 3,enforce = true,entries = new object[] {
+            ncm,new { ncm = "01",cest = "0123456",description = "Teste",source = "Fixture",from = "2020-01-01",until = "2020-01-02" } } });
+        await Call(c,path+"/classifications",new[] { linked },422);
+        await Call(c,references,settings with { revision = 4,entries = new[] { ncm,link with { ncm = "01" } } });
+        await Call(c,path+"/classifications",new[] { linked });
         Assert.Equal("stale",(await Preview(edited)).GetProperty("errors")[0].GetProperty("code").GetString());
         using var invalid = await c.PostAsync(path+"/excel/preview",new ByteArrayContent([1,2,3]));
         Assert.Equal(422,(int)invalid.StatusCode);

@@ -1,3 +1,4 @@
+import { referenceProblems } from './reference-problems';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError, errorMessage } from '@/api/client';
@@ -14,6 +15,7 @@ export type Correction = {
 function problem(error: unknown) {
   if (error instanceof ApiError) {
     if (error.status === 409) return 'O produto ou a regra mudou, ou o período conflita com outra versão. Volte ao diagnóstico e confira os dados atualizados.';
+    if (error.status === 422 && error.code && referenceProblems[error.code]) return referenceProblems[error.code];
     if (error.status === 422) return 'Confira os códigos, a classificação e os parâmetros informados.';
   }
   return errorMessage(error);

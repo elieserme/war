@@ -215,3 +215,33 @@ it('blocks invalid spreadsheets and waits for confirmation after preview', async
   await vi.waitFor(() => expect(post).toHaveBeenLastCalledWith('/store/tax/coverage/classifications',
     [{ productId: 'abc', classification }]));
 });
+
+it('loads references on demand and saves an NCM with source and revision', async () => {
+  const catalog = { revision: 0, enforce: false, entries: [] };
+  const get = vi.spyOn(api, 'get').mockResolvedValue(catalog);
+  const entry = { ncm: '01012100', cest: null, description: 'Teste', source: 'Fixture', from: '2020-01-01', until: null };
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ ...catalog, revision: 1, entries: [entry] });
+  await mount(true, true);
+  button('Referências NCM e CEST')!.click();
+  await vi.waitFor(() => expect(button('Nova referência')).toBeTruthy());
+  expect(get).toHaveBeenCalledWith('/store/tax/references');
+  button('Nova referência')!.click();
+  await vi.waitFor(() => expect(field('refNcm')).toBeTruthy());
+  field('refNcm').value = entry.ncm;
+  field('description').value = entry.description;
+  field('source').value = entry.source;
+  field('refFrom').value = entry.from;
+  button('Salvar referência')!.click();
+  await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/store/tax/references', { ...catalog, entries: [entry] }));
+  await vi.waitFor(() => expect(host.textContent).toContain('Revisão 1'));
+  expect(button('Ativar validação')?.disabled).toBe(false);
+});
+
+it('allows read-only reference lookup without management actions', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ revision: 2, enforce: true, entries: [] });
+  await mount();
+  button('Referências NCM e CEST')!.click();
+  await vi.waitFor(() => expect(host.textContent).toContain('Revisão 2'));
+  expect(button('Nova referência')).toBeUndefined();
+  expect(button('Desativar validação')).toBeUndefined();
+});
