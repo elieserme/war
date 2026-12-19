@@ -1,3 +1,4 @@
+import { TaxHistory } from './tax-history';
 import { TaxRules } from './tax-rules';
 import { TaxSimulator } from './tax-simulator';
 import { FiscalIndicators } from './fiscal-indicators';
@@ -88,6 +89,7 @@ const tabs = [
   'Indicadores',
   'Simulador tributário',
   'Regras tributárias',
+  'Histórico de simulações',
 ];
 function useRead<T>(scope: string, path: string, enabled = true) {
   return useQuery({
@@ -227,7 +229,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
       )}
       <nav className="flex flex-wrap gap-2">
         {tabs.map((t, i) =>
-          (i === 9 && !can('fiscal.read')) || (i === 8 && !simulate) || ([5, 6].includes(i) && !settings) || ([4, 7].includes(i) && !can('sales.read')) ? null : (
+          ([9, 10].includes(i) && !can('fiscal.read')) || (i === 8 && !simulate) || ([5, 6].includes(i) && !settings) || ([4, 7].includes(i) && !can('sales.read')) ? null : (
             <Button
               key={t}
               disabled={!!command || file.isPending}
@@ -341,10 +343,11 @@ function Center({ scope, base }: { scope: string; base: string }) {
       {tab === 7 && can('sales.read') && (
         <FiscalIndicators base={base} scope={scope} allSales={can('sales.view_all')} />
       )}
-      {tab === 8 && simulate && <TaxSimulator base={base} />}
+      {tab === 8 && simulate && <TaxSimulator base={base} canSave={can('fiscal.issue')} />}
       {tab === 9 && can('fiscal.read') && (
         <TaxRules base={base} scope={scope} issuer={profile.data?.issuer} manage={manage} />
       )}
+      {tab === 10 && can('fiscal.read') && <TaxHistory base={base} scope={scope} />}
       <fieldset
         hidden={tab >= 4}
         disabled={!!command || file.isPending}

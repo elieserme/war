@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { Button } from '@/components/ui/button';
@@ -35,7 +35,9 @@ function amount(value: string, places: number) {
   return Number(value.replace(',', '.'));
 }
 
-function Scenario({ product, base }: { product: Product; base: string }) {
+function Scenario({ product, base, canSave }: { product: Product; base: string; canSave: boolean }) {
+  const pendingId = useRef<string | null>(null);
+  const [comparing, compare] = useState(false);
   const service = product.kind === 'service';
   const [warning, setWarning] = useState('');
   const run = useMutation({
@@ -43,17 +45,24 @@ function Scenario({ product, base }: { product: Product; base: string }) {
     retry: false,
   });
   function clear() {
+    pendingId.current = null;
     setWarning('');
     run.reset();
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (run.isPending) return;
-    clear();
+    const save = canSave && (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'save';
+    setWarning('');
+    run.reset();
     const data = new FormData(event.currentTarget);
     const read = (key: string) => String(data.get(key) ?? '').trim();
     const competence = read('competence');
     const later = read('compareTo');
+    if (save && later) {
+      setWarning('Grave apenas uma competência por vez.');
+      return;
+    }
     if (!competence || (later && later <= competence)) {
       setWarning('A segunda competência deve ser posterior à primeira.');
       return;
@@ -69,10 +78,11 @@ function Scenario({ product, base }: { product: Product; base: string }) {
       setWarning('Use quantidade positiva e valores sem separador de milhar. Quantidade e preço aceitam quatro casas decimais, os demais valores aceitam duas.');
       return;
     }
+    if (save) pendingId.current ??= operationId();
     run.mutate({
-      path: base + '/tax/' + (later ? 'compare?compareTo=' + encodeURIComponent(later) : 'simulate'),
+      path: base + '/tax/' + (later ? 'compare?compareTo=' + encodeURIComponent(later) : save ? 'calculations' : 'simulate'),
       body: {
-        id: operationId(), productId: product.id, competence, operation: service ? 'service' : 'sale',
+        id: save ? pendingId.current : operationId(), productId: product.id, competence, operation: service ? 'service' : 'sale',
         destination: read('destination'), recipient: read('recipient'), amounts,
         ...(service ? { municipality: read('municipality') } : {}),
       },
@@ -87,7 +97,7 @@ function Scenario({ product, base }: { product: Product; base: string }) {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label>Competência<input className={field} type="date" name="competence" required
               defaultValue={new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })} /></label>
-            <label>Comparar com (opcional)<input className={field} type="date" name="compareTo" /></label>
+            <label>Comparar com (opcional)<input className={field} type="date" name="compareTo" onChange={event => compare(!!event.target.value)} /></label>
             <label>UF de destino<select className={field} name="destination" required defaultValue="">
               <option value="" disabled>Selecione a UF</option>
               {states.map(state => <option key={state}>{state}</option>)}
@@ -106,16 +116,22 @@ function Scenario({ product, base }: { product: Product; base: string }) {
               <label>Outras despesas (R$)<input className={field} name="other" inputMode="decimal" placeholder="0,00" /></label>
             </>}
           </div>
-          <Button type="submit">{run.isPending ? 'Calculando…' : 'Simular tributos'}</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit">{run.isPending ? 'Calculando…' : 'Simular tributos'}</Button>
+            {canSave && !comparing && <Button type="submit" value="save" variant="outline"
+              disabled={run.isSuccess && run.variables?.path.endsWith('/calculations')}>Calcular e gravar</Button>}
+          </div>
         </fieldset>
       </form>
       {(warning || run.error) && <p role="alert">{warning || problem(run.error)}</p>}
+      {run.isSuccess && run.variables?.path.endsWith('/calculations') &&
+        <p role="status">Cálculo gravado no histórico de simulações.</p>}
       {run.data && <TaxResults report={run.data} />}
     </div>
   );
 }
 
-export function TaxSimulator({ base }: { base: string }) {
+export function TaxSimulator({ base, canSave = false }: { base: string; canSave?: boolean }) {
   const [selected, select] = useState<Product>();
   const search = useMutation({
     mutationFn: (q: string) => api.get<Product[]>('/products', { q, active: true, size: 21 }),
@@ -124,7 +140,7 @@ export function TaxSimulator({ base }: { base: string }) {
   return (
     <section className="space-y-4 text-sm">
       <h2 className="text-base font-semibold">Simulador tributário</h2>
-      <p>Use uma data para simular ou duas para comparar regras. O cadastro atual do item e do emitente vale para ambas. Nenhum cálculo será salvo ou documento emitido.</p>
+      <p>Use uma data para simular ou duas para comparar regras. O cadastro atual do item e do emitente vale para ambas. Nenhum documento será emitido. {canSave && 'Para gravar, use Calcular e gravar com uma única data.'}</p>
       <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
         event.preventDefault();
         const q = String(new FormData(event.currentTarget).get('q') ?? '').trim();
@@ -149,7 +165,7 @@ export function TaxSimulator({ base }: { base: string }) {
         </label>
         {search.data.length > 20 && <p>Exibindo os primeiros 20 itens. Refine a busca para ver outros resultados.</p>}
       </>}
-      {selected && <Scenario key={selected.id} product={selected} base={base} />}
+      {selected && <Scenario canSave={canSave} key={selected.id} product={selected} base={base} />}
     </section>
   );
 }

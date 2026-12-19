@@ -53,6 +53,8 @@ public sealed partial class IdentityTests
         await Call(c,path+"/calculations/"+Id(next),status:404);
         await Call(c,path+"/simulate",Request(Ids.New(),"2027-03-01"),422);
         await Call(c,path+"/simulate",Request(Ids.New(),"2025-12-31"),422);
+        var laterId = Ids.New();
+        await Call(c,path+"/calculations",Request(laterId,"2027-01-01"),201);
         (await c.PutAsJsonAsync("../products/"+productId,new { name = "PAO FRANCES BASICO",sku = "P1",unitId,salePrice = 20 })).EnsureSuccessStatusCode();
         var pending = await Call(c,path+"/simulate",first,422);
         Assert.Equal("ncm",Value(pending,"field"));
@@ -62,7 +64,34 @@ public sealed partial class IdentityTests
         var stored = await Call(c,path+"/calculations/"+op);
         Assert.Equal(1,stored.GetProperty("rule").GetProperty("version").GetInt32());
         Assert.Equal(4.37m,stored.GetProperty("components")[0].GetProperty("amount").GetDecimal());
+        var history = path+"/calculations";
+        var selection = await Call(c,history+"?q=frances&from=2026-12-31&to=2026-12-31&tax=pis");
+        var archived = Assert.Single(selection.GetProperty("items").EnumerateArray()).GetProperty("snapshot");
+        Assert.Equal(op,Id(archived));
+        Assert.Equal("PAO FRANCES",Value(archived.GetProperty("item"),"name"));
+        Assert.Empty((await Call(c,history+"?tax=cbs")).GetProperty("items").EnumerateArray());
+        Assert.Empty((await Call(c,history+"?q=BASICO")).GetProperty("items").EnumerateArray());
+        await Call(c,history+"?from=2027-01-01&to=2026-01-01",status:422);
+        await Call(c,history+"?tax=unknown",status:422);
+        await Call(c,history+"?page=-1",status:422);
+        var pair = history+"/"+op+"/compare/"+laterId;
+        var delta = (await Call(c,pair)).GetProperty("changes")[0];
+        Assert.Equal(4.36m,delta.GetProperty("amountDelta").GetDecimal());
+        await Call(c,history+"/"+op+"/compare/"+op,status:422);
+        var export = history+"/"+op+"/export?format=";
+        await Call(c,export+"csv",status:422);
+        var pdf = await c.GetByteArrayAsync(export+"pdf");
+        Assert.StartsWith("%PDF-",System.Text.Encoding.ASCII.GetString(pdf));
+        Assert.Contains(Convert.ToHexString("4,37"u8),System.Text.Encoding.ASCII.GetString(pdf));
+        using var book = new System.IO.Compression.ZipArchive(new MemoryStream(await c.GetByteArrayAsync(export+"xlsx")));
+        using var sheet = book.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var xml = System.Xml.Linq.XDocument.Load(sheet);
+        Assert.Contains("PAO FRANCES",xml.Root!.Value);
+        Assert.Contains("4.37",xml.Root.Value);
         using var other = await Shop("791012350001");
+        await Call(other,history,status:404);
+        await Call(other,pair,status:404);
+        await Call(other,export+"xlsx",status:404);
         await Call(other,path+"/calculations/"+op,status:404);
     }
 
