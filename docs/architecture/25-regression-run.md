@@ -95,3 +95,11 @@ npm run build
 ```
 
 A verificação `dotnet ef migrations has-pending-model-changes` foi aprovada após as migrations `PrivateReportVersions` e `ReportSharing`. O aceite continua condicionado à revisão de privilégios descrita no [README](../../backend-next/README.md), validação com uma sessão real de homologação e critérios da [matriz](24-acceptance.md).
+
+## Contratação de vagas anuais
+
+A [PR #166](https://github.com/elieserme/war/pull/166) implementou a [D22](DECISIONS.md) em banco de teste separado. A [suíte anual](../../backend-next/tests/Decisao.Tests/AnnualSeatTests.cs) valida o início e a última data do ciclo, exclusão da renovação, ano bissexto, arredondamento, troca de empresa, perda de propriedade, divergência da simulação, reenvio simultâneo e convites na empresa irmã. A [tela](../../frontend/src/pages/settings/annual-seats.test.tsx) foi verificada com HTTP simulado, inclusive após recarregar uma confirmação sem resposta.
+
+- Os seis testes selecionados de cobrança e convites passaram em Release. A primeira rodada completa apontou uma contagem antiga de tabelas com RLS. A expectativa passou de 16 para 18 nos quatro esquemas verificados, preservando a exigência de RLS forçado em todas. O teste adicional consultou ciclos e adicionais sem os filtros do EF para verificar o isolamento no PostgreSQL.
+- Na revisão corrigida, os 142 testes do backend e contratos passaram localmente em Debug. O frontend passou em 254 testes de 48 arquivos, lint, verificação de tipos e build. O EF não indicou alteração pendente no modelo.
+- O ensaio lógico do T14 com PostgreSQL 18 conferiu 82 tabelas, das quais 79 com RLS forçado. A amostra tinha 40 empresas e 30 vendas. Foram 1.000 transações de leitura sem falhas. O ambiente incluía a extensão `btree_gist`. Nenhuma migration foi aplicada em produção e nenhum pagamento externo foi iniciado.
