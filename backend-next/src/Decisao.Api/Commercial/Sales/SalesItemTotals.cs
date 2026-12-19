@@ -39,7 +39,8 @@ internal sealed partial class CatalogService
             @params = new ReportFilter[] {
                 new("dateFrom", "De", "date", true),
                 new("dateTo", "Até", "date", true),
-                new("storeId", "Loja", "uuid", false)
+                new("storeId", "Loja", "uuid", false),
+                new("groupBy", "Agrupar por", "enum", true, "none", ["none", "day", "month"])
             }
         } });
     }
@@ -59,13 +60,17 @@ internal sealed partial class CatalogService
         var profit = Query("profit") == "true" || columns?.Intersect(restricted).Any() == true;
         if (profit) Require("products.view_cost");
 
-        decimal net = 0, cost = 0;
-        var count = 0;
-        // Read each sale once. Payments never multiply the item rows.
-        await foreach (var json in sales.Select(x => x.Lines).AsAsyncEnumerable().WithCancellation(Ct))
+        var grouping = Query("groupBy") ?? "none";
+        if (grouping is not ("none" or "day" or "month") || http.Request.Query["groupBy"].Count > 1)
+            throw Invalid("groupBy");
+        var groups = new SortedDictionary<DateOnly, SalesAggregate>();
+        var total = new SalesAggregate();
+        // Accumulate each sale once regardless of its number of tenders.
+        await foreach (var sale in sales.Select(x => new { x.Lines, x.IssueDate }).AsAsyncEnumerable().WithCancellation(Ct))
         {
+            decimal net = 0, cost = 0;
             var remaining = false;
-            foreach (var line in Parse<SoldLine>(json))
+            foreach (var line in Parse<SoldLine>(sale.Lines))
             {
                 if (line.Returned >= line.Product.Quantity) continue;
                 remaining = true;
@@ -77,23 +82,30 @@ internal sealed partial class CatalogService
                         - Cents(line.Returned * line.Product.Factor * line.Cost.Value);
                 }
             }
-            if (remaining) count++;
+            if (!remaining) continue;
+            total.Add(net, cost);
+            if (grouping == "none") continue;
+            var key = grouping == "day" ? sale.IssueDate : new DateOnly(sale.IssueDate.Year, sale.IssueDate.Month, 1);
+            if (!groups.TryGetValue(key, out var bucket))
+            {
+                if (groups.Count >= 366) throw Problem(422, "report_group_limit");
+                groups[key] = bucket = new SalesAggregate();
+            }
+            bucket.Add(net, cost);
         }
-        var result = new ItemTotals(count, Money(net), count == 0 ? null : Money(Cents(net / count)),
-            profit ? Money(net - cost) : null, profit && net != 0 ? Qty(100 * (net - cost) / net) : null);
+        var result = total.Calculate(profit);
         http.Response.Headers.CacheControl = "no-store";
-        if (format == "json" && columns == null) return Results.Ok(result);
+        if (format == "json" && columns == null && grouping == "none") return Results.Ok(result);
         columns ??= profit ? catalog : basic;
-        var fields = new Dictionary<string, (string Label, string? Value, string Pattern)>
+        var fields = SalesFields(result);
+        if (grouping != "none")
         {
-            ["saleCount"] = ("Vendas", count.ToString(CultureInfo.InvariantCulture), "0"),
-            ["netSales"] = ("Total dos itens (R$)", result.NetSales, "#,##0.00"),
-            ["averageTicket"] = ("Valor por venda (R$)", result.AverageTicket, "#,##0.00"),
-            ["grossProfit"] = ("Lucro bruto (R$)", result.GrossProfit, "#,##0.00"),
-            ["grossMargin"] = ("Margem bruta (%)", result.GrossMargin, "0.0000")
-        };
-        if (format == "json")
-            return Results.Ok(columns.ToDictionary(key => key, key => key == "saleCount" ? (object?)count : fields[key].Value));
+            var buckets = groups.Select(pair => new SalesPeriod(
+                pair.Key.ToString(grouping == "day" ? "yyyy-MM-dd" : "yyyy-MM", CultureInfo.InvariantCulture),
+                pair.Value.Calculate(profit))).ToList();
+            return PeriodReport(format, columns, buckets, result);
+        }
+        if (format == "json") return Results.Ok(SalesProjection(result, columns));
         var rows = columns.Select(key => fields[key]).ToList();
         if (format is "xlsx" or "pdf")
         {

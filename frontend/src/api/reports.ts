@@ -39,6 +39,7 @@ const FINANCIAL_STATUS: Record<string, string> = { open: 'Em aberto', partial: '
 
 /** The labels of the values of the enum filters: by report and filter, then by filter. */
 const VALUE_LABELS: Record<string, Record<string, string>> = {
+  'sales-item-totals.groupBy': { none: 'Sem agrupamento', day: 'Dia', month: 'Mês' },
   kind: { product: 'Produtos', service: 'Serviços', all: 'Todos', receivable: 'A receber', payable: 'A pagar' },
   orderBy: { name: 'Nome', sku: 'SKU', category: 'Categoria' },
   reason: MOVEMENT_REASON,

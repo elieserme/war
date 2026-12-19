@@ -7,10 +7,10 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
-    private static async Task<(Guid Store, Guid Account, Guid Method, Guid Session)> Register(HttpClient c)
+    private static async Task<(Guid Store, Guid Account, Guid Method, Guid Session)> Register(HttpClient c, DateOnly? openingDate = null)
     {
         var storeId = (await Call(c, "me")).GetProperty("stores")[0].GetGuid();
-        var financialAccountId = await Create(c, "financial-accounts", new { storeId, name = "Caixa", kind = "cash", openingBalance = 50 });
+        var financialAccountId = await Create(c, "financial-accounts", new { storeId, name = "Caixa", kind = "cash", openingBalance = 50, openingDate });
         var method = await Create(c, "payment-methods", new { name = "Dinheiro", kind = "cash", allowsChange = true, financialAccountId });
         var session = await Create(c, "cash-sessions/open", new { storeId, financialAccountId, openingAmount = 50 });
         return (storeId, financialAccountId, method, session);
@@ -20,15 +20,20 @@ public sealed partial class IdentityTests
     public async Task SaleReportKeepsPaymentsSeparateAndWeightsMarginByRevenue()
     {
         using var c = await Shop("870012340011");
-        var (storeId, _, method, _) = await Register(c);
-        const string path = "../reports/sales-item-totals?profit=true";
+        var openingDate = new DateOnly(2024, 1, 1);
+        var (storeId, _, method, _) = await Register(c, openingDate);
+        const string source = "../reports/sales-item-totals?dateFrom=2024-01-01&dateTo=2024-02-29";
+        const string path = source + "&profit=true";
         var empty = await Call(c,path);
         Assert.Equal(JsonValueKind.Null,empty.GetProperty("grossMargin").ValueKind);
-        var account = await AccountFor(c,storeId);
+        var noSales = await Call(c, path + "&groupBy=month");
+        Assert.Empty(noSales.GetProperty("groups").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, noSales.GetProperty("totals").GetProperty("grossMargin").ValueKind);
+        var account = await Create(c, "financial-accounts", new { storeId, openingDate, kind = "checking", name = "Banco" });
         var pix = await Create(c,"payment-methods",new { name = "Pix",kind = "pix",financialAccountId = account });
         var (w,productId) = await StockItem(c);
         await Adjust(c,w,productId,5,12);
-        await Create(c,"sales-orders",new { storeId, complete = true,
+        await Create(c,"sales-orders",new { storeId, issueDate = "2024-01-31", complete = true,
             items = Enumerable.Range(0,5).Select(_ => new { productId,quantity = 1,unitPrice = 20 }).ToArray(),
             payments = new[] { new { paymentMethodId = method,amount = 60 },new { paymentMethodId = pix,amount = 40 } } });
         Assert.Equal("100.00",Value(await Call(c,path),"netSales"));
@@ -40,7 +45,7 @@ public sealed partial class IdentityTests
             Assert.Equal(100,firstBook.Worksheet(1).Cell("B3").GetDouble());
         var next = await Create(c,"products",new { sku = "REPORT2",name = "Second",unitId = await UnitId(c),salePrice = 300 });
         await Adjust(c,w,next,1,270);
-        await Create(c,"sales-orders",new { storeId,complete = true,items = new[] { new { productId = next,quantity = 1 } },
+        await Create(c,"sales-orders",new { storeId,issueDate = "2024-02-01",complete = true,items = new[] { new { productId = next,quantity = 1 } },
             payments = new[] { new { paymentMethodId = method,amount = 300 } } });
         var totals = await Call(c,path);
         Assert.Equal(2,totals.GetProperty("saleCount").GetInt32());
@@ -55,7 +60,28 @@ public sealed partial class IdentityTests
         using var book = new ClosedXML.Excel.XLWorkbook(stream);
         Assert.Equal(400,book.Worksheet(1).Cell("B3").GetDouble());
         Assert.Equal(17.5,book.Worksheet(1).Cell("B6").GetDouble());
-        const string selected = "../reports/sales-item-totals?columns=grossMargin,saleCount";
+        const string selected = source + "&columns=grossMargin,saleCount";
+        const string monthly = source + "&groupBy=month&columns=netSales,grossMargin,averageTicket";
+        var summary = await Call(c, monthly);
+        var months = summary.GetProperty("groups");
+        Assert.Equal(2, months.GetArrayLength());
+        Assert.Equal("2024-01", Value(months[0], "period"));
+        Assert.Equal("40.0000", Value(months[0].GetProperty("values"), "grossMargin"));
+        Assert.Equal("10.0000", Value(months[1].GetProperty("values"), "grossMargin"));
+        Assert.Equal("17.5000", Value(summary.GetProperty("totals"), "grossMargin"));
+        Assert.Equal("200.00", Value(summary.GetProperty("totals"), "averageTicket"));
+        Assert.Equal("2024-01-31", Value((await Call(c, source + "&groupBy=day")).GetProperty("groups")[0], "period"));
+        Assert.Equal("period,netSales,grossMargin,averageTicket\r\n2024-01,100.00,40.0000,100.00\r\n2024-02,300.00,10.0000,300.00\r\nTotal,400.00,17.5000,200.00\r\n",
+            await c.GetStringAsync(monthly + "&format=csv"));
+        using var groupedPdf = UglyToad.PdfPig.PdfDocument.Open(await c.GetByteArrayAsync(monthly + "&format=pdf"));
+        Assert.Contains("2024-01", groupedPdf.GetPage(1).Text);
+        Assert.Contains("17.5000", groupedPdf.GetPage(1).Text);
+        using var groupedData = new MemoryStream(await c.GetByteArrayAsync(monthly + "&format=xlsx"));
+        using var groupedBook = new ClosedXML.Excel.XLWorkbook(groupedData);
+        Assert.Equal(100, groupedBook.Worksheet(1).Cell("B2").GetDouble());
+        Assert.Equal(17.5, groupedBook.Worksheet(1).Cell("C4").GetDouble());
+        await Call(c, source + "&groupBy=unknown", status:422);
+        await Call(c, source + "&groupBy=month&groupBy=day", status:422);
         var projection = await Call(c, selected);
         Assert.Equal(2, projection.EnumerateObject().Count());
         Assert.Equal(2, projection.GetProperty("saleCount").GetInt32());
@@ -78,6 +104,7 @@ public sealed partial class IdentityTests
         Use(seller,await Call(seller,"invitations/"+await Link(email,"invite")+"/accept",new { name = "Seller",password = Password }));
         await Call(seller,path,status:403);
         await Call(seller, selected + "&profit=false", status:403);
+        await Call(seller, monthly + "&format=xlsx", status:403);
         Assert.Equal(3, (await Call(seller, "../reports"))[0].GetProperty("columns").GetArrayLength());
         foreach (var format in new[] { "pdf", "xlsx", "csv" })
             await Call(seller,path+"&format="+format,status:403);
