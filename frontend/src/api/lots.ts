@@ -14,7 +14,7 @@ export type Tracking = 'none' | 'serial' | 'lot';
 export type LotInput = Schema<'LotInput'> & { batchCode?: string | null };
 export type StockLot = Schema<'StockLot'> & { batchCode?: string | null };
 export type StockLotEvent = Schema<'StockLotEvent'>;
-export type StockLotTrace = Schema<'StockLotTrace'>;
+export type StockLotTrace = Omit<Schema<'StockLotTrace'>, 'lot'> & { lot: StockLot };
 
 export const TRACKING: Record<Tracking, string> = { none: 'Sem rastreamento', serial: 'Número de série', lot: 'Lote e validade' };
 export const TRACKING_HINT: Record<Tracking, string> = {
