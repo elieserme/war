@@ -1,6 +1,6 @@
 # decisao.net • Fundação, identidade, catálogo, estoque, compras, financeiro, vendas, ordens de serviço e simulação tributária em .NET 11
 
-Etapas iniciais da [migração](../docs/architecture/23-migration-plan.md), isolada em `backend-next/`. A solução não substitui os hosts de `api/`, `backend/` ou `core/`. Nenhuma migration deve ser aplicada a um banco do legado.
+Esta é a API escolhida para produção conforme a [decisão D19](../docs/architecture/DECISIONS.md). O [plano de migração](../docs/architecture/23-migration-plan.md) prevê validar os consumidores com a nova API e reconciliar dados e filas antes da troca dos hosts. A compatibilidade com a API legada é dispensada. Nenhuma migration deve ser aplicada a um banco do legado.
 
 ## O que está aqui
 
@@ -145,7 +145,7 @@ A prova opcional sobe Kestrel em loopback e usa os arquivos originais ApiClient 
 
 ### Limites
 
-Continuam pendentes a validação visual nos aplicativos, SMTP de homologação, autenticação social, entrega de notificações push, equivalência completa de erros e filtros do legado e histórico detalhado nas telas. O controle de sessões identifica logins e não apaga dados locais de aparelhos. Antes de produção, revisar privilégios, proteção de chaves, limites distribuídos, retenção da fila e HTTPS. O limitador atual atua por IP e por processo. Não há migração de credenciais antigas, emissão fiscal ou sincronização comercial neste incremento.
+Continuam pendentes a validação visual nos aplicativos, SMTP de homologação, autenticação social, entrega de notificações push, validação de erros e filtros nos clientes de produção e histórico detalhado nas telas. O controle de sessões identifica logins e não apaga dados locais de aparelhos. Antes de produção, revisar privilégios, proteção de chaves, limites distribuídos, retenção da fila e HTTPS. O limitador atual atua por IP e por processo. Não há migração de credenciais antigas, emissão fiscal ou sincronização comercial neste incremento.
 
 ## Fase 3 · Cadastros comerciais
 
@@ -197,7 +197,7 @@ A migration Code First `SyncDevices` cria `catalog.sync_device` com RLS forçada
 
 `CLIENT_CONTRACTS=true bash verify.sh` inclui os módulos HTTP dos três clientes. O desktop cria um produto e consulta o feed. React e Expo verificam o lookup, a escala do preço e a continuação do cursor. Os testes também cobrem concorrência, isolamento, custo oculto, vínculo de loja, descontos, grade e exclusões. Use ambiente descartável.
 
-Ficam para os próximos incrementos a validação da fila de OS nos aparelhos, eventos de sincronização em tempo real, preços automáticos por cliente, compartilhamento opcional de catálogos, restauração pela lixeira e paridade dos filtros e imagens do legado. Os aplicativos precisam de suporte específico para usar variações e tabelas novas no PDV offline. Não aponte um espelho de produção do sistema anterior para este feed parcial.
+Ficam para os próximos incrementos a validação da fila de OS nos aparelhos, eventos de sincronização em tempo real, preços automáticos por cliente, compartilhamento opcional de catálogos, restauração pela lixeira e validação dos filtros e imagens na nova API. Os aplicativos precisam de suporte específico para usar variações e tabelas novas no PDV offline. Não aponte um espelho de produção do sistema anterior para este feed parcial.
 
 ## Fase 3 · Estoque e kardex
 
