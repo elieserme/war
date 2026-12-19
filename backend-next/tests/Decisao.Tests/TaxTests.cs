@@ -111,6 +111,10 @@ public sealed partial class IdentityTests
         Assert.Equal(1,(await Call(c,path)).GetProperty("revision").GetInt32());
         await CheckReferenceMail(c,target,worker,now.AddHours(1),path);
         Assert.True(await Scan(24,rows));
+        var report = await Call(c,path.Replace("/references","/coverage?destination=SP&recipient=consumer&from=2026-12-19&to=2026-12-19"));
+        var trend = report.GetProperty("compliance").GetProperty("evolution");
+        Assert.Equal(2,trend.GetArrayLength());
+        Assert.Equal(1,trend[0].GetProperty("productCount").GetInt32());
         using var other = await Shop("791012520001");
         await Call(other,path+"/history",null,404);
     }
@@ -542,6 +546,23 @@ public sealed partial class IdentityTests
         Assert.Equal("CC1",Value(Assert.Single(expired.GetProperty("items").EnumerateArray()),"sku"));
         var future = await Call(c,url+"&from=2026-12-31&to=2026-12-31&status=future");
         Assert.Equal("CC2",Value(Assert.Single(future.GetProperty("items").EnumerateArray()),"sku"));
+        var dashboard = result.GetProperty("compliance");
+        Assert.False(dashboard.GetProperty("enforce").GetBoolean());
+        Assert.Equal(4,dashboard.GetProperty("severity").GetProperty("critical").GetInt32());
+        Assert.Equal(1,dashboard.GetProperty("severity").GetProperty("attention").GetInt32());
+        var focus = await Call(c,period+"&status=attention");
+        Assert.Equal("CC1",Value(Assert.Single(focus.GetProperty("items").EnumerateArray()),"sku"));
+        var regular = await Call(c,url+"&from=2027-01-01&to=2027-01-01&status=regular");
+        Assert.Equal(2,regular.GetProperty("matched").GetInt32());
+        var ncm = new TaxReference("19059090",null,"Teste","Fixture",new DateOnly(2026,1,1),new DateOnly(2027,3,30));
+        await Call(c,path+"/references",new ReferenceCatalog(0,true,[ncm]));
+        var issues = await Call(c,period+"&status=reference_expired&q=CC1");
+        Assert.Equal("ncm_expired",Value(Assert.Single(issues.GetProperty("items").EnumerateArray()),"reference"));
+        var summary = issues.GetProperty("compliance");
+        Assert.Equal(2,summary.GetProperty("referenceExpired").GetInt32());
+        Assert.Equal(5,summary.GetProperty("severity").GetProperty("critical").GetInt32());
+        var boundary = await Call(c,url+"&from=2027-03-30&to=2027-03-30&status=reference_expired");
+        Assert.Equal(0,boundary.GetProperty("matched").GetInt32());
         await Call(c,period+"&page=-1",status:422);
         await Call(c,url+"&from=2026-01-01&to=2027-01-02",status:422);
         using var other = await Shop("791012420001");
