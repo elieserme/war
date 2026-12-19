@@ -1105,3 +1105,9 @@ Aplique a migração EF `20261218190000_FiscalAlertHistory` e os GRANTs de `fisc
 - `POST /fiscal/establishments/{storeId}/alert-history/{id}/retry` recebe `id` UUID v7 da operação e `reason` com 10 a 500 caracteres. Repita o mesmo pedido após perda de resposta. O retorno 202 indica inclusão na fila e 200 indica repetição já registrada. Só o aviso original mais recente daquela categoria e caixa pode iniciar um ciclo adicional após seis falhas. O aviso conserva a contagem e o instante da observação. Verifique a ocorrência e o SMTP antes de solicitar. Há risco de duplicidade após falha na confirmação.
 
 A API valida novamente o destino e as preferências. O Worker aplica a janela de envio e a política vigente antes do SMTP. O aceite pelo servidor não garante recebimento. O histórico começa com a atualização dos serviços, sem reconstrução retroativa. Ele guarda as caixas, o responsável, as justificativas e as configurações anteriores e novas. Restrinja o acesso aos backups e evite dados pessoais nas justificativas. Não copia anexos ou conteúdo da fila.
+
+#### Indicadores de documentos de venda
+
+Use `GET /fiscal/establishments/{storeId}/indicators?from=2026-12-01&to=2026-12-18` com datas inclusivas no fuso America/Sao_Paulo. O período vai de 1 a 90 dias. O parâmetro opcional `model` aceita 55, 65 ou nfse. Exige fiscal.read e sales.read. Sem sales.view_all o resultado considera apenas vendas do próprio usuário.
+
+A série diária agrupa documentos pela criação e consulta a situação atual no monitor. Dias vazios retornam zeros. Atraso pode coincidir com outra categoria. A contagem independe das caixas de e-mail e das tentativas de envio. Uma mudança de estado pode alterar a distribuição de dias anteriores. O painel não mede quantas transições ocorreram em cada dia.

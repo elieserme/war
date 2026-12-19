@@ -5,6 +5,37 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed partial class FiscalService
 {
+    internal async Task<IResult> Indicators(Guid store,DateOnly from,DateOnly to,string? model)
+    {
+        if (await Check(store,"read") is { } denied) return denied;
+        if (!can("sales.read")) return Error(403,"forbidden");
+        int days=to.DayNumber-from.DayNumber+1;
+        if (days is <1 or >90 || from.Year<2000 || to.Year>9998 || model is not (null or "55" or "65" or "nfse"))
+            return Error(422,"invalid_indicator_filter");
+
+        var zone=TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+        DateTime Start(DateOnly day)
+        {
+            var midnight=day.ToDateTime(TimeOnly.MinValue);
+            return TimeZoneInfo.ConvertTimeToUtc(zone.IsInvalidTime(midnight)?midnight.AddHours(1):midnight,zone);
+        }
+        var start=Start(from);
+        var end=Start(to.AddDays(1));
+        var now=DateTime.UtcNow;
+        var rows=FiscalMonitoring.Rows(db,store,false,can("sales.view_all"),now)
+            .Where(r=>r.CreatedAt>=start && r.CreatedAt<end);
+        if (model!=null) rows=rows.Where(r=>r.Model==model);
+        var counts=await rows.GroupBy(r=>r.LocalDay).Select(g=>new {
+            day=g.Key,total=g.Count(),authorized=g.Count(x=>x.State=="authorized"),
+            rejected=g.Count(x=>x.State=="rejected"),review=g.Count(x=>x.State=="review"),
+            overdue=g.Count(x=>x.Overdue)
+        }).ToDictionaryAsync(x=>x.day,Ct);
+        var series=Enumerable.Range(0,days).Select(i=>from.AddDays(i)).Select(day=>
+            counts.GetValueOrDefault(day) ?? new {day,total=0,authorized=0,rejected=0,review=0,overdue=0});
+        http.Response.Headers.CacheControl="private, no-store";
+        return Results.Ok(new {asOf=now,series});
+    }
+
     internal async Task<IResult> Monitor(Guid store,string? model,string? filter,Guid? before)
     {
         if (await Check(store,"read") is { } denied) return denied;

@@ -1,3 +1,4 @@
+import { FiscalIndicators } from './fiscal-indicators';
 import { useState } from 'react';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
@@ -82,6 +83,7 @@ const tabs = [
   'Monitoramento',
   'Notificações',
   'Histórico de alertas',
+  'Indicadores',
 ];
 function useRead<T>(scope: string, path: string, enabled = true) {
   return useQuery({
@@ -220,7 +222,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
       )}
       <nav className="flex flex-wrap gap-2">
         {tabs.map((t, i) =>
-          (i >= 5 && !settings) || (i === 4 && !can('sales.read')) ? null : (
+          ([5, 6].includes(i) && !settings) || ([4, 7].includes(i) && !can('sales.read')) ? null : (
             <Button
               key={t}
               disabled={!!command || file.isPending}
@@ -331,6 +333,9 @@ function Center({ scope, base }: { scope: string; base: string }) {
       )}
       {tab === 5 && settings && <AlertSettings base={base} scope={scope} />}
       {tab === 6 && settings && <AlertHistory base={base} scope={scope} />}
+      {tab === 7 && can('sales.read') && (
+        <FiscalIndicators base={base} scope={scope} allSales={can('sales.view_all')} />
+      )}
       <fieldset
         hidden={tab >= 4}
         disabled={!!command || file.isPending}
