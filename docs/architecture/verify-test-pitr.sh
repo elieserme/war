@@ -48,15 +48,18 @@ pg_verifybackup base
 cp -a base restored
 cat >>restored/postgresql.conf <<EOF
 archive_mode = off
-# Wait for promotion before pg_ctl reports a usable database.
-hot_standby = off
 restore_command = 'cp $work/archive/%f %p && echo %f >> $work/replayed'
 recovery_target_name = 'before_change'
 recovery_target_action = 'promote'
 EOF
 touch restored/recovery.signal
 pg_ctl -D restored -l recovery.log -w start || { tail -20 recovery.log; exit 1; }
-[[ $(sql -c 'SELECT pg_is_in_recovery()') == f ]]
+# The server can accept read-only connections before promotion.
+for i in {1..60}; do
+    if [[ $(sql -c 'SELECT pg_is_in_recovery()' 2>/dev/null) == f ]]; then break; fi
+    sleep 1
+done
+[[ $(sql -c 'SELECT pg_is_in_recovery()') == f ]] || { tail -20 recovery.log; exit 1; }
 grep -Fx "$segment" replayed
 [[ $(sql -c "SELECT has_table_privilege('fixture_reader','manifest','UPDATE')") == f ]]
 reference=$(sql -c 'SET ROLE fixture_reader; SELECT id,digest FROM manifest')
@@ -78,7 +81,7 @@ mv "archive/$segment" missing-wal
 cp -a base incomplete
 cp restored/postgresql.conf incomplete/
 touch incomplete/recovery.signal
-if pg_ctl -D incomplete -l incomplete.log -w start > startup.log 2>&1; then
+if timeout 30 postgres -D incomplete > incomplete.log 2>&1; then
     echo "Unexpected recovery without required WAL" >&2
     exit 1
 fi
