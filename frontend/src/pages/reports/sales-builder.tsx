@@ -1,5 +1,6 @@
 import { useState, type ComponentType } from 'react';
 import { api, errorMessage } from '@/api/client';
+import { reportPeriods, resolvePeriod } from '@/api/report-calendar';
 import {
   emitFile,
   filtersOf,
@@ -116,7 +117,34 @@ export function SalesBuilder({
       <div className="grid gap-5 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <Card>
           <CardContent className="space-y-5 pt-5">
-            <h2 className="font-semibold">Período e loja</h2>
+            <div className="space-y-3">
+              <h2 className="font-semibold">Período e loja</h2>
+              <div
+                className="flex flex-wrap gap-2"
+                role="group"
+                aria-label="Atalhos de período"
+              >
+                {(
+                  Object.keys(reportPeriods) as (keyof typeof reportPeriods)[]
+                ).map((period) => (
+                  <Button
+                    key={period}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const dates = resolvePeriod(period);
+                      setValues((current) => ({ ...current, ...dates }));
+                    }}
+                  >
+                    {reportPeriods[period]}
+                  </Button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Datas no horário de São Paulo.
+              </p>
+            </div>
             {report.params.map((param) => (
               <div className="space-y-2" key={param.name}>
                 <Label htmlFor={'param-' + param.name}>{param.label}</Label>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultOf, fileNameOf, filtersOf, filtersToUrl, formatCell, missingRequired, type ReportParam, reportQuery, valueLabel, withGroups } from '@/api/reports';
-import { today } from '@/shared/format';
+import { reportToday as today } from '@/api/report-calendar';
 import { deviceOf } from '@/pages/account/account-pages';
 import { accountBody } from '@/pages/registry/finance-registers';
 

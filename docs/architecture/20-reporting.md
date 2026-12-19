@@ -12,7 +12,9 @@ A [tela de vendas](../../frontend/src/pages/reports/sales-builder.tsx) em `/repo
 
 O usuário escolhe fonte, colunas, filtros com grupos E/OU, período relativo ou absoluto, agrupamentos, totais, fórmulas e ordenação. Exibe tabela, subtotais, indicadores, gráfico ou tabela dinâmica. Salva versão, favoritos, filtros e visibilidade particular, por perfil, empresa ou tenant. A definição compartilhada é executada com os direitos do leitor.
 
-Exemplo proposto para `reporting.report_version` com parâmetros resolvidos no fuso da loja.
+Conforme [D20](DECISIONS.md), resolver períodos relativos e exibir instantes em `America/Sao_Paulo` em todos os relatórios. Na tela de vendas, os atalhos preenchem datas inclusivas ao clicar. Hoje, ontem, últimos sete dias, mês até hoje, mês anterior e ano até hoje usam o mesmo calendário para todas as lojas. A prévia e os arquivos reutilizam as datas exibidas até que o usuário as altere. Datas de emissão e competência já registradas não sofrem conversão.
+
+Exemplo proposto para `reporting.report_version` com parâmetros resolvidos no horário de São Paulo.
 
 ```json
 {

@@ -93,6 +93,54 @@ it('renders weighted margin and exports the reordered subset shown on screen', a
   }
 });
 
+it('keeps preview dates for downloads across São Paulo midnight', async () => {
+  const client = new QueryClient();
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const request = vi
+    .spyOn(api, 'get')
+    .mockResolvedValue({ netSales: '100.00', grossMargin: '40.0000' });
+  const download = vi.spyOn(reports, 'emitFile').mockResolvedValue(undefined);
+  try {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-01T02:59:59Z'));
+    root.render(
+      <QueryClientProvider client={client}>
+        <SalesBuilder report={report} Filter={() => null} />
+      </QueryClientProvider>,
+    );
+    await vi.waitFor(() => expect(host.textContent).toContain('100,00'));
+    const click = (label: string) =>
+      Array.from(host.querySelectorAll('button'))
+        .find((button) => button.textContent === label)!
+        .click();
+    click('Hoje');
+    const selection = {
+      dateFrom: '2026-12-31',
+      dateTo: '2026-12-31',
+      columns: 'netSales,grossMargin',
+    };
+    await vi.waitFor(() => {
+      expect(request).toHaveBeenLastCalledWith(
+        '/reports/sales-item-totals',
+        { ...selection, format: 'json' },
+        expect.anything(),
+      );
+      expect(host.textContent).toContain('100,00');
+    });
+    vi.setSystemTime(new Date('2027-01-01T03:00:01Z'));
+    click('CSV');
+    await vi.waitFor(() =>
+      expect(download).toHaveBeenCalledWith(report.id, selection, 'csv'),
+    );
+  } finally {
+    vi.useRealTimers();
+    root.unmount();
+    client.clear();
+    vi.restoreAllMocks();
+  }
+});
+
 it('renders server monthly subtotals and the weighted grand total', async () => {
   const client = new QueryClient();
   const host = document.createElement('div');

@@ -30,7 +30,7 @@ import { type InventoryCount, useProductNames, usePartnerNames, useWarehouses, w
 import { useAuth } from '@/auth/auth-context';
 import { cn } from '@/lib/utils';
 import { useStore } from '@/providers/store-provider';
-import { formatDateTime } from '@/shared/format';
+import { reportDateTime as formatDateTime } from '@/api/report-calendar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
