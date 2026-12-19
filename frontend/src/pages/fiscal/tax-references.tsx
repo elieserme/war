@@ -1,3 +1,4 @@
+import { ReferenceImport } from './reference-import';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, errorMessage } from '@/api/client';
@@ -5,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { field } from './tax-rule-view';
 
 type Entry = { ncm: string; cest: string | null; description: string; source: string; from: string; until: string | null };
-type Catalog = { revision: number; enforce: boolean; entries: Entry[] };
+export type Catalog = { revision: number; enforce: boolean; entries: Entry[] };
 type Props = { base: string; manage: boolean; scope: string; today: string };
 
 export function TaxReferences({ base, manage, scope, today }: Props) {
@@ -41,6 +42,8 @@ export function TaxReferences({ base, manage, scope, today }: Props) {
         {query.error && <p role="alert">{errorMessage(query.error)}</p>}
         {data && <>
           <p role="status">Revisão {data.revision} · {data.entries.length} referências · Validação {data.enforce ? 'obrigatória' : 'desativada'}</p>
+          {manage && editing === undefined && <ReferenceImport key={data.revision} path={path} current={data}
+            busy={save.isPending} confirm={catalog => save.mutate(catalog)} />}
           {manage && <fieldset disabled={save.isPending} className="space-y-3">
             <p>Ative após cadastrar os códigos usados pela loja. Códigos ausentes ou fora de vigência bloquearão correções e importações.</p>
             <Button type="button" variant="outline" disabled={editing !== undefined || (!data.enforce && !data.entries.some(e => !e.cest))}
@@ -61,7 +64,7 @@ export function TaxReferences({ base, manage, scope, today }: Props) {
               }}>
                 <label>NCM completo ou prefixo para CEST<input required className={field} name="refNcm" pattern="[0-9]{2}|[0-9]{4,8}" defaultValue={current?.ncm} /></label>
                 <label>CEST (vazio para cadastrar NCM de 8 dígitos)<input className={field} name="refCest" pattern="[0-9]{7}" defaultValue={current?.cest ?? ''} /></label>
-                <label>Descrição e segmento<input required className={field} name="description" maxLength={500} defaultValue={current?.description} /></label>
+                <label>Descrição e segmento<input required className={field} name="description" maxLength={4096} defaultValue={current?.description} /></label>
                 <label>Fonte oficial e versão ou ato<input required className={field} name="source" maxLength={250} defaultValue={current?.source} /></label>
                 <label>Início da vigência<input required className={field} type="date" name="refFrom" defaultValue={current?.from ?? today} /></label>
                 <label>Último dia de vigência<input className={field} type="date" name="refUntil" defaultValue={current?.until ?? ''} /></label>
