@@ -564,6 +564,25 @@ O primeiro registro responde 201. Repetir o mesmo conteúdo e ID devolve 200 com
 
 Sem regra vigente ou classificação suficiente, a resposta 422 identifica o item, o campo e o motivo. Confira a situação da regra antes de reenviar. Nenhum componente é calculado implicitamente.
 
+### Simulação de vendas em lote
+
+`POST /tax/batch` sob a rota do estabelecimento exige fiscal.read e products.read. O exemplo usa um identificador fictício.
+
+```json
+{
+  "from": "2026-12-31", "to": "2027-01-01",
+  "destination": "SP", "recipient": "consumer",
+  "allProducts": false,
+  "items": [{"productId": "019b07c1-35be-7219-b3b0-f97729bed082", "quantity": 2.5}]
+}
+```
+
+Com allProducts verdadeiro envie items vazio. O servidor aplica uma unidade a cada produto ativo da empresa, excluindo serviços. Acima de 1.000 produtos retorna 422 sem truncar. A seleção explícita aceita até 1.000 IDs distintos e quantidade positiva com até quatro casas decimais. Usa o mesmo cadastro e preço de venda nas duas datas, variação padrão e nenhum adicional. A competência final deve ser posterior à inicial. Não cria cálculos ou documentos.
+
+O retorno contém report e revision. Cada linha soma os componentes parametrizados após o arredondamento de cada tributo. A diferença é a soma final menos a inicial. Somente linhas com regra válida nas duas datas compõem os totais. Valores ausentes não equivalem a zero. Cobertura indica regra encontrada, sem atestar completude ou validade fiscal. Os valores simulados não representam necessariamente imposto a recolher.
+
+Repita o POST com o mesmo corpo e parâmetros de consulta format (pdf ou xlsx) e revision recebida. Uma alteração do resultado gera 409 com batch_changed. A planilha preserva nomes completos e o PDF abrevia nomes e SKUs longos.
+
 ### Consulta da memória gravada
 
 Rotas sob a mesma base fiscal de tributos, com fiscal.read e isolamento por estabelecimento.

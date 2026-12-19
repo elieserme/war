@@ -67,7 +67,7 @@ internal static class CalculationExport
         return A4Document.Report("Memória de cálculo tributário",lines);
     }
 
-    private static byte[] Workbook(List<object[]> rows)
+    internal static byte[] Workbook(List<object[]> rows)
     {
         using var output = new MemoryStream();
         using (var archive = new ZipArchive(output,ZipArchiveMode.Create,true))
@@ -98,7 +98,7 @@ internal static class CalculationExport
                 ? new XElement(Sheet+"c",new XElement(Sheet+"v",n))
                 : new XElement(Sheet+"c",new XAttribute("t","inlineStr"),new XElement(Sheet+"is",new XElement(Sheet+"t",value)));
             Add("xl/worksheets/sheet1.xml",new XElement(Sheet+"worksheet",
-                new XElement(Sheet+"cols",Enumerable.Range(1,7).Select(i => new XElement(Sheet+"col",
+                new XElement(Sheet+"cols",Enumerable.Range(1,rows.Max(r => r.Length)).Select(i => new XElement(Sheet+"col",
                     new XAttribute("min",i),new XAttribute("max",i),new XAttribute("width",i==2?44:22),new XAttribute("customWidth",1)))),
                 new XElement(Sheet+"sheetData",rows.Select(row => new XElement(Sheet+"row",row.Select(Cell))))));
         }

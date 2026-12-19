@@ -166,3 +166,9 @@ Revise os parâmetros antes de confirmar. A publicação afeta novas simulaçõe
 Em Simulador tributário, use **Calcular e gravar** com uma competência e permissão fiscal.issue. A ação calcula com as regras disponíveis naquele instante. A simulação comum e a comparação de datas continuam sem gravação. Em caso de falha de rede, repita sem editar o formulário para reutilizar o ID.
 
 Em **Histórico de simulações**, filtre por nome ou SKU arquivado, competência e tributo. Expanda a memória para consultar os parâmetros e baixar um cálculo em PDF ou Excel. Selecione dois registros, inclusive de páginas diferentes, para comparar o segundo com o primeiro. Itens e valores podem ser diferentes. A consulta exige fiscal.read e usa o estabelecimento atual.
+
+### Simulação tributária em lote
+
+Na Central Fiscal, selecione **Simulação em lote** com fiscal.read e products.read. Escolha produtos ativos em várias páginas e ajuste quantidades ou marque todo o catálogo para usar uma unidade por produto. São aceitos até 1.000 produtos por consulta. Catálogos maiores exigem dividir a seleção manualmente. Informe duas competências, destino e destinatário. O preço é o de venda atual do cadastro, sem desconto, frete ou despesas.
+
+O total considera apenas os produtos com regra nas duas datas. Confira a lista de pendências, inclusive os itens sem NCM. As exportações PDF e Excel incluem o lote completo, mesmo com o filtro de pendências ativo. Se o resultado mudar, refaça a comparação antes de baixar.

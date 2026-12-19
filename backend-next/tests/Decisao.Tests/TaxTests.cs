@@ -167,6 +167,55 @@ public sealed partial class IdentityTests
     }
 
     [Fact]
+    public async Task TaxBatchComparesCoveredProductsAndExportsTheReviewedResult()
+    {
+        const string root = "791012380001";
+        using var c = await Shop(root);
+        var path = await TaxPath(c,root);
+        var unitId = await UnitId(c);
+        var id = await Create(c,"products",new { name = "Item A",sku = "BA",unitId,salePrice = 10,ncm = "19059090" });
+        await Create(c,"products",new { name = "Item B",sku = "BB",unitId,salePrice = 5,ncm = "19059091" });
+        await Create(c,"products",new { name = "Item C",sku = "BC",unitId,salePrice = 8 });
+        var scenario = new Scenario("mei","SP","SP","sale","consumer","19059090",0,null,null);
+        object Policy(string validFrom,decimal rate) => new { scenario, validFrom,
+            reference = "Synthetic batch",cfop = "5102",components = new[] { new Component("pis","99",rate,0,false) } };
+        await Call(c,path+"/rules",Policy("2026-01-01",5),201);
+        await Call(c,path+"/rules",Policy("2027-01-01",10),201);
+        var batch = path+"/batch";
+        var item = new { productId = id, quantity = 2.5m };
+        var input = new { from = "2026-12-31", to = "2027-01-01",destination = "SP",recipient = "consumer",
+            allProducts = false,items = new[] { item } };
+        var report = await Call(c,batch,input);
+        var data = report.GetProperty("report");
+        Assert.Equal(1.25m,data.GetProperty("delta").GetDecimal());
+        Assert.Equal(2.5m,data.GetProperty("after").GetDecimal());
+        var all = input with { allProducts = true,items = [] };
+        var full = await Call(c,batch,all);
+        var totals = full.GetProperty("report");
+        Assert.Equal(1,totals.GetProperty("covered").GetInt32());
+        Assert.Equal(0.50m,totals.GetProperty("delta").GetDecimal());
+        var rows = totals.GetProperty("rows").EnumerateArray().ToDictionary(x => Value(x,"sku"));
+        Assert.Equal("both",Value(rows["BB"],"issue"));
+        Assert.Equal("ncm",Value(rows["BC"],"issue"));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null,rows["BB"].GetProperty("delta").ValueKind);
+        var export = batch+"?revision="+Value(full,"revision")+"&format=";
+        using var pdf = await c.PostAsJsonAsync(export+"pdf",all);
+        pdf.EnsureSuccessStatusCode();
+        Assert.StartsWith("%PDF",System.Text.Encoding.ASCII.GetString(await pdf.Content.ReadAsByteArrayAsync()));
+        using var book = await c.PostAsJsonAsync(export+"xlsx",all);
+        book.EnsureSuccessStatusCode();
+        using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(await book.Content.ReadAsByteArrayAsync()));
+        Assert.NotNull(archive.GetEntry("xl/worksheets/sheet1.xml"));
+        await Call(c,export+"pdf",input,409);
+        await Call(c,batch,input with { items = [item,item] },422);
+        await Call(c,batch,input with { to = input.from },422);
+        await Call(c,batch,input with { items = [item with { quantity = 0 }] },422);
+        Assert.Empty((await Call(c,path+"/calculations")).GetProperty("items").EnumerateArray());
+        using var other = await Shop("791012390001");
+        await Call(other,batch,input,404);
+    }
+
+    [Fact]
     public async Task TaxTablesAreIsolatedAndAppendOnly()
     {
         await using var cmd = db.Source.CreateCommand("""
