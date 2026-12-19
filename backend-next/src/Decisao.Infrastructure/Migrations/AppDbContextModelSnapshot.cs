@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219193201_InvitationSeats";
+    public override string LastMigrationId => "20261219193634_ApprovedLateSale";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4503,6 +4503,87 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("invitation", "identity");
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.LateSaleApproval", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("amount");
+
+                b.Property<DateTime>("ApprovedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("approved_at");
+
+                b.Property<Guid?>("CashAccountId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("cash_account_id");
+
+                b.Property<string>("Fingerprint")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("fingerprint");
+
+                b.Property<DateOnly>("OriginalDate")
+                    .HasColumnType("date")
+                    .HasColumnName("original_date");
+
+                b.Property<DateOnly>("PostingDate")
+                    .HasColumnType("date")
+                    .HasColumnName("posting_date");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("reason");
+
+                b.Property<Guid>("ReviewerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("reviewer_id");
+
+                b.Property<int>("Revision")
+                    .HasColumnType("integer")
+                    .HasColumnName("revision");
+
+                b.Property<Guid>("SaleId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("sale_id");
+
+                b.Property<Guid>("SellerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("seller_id");
+
+                b.Property<Guid>("StoreId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("store_id");
+
+                b.HasKey("TenantId", "CompanyId", "Id");
+
+                b.HasIndex("TenantId", "CompanyId", "CashAccountId");
+
+                b.HasIndex("TenantId", "CompanyId", "StoreId");
+
+                b.HasIndex("TenantId", "CompanyId", "SaleId", "Revision")
+                    .IsUnique();
+
+                b.ToTable("late_sale_approval", "ledger", t =>
+                    {
+                        t.HasCheckConstraint("ck_late_sale", "posting_date > original_date AND amount > 0 AND revision > 0 AND length(trim(reason)) > 0");
+                    });
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.LoginSession", b =>
             {
                 b.Property<Guid>("Id")
@@ -5904,6 +5985,20 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Decisao.Domain.Company", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.LateSaleApproval", b =>
+            {
+                b.HasOne("Decisao.Domain.Commercial.FinanceAccount", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "CashAccountId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Decisao.Domain.Store", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "StoreId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

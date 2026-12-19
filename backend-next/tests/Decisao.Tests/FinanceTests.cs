@@ -16,6 +16,56 @@ public sealed partial class IdentityTests
     private static Guid FirstDue(JsonElement title) => Id(title.GetProperty("installments")[0]);
 
     [Fact]
+    public async Task ApprovedLateSalePostsOnceInOpenPeriodWithoutReopeningOrChangingOriginalDate()
+    {
+        using var owner = await Shop("860012340093");
+        var (storeId,cash,method,session) = await Register(owner);
+        var (warehouse,productId) = await StockItem(owner);
+        await Adjust(owner,warehouse,productId,2,4);
+        var sellerId = Id((await Call(owner,"me")).GetProperty("user"));
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow,"America/Sao_Paulo"));
+        var original = today.AddMonths(-1);
+        var previous = $"../ledger/periods/{original:yyyy-MM}";
+        await Call(owner,previous+"/close",new { id=Ids.New(),expectedRevision=0,reason="Reviewed" });
+        var sale = new { id=Ids.New(),storeId,complete=true,channel="mobile",provisionalCode="M015-000105",
+            offlineAt=new DateTimeOffset(original.ToDateTime(new TimeOnly(15,0)),TimeSpan.Zero),
+            items=new[] { new { productId,quantity=1,unitPrice=20 } },
+            payments=new[] { new { paymentMethodId=method,amount=20 } } };
+        const string sales = "../sales-orders";
+        const string approve = "../ledger/late-sales/approve";
+        Assert.Equal("period_closed",Value(await Call(owner,sales,sale,409),"code"));
+        var approval = new { id=Ids.New(),sellerId,sale,amount=20,postingDate=today,
+            expectedRevision=0,reason="Reviewed late cash",cashAccountId=cash };
+        var sellerRole = (await Call(owner,"../roles")).EnumerateArray().Single(r => Value(r,"code") == "seller");
+        var email = Email("no-accounting");
+        await Create(owner,"users/invitations",new { email,roleIds=new[] { Id(sellerRole) } });
+        using var seller = Client();
+        Use(seller,await Call(seller,"invitations/"+await Link(email,"invite")+"/accept",new { name="Seller",password=Password }));
+        await Call(seller,approve,approval,403);
+        await Call(seller,"../ledger/late-sales/"+sale.id,status:403);
+        await Call(owner,approve,approval with { amount=19 },422);
+        await Call(owner,approve,approval);
+        await Call(owner,approve,approval);
+        await Call(owner,approve,approval with { reason="Changed" },409);
+        await Call(owner,sales,sale with { provisionalCode="M015-000106" },409);
+        Assert.Equal("50.00",await Current(owner,cash));
+        var posted = await Call(owner,sales,sale,201);
+        Assert.Equal(original.ToString("yyyy-MM-dd"),Value(posted,"issueDate"));
+        Assert.Equal(sale.id,Id(await Call(owner,sales,sale)));
+        Assert.Equal("70.00",await Current(owner,cash));
+        Assert.Equal("50.00",Value(await Call(owner,$"../cash-sessions/{session}/summary"),"expected"));
+        Assert.Equal("1.0000",Value(await Balance(owner,warehouse,productId),"quantity"));
+        Assert.True(Assert.Single((await Call(owner,previous)).EnumerateArray()).GetProperty("closed").GetBoolean());
+        var title = Assert.Single((await Call(owner,"../financial-titles?sourceType=sales_order")).EnumerateArray());
+        Assert.Equal(original.ToString("yyyy-MM-dd"),Value(title,"issueDate"));
+        Assert.Equal(today.ToString("yyyy-MM-dd"),Value(title,"competenceDate"));
+        Assert.Equal("16.00",Value(await Call(owner,"../reports/dre"),"result"));
+        Assert.Equal("0.00",Value(await Call(owner,$"../reports/dre?dateFrom={original:yyyy-MM-dd}&dateTo={original:yyyy-MM-dd}"),"result"));
+        Assert.Single((await Call(owner,"../ledger/late-sales/"+sale.id)).EnumerateArray());
+        await Call(owner,approve,approval with { id=Ids.New(),expectedRevision=1 },409);
+    }
+
+    [Fact]
     public async Task FinancePeriodSerializesClosingAndRollsBackOfflinePosting()
     {
         using var c = await Shop("860012340091");

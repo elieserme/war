@@ -143,6 +143,7 @@ public static class Catalog
         new("service_order_questions.delete", "service_orders", "Excluir perguntas do questionário de abertura da OS"),
         new("service_order_questions.trash", "service_orders", "Ver a lixeira e restaurar perguntas do questionário de abertura da OS"),
         new("service_order_questions.audit", "service_orders", "Ver o histórico das perguntas do questionário de abertura da OS"),
+        new("ledger.adjust", "finance", "Autorizar ajustes de vendas offline"),
         new("ledger.close", "finance", "Fechar competência gerencial"),
         new("ledger.reopen", "finance", "Reabrir competência gerencial"),
         new("financial_accounts.read", "finance", "Ver contas financeiras"),

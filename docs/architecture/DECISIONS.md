@@ -29,6 +29,8 @@
 
 - D17. [Licenças](07-saas.md) por tenant. A vaga de um e-mail pendente é compartilhada entre convites e convertida em uso no aceite. Cancelamento ou expiração libera a vaga se não houver outro vínculo ativo ou pendente. Substitui a proposta de medição de 16/12. O teste LastInvitationSeatIsSharedAcrossCompaniesAndReleasedOnCancellation cobre concorrência, ativação e expiração.
 
+- D18. Venda offline de competência fechada preserva a data original e recebe ajuste separado em competência aberta após autorização contábil. Substitui a pendência de política de 16/12 em [livro-razão](14-ledger.md). A autorização não altera sessões de caixa encerradas nem habilita a cobrança novamente. O teste ApprovedLateSalePostsOnceInOpenPeriodWithoutReopeningOrChangingOriginalDate cobre o reenvio.
+
 ## Validações em aberto
 
 | Tema | Evidência para fechar |

@@ -6,7 +6,7 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
-    private async Task SaleStock(Sale d, string action)
+    private async Task SaleStock(Sale d, string action, DateOnly? postingDate = null)
     {
         var source = d.ServiceOrderId == null ? "sales_order" : "service_order";
         var site = await SiteFor(d.WarehouseId, action != "release");
@@ -48,7 +48,7 @@ internal sealed partial class CatalogService
         if (action is "sell" or "undo")
         {
             var cost = lines.Sum(x => Cents((x.Cost ?? 0) * x.Product.BaseQuantity));
-            Pair(d.Id, d.StoreId, action == "sell" ? d.IssueDate : Today, action, "cogs", "inventory",
+            Pair(d.Id, d.StoreId, action == "sell" ? postingDate ?? d.IssueDate : Today, action, "cogs", "inventory",
                 action == "sell" ? cost : -cost);
         }
     }
@@ -61,11 +61,13 @@ internal sealed partial class CatalogService
         if (payments is not { Length: > 0 and <= 50 } || payments.Any(x => x == null || x.Amount <= 0 || x.Amount > d.Total)
             || payments.Sum(x => x.Amount) != d.Total) throw Invalid("payments");
         if (d.IssueDate > Today) throw Invalid("issueDate");
-        var shift = await OwnSession(d.StoreId);
+        var approval = await SaleAdjustment(d);
+        var postingDate = approval?.PostingDate ?? d.IssueDate;
+        var shift = approval == null ? await OwnSession(d.StoreId) : null;
         if (d.OfflineAt < shift?.OpenedAt) shift = null;
         d.CashSessionId = shift?.Id;
         var title = await Recognize(new FinanceTitle { SaleId = d.Id, ServiceOrderId = d.ServiceOrderId, PartnerId = d.CustomerId,
-            StoreId = d.StoreId, Kind = "receivable", IssueDate = d.IssueDate, CompetenceDate = d.IssueDate,
+            StoreId = d.StoreId, Kind = "receivable", IssueDate = d.IssueDate, CompetenceDate = postingDate,
             Description = "Venda " + SaleCode(d), DocumentNumber = SaleCode(d), TotalAmount = d.Total });
         var paid = new List<PaidLine>();
         var parts = new List<Installment>();
@@ -79,17 +81,17 @@ internal sealed partial class CatalogService
             var cash = method.Kind == "cash";
             var credit = method.GeneratesReceivable || method.Kind is "store_credit" or "bank_slip" || method.DaysToSettle > 0;
             if (cash && (credit || method.FeePercent != 0 || payment.Installments != 1)) throw Invalid("cash");
-            if (cash && shift == null) throw Conflict(d.OfflineAt == null ? "cash_session_required" : "cash_session_review");
+            if (cash && shift == null && approval?.CashAccountId == null) throw Conflict(d.OfflineAt == null ? "cash_session_required" : "cash_session_review");
             if (credit && d.CustomerId == null && method.Kind is "store_credit" or "bank_slip") throw Invalid("customerId");
             var received = payment.ReceivedAmount ?? payment.Amount;
             if (received < payment.Amount || received > payment.Amount && (!cash || !method.AllowsChange)) throw Invalid("receivedAmount");
             d.ChangeAmount += received - payment.Amount;
-            if (cash) shift!.CashSales += payment.Amount;
-            var accountId = cash ? shift!.FinancialAccountId : method.FinancialAccountId;
+            if (cash && shift != null) shift.CashSales += payment.Amount;
+            var accountId = cash ? approval?.CashAccountId ?? shift!.FinancialAccountId : method.FinancialAccountId;
             if (!credit)
             {
                 var bank = await Bank(accountId ?? throw Invalid("financialAccountId"));
-                if (bank.StoreId != null && bank.StoreId != d.StoreId || bank.OpeningDate > d.IssueDate ||
+                if (bank.StoreId != null && bank.StoreId != d.StoreId || bank.OpeningDate > postingDate ||
                     !cash && bank.Kind == "cash") throw Invalid("financialAccountId");
             }
             var first = payment.FirstDueDate ?? d.IssueDate.AddDays(method.DaysToSettle);
@@ -105,9 +107,9 @@ internal sealed partial class CatalogService
                 if (credit) continue;
                 var fee = Cents(amount * method.FeePercent / 100);
                 if (fee >= amount) throw Invalid("feePercent");
-                var e = Book(new CashEntry { SaleId = d.Id, CashSessionId = cash ? shift!.Id : null,
+                var e = Book(new CashEntry { SaleId = d.Id, CashSessionId = cash ? shift?.Id : null,
                     InstallmentId = part.Id, ActorId = db.Scope.ActorId, OperationId = d.Id, AccountId = accountId!.Value,
-                    Principal = amount, Delta = amount - fee, Fee = fee, Date = d.IssueDate, Description = title.Description,
+                    Principal = amount, Delta = amount - fee, Fee = fee, Date = postingDate, Description = title.Description,
                     Kind = "settlement", Fingerprint = d.Fingerprint });
                 Journal(e, d.StoreId, true);
             }
@@ -116,7 +118,7 @@ internal sealed partial class CatalogService
         if (paid.DistinctBy(x => x.Id).Count() != paid.Count) throw Invalid("payments");
         UpdateStatus(title, parts.ToArray());
         d.Payments = Serialize(paid);
-        if (d.ServiceOrderId == null) await SaleStock(d, "sell");
+        if (d.ServiceOrderId == null) await SaleStock(d, "sell", postingDate);
         d.Status = "completed";
         d.CompletedAt = DateTime.UtcNow;
     }

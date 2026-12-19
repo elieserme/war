@@ -101,7 +101,7 @@ public sealed class Database : IAsyncLifetime
         await Execute(owner, $"""
             GRANT USAGE ON SCHEMA saas, organization, inventory, audit TO {name};
             GRANT USAGE ON SCHEMA ledger TO {name};
-            GRANT SELECT, INSERT ON ledger.period TO {name};
+            GRANT SELECT, INSERT ON ledger.period, ledger.late_sale_approval TO {name};
             GRANT USAGE ON SCHEMA identity TO {name};
             GRANT USAGE ON SCHEMA simulation TO {name};
             GRANT SELECT, INSERT ON simulation.document, simulation.document_event, simulation.return_document TO {name};
