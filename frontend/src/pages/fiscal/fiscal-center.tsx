@@ -1,3 +1,4 @@
+import { TaxSimulator } from './tax-simulator';
 import { FiscalIndicators } from './fiscal-indicators';
 import { useState } from 'react';
 import { api, ApiError, errorMessage } from '@/api/client';
@@ -84,6 +85,7 @@ const tabs = [
   'Notificações',
   'Histórico de alertas',
   'Indicadores',
+  'Simulador tributário',
 ];
 function useRead<T>(scope: string, path: string, enabled = true) {
   return useQuery({
@@ -122,6 +124,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
   const refresh = () =>
     cache.invalidateQueries({ queryKey: ['fiscal-next', scope] });
   const manage = can('fiscal.manage');
+  const simulate = can('fiscal.read') && can('products.read');
   const settings =
     manage && can('sales.read') && can('sales.view_all') && can('fiscal.read');
   const docsPath = base + '/simulation/documents';
@@ -222,7 +225,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
       )}
       <nav className="flex flex-wrap gap-2">
         {tabs.map((t, i) =>
-          ([5, 6].includes(i) && !settings) || ([4, 7].includes(i) && !can('sales.read')) ? null : (
+          (i === 8 && !simulate) || ([5, 6].includes(i) && !settings) || ([4, 7].includes(i) && !can('sales.read')) ? null : (
             <Button
               key={t}
               disabled={!!command || file.isPending}
@@ -336,6 +339,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
       {tab === 7 && can('sales.read') && (
         <FiscalIndicators base={base} scope={scope} allSales={can('sales.view_all')} />
       )}
+      {tab === 8 && simulate && <TaxSimulator base={base} />}
       <fieldset
         hidden={tab >= 4}
         disabled={!!command || file.isPending}

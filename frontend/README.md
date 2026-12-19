@@ -148,3 +148,9 @@ Use **Salvar preferências** para confirmar. Para pausar os avisos, desmarque **
 ### Histórico de alertas fiscais
 
 Na Central Fiscal, a aba **Histórico de alertas** usa as mesmas permissões de Notificações. A consulta por estabelecimento permite filtrar por situação, paginar e comparar versões das preferências. Atualiza a cada minuto enquanto aberta. Os horários seguem Brasília. Para um aviso com tentativas esgotadas, confira se a ocorrência ainda exige atenção e registre uma justificativa antes de confirmar. A fila aceita um único ciclo adicional por aviso original. O aceite pelo SMTP não garante recebimento.
+
+### Simulador tributário
+
+Na Central Fiscal, a aba **Simulador tributário** exige `fiscal.read` e `products.read`. Busque o item ativo por nome, SKU ou código de barras e selecione o resultado. A simulação usa a variação padrão e o preço editável do cadastro. Informe a UF de destino e a competência. Serviços exigem o código municipal de sete dígitos. Use vírgula ou ponto decimal sem agrupamento de milhares.
+
+Com uma data a tela usa `/tax/simulate`. Uma segunda data posterior ativa `/tax/compare` e exibe as duas versões e a diferença por tributo. A comparação varia a vigência das regras sobre o mesmo cadastro atual. Um componente ausente não tem diferença calculada. Consulte a referência e os parâmetros nos detalhes de cada regra. São simulações internas sem gravação, emissão ou validação de legislação.
