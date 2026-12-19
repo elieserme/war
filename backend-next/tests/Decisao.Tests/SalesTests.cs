@@ -17,6 +17,56 @@ public sealed partial class IdentityTests
     }
 
     [Fact]
+    public async Task SaleReportKeepsPaymentsSeparateAndWeightsMarginByRevenue()
+    {
+        using var c = await Shop("870012340011");
+        var (storeId, _, method, _) = await Register(c);
+        const string path = "../reports/sales-item-totals?profit=true";
+        var empty = await Call(c,path);
+        Assert.Equal(JsonValueKind.Null,empty.GetProperty("grossMargin").ValueKind);
+        var account = await AccountFor(c,storeId);
+        var pix = await Create(c,"payment-methods",new { name = "Pix",kind = "pix",financialAccountId = account });
+        var (w,productId) = await StockItem(c);
+        await Adjust(c,w,productId,5,12);
+        await Create(c,"sales-orders",new { storeId, complete = true,
+            items = Enumerable.Range(0,5).Select(_ => new { productId,quantity = 1,unitPrice = 20 }).ToArray(),
+            payments = new[] { new { paymentMethodId = method,amount = 60 },new { paymentMethodId = pix,amount = 40 } } });
+        Assert.Equal("100.00",Value(await Call(c,path),"netSales"));
+        Assert.Contains("1,100.00,100.00,40.00,40.0000",await c.GetStringAsync(path+"&format=csv"));
+        using (var firstPdf = UglyToad.PdfPig.PdfDocument.Open(await c.GetByteArrayAsync(path+"&format=pdf")))
+            Assert.Contains("100.00",firstPdf.GetPage(1).Text);
+        using (var firstStream = new MemoryStream(await c.GetByteArrayAsync(path+"&format=xlsx")))
+        using (var firstBook = new ClosedXML.Excel.XLWorkbook(firstStream))
+            Assert.Equal(100,firstBook.Worksheet(1).Cell("B3").GetDouble());
+        var next = await Create(c,"products",new { sku = "REPORT2",name = "Second",unitId = await UnitId(c),salePrice = 300 });
+        await Adjust(c,w,next,1,270);
+        await Create(c,"sales-orders",new { storeId,complete = true,items = new[] { new { productId = next,quantity = 1 } },
+            payments = new[] { new { paymentMethodId = method,amount = 300 } } });
+        var totals = await Call(c,path);
+        Assert.Equal(2,totals.GetProperty("saleCount").GetInt32());
+        Assert.Equal("400.00",Value(totals,"netSales"));
+        Assert.Equal("70.00",Value(totals,"grossProfit"));
+        Assert.Equal("17.5000",Value(totals,"grossMargin"));
+        Assert.Contains("2,400.00,200.00,70.00,17.5000",await c.GetStringAsync(path+"&format=csv"));
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(await c.GetByteArrayAsync(path+"&format=pdf"));
+        Assert.Contains("400.00",pdf.GetPage(1).Text);
+        Assert.Contains("17.5000",pdf.GetPage(1).Text);
+        using var stream = new MemoryStream(await c.GetByteArrayAsync(path+"&format=xlsx"));
+        using var book = new ClosedXML.Excel.XLWorkbook(stream);
+        Assert.Equal(400,book.Worksheet(1).Cell("B3").GetDouble());
+        Assert.Equal(17.5,book.Worksheet(1).Cell("B6").GetDouble());
+        var role = (await Call(c,"../roles")).EnumerateArray().Single(r => Value(r,"code") == "seller");
+        var email = Email("report-seller");
+        await Create(c,"users/invitations",new { email,roleIds = new[] { Id(role) },storeIds = new[] { storeId } });
+        using var seller = Client();
+        Use(seller,await Call(seller,"invitations/"+await Link(email,"invite")+"/accept",new { name = "Seller",password = Password }));
+        await Call(seller,path,status:403);
+        foreach (var format in new[] { "pdf", "xlsx", "csv" })
+            await Call(seller,path+"&format="+format,status:403);
+        Assert.DoesNotContain("grossProfit",await seller.GetStringAsync("../reports/sales-item-totals?format=csv"));
+    }
+
+    [Fact]
     public async Task SaleRankingUsesStableIdAndPreservesSoldPackage()
     {
         using var c = await Shop("870012340007");
