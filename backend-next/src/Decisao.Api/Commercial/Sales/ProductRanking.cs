@@ -6,16 +6,23 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
-    internal async Task<IResult> ProductRanking()
+    private IQueryable<Decisao.Domain.Commercial.Sale> ReportSales()
     {
         Require("reports.sales");
         var (start, end) = Period();
-        var (skip, size) = Paging();
+
         var sales = Sales().Where(x => x.ServiceOrderId == null && x.Status == "completed" &&
             x.IssueDate >= start && x.IssueDate <= end);
         if (Filter("storeId") is Guid store) sales = sales.Where(x => x.StoreId == store);
         if (Filter("sellerId") is Guid seller) sales = sales.Where(x => x.SellerId == seller);
 
+        return sales;
+    }
+
+    internal async Task<IResult> ProductRanking()
+    {
+        var sales = ReportSales();
+        var (skip, size) = Paging();
         // Aggregate all eligible lines before paging. Display the most recent sold name.
         var totals = new Dictionary<Guid, (string Name, decimal Units, decimal Amount)>();
         await foreach (var json in sales.OrderBy(x => x.Number).Select(x => x.Lines)

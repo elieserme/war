@@ -1313,3 +1313,7 @@ Use `GET /v1/sales-orders?code=M014-000031` ou `GET /v1/sales-orders?code=PV-000
 ### Ranking de produtos
 
 `GET /v1/reports/product-ranking` exige `reports.sales` e respeita a visibilidade de vendas, `storeId`, `sellerId`, `dateFrom` e `dateTo`. O período padrão é o mês atual. O relatório agrega vendas comerciais concluídas por ID do produto, desconta devoluções e ordena pela quantidade líquida em unidades base antes de paginar. Exibe o nome da última venda com quantidade remanescente pela sequência de numeração. O total considera os descontos dos itens e o rateio do desconto geral.
+
+### Totais dos itens de vendas
+
+`GET /v1/reports/sales-item-totals?profit=true&format=xlsx` aceita `json` (padrão), `csv`, `pdf` e `xlsx`. Exige `reports.sales` com os filtros de período, vendedor e loja do ranking. Solicitar lucro ou margem exige também `products.view_cost`. A apuração usa o valor dos itens após descontos e devoluções, sem multiplicar valores por forma de pagamento. Frete e acréscimos do cabeçalho ficam fora da métrica. Cada venda com itens remanescentes entra uma vez no ticket médio. A margem percentual usa o lucro agregado dividido pelas vendas líquidas. Sem receita, a margem fica ausente. Este relatório fixo ainda precisa de integração ao construtor visual.
