@@ -564,6 +564,14 @@ O primeiro registro responde 201. Repetir o mesmo conteúdo e ID devolve 200 com
 
 Sem regra vigente ou classificação suficiente, a resposta 422 identifica o item, o campo e o motivo. Confira a situação da regra antes de reenviar. Nenhum componente é calculado implicitamente.
 
+### Diagnóstico de cobertura do catálogo
+
+`GET /tax/coverage?from=2027-01-01&to=2027-03-31&destination=SP&recipient=consumer` na rota do estabelecimento. Exige fiscal.read e products.read. Intervalo inclusivo de 1 a 366 dias. O cenário usa venda, perfil atual do emitente, destino e destinatário. O denominador inclui todos os produtos ativos da empresa, exceto serviços, sem o limite de seleção do lote. A consulta lê as regras da loja e percorre o catálogo a cada página. Catálogo vazio retorna percent nulo.
+
+O numerador exige NCM de oito dígitos, CEST de sete quando informado, origem válida, unidade existente, variação padrão ativa e regra exata durante todo o intervalo. A versão seguinte encerra sua antecessora aberta. O fim explícito é exclusivo. A lista mostra a primeira pendência de cada produto. missingFrom e missingThrough delimitam a primeira falta de vigência dentro da consulta. nextStart informa a próxima data cadastrada quando houver. different_cest indica que existem regras para a mesma classificação e origem com outro CEST. Não verifica tabelas legais nem decide qual código deve ser usado.
+
+Parâmetros opcionais: q busca nome, SKU, NCM ou CEST. status aceita pending para todas as pendências ou uma chave de counts. page começa em zero, com 25 itens por página. matched e more refletem os filtros da lista. total, covered, percent e counts permanecem relativos ao catálogo completo.
+
 ### Simulação de vendas em lote
 
 `POST /tax/batch` sob a rota do estabelecimento exige fiscal.read e products.read. O exemplo usa um identificador fictício.

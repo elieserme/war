@@ -1,0 +1,139 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { api, ApiError, errorMessage } from '@/api/client';
+import { Button } from '@/components/ui/button';
+import { date, field, recipients } from './tax-rule-view';
+
+const statuses = {
+  ncm: 'NCM ausente ou inválido',
+  cest: 'Formato do CEST inválido',
+  different_cest: 'CEST diferente da regra',
+  origin: 'Origem inválida',
+  unit: 'Unidade indisponível',
+  variant: 'Sem variação padrão ativa',
+  missing: 'Sem regra',
+  expired: 'Regra vencida',
+  gap: 'Lacuna de vigência',
+  future: 'Regra futura',
+  covered: 'Coberto',
+};
+const states = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
+type Item = {
+  id: string; name: string; sku: string; ncm?: string; cest?: string; origin: number;
+  status: keyof typeof statuses; missingFrom?: string; missingThrough?: string; nextStart?: string;
+};
+type Report = {
+  total: number; covered: number; percent: number | null;
+  counts: Record<string, number>; matched: number; items: Item[]; more: boolean;
+};
+type Filter = { from: string; to: string; destination: string; recipient: string; q?: string; status?: string };
+
+function Guidance({ item }: { item: Item }) {
+  switch (item.status) {
+    case 'covered': return <>Período integral</>;
+    case 'different_cest': return <>Confira o CEST do cadastro e o das regras para este NCM e origem.</>;
+    case 'missing': return <>Confira a classificação e cadastre uma regra para o cenário.</>;
+    case 'expired':
+    case 'gap':
+    case 'future':
+      return <>
+        {item.missingFrom && item.missingThrough && <p>Sem cobertura de {date(item.missingFrom)} a {date(item.missingThrough)}</p>}
+        {item.nextStart && <p>Próximo início em {date(item.nextStart)}</p>}
+      </>;
+    default: return <>Revise o cadastro do produto.</>;
+  }
+}
+
+export function TaxCoverage({ base, scope }: { base: string; scope: string }) {
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  const [filter, apply] = useState<Filter>();
+  const [page, go] = useState(0);
+  const [warning, warn] = useState('');
+  const query = useQuery({
+    queryKey: ['fiscal-next', scope, 'tax-coverage', filter, page],
+    enabled: !!filter,
+    queryFn: () => api.get<Report>(base + '/tax/coverage', { ...filter, page }),
+    retry: false,
+    staleTime: 0,
+  });
+  const report = query.data;
+  return (
+    <section className="space-y-4 text-sm">
+      <h2 className="text-base font-semibold">Cobertura tributária do catálogo</h2>
+      <p>Verifique as regras de venda dos produtos ativos da empresa para este estabelecimento. A análise confere o formato dos códigos e a vigência cadastrada, sem validar tabelas oficiais.</p>
+      <form className="grid items-end gap-3 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-4"
+        onChange={() => { apply(undefined); warn(''); }}
+        onSubmit={event => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          const read = (key: string) => String(data.get(key) ?? '').trim();
+          const from = read('from');
+          const to = read('to');
+          if (to < from || Date.parse(to) - Date.parse(from) >= 366 * 86400000) {
+            warn('Escolha um intervalo de 1 a 366 dias.');
+            return;
+          }
+          warn('');
+          if (filter && page === 0) void query.refetch();
+          go(0);
+          apply({ from, to, destination: read('destination'), recipient: read('recipient'),
+            q: read('q') || undefined, status: read('status') || undefined });
+        }}>
+        <label>De<input type="date" className={field} name="from" defaultValue={today} required /></label>
+        <label>Até<input type="date" className={field} name="to" defaultValue={today} required /></label>
+        <label>UF de destino<select className={field} name="destination" required defaultValue="">
+          <option disabled value="">Selecione a UF</option>
+          {states.map(s => <option key={s}>{s}</option>)}
+        </select></label>
+        <label>Destinatário<select className={field} name="recipient">
+          {Object.entries(recipients).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+        <label className="lg:col-span-2">Nome, SKU, NCM ou CEST<input className={field} name="q" maxLength={150} /></label>
+        <label>Situação<select className={field} name="status">
+          <option value="">Todas</option>
+          <option value="pending">Todas as pendências</option>
+          {Object.entries(statuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+        <Button type="submit" disabled={query.isFetching}>{query.isFetching ? 'Analisando…' : 'Verificar cobertura'}</Button>
+      </form>
+      {warning && <p role="alert">{warning}</p>}
+      {query.error && <p role="alert">{query.error instanceof ApiError && query.error.code === 'issuer_required'
+        ? 'Cadastre o emitente antes de consultar a cobertura.' : errorMessage(query.error)}</p>}
+      {filter && report && (report.total === 0 ? <p role="status">Nenhum produto ativo no catálogo.</p> : <>
+        <div className="grid gap-3 sm:grid-cols-3" role="status">
+          <div className="rounded-xl border p-4">Cobertura integral
+            <strong className="block text-2xl">{report.percent?.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%</strong>
+            <progress className="w-full" aria-label="Produtos cobertos" value={report.covered} max={report.total} />
+          </div>
+          <div className="rounded-xl border p-4">Produtos cobertos<strong className="block text-2xl">{report.covered} de {report.total}</strong></div>
+          <div className="rounded-xl border p-4">Produtos com pendência<strong className="block text-2xl">{report.total - report.covered}</strong></div>
+        </div>
+        <p>O resumo considera todo o catálogo. A lista mostra a primeira pendência por produto e o primeiro intervalo descoberto no período.</p>
+        <ul className="flex flex-wrap gap-2">
+          {Object.entries(statuses).filter(([key]) => report.counts[key]).map(([key, label]) => (
+            <li className="rounded-md bg-muted px-3 py-1" key={key}>{label} · {report.counts[key]}</li>
+          ))}
+        </ul>
+        <h3 className="font-medium">{report.matched} resultados na lista</h3>
+        {report.matched > 0 && <div className="overflow-x-auto rounded-xl border">
+          <table className="w-full text-left [&_th]:p-3 [&_td]:p-3">
+            <thead className="bg-muted"><tr><th>Produto</th><th>Classificação</th><th>Situação</th><th>Diagnóstico</th></tr></thead>
+            <tbody className="divide-y">{report.items.map(item => (
+              <tr key={item.id}>
+                <th scope="row">{item.name} · {item.sku}</th>
+                <td>NCM {item.ncm || '—'} · CEST {item.cest || '—'} · Origem {item.origin}</td>
+                <td>{statuses[item.status]}</td><td><Guidance item={item} /></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>}
+        {(page > 0 || report.more) && <div className="flex items-center gap-3">
+          <Button disabled={!page} variant="outline" onClick={() => go(page - 1)}>Anterior</Button>
+          Página {page + 1}
+          <Button disabled={!report.more} variant="outline" onClick={() => go(page + 1)}>Próxima</Button>
+        </div>}
+      </>)}
+      {filter && query.isPending && <p>Consultando produtos e regras…</p>}
+    </section>
+  );
+}

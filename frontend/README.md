@@ -174,3 +174,9 @@ Na Central Fiscal, selecione **Simulação em lote** com fiscal.read e products.
 O total considera apenas os produtos com regra nas duas datas. Confira a lista de pendências, inclusive os itens sem NCM. As exportações PDF e Excel incluem o lote completo, mesmo com o filtro de pendências ativo. Se o resultado mudar, refaça a comparação antes de baixar.
 
 Em **Impacto por tributo**, selecione o nome de um tributo para ver os produtos que formam os totais. Um valor zero indica componente presente na regra. A marcação “Ausente” indica que a regra daquela data não inclui esse tributo. Produtos com pendência ficam fora do resumo. O PDF apresenta os impactos consolidados e a planilha acrescenta o detalhamento por produto e tributo.
+
+### Cobertura tributária do catálogo
+
+Na Central Fiscal, escolha **Cobertura tributária**, informe UF, destinatário e um período de até 366 dias. Para conferir um único dia, use a mesma data nos dois campos. O resumo usa todos os produtos ativos da empresa e as regras da loja atual. Os filtros de classificação, nome, SKU e situação afetam apenas a lista. Cada produto aparece uma vez, com a primeira pendência encontrada. Corrija o cadastro ou a vigência e repita a consulta para verificar se ainda há pendências.
+
+A análise usa o cenário de venda e o perfil atual do emitente. Formato válido e regra cadastrada não garantem validade legal dos códigos, obrigatoriedade do CEST ou autorização da emissão.
