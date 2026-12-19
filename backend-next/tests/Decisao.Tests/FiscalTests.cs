@@ -40,13 +40,14 @@ public sealed partial class IdentityTests
         await Call(b,path,status:404);
         Assert.Equal(404,(int)(await b.PutAsJsonAsync(path,ProfileFor("591012350001"))).StatusCode);
         await using var cmd = db.Source.CreateCommand("""
-            SELECT count(*), bool_and(c.relrowsecurity AND c.relforcerowsecurity), (SELECT count(*) FROM fiscal.issuer)
+            SELECT array_agg(c.relname::text ORDER BY c.relname COLLATE "C"), bool_and(c.relrowsecurity AND c.relforcerowsecurity), (SELECT count(*) FROM fiscal.issuer)
             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
             WHERE n.nspname = 'fiscal' AND c.relkind = 'r'
             """);
         await using var result = await cmd.ExecuteReaderAsync();
         Assert.True(await result.ReadAsync());
-        Assert.Equal(6L,result.GetInt64(0));
+        Assert.Equal(new[] { "alert_record", "credential", "dispatch", "invalidation", "issuer", "number_series", "reservation" },
+            result.GetFieldValue<string[]>(0));
         Assert.True(result.GetBoolean(1));
         Assert.Equal(0L,result.GetInt64(2));
     }
