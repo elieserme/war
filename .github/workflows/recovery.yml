@@ -1,0 +1,19 @@
+name: recovery
+on:
+  pull_request:
+    paths:
+      - 'docs/architecture/verify-test-pitr.sh'
+      - '.github/workflows/recovery.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Restore synthetic PostgreSQL 18 data with archived WAL
+        run: docker run --rm -i --network none --user postgres --entrypoint bash postgres:18 < docs/architecture/verify-test-pitr.sh

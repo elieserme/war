@@ -16,7 +16,7 @@ O ensaio usou dados sintéticos, PostgreSQL 18.6 descartável e provedores simul
 | T11 | [Recuperação de transmissão](../../backend-next/tests/Decisao.Tests/DispatchTests.cs), [contingência](../../backend-next/tests/Decisao.Tests/OfflineNfceTests.cs) e reserva concorrente. 14 casos selecionados aprovados em x64 | Sem A1 real, homologação externa, ARM64 ou autorização de produção |
 | T12 | [#151](https://github.com/elieserme/war/pull/151) verifica R$ 100 com cinco itens e dois pagamentos, R$ 400 no cenário ampliado e margem de 17,5%. Lê PDF e Excel gerados e compara com JSON e CSV | Relatório fixo. Faltam construtor visual, tela e comparação com os relatórios anteriores |
 | T13 | [#148](https://github.com/elieserme/war/pull/148) verifica pagamentos simulados e [#152](https://github.com/elieserme/war/pull/152) controla vagas de convites e usuários | A baixa começa após a verificação simulada do provedor. Faltam receptor autenticado e ciclo completo de assinatura |
-| T14 | Restauração lógica em contêiner sem rede, comparada ao snapshot de origem | Faltam objetos externos, papéis, recuperação por WAL, perfis de carga, RPO e RTO |
+| T14 | Restauração lógica comparada ao snapshot e recuperação física sintética com WAL | Faltam armazenamento externo, papéis reais, perfis de carga e validação de RPO e RTO no piloto |
 
 ## Execução local
 
@@ -63,3 +63,15 @@ A cópia de 78 tabelas, com 88 empresas e 48 vendas, foi conferida em 2,39 s. O 
 
 
 Com `-Probe`, o pgbench sorteia empresas na cópia restaurada e confere contagens e escopo de vendas e saldos sob um papel sem privilégio de ignorar RLS. Quatro clientes executaram 1.000 transações de leitura sem falhas, com p95 de 412 µs e p99 de 512 µs. Esses tempos medem somente o roteiro SQL local. A API, a rede das lojas e a concorrência com gravações ficam fora dessa medição.
+
+### Recuperação física até um ponto nomeado
+
+O [ensaio](verify-test-pitr.sh) usa um contêiner descartável sem rede ou volumes do host. O [workflow](../../.github/workflows/recovery.yml) executa em Linux. Para repetir em PowerShell pela raiz do repositório, execute
+
+```powershell
+Get-Content -Raw docs/architecture/verify-test-pitr.sh | docker run --rm -i --network none --user postgres --entrypoint bash postgres:18 -c "tr -d '\r' | bash"
+```
+
+Após o backup físico, o teste grava uma referência de arquivo, cria o ponto de recuperação e altera o registro. Desliga a origem, confere o backup com pg_verifybackup e recupera o registro pelo WAL arquivado. Confere leitura sem permissão de atualização e compara o SHA-256 do arquivo recuperado com o manifesto. Exige detecção de arquivo ausente ou corrompido e falha de recuperação quando falta o segmento de WAL.
+
+Em PostgreSQL 18.6 local, decorreram 1,053 s entre a marcação após o ponto e o início da interrupção, e 1,521 s da interrupção até a conferência do arquivo. O ensaio espera o arquivamento antes da interrupção. Todos os diretórios ficam no mesmo contêiner. A amostra de um arquivo não demonstra RPO ou RTO do piloto, recuperação fora da conta principal ou retomada da aplicação.
