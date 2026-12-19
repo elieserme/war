@@ -123,6 +123,14 @@ public sealed partial class IdentityTests
         Assert.Empty((await Call(c,"../financial-titles")).EnumerateArray());
     }
 
+    private static byte[] TestPng() => Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+    private static MultipartFormDataContent Upload(Guid uuid,string kind) => new()
+    {
+        { new StringContent(uuid.ToString()), "id" },
+        { new StringContent(kind), "kind" },
+        { new ByteArrayContent(TestPng()), "file", "test.png" }
+    };
+
     [Fact]
     public async Task WorkPhotosSignaturesAndTermDoNotDuplicateCharges()
     {
@@ -132,19 +140,12 @@ public sealed partial class IdentityTests
             new { days = 30,percent = 50 },new { days = 60,percent = 50 } } });
         var id = await Create(c,"service-orders",new { storeId,customerId,otherAmount = 99.99m,paymentTermId = term });
         var path = "../service-orders/" + id;
-        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
         var key = Ids.New();
-        MultipartFormDataContent Upload(Guid uuid,string kind) => new()
-        {
-            { new StringContent(uuid.ToString()), "id" },
-            { new StringContent(kind), "kind" },
-            { new ByteArrayContent(png), "file", "test.png" }
-        };
         (await c.PostAsync(path+"/attachments",Upload(key,"before"))).EnsureSuccessStatusCode();
         (await c.PostAsync(path+"/attachments",Upload(key,"before"))).EnsureSuccessStatusCode();
         (await c.PutAsync(path+"/signature",Upload(Ids.New(),"customer"))).EnsureSuccessStatusCode();
         Assert.Equal(2,(await Call(c,path+"/attachments")).GetArrayLength());
-        Assert.Equal(png,await c.GetByteArrayAsync(path+"/attachments/"+key));
+        Assert.Equal(TestPng(),await c.GetByteArrayAsync(path+"/attachments/"+key));
         using var other = await Shop("880012340006");
         await Call(other,path+"/attachments/"+key,status:404);
         await Call(c,path+"/status",new { status = "in_progress" });
@@ -175,10 +176,21 @@ public sealed partial class IdentityTests
         await Call(tech,path,status:404);
         await Call(c,path+"/assign",new { technicianId });
         await Call(tech,path);
+        var key = Ids.New();
+        var files = path+"/attachments";
+        Assert.Equal(System.Net.HttpStatusCode.Created,(await tech.PostAsync(files,Upload(key,"before"))).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.OK,(await tech.PostAsync(files,Upload(key,"before"))).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.Conflict,(await tech.PostAsync(files,Upload(key,"after"))).StatusCode);
+        Assert.Equal(TestPng(),await tech.GetByteArrayAsync(files+"/"+key));
         var page = await Call(tech,"../sync/changes");
         Assert.Contains(page.GetProperty("changes").EnumerateArray(),x => Id(x) == id);
         await Call(c,path+"/assign",new { technicianId = Id((await Call(c,"me")).GetProperty("user")) });
         await Call(tech,path,status:404);
+        await Call(tech,files,status:404);
+        await Call(tech,files+"/"+key,status:404);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound,(await tech.PostAsync(files,Upload(key,"before"))).StatusCode);
+        Assert.Single((await Call(c,files)).EnumerateArray());
+        Assert.Equal(TestPng(),await c.GetByteArrayAsync(files+"/"+key));
         var changes = await Call(tech,"../sync/changes?since=" + Value(page,"cursor"));
         Assert.Contains(changes.GetProperty("changes").EnumerateArray(),x => Id(x) == id && Value(x,"op") == "delete");
     }
