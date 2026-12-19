@@ -16,6 +16,16 @@ A [cobrança atual](../10-plataforma-e-cobranca.md) usa assinatura por empresa. 
 
 Começar com teste configurável de 14 dias. Upgrade imediato, downgrade programado para o próximo ciclo se o uso couber. Definir o tratamento proporcional dos adicionais anuais antes da cobrança real. A mensalidade do decisao.net pertence ao financeiro da plataforma.
 
+## Notificações de pagamentos em homologação
+
+O [receptor](../../backend-next/src/Decisao.Api/Billing/PaymentNotification.cs) fica desativado por padrão. Só deve ser habilitado em uma instância isolada de homologação com banco e conta de testes exclusivos. A aplicação recusa essa configuração em Production. O [teste automatizado](../../backend-next/tests/Decisao.Tests/PaymentNotificationTests.cs) intercepta a chamada HTTP ao provedor e usa PostgreSQL descartável. Nenhum pagamento real foi consultado.
+
+Na configuração protegida da instância, usar `Billing__MercadoPago__SandboxEnabled` como chave de ativação. Sob o mesmo prefixo `Billing__MercadoPago__`, configurar `WebhookSecret`, `AccessToken`, `CollectorId` e `ActorId` (UUID do ator técnico de auditoria). Nunca copiar chaves para o repositório. Direcionar o tópico de pagamentos ao POST `/v1/billing/mercado-pago/notifications`, com `type=payment` e `data.id` numérico na consulta.
+
+O receptor valida a [assinatura do Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/checkout-bricks/additional-content/your-integrations/notifications/webhooks) com uma tolerância local de cinco minutos. Consulta o pagamento no [serviço do provedor](https://www.mercadopago.com.br/developers/pt/docs/automatic-payments-orders/configure-notifications/profiles) antes da transação local. Usa o ID de requisição assinado e o ID do pagamento para conciliação. Ignora valores e escopo declarados no corpo. Somente aceita pagamento aprovado de teste em BRL para o recebedor configurado, sem reembolso e no valor integral da fatura.
+
+A convenção local de `external_reference` é `dn1:<tenant>:<empresa pagadora>:<fatura>`, com três UUIDs sem hífens. O teste cria uma fatura sintética. A emissão da cobrança com essa referência, homologação externa, caixa de entrada persistente, reconciliação de estornos, reprocessamento e ciclo de assinatura ainda estão pendentes. Notificação de status diferente de aprovado recebe confirmação sem baixa. Indisponibilidade do provedor retorna 503.
+
 ## Casos de fronteira
 
 Contar cada usuário ativo uma vez por tenant. Reservar uma vaga por e-mail normalizado enquanto houver convite pendente, até aceite, cancelamento ou expiração. Um usuário já ativo em outra empresa do tenant continua contando uma vez. A consolidação das lojas ativas segue em avaliação. Documentar quais estados fiscais consomem franquia e deduplicar por documento. Ao atingir limite, informar recurso, uso e plano. Recepção de pendências anteriores e regularização fiscal exigem fluxo próprio.

@@ -1,0 +1,120 @@
+using System.Globalization;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using Decisao.Domain;
+using Decisao.Infrastructure;
+
+namespace Decisao.Api.Billing;
+
+internal static class PaymentNotification
+{
+    private const string Client = "mercado-pago-sandbox";
+    private const string Section = "Billing:MercadoPago";
+    private sealed record Options(string Secret, string Token, long Collector, Guid Actor);
+    private sealed record Payment(long Id, string Status,
+        [property: JsonPropertyName("live_mode")] bool? LiveMode,
+        [property: JsonPropertyName("collector_id")] long CollectorId,
+        [property: JsonPropertyName("transaction_amount")] decimal Amount,
+        [property: JsonPropertyName("transaction_amount_refunded")] decimal? Refunded,
+        [property: JsonPropertyName("currency_id")] string Currency,
+        [property: JsonPropertyName("external_reference")] string? Reference);
+
+    internal static void Register(WebApplicationBuilder builder)
+    {
+        var config = builder.Configuration.GetSection(Section);
+        if (!config.GetValue<bool>("SandboxEnabled")) return;
+        if (builder.Environment.IsProduction() || config["WebhookSecret"] is not { Length: > 0 } secret ||
+            config["AccessToken"] is not { Length: > 0 } token ||
+            !long.TryParse(config["CollectorId"], out var collector) || collector <= 0 ||
+            !Guid.TryParse(config["ActorId"], out var actor) || actor == Guid.Empty)
+            throw new InvalidOperationException("Invalid sandbox billing configuration.");
+        builder.Services.AddSingleton(new Options(secret, token, collector, actor));
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddHttpClient(Client, client => {
+            client.BaseAddress = new Uri("https://api.mercadopago.com/");
+            client.Timeout = TimeSpan.FromSeconds(8);
+            client.MaxResponseContentBufferSize = 1024 * 1024;
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+          .RemoveAllLoggers();
+        builder.Services.AddRateLimiter(options => options.AddPolicy(Client, _ =>
+            RateLimitPartition.GetFixedWindowLimiter(Client, _ => new FixedWindowRateLimiterOptions {
+                PermitLimit = 120, Window = TimeSpan.FromMinutes(1)
+            })));
+    }
+
+    internal static void Map(WebApplication app)
+    {
+        if (app.Services.GetService<Options>() != null)
+            app.MapPost("/v1/billing/mercado-pago/notifications", Receive)
+                .AllowAnonymous().RequireRateLimiting(Client);
+    }
+
+    private static bool Authentic(string signature, string id, string requestId, string secret, DateTimeOffset now)
+    {
+        if (id.Length is < 1 or > 19 || !id.All(char.IsAsciiDigit) ||
+            requestId.Length is < 1 or > 128 || !requestId.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ||
+            signature.Length > 256) return false;
+        string? ts = null, mac = null;
+        foreach (var part in signature.Split(',', StringSplitOptions.TrimEntries))
+        {
+            if (part.StartsWith("ts=", StringComparison.Ordinal) && ts == null) ts = part[3..];
+            else if (part.StartsWith("v1=", StringComparison.Ordinal) && mac == null) mac = part[3..];
+            else return false;
+        }
+        if (ts is not { Length: 10 or 13 } || mac is not { Length: 64 } || !mac.All(char.IsAsciiHexDigit) ||
+            !long.TryParse(ts, NumberStyles.None, CultureInfo.InvariantCulture, out var timestamp)) return false;
+        var milliseconds = ts.Length == 10 ? timestamp * 1000 : timestamp;
+        if (Math.Abs(now.ToUnixTimeMilliseconds() - milliseconds) > 300000) return false;
+        var manifest = $"id:{id};request-id:{requestId};ts:{ts};";
+        var expected = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(manifest));
+        return CryptographicOperations.FixedTimeEquals(expected, Convert.FromHexString(mac));
+    }
+
+    private static async Task<IResult> Receive(HttpRequest request, Options options, IHttpClientFactory clients,
+        CompanySession session, TimeProvider clock, CancellationToken ct)
+    {
+        var id = request.Query["data.id"].ToString();
+        var requestId = request.Headers["x-request-id"].ToString();
+        if (request.Headers["x-signature"].Count != 1 ||
+            !Authentic(request.Headers["x-signature"].ToString(), id, requestId, options.Secret, clock.GetUtcNow()))
+            return Results.Unauthorized();
+        if (request.Query["type"].ToString() != "payment") return Results.BadRequest();
+
+        // No callback body field authorizes a settlement or selects a tenant.
+        Payment? payment;
+        try
+        {
+            using var client = clients.CreateClient(Client);
+            using var lookup = new HttpRequestMessage(HttpMethod.Get, "v1/payments/" + id);
+            lookup.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.Token);
+            using var response = await client.SendAsync(lookup, ct);
+            if (!response.IsSuccessStatusCode) return Results.StatusCode(503);
+            payment = await response.Content.ReadFromJsonAsync<Payment>(ct);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or JsonException or TaskCanceledException or NotSupportedException)
+        {
+            return Results.StatusCode(503);
+        }
+        if (payment == null || payment.Id.ToString(CultureInfo.InvariantCulture) != id ||
+            payment.LiveMode != false || payment.CollectorId != options.Collector || payment.Currency != "BRL")
+            return Results.UnprocessableEntity();
+        if (payment.Status != "approved") return Results.Ok();
+        if (payment.Amount <= 0 || payment.Refunded != 0 ||
+            payment.Reference?.Split(':') is not ["dn1", var t, var c, var i] ||
+            !Guid.TryParseExact(t, "N", out var tenant) || !Guid.TryParseExact(c, "N", out var company) ||
+            !Guid.TryParseExact(i, "N", out var invoice) || tenant == Guid.Empty || company == Guid.Empty || invoice == Guid.Empty)
+            return Results.UnprocessableEntity();
+        var billing = new TenantBilling(session, clock);
+        try
+        {
+            var scope = new CompanyScope(tenant, company, options.Actor, Ids.New());
+            await billing.ApplyApprovedAsync(scope, invoice, requestId, id, payment.Amount, ct);
+            return Results.Ok();
+        }
+        catch (PaymentConflict) { return Results.Conflict(); }
+    }
+}

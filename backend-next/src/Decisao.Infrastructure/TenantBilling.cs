@@ -57,6 +57,8 @@ internal static class BillingModel
     }
 }
 
+internal sealed class PaymentConflict(string message) : InvalidOperationException(message);
+
 internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
 {
     private static Task Lock(AppDbContext db, CancellationToken ct) => db.Database.ExecuteSqlAsync(
@@ -93,14 +95,16 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
             ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
             ArgumentException.ThrowIfNullOrWhiteSpace(paymentId);
             await Lock(db, token);
-            var bill = await db.Set<BillingInvoice>().SingleAsync(x => x.Id == invoice, token);
-            if (bill.Total != amount) throw new InvalidOperationException("Payment amount mismatch.");
-            var prior = await db.Set<ApprovedPayment>().SingleOrDefaultAsync(x =>
-                x.EventId == eventId || x.PaymentId == paymentId || x.InvoiceId == invoice, token);
+            var bill = await db.Set<BillingInvoice>().SingleOrDefaultAsync(x => x.Id == invoice, token);
+            if (bill == null || bill.Total != amount) throw new PaymentConflict("Invoice or amount mismatch.");
+            var matches = await db.Set<ApprovedPayment>().Where(x =>
+                x.EventId == eventId || x.PaymentId == paymentId || x.InvoiceId == invoice).Take(2).ToListAsync(token);
+            if (matches.Count > 1) throw new PaymentConflict("Conflicting identifiers.");
+            var prior = matches.SingleOrDefault();
             if (prior != null)
             {
                 if (prior.InvoiceId != invoice || prior.PaymentId != paymentId || prior.Amount != amount)
-                    throw new InvalidOperationException("Conflicting payment.");
+                    throw new PaymentConflict("Conflicting payment.");
                 return prior.Id;
             }
             var result = new ApprovedPayment(scope.TenantId, scope.CompanyId, invoice, Ids.New(),

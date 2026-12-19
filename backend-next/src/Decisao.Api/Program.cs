@@ -1,5 +1,6 @@
 using Decisao.Nfce;
 using Decisao.Api.Auth;
+using Decisao.Api.Billing;
 using Decisao.Infrastructure;
 using FastEndpoints;
 using Npgsql;
@@ -11,11 +12,13 @@ builder.Services.AddFastEndpoints();
 builder.Services.AddSingleton<INfeWriter,NfeWriter>();
 builder.Services.AddPersistence(builder.Configuration.GetConnectionString("App"));
 AuthRoutes.Register(builder);
+PaymentNotification.Register(builder);
 var app = builder.Build();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 app.MapIdentityRoutes();
+PaymentNotification.Map(app);
 app.UseFastEndpoints();
 app.MapGet("/health/ready", async (NpgsqlDataSource source, CancellationToken ct) =>
 {
