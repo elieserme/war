@@ -511,6 +511,8 @@ Todas as rotas usam a base `/v1/fiscal/establishments/{storeId}/tax`.
 
 ### Publicação de versões
 
+Para evitar edições concorrentes, envie `POST /rules?expectedVersion=0` ao criar um cenário e use o número da última versão ao publicar a próxima. Sob o bloqueio transacional do estabelecimento a API compara esse número com o da versão mais recente do cenário, inclusive futura ou encerrada. Se houver divergência, retorna 409 com `stale_tax_rule`. Recarregue e revise os parâmetros. Clientes anteriores podem omitir a pré-condição. A validação de datas continua obrigatória.
+
 Exemplo de POST `/rules` para um perfil de teste MEI em SP.
 
 ```json

@@ -61,7 +61,7 @@ internal sealed partial class FiscalService
     private static object Describe(RuleVersion r) => new { r.Id, r.Version,
         policy = JsonSerializer.Deserialize<TaxPolicy>(r.Policy,Wire) };
 
-    internal async Task<IResult> Publish(Guid store, TaxPolicy input)
+    internal async Task<IResult> Publish(Guid store, TaxPolicy input, int? expectedVersion = null)
     {
         if (await Check(store,"manage") is { } error) return error;
         var issuer = await Rows<Issuer>(store).SingleOrDefaultAsync(Ct);
@@ -70,6 +70,8 @@ internal sealed partial class FiscalService
         var selector = JsonSerializer.Serialize(input.Scenario,Wire);
         var latest = await Rows<RuleVersion>(store).Where(x => x.Selector == selector)
             .OrderByDescending(x => x.ValidFrom).FirstOrDefaultAsync(Ct);
+        if (expectedVersion.HasValue && expectedVersion.Value != (latest?.Version ?? 0))
+            return Error(409,"stale_tax_rule");
         if (latest != null && (input.ValidFrom <= latest.ValidFrom || input.ValidFrom < latest.ValidUntil))
             return Error(409,"tax_period_conflict");
         var rule = new RuleVersion { TenantId = Tenant, CompanyId = CompanyId, StoreId = store,

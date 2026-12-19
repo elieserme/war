@@ -29,12 +29,16 @@ public sealed partial class IdentityTests
         object Request(Guid id,string competence) => new { id, competence, productId,operation = "sale",
             destination = "SP",recipient = "consumer", amounts = new ItemAmounts(10,10,5,2) };
         var first = Request(op,"2026-12-31");
-        await Call(c,path+"/rules",Rule("2026-01-01",null,5),201);
+        await Call(c,path+"/rules?expectedVersion=0",Rule("2026-01-01",null,5),201);
+        var duplicate = await Call(c,path+"/rules?expectedVersion=0",Rule("2026-02-01",null,8),409);
+        Assert.Equal("stale_tax_rule",Value(duplicate,"code"));
         var result = await Call(c,path+"/calculations",first,201);
         var component = result.GetProperty("components")[0];
         Assert.Equal(87.30m,component.GetProperty("basis").GetDecimal());
         Assert.Equal(4.37m,component.GetProperty("amount").GetDecimal());
-        await Call(c,path+"/rules",Rule("2027-01-01","2027-03-01",10),201);
+        await Call(c,path+"/rules?expectedVersion=1",Rule("2027-01-01","2027-03-01",10),201);
+        await Call(c,path+"/rules?expectedVersion=1",Rule("2027-04-01",null,20),409);
+        Assert.Equal(2,(await Call(c,path+"/rules")).GetArrayLength());
         await Call(c,path+"/rules",Rule("2027-02-01",null,20),409);
         var next = await Call(c,path+"/simulate",Request(Ids.New(),"2027-01-01"));
         Assert.Equal(2,next.GetProperty("rule").GetProperty("version").GetInt32());
