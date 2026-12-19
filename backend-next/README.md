@@ -1207,3 +1207,19 @@ Até 20 mil entradas por loja. Ative somente após revisar a cobertura. A valida
 Em Referências NCM e CEST → Atualizar tabelas, consulte o [JSON vigente do Siscomex](https://portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json?perfil=PUBLICO) ou envie o arquivo UTF-8. Para CEST, prepare o modelo TSV com as colunas NCM, CEST, Descricao, Ato, Inicio e Fim, separadas por tabulações. Use uma linha por vínculo vigente revisado, datas DD/MM/AAAA e Fim vazio para prazo indeterminado. Não inclua tabulações ou quebras de linha nos campos.
 
 POST /tax/references/preview?kind=siscomex consulta o endereço fixo. Use kind=ncm ou kind=cest com corpo binário e Content-Length até 12 MiB. Exige fiscal.read, fiscal.manage e products.read. A prévia considera produtos ativos da empresa e exibe até 100. O gestor confirma pelo POST de referências com a revisão lida. Uma nova vigência encerra a anterior na véspera. Com a mesma data inicial a entrada é corrigida. Retrocessos e sobreposições bloqueiam o lote. Ausências exigem conferência manual e não provocam exclusões. Não há agendamento ou alteração dos produtos.
+
+### Monitoramento diário de referências
+
+Aplique primeiro a migration EF `20261219140000_ReferenceHistory`. O histórico JSONB em fiscal.issuer segue o isolamento do emitente. Conceda ao Worker leitura do emitente e dos produtos e atualização da coluna classification_history. Configure a seção abaixo com os identificadores do ambiente e uma identidade de serviço para auditoria. Repita Targets com índices consecutivos para outros estabelecimentos.
+
+```text
+ReferenceMonitor__Enabled=true
+ReferenceMonitor__WorkerId=<uuid>
+ReferenceMonitor__Targets__0__TenantId=<uuid>
+ReferenceMonitor__Targets__0__CompanyId=<uuid>
+ReferenceMonitor__Targets__0__StoreId=<uuid>
+```
+
+Desativado por padrão. Ao iniciar e na primeira verificação horária de cada dia de São Paulo, o Worker obtém uma cópia do JSON NCM do Siscomex para os alvos. Falhas permitem nova tentativa horária. O histórico evita duplicar resultados diários entre instâncias. A consulta exige HTTPS de saída. Ausência no arquivo não confirma revogação. Para CEST a análise local usa o vínculo mais recente já iniciado por par NCM/CEST, vencido ou com término nos próximos 30 dias. Não há consulta ao CONFAZ.
+
+Consulte Cobertura → Referências NCM e CEST. GET /tax/references/history exige fiscal.read e products.read. Os 60 eventos mais recentes incluem revisões salvas e verificações, com total de produtos ativos afetados e amostra de até 20 SKUs. Alertas são exibidos na tela, sem envio de e-mail. Para revisar mudanças use Atualizar tabelas de referência. O monitor não edita o catálogo.
