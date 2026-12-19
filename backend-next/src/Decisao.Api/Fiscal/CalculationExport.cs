@@ -67,7 +67,7 @@ internal static class CalculationExport
         return A4Document.Report("Memória de cálculo tributário",lines);
     }
 
-    internal static byte[] Workbook(List<object[]> rows, bool classification = false)
+    internal static byte[] Workbook(List<object[]> rows, bool classification = false,string sheetName = "Simulação")
     {
         using var output = new MemoryStream();
         using (var archive = new ZipArchive(output,ZipArchiveMode.Create,true))
@@ -108,7 +108,7 @@ internal static class CalculationExport
             }
             Add("xl/_rels/workbook.xml.rels",links);
             Add("xl/workbook.xml",new XElement(Sheet+"workbook",new XAttribute(XNamespace.Xmlns+"r",doc),
-                new XElement(Sheet+"sheets",new XElement(Sheet+"sheet",new XAttribute("name",classification ? "Classificações" : "Simulação"),
+                new XElement(Sheet+"sheets",new XElement(Sheet+"sheet",new XAttribute("name",classification ? "Classificações" : sheetName),
                     new XAttribute("sheetId",1),new XAttribute(doc+"id","rId1")))));
             // User-controlled text is always an inline string, never a formula.
             XElement Cell(object value) => value is decimal n

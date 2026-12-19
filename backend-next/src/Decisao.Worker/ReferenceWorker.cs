@@ -48,6 +48,7 @@ internal sealed class ReferenceWorker(IConfiguration config, IServiceScopeFactor
                 {
                     using var services = scopes.CreateScope();
                     var session = services.ServiceProvider.GetRequiredService<CompanySession>();
+                    await ComplianceHistory.Capture(session,target,worker,now,ct);
                     await ReferenceHistory.Scan(session,target,worker,feed,now,ct);
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)

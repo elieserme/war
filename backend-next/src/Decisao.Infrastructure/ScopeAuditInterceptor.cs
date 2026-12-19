@@ -45,6 +45,8 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 Issuer referenceIssuer when InScope(referenceIssuer,s) && e.State == EntityState.Modified && e.Property("ClassificationReferences").IsModified =>
                     new { referenceIssuer.StoreId, ClassificationReferencesChanged=true,
                         CatalogRevision=JsonSerializer.Deserialize<JsonElement>((string)e.Property("ClassificationReferences").CurrentValue!).GetProperty("Revision").GetInt32() },
+                Issuer snapshot when InScope(snapshot,s) && e.Property("ComplianceHistory").IsModified =>
+                    new { snapshot.StoreId, ComplianceHistoryChanged=true },
                 Issuer monitored when InScope(monitored,s) && e.Property("ClassificationHistory").IsModified =>
                     new { monitored.StoreId, ReferenceHistoryChanged=true },
                 Issuer siteIssuer when InScope(siteIssuer,s) && e.Property(FiscalPreferences.Column).IsModified =>

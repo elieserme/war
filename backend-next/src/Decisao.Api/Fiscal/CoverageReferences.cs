@@ -1,40 +1,33 @@
+using Decisao.Domain.Fiscal;
 using Decisao.Infrastructure.References;
+using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Fiscal;
 
-// One index for the full catalog. A CEST may match more than one NCM prefix.
-internal sealed class CoverageReferences
+internal sealed partial class FiscalService
 {
-    private readonly bool enabled;
-    private readonly HashSet<(string Ncm,string? Cest)> active = [];
-    private readonly HashSet<(string Ncm,string? Cest)> expired = [];
-
-    internal CoverageReferences(ReferenceCatalog catalog,DateOnly day)
+    internal async Task<IResult> ComplianceLog(Guid store,DateOnly? from,DateOnly? to,bool excel)
     {
-        enabled = catalog.Enforce;
-        if (!enabled) return;
-        foreach (var row in catalog.Entries)
-        {
-            if (row.From > day) continue;
-            var target = row.Until < day ? expired : active;
-            target.Add((row.Ncm,row.Cest));
-        }
-    }
-
-    internal string? Check(string? ncm,string? cest)
-    {
-        if (!enabled || ncm is not { Length: 8 } || !ncm.All(char.IsAsciiDigit)) return null;
-        bool Matches(HashSet<(string Ncm,string? Cest)> index)
-        {
-            if (cest == null) return false;
-            for (int length=8;length>=2;length--)
-                if (index.Contains((ncm[..length],cest))) return true;
-            return false;
-        }
-        var validNcm = active.Contains((ncm,null));
-        if (!validNcm && expired.Contains((ncm,null))) return "ncm_expired";
-        if (cest != null && !Matches(active))
-            return Matches(expired) ? "cest_expired" : "cest_unmatched";
-        return validNcm ? null : "ncm_unmatched";
+        if (await Check(store,"read") is { } denied) return denied;
+        if (!can("products.read")) return Error(403,"forbidden");
+        if (from > to) return Error(422,"invalid_coverage_filter");
+        http.Response.Headers.CacheControl = "private, no-store";
+        var json = await Rows<Issuer>(store).Select(x => EF.Property<string?>(x,ComplianceHistory.Column))
+            .SingleOrDefaultAsync(Ct);
+        var days = ComplianceHistory.Read(json).Days.Where(x =>
+            (from == null || x.Day >= from) && (to == null || x.Day <= to)).ToArray();
+        if (!excel) return Results.Ok(days);
+        var rows = new List<object[]> {
+            new object[] { "Conformidade", "Venda interna a consumidor final",store.ToString() },
+            new object[] { "Data","UF","Regime","Referências ativas","Produtos","Regulares","Atenção","Críticos",
+                "Regulares (%)","Novos críticos","Resolvidos","Novos (até 20 SKUs)","Resolvidos (até 20 SKUs)" }
+        };
+        foreach (var x in days)
+            rows.Add([x.Day.ToString("yyyy-MM-dd"),x.State,x.Regime,x.Enforce ? "Sim" : "Não",
+                (decimal)x.Total,(decimal)x.Regular,(decimal)x.Attention,(decimal)x.Critical,
+                x.Percent.HasValue ? x.Percent.Value : "",x.Opened.HasValue ? (decimal)x.Opened.Value : "",
+                x.Resolved.HasValue ? (decimal)x.Resolved.Value : "",string.Join(", ",x.OpenedSkus),string.Join(", ",x.ResolvedSkus)]);
+        return Results.File(CalculationExport.Workbook(rows,sheetName:"Conformidade"),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","conformidade.xlsx");
     }
 }

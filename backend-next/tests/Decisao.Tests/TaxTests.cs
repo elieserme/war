@@ -117,6 +117,33 @@ public sealed partial class IdentityTests
         Assert.Equal(1,trend[0].GetProperty("productCount").GetInt32());
         using var other = await Shop("791012520001");
         await Call(other,path+"/history",null,404);
+
+        var log = path.Replace("/references","/coverage/history");
+        Task<bool> Capture(int offset) => ComplianceHistory.Capture(db.Session,target,worker,now.AddDays(offset),default);
+        Assert.Equal(new[] { false,true },(await Task.WhenAll(Capture(0),Capture(0))).Order());
+        var scenario = new Scenario("mei","SP","SP","sale","consumer","01012100",0,"0123456",null);
+        await Call(c,path.Replace("/references","/rules"),new { scenario,validFrom = "2026-12-20",reference = "Fixture",
+            cfop = "5102",components = new[] { new Component("pis","99",1,0,false) } },201);
+        Assert.True(await Capture(1));
+        await Create(c,"products",new { name = "SEM NCM",sku = "MON2",unitId,salePrice = 10 });
+        Assert.True(await Capture(2));
+        var days = await Call(c,log);
+        Assert.Equal(3,days.GetArrayLength());
+        Assert.Equal(JsonValueKind.Null,days[0].GetProperty("opened").ValueKind);
+        Assert.Equal("MON1",days[1].GetProperty("resolvedSkus")[0].GetString());
+        Assert.Equal(100m,days[1].GetProperty("percent").GetDecimal());
+        Assert.Equal("MON2",days[2].GetProperty("openedSkus")[0].GetString());
+        Assert.Equal(50m,days[2].GetProperty("percent").GetDecimal());
+        Assert.Equal(2,(await Call(c,log+"?from=2026-12-20")).GetArrayLength());
+        await Call(c,log+"?from=2026-12-21&to=2026-12-19",null,422);
+        await Call(other,log,null,404);
+        using var download = await c.GetAsync(log+"?excel=true&to=2026-12-20");
+        download.EnsureSuccessStatusCode();
+        using var zip = new ZipArchive(await download.Content.ReadAsStreamAsync());
+        using var sheet = zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var xml = XDocument.Load(sheet).ToString();
+        Assert.Contains("MON1",xml);
+        Assert.DoesNotContain("MON2",xml);
     }
 
     [Fact]
