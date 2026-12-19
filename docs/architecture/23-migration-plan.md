@@ -15,13 +15,13 @@ O código em `backend-next` continua em banco separado. A tabela distingue o que
 | Fiscal | Simulação por item, fluxos de homologação, contingência, monitor e histórico de alertas | Registrar aceite por modelo, UF, regime e cliente. Separar assinatura local, resposta de homologação e autorização de produção |
 | Relatórios e operação | Consultas operacionais e especificações do construtor | Executar T12 para o construtor e T14 com restauração e carga antes do piloto |
 
-### Próxima entrega fiscal
+### Acompanhamento fiscal e aceite
 
-Contar documentos de venda por dia de criação em São Paulo e mostrar a situação atual por modelo. Contar cada documento uma única vez, independentemente de destinatários, tentativas ou reprocessamentos. Identificar rejeições, revisão e atraso separadamente. Não somar categorias sobrepostas. Testar período vazio, virada de dia, filtros e isolamento. Para medir transições históricas será necessária uma série de eventos com data própria.
+A [PR #121](https://github.com/elieserme/war/pull/121) entregou a série por criação e situação atual. Transições de estado precisam de eventos datados. A [matriz de aceite](24-acceptance.md) registra a evolução até a PR #137 e as lacunas por cenário.
 
 ## Prova vertical de regressão
 
-Criar uma prova vertical com duas empresas no mesmo tenant e uma terceira em outro. Compartilhar pessoas entre as duas primeiras, separar produtos, importar 2 CX de 12 UN, vender 3 UN offline e reenviar. Esperar 21 UN, um único efeito financeiro e ambos os códigos pesquisáveis. Repetir consulta em empresa distinta e conferir o isolamento. Executar com emissor simulado antes da homologação externa.
+Ampliar a [prova integrada](../../backend-next/tests/Decisao.Tests/VerticalRegressionTests.cs) conforme a [matriz](24-acceptance.md). O cenário completo exige uma prova vertical com duas empresas no mesmo tenant e uma terceira em outro. Compartilhar pessoas entre as duas primeiras, separar produtos, importar 2 CX de 12 UN, vender 3 UN offline e reenviar. Esperar 21 UN, um único efeito financeiro e ambos os códigos pesquisáveis. Repetir consulta em empresa distinta e conferir o isolamento. Executar com emissor simulado antes da homologação externa.
 
 ## Sequência de implementação
 
