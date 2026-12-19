@@ -29,14 +29,22 @@ internal sealed partial class CatalogService
             }
             doc.StartedAt = DateTime.UtcNow;
         }
-        else if (action == "receive" && !local && doc.Status is ("in_transit" or "completed") && input != null)
+        else if (action is ("receive" or "loss") && !local && doc.Status is ("in_transit" or "completed") && input != null)
         {
             // Each receipt has its own stable operation ID, including partial deliveries.
             if (input.Id == null) throw Invalid("id");
+            var loss = action == "loss";
+            if (loss)
+            {
+                Require("stock.adjust");
+                if (input.Notes?.Trim() is not { Length: >= 5 and <= 500 }) throw Invalid("notes");
+            }
+            var operation = loss ? "transfer_loss" : "receipt";
             var receipt = input with { Reference = doc.Id.ToString(), WarehouseId = to.Id };
-            if (await Replay("receipt", receipt) != null) return;
+            if (await Replay(operation, receipt) != null) return;
             if (doc.Status == "completed") throw Conflict();
-            await NewDoc("receipt", receipt, to.Id, "completed");
+            var record = await NewDoc(operation, receipt, to.Id, "completed");
+            var details = new List<Line>();
             foreach (var item in Items(input))
             {
                 var pos = await PositionFor(to, item.ProductId, item.VariantId);
@@ -44,15 +52,27 @@ internal sealed partial class CatalogService
                 if (index < 0) throw Invalid("variantId");
                 var line = lines[index];
                 var qty = await Units(pos, item);
-                if (qty > line.Quantity - line.Received) throw Conflict("excess_receipt");
-                var batches = Slice(line.Lots, line.Received, qty);
+                if (qty > line.Quantity - line.Received - line.Lost) throw Conflict("excess_receipt");
+                var batches = Slice(line.Lots, line.Received + line.Lost, qty);
+                details.Add(new Line(Ids.New(),item.ProductId,pos.Variant.Id,qty,batches,line.UnitCost));
+                if (loss)
+                {
+                    // Dispatch already removed the units from the origin.
+                    if (batches.Length > 0 && (item.Lots == null ||
+                        !batches.Select(x => (x.Code,x.Quantity)).SequenceEqual(item.Lots.Select(x =>
+                            x == null ? throw Invalid("lots") : (x.Code,x.Quantity))))) throw Invalid("lots");
+                    lines[index] = line with { Lost = line.Lost + qty, Notes = input.Notes!.Trim() };
+                    continue;
+                }
                 await Move(pos, qty, line.UnitCost, "transfer_in", doc.Id, "transfer", batches, doc.Notes);
                 lines[index] = line with { Received = line.Received + qty };
             }
+            record.Lines = Serialize(details);
+            record.CompletedAt = DateTime.UtcNow;
         }
         else throw Conflict();
         doc.Lines = Serialize(lines);
-        doc.Status = lines.All(x => x.Received == x.Quantity) ? "completed" : "in_transit";
+        doc.Status = lines.All(x => x.Received + x.Lost == x.Quantity) ? "completed" : "in_transit";
         if (doc.Status == "completed") doc.CompletedAt = DateTime.UtcNow;
     }
 

@@ -7,11 +7,15 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    private static bool BlindCount(StockDocument doc) =>
+        doc.Kind == "count" && doc.Scope?.StartsWith("blind:",StringComparison.Ordinal) == true;
+    private static string? CountScope(StockDocument doc) => BlindCount(doc) ? doc.Scope![6..] : doc.Scope;
+
     private async Task EnsureUnlocked(Position position, Guid source)
     {
         var locks = await Stock<StockDocument>().Where(d => d.WarehouseId == position.Warehouse.Id &&
-            d.Id != source && d.Kind == "count" && d.Status == "counting" && d.Freeze).ToListAsync(Ct);
-        if (locks.Any(d => d.Scope == "full" || d.Scope == "category" && d.CategoryId == position.Product.CategoryId ||
+            d.Id != source && d.Kind == "count" && (d.Status == "counting" || d.Status == "pending_approval") && d.Freeze).ToListAsync(Ct);
+        if (locks.Any(d => CountScope(d) == "full" || CountScope(d) == "category" && d.CategoryId == position.Product.CategoryId ||
             Parse<Line>(d.Lines).Any(l => l.VariantId == position.Variant.Id))) throw Conflict("inventory_locked");
     }
 
@@ -21,11 +25,11 @@ internal sealed partial class CatalogService
         if (action == "start" && doc.Status == "open")
         {
             if (await Stock<StockDocument>().AnyAsync(d => d.WarehouseId == w.Id && d.Kind == "count" &&
-                d.Status == "counting", Ct)) throw Conflict("inventory_locked");
-            if (doc.Scope != "selected")
+                (d.Status == "counting" || d.Status == "pending_approval"), Ct)) throw Conflict("inventory_locked");
+            if (CountScope(doc) != "selected")
             {
                 var variants = await (from v in Rows<Variant>() join p in Rows<Product>() on v.ProductId equals p.Id
-                    where p.ControlsStock && (doc.Scope == "full" || p.CategoryId == doc.CategoryId)
+                    where p.ControlsStock && (CountScope(doc) == "full" || p.CategoryId == doc.CategoryId)
                     select new { v.Id, v.ProductId }).ToListAsync(Ct);
                 foreach (var v in variants) lines.Add(new Line(Ids.New(), v.ProductId, v.Id, 0, []));
             }
@@ -48,8 +52,23 @@ internal sealed partial class CatalogService
                     Lots = item.Lots ?? [] };
             }
         }
-        else if (action == "close" && doc.Status == "counting")
+        else if (action == "submit" && doc.Status == "counting" && BlindCount(doc))
         {
+            if (lines.Count == 0 || lines.Any(x => x.Counted == null)) throw Conflict("incomplete_count");
+            if (input?.Notes?.Trim() is not { Length: >= 5 and <= 500 } reason) throw Invalid("notes");
+            doc.Notes = reason;
+            doc.Status = "pending_approval";
+        }
+        else if (action == "recount" && doc.Status == "pending_approval")
+        {
+            Require("stock.adjust");
+            lines = lines.Select(x => x with { Counted = null, CountedAt = null, CountedBy = null, Lots = [] }).ToList();
+            doc.Status = "counting";
+        }
+        else if ((action == "close" && doc.Status == "counting" && !BlindCount(doc)) ||
+            (action == "approve" && doc.Status == "pending_approval" && BlindCount(doc)))
+        {
+            if (action == "approve") Require("stock.adjust");
             foreach (var line in lines.Where(x => x.Counted.HasValue && x.Counted != x.Expected))
             {
                 var pos = await PositionFor(w, line.ProductId, line.VariantId);

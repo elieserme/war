@@ -74,13 +74,14 @@ export function CountFormPage() {
   const tree = useCategoryTree();
   const categories = useMemo(() => flattenTree(tree.data ?? []), [tree.data]);
   const [warehouseId, setWarehouseId] = useState('');
+  const [blind, setBlind] = useState(false);
   const [scope, setScope] = useState<CountScope>('full');
   const [categoryId, setCategoryId] = useState('');
   const [products, setProducts] = useState<{ id: string; name: string }[]>([]);
   const [notes, setNotes] = useState('');
   const save = useMutation({
     mutationFn: () =>
-      api.post<InventoryCount>('/inventory-counts', {
+      api.post<InventoryCount>(blind ? '/inventory-counts/blind' : '/inventory-counts', {
         warehouseId,
         scope,
         categoryId: scope === 'category' ? categoryId : null,
@@ -172,6 +173,10 @@ export function CountFormPage() {
               </ul>
             </div>
           )}
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={blind} onChange={e => setBlind(e.target.checked)} />
+            Contagem cega com aprovação antes do ajuste
+          </label>
           <div className="space-y-2">
             <Label htmlFor="count-notes">Observação</Label>
             <Textarea id="count-notes" value={notes} onChange={(event) => setNotes(event.target.value)} />
@@ -183,13 +188,14 @@ export function CountFormPage() {
 }
 
 /** The lines typed that differ from the saved counts (only those go to PUT /items). */
-export function changedCounts(items: Pick<InventoryCountItem, 'productId' | 'countedQuantity'>[], typed: Record<string, string>) {
-  const byProduct = new Map(items.map((item) => [item.productId, item.countedQuantity]));
+export function changedCounts(items: Pick<InventoryCountItem, 'productId' | 'variantId' | 'countedQuantity'>[], typed: Record<string, string>) {
+  const byProduct = new Map(items.map((item) => [item.variantId ?? item.productId, item]));
   return Object.entries(typed).flatMap(([productId, text]) => {
     const value = parseDecimal(text);
     if (value === null) return [];
-    const saved = byProduct.get(productId);
-    return saved !== null && saved !== undefined && Number(saved) === Number(value) ? [] : [{ productId, countedQuantity: value }];
+    const row = byProduct.get(productId);
+    const saved = row?.countedQuantity;
+    return saved !== null && saved !== undefined && Number(saved) === Number(value) ? [] : [{ productId: row?.productId ?? productId, ...(row?.variantId ? { variantId: row.variantId } : {}), countedQuantity: value }];
   });
 }
 
@@ -206,6 +212,7 @@ export function CountPage() {
   const count = query.data;
   const productIds = useMemo(() => count?.items.map((item) => item.productId) ?? [], [count?.items]);
   const names = useProductNames(productIds);
+  const [reason, setReason] = useState('');
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [extra, setExtra] = useState<{ id: string; name: string }[]>([]);
   const [filter, setFilter] = useState('');
@@ -217,10 +224,11 @@ export function CountPage() {
     if (message) toast.success(message);
   };
   const action = useMutation({
-    mutationFn: (name: 'start' | 'close') => api.post<InventoryCount>(`/inventory-counts/${id}/${name}`),
+    mutationFn: (name: 'start' | 'close' | 'submit' | 'approve' | 'recount') => api.post<InventoryCount>(`/inventory-counts/${id}/${name}`, name === 'submit' ? { notes: reason } : undefined),
     onSuccess: (next, name) => {
-      changed(next, name === 'start' ? 'Contagem iniciada: os saldos foram registrados.' : 'Inventário fechado: diferenças ajustadas.');
-      if (name === 'close') queryClient.invalidateQueries({ predicate: (each) => String(each.queryKey[0]).startsWith('stock') });
+      if (name === 'recount') { setTyped({}); setReason(''); }
+      changed(next, name === 'submit' ? 'Contagem enviada para aprovação.' : name === 'recount' ? 'Recontagem iniciada.' : name === 'start' ? 'Contagem iniciada: os saldos foram registrados.' : 'Inventário fechado: diferenças ajustadas.');
+      if (name === 'close' || name === 'approve') queryClient.invalidateQueries({ predicate: (each) => String(each.queryKey[0]).startsWith('stock') });
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -244,6 +252,7 @@ export function CountPage() {
         .filter((product) => !existingIds.has(product.id))
         .map((product) => ({
           productId: product.id,
+          variantId: undefined,
           name: product.name,
           sku: '',
           expectedQuantity: null,
@@ -260,7 +269,7 @@ export function CountPage() {
   }, [rows, filter]);
   const countedRows = useMemo(() => (count ? count.items.filter((item) => item.countedQuantity !== null) : []), [count]);
   const differences = useMemo(
-    () => countedRows.filter((item) => toNumber(item.countedQuantity) !== toNumber(item.expectedQuantity)),
+    () => countedRows.filter((item) => item.expectedQuantity !== null && toNumber(item.countedQuantity) !== toNumber(item.expectedQuantity)),
     [countedRows],
   );
   const pageCount = Math.max(1, Math.ceil(shown.length / COUNT_PAGE_SIZE));
@@ -295,6 +304,20 @@ export function CountPage() {
         description={`${warehouseLabel(warehouses.data, count.warehouseId)} · ${COUNT_SCOPE[count.scope]}`}
         actions={<ReportButton report="inventory-count-sheet" values={{ countId: count.id }} label="Folha de contagem" />}
       />
+      {count.blind && counting && <p>Contagem cega. Registre todos os itens, inclusive os de saldo zero.</p>}
+      {count.status === 'pending_approval' && <div className="mb-4 space-y-2">
+        <p>Justificativa · {count.notes}</p>
+        {manage && can('stock.adjust') && <>
+          <Button disabled={action.isPending} onClick={() => confirm({
+            title: 'Aprovar inventário?', description: 'As diferenças serão aplicadas ao estoque.',
+            confirmLabel: 'Aprovar e ajustar', action: () => action.mutateAsync('approve').then(() => undefined),
+          })}>Aprovar e ajustar</Button>
+          <Button variant="outline" disabled={action.isPending} onClick={() => confirm({
+            title: 'Solicitar recontagem?', description: 'As quantidades digitadas serão limpas para uma nova contagem.',
+            confirmLabel: 'Recontar', action: () => action.mutateAsync('recount').then(() => undefined),
+          })}>Solicitar recontagem</Button>
+        </>}
+      </div>}
       {manage && (count.status === 'open' || counting) && (
         <div className="mb-5 flex flex-wrap gap-2">
           {count.status === 'open' && (
@@ -307,9 +330,14 @@ export function CountPage() {
               <Button variant="outline" disabled={!pending.length || saveCounts.isPending} onClick={() => saveCounts.mutate()}>
                 {saveCounts.isPending ? <LoaderCircle className="animate-spin" /> : <Save />} Salvar contagens{pending.length ? ` (${pending.length})` : ''}
               </Button>
-              <Button disabled={!!pending.length || !countedRows.length || action.isPending} onClick={close} title={pending.length ? 'Salve as contagens antes de fechar' : undefined}>
+              {count.blind ? <>
+                <Input aria-label="Justificativa" placeholder="Justificativa da contagem" maxLength={500}
+                  value={reason} onChange={e => setReason(e.target.value)} />
+                <Button disabled={!!pending.length || !countedRows.length || countedRows.length !== count.items.length ||
+                  action.isPending || reason.trim().length < 5} onClick={() => action.mutate('submit')}>Enviar para aprovação</Button>
+              </> : <Button disabled={!!pending.length || !countedRows.length || action.isPending} onClick={close} title={pending.length ? 'Salve as contagens antes de fechar' : undefined}>
                 <ClipboardCheck /> Fechar inventário
-              </Button>
+              </Button>}
             </>
           )}
           <Button
@@ -355,7 +383,7 @@ export function CountPage() {
               <span>
                 {countedRows.length}/{count.items.length} contados
               </span>
-              <span className={cn(differences.length && 'text-amber-600')}>{differences.length} com diferença</span>
+              {!(count.blind && counting) && <span className={cn(differences.length && 'text-amber-600')}>{differences.length} com diferença</span>}
             </div>
             {manage && (
               <ProductSearch className="w-full sm:w-80" placeholder="Achou outro produto? Busque aqui" onPick={(product) => !rows.some((row) => row.productId === product.id) && setExtra([...extra, { id: product.id, name: product.name }])} />
@@ -376,11 +404,11 @@ export function CountPage() {
             </TableHeader>
             <TableBody>
               {visibleRows.map((row) => {
-                const text = typed[row.productId] ?? (row.countedQuantity === null ? '' : decimalText(String(Number(row.countedQuantity))));
+                const text = typed[row.variantId ?? row.productId] ?? (row.countedQuantity === null ? '' : decimalText(String(Number(row.countedQuantity))));
                 const value = parseDecimal(text);
                 const difference = value === null || row.expectedQuantity === null ? null : Number(value) - toNumber(row.expectedQuantity);
                 return (
-                  <TableRow key={row.productId} aria-label={row.name}>
+                  <TableRow key={row.variantId ?? row.productId} aria-label={row.name}>
                     <TableCell>
                       <div className="font-medium text-foreground">{row.name}</div>
                       <div className="text-xs text-muted-foreground">{row.sku}</div>
@@ -393,7 +421,7 @@ export function CountPage() {
                           inputMode="decimal"
                           aria-label={`Contado de ${row.name}`}
                           value={text}
-                          onChange={(event) => setTyped((prev) => ({ ...prev, [row.productId]: event.target.value }))}
+                          onChange={(event) => setTyped((prev) => ({ ...prev, [row.variantId ?? row.productId]: event.target.value }))}
                         />
                       ) : (
                         formatQuantity(row.countedQuantity)

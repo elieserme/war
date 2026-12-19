@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Decisao.Api.Auth;
 
 namespace Decisao.Api.Commercial;
@@ -13,10 +14,12 @@ internal sealed record Item(Guid ProductId, Guid? VariantId = null, decimal? Qua
 internal sealed record Command(Guid WarehouseId = default, Item[]? Items = null, Guid? Id = null,
     string? Reason = null, string? Notes = null, Guid FromWarehouseId = default, Guid ToWarehouseId = default,
     string Scope = "full", Guid? CategoryId = null, bool Freeze = true, string? Reference = null,
-    DateTime? ExpiresAt = null, bool Offline = false);
+    DateTime? ExpiresAt = null, bool Offline = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Blind = false);
 internal sealed record Line(Guid Id, Guid ProductId, Guid VariantId, decimal Quantity, Batch[] Lots,
     decimal? UnitCost = null, decimal Received = 0, decimal? Expected = null, decimal? Counted = null,
-    Guid? CountedBy = null, DateTime? CountedAt = null, string? Direction = null, string? Notes = null);
+    Guid? CountedBy = null, DateTime? CountedAt = null, string? Direction = null, string? Notes = null,
+    decimal Consumed = 0, decimal Lost = 0);
 internal sealed record BinInput(string? Location);
 
 internal static class InventoryRoutes
@@ -36,6 +39,8 @@ internal static class InventoryRoutes
         api.MapGet("/products/{id:guid}/movements", (AuthFlow f, Guid id) => f.Commercial.Movements(id));
         api.MapPost("/stock/adjustments", (AuthFlow f, Command body) => f.Commercial.Adjust(body));
         api.MapPost("/stock/movements/{id:guid}/reverse", (AuthFlow f, Guid id) => f.Commercial.Reverse(id));
+        api.MapPost("/inventory-counts/blind", (AuthFlow f, Command body) =>
+            f.Commercial.CreateDocument("count",body with { Blind = true }));
         api.MapGet("/stock/lots", (AuthFlow f) => f.Commercial.Lots());
         api.MapGet("/stock/lots/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Lots(id));
         api.MapGet("/stock/lots/{id:guid}/trace", (AuthFlow f, Guid id) => f.Commercial.Lots(id, true));
