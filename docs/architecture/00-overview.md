@@ -62,4 +62,5 @@ Em uma venda direta, o operador confirma uma vez. A API grava os efeitos locais 
 - [22 · Testes e critérios de aceite](22-testing.md)
 - [23 · Plano de migração e reversão](23-migration-plan.md)
 - [24 · Matriz de aceite da migração](24-acceptance.md)
+- [25 · Execução automatizada da migração](25-regression-run.md)
 - [DECISIONS · Registro de decisões e pendências](DECISIONS.md)

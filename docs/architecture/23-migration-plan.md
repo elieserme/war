@@ -2,22 +2,22 @@
 
 [Índice](00-overview.md) · [Decisões](DECISIONS.md) · [Próximo capítulo](DECISIONS.md)
 
-## Revisão técnica após o [PR #119](https://github.com/elieserme/war/pull/119)
+## Revisão técnica de 19/12/2026
 
 O código em `backend-next` continua em banco separado. A tabela distingue o que já pode ser exercitado dos critérios para avançar. Consulte os [testes de aceite](22-testing.md) e os [comandos e limites por módulo](../../backend-next/README.md).
 
 | Frente | Implementação disponível | Evidência ainda necessária |
 |---|---|---|
-| Fundação e identidade | Escopo por empresa, RLS, auditoria, perfis e fila de e-mail | Testar o conjunto completo em PostgreSQL descartável, revisar privilégios com as contas reais de serviço e testar SMTP de homologação |
-| Comercial e estoque | Embalagens, entradas, kardex, lotes, séries e reservas | Executar a prova vertical abaixo e validar contagem cega, vencimentos e reservas parciais antes de habilitar esses fluxos |
+| Fundação e identidade | Escopo por empresa, RLS, auditoria, perfis, fila de e-mail e controle de vagas por tenant | Revisar privilégios de serviço, testar SMTP de homologação e integrar o ciclo do plano e as notificações verificadas de pagamento |
+| Comercial e estoque | Pessoas compartilhadas entre dois cadastros vazios, embalagens, recebimentos parciais, kardex, lotes, séries e reservas | Validar em lojas físicas, coletor e SMTP. A migração de cadastros já preenchidos exige tratamento próprio |
 | Vendas e serviços | PDV, sincronização, devoluções e ordens de serviço | Repetir perda de resposta e troca de usuário em aparelhos reais. Conferir fila após reconstrução do espelho e visibilidade após reatribuição |
-| Financeiro | Títulos, baixas, estornos, pares contábeis e DRE gerencial com grupos fixos | Reconciliar estoque, caixa e resultado por competência. Validar fechamento e plano configurável separadamente |
+| Financeiro | Títulos, baixas, estornos, pares, DRE com grupos fixos, fechamento mensal e autorização de ajuste tardio | Completar plano configurável, reconciliar por competência e obter aceite contábil |
 | Fiscal | Simulação por item, fluxos de homologação, contingência, monitor e histórico de alertas | Registrar aceite por modelo, UF, regime e cliente. Separar assinatura local, resposta de homologação e autorização de produção |
-| Relatórios e operação | Consultas operacionais e especificações do construtor | Executar T12 para o construtor e T14 com restauração e carga antes do piloto |
+| Relatórios e operação | Ranking por produto, totais em quatro formatos e ensaio de restauração lógica | Concluir o construtor e a apresentação na tela. Validar objetos, WAL, carga e recuperação completa antes do piloto |
 
 ### Acompanhamento fiscal e aceite
 
-A [PR #121](https://github.com/elieserme/war/pull/121) entregou a série por criação e situação atual. Transições de estado precisam de eventos datados. A [matriz de aceite](24-acceptance.md) registra a evolução até a PR #137 e as lacunas por cenário.
+A [PR #121](https://github.com/elieserme/war/pull/121) entregou a série por criação e situação atual. Transições de estado precisam de eventos datados. A [matriz de aceite](24-acceptance.md) registra a evolução e as lacunas por cenário. O [registro de execução](25-regression-run.md) reúne os testes de dezembro.
 
 ## Prova vertical de regressão
 
