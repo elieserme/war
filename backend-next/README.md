@@ -1285,7 +1285,7 @@ Criação e edição propagam identidade, registros, endereços e contatos na me
 
 ### T13 • Reserva de vaga e pagamento simulado
 
-`TenantBilling` é interno. O teste `RaceForLastSeatAndDeduplicateProviderApproval` usa conexões concorrentes e aprovações simuladas após a fronteira de verificação. O serviço não recebe notificações públicas, não movimenta dinheiro e não ativa limites em cadastros existentes. Faltam a integração aos convites, o ciclo da assinatura, o catálogo de planos, a verificação do provedor e o histórico completo de eventos. O identificador estável do ocupante deve ser resolvido pelo servidor.
+`TenantBilling` é interno. O teste `RaceForLastSeatAndDeduplicateProviderApproval` usa conexões concorrentes e aprovações simuladas após a fronteira de verificação. O serviço não recebe notificações públicas, não movimenta dinheiro e não ativa limites em cadastros existentes. Faltam o ciclo da assinatura, o catálogo de planos, a verificação do provedor e o histórico completo de eventos. O identificador estável do ocupante deve ser resolvido pelo servidor.
 
 | Tabela no schema saas | Escopo, chave e política |
 |---|---|
@@ -1293,6 +1293,8 @@ Criação e edição propagam identidade, registros, endereços e contatos na me
 | seat_reservation | Tenant e ocupante, índice de vencimento por tenant. Leitura e inclusão no tenant, renovação restrita a expires_at. |
 | invoice | Tenant, empresa pagadora e ID. Leitura e inclusão na empresa. |
 | payment | Tenant, empresa pagadora e ID. Uma baixa integral por fatura e unicidade externa de pagamento e evento inicial para o provedor único. Leitura e inclusão na empresa. |
+
+A projeção adicional `saas.seat_claim` acompanha a mesma transação das alterações auditadas de usuário e convite. Chave por tenant, empresa, tipo da origem e ID. Índice por tenant, chave derivada do e-mail normalizado e vencimento. O RLS permite contagem por tenant e escrita por gatilho na empresa atual. A migration exige visibilidade de todos os vínculos para preencher os cadastros anteriores. O papel de serviço precisa de SELECT e INSERT na projeção, UPDATE de expires_at e leitura de subscription e seat_reservation. Sem assinatura configurada, o fluxo anterior permanece sem limite. Com assinatura, o limite excedido retorna 409 user_limit_reached e a transação não envia convite. Não há sincronização desta projeção interna para os aplicativos.
 
 As quatro tabelas têm RLS forçado e gravações auditadas. Não integram o espelho comercial dos aparelhos. O papel descartável dos testes recebe SELECT e INSERT nas quatro tabelas e UPDATE apenas da expiração da vaga. O provisionamento de planos e faturas em produção exige separar os privilégios da plataforma.
 

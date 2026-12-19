@@ -39,7 +39,10 @@ public sealed partial class IdentityTests
         cmd.Parameters.AddWithValue("actor",actor);
         cmd.CommandText = "SELECT set_config('app.actor_id',@actor::text,true)";
         await cmd.ExecuteNonQueryAsync();
+        cmd.Parameters.AddWithValue("tenant",tenant);
         cmd.Parameters.AddWithValue("company",scope.CompanyId);
+        cmd.CommandText = "SELECT set_config('app.tenant_id',@tenant::text,true),set_config('app.company_id',@company::text,true)";
+        await cmd.ExecuteNonQueryAsync();
         cmd.Parameters.AddWithValue("doc",document);
         cmd.CommandText = """
             INSERT INTO identity.company_user(user_id,tenant_id,company_id,document,trade_name,roles,permissions,all_stores,active)

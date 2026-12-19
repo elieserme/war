@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219191617_LedgerPeriod";
+    public override string LastMigrationId => "20261219193201_InvitationSeats";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4789,6 +4789,40 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("revision", "audit");
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.SeatClaim", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<bool>("Invitation")
+                    .HasColumnType("boolean")
+                    .HasColumnName("invitation");
+
+                b.Property<Guid>("SourceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("source_id");
+
+                b.Property<DateTime?>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.Property<string>("SubjectKey")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("subject_key");
+
+                b.HasKey("TenantId", "CompanyId", "Invitation", "SourceId");
+
+                b.HasIndex("TenantId", "SubjectKey", "ExpiresAt");
+
+                b.ToTable("seat_claim", "saas");
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.SeatReservation", b =>
             {
                 b.Property<Guid>("TenantId")
@@ -5911,6 +5945,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("Decisao.Infrastructure.Registration", b =>
+            {
+                b.HasOne("Decisao.Domain.Company", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.SeatClaim", b =>
             {
                 b.HasOne("Decisao.Domain.Company", null)
                     .WithMany()

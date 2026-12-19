@@ -129,6 +129,7 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
             await using var cmd = conn.CreateCommand();
             cmd.CommandText = """
                 SELECT set_config('app.actor_id', @actor::text, true);
+                SELECT set_config('app.tenant_id',@t::text,true), set_config('app.company_id',@c::text,true);
                 INSERT INTO identity.tenant_user(user_id,tenant_id,active) VALUES (@actor,@t,true);
                 INSERT INTO identity.company_user(user_id,tenant_id,company_id,document,trade_name,roles,permissions,all_stores,active)
                 VALUES (@actor,@t,@c,@doc,'Outra',ARRAY['seller'],'{}',false,true);
