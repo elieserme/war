@@ -67,7 +67,7 @@ internal sealed partial class FiscalService
                 var classification = new ClassificationFix(p.Version,ncm ?? "",cest,origin);
                 if (ncm == p.Ncm && cest == p.Cest && origin == p.Origin) unchanged++;
                 else if (!ValidClassification(classification)) errors.Add(new { line,code = "classification" });
-                else if (catalog.Problem(classification,day) is { } code) errors.Add(new { line,code });
+                else if (catalog.Problem(classification.Ncm,classification.Cest,day) is { } code) errors.Add(new { line,code });
                 else changes.Add(new { p.Id,p.Version,p.Name,p.Sku,p.Ncm,p.Cest,p.Origin,classification });
             }
         }

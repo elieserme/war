@@ -1,3 +1,5 @@
+using Decisao.Infrastructure.References;
+using Npgsql;
 using System.IO.Compression;
 using System.Xml.Linq;
 using System.Text.Json;
@@ -15,6 +17,51 @@ public sealed partial class IdentityTests
         var path = await FiscalPath(client);
         (await client.PutAsJsonAsync(path,ProfileFor(root))).EnsureSuccessStatusCode();
         return path + "/tax";
+    }
+
+    [Fact]
+    public async Task ReferenceMonitorRecordsImpactOncePerDayAndRecoversFromOutages()
+    {
+        const string root = "791012510001";
+        using var c = await Shop(root);
+        var path = await TaxPath(c,root)+"/references";
+        var store = (await Call(c,"me")).GetProperty("stores")[0].GetGuid();
+        var unitId = await UnitId(c);
+        await Create(c,"products",new { name = "TESTE",sku = "MON1",unitId,salePrice = 10,ncm = "01012100",cest = "0123456" });
+        var day = new DateOnly(2026,12,19);
+        var code = new TaxReference("01012100",null,"Teste","Fixture",day,null);
+        var link = code with { Ncm = "01",Cest = "0123456",Until = day.AddDays(30) };
+        await Call(c,path,new ReferenceCatalog(0,true,[code,link]));
+        var cs = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN"))
+            { Database = new NpgsqlConnectionStringBuilder(db.Connection).Database,Pooling = false };
+        await using var owner = new NpgsqlConnection(cs.ConnectionString);
+        await owner.OpenAsync();
+        await using var cmd = new NpgsqlCommand("SELECT tenant_id,company_id FROM fiscal.issuer WHERE store_id=@store",owner);
+        cmd.Parameters.AddWithValue("store",store);
+        await using var read = await cmd.ExecuteReaderAsync();
+        Assert.True(await read.ReadAsync());
+        var target = new ReferenceTarget(read.GetGuid(0),read.GetGuid(1),store);
+        var worker = Ids.New();
+        var now = new DateTimeOffset(2026,12,19,12,0,0,TimeSpan.Zero);
+        Task<bool> Scan(int hours,TaxReference[]? feed) =>
+            ReferenceHistory.Scan(db.Session,target,worker,feed,now.AddHours(hours),CancellationToken.None);
+        Assert.True(await Scan(0,null));
+        Assert.False(await Scan(0,null));
+        TaxReference[] rows = [code with { Description = "Nova" },code with { Ncm = "01012900" }];
+        Assert.True(await Scan(1,rows));
+        Assert.False(await Scan(2,rows));
+        var history = await Call(c,path+"/history");
+        Assert.Equal(3,history.GetArrayLength());
+        Assert.Equal("saved",history[2].GetProperty("kind").GetString());
+        Assert.Equal("unavailable",history[1].GetProperty("kind").GetString());
+        Assert.Equal(0,history[1].GetProperty("missing").GetInt32());
+        foreach (var field in new[] { "added","changed","expiringCest","productCount" })
+            Assert.Equal(1,history[0].GetProperty(field).GetInt32());
+        Assert.Equal("MON1",history[0].GetProperty("skus")[0].GetString());
+        Assert.Equal(1,(await Call(c,path)).GetProperty("revision").GetInt32());
+        Assert.True(await Scan(24,rows));
+        using var other = await Shop("791012520001");
+        await Call(other,path+"/history",null,404);
     }
 
     [Fact]

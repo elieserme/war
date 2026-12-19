@@ -21,6 +21,8 @@ if (builder.Configuration.GetValue<bool>("Fiscal:EnableSpHomologation") ||
     }
     builder.Services.AddHostedService<FiscalWorker>();
 }
+if (builder.Configuration.GetValue<bool>("ReferenceMonitor:Enabled"))
+    builder.Services.AddHostedService<ReferenceWorker>();
 var alerts=FiscalAlertSettings.Read(builder.Configuration);
 builder.Services.AddSingleton(alerts);
 if (alerts.Targets.Length>0) builder.Services.AddHostedService<FiscalAlertWorker>();

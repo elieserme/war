@@ -265,3 +265,16 @@ it('requires confirmation before publishing a Siscomex preview', async () => {
   await vi.waitFor(() => expect(post).toHaveBeenLastCalledWith('/store/tax/references', catalog));
   await vi.waitFor(() => expect(host.textContent).toContain('Revisão 4'));
 });
+
+it('shows the last scan separately from a newer reference revision', async () => {
+  vi.spyOn(api, 'get').mockResolvedValueOnce({ revision: 2, enforce: false, entries: [] }).mockResolvedValue([
+    { kind: 'saved', at: '2026-12-19T13:00:00Z', revision: 2 },
+    { kind: 'checked', at: '2026-12-19T12:00:00Z', revision: 1, added: 0, changed: 1,
+      missing: 1, expiringCest: 0, productCount: 1, skus: ['SKU-REF'] },
+  ]);
+  await mount();
+  button('Referências NCM e CEST')!.click();
+  await vi.waitFor(() => expect(host.textContent).toContain('SKU-REF'));
+  expect(host.textContent).toContain('O cadastro mudou');
+  expect(host.textContent).toContain('Confirme as ausências');
+});

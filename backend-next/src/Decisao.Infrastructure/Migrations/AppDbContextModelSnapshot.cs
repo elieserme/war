@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219120000_TaxReferences";
+    public override string LastMigrationId => "20261219140000_ReferenceHistory";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -3025,6 +3025,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("AlertPreferences")
                     .HasColumnType("jsonb")
                     .HasColumnName("alert_preferences");
+
+                b.Property<string>("ClassificationHistory")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("classification_history");
 
                 b.Property<string>("ClassificationReferences")
                     .HasColumnType("jsonb")

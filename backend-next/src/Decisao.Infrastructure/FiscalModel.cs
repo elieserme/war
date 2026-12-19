@@ -21,6 +21,7 @@ internal static class FiscalModel
         issuer.ToTable("issuer","fiscal");
         issuer.Property<string>(FiscalPreferences.Column).HasColumnType("jsonb").IsRequired(false);
         issuer.Property<string>("ClassificationReferences").HasColumnType("jsonb").IsRequired(false);
+        issuer.Property<string>("ClassificationHistory").HasColumnType("jsonb").IsRequired(false);
         issuer.HasKey(x => new { x.TenantId, x.CompanyId, x.StoreId });
         issuer.HasOne<Store>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId, x.StoreId })
             .OnDelete(DeleteBehavior.Restrict);

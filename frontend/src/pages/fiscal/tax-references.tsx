@@ -1,3 +1,4 @@
+import { ReferenceHistory } from './reference-history';
 import { ReferenceImport } from './reference-import';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -42,6 +43,7 @@ export function TaxReferences({ base, manage, scope, today }: Props) {
         {query.error && <p role="alert">{errorMessage(query.error)}</p>}
         {data && <>
           <p role="status">Revisão {data.revision} · {data.entries.length} referências · Validação {data.enforce ? 'obrigatória' : 'desativada'}</p>
+          <ReferenceHistory scope={scope} path={path} revision={data.revision} />
           {manage && editing === undefined && <ReferenceImport key={data.revision} path={path} current={data}
             busy={save.isPending} confirm={catalog => save.mutate(catalog)} />}
           {manage && <fieldset disabled={save.isPending} className="space-y-3">
