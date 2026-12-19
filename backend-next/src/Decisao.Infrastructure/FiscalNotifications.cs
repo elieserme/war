@@ -22,6 +22,7 @@ public sealed record FiscalNotice(Guid TenantId,Guid CompanyId,Guid StoreId,stri
 {
     internal static readonly Dictionary<string,(bool Critical,string Label)> Rules=new()
     {
+        [StockExpiry.Kind]=(false,"Estoque com validade vencida ou próxima"),
         ["reference_products"]=(true,"Produtos com alterações de NCM ou vigências de CEST a conferir"),
         ["reference_changes"]=(false,"Alterações de NCM ou vigências de CEST sem produtos afetados"),
         ["reference_unavailable"]=(false,"Consulta da tabela NCM indisponível"),
@@ -62,7 +63,7 @@ public sealed record FiscalNotice(Guid TenantId,Guid CompanyId,Guid StoreId,stri
     // The outbox primary key survives payload cleanup. Reference checks follow the São Paulo calendar. Other rules retain UTC keys.
     internal Guid DailyId(string? additionalRecipient=null)
     {
-        var date=ReferenceAlerts.IsCategory(Kind)
+        var date=Kind==StockExpiry.Kind || ReferenceAlerts.IsCategory(Kind)
             ? ReferenceHistory.Day(new DateTimeOffset(ObservedAt,TimeSpan.Zero)).ToDateTime(TimeOnly.MinValue)
             : ObservedAt.Date;
         var day=new DateTimeOffset(date,TimeSpan.Zero);
@@ -91,6 +92,14 @@ public sealed class FiscalNotifications(CompanySession session,TimeProvider cloc
             var policy=await FiscalPreferences.Load(db,target,token);
             if (!policy.Valid(target) || !policy.Recipients.Contains(recipient) || !policy.Includes(notice.Kind)) return null;
             if (!policy.Open(clock.GetUtcNow().UtcDateTime)) throw new OutsideAlertWindow();
+            if (notice.Kind==StockExpiry.Kind)
+            {
+                var now=clock.GetUtcNow();
+                if (ReferenceHistory.Day(now)!=ReferenceHistory.Day(new DateTimeOffset(notice.ObservedAt,TimeSpan.Zero))) return null;
+                var count=await StockExpiry.Count(db,target,policy,ReferenceHistory.Day(now),token);
+                if (count==0) return null;
+                notice=notice with {Count=count};
+            }
             var reference=ReferenceAlerts.IsCategory(notice.Kind)
                 ? await ReferenceAlerts.Latest(db,target,clock.GetUtcNow(),token) : null;
             if (ReferenceAlerts.IsCategory(notice.Kind) &&
@@ -98,6 +107,8 @@ public sealed class FiscalNotifications(CompanySession session,TimeProvider cloc
             var message=notice.Compose(from,recipient,[target with {Recipient=recipient,AdditionalRecipients=null,
                 MinimumPriority=policy.MinimumPriority}]);
             if (reference!=null) message.Body=ReferenceAlerts.Body(reference,notice);
+            if (notice.Kind==StockExpiry.Kind)
+                message.Body=$"Estabelecimento {target.StoreId} · {notice.Count} lotes ou séries com saldo e validade vencida ou próxima. Consulte Estoque → Lotes e séries para conferir datas e quantidades.";
             return message;
         },ct);
     }
@@ -122,6 +133,8 @@ public sealed class FiscalNotifications(CompanySession session,TimeProvider cloc
             if (policy.Categories.Any(ReferenceAlerts.IsCategory) &&
                 await ReferenceAlerts.Latest(db,target,new DateTimeOffset(now),token) is { } latest)
                 foreach (var (category,count) in ReferenceAlerts.Counts(latest)) totals[category]=count;
+            if (policy.Includes(StockExpiry.Kind))
+                totals[StockExpiry.Kind]=await StockExpiry.Count(db,target,policy,ReferenceHistory.Day(new DateTimeOffset(now)),token);
             var notices=FiscalNotice.Rules.Where(r=>totals.GetValueOrDefault(r.Key)>0 &&
                 policy.Includes(r.Key))
                 .Select(r=>new FiscalNotice(scope.TenantId,scope.CompanyId,store,r.Key,totals[r.Key],now))

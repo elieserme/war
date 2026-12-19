@@ -74,9 +74,11 @@ export function LotsField(props: LotsFieldProps) {
 
 function LotsDialog({ productId, productName, quantity, lots, onChange, mode, warehouseId, tracking, onClose }: LotsFieldProps & { tracking: Tracking; onClose: () => void }) {
   const [lines, setLines] = useState<LotLine[]>(() => (lots?.length ? lots : mode === 'in' && tracking === 'lot' ? [emptyLot()] : []));
+  const [batchCode, setBatchCode] = useState(lots?.[0]?.batchCode ?? '');
+  const [expiry, setExpiry] = useState(lots?.[0]?.expirationDate ?? '');
   const [serialText, setSerialText] = useState(() => (lots ?? []).map((lot) => lot.code).join('\n'));
   const serial = tracking === 'serial';
-  const current: LotLine[] = serial && mode === 'in' ? serialsOf(serialText).map((code) => ({ ...emptyLot(), code, quantity: '1' })) : lines;
+  const current: LotLine[] = serial && mode === 'in' ? serialsOf(serialText).map((code) => ({ ...emptyLot(), code, quantity: '1', batchCode, expirationDate: expiry })) : lines;
   const total = lotsTotal(current, tracking);
   const wanted = Number(parseDecimal(quantity) ?? 0) || 0;
   const done = total === wanted;
@@ -98,6 +100,10 @@ function LotsDialog({ productId, productName, quantity, lots, onChange, mode, wa
                 : 'De que lotes sai a quantidade: o que vence primeiro aparece primeiro.'}
           </DialogDescription>
         </DialogHeader>
+        {mode === 'in' && serial && <div className="grid gap-3 sm:grid-cols-2">
+          <label>Lote das séries (opcional)<Input maxLength={100} value={batchCode} onChange={e => setBatchCode(e.target.value)} /></label>
+          <label>Validade das séries<Input type="date" value={expiry} onChange={e => setExpiry(e.target.value)} /></label>
+        </div>}
         {mode === 'in' && serial && <Textarea aria-label="Números de série" className="min-h-40 font-mono" value={serialText} onChange={(event) => setSerialText(event.target.value)} autoFocus />}
         {mode === 'in' && !serial && <EntryLots lines={lines} onChange={setLines} />}
         {mode === 'out' && <ExitLots productId={productId} warehouseId={warehouseId} serial={serial} lines={lines} onChange={setLines} />}

@@ -3,7 +3,53 @@ import { api, ApiError, errorMessage } from '@/api/client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 
+type WindowRule = { scope: 'product' | 'category'; id: string; days: number };
+type Option = Omit<WindowRule, 'days'> & { label: string };
+
+function ExpiryRules({ path, scope, rows, labels, change }: {
+  path: string; scope: string; rows: WindowRule[]; labels: Record<string, string>; change: (rows: WindowRule[]) => void;
+}) {
+  const [term, search] = useState('');
+  const [names, setNames] = useState<Record<string, string>>({});
+  const options = useQuery({
+    queryKey: ['fiscal-next', scope, 'stock-expiry-options', term],
+    queryFn: ({ signal }) => api.get<{ products: Option[]; categories: Option[] }>(path + '/expiry-options', { term }, { signal }),
+  });
+  const list = [...(options.data?.categories ?? []), ...(options.data?.products ?? [])];
+  return (
+    <fieldset className="space-y-3 rounded-lg border p-4">
+      <legend>Validade do estoque</legend>
+      <p>O aviso inclui lotes e séries com saldo no estabelecimento. O prazo padrão é de 30 dias.
+        O produto tem prioridade sobre a categoria direta. Use zero para alertar a partir do vencimento.</p>
+      <input className="w-full rounded border p-2" type="search" aria-label="Pesquisar produto ou categoria"
+        placeholder="Nome ou SKU" maxLength={100} value={term} onChange={e => search(e.target.value)} />
+      {options.error && <p role="alert">{errorMessage(options.error)}</p>}
+      <select aria-label="Adicionar prazo" className="w-full rounded border p-2" value="" disabled={rows.length >= 200}
+        onChange={e => {
+          const option = list.find(x => x.scope + '/' + x.id === e.target.value);
+          if (!option) return;
+          setNames({ ...names, [option.id]: option.label });
+          change([...rows, { scope: option.scope, id: option.id, days: 30 }]);
+        }}>
+        <option value="">Adicionar prazo · até 50 resultados por tipo</option>
+        {list.map(x => <option key={x.scope + x.id} value={x.scope + '/' + x.id}
+          disabled={rows.some(r => r.id === x.id && r.scope === x.scope)}>
+          {x.scope === 'product' ? 'Produto' : 'Categoria'} · {x.label}
+        </option>)}
+      </select>
+      {rows.map((r, index) => <div key={r.scope + r.id} className="flex flex-wrap items-center gap-2">
+        <label>{r.scope === 'product' ? 'Produto' : 'Categoria'} · {names[r.id] ?? labels[r.id] ?? r.id}
+          <input className="mx-2 w-20 rounded border p-2" type="number" min={0} max={365} required
+            value={Number.isNaN(r.days) ? '' : r.days} onChange={e => change(rows.map((x, i) =>
+              i === index ? { ...x, days: e.target.valueAsNumber } : x))} /> dias</label>
+        <Button type="button" variant="outline" onClick={() => change(rows.filter((_, i) => i !== index))}>Remover prazo</Button>
+      </div>)}
+    </fieldset>
+  );
+}
+
 type Policy = {
+  expiryWindows?: WindowRule[] | null;
   revision: number;
   enabled: boolean;
   recipients: string[];
@@ -13,6 +59,7 @@ type Policy = {
   categories: string[];
 };
 type Settings = {
+  labels?: Record<string, string>;
   policy: Policy;
   allowed: string[];
   rules: { key: string; label: string; critical: boolean }[];
@@ -201,6 +248,9 @@ export function AlertSettings({
             </label>
           ))}
         </fieldset>
+        {values.categories.includes('stock_expiry') && rules.some(r => r.key === 'stock_expiry') &&
+          <ExpiryRules path={path} scope={scope} labels={query.data.labels ?? {}} rows={values.expiryWindows ?? []}
+            change={expiryWindows => update({ expiryWindows })} />}
         {!valid && (
           <p role="alert">
             Selecione pelo menos um destinatário autorizado e uma categoria

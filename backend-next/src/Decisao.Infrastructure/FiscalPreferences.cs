@@ -5,13 +5,13 @@ using Microsoft.EntityFrameworkCore;
 namespace Decisao.Infrastructure;
 
 public sealed record FiscalPreferences(int Revision,bool Enabled,string[] Recipients,string MinimumPriority,
-    int StartMinute,int EndMinute,string[] Categories)
+    int StartMinute,int EndMinute,string[] Categories,ExpiryWindow[]? ExpiryWindows=null)
 {
     internal const string Column="AlertPreferences";
     private static readonly TimeZoneInfo Zone=TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
 
     internal static FiscalPreferences Read(string? json,FiscalTarget target) =>
-        json==null ? new(0,true,[target.Recipient],target.MinimumPriority,0,0,FiscalNotice.Rules.Keys.Where(k=>!ReferenceAlerts.IsCategory(k)).ToArray())
+        json==null ? new(0,true,[target.Recipient],target.MinimumPriority,0,0,FiscalNotice.Rules.Keys.Where(k=>!ReferenceAlerts.IsCategory(k) && k!=StockExpiry.Kind).ToArray())
         : JsonSerializer.Deserialize<FiscalPreferences>(json)!;
 
     internal static async Task<FiscalPreferences> Load(AppDbContext db,FiscalTarget target,CancellationToken ct)
@@ -26,6 +26,7 @@ public sealed record FiscalPreferences(int Revision,bool Enabled,string[] Recipi
         Recipients is {Length:>0 and <=10} && Recipients.Distinct(StringComparer.OrdinalIgnoreCase).Count()==Recipients.Length &&
         Recipients.All(r=>target.Allowed.Contains(r)) && Categories is {Length:>0} &&
         Categories.Distinct().Count()==Categories.Length && Categories.All(k=>k!=null && FiscalNotice.Rules.ContainsKey(k)) &&
+        StockExpiry.Valid(ExpiryWindows) &&
         (!Enabled || MinimumPriority=="warning" || Categories.Any(k=>FiscalNotice.Rules[k].Critical));
 
     internal bool Includes(string kind) => Enabled && Categories.Contains(kind) &&

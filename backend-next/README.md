@@ -248,14 +248,14 @@ O reenvio com o mesmo ID, operador e conteúdo não duplica efeitos. Alterar o c
 
 Os testes com PostgreSQL incluem atualização da etapa anterior, proteção do kardex contra SQL direto, disputa pela última unidade, rollback de um lote de ajustes, repetição, estorno, transferência de 20 com recebimentos de 17 e 3, custo por loja, restrição de acesso, rastreabilidade e revisão offline. Na contagem aberta com `freeze=false`, referência 100, contagem 98 e saída posterior de 5 resultam em 93. O padrão bloqueia a movimentação dos itens contados até fechamento ou cancelamento.
 
-A cobertura atual é de testes internos. A localização identifica um endereço por saldo. Os tipos lote e série são alternativos. A validade usa a data de São Paulo. Ainda faltam lote e série simultâneos, configuração de alertas por categoria ou item e validação das telas em operação.
+A cobertura atual é de testes internos. A localização identifica um endereço por saldo. Os tipos lote e série são alternativos. A validade usa a data de São Paulo. Ainda falta a validação das telas em operação.
 
 ### Contagem cega, reservas e trânsito
 
 - POST /inventory-counts/blind cria inventário com o mesmo corpo de /inventory-counts. A resposta de contagem omite os valores de saldo esperado e diferença durante a coleta. A opção não revoga acesso a consultas independentes de saldo. Use start e PUT items. Registre todos os itens e envie POST submit com notes de 5 a 500 caracteres. A situação pending_approval mantém o bloqueio quando freeze estiver ativo. Aprovação via approve ou nova coleta via recount requerem stock.inventory e stock.adjust. Não há exigência de operadores distintos. Inventários comuns mantêm close.
 - POST /stock/reservations/{id}/consume com id UUIDv7 da operação e items contendo productId, variantId opcional e quantity consome parte da reserva na ordem dos lotes reservados. Sem items consome todo o restante. Consulte consumed e remaining. A liberação e o vencimento afetam apenas o restante.
 - POST /stock/transfers/{id}/loss registra extravio entre lojas após expedição. Exige acesso às duas lojas, stock.transfer e stock.adjust, UUIDv7 da operação, notes de 5 a 500 caracteres e items com as quantidades. Para rastreados, detalhe em lots os códigos e quantidades na ordem do saldo expedido. O extravio reduz o trânsito sem alterar o saldo já baixado ou dar entrada no destino. Consulte lost e lossReason. Para os dois fluxos reutilize o mesmo ID e conteúdo em reenvios.
-- GET /stock/lots?inStock=true&expiresBefore=AAAA-MM-DD filtra por saldo positivo e limite inclusivo. expiringSoon indica lotes com saldo que vencem de hoje até 30 dias em São Paulo. expired identifica os já vencidos. Não há agendamento de e-mail neste fluxo.
+- GET /stock/lots?inStock=true&expiresBefore=AAAA-MM-DD filtra por saldo positivo e limite inclusivo. expiringSoon indica lotes com saldo que vencem de hoje até 30 dias em São Paulo. expired identifica os já vencidos. A política de e-mail é independente desse filtro.
 
  As rotinas de conferência entre lojas exigem acesso a ambas. O módulo não emite documento fiscal.
 
@@ -1260,3 +1260,11 @@ Central Fiscal → Cobertura → Histórico de conformidade consulta GET /tax/co
 Em Saldos → Reservas ativas, use Consumir reserva para revisar a quantidade em unidades de estoque. Nas transferências entre lojas, use Expedir transferência e registre o recebimento ou extravio por linha. Confira a sequência de lotes e séries antes de confirmar. O extravio exige justificativa e permissão de ajuste.
 
 O documento informa pendingLots na ordem de alocação. Cada item pode informar expectedPending em unidades de estoque. O servidor compara o saldo sob a trava da empresa e responde 409 se ele mudou. Reenviar a mesma operação na tela de revisão preserva o UUID. Após fechar ou recarregar a página, consulte o documento antes de iniciar outra operação.
+
+### Séries com lote e alertas de estoque
+
+Aplique a migration EF `20261219180000_SerialBatch` antes de atualizar a API e o Worker. O novo campo opcional batch_code em inventory.lot herda as políticas de isolamento. A entrada de um produto serializado admite batchCode e expirationDate por série. A tela aplica um lote e validade ao grupo de séries informado na entrada. Cada série continua única por variação. Consulte GET /stock/lots?batchCode=B1 para localizar o grupo. A série mantém o lote de origem em transferências.
+
+Em Notificações fiscais por e-mail, selecione a categoria opcional de validade do estoque e prioridade de aviso. Exige também stock.read e products.read para configuração. Use o emitente e os destinatários autorizados de FiscalAlerts, com Mail habilitado. O Worker precisa de leitura em lotes, saldos por lote, depósitos, variações e produtos. Em expiryWindows, cada entrada informa scope (product ou category), id e days de 0 a 365. Até 200 exceções por estabelecimento. O produto prevalece sobre a categoria direta e depois se aplica o padrão de 30 dias. A listagem visual de lotes mantém sua sinalização padrão.
+
+O resumo diário de São Paulo conta uma vez cada lote ou série com saldo positivo no estabelecimento, inclusive vencidos. A fila protege o conteúdo e reconfere o saldo e a política no envio. O e-mail não contém SKUs ou números de série. Valide SMTP em homologação antes de ativar.
