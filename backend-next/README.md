@@ -1277,6 +1277,19 @@ A tabela `catalog.partner_catalog` usa chave por tenant e empresa e índice por 
 
 Criação e edição propagam identidade, registros, endereços e contatos na mesma transação, com revisão e sincronização por empresa. O ID é comum. Cliente e fornecedor são papéis inicialmente copiados. Depois, papéis, crédito, condição, código, notas, etiquetas e ativação são locais. Para retirar uma pessoa de uso, inative na empresa. Exclusão de pessoa compartilhada retorna 409.
 
+### T13 • Reserva de vaga e pagamento simulado
+
+`TenantBilling` é interno. O teste `RaceForLastSeatAndDeduplicateProviderApproval` usa conexões concorrentes e aprovações simuladas após a fronteira de verificação. O serviço não recebe notificações públicas, não movimenta dinheiro e não ativa limites em cadastros existentes. Faltam a integração aos convites, o ciclo da assinatura, o catálogo de planos, a verificação do provedor e o histórico completo de eventos. O identificador estável do ocupante deve ser resolvido pelo servidor.
+
+| Tabela no schema saas | Escopo, chave e política |
+|---|---|
+| subscription | Uma assinatura por tenant, com referência à versão do plano e limite. Leitura e inclusão no tenant. |
+| seat_reservation | Tenant e ocupante, índice de vencimento por tenant. Leitura e inclusão no tenant, renovação restrita a expires_at. |
+| invoice | Tenant, empresa pagadora e ID. Leitura e inclusão na empresa. |
+| payment | Tenant, empresa pagadora e ID. Uma baixa integral por fatura e unicidade externa de pagamento e evento inicial para o provedor único. Leitura e inclusão na empresa. |
+
+As quatro tabelas têm RLS forçado e gravações auditadas. Não integram o espelho comercial dos aparelhos. O papel descartável dos testes recebe SELECT e INSERT nas quatro tabelas e UPDATE apenas da expiração da vaga. O provisionamento de planos e faturas em produção exige separar os privilégios da plataforma.
+
 ### Pesquisa de venda offline
 
 Os clientes podem enviar `provisionalCode` na criação da venda offline, como `M014-000031` no mobile ou `D03-000124` no desktop. O campo é opcional para preservar o reenvio das filas anteriores. O UUID da operação continua sendo a identidade da venda.
