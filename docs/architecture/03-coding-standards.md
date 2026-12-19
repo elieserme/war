@@ -4,7 +4,7 @@
 
 ## Contratos e nomes
 
-Código e identificadores em inglês. Mensagens e rótulos em português brasileiro. Tipos e propriedades C# em PascalCase, JSON em camelCase e SQL em snake_case. Preservar os nomes publicados na rota `v1`, mesmo quando um nome interno mudar.
+Código e identificadores em inglês. Mensagens e rótulos em português brasileiro. Tipos e propriedades C# em PascalCase, JSON em camelCase e SQL em snake_case. Preservar os contratos publicados da nova API. A compatibilidade com a API legada foi dispensada em [D19](DECISIONS.md).
 
 Usar DTOs explícitos e validar a entrada antes de construir entidades. Um identificador fornecido pelo aplicativo offline deve ser preservado. Campos calculados pelo servidor, como custo e versão, seguem regras próprias.
 
