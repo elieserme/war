@@ -2,6 +2,10 @@
 
 > **Para a IA que for gerar o projeto:** esta pasta é a **fonte da verdade**. Leia os arquivos na ordem abaixo antes de gerar código. Quando houver conflito entre arquivos, vale o mais específico (ex.: `03-modelo-de-dados.md` prevalece sobre um exemplo em `02-api.md`). Não invente requisitos: se algo não estiver especificado, escolha a opção mais simples, coerente com as convenções, e registre a decisão em `docs/DECISIONS.md` no projeto gerado.
 
+## Destino de produção
+
+A API destinada à produção é a de [backend-next](backend-next/README.md), conforme a [decisão D19](docs/architecture/DECISIONS.md). Consulte a [arquitetura de destino](docs/architecture/00-overview.md) e o [plano de migração](docs/architecture/23-migration-plan.md) para implementar e validar a transição. As especificações da API Go abaixo documentam o legado. Não é necessário reproduzir seu contrato na nova API.
+
 ## Índice
 
 | # | Arquivo | Conteúdo |

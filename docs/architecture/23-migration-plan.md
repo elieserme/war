@@ -41,7 +41,7 @@ Em paralelo às etapas iniciais, testar cedo a viabilidade de assinatura, PDF e 
 ## Mudanças que exigem adaptação
 
 - No legado, `tenantId` representa o documento da empresa. Manter mapa explícito para `(tenant UUID, company UUID)` durante a transição. Não reinterpretar o mesmo campo silenciosamente. Verificar login, troca de contexto, URLs, storage e caches.
-- `productId` antigo precisa apontar à variação padrão e embalagem base. Publicar capacidade nova antes de habilitar venda por embalagem adicional em clientes antigos.
+- `productId` antigo precisa apontar à variação padrão e embalagem base. Validar venda por embalagem adicional nos clientes destinados à produção.
 - Conforme [D19](DECISIONS.md), publicar a API de `backend-next` e as versões dos clientes validadas com ela. A compatibilidade com a API legada é dispensada. Inventariar os consumidores, atualizar contratos e testar login, escopo, sincronização, reenvio e exportações antes do corte. Reconciliar filas antigas antes de substituir clientes.
 - Selecionar consultas especializadas pelo plano e pela medição. Preservar trilhas de auditoria, lotes e escopos. Não restaurar todo o repositório para um commit histórico.
 
