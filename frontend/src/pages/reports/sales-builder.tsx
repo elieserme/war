@@ -18,6 +18,11 @@ import { Label } from '@/components/ui/label';
 import { FormAlert } from '@/components/erp/form-alert';
 
 type Values = Record<string, string>;
+type Metrics = Record<string, string | number | null>;
+type PeriodSummary = {
+  totals: Metrics;
+  groups: { period: string; values: Metrics }[];
+};
 type FilterProps = {
   report: string;
   param: ReportParam;
@@ -80,12 +85,16 @@ export function SalesBuilder({
   );
   const result = useQuery({
     queryKey: ['reports', company?.id, user?.id, report.id, query],
-    queryFn: ({ signal }) =>
-      api.get<Record<string, string | number | null>>(
-        '/reports/' + report.id,
-        { ...query, format: 'json' },
-        { signal },
-      ),
+    queryFn: async ({ signal }): Promise<PeriodSummary> => {
+      const path = '/reports/' + report.id;
+      const params = { ...query, format: 'json' };
+      if (query.groupBy === 'day' || query.groupBy === 'month')
+        return api.get<PeriodSummary>(path, params, { signal });
+      return {
+        totals: await api.get<Metrics>(path, params, { signal }),
+        groups: [],
+      };
+    },
     enabled: valid,
     gcTime: 0,
     retry: false,
@@ -104,7 +113,7 @@ export function SalesBuilder({
   return (
     <div>
       <PageToolbar title={report.title} description={report.description} />
-      <div className="grid gap-5 lg:grid-cols-[20rem_1fr]">
+      <div className="grid gap-5 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <Card>
           <CardContent className="space-y-5 pt-5">
             <h2 className="font-semibold">Período e loja</h2>
@@ -198,7 +207,10 @@ export function SalesBuilder({
                     </span>
                     <strong className="text-lg tabular-nums">
                       {result.data
-                        ? formatCell(column.type, result.data[column.key])
+                        ? formatCell(
+                            column.type,
+                            result.data.totals[column.key],
+                          )
                         : '…'}
                     </strong>
                     <div className="flex">
@@ -222,6 +234,71 @@ export function SalesBuilder({
                 ))}
               </div>
             )}
+            {valid &&
+              result.isSuccess &&
+              (query.groupBy === 'day' || query.groupBy === 'month') && (
+                <div className="overflow-x-auto">
+                  <table className="w-full whitespace-nowrap text-right text-sm tabular-nums">
+                    <caption className="pb-3 text-left font-semibold">
+                      Vendas por {query.groupBy === 'day' ? 'dia' : 'mês'}
+                    </caption>
+                    <thead className="bg-muted">
+                      <tr>
+                        <th scope="col" className="p-3 text-left">
+                          Período
+                        </th>
+                        {selected.map((column) => (
+                          <th key={column.key} scope="col" className="p-3">
+                            {column.label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {result.data.groups.map((group) => (
+                        <tr key={group.period} className="border-b">
+                          <th scope="row" className="p-3 text-left font-normal">
+                            {group.period.split('-').reverse().join('/')}
+                          </th>
+                          {selected.map((column) => (
+                            <td key={column.key} className="p-3">
+                              {formatCell(
+                                column.type,
+                                group.values[column.key],
+                              )}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                      {!result.data.groups.length && (
+                        <tr>
+                          <td
+                            colSpan={selected.length + 1}
+                            className="p-5 text-center"
+                          >
+                            Nenhuma venda no período.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                    <tfoot className="bg-muted font-semibold">
+                      <tr>
+                        <th scope="row" className="p-3 text-left">
+                          Total
+                        </th>
+                        {selected.map((column) => (
+                          <td key={column.key} className="p-3">
+                            {formatCell(
+                              column.type,
+                              result.data.totals[column.key],
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              )}
             <p className="text-xs text-muted-foreground">
               Itens após descontos e devoluções, sem frete nem acréscimos. A
               exportação consulta os dados novamente.

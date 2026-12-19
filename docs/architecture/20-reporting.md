@@ -6,7 +6,7 @@
 
 ## Entrega inicial do T12
 
-A [tela de vendas](../../frontend/src/pages/reports/sales-builder.tsx) em `/reports/sales-item-totals` consome o catálogo de `GET /v1/reports` da nova API. O leitor seleciona período, loja e indicadores e ordena a prévia. Cada exportação consulta os dados novamente com os mesmos filtros e indicadores. O catálogo inicial oferece somente o resumo de vendas. Os testes de tela usam respostas simuladas e os testes da API usam PostgreSQL descartável. Permanecem abertas as demais fontes, grupos E/OU, agrupamentos, fórmulas, salvamento, compartilhamento e comparação funcional.
+A [tela de vendas](../../frontend/src/pages/reports/sales-builder.tsx) em `/reports/sales-item-totals` consome o catálogo de `GET /v1/reports` da nova API. O leitor seleciona período, loja e indicadores e ordena a prévia. Cada exportação consulta os dados novamente com os mesmos filtros e indicadores. O catálogo inicial oferece o resumo de vendas e subtotais por dia ou mês da emissão original. Cada venda com itens remanescentes entra uma vez no grupo e uma vez no total geral. Ticket e margem são recalculados sobre os valores acumulados. A consulta interativa admite até 366 grupos com vendas. Para um intervalo maior, agrupar por mês ou reduzir o período. Os testes de tela usam respostas simuladas e os testes da API usam PostgreSQL descartável. Permanecem abertas as demais fontes, grupos E/OU, outras dimensões de agrupamento, fórmulas, salvamento, compartilhamento e comparação funcional.
 
 ## Experiência mínima
 
