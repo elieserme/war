@@ -8,12 +8,12 @@ O código em `backend-next` continua em banco separado. A tabela distingue o que
 
 | Frente | Implementação disponível | Evidência ainda necessária |
 |---|---|---|
-| Fundação e identidade | Escopo por empresa, RLS, auditoria, perfis, fila de e-mail e controle de vagas por tenant | Revisar privilégios de serviço, testar SMTP de homologação e integrar o ciclo do plano e as notificações verificadas de pagamento |
+| Fundação e identidade | Escopo por empresa, RLS, auditoria, perfis, fila de e-mail e controle de vagas por tenant | Revisar privilégios de serviço, testar SMTP, homologar o receptor de pagamentos com o provedor e integrar o ciclo do plano |
 | Comercial e estoque | Pessoas compartilhadas entre dois cadastros vazios, embalagens, recebimentos parciais, kardex, lotes, séries e reservas | Validar em lojas físicas, coletor e SMTP. A migração de cadastros já preenchidos exige tratamento próprio |
 | Vendas e serviços | PDV, sincronização, devoluções e ordens de serviço | Repetir perda de resposta e troca de usuário em aparelhos reais. Conferir fila após reconstrução do espelho e visibilidade após reatribuição |
 | Financeiro | Títulos, baixas, estornos, pares, DRE com grupos fixos, fechamento mensal e autorização de ajuste tardio | Completar plano configurável, reconciliar por competência e obter aceite contábil |
 | Fiscal | Simulação por item, fluxos de homologação, contingência, monitor e histórico de alertas | Registrar aceite por modelo, UF, regime e cliente. Separar assinatura local, resposta de homologação e autorização de produção |
-| Relatórios e operação | Ranking por produto, totais em quatro formatos, restauração lógica e ensaio físico com WAL em dados sintéticos | Expandir os agrupamentos e versões particulares para fórmulas, compartilhamento e outras fontes. Validar armazenamento externo, carga e recuperação completa antes do piloto |
+| Relatórios e operação | Ranking, agrupamentos, calendário de São Paulo, versões particulares e compartilhadas, quatro formatos, restauração lógica e ensaio físico com WAL | Completar fórmulas, filtros compostos, favoritos, publicação por perfil e outras fontes. Validar armazenamento externo, carga e recuperação completa antes do piloto |
 
 ### Acompanhamento fiscal e aceite
 
