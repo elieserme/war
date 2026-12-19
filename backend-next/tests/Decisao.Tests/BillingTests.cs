@@ -41,11 +41,11 @@ public sealed class BillingTests(Database db) : IClassFixture<Database>
 
         Task<Guid> Notify(string notice, string payment = "pay-1", decimal amount = 49.90m) =>
             billing.ApplyApprovedAsync(payer, invoice, notice, payment, amount);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Notify("event-1", amount: 49.91m));
+        await Assert.ThrowsAsync<PaymentConflict>(() => Notify("event-1", amount: 49.91m));
         var payments = await Task.WhenAll(Notify("event-1"), Notify("event-1"));
         Assert.Equal(payments[0], payments[1]);
         Assert.Equal(payments[0], await Notify("event-2"));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Notify("event-1", "pay-2"));
+        await Assert.ThrowsAsync<PaymentConflict>(() => Notify("event-1", "pay-2"));
 
         foreach (var scope in new[] { payer, sibling, db.Scope(db.SecondTenantId) })
             await db.Session.RunAsync(scope, async (ctx, ct) =>
