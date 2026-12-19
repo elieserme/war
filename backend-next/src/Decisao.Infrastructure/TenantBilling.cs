@@ -7,6 +7,9 @@ namespace Decisao.Infrastructure;
 // Immutable subscription terms for the first cycle. Never populated from a client request.
 internal sealed record Subscription(Guid TenantId, Guid PlanVersionId, int UserLimit) : ITenantRow;
 internal sealed record SeatReservation(Guid TenantId, Guid SubjectId, DateTime ExpiresAt) : ITenantRow;
+// Read-only projection of audited memberships and invitations. No raw email addresses.
+internal sealed record SeatClaim(Guid TenantId, Guid CompanyId, bool Invitation, Guid SourceId,
+    string SubjectKey, DateTime? ExpiresAt) : ICompanyRow;
 internal sealed record BillingInvoice(Guid TenantId, Guid CompanyId, Guid Id, decimal Total) : ICompanyRow;
 internal sealed record ApprovedPayment(Guid TenantId, Guid CompanyId, Guid InvoiceId,
     Guid Id, string EventId, string PaymentId, decimal Amount, DateTime ApprovedAt) : ICompanyRow;
@@ -26,6 +29,12 @@ internal static class BillingModel
         seat.HasIndex(x => new { x.TenantId, x.ExpiresAt });
         seat.HasOne<Subscription>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
 
+        var claim = model.Entity<SeatClaim>();
+        claim.ToTable("seat_claim", "saas");
+        claim.HasKey(x => new { x.TenantId, x.CompanyId, x.Invitation, x.SourceId });
+        claim.HasIndex(x => new { x.TenantId, x.SubjectKey, x.ExpiresAt });
+        claim.HasOne<Company>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId }).OnDelete(DeleteBehavior.Restrict);
+
         var bill = model.Entity<BillingInvoice>();
         bill.ToTable("invoice", "saas", t => t.HasCheckConstraint("ck_invoice_total", "total > 0"));
         bill.HasKey(x => new { x.TenantId, x.CompanyId, x.Id });
@@ -42,7 +51,7 @@ internal static class BillingModel
         paid.HasIndex(x => x.PaymentId).IsUnique();
         paid.Property(x => x.Amount).HasPrecision(18, 2);
 
-        foreach (var entity in new[] { plan.Metadata, seat.Metadata, bill.Metadata, paid.Metadata })
+        foreach (var entity in new[] { plan.Metadata, seat.Metadata, claim.Metadata, bill.Metadata, paid.Metadata })
             foreach (var property in entity.GetProperties())
                 property.SetColumnName(JsonNamingPolicy.SnakeCaseLower.ConvertName(property.Name));
     }
@@ -66,7 +75,10 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
             var current = await seats.SingleOrDefaultAsync(x => x.SubjectId == subject, token);
             if (current != null && current.ExpiresAt >= expiresAt) return true;
             var limit = await db.Set<Subscription>().Select(x => x.UserLimit).SingleAsync(token);
-            if (await seats.CountAsync(x => x.SubjectId != subject && x.ExpiresAt > now, token) >= limit) return false;
+            var identities = await db.Set<SeatClaim>().Where(x => x.ExpiresAt == null || x.ExpiresAt > now)
+                .Select(x => x.SubjectKey).Distinct().CountAsync(token);
+            if (identities + await seats.CountAsync(x => x.SubjectId != subject && x.ExpiresAt > now, token) >= limit)
+                return false;
             var next = new SeatReservation(scope.TenantId, subject, expiresAt);
             if (current == null) db.Add(next);
             else db.Entry(current).CurrentValues.SetValues(next);

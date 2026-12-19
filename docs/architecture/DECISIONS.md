@@ -25,6 +25,10 @@
 | D15 | Auditoria por revisão e eventos | SQL especializado também publica alterações |
 | D16 | Construtor de relatórios na primeira versão | Métricas controladas, permissões e quatro formatos |
 
+## Revisão de 19/12/2026
+
+- D17. [Licenças](07-saas.md) por tenant. A vaga de um e-mail pendente é compartilhada entre convites e convertida em uso no aceite. Cancelamento ou expiração libera a vaga se não houver outro vínculo ativo ou pendente. Substitui a proposta de medição de 16/12. O teste LastInvitationSeatIsSharedAcrossCompaniesAndReleasedOnCancellation cobre concorrência, ativação e expiração.
+
 ## Validações em aberto
 
 | Tema | Evidência para fechar |

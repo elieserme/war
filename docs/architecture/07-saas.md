@@ -18,6 +18,6 @@ Começar com teste configurável de 14 dias. Upgrade imediato, downgrade program
 
 ## Casos de fronteira
 
-Proposta de medição por tenant — contar cada usuário ativo uma vez, reservar a vaga de convite pendente e consolidar lojas ativas. Documentar quais estados fiscais consomem franquia e deduplicar por documento. Ao atingir limite, informar recurso, uso e plano. Recepção de pendências anteriores e regularização fiscal exigem fluxo próprio.
+Contar cada usuário ativo uma vez por tenant. Reservar uma vaga por e-mail normalizado enquanto houver convite pendente, até aceite, cancelamento ou expiração. Um usuário já ativo em outra empresa do tenant continua contando uma vez. A consolidação das lojas ativas segue em avaliação. Documentar quais estados fiscais consomem franquia e deduplicar por documento. Ao atingir limite, informar recurso, uso e plano. Recepção de pendências anteriores e regularização fiscal exigem fluxo próprio.
 
 Separar estados de avaliação, ativo, pendente, tolerância, leitura, suspensão e cancelamento. Prazos comerciais e retenção dependem do contrato. Testar dois convites simultâneos para a última vaga e notificações repetidas do mesmo pagamento. Uma nova versão de plano preserva as condições anteriores até migração explícita.
