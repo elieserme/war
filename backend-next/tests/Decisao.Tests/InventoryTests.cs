@@ -25,6 +25,85 @@ public sealed partial class IdentityTests
         Assert.Single((await Call(c, $"../stock/balances?warehouseId={w}&productId={p}")).EnumerateArray());
 
     [Fact]
+    public async Task TransitLossClosesOnlyJustifiedRemainderWithoutCreditingDestination()
+    {
+        using var c = await Shop("820012350003");
+        var (fromWarehouseId,productId) = await StockItem(c);
+        var storeId = await Create(c,"stores",new { name="Filial" });
+        var toWarehouseId = Id((await Call(c,"../warehouses?storeId="+storeId))[0]);
+        await Adjust(c,fromWarehouseId,productId,20,10);
+        var id = await Create(c,"stock/transfers",new { fromWarehouseId,toWarehouseId,
+            items=new[] { new { productId,quantity=20 } } });
+        var path = "../stock/transfers/"+id;
+        await Call(c,path+"/dispatch",new {});
+        await Call(c,path+"/receive",new { id=Ids.New(),items=new[] { new { productId,quantity=17 } } });
+        var loss = new { id=Ids.New(),notes="Extravio confirmado",items=new[] { new { productId,quantity=3 } } };
+        await Call(c,path+"/loss",loss with { notes="" },422);
+        await Call(c,path+"/loss",loss with { items=new[] { new { productId,quantity=4 } } },409);
+        await Call(c,path+"/loss",loss);
+        var result = await Call(c,path+"/loss",loss);
+        Assert.Equal("completed",Value(result,"status"));
+        Assert.Equal("3.0000",Value(result.GetProperty("items")[0],"lost"));
+        Assert.Equal("17.0000",Value(await Balance(c,toWarehouseId,productId),"quantity"));
+        Assert.Equal("0.0000",Value(await Balance(c,fromWarehouseId,productId),"quantity"));
+    }
+
+    [Fact]
+    public async Task BlindCountRequiresSubmissionAndApprovalAndSupportsRecount()
+    {
+        using var c = await Shop("820012350001");
+        var (warehouseId,productId) = await StockItem(c);
+        await Adjust(c,warehouseId,productId,10,4);
+        var id = await Create(c,"inventory-counts/blind",new { warehouseId });
+        var path = "../inventory-counts/"+id;
+        var started = await Call(c,path+"/start",new {});
+        Assert.True(started.GetProperty("blind").GetBoolean());
+        Assert.Equal(JsonValueKind.Null,started.GetProperty("items")[0].GetProperty("expectedQuantity").ValueKind);
+        var reason = new { notes = "Conferência física" };
+        await Call(c,path+"/submit",reason,409);
+        async Task Count(int qty)
+        {
+            using var reply = await c.PutAsJsonAsync(path+"/items",new { items = new[] { new { productId,countedQuantity = qty } } });
+            reply.EnsureSuccessStatusCode();
+            var item = (await Call(c,path)).GetProperty("items")[0];
+            Assert.Equal(JsonValueKind.Null,item.GetProperty("difference").ValueKind);
+            await Call(c,path+"/close",new {},409);
+            Assert.Equal("pending_approval",Value(await Call(c,path+"/submit",reason),"status"));
+        }
+        await Count(8);
+        await Adjust(c,warehouseId,productId,1,4,409);
+        await Call(c,path+"/recount",new {});
+        await Count(9);
+        Assert.Equal("10.0000",Value(await Balance(c,warehouseId,productId),"quantity"));
+        await Call(c,path+"/approve",new {});
+        await Call(c,path+"/approve",new {},409);
+        Assert.Equal("9.0000",Value(await Balance(c,warehouseId,productId),"quantity"));
+    }
+
+    [Fact]
+    public async Task PartialConsumptionPreservesRemainingLotsAndRejectsReplayChanges()
+    {
+        using var c = await Shop("820012350002");
+        var (warehouseId,productId) = await StockItem(c,"lot");
+        var next = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(10));
+        await Adjust(c,warehouseId,productId,10,4,lots:[new { code="A",quantity=4,expirationDate=next },
+            new { code="B",quantity=6,expirationDate=next.AddDays(50) }]);
+        var alerts = await Call(c,$"../stock/lots?inStock=true&expiresBefore={next:yyyy-MM-dd}");
+        Assert.True(Assert.Single(alerts.EnumerateArray()).GetProperty("expiringSoon").GetBoolean());
+        var id = await Create(c,"stock/reservations",new { warehouseId,items = new[] { new { productId,quantity=8 } } });
+        var path = "../stock/reservations/"+id;
+        var part = new { id=Ids.New(),items=new[] { new { productId,quantity=5 } } };
+        await Call(c,path+"/consume",part);
+        var retry = await Call(c,path+"/consume",part);
+        Assert.Equal("3.0000",Value(retry.GetProperty("items")[0],"remaining"));
+        await Call(c,path+"/consume",part with { items=new[] { new { productId,quantity=2 } } },409);
+        await Call(c,path+"/consume",part with { id=Ids.New() },409);
+        Assert.Equal("2.0000",Value(await Balance(c,warehouseId,productId),"available"));
+        await Call(c,path+"/release",new {});
+        Assert.Equal("5.0000",Value(await Balance(c,warehouseId,productId),"available"));
+    }
+
+    [Fact]
     public async Task StockWeightedCostTransferReversalAndSync()
     {
         using var c = await Shop("820012340001");

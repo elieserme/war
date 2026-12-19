@@ -96,6 +96,16 @@ internal sealed partial class CatalogService
         var store = Filter("storeId");
         var product = Filter("productId");
         var code = Query("code")?.ToUpperInvariant();
+        DateOnly? cutoff = null;
+        if (Query("expiresBefore") is string raw)
+        {
+            if (!DateOnly.TryParseExact(raw,"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,out var limit)) throw Invalid("expiresBefore");
+            cutoff = limit;
+        }
+        var inStock = Query("inStock") == "true";
+        var today = Today;
+        var horizon = today.AddDays(30);
         var query = from b in Stock<LotBalance>()
                     join l in Stock<Lot>() on b.LotId equals l.Id
                     join w in Sites() on b.WarehouseId equals w.Id
@@ -104,6 +114,7 @@ internal sealed partial class CatalogService
                     join p in Rows<Product>() on v.ProductId equals p.Id
                     where (id == null || l.Id == id) && (warehouse == null || w.Id == warehouse) &&
                         (store == null || w.StoreId == store) && (product == null || p.Id == product) &&
+                        (cutoff == null || l.ExpirationDate <= cutoff) && (!inStock || b.Quantity > 0) &&
                         (code == null || l.Code == code)
                     orderby l.Code, l.Id
                     select new { l, b, w, s, v, p };
@@ -112,7 +123,8 @@ internal sealed partial class CatalogService
         {
             var x = g.First();
             return new { x.l.Id, productId = x.p.Id, x.l.VariantId, x.v.Sku, x.p.Name, x.l.Kind, x.l.Code,
-                x.l.ExpirationDate, x.l.ManufacturingDate, expired = x.l.ExpirationDate < Today, x.l.CreatedAt,
+                x.l.ExpirationDate, x.l.ManufacturingDate, expired = x.l.ExpirationDate < today,
+                expiringSoon = x.l.ExpirationDate >= today && x.l.ExpirationDate <= horizon && g.Any(y => y.b.Quantity > 0), x.l.CreatedAt,
                 quantity = Qty(g.Sum(y => y.b.Quantity)), x.p.Location,
                 balances = g.Select(y => new { y.b.WarehouseId, warehouseCode = y.w.Code, warehouseName = y.w.Name,
                     y.w.StoreId, storeName = y.s.Name, quantity = Qty(y.b.Quantity) }) };

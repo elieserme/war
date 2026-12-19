@@ -22,14 +22,18 @@ internal sealed partial class CatalogService
                     quantity = Qty(x.Quantity), newQuantity = Qty(x.NewQuantity), x.PackageId, x.Notes }) };
         }
         var lines = Parse<Line>(doc.Lines);
+        var blind = BlindCount(doc);
+        var hide = blind && doc.Status != "closed" && !(doc.Status == "pending_approval" && can("stock.adjust"));
         return new { doc.Id, doc.Number, code = $"{doc.Kind.ToUpperInvariant()}-{doc.Number:D6}", doc.Status,
             doc.WarehouseId, fromWarehouseId = doc.WarehouseId, toWarehouseId = doc.DestinationId,
-            doc.Scope, doc.CategoryId, doc.Notes, doc.CreatedAt, doc.StartedAt, doc.CompletedAt,
+            scope = CountScope(doc), blind, doc.CategoryId, doc.Notes, doc.CreatedAt, doc.StartedAt, doc.CompletedAt,
             closedAt = doc.CompletedAt, doc.ExpiresAt, doc.Reference, doc.Freeze,
             items = lines.Select(l => new { l.Id, l.ProductId, l.VariantId, quantity = Qty(l.Quantity),
-                received = Qty(l.Received), inTransit = Qty(doc.Status == "in_transit" ? l.Quantity - l.Received : 0),
-                expectedQuantity = Qty(l.Expected), countedQuantity = Qty(l.Counted), l.CountedAt, l.CountedBy,
-                difference = Qty(l.Counted - l.Expected), lots = l.Lots.Select(BatchView) }) };
+                received = Qty(l.Received), lost = Qty(l.Lost), lossReason = l.Notes,
+                consumed = Qty(l.Consumed), remaining = Qty(doc.Status == "active" ? l.Quantity - l.Consumed : 0),
+                inTransit = Qty(doc.Status == "in_transit" ? l.Quantity - l.Received - l.Lost : 0),
+                expectedQuantity = Qty(hide ? null : l.Expected), countedQuantity = Qty(l.Counted), l.CountedAt, l.CountedBy,
+                difference = Qty(hide ? null : l.Counted - l.Expected), lots = l.Lots.Select(BatchView) }) };
     }
 
     private IQueryable<StockDocument> VisibleDocuments(string kind) => Stock<StockDocument>()
@@ -70,7 +74,7 @@ internal sealed partial class CatalogService
                 await Reference<Category>(input.CategoryId, "categoryId");
             }
             if (input.Scope != "selected" && input.Items?.Length > 0) throw Invalid("items");
-            doc.Scope = input.Scope;
+            doc.Scope = input.Blind ? "blind:"+input.Scope : input.Scope;
             doc.CategoryId = input.CategoryId;
             doc.Freeze = input.Freeze;
         }
@@ -103,17 +107,57 @@ internal sealed partial class CatalogService
         return Results.Json(DocumentView(doc), statusCode: 201);
     }
 
+    private async Task ConsumePart(StockDocument doc,Warehouse site,Command input)
+    {
+        if (input.Id == null) throw Invalid("id");
+        var request = input with { WarehouseId = site.Id, Reference = doc.Id.ToString() };
+        if (await Replay("partial_consumption",request) != null) return;
+        if (doc.Status != "active") throw Conflict();
+        var operation = await NewDoc("partial_consumption",request,site.Id,"completed");
+        var lines = Parse<Line>(doc.Lines);
+        var used = new List<Line>();
+        foreach (var item in Items(input))
+        {
+            if (item.Lots?.Length > 0) throw Invalid("lots");
+            var pos = await PositionFor(site,item.ProductId,item.VariantId);
+            var index = Array.FindIndex(lines,x => x.VariantId == pos.Variant.Id);
+            if (index < 0 || used.Any(x => x.VariantId == pos.Variant.Id)) throw Invalid("variantId");
+            var line = lines[index];
+            var qty = await Units(pos,item);
+            if (qty > line.Quantity-line.Consumed) throw Conflict("excess_consumption");
+            var batches = Slice(line.Lots,line.Consumed,qty);
+            await Allocate(pos,qty,batches,"release",doc.Kind);
+            pos.Balance.Reserved -= qty;
+            await Move(pos,-qty,null,"consumption",doc.Id,doc.Kind,batches);
+            lines[index] = line with { Consumed = line.Consumed+qty };
+            used.Add(new Line(Ids.New(),item.ProductId,pos.Variant.Id,qty,batches));
+        }
+        operation.Lines = Serialize(used);
+        operation.CompletedAt = DateTime.UtcNow;
+        doc.Lines = Serialize(lines);
+        if (lines.All(x => x.Quantity == x.Consumed))
+        {
+            doc.Status = "consumed";
+            doc.CompletedAt = DateTime.UtcNow;
+        }
+    }
+
     private async Task Release(StockDocument doc, Warehouse site, string status)
     {
         foreach (var line in Parse<Line>(doc.Lines))
         {
             var pos = await PositionFor(site, line.ProductId, line.VariantId);
-            await Allocate(pos, line.Quantity, line.Lots, "release", doc.Kind);
-            if (doc.Kind == "block") pos.Balance.Blocked -= line.Quantity;
-            else pos.Balance.Reserved -= line.Quantity;
+            var remaining = line.Quantity - line.Consumed;
+            if (remaining == 0) continue;
+            var batches = Slice(line.Lots,line.Consumed,remaining);
+            await Allocate(pos, remaining, batches, "release", doc.Kind);
+            if (doc.Kind == "block") pos.Balance.Blocked -= remaining;
+            else pos.Balance.Reserved -= remaining;
             if (status == "consumed")
-                await Move(pos, -line.Quantity, null, "consumption", doc.Id, doc.Kind, line.Lots);
+                await Move(pos, -remaining, null, "consumption", doc.Id, doc.Kind, batches);
         }
+        if (status == "consumed")
+            doc.Lines = Serialize(Parse<Line>(doc.Lines).Select(x => x with { Consumed = x.Quantity }));
         doc.Status = status;
         doc.CompletedAt = DateTime.UtcNow;
     }
@@ -144,6 +188,11 @@ internal sealed partial class CatalogService
         var doc = await VisibleDocuments(kind).SingleOrDefaultAsync(x => x.Id == id, Ct) ?? throw Missing();
         var w = await SiteFor(doc.WarehouseId);
         await Expire(w);
+        if (kind == "reservation" && action == "consume" && input?.Items != null)
+        {
+            await ConsumePart(doc,w,input);
+            return Results.Ok(DocumentView(doc));
+        }
         if (kind is "reservation" or "block")
         {
             if (doc.Status == "expired") return Results.Ok(DocumentView(doc));
@@ -155,7 +204,7 @@ internal sealed partial class CatalogService
             };
             await Release(doc, w, state);
         }
-        else if (action == "cancel" && doc.Status is "open" or "counting" or "draft")
+        else if (action == "cancel" && doc.Status is "open" or "counting" or "pending_approval" or "draft")
         {
             doc.Status = "cancelled";
             doc.CompletedAt = DateTime.UtcNow;

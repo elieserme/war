@@ -75,10 +75,11 @@ export interface StockTransfer {
   createdAt?: string;
 }
 
-export type CountStatus = 'open' | 'counting' | 'closed' | 'cancelled';
+export type CountStatus = 'pending_approval' | 'open' | 'counting' | 'closed' | 'cancelled';
 export type CountScope = 'full' | 'category' | 'selected';
 
 export interface InventoryCountItem {
+  variantId?: string;
   id?: string;
   productId: string;
   expectedQuantity: string | null;
@@ -89,6 +90,7 @@ export interface InventoryCountItem {
 }
 
 export interface InventoryCount {
+  blind?: boolean;
   id: string;
   code: string;
   warehouseId: string;
@@ -127,7 +129,7 @@ export const ADJUSTMENT_REASONS: { value: string; label: string; direction: Dire
 ];
 
 export const TRANSFER_STATUS: Record<TransferStatus, string> = { draft: 'Rascunho', completed: 'Concluída', cancelled: 'Cancelada' };
-export const COUNT_STATUS: Record<CountStatus, string> = { open: 'Aberto', counting: 'Em contagem', closed: 'Fechado', cancelled: 'Cancelado' };
+export const COUNT_STATUS: Record<CountStatus, string> = { pending_approval: 'Aguardando aprovação', open: 'Aberto', counting: 'Em contagem', closed: 'Fechado', cancelled: 'Cancelado' };
 export const COUNT_SCOPE: Record<CountScope, string> = { full: 'Todos os produtos', category: 'Uma categoria', selected: 'Produtos escolhidos' };
 
 /** The warehouses of the company (active ones), for the selects. */

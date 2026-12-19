@@ -83,3 +83,13 @@ describe('stock', () => {
     expect(reversible({ sourceType: 'sales_order', reason: 'sale' })).toBe(false);
   });
 });
+
+it('keeps inventory counts separate for variants of the same product', () => {
+  const rows = [
+    { productId: 'a', variantId: 'v1', countedQuantity: '2.0000' },
+    { productId: 'a', variantId: 'v2', countedQuantity: null },
+  ];
+  expect(changedCounts(rows, { v1: '2', v2: '0' })).toEqual([
+    { productId: 'a', variantId: 'v2', countedQuantity: '0' },
+  ]);
+});
