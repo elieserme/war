@@ -23,6 +23,8 @@ internal static class FinanceRoutes
 {
     internal static void MapFinance(this RouteGroupBuilder api)
     {
+        api.MapPost("/ledger/late-sales/approve", (AuthFlow f, LateSaleInput input) => f.Commercial.ApproveLateSale(input));
+        api.MapGet("/ledger/late-sales/{saleId:guid}", (AuthFlow f, Guid saleId) => f.Commercial.LateSaleHistory(saleId));
         api.MapGet("/ledger/periods/{month}", (AuthFlow f, string month) => f.Commercial.PeriodHistory(month));
         api.MapPost("/ledger/periods/{month}/close", (AuthFlow f, string month, PeriodInput input) =>
             f.Commercial.ChangePeriod(month, input, true));

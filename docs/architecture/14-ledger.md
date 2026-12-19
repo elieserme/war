@@ -21,6 +21,6 @@ O saldo do cliente é R$ 600. O banco aumentou R$ 400. Uma transferência entre 
 
 ## Fechamento
 
-`ledger.period` controla abertura, fechamento e reabertura. Coordenar o bloqueio do período com lançamentos concorrentes. Reabrir exige permissão, justificativa e revisão. Uma venda offline de período encerrado entra em fila de conciliação com data original preservada. A política de competência tardia precisa de aprovação contábil.
+`ledger.period` controla abertura, fechamento e reabertura. Coordenar o bloqueio do período com lançamentos concorrentes. Reabrir exige permissão, justificativa e revisão. Uma venda offline de período encerrado entra em fila de conciliação com data original preservada. Após autorização contábil, registrar o ajuste em uma competência aberta posterior e preservar a data original. Não reabrir o mês de origem para acomodar a venda. Vincular o ajuste ao conteúdo aprovado, vendedor, autorização e operação offline.
 
 Mapear contas e regras por versão. Validar a DRE gerencial e os lançamentos com profissional responsável antes de qualquer uso contábil oficial.
