@@ -33,7 +33,7 @@ internal sealed partial class CatalogService
         return Results.Ok(new[] { new {
             id = "sales-item-totals", title = "Resumo de vendas",
             description = "Escolha indicadores, período e loja para analisar vendas líquidas de itens.",
-            permission = "reports.sales", orientation = "portrait",
+            permission = "reports.sales", orientation = "portrait", privateVersions = true,
             formats = new[] { "json", "csv", "pdf", "xlsx" },
             columns = can("products.view_cost") ? BasicMetrics.Concat(CostMetrics) : BasicMetrics,
             @params = new ReportFilter[] {

@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219193634_ApprovedLateSale";
+    public override string LastMigrationId => "20261219203726_PrivateReportVersions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4832,6 +4832,79 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("registration", "identity");
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.ReportVersion", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("OwnerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("owner_id");
+
+                b.Property<Guid>("ReportId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("report_id");
+
+                b.Property<int>("Revision")
+                    .HasColumnType("integer")
+                    .HasColumnName("revision");
+
+                b.PrimitiveCollection<string[]>("Columns")
+                    .IsRequired()
+                    .HasColumnType("text[]")
+                    .HasColumnName("columns");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateOnly>("DateFrom")
+                    .HasColumnType("date")
+                    .HasColumnName("date_from");
+
+                b.Property<DateOnly>("DateTo")
+                    .HasColumnType("date")
+                    .HasColumnName("date_to");
+
+                b.Property<string>("GroupBy")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("group_by");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("name");
+
+                b.Property<Guid>("OperationId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("operation_id");
+
+                b.Property<Guid?>("StoreId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("store_id");
+
+                b.HasKey("TenantId", "CompanyId", "OwnerId", "ReportId", "Revision");
+
+                b.HasIndex("OwnerId", "TenantId", "CompanyId");
+
+                b.HasIndex("TenantId", "CompanyId", "StoreId");
+
+                b.HasIndex("TenantId", "CompanyId", "OwnerId", "OperationId")
+                    .IsUnique();
+
+                b.ToTable("report_version", "reporting", t =>
+                    {
+                        t.HasCheckConstraint("ck_report_definition", "revision > 0 AND date_from <= date_to AND cardinality(columns) BETWEEN 1 AND 5 AND group_by IN ('none','day','month') AND length(trim(name)) > 0");
+                    });
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.Revision", b =>
             {
                 b.Property<Guid>("TenantId")
@@ -6046,6 +6119,20 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("TenantId", "CompanyId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.ReportVersion", b =>
+            {
+                b.HasOne("Decisao.Infrastructure.CompanyUser", null)
+                    .WithMany()
+                    .HasForeignKey("OwnerId", "TenantId", "CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Decisao.Domain.Store", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "StoreId")
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
         modelBuilder.Entity("Decisao.Infrastructure.SeatClaim", b =>

@@ -60,6 +60,8 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 StockDocument d when InScope(d, s) => new { d.Id, d.Kind, d.Status, d.WarehouseId },
                 StockBalance b when InScope(b, s) => new { b.Id, b.VariantId, b.WarehouseId, b.Quantity, b.Reserved, b.Blocked },
                 CashEntry cash when InScope(cash, s) && e.State == EntityState.Added => new { cash.Id, cash.OperationId, cash.Kind, cash.ReversalOf },
+                ReportVersion report when InScope(report, s) && report.OwnerId == s.ActorId && e.State == EntityState.Added =>
+                    new { report.ReportId, report.Revision, report.OperationId },
                 LateSaleApproval approval when InScope(approval, s) && approval.ReviewerId == s.ActorId && e.State == EntityState.Added =>
                     new { approval.Id, approval.SaleId, approval.OriginalDate, approval.PostingDate, approval.Amount, approval.Revision },
                 PeriodChange period when InScope(period, s) && period.ActorId == s.ActorId && e.State == EntityState.Added =>

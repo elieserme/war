@@ -39,6 +39,9 @@ internal static class SalesRoutes
         foreach (var action in new[] { "quote", "confirm", "complete", "cancel" })
             sales.MapPost("/{id:guid}/" + action, (AuthFlow f, Guid id, SaleAction? body) => f.Commercial.SaleStep(id, action, body));
         api.MapGet("/reports", (AuthFlow f) => f.Commercial.ReportCatalog());
+        api.MapGet("/reports/sales-item-totals/versions", (AuthFlow f) => f.Commercial.SalesVersions());
+        api.MapPost("/reports/sales-item-totals/versions", (SalesVersionInput input, AuthFlow f) =>
+            f.Commercial.SaveSalesVersion(input));
         api.MapGet("/reports/sales-item-totals", (AuthFlow f) => f.Commercial.SalesItemTotals());
         api.MapGet("/reports/product-ranking", (AuthFlow f) => f.Commercial.ProductRanking());
         api.MapGet("/reports/commissions", (AuthFlow f) => f.Commercial.Commissions());
