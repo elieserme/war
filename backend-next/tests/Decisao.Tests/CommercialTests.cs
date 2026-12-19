@@ -212,7 +212,7 @@ public sealed partial class IdentityTests
             """);
         await using var rows = await query.ExecuteReaderAsync();
         Assert.True(await rows.ReadAsync());
-        Assert.Equal(18L, rows.GetInt64(0));
+        Assert.Equal(19L, rows.GetInt64(0));
         Assert.True(rows.GetBoolean(1));
     }
 }
