@@ -216,6 +216,7 @@ export async function recordSale(db: Db, engine: SyncEngine, sale: OfflineSale):
           discountPercent: order.discountPercent,
           payments,
           complete: true,
+          provisionalCode: order.code,
           offlineAt,
         },
       },

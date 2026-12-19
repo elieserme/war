@@ -113,13 +113,18 @@ public sealed partial class IdentityTests
         Assert.Equal("24.0000",Value(await Balance(c,warehouseId,productId),"quantity"));
         Assert.Equal("4.0000",Value(await Balance(c,warehouseId,productId),"averageCost"));
 
-        var sale = new { id = Ids.New(),channel = "mobile",offlineAt = DateTimeOffset.UtcNow,storeId,complete = true,
+        var sale = new { id = Ids.New(),channel = "mobile",provisionalCode = "M014-000031",offlineAt = DateTimeOffset.UtcNow,storeId,complete = true,
             items = new[] { new { productId,quantity = 3,unitPrice = 20 } },
             payments = new[] { new { paymentMethodId = method,amount = 60,receivedAmount = 60 } } };
         await Call(c,"../sales-orders",sale,201);
         var replay = await Call(c,"../sales-orders",sale);
         Assert.Equal(sale.id,Id(replay));
         Assert.Equal("PV-000001",Value(replay,"code"));
+        await Call(c,"../sales-orders",sale with { provisionalCode = "M014-000032" },409);
+        await Call(c,"../sales-orders",sale with { provisionalCode = "PV-000001" },422);
+        foreach (var code in new[] { "M014-000031", "PV-000001" })
+            Assert.Equal(sale.id,Id(Assert.Single((await Call(c,"../sales-orders?code="+code)).EnumerateArray())));
+        Assert.Empty((await Call(c,"../sales-orders?code=M014-000032")).EnumerateArray());
         Assert.Equal("21.0000",Value(await Balance(c,warehouseId,productId),"quantity"));
         Assert.Equal("110.00",await Current(c,cash));
         Assert.Equal("110.00",Value(await Call(c,$"../cash-sessions/{session}/summary"),"expected"));
@@ -137,6 +142,7 @@ public sealed partial class IdentityTests
         async Task Isolated(HttpClient client)
         {
             await Call(client,"../sales-orders/"+sale.id,status:404);
+            Assert.Empty((await Call(client,"../sales-orders?code=M014-000031")).EnumerateArray());
             await Call(client,"../products/"+productId,status:404);
             Assert.Empty((await Call(client,"../financial-installments?sourceType=sales_order")).EnumerateArray());
             Assert.Empty((await Call(client,"../stock/balances")).EnumerateArray());

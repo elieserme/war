@@ -74,6 +74,17 @@ internal sealed partial class CatalogService
                 payments = Parse<PaidLine>(d.Payments).Select(x => new { method = x.Name, amount = Money(x.Payment.Amount),
                     x.Payment.Installments, receivedAmount = Money(x.Payment.ReceivedAmount ?? x.Payment.Amount) }) });
         }
+        if (Query("code") is string code)
+        {
+            code = code.Trim().ToUpperInvariant();
+            if (code.StartsWith("PV-", StringComparison.Ordinal))
+            {
+                if (!long.TryParse(code.AsSpan(3), out var number) || number <= 0 || code != $"PV-{number:D6}")
+                    return Results.Ok(Array.Empty<object>());
+                q = q.Where(x => x.Number == number);
+            }
+            else q = q.Where(x => x.ProvisionalCode == code);
+        }
         if (Filter("storeId") is Guid storeId) q = q.Where(x => x.StoreId == storeId);
         if (Filter("customerId") is Guid customerId) q = q.Where(x => x.CustomerId == customerId);
         if (Filter("sellerId") is Guid sellerId) q = q.Where(x => x.SellerId == sellerId);
@@ -104,6 +115,7 @@ internal sealed partial class CatalogService
         d.Notes = input.Notes;
         d.InternalNotes = input.InternalNotes;
         d.ValidUntil = input.ValidUntil;
+        d.ProvisionalCode = input.ProvisionalCode;
         d.OfflineAt = input.OfflineAt?.UtcDateTime;
         d.IssueDate = d.OfflineAt is DateTime whenSold ? DateOnly.FromDateTime(
             TimeZoneInfo.ConvertTimeBySystemTimeZoneId(whenSold, "America/Sao_Paulo")) : input.IssueDate ?? Today;
@@ -154,6 +166,18 @@ internal sealed partial class CatalogService
         Require(id == null ? "sales.create" : "sales.update");
         if (!calculate) await Lock();
         if (input.Id == Guid.Empty) throw Invalid("id");
+        if (input.ProvisionalCode is string provisional)
+        {
+            var pattern = input.Channel switch
+            {
+                "mobile" => @"\AM[0-9]{3,10}-[0-9]{6,19}\z",
+                "desktop" => @"\AD[0-9]{2,10}-[0-9]{6,19}\z",
+                _ => null
+            };
+            if (input.OfflineAt == null || pattern == null ||
+                !System.Text.RegularExpressions.Regex.IsMatch(provisional, pattern))
+                throw Invalid("provisionalCode");
+        }
         if (input.OfflineAt != null)
         {
             Require("sales.offline");

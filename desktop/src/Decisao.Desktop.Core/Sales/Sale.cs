@@ -417,6 +417,7 @@ public static class SaleStore
                 "id", id, "code", code, "store", storeId, "customer", draft.Customer.Id.Length > 0 ? draft.Customer.Id : null,
                 "day", day, "total", MoneyText(totals.Total), "json", local.ToJsonString());
             TakeStock(db, draft, storeId);
+            body["provisionalCode"] = code;
             SyncEngine.Enqueue(db, "sales_order", id, body);
             ContingencyNote? note = null;
             if (nfce && SignedNfce.Setup(db) is { } setup)

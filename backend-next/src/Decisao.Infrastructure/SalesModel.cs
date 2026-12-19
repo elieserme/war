@@ -31,6 +31,8 @@ internal static class SalesModel
             .HasPrincipalKey(x => new { x.TenantId, x.CompanyId, x.StoreId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         Ref<Sale, Partner>("CustomerId");
         Ref<Sale, CashSession>("CashSessionId");
+        sale.HasIndex(x => new { x.TenantId, x.CompanyId, x.ProvisionalCode, x.StoreId })
+            .HasFilter("provisional_code IS NOT NULL");
         sale.HasIndex(x => new { x.TenantId, x.CompanyId, x.Number }).IsUnique();
         sale.HasIndex(x => new { x.TenantId, x.CompanyId, x.StoreId, x.SellerId, x.Status });
         sale.Property(x => x.Lines).HasColumnType("jsonb");
