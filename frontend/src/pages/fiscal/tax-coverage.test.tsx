@@ -188,3 +188,30 @@ it('does not show batch controls without product update permission', async () =>
   expect(button('Corrigir em lote')).toBeUndefined();
   expect(host.querySelector('input[type=checkbox]')).toBeNull();
 });
+
+it('blocks invalid spreadsheets and waits for confirmation after preview', async () => {
+  const classification = { ncm: '01012100', cest: null, origin: 0, productVersion: 8 };
+  const post = vi.spyOn(api, 'post')
+    .mockResolvedValueOnce({ errors: [{ line: 3, code: 'duplicate' }], changes: [], unchanged: 0 })
+    .mockResolvedValueOnce({ errors: [], changes: [{
+      id: 'abc', sku: 'A', name: 'Teste', version: 8, origin: 0, cest: '1234567', classification,
+    }], unchanged: 0 })
+    .mockResolvedValueOnce({ updated: 1, unchanged: 0 });
+  await mount(true);
+  const input = host.querySelector<HTMLInputElement>('input[type=file]')!;
+  const file = new File(['test'], 'teste.xlsx');
+  Object.defineProperty(input, 'files', { value: [file] });
+  const upload = () => input.dispatchEvent(new Event('change', { bubbles: true }));
+  const action = (name: string) => Array.from(host.querySelectorAll('button')).find(b => b.textContent === name);
+  upload();
+  await vi.waitFor(() => expect(host.textContent).toContain('Linha 3'));
+  expect(action('Revisar planilha')).toBeUndefined();
+  upload();
+  await vi.waitFor(() => expect(action('Revisar planilha')).toBeTruthy());
+  action('Revisar planilha')!.click();
+  await vi.waitFor(() => expect(host.textContent).toContain('01012100'));
+  expect(post).toHaveBeenCalledTimes(2);
+  action('Confirmar lote')!.click();
+  await vi.waitFor(() => expect(post).toHaveBeenLastCalledWith('/store/tax/coverage/classifications',
+    [{ productId: 'abc', classification }]));
+});
