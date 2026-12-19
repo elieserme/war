@@ -1187,3 +1187,9 @@ A API valida novamente o destino e as preferências. O Worker aplica a janela de
 Use `GET /fiscal/establishments/{storeId}/indicators?from=2026-12-01&to=2026-12-18` com datas inclusivas no fuso America/Sao_Paulo. O período vai de 1 a 90 dias. O parâmetro opcional `model` aceita 55, 65 ou nfse. Exige fiscal.read e sales.read. Sem sales.view_all o resultado considera apenas vendas do próprio usuário.
 
 A série diária agrupa documentos pela criação e consulta a situação atual no monitor. Dias vazios retornam zeros. Atraso pode coincidir com outra categoria. A contagem independe das caixas de e-mail e das tentativas de envio. Uma mudança de estado pode alterar a distribuição de dias anteriores. O painel não mede quantas transições ocorreram em cada dia.
+
+### Classificações por Excel
+
+Em Central Fiscal → Cobertura, selecione de 1 a 100 produtos e exporte o modelo em Classificações por Excel. Preencha apenas Novo NCM (8 dígitos), Novo CEST (7 dígitos ou REMOVER) e Nova origem (0 a 8). Preserve o formato texto e deixe em branco para manter o valor atual. Use uma única aba, sem fórmulas, em .xlsx de até 1 MiB.
+
+O POST em `/tax/coverage/excel/export` recebe uma lista de IDs. O POST em `/tax/coverage/excel/preview` recebe o arquivo binário com Content-Length e retorna erros por linha, alterações e quantidade sem alteração. A validação de formato não confirma enquadramento tributário. Corrija os erros antes da revisão. A planilha define a seleção para a confirmação em `/tax/coverage/classifications`, com controle de versão e auditoria. Os três fluxos exigem fiscal.read, products.read e products.update no contexto autorizado.

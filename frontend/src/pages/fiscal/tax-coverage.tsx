@@ -1,3 +1,5 @@
+import { ClassificationExcel } from './classification-excel';
+import type { ImportedProduct } from './classification-batch';
 import { ClassificationBatch, type BatchProduct } from './classification-batch';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -56,6 +58,7 @@ export function TaxCoverage({ base, scope, manage, update }: {
   const cache = useQueryClient();
   const [correction, edit] = useState<Correction>();
   const [selection, select] = useState<BatchProduct[]>([]);
+  const [imported, setImported] = useState<ImportedProduct[]>();
   const [batch, editBatch] = useState(false);
   const [message, notify] = useState('');
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
@@ -75,6 +78,7 @@ export function TaxCoverage({ base, scope, manage, update }: {
   function finish(message?: string, reset = false) {
     edit(undefined);
     editBatch(false);
+    setImported(undefined);
     notify(message ?? '');
     if (message || reset) {
       select([]);
@@ -104,8 +108,10 @@ export function TaxCoverage({ base, scope, manage, update }: {
       <h2 className="text-base font-semibold">Cobertura tributária do catálogo</h2>
       <p>Verifique as regras de venda dos produtos ativos da empresa para este estabelecimento. A análise confere o formato dos códigos e a vigência cadastrada, sem validar tabelas oficiais.</p>
       {correction && <CoverageCorrection base={base} correction={correction} close={finish} />}
-      {batch && update && <ClassificationBatch base={base} products={selection} close={finish} />}
+      {batch && update && <ClassificationBatch base={base} products={imported ?? selection} imported={imported} close={finish} />}
       <div hidden={!!correction || (batch && !!update)} className="space-y-4">
+      {update && !batch && !correction && <ClassificationExcel base={base} products={selection}
+        review={rows => { setImported(rows); editBatch(true); }} />}
       {message && <p role="status">{message}</p>}
       <form className="grid items-end gap-3 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-4"
         onChange={() => { apply(undefined); warn(''); notify(''); }}

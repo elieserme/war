@@ -194,3 +194,9 @@ Em **Central Fiscal → Cobertura tributária**, selecione até 100 produtos com
 Em **Corrigir em lote**, aplique NCM e origem comuns à tabela ou edite os campos por produto. Para o CEST, escolha manter, substituir ou remover. O preenchimento em comum só vale após **Aplicar à tabela**. Revise a tabela antes de confirmar. A revisão final exibe somente os produtos alterados. A gravação afeta todas as lojas da empresa, preserva o histórico fiscal e recalcula a cobertura com os filtros ativos.
 
 Se houver conflito, confira os SKUs indicados, recarregue o diagnóstico e refaça a seleção. Em caso de resposta perdida, consulte a cobertura atual antes de repetir o envio.
+
+### Classificações por Excel
+
+Em Central Fiscal → Cobertura, selecione de 1 a 100 produtos e exporte o modelo em Classificações por Excel. Preencha apenas Novo NCM (8 dígitos), Novo CEST (7 dígitos ou REMOVER) e Nova origem (0 a 8). Preserve o formato texto e deixe em branco para manter o valor atual. Use uma única aba, sem fórmulas, em .xlsx de até 1 MiB.
+
+O POST em `/tax/coverage/excel/export` recebe uma lista de IDs. O POST em `/tax/coverage/excel/preview` recebe o arquivo binário com Content-Length e retorna erros por linha, alterações e quantidade sem alteração. A validação de formato não confirma enquadramento tributário. Corrija os erros antes da revisão. A planilha define a seleção para a confirmação em `/tax/coverage/classifications`, com controle de versão e auditoria. Os três fluxos exigem fiscal.read, products.read e products.update no contexto autorizado.

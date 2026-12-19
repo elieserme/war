@@ -8,6 +8,7 @@ export type BatchProduct = {
   id: string; version: number; name: string; sku: string; ncm?: string | null; cest?: string | null; origin: number;
 };
 type Draft = { ncm: string; cest: string; origin: string };
+export type ImportedProduct = BatchProduct & { classification: Change['classification'] };
 type Change = { productId: string; classification: { productVersion: number; ncm: string; cest: string | null; origin: number } };
 
 function values(p: BatchProduct): Draft {
@@ -26,13 +27,14 @@ function problem(error: unknown, products: BatchProduct[]) {
   return errorMessage(error) + ' Confira o histórico e a cobertura antes de repetir o envio.';
 }
 
-export function ClassificationBatch({ base, products, close }: {
+export function ClassificationBatch({ base, products, close, imported }: {
+  imported?: ImportedProduct[];
   base: string;
   products: BatchProduct[];
   close: (message?: string, reset?: boolean) => void;
 }) {
-  const [drafts, setDrafts] = useState(() => products.map(values));
-  const [changes, review] = useState<Change[]>([]);
+  const [drafts, setDrafts] = useState(() => imported?.map(p => values({ ...p, ...p.classification })) ?? products.map(values));
+  const [changes, review] = useState<Change[]>(() => imported?.map(p => ({ productId: p.id, classification: p.classification })) ?? []);
   const [warning, warn] = useState('');
   const [cestMode, setCestMode] = useState('keep');
   const save = useMutation({

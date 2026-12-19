@@ -1,3 +1,6 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using System.Text.Json;
 using System.Net.Http.Json;
 using Decisao.Domain;
 using Decisao.Domain.Tax;
@@ -12,6 +15,58 @@ public sealed partial class IdentityTests
         var path = await FiscalPath(client);
         (await client.PutAsJsonAsync(path,ProfileFor(root))).EnsureSuccessStatusCode();
         return path + "/tax";
+    }
+
+    [Fact]
+    public async Task ClassificationExcelRequiresReviewAndRejectsStaleRows()
+    {
+        const string root = "791012470001";
+        using var c = await Shop(root);
+        var path = await TaxPath(c,root)+"/coverage";
+        var unitId = await UnitId(c);
+        var id = await Create(c,"products",new { name = "TESTE",sku = "EX1",unitId,salePrice = 10,ncm = "19059090",cest = "1234567" });
+        using var download = await c.PostAsJsonAsync(path+"/excel/export",new[] { id });
+        download.EnsureSuccessStatusCode();
+        var bytes = await download.Content.ReadAsByteArrayAsync();
+        async Task<JsonElement> Preview(byte[] input)
+        {
+            using var response = await c.PostAsync(path+"/excel/preview",new ByteArrayContent(input));
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+        Assert.Equal(1,(await Preview(bytes)).GetProperty("unchanged").GetInt32());
+        byte[] Edit(string code)
+        {
+            using var stream = new MemoryStream();
+            stream.Write(bytes);
+            stream.Position = 0;
+            using (var zip = new ZipArchive(stream,ZipArchiveMode.Update,true))
+            {
+                var entry = zip.GetEntry("xl/worksheets/sheet1.xml")!;
+                XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+                using var xml = entry.Open();
+                var sheet = XDocument.Load(xml);
+                var cells = sheet.Descendants(ns+"row").Last().Elements(ns+"c").ToArray();
+                cells[7].Descendants(ns+"t").Single().Value = code;
+                cells[8].Descendants(ns+"t").Single().Value = "REMOVER";
+                xml.Position = 0;
+                xml.SetLength(0);
+                sheet.Save(xml);
+            }
+            return stream.ToArray();
+        }
+        var bad = await Preview(Edit("123"));
+        Assert.Equal(2,bad.GetProperty("errors")[0].GetProperty("line").GetInt32());
+        Assert.Empty(bad.GetProperty("changes").EnumerateArray());
+        var edited = Edit("01012100");
+        var fix = (await Preview(edited)).GetProperty("changes")[0].GetProperty("classification");
+        Assert.Equal("01012100",fix.GetProperty("ncm").GetString());
+        Assert.Equal(JsonValueKind.Null,fix.GetProperty("cest").ValueKind);
+        Assert.Equal(1,(await Preview(bytes)).GetProperty("unchanged").GetInt32());
+        await Call(c,path+"/classifications",new[] { new { productId = id,classification = fix } });
+        Assert.Equal("stale",(await Preview(edited)).GetProperty("errors")[0].GetProperty("code").GetString());
+        using var invalid = await c.PostAsync(path+"/excel/preview",new ByteArrayContent([1,2,3]));
+        Assert.Equal(422,(int)invalid.StatusCode);
     }
 
     [Fact]

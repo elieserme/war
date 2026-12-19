@@ -67,7 +67,7 @@ internal static class CalculationExport
         return A4Document.Report("Memória de cálculo tributário",lines);
     }
 
-    internal static byte[] Workbook(List<object[]> rows)
+    internal static byte[] Workbook(List<object[]> rows, bool classification = false)
     {
         using var output = new MemoryStream();
         using (var archive = new ZipArchive(output,ZipArchiveMode.Create,true))
@@ -87,19 +87,36 @@ internal static class CalculationExport
             Add("[Content_Types].xml",new XElement(types+"Types",
                 new XElement(types+"Default",new XAttribute("Extension","rels"),
                     new XAttribute("ContentType","application/vnd.openxmlformats-package.relationships+xml")),
+                classification ? Part("/xl/styles.xml","styles") : null,
                 Part("/xl/workbook.xml","sheet.main"),Part("/xl/worksheets/sheet1.xml","worksheet")));
             Add("_rels/.rels",Link("officeDocument","xl/workbook.xml"));
-            Add("xl/_rels/workbook.xml.rels",Link("worksheet","worksheets/sheet1.xml"));
+            var links = Link("worksheet","worksheets/sheet1.xml");
+            if (classification)
+            {
+                links.Add(new XElement(rel+"Relationship",new XAttribute("Id","rId2"),
+                    new XAttribute("Type",doc.NamespaceName+"/styles"),new XAttribute("Target","styles.xml")));
+                Add("xl/styles.xml",XElement.Parse("""
+                    <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+                      <fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>
+                      <fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
+                      <borders count="1"><border/></borders>
+                      <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+                      <cellXfs count="2"><xf numFmtId="0" xfId="0"/><xf numFmtId="49" xfId="0" applyNumberFormat="1"/></cellXfs>
+                      <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+                    </styleSheet>
+                    """));
+            }
+            Add("xl/_rels/workbook.xml.rels",links);
             Add("xl/workbook.xml",new XElement(Sheet+"workbook",new XAttribute(XNamespace.Xmlns+"r",doc),
-                new XElement(Sheet+"sheets",new XElement(Sheet+"sheet",new XAttribute("name","Simulação"),
+                new XElement(Sheet+"sheets",new XElement(Sheet+"sheet",new XAttribute("name",classification ? "Classificações" : "Simulação"),
                     new XAttribute("sheetId",1),new XAttribute(doc+"id","rId1")))));
             // User-controlled text is always an inline string, never a formula.
             XElement Cell(object value) => value is decimal n
                 ? new XElement(Sheet+"c",new XElement(Sheet+"v",n))
-                : new XElement(Sheet+"c",new XAttribute("t","inlineStr"),new XElement(Sheet+"is",new XElement(Sheet+"t",value)));
+                : new XElement(Sheet+"c",classification ? new XAttribute("s",1) : null,new XAttribute("t","inlineStr"),new XElement(Sheet+"is",new XElement(Sheet+"t",value)));
             Add("xl/worksheets/sheet1.xml",new XElement(Sheet+"worksheet",
                 new XElement(Sheet+"cols",Enumerable.Range(1,rows.Max(r => r.Length)).Select(i => new XElement(Sheet+"col",
-                    new XAttribute("min",i),new XAttribute("max",i),new XAttribute("width",i==2?44:22),new XAttribute("customWidth",1)))),
+                    classification ? new XAttribute("style",1) : null,new XAttribute("min",i),new XAttribute("max",i),new XAttribute("width",classification ? (i is 1 or 4 or 11 ? 42 : 18) : i==2?44:22),new XAttribute("customWidth",1)))),
                 new XElement(Sheet+"sheetData",rows.Select(row => new XElement(Sheet+"row",row.Select(Cell))))));
         }
         return output.ToArray();
