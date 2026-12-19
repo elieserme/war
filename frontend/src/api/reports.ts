@@ -26,7 +26,7 @@ export type ReportResult = Schema<'ReportResult'>;
 
 /** The sections of the list of reports, in the order of the catalog. */
 export const REPORT_SECTIONS: { title: string; ids: string[] }[] = [
-  { title: 'Vendas e serviços', ids: ['sales', 'sales-orders', 'abc-curve', 'commissions', 'service-orders'] },
+  { title: 'Vendas e serviços', ids: ['sales-item-totals', 'sales', 'sales-orders', 'abc-curve', 'commissions', 'service-orders'] },
   { title: 'Estoque', ids: ['price-list', 'stock-position', 'stock-valuation', 'stock-movements', 'low-stock', 'inventory-count-sheet'] },
   { title: 'Financeiro', ids: ['financial-titles', 'aging', 'cash-flow', 'dre', 'cash-session'] },
 ];
@@ -125,9 +125,9 @@ export function withGroups(rows: ReportRow[]): ({ kind: 'group'; title: string }
 }
 
 export function useReportCatalog() {
-  const { company } = useAuth();
+  const { company, user, can } = useAuth();
   return useQuery({
-    queryKey: ['reports', company?.id, 'catalog'],
+    queryKey: ['reports', company?.id, 'catalog', user?.id, can('reports.sales'), can('products.view_cost')],
     queryFn: ({ signal }) => api.get<ReportEntry[]>('/reports', undefined, { signal }),
     staleTime: 5 * 60_000,
   });
@@ -146,7 +146,7 @@ export function fileNameOf(disposition: string | null, fallback: string): string
 }
 
 /** The report as a file (csv or pdf): downloaded, or the PDF opened in a new tab. */
-export async function emitFile(id: string, values: Record<string, string>, format: 'csv' | 'pdf', open = false) {
+export async function emitFile(id: string, values: Record<string, string>, format: 'csv' | 'pdf' | 'xlsx', open = false) {
   // The tab is opened now, in the click: a window.open after the await is blocked
   const tab = open ? window.open('', '_blank') : null;
   if (tab) tab.opener = null;
