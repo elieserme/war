@@ -68,6 +68,13 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 PurchaseRow item when InScope(item, s) => new { item.Id },
                 StockRow stock when InScope(stock, s) => new { stock.Id },
                 SyncDevice device when InScope(device, s) => new { device.Id, device.UserId, device.Number, device.Pending, device.RevokedAt },
+                Product p when InScope(p,s) && e.State == EntityState.Modified &&
+                    (e.Property(nameof(Product.Ncm)).IsModified || e.Property(nameof(Product.Cest)).IsModified ||
+                     e.Property(nameof(Product.Origin)).IsModified) =>
+                    new { p.Id,p.Deleted,
+                        before = new { Ncm = e.OriginalValues[nameof(Product.Ncm)], Cest = e.OriginalValues[nameof(Product.Cest)],
+                            Origin = e.OriginalValues[nameof(Product.Origin)] },
+                        after = new { p.Ncm,p.Cest,p.Origin } },
                 CatalogRow row when InScope(row, s) => new { row.Id, row.Deleted },
                 Account a when a.Id == s.ActorId => new { a.Id, Mfa = a.EnabledAt.HasValue },
                 LoginSession l when l.UserId == s.ActorId => new { l.Revoked },

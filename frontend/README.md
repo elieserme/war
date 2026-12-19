@@ -180,3 +180,9 @@ Em **Impacto por tributo**, selecione o nome de um tributo para ver os produtos 
 Na Central Fiscal, escolha **Cobertura tributária**, informe UF, destinatário e um período de até 366 dias. Para conferir um único dia, use a mesma data nos dois campos. O resumo usa todos os produtos ativos da empresa e as regras da loja atual. Os filtros de classificação, nome, SKU e situação afetam apenas a lista. Cada produto aparece uma vez, com a primeira pendência encontrada. Corrija o cadastro ou a vigência e repita a consulta para verificar se ainda há pendências.
 
 A análise usa o cenário de venda e o perfil atual do emitente. Formato válido e regra cadastrada não garantem validade legal dos códigos, obrigatoriedade do CEST ou autorização da emissão.
+
+### Correção assistida
+
+No diagnóstico de cobertura, **Corrigir classificação** permite revisar e alterar NCM, CEST e origem para todas as lojas da empresa com products.update. **Criar regra** usa o cenário da consulta e a classificação do produto. **Renovar regra** reaproveita os parâmetros da última versão e sugere o primeiro dia sem cobertura. Ambas exigem fiscal.manage e revisão antes da publicação. Confira se os parâmetros atendem a todos os produtos do mesmo cenário na loja.
+
+O filtro de vencimentos considera os 30 dias posteriores à data final consultada. Uma versão futura que já cobre o período evita alertas desnecessários. Se houver lacuna antes de uma versão futura, a tela indica a lacuna e preserva a sequência de versões. Após salvar, a consulta é refeita e o filtro é mantido. O diagnóstico não certifica a adequação dos códigos à legislação.

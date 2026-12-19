@@ -10,7 +10,7 @@ internal sealed partial class FiscalService
 {
     private sealed record TaxRuleWindow(DateOnly Start, DateOnly? End);
     private sealed record CoverageStatus(string Status, DateOnly? MissingFrom = null,
-        DateOnly? MissingThrough = null, DateOnly? NextStart = null);
+        DateOnly? MissingThrough = null, DateOnly? NextStart = null, DateOnly? ExpiresOn = null, Guid? LatestId = null);
 
     // Versions are ordered by start. A successor permanently replaces an open predecessor.
     private static CoverageStatus CheckWindows(TaxRuleWindow[] windows, DateOnly from, DateOnly to)
@@ -39,14 +39,14 @@ internal sealed partial class FiscalService
         var search = q?.Trim() ?? "";
         if (from == default || to < from || to.DayNumber - from.DayNumber >= 366 ||
             !ValidContext("sale",destination,recipient,null) || search.Length > 150 || page is < 0 or > 1000000 ||
-            status is not (null or "pending" or "covered" or "ncm" or "cest" or "origin" or "unit" or "variant"
+            status is not (null or "pending" or "expiring" or "covered" or "ncm" or "cest" or "origin" or "unit" or "variant"
                 or "missing" or "different_cest" or "expired" or "gap" or "future"))
             return Error(422,"invalid_coverage_filter");
         var issuer = await Rows<Issuer>(store).SingleOrDefaultAsync(Ct);
         if (issuer == null) return Error(409,"issuer_required");
 
         var rules = await Rows<RuleVersion>(store).OrderBy(r => r.ValidFrom)
-            .Select(r => new { r.Selector,r.ValidFrom,r.ValidUntil }).ToListAsync(Ct);
+            .Select(r => new { r.Id,r.Selector,r.ValidFrom,r.ValidUntil }).ToListAsync(Ct);
         var coverage = new Dictionary<Scenario,CoverageStatus>();
         var classifications = new HashSet<(string,int?)>();
         foreach (var group in rules.GroupBy(r => r.Selector))
@@ -55,7 +55,16 @@ internal sealed partial class FiscalService
             if (key.Operation != "sale" || key.Regime != issuer.Regime || key.State != issuer.State ||
                 key.Destination != destination || key.Recipient != recipient) continue;
             classifications.Add((key.Classification,key.Origin));
-            coverage[key] = CheckWindows(group.Select(r => new TaxRuleWindow(r.ValidFrom,r.ValidUntil)).ToArray(),from,to);
+            var windows = group.Select(r => new TaxRuleWindow(r.ValidFrom,r.ValidUntil)).ToArray();
+            var state = CheckWindows(windows,from,to);
+            if (state.Status == "covered")
+            {
+                var horizon = to.AddDays(Math.Min(30,DateOnly.MaxValue.DayNumber-to.DayNumber));
+                var upcoming = CheckWindows(windows,from,horizon);
+                if (upcoming.MissingFrom != null)
+                    state = state with { ExpiresOn = upcoming.MissingFrom, NextStart = upcoming.NextStart };
+            }
+            coverage[key] = state with { LatestId = group.Last().Id };
         }
 
         CoverageStatus Diagnose(string? ncm, string? cest, int origin, bool unit, bool variant)
@@ -73,7 +82,7 @@ internal sealed partial class FiscalService
         var catalog = db.Set<Product>().Where(p => p.TenantId == Tenant && p.CompanyId == CompanyId &&
             p.Active && !p.Deleted && p.Kind == "product").OrderBy(p => p.Name).ThenBy(p => p.Id)
             .Select(p => new {
-                p.Id,p.Name,p.Sku,p.Ncm,p.Cest,p.Origin,
+                p.Id,p.Version,p.Name,p.Sku,p.Ncm,p.Cest,p.Origin,
                 UnitActive = db.Set<Unit>().Any(u => u.TenantId == Tenant && u.CompanyId == CompanyId && u.Id == p.UnitId && !u.Deleted),
                 HasVariant = db.Set<Variant>().Any(v => v.TenantId == Tenant && v.CompanyId == CompanyId &&
                     v.ProductId == p.Id && v.IsDefault && v.Active && !v.Deleted)
@@ -82,21 +91,28 @@ internal sealed partial class FiscalService
         var counts = new Dictionary<string,int>();
         var items = new List<object>();
         var matched = 0;
+        var expiring = 0;
+        var latestIds = new HashSet<Guid>();
         await foreach (var product in catalog.AsAsyncEnumerable().WithCancellation(Ct))
         {
             var result = Diagnose(product.Ncm,product.Cest,product.Origin,product.UnitActive,product.HasVariant);
             counts[result.Status] = counts.GetValueOrDefault(result.Status)+1;
-            if (status == "pending" ? result.Status == "covered" : status != null && result.Status != status) continue;
+            if (result.ExpiresOn != null) expiring++;
+            if (status == "expiring" ? result.ExpiresOn == null :
+                status == "pending" ? result.Status == "covered" : status != null && result.Status != status) continue;
             if (search.Length != 0 && !product.Name.Contains(search,StringComparison.OrdinalIgnoreCase) &&
                 !product.Sku.Contains(search,StringComparison.OrdinalIgnoreCase) &&
                 product.Ncm?.Contains(search) != true && product.Cest?.Contains(search) != true) continue;
             if (matched++ < page*size || items.Count >= size) continue;
-            items.Add(new { product.Id,product.Name,product.Sku,product.Ncm,product.Cest,product.Origin,
-                result.Status,result.MissingFrom,result.MissingThrough,result.NextStart });
+            if (result.LatestId is Guid ruleId && (result.Status == "expired" || result.ExpiresOn != null) && result.NextStart == null) latestIds.Add(ruleId);
+            items.Add(new { product.Id,product.Version,product.Name,product.Sku,product.Ncm,product.Cest,product.Origin,
+                result.Status,result.MissingFrom,result.MissingThrough,result.NextStart,result.ExpiresOn,result.LatestId });
         }
         var total = counts.Values.Sum();
         var covered = counts.GetValueOrDefault("covered");
         decimal? percent = total == 0 ? null : decimal.Round(100m*covered/total,2,MidpointRounding.AwayFromZero);
-        return Results.Ok(new { total,covered,percent,counts,matched,items,more = matched > (page+1)*size });
+        var latest = await Rows<RuleVersion>(store).Where(r => latestIds.Contains(r.Id)).ToArrayAsync(Ct);
+        return Results.Ok(new { issuer = new { issuer.State,issuer.Regime }, expiring,
+            rules = latest.Select(Describe),total,covered,percent,counts,matched,items,more = matched > (page+1)*size });
     }
 }

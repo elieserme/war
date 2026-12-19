@@ -32,8 +32,9 @@ internal sealed partial class CatalogService(AppDbContext db, HttpContext http, 
     }
 
     // Allocate change positions only after serializing writers for this company.
-    private Task Lock() => db.Database.ExecuteSqlAsync(
-        $"SELECT pg_advisory_xact_lock(hashtextextended({Company.ToString()}, 73))", Ct);
+    private Task Lock() => LockCompany(db,Company,Ct);
+    internal static Task LockCompany(AppDbContext context, Guid companyId, CancellationToken ct) =>
+        context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({companyId.ToString()}, 73))",ct);
 
     private IQueryable<T> Rows<T>() where T : CatalogRow =>
         db.Set<T>().Where(x => x.TenantId == Tenant && x.CompanyId == Company && !x.Deleted);
