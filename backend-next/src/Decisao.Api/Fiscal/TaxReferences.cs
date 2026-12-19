@@ -19,7 +19,7 @@ internal sealed record ReferenceCatalog([property: JsonRequired] int Revision,
         foreach (var row in Entries)
         {
             if (row == null || row.From == default || row.Until < row.From ||
-                string.IsNullOrWhiteSpace(row.Description) || row.Description.Length > 500 ||
+                string.IsNullOrWhiteSpace(row.Description) || row.Description.Length > 4096 ||
                 string.IsNullOrWhiteSpace(row.Source) || row.Source.Length > 250) return false;
             if (row.Cest == null)
             {

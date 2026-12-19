@@ -245,3 +245,23 @@ it('allows read-only reference lookup without management actions', async () => {
   expect(button('Nova referência')).toBeUndefined();
   expect(button('Desativar validação')).toBeUndefined();
 });
+
+it('requires confirmation before publishing a Siscomex preview', async () => {
+  const current = { revision: 3, enforce: false, entries: [] };
+  const entry = { ncm: '01012100', cest: null, description: 'Teste', source: 'Fixture', from: '2020-01-01', until: null };
+  const catalog = { ...current, entries: [entry] };
+  vi.spyOn(api, 'get').mockResolvedValue(current);
+  const post = vi.spyOn(api, 'post')
+    .mockResolvedValueOnce({ catalog, added: [entry], changed: [], missing: [], productCount: 0, products: [] })
+    .mockResolvedValueOnce({ ...catalog, revision: 4 });
+  await mount(true, true);
+  button('Referências NCM e CEST')!.click();
+  await vi.waitFor(() => expect(button('Consultar NCM no Siscomex')).toBeTruthy());
+  button('Consultar NCM no Siscomex')!.click();
+  await vi.waitFor(() => expect(button('Confirmar atualização')).toBeTruthy());
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledWith('/store/tax/references/preview?kind=siscomex', undefined);
+  button('Confirmar atualização')!.click();
+  await vi.waitFor(() => expect(post).toHaveBeenLastCalledWith('/store/tax/references', catalog));
+  await vi.waitFor(() => expect(host.textContent).toContain('Revisão 4'));
+});

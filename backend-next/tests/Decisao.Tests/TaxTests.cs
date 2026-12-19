@@ -18,6 +18,52 @@ public sealed partial class IdentityTests
     }
 
     [Fact]
+    public async Task ReferenceImportsPreviewChangesWithoutDeletingMissingCodes()
+    {
+        const string root = "791012500001";
+        using var c = await Shop(root);
+        var path = await TaxPath(c,root)+"/references";
+        var unitId = await UnitId(c);
+        await Create(c,"products",new { name = "TESTE",sku = "REF1",unitId,salePrice = 12,ncm = "01012100",cest = "0123456" });
+        var row = new { ncm = "01012100",description = "Anterior",source = "Teste",from = "2019-01-01" };
+        await Call(c,path,new { revision = 0,enforce = true,entries = new[] { row,row with { ncm = "19059090" } } });
+        const string json = """
+            {"Ato":"Teste","Nomenclaturas":[{"Codigo":"01"},
+              {"Codigo":"0101.21.00","Descricao":"Nova","Data_Inicio":"01/01/2020","Data_Fim":"31/12/9999"},
+              {"Codigo":"0101.29.00","Descricao":"Outra","Data_Inicio":"01/01/2020","Data_Fim":"31/12/9999"}]}
+            """;
+        async Task<JsonElement> Preview(string kind,string body)
+        {
+            using var response = await c.PostAsync(path+"/preview?kind="+kind,new StringContent(body));
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+        var result = await Preview("ncm",json);
+        Assert.Equal(1,result.GetProperty("productCount").GetInt32());
+        Assert.Equal("01012100",result.GetProperty("changed")[0].GetProperty("ncm").GetString());
+        Assert.Equal("01012900",result.GetProperty("added")[0].GetProperty("ncm").GetString());
+        Assert.Equal("19059090",result.GetProperty("missing")[0].GetProperty("ncm").GetString());
+        Assert.Equal(1,(await Call(c,path)).GetProperty("revision").GetInt32());
+        var catalog = result.GetProperty("catalog");
+        Assert.True(catalog.GetProperty("enforce").GetBoolean());
+        Assert.Contains(catalog.GetProperty("entries").EnumerateArray(),x => x.GetProperty("until").GetString() == "2019-12-31");
+        await Call(c,path,catalog);
+        await Call(c,path,catalog,409);
+        var repeat = await Preview("ncm",json);
+        Assert.Empty(repeat.GetProperty("changed").EnumerateArray());
+        Assert.Empty(repeat.GetProperty("added").EnumerateArray());
+        const string header = "NCM\tCEST\tDescricao\tAto\tInicio\tFim\n";
+        const string line = "01\t01.234.56\tTeste\tFixture\t01/01/2020\t\n";
+        var cest = await Preview("cest",header+line);
+        Assert.Equal(1,cest.GetProperty("productCount").GetInt32());
+        Assert.Equal("0123456",cest.GetProperty("added")[0].GetProperty("cest").GetString());
+        using var duplicate = await c.PostAsync(path+"/preview?kind=cest",new StringContent(header+line+line));
+        Assert.Equal(422,(int)duplicate.StatusCode);
+        using var bad = await c.PostAsync(path+"/preview?kind=ncm",new StringContent("{}"));
+        Assert.Equal(422,(int)bad.StatusCode);
+    }
+
+    [Fact]
     public async Task ReferenceCatalogChecksValidityOverlapRevisionAndScope()
     {
         const string root = "791012480001";

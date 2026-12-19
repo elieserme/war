@@ -1196,8 +1196,14 @@ O POST em `/tax/coverage/excel/export` recebe uma lista de IDs. O POST em `/tax/
 
 ### Referências de classificação por estabelecimento
 
-Aplique a migration EF `20261219120000_TaxReferences` antes da API. O JSONB opcional em fiscal.issuer herda o escopo e as políticas do emitente. GET /tax/references exige fiscal.read. POST exige fiscal.manage e substitui a revisão inteira com trava da empresa e controle de concorrência (409). O registro de auditoria identifica loja e revisão. Não há carga automática nem certificação da fonte.
+Aplique a migration EF `20261219120000_TaxReferences` antes da API. O JSONB opcional em fiscal.issuer herda o escopo e as políticas do emitente. GET /tax/references exige fiscal.read. POST exige fiscal.manage e substitui a revisão inteira com trava da empresa e controle de concorrência (409). O registro de auditoria identifica loja e revisão. A atualização exige confirmação do gestor. A origem de arquivos enviados é declarada pelo usuário.
 
 Em Cobertura → Referências NCM e CEST, cadastre NCM com oito dígitos e CEST vazio. Depois cadastre os vínculos do CEST de sete dígitos com cada NCM ou prefixo aplicável. Informe descrição, segmento, ato e datas inclusivas. Consulte a [Receita Federal](https://www.gov.br/receitafederal/pt-br/assuntos/aduana-e-comercio-exterior/classificacao-fiscal-de-mercadorias/download-ncm-nomenclatura-comum-do-mercosul) e o [Convênio ICMS 142/18](https://www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18) com suas alterações. Confira manualmente exceções e descrição. Use vínculos exatos quando o prefixo incluir itens excluídos.
 
 Até 20 mil entradas por loja. Ative somente após revisar a cobertura. A validação usa o dia de São Paulo nas correções individuais, em lote e na prévia do Excel para alterações. CEST continua opcional. Sem ativação preserva-se a validação de formato. O produto alterado é compartilhado na empresa, mas as referências usadas são as da loja selecionada. O cadastro não altera a emissão nem reclassifica produtos retroativamente.
+
+### Atualização assistida das referências
+
+Em Referências NCM e CEST → Atualizar tabelas, consulte o [JSON vigente do Siscomex](https://portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json?perfil=PUBLICO) ou envie o arquivo UTF-8. Para CEST, prepare o modelo TSV com as colunas NCM, CEST, Descricao, Ato, Inicio e Fim, separadas por tabulações. Use uma linha por vínculo vigente revisado, datas DD/MM/AAAA e Fim vazio para prazo indeterminado. Não inclua tabulações ou quebras de linha nos campos.
+
+POST /tax/references/preview?kind=siscomex consulta o endereço fixo. Use kind=ncm ou kind=cest com corpo binário e Content-Length até 12 MiB. Exige fiscal.read, fiscal.manage e products.read. A prévia considera produtos ativos da empresa e exibe até 100. O gestor confirma pelo POST de referências com a revisão lida. Uma nova vigência encerra a anterior na véspera. Com a mesma data inicial a entrada é corrigida. Retrocessos e sobreposições bloqueiam o lote. Ausências exigem conferência manual e não provocam exclusões. Não há agendamento ou alteração dos produtos.
