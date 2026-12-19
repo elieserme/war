@@ -17,9 +17,13 @@ interface DatabaseSync {
 }
 
 export function memoryDb(): Db & {close: () => void} {
+  return testDb(':memory:');
+}
+
+export function testDb(path: string): Db & {close: () => void} {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const {DatabaseSync} = require('node:sqlite') as {DatabaseSync: new (path: string) => DatabaseSync};
-  const sqlite = new DatabaseSync(':memory:');
+  const sqlite = new DatabaseSync(path);
   // One transaction at a time, as expo-sqlite's exclusive transactions
   let chain: Promise<unknown> = Promise.resolve();
   const plain = (row: unknown) => (row ? {...(row as object)} : row);

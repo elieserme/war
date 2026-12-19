@@ -1,6 +1,9 @@
 import {ApiError, NetworkError} from '../api/errors';
 import {getMeta, migrate, MIGRATIONS} from '../db/schema';
-import {memoryDb} from '../db/testing';
+import {memoryDb, testDb} from '../db/testing';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import type {Db} from '../db/types';
 import {backoff, type OutboxItem, SyncEngine, type SyncHttp} from './engine';
 import {read, searchText} from './mirror';
@@ -242,6 +245,61 @@ describe('the device', () => {
 describe('the queue', () => {
   const sale = (id: string) => ({kind: 'sales_order', entityId: id, method: 'POST' as const, path: '/sales-orders', body: {id}});
   const items = () => db.all<OutboxItem>('select * from outbox order by seq');
+
+  it.each(['insufficient_stock', 'cash_session_review'])('keeps %s through reset, restart and a lost reply', async (code) => {
+    const directory = mkdtempSync(join(tmpdir(), 'sale-replay-'));
+    const path = join(directory, 'queue.sqlite');
+    const original = db;
+    const body = {id: uuid7(), provisionalCode: 'M014-000031', offlineAt: now().toISOString()};
+    const posted: unknown[] = [];
+    const effects = new Set<string>();
+    const {http} = fakeApi(routes({
+      'POST /sales-orders': (_method, _path, options) => {
+        posted.push(options.body);
+        if (posted.length === 1) throw problem(409, code);
+        const id = (options.body as typeof body).id;
+        effects.add(id);
+        if (posted.length === 2) throw new NetworkError();
+        return {id, code: 'PV-000001', status: 'completed'};
+      },
+      'GET /sync/changes': (_method, _path, options) => {
+        if (options.query?.since === 'old') throw problem(410, 'sync_reset');
+        return {...empty, cursor: 'new'};
+      },
+    }));
+    async function reopen() {
+      if (db !== original) db.close();
+      db = testDb(path);
+      await migrate(db);
+      return engine(http);
+    }
+    try {
+      const first = await reopen();
+      await db.run("update sync_state set cursor = 'old'");
+      await db.run('insert into sales_order (id, code, json) values (?, ?, ?)', [body.id, body.provisionalCode, JSON.stringify(body)]);
+      await first.enqueue({...sale(body.id), body});
+      await first.sync();
+      const retry = await reopen();
+      const [pending] = await items();
+      expect(pending.status).toBe('conflict');
+      expect(JSON.parse(pending.error!)).toMatchObject({code});
+      expect(await read(db, 'sales_order', body.id)).toEqual(body);
+      expect(await db.first('select cursor from sync_state')).toEqual({cursor: 'new'});
+      await retry.retry(pending.id);
+      await retry.sync();
+      const last = await reopen();
+      expect((await items())[0].status).toBe('pending');
+      await last.sync();
+      expect(posted).toEqual([body, body, body]);
+      expect(effects.size).toBe(1);
+      expect((await items())[0].status).toBe('sent');
+      expect(await read(db, 'sales_order', body.id)).toMatchObject({code: 'PV-000001'});
+    } finally {
+      if (db !== original) db.close();
+      db = original;
+      rmSync(directory, {recursive: true, force: true});
+    }
+  });
 
   it('sends in order and the answer replaces the record made here', async () => {
     const {http, calls} = fakeApi(
