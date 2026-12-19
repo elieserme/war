@@ -20,13 +20,13 @@ const control = (name: string) => host.querySelector<HTMLInputElement>('[name="'
 function submit(index: number) {
   host.querySelectorAll('form')[index].dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 }
-async function mount(kind = 'product') {
+async function mount(kind = 'product', canSave = false) {
   const get = vi.spyOn(api, 'get').mockResolvedValue([{ id: 'p1', name: 'Teste', sku: 'A1', kind, salePrice: '12.5000' }]);
   document.body.append(host);
   root = createRoot(host);
   root.render(
     <QueryClientProvider client={new QueryClient()}>
-      <TaxSimulator base="/store" />
+      <TaxSimulator base="/store" canSave={canSave} />
     </QueryClientProvider>,
   );
   await vi.waitFor(() => expect(control('q')).toBeTruthy());
@@ -98,4 +98,18 @@ it('blocks invalid dates and decimals and identifies a missing second rule', asy
   control('discount').value = '0';
   submit(1);
   await vi.waitFor(() => expect(host.textContent).toContain('Não há regra vigente para a segunda'));
+});
+
+it('reuses the operation id after losing a save response', async () => {
+  const post = vi.spyOn(api, 'post').mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({ input, rule, components: [component] });
+  await mount('product', true);
+  const save = host.querySelector<HTMLButtonElement>('button[value=save]')!;
+  save.click();
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')).toBeTruthy());
+  save.click();
+  await vi.waitFor(() => expect(host.textContent).toContain('Cálculo gravado'));
+  expect(post.mock.calls[0][0]).toBe('/store/tax/calculations');
+  expect(post.mock.calls[0]).toEqual(post.mock.calls[1]);
+  expect(save.disabled).toBe(true);
 });

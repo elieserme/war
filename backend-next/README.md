@@ -564,6 +564,14 @@ O primeiro registro responde 201. Repetir o mesmo conteúdo e ID devolve 200 com
 
 Sem regra vigente ou classificação suficiente, a resposta 422 identifica o item, o campo e o motivo. Confira a situação da regra antes de reenviar. Nenhum componente é calculado implicitamente.
 
+### Consulta da memória gravada
+
+Rotas sob a mesma base fiscal de tributos, com fiscal.read e isolamento por estabelecimento.
+
+- `GET /calculations` retorna até 20 registros em `items` com createdAt e snapshot, do mais recente ao mais antigo. Use page a partir de zero e more para avançar. Filtros opcionais combináveis incluem q (trecho do nome ou SKU arquivado), from e to (competências inclusivas) e tax (identificador do componente).
+- `GET /calculations/{id}/compare/{other}` compara os resultados gravados sem consultar o catálogo ou as regras atuais. A diferença é o segundo resultado menos o primeiro. Não pressupõe itens, quantidades ou condições iguais.
+- `GET /calculations/{id}/export?format=pdf` ou `format=xlsx` baixa uma memória individual sem valor fiscal. O PDF usa fontes padrão com caracteres ocidentais. A planilha mantém texto Unicode, códigos como texto e valores decimais como números.
+
 ### Comparação de vigências
 
 Envie o corpo de `/simulate` para `POST /compare?compareTo=2027-01-01`, usando o exemplo com competência inicial em 2026-12-31. Cadastre primeiro regras sintéticas que cubram ambas as datas. O parâmetro compareTo deve ser posterior à competência inicial. O perfil do emitente, o cadastro atual do item e os valores de entrada são os mesmos nos dois cálculos. A consulta varia somente a data de seleção das regras. Ela não reconstrói mudanças históricas do cadastro nem simula uma troca de regime.

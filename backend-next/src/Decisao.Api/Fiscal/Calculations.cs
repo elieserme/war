@@ -44,9 +44,16 @@ internal sealed partial class FiscalService
     private static string Comparison(Assessment a, DateOnly target, RuleVersion first, RuleVersion second,
         Breakdown[] before, Breakdown[] after)
     {
+        var changes = ComponentChanges(before,after);
+        return JsonSerializer.Serialize(new { simulation = true, input = a, compareTo = target,
+            beforeRule = Describe(first), afterRule = Describe(second), changes },Wire);
+    }
+
+    private static object ComponentChanges(Breakdown[] before, Breakdown[] after)
+    {
         var left = before.ToDictionary(x => x.Tax);
         var right = after.ToDictionary(x => x.Tax);
-        var changes = left.Keys.Union(right.Keys).Order(StringComparer.Ordinal).Select(tax =>
+        return left.Keys.Union(right.Keys).Order(StringComparer.Ordinal).Select(tax =>
         {
             var previous = left.GetValueOrDefault(tax);
             var current = right.GetValueOrDefault(tax);
@@ -56,8 +63,6 @@ internal sealed partial class FiscalService
                 basisDelta = current?.Basis - previous?.Basis,
                 amountDelta = current?.Amount - previous?.Amount };
         });
-        return JsonSerializer.Serialize(new { simulation = true, input = a, compareTo = target,
-            beforeRule = Describe(first), afterRule = Describe(second), changes },Wire);
     }
 
     private async Task<(string? Snapshot, IResult? Failure)> Compute(Guid store, Assessment a, bool save = true,

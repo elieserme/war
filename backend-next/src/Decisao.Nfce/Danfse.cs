@@ -101,29 +101,6 @@ public static class Danfse
         Box(30,792,535,1,muted);
         Text(36,807,"Produção restrita   /   Cópia local do XML arquivado   /   Sem valor fiscal",9,"F2",muted);
         Text(535,807,"1 / 1",9);
-        return Pdf(page.ToString());
-    }
-
-    // One A4 page, standard PDF fonts and ASCII-only stream including the vector QR.
-    private static byte[] Pdf(string stream)
-    {
-        var objects=new[] {
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R >> >> /Contents 7 0 R >>",
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>",
-            FormattableString.Invariant($"<< /Length {stream.Length} >>\nstream\n{stream}endstream") };
-        var pdf=new StringBuilder("%PDF-1.4\n");
-        var table=new StringBuilder("xref\n0 8\n0000000000 65535 f \n");
-        for(int i=0;i<objects.Length;i++)
-        {
-            table.Append(FormattableString.Invariant($"{pdf.Length:D10} 00000 n \n"));
-            pdf.Append(FormattableString.Invariant($"{i+1} 0 obj\n{objects[i]}\nendobj\n"));
-        }
-        var offset=pdf.Length;
-        pdf.Append(table).Append(FormattableString.Invariant($"trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n{offset}\n%%EOF\n"));
-        return Encoding.ASCII.GetBytes(pdf.ToString());
+        return A4Document.Pdf(page.ToString());
     }
 }

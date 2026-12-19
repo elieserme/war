@@ -160,3 +160,9 @@ Com uma data a tela usa `/tax/simulate`. Uma segunda data posterior ativa `/tax/
 Em Central Fiscal → Regras tributárias, consulte por classificação, referência ou tributo. A leitura exige fiscal.read. Para criar um cenário ou publicar nova versão também são necessários fiscal.manage e um emitente cadastrado. O regime e a UF vêm do emitente. As versões de um cenário conservam os mesmos critérios de seleção. A edição começa pela última versão, mesmo se futura.
 
 Revise os parâmetros antes de confirmar. A publicação afeta novas simulações e usa a versão esperada para evitar concorrência. O início é inclusivo e o fim exclusivo. Uma versão posterior substitui definitivamente a anterior na data de início. Um intervalo sem cobertura pode impedir simulações. As regras são internas e não comprovam validade legal.
+
+### Histórico de simulações
+
+Em Simulador tributário, use **Calcular e gravar** com uma competência e permissão fiscal.issue. A ação calcula com as regras disponíveis naquele instante. A simulação comum e a comparação de datas continuam sem gravação. Em caso de falha de rede, repita sem editar o formulário para reutilizar o ID.
+
+Em **Histórico de simulações**, filtre por nome ou SKU arquivado, competência e tributo. Expanda a memória para consultar os parâmetros e baixar um cálculo em PDF ou Excel. Selecione dois registros, inclusive de páginas diferentes, para comparar o segundo com o primeiro. Itens e valores podem ser diferentes. A consulta exige fiscal.read e usa o estabelecimento atual.
