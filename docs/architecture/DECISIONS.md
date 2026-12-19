@@ -35,6 +35,8 @@
 
 - D20 (19/12/2026). Por decisão do produto, todos os [relatórios](20-reporting.md) usam `America/Sao_Paulo` para interpretar períodos relativos e exibir instantes, inclusive consolidações entre lojas. Substitui a proposta de resolver períodos no fuso de cada loja. Datas comerciais já gravadas mantêm seu dia original. Validar virada do dia, troca de ano, fevereiro bissexto e clientes em outros fusos em [report-calendar.test.ts](../../frontend/src/pages/reports/report-calendar.test.ts).
 
+- D21 (19/12/2026). Qualquer autor pode publicar a própria versão de relatório dentro da empresa. Para publicar entre empresas, o administrador do tenant é o usuário ativo com papel de proprietário em todas as empresas desse tenant. Verificar o conjunto completo na publicação e na leitura. A definição é executada no contexto e com os direitos do leitor. Complementa [relatórios](20-reporting.md) e mantém versões particulares por padrão. O [teste entre empresas](../../backend-next/tests/Decisao.Tests/ReportSharingTests.cs) cobre revogação, outro tenant e perda de autoridade ao cadastrar nova empresa.
+
 ## Validações em aberto
 
 | Tema | Evidência para fechar |

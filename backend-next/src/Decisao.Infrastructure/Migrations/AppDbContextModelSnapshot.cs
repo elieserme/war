@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219203726_PrivateReportVersions";
+    public override string LastMigrationId => "20261219204502_ReportSharing";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4832,6 +4832,56 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("registration", "identity");
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.ReportShare", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("OwnerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("owner_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTime>("PublishedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("published_at");
+
+                b.Property<Guid>("ReportId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("report_id");
+
+                b.Property<int>("Revision")
+                    .HasColumnType("integer")
+                    .HasColumnName("revision");
+
+                b.Property<DateTime?>("RevokedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("revoked_at");
+
+                b.Property<bool>("TenantWide")
+                    .HasColumnType("boolean")
+                    .HasColumnName("tenant_wide");
+
+                b.HasKey("TenantId", "CompanyId", "OwnerId", "Id");
+
+                b.HasIndex("TenantId", "TenantWide", "PublishedAt")
+                    .HasFilter("revoked_at IS NULL");
+
+                b.HasIndex("TenantId", "CompanyId", "OwnerId", "ReportId", "Revision")
+                    .IsUnique()
+                    .HasFilter("revoked_at IS NULL");
+
+                b.ToTable("report_share", "reporting");
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.ReportVersion", b =>
             {
                 b.Property<Guid>("TenantId")
@@ -6117,6 +6167,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Decisao.Domain.Company", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.ReportShare", b =>
+            {
+                b.HasOne("Decisao.Infrastructure.ReportVersion", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "OwnerId", "ReportId", "Revision")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

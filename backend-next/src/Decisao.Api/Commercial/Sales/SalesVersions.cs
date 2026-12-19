@@ -26,7 +26,12 @@ internal sealed partial class CatalogService
         const int size = 25;
         var rows = await versions.OrderByDescending(v => v.CreatedAt).ThenBy(v => v.OperationId)
             .Skip((page - 1) * size).Take(size + 1).ToListAsync(Ct);
-        return Results.Ok(new { items = rows.Take(size).Select(SalesVersionView), hasMore = rows.Count > size });
+        var ids = rows.Take(size).Select(v => v.ReportId).ToArray();
+        var shares = await db.Set<ReportShare>().Where(s => ids.Contains(s.ReportId) && s.RevokedAt == null)
+            .Select(s => new { s.Id, s.ReportId, s.Revision, s.TenantWide }).ToListAsync(Ct);
+        var visible = shares.Where(s => rows.Take(size).Any(v => v.ReportId == s.ReportId && v.Revision == s.Revision));
+        return Results.Ok(new { items = rows.Take(size).Select(SalesVersionView), hasMore = rows.Count > size,
+            tenantPublisher = await TenantPublisher(), shares = visible });
     }
 
     internal async Task<IResult> SaveSalesVersion(SalesVersionInput input)
