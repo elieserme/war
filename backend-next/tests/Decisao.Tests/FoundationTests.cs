@@ -344,7 +344,7 @@ public sealed class FoundationTests(Database db) : IClassFixture<Database>
             """);
         await using var rows = await cmd.ExecuteReaderAsync();
         Assert.True(await rows.ReadAsync());
-        Assert.Equal(16L, rows.GetInt64(0));
+        Assert.Equal(18L, rows.GetInt64(0));
         Assert.True(rows.GetBoolean(1));
     }
 }

@@ -109,6 +109,15 @@ public sealed partial class IdentityTests
                 $"SELECT saas.additional_seats({renewal}) AS \"Value\"").SingleAsync(ct));
             return true;
         });
+        foreach (var other in new[] { db.Scope(tenant), db.Scope(db.SecondTenantId) })
+            await db.Session.RunAsync(other, async (ctx, ct) =>
+            {
+                Assert.Empty(await ctx.Set<AnnualSeatCycle>().IgnoreQueryFilters().ToListAsync(ct));
+                Assert.Empty(await ctx.Set<SeatAddon>().IgnoreQueryFilters().ToListAsync(ct));
+                Assert.Equal(other.TenantId == tenant ? 1L : 0L, await ctx.Database.SqlQuery<long>(
+                    $"SELECT saas.additional_seats({today}) AS \"Value\"").SingleAsync(ct));
+                return true;
+            });
         Use(owner, await Call(owner, "switch-tenant", new { tenantId = sibling }));
         var email = Email("annual-seat");
         await Call(owner, invite, new { email, roleIds = await Roles() }, 201);
