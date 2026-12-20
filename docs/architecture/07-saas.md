@@ -28,6 +28,10 @@ Ativação, fatura local e auditoria usam a mesma transação e o mesmo bloqueio
 
 O [histórico de vagas e faturas](../../frontend/src/pages/settings/annual-seat-history.tsx) exige a mesma autoridade da contratação na empresa pagadora, inclusive para ciclos encerrados. A consulta mostra o preço do ciclo, os dias proporcionais, o valor registrado na fatura e a data da aprovação em horário de São Paulo. Cada contratação aparece como paga, em aberto ou sem cobrança quando o total arredondou para zero.
 
+### Virada do ciclo anual
+
+Pela D23, provisionar o próximo ciclo e seu preço não cria vagas nem faturas. O proprietário ativo de todas as empresas confirma uma nova contratação na pagadora pelo preço vigente e pelos dias restantes. Enquanto a ocupação for igual ou superior à capacidade, o sistema preserva os acessos ativos e recusa convites e reativações que consumam outra vaga. Um convite válido já reservado pode ser aceito. A [migration de transferência da reserva](../../backend-next/src/Decisao.Infrastructure/Migrations/20261220115510_PreserveInvitationSeat.cs) adia a liberação da vaga aceita até o fim da transação, independentemente da ordem em que o EF grave o vínculo e o aceite.
+
 ## Notificações de pagamentos em homologação
 
 O [receptor](../../backend-next/src/Decisao.Api/Billing/PaymentNotification.cs) fica desativado por padrão. Só deve ser habilitado em uma instância isolada de homologação com banco e conta de testes exclusivos. A aplicação recusa essa configuração em Production. O [teste automatizado](../../backend-next/tests/Decisao.Tests/PaymentNotificationTests.cs) intercepta a chamada HTTP ao provedor e usa PostgreSQL descartável. Nenhum pagamento real foi consultado.
