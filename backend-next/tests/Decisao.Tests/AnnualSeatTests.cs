@@ -268,6 +268,10 @@ public sealed partial class IdentityTests
         await Task.WhenAll(billing.ApplyApprovedAsync(scope, reviewInvoice, "confirm-review", "review-pay", total),
             billing.ApplyApprovedAsync(scope, reviewInvoice, "confirm-retry", "review-pay", total));
         await CheckReview(9, null);
+        const string reviews = "../billing/refund-reviews";
+        Assert.Empty((await Call(owner, reviews)).EnumerateArray());
+        await Call(seller, reviews, status: 403);
+        Assert.Null(await billing.ApplyFullRefundAsync(scope, reviewInvoice, "review-mismatch", "other-review", total));
 
         var third = db.Scope(tenant) with { ActorId = actor };
         await db.Session.RunAsync(third, (ctx, _) => {
@@ -276,5 +280,11 @@ public sealed partial class IdentityTests
         });
         await Call(owner, orders, order with { operationId = Ids.New() }, 403);
         await Call(owner, history, status: 403);
+        var pendingReview = Assert.Single((await Call(owner, reviews)).EnumerateArray());
+        Assert.Equal(reviewInvoice, pendingReview.GetProperty("invoiceId").GetGuid());
+        Assert.Equal($"{tenant:D}/{payer:D}/{reviewInvoice:D}", Value(pendingReview, "reviewReference"));
+        Assert.False(pendingReview.TryGetProperty("paymentId", out _));
+        await VerifyPlatformReview(owner, scope, reviewInvoice, total);
+        Assert.Empty((await Call(owner, reviews)).EnumerateArray());
     }
 }

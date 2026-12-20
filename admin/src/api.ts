@@ -10,7 +10,8 @@ export const API_URL = import.meta.env.VITE_API_URL ?? "/api/v1";
 const BASE = `${API_URL}/platform`;
 
 const LEGACY_ACCESS_KEY = "platformAccessToken";
-const REFRESH_KEY = "platformRefreshToken";
+export const nextPlatform = import.meta.env.VITE_PLATFORM_NEXT === "true";
+const REFRESH_KEY = nextPlatform ? "nextPlatformRefreshToken" : "platformRefreshToken";
 const PUBLIC_AUTH_PATHS = new Set(["/auth/signin", "/auth/verify", "/auth/refresh", "/auth/signout"]);
 
 export interface Account {
@@ -71,7 +72,7 @@ try {
 }
 
 type SessionEvent = { type: "tokens"; accessToken: string; account: Account } | { type: "signout" };
-const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("decisao-platform-session") : null;
+const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(nextPlatform ? "next-platform-session" : "decisao-platform-session") : null;
 const listeners = new Set<(event: SessionEvent) => void>();
 
 export const getAccessToken = (): string | null => accessToken;

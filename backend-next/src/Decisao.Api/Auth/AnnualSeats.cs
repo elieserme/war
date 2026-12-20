@@ -15,6 +15,19 @@ internal sealed partial class AuthFlow
 
     private static string SeatMoney(decimal value) => value.ToString("F2", CultureInfo.InvariantCulture);
 
+    internal async Task<IResult> RefundReviews()
+    {
+        requestContext.Response.Headers.CacheControl = "no-store";
+        if (!Owner) return Error(403, "forbidden");
+        var rows = await TenantBilling.PendingNotices(db)
+            .GroupBy(x => x.InvoiceId)
+            .Select(g => new { InvoiceId = g.Key, Amount = g.Max(x => x.CumulativeAmount),
+                LastReceivedAt = g.Max(x => x.ReceivedAt) })
+            .OrderByDescending(x => x.LastReceivedAt).ThenBy(x => x.InvoiceId).ToListAsync(ct);
+        return Results.Ok(rows.Select(x => new { x.InvoiceId, x.LastReceivedAt, pendingRefundAmount = SeatMoney(x.Amount),
+            reviewReference = $"{membership.TenantId:D}/{membership.CompanyId:D}/{x.InvoiceId:D}" }));
+    }
+
     internal async Task<IResult> AnnualSeatHistory(Guid? after)
     {
         requestContext.Response.Headers.CacheControl = "no-store";
@@ -22,6 +35,7 @@ internal sealed partial class AuthFlow
         if (!await db.Set<AnnualSeatCycle>().AnyAsync(ct)) return Error(404, "not_found");
 
         const int size = 10;
+        var notices = TenantBilling.PendingNotices(db);
         var addons = db.Set<SeatAddon>().AsNoTracking();
         if (after is Guid cursor)
         {
@@ -52,8 +66,8 @@ internal sealed partial class AuthFlow
                     select new { addon.OperationId, addon.InvoiceId, addon.Quantity, addon.ActivationDate,
                         addon.StartDate, addon.RenewalDate, cycle.AnnualUnitPrice,
                         Total = (decimal?)bill.Total, PaidAt = (DateTime?)paid.ApprovedAt,
-                        Pending = db.Set<RefundNotice>().Where(x => x.InvoiceId == addon.InvoiceId &&
-                            (paid == null || x.PaymentId != paid.PaymentId)).Max(x => (decimal?)x.CumulativeAmount),
+                        Pending = notices.Where(x => x.InvoiceId == addon.InvoiceId)
+                            .Max(x => (decimal?)x.CumulativeAmount),
                         Credit = db.Set<RefundCredit>().Where(x => x.ApprovedPaymentId == paid.Id)
                             .Max(x => (decimal?)x.CumulativeAmount),
                         RefundedAt = (DateTime?)reversed.RefundedAt };

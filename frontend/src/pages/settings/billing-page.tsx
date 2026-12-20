@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { AnnualSeats, type SeatQuote } from './annual-seats';
 import { AnnualSeatHistory } from './annual-seat-history';
+import { RefundReviews } from './refund-reviews';
 import { useAuth } from '@/auth/auth-context';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { formatCnpj } from '@/shared/documents';
@@ -386,11 +387,14 @@ export function BillingPage() {
   return (
     <>
       <PageToolbar description="Vagas adicionais da assinatura anual." />
+      <RefundReviews key={scope} scope={scope} />
       {quote.isLoading && <Skeleton className="h-48 w-full" />}
       {quote.isError && (
         <FormAlert
           message={
-            quote.error instanceof ApiError &&
+            quote.error instanceof ApiError && quote.error.status === 403
+              ? 'A contratação de vagas exige propriedade ativa em todas as empresas e acesso pela pagadora.'
+              : quote.error instanceof ApiError &&
             quote.error.code === 'annual_cycle_unavailable'
               ? 'Não há um ciclo anual ativo para esta empresa pagadora.'
               : errorMessage(quote.error)

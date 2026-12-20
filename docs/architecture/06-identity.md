@@ -4,6 +4,20 @@
 
 Uma conta de usuário pertence a vários contratantes por vínculos explícitos. Separar contas administrativas da plataforma conforme o [admin existente](../05-admin-plataforma.md).
 
+## Identidade administrativa da plataforma
+
+Pela D28, o [serviço de autenticação](../../backend-next/src/Decisao.Api/Auth/PlatformAuth.cs) exige uma conta administrativa criada em ambiente confiável. Não há cadastro público. A primeira senha válida permite configurar o aplicativo autenticador. O primeiro código confirma o vínculo e libera a sessão. Cada desafio vale cinco minutos e cada passo TOTP só pode ser usado uma vez. Cinco falhas bloqueiam o acesso por quinze minutos. A sessão dura até oito horas com acesso de quinze minutos. A rotação invalida o acesso anterior. Reutilizar a renovação revoga a família da sessão.
+
+A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/20261220140051_PlatformIdentity.cs) cria tabelas globais protegidas por RLS forçado no schema `platform`. Somente o contexto transacional da identidade administrativa acessa esses registros. Não há espelho offline.
+
+| Tabela | Chaves e política |
+|---|---|
+| account | UUID, e-mail normalizado e hash do desafio únicos. Inserção pelo provisionamento. A API consulta a conta e atualiza autenticação e bloqueio. |
+| session | UUID, referência à conta, índices únicos para hashes de acesso e renovação e índice por conta e família. Consulta, inclusão e revogação. |
+| audit | UUID, referência à conta e índice por conta e data. Somente inclusão de ações, sem senha, segredo, código ou token. |
+
+As ações sobre faturas continuam no escopo da pagadora com o ator administrativo auditado. A [D27](07-saas.md) delimita o encerramento de pendências. O novo painel cobre login e revisão de reembolsos. A administração das demais funções do painel e a recuperação de segundo fator permanecem pendentes.
+
 ## Modelo
 
 - `identity.tenant_user` registra participação e estado do convite.

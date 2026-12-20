@@ -26,6 +26,20 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
         if (saved || db.Database.CurrentTransaction is null || s.ActorId == Guid.Empty)
             throw new InvalidOperationException("Expected one audited write per transaction.");
 
+        if (entries.Any(e => e.Entity is PlatformAccount or PlatformSession or PlatformAudit))
+        {
+            if (s.TenantId != Guid.Empty || s.CompanyId != Guid.Empty ||
+                entries.Count(e => e.Entity is PlatformAudit) != 1 ||
+                entries.Any(e => e.State == EntityState.Deleted || !(e.Entity switch
+                {
+                    PlatformAccount account => account.Id == s.ActorId,
+                    PlatformSession session => session.AccountId == s.ActorId,
+                    PlatformAudit audit => audit.AccountId == s.ActorId && e.State == EntityState.Added,
+                    _ => false
+                }))) throw new InvalidOperationException("Invalid platform audit scope.");
+            saved = true;
+            return;
+        }
         var changes = new List<object>();
         foreach (var e in entries)
         {
@@ -97,6 +111,9 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 Subscription plan when plan.TenantId == s.TenantId && e.State == EntityState.Added => new { plan.PlanVersionId, plan.UserLimit },
                 SeatReservation seat when seat.TenantId == s.TenantId => new { seat.SubjectId, seat.ExpiresAt },
                 BillingInvoice bill when InScope(bill, s) && e.State == EntityState.Added => new { bill.Id, bill.Total },
+                RefundDismissal dismissal when InScope(dismissal, s) && e.State == EntityState.Added &&
+                    dismissal.AdministratorId == s.ActorId =>
+                    new { dismissal.InvoiceId, dismissal.CumulativeAmount, dismissal.AdministratorId, dismissal.DismissedAt },
                 RefundNotice notice when InScope(notice, s) && e.State == EntityState.Added =>
                     new { notice.InvoiceId, notice.CumulativeAmount, notice.ReceivedAt },
                 RefundCredit credit when InScope(credit, s) && e.State == EntityState.Added =>

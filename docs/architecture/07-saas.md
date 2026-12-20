@@ -40,7 +40,7 @@ Na configuração protegida da instância, usar `Billing__MercadoPago__SandboxEn
 
 O receptor valida a [assinatura do Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/checkout-bricks/additional-content/your-integrations/notifications/webhooks) com uma tolerância local de cinco minutos. Consulta o pagamento no [serviço do provedor](https://www.mercadopago.com.br/developers/pt/docs/automatic-payments-orders/configure-notifications/profiles) antes da transação local. Usa o ID de requisição assinado e o ID do pagamento para conciliação. Ignora valores e escopo declarados no corpo. A baixa inicial exige pagamento aprovado de teste em BRL para o recebedor configurado, sem reembolso e no valor integral da fatura.
 
-A convenção local de `external_reference` é `dn1:<tenant>:<empresa pagadora>:<fatura>`, com três UUIDs sem hífens. O teste cria uma fatura sintética. A emissão da cobrança com essa referência, homologação externa, caixa de entrada persistente, resolução manual de divergências, reprocessamento e ciclo de assinatura ainda estão pendentes. O receptor confirma os demais estados além de `approved` e `refunded` sem alterar a baixa. Indisponibilidade do provedor retorna 503.
+A convenção local de `external_reference` é `dn1:<tenant>:<empresa pagadora>:<fatura>`, com três UUIDs sem hífens. O teste cria uma fatura sintética. A emissão da cobrança com essa referência, homologação externa, caixa de entrada persistente, publicação do novo painel, reprocessamento e ciclo de assinatura ainda estão pendentes. O receptor confirma os demais estados além de `approved` e `refunded` sem alterar a baixa. Indisponibilidade do provedor retorna 503.
 
 ### Reembolso parcial e acumulado
 
@@ -58,7 +58,13 @@ Valor parcial com status `refunded` retorna 422. Não há reembolso iniciado pel
 
 Pela D26, a notificação verificada de uma fatura existente sem baixa retorna 202 após registrar o [aviso auditado](../../backend-next/src/Decisao.Infrastructure/Migrations/20261220130837_RefundNotices.cs) na pagadora. Validar o valor original da fatura e a identidade de tenant e empresa antes de aceitar. Um acumulado igual ou menor não cria outro aviso. O histórico exibe o maior valor pendente para revisão, sem alterar o crédito nem a capacidade.
 
-Ao confirmar a baixa da mesma fatura e do mesmo pagamento, o serviço aplica o maior acumulado pendente em uma única transação com a baixa. O vínculo ao pagamento resolve a pendência e preserva os avisos. Uma baixa com outro identificador mantém o aviso em revisão. Fatura inexistente, valor original divergente ou reembolso incompatível com baixa já registrada retornam 409. A confirmação precisa chegar ao serviço de baixa. A consulta periódica ao provedor e a resolução manual de divergências ainda estão pendentes.
+Ao confirmar a baixa da mesma fatura e do mesmo pagamento, o serviço aplica o maior acumulado pendente em uma única transação com a baixa. O vínculo ao pagamento resolve a pendência e preserva os avisos. Uma baixa com outro identificador mantém o aviso em revisão. Fatura inexistente, valor original divergente ou pagamento já associado a outra fatura na pagadora retornam 409. A confirmação precisa chegar ao serviço de baixa. A consulta periódica ao provedor continua pendente.
+
+### Revisão da divergência
+
+A D27 permite ao proprietário da pagadora consultar em [Assinatura](../../frontend/src/pages/settings/refund-reviews.tsx) o identificador da fatura, maior acumulado pendente e data do último aviso nessa empresa. O histórico completo e a contratação continuam sujeitos à D22. A consulta da empresa omite identificadores externos e justificativas internas.
+
+O [administrador da plataforma](../../backend-next/src/Decisao.Api/Billing/PlatformRefunds.cs) compara os identificadores do aviso e da baixa. Quando divergem, pode encerrar o aviso pelo acumulado vigente. A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/20261220135057_RefundDismissals.cs) preserva a justificativa e a identidade do administrador em registro imutável vinculado ao aviso. A auditoria registra a ação sem copiar o texto livre. O encerramento abrange os acumulados menores do mesmo pagamento e fatura. Um acumulado maior abre nova revisão. Repetir o pedido idêntico não duplica o encerramento. Sem baixa, ou com identificador correspondente, a API recusa a ação. O encerramento não movimenta créditos, pagamentos ou vagas.
 
 ## Casos de fronteira
 
