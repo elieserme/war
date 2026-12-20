@@ -8,11 +8,17 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FormAlert } from '@/components/erp/form-alert';
 import type { SeatQuote } from './annual-seats';
 
-const labels = { paid: 'Paga', open: 'Em aberto', no_charge: 'Sem cobrança' };
+const labels = {
+  paid: 'Paga',
+  open: 'Em aberto',
+  no_charge: 'Sem cobrança',
+  refunded: 'Reembolsada',
+};
 type Entry = SeatQuote & {
   operationId: string;
   invoiceId: string | null;
   paidAt: string | null;
+  refundedAt: string | null;
   status: keyof typeof labels;
 };
 
@@ -72,6 +78,13 @@ export function AnnualSeatHistory({ scope }: { scope: string }) {
                   {row.remainingDays} de {row.cycleDays} dias
                 </p>
                 {row.invoiceId && <p>Fatura {row.invoiceId}</p>}
+                {row.refundedAt && (
+                  <p>
+                    Reembolso integral registrado em{' '}
+                    {reportDateTime(row.refundedAt)} (São Paulo). Vagas
+                    retiradas da assinatura.
+                  </p>
+                )}
                 {row.paidAt && (
                   <p>
                     Pagamento aprovado em {reportDateTime(row.paidAt)} (São

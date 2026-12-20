@@ -44,10 +44,15 @@ internal sealed partial class AuthFlow
                         on new { addon.TenantId, addon.CompanyId, addon.InvoiceId }
                         equals new { payment.TenantId, payment.CompanyId, InvoiceId = (Guid?)payment.InvoiceId } into payments
                     from paid in payments.DefaultIfEmpty()
+                    join refund in db.Set<PaymentRefund>()
+                        on new { addon.TenantId, addon.CompanyId, ApprovedPaymentId = paid.Id }
+                        equals new { refund.TenantId, refund.CompanyId, refund.ApprovedPaymentId } into refunds
+                    from reversed in refunds.DefaultIfEmpty()
                     orderby addon.ActivationDate descending, addon.OperationId descending
                     select new { addon.OperationId, addon.InvoiceId, addon.Quantity, addon.ActivationDate,
                         addon.StartDate, addon.RenewalDate, cycle.AnnualUnitPrice,
-                        Total = (decimal?)bill.Total, PaidAt = (DateTime?)paid.ApprovedAt };
+                        Total = (decimal?)bill.Total, PaidAt = (DateTime?)paid.ApprovedAt,
+                        RefundedAt = (DateTime?)reversed.RefundedAt };
         var rows = await query.Take(size + 1).ToListAsync(ct);
         var items = rows.Take(size).Select(row => new {
             row.OperationId, row.InvoiceId, row.Quantity, row.ActivationDate, cycleStart = row.StartDate,
@@ -55,7 +60,9 @@ internal sealed partial class AuthFlow
             cycleDays = row.RenewalDate.DayNumber - row.StartDate.DayNumber,
             remainingDays = row.RenewalDate.DayNumber - row.ActivationDate.DayNumber,
             total = SeatMoney(row.Total ?? 0m), row.PaidAt,
-            status = row.InvoiceId == null ? "no_charge" : row.PaidAt == null ? "open" : "paid"
+            row.RefundedAt,
+            status = row.InvoiceId == null ? "no_charge" : row.RefundedAt != null ? "refunded" :
+                row.PaidAt == null ? "open" : "paid"
         });
         return Results.Ok(new { items, next = rows.Count > size ? rows[size - 1].OperationId : (Guid?)null });
     }

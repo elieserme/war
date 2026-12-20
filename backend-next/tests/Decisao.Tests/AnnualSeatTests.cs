@@ -193,12 +193,28 @@ public sealed partial class IdentityTests
         await Call(owner, history, status: 404);
         await Call(owner, invite, new { email, roleIds = await Roles() }, 201);
         await Call(owner, invite, new { email = Email("limit-after"), roleIds = await Roles() }, 409);
+        var invoice = open.GetProperty("invoiceId").GetGuid();
+        await Assert.ThrowsAsync<PaymentConflict>(() => billing.ApplyFullRefundAsync(scope, invoice, "bad", "annual-payment", total + 1));
+        await billing.ApplyFullRefundAsync(scope, invoice, "annual-refund", "annual-payment", total);
+        await billing.ApplyFullRefundAsync(scope, invoice, "annual-retry", "annual-payment", total);
+        await db.Session.RunAsync(db.Scope(tenant), async (ctx, ct) => {
+            Assert.Empty(await ctx.Set<PaymentRefund>().IgnoreQueryFilters().ToListAsync(ct));
+            Assert.Equal(0L, await ctx.Database.SqlQuery<long>(
+                $"SELECT saas.additional_seats({today}) AS \"Value\"").SingleAsync(ct));
+            return true;
+        });
         using var seller = Client();
         Use(seller, await Call(seller, "invitations/" + await Link(email, "invite") + "/accept",
             new { name = "Seller", password = Password }));
         await Call(seller, orders, order, 403);
         await Call(seller, history, status: 403);
+        await Call(seller, "me");
+        await Call(owner, invite, new { email = Email("after-refund"), roleIds = await Roles() }, 409);
         Use(owner, await Call(owner, "switch-tenant", new { tenantId = document }));
+        var refunded = Assert.Single((await Call(owner, history)).GetProperty("items").EnumerateArray());
+        Assert.Equal("refunded", Value(refunded, "status"));
+        Assert.Equal(Value(paid, "total"), Value(refunded, "total"));
+        Assert.NotNull(refunded.GetProperty("refundedAt").GetString());
         for (var n = 0; n < 10; n++)
             await Call(owner, orders, order with { operationId = Ids.New() });
         await db.Session.RunAsync(scope, async (ctx, ct) => {
