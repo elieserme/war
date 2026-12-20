@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { AnnualSeats, type SeatQuote } from './annual-seats';
+import { AnnualSeatHistory } from './annual-seat-history';
 import { useAuth } from '@/auth/auth-context';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { formatCnpj } from '@/shared/documents';
@@ -367,6 +368,8 @@ export const planPrice = (price: string) => (Number(price) === 0 ? 'Grátis' : `
 
 export function BillingPage() {
   const { company, user } = useAuth();
+  const [revision, setRevision] = useState(0);
+  const scope = JSON.stringify([company?.id, user?.id, revision]);
   const quote = useQuery({
     queryKey: ['annual-seats', company?.id, user?.id],
     queryFn: ({ signal }) =>
@@ -399,8 +402,14 @@ export function BillingPage() {
           key={JSON.stringify([company?.id, user?.id])}
           storageKey={JSON.stringify(['annual-seat-order', company?.id, user?.id])}
           initial={quote.data}
+          onConfirmed={() => setRevision((value) => value + 1)}
           payer={company?.tradeName ?? ''}
         />
+      )}
+      {(quote.isSuccess ||
+        (quote.error instanceof ApiError &&
+          quote.error.code === 'annual_cycle_unavailable')) && (
+        <AnnualSeatHistory key={scope} scope={scope} />
       )}
     </>
   );

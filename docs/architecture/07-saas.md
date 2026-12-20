@@ -26,6 +26,8 @@ O ciclo e seu preço são provisionados pela plataforma. A tabela `saas.annual_s
 
 Ativação, fatura local e auditoria usam a mesma transação e o mesmo bloqueio dos convites. O mesmo ID de operação e os mesmos dados devolvem a contratação original. Uma simulação vencida não autoriza novo valor. A tela reutiliza o ID ao repetir uma confirmação sem resposta na mesma aba, inclusive após recarregar a página, sem reenviar automaticamente. São registros da plataforma, sem espelho offline. A cobrança externa e a renovação automática de vagas não são executadas por esse fluxo.
 
+O [histórico de vagas e faturas](../../frontend/src/pages/settings/annual-seat-history.tsx) exige a mesma autoridade da contratação na empresa pagadora, inclusive para ciclos encerrados. A consulta mostra o preço do ciclo, os dias proporcionais, o valor registrado na fatura e a data da aprovação em horário de São Paulo. Cada contratação aparece como paga, em aberto ou sem cobrança quando o total arredondou para zero.
+
 ## Notificações de pagamentos em homologação
 
 O [receptor](../../backend-next/src/Decisao.Api/Billing/PaymentNotification.cs) fica desativado por padrão. Só deve ser habilitado em uma instância isolada de homologação com banco e conta de testes exclusivos. A aplicação recusa essa configuração em Production. O [teste automatizado](../../backend-next/tests/Decisao.Tests/PaymentNotificationTests.cs) intercepta a chamada HTTP ao provedor e usa PostgreSQL descartável. Nenhum pagamento real foi consultado.

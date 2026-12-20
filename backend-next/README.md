@@ -1291,6 +1291,8 @@ A tabela `ledger.late_sale_approval` mantém o histórico imutável por tenant, 
 
 ### T13 • Reserva de vaga e pagamento simulado
 
+`GET /v1/billing/annual-seats/history` lista as contratações da pagadora, inclusive de ciclos encerrados, para o proprietário ativo de todas as empresas do tenant. Retorna até dez `items` por página em ordem decrescente de ativação e UUID da operação. Envie `next` como `after` até receber `next` nulo. Um UUID fora do histórico retorna 422. Cada item traz a memória de cálculo, `operationId`, `invoiceId`, `paidAt` e `status` (`open`, `paid` ou `no_charge`).
+
 `TenantBilling` é interno. O teste `RaceForLastSeatAndDeduplicateProviderApproval` usa conexões concorrentes e aprovações simuladas após a fronteira de verificação. O serviço não recebe notificações públicas, não movimenta dinheiro e não ativa limites em cadastros existentes. Faltam o ciclo da assinatura, o catálogo de planos, a verificação do provedor e o histórico completo de eventos. O identificador estável do ocupante deve ser resolvido pelo servidor.
 
 | Tabela no schema saas | Escopo, chave e política |

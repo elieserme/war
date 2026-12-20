@@ -89,6 +89,7 @@ internal static class AuthRoutes
         admin.MapCommercial();
         admin.MapFiscal();
         admin.MapGet("/billing/annual-seats/quote", (int quantity, AuthFlow flow) => flow.AnnualSeats(quantity));
+        admin.MapGet("/billing/annual-seats/history", (Guid? after, AuthFlow flow) => flow.AnnualSeatHistory(after));
         admin.MapPost("/billing/annual-seats", (AnnualSeatOrder order, AuthFlow flow) => flow.AnnualSeats(order.Quantity, order));
         admin.MapGet("/stores", (AuthFlow flow) => flow.Stores());
         secure.MapPut("/me", (EditAccount input, AuthFlow flow) => flow.Edit(input));

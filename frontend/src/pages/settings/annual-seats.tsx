@@ -42,10 +42,12 @@ export function AnnualSeats({
   initial,
   payer,
   storageKey,
+  onConfirmed,
 }: {
   initial: SeatQuote;
   payer: string;
   storageKey: string;
+  onConfirmed?: () => void;
 }) {
   const [pending] = useState(() => recover(storageKey));
   const [quantity, setQuantity] = useState(
@@ -105,6 +107,7 @@ export function AnnualSeats({
         expectedTotal: quote.total,
       });
       setReceipt(result);
+      onConfirmed?.();
       setUncertain(false);
       sessionStorage.removeItem(storageKey);
     } catch (e) {
