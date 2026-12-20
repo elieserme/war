@@ -1301,6 +1301,8 @@ Na [recuperação da plataforma](../docs/architecture/06-identity.md), `POST /v1
 
 O painel de identidade usa `GET /v1/platform/audit`. Os filtros opcionais `actorEmail`, `accountEmail` e `action` selecionam responsável, conta afetada e ação por igualdade. A resposta contém até 20 eventos em `items`. Envie `next` em `after` com os mesmos filtros. Cursor fora do filtro retorna 422. Conceder SELECT em `platform.audit` ao papel administrativo da API, mantendo RLS forçado. Omitir parâmetros de consulta nos logs dos proxies.
 
+O administrador autenticado troca a própria senha com `PUT /v1/platform/auth/password`, enviando `currentPassword` e `newPassword`. O retorno 204 confirma a troca e a revogação das demais sessões e desafios. Senha atual inválida, senha repetida ou tamanho fora de 12 a 256 caracteres retorna 422. Vale o bloqueio temporário por falhas de autenticação.
+
 `GET /v1/billing/refund-reviews` permite ao proprietário da pagadora consultar pendências agrupadas por fatura, com o maior acumulado e a hora do último aviso. O acesso não concede poderes para contratar nem para encerrar avisos.
 
 Na [API administrativa](src/Decisao.Api/Billing/PlatformRefunds.cs), consulte `GET /v1/platform/tenants/{tenant}/companies/{company}/invoices/{invoice}/refund-reviews` com os três UUIDs. Compare `approvedPaymentId` aos identificadores em `pending`. Para encerrar uma divergência confirmada, envie POST no mesmo caminho com o sufixo `/dismiss`. Informe `paymentId`, `cumulativeAmount` em reais e `reason` com até 500 caracteres, sem dados pessoais ou credenciais. O encerramento retorna 204. Uma justificativa vazia retorna 422. A ausência de baixa, um acumulado desatualizado ou a tentativa de encerrar o aviso do próprio pagamento retorna 409.

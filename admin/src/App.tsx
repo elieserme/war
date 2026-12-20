@@ -1,7 +1,7 @@
 import { Component, lazy, Suspense, type ComponentType, type ReactNode } from "react";
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes } from "react-router-dom";
 
-import { Alert, Box, Button, CircularProgress, CssBaseline, ThemeProvider } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Container, CssBaseline, ThemeProvider } from "@mui/material";
 
 import { AuthProvider, useAuth } from "./auth";
 import { nextPlatform } from "./api";
@@ -134,6 +134,10 @@ export const App = () => (
               <Route element={<Guard signedIn />}>
                 {nextPlatform ? <>
                   <Route path="/audit" element={<PlatformAudit />} />
+                  <Route path="/account" element={<Container maxWidth="md" sx={{ py: 5 }}>
+                    <Button component={Link} to="/">Voltar aos reembolsos</Button>
+                    <MyAccount />
+                  </Container>} />
                   <Route path="*" element={<RefundReviews />} />
                 </> : <Route element={<Layout />}>
                   <Route path="/account" element={<MyAccount />} />

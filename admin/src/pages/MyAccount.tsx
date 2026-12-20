@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 
 import { Alert, Box, Button, TextField } from "@mui/material";
 
-import { api } from "../api";
+import { api, nextPlatform } from "../api";
 import { useAuth } from "../auth";
 import { errorMessage, Field, FieldGrid, Section, useToast } from "../components/common";
 import { PageHeader } from "../components/Layout";
@@ -50,7 +50,10 @@ export const MyAccount = () => {
         <Box component="form" onSubmit={submit} sx={{ maxWidth: 400 }}>
           {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
           <TextField label="Senha atual" type="password" fullWidth required margin="dense" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
-          <TextField label="Nova senha" type="password" fullWidth required margin="dense" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+          <TextField label="Nova senha" type="password" fullWidth required margin="dense" autoComplete="new-password"
+            helperText={nextPlatform ? "Use de 12 a 256 caracteres. As outras sessões serão encerradas." : undefined}
+            slotProps={nextPlatform ? { htmlInput: { minLength: 12, maxLength: 256 } } : undefined}
+            value={next} onChange={(e) => setNext(e.target.value)} />
           <Button type="submit" variant="contained" disabled={busy} sx={{ mt: 2 }}>
             Trocar a senha
           </Button>

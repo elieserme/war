@@ -18,6 +18,10 @@ A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/202612201
 
 As ações sobre faturas continuam no escopo da pagadora com o ator administrativo auditado. A [D27](07-saas.md) delimita o encerramento de pendências. O novo painel cobre login, recuperação, auditoria de acesso e revisão de reembolsos. A administração das demais funções do painel permanece pendente.
 
+### Troca da senha administrativa
+
+O próprio administrador autenticado confirma a senha atual e escolhe outra de 12 a 256 caracteres em [Minha conta](../../admin/src/pages/MyAccount.tsx). A transação bloqueia a conta, revalida a sessão atual, invalida desafios já emitidos e encerra as demais sessões, inclusive a renovação. O autenticador e os códigos de recuperação continuam válidos. A auditoria registra `password_changed` sem conteúdo das credenciais. Os [testes de troca de senha](../../backend-next/tests/Decisao.Tests/PlatformPasswordTests.cs) verificam as duas sessões e o desafio pendente.
+
 ### Consulta da auditoria de acesso
 
 A [consulta administrativa](../../backend-next/src/Decisao.Api/Auth/PlatformAuditQuery.cs) exige sessão da plataforma. A [tela](../../admin/src/pages/PlatformAudit.tsx) apresenta os eventos de identidade em ordem decrescente de data e UUID. A redefinição do segundo fator identifica o administrador e a conta afetada. A criação por comando, a solicitação de desafio e as falhas de autenticação ficam sem responsável confirmado. A projeção omite credenciais, hashes, códigos, desafios e tokens. As decisões sobre faturas continuam na auditoria da pagadora.
