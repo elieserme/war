@@ -12,7 +12,7 @@ const BASE = `${API_URL}/platform`;
 const LEGACY_ACCESS_KEY = "platformAccessToken";
 export const nextPlatform = import.meta.env.VITE_PLATFORM_NEXT === "true";
 const REFRESH_KEY = nextPlatform ? "nextPlatformRefreshToken" : "platformRefreshToken";
-const PUBLIC_AUTH_PATHS = new Set(["/auth/signin", "/auth/verify", "/auth/refresh", "/auth/signout"]);
+const PUBLIC_AUTH_PATHS = new Set(["/auth/signin", "/auth/verify", "/auth/recover", "/auth/refresh", "/auth/signout"]);
 
 export interface Account {
   id: string;
@@ -27,13 +27,14 @@ export interface Account {
 }
 
 export interface AuthResponse {
+  recoveryCodes?: string[] | null;
   accessToken: string;
   refreshToken: string;
   account: Account;
 }
 
 export interface Challenge {
-  step: "totp" | "setup";
+  step: "totp" | "setup" | "recovery";
   challenge: string;
   challengeExpiresAt: string;
   secret?: string;

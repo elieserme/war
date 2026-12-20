@@ -6,6 +6,12 @@ Para a [D28](../docs/architecture/06-identity.md), compilar com `VITE_PLATFORM_N
 
 Criar a conta pelo [procedimento de provisionamento](../backend-next/README.md) e confirmar o código do aplicativo autenticador no primeiro acesso. Para revisar uma divergência, colar a referência da tela de assinatura da pagadora. Conferir a fatura e os identificadores antes de encerrar o aviso com justificativa. O encerramento preserva créditos, pagamentos e vagas.
 
+### Perda do autenticador
+
+Guarde os dez códigos em local seguro e separado do aparelho. Na tela de segundo fator, escolha **Usar código de recuperação**, informe um dos códigos e confirme o novo aplicativo. Guarde o novo conjunto. Cada código só funciona uma vez.
+
+Sem códigos disponíveis, solicite a outro administrador que confirme sua identidade e use **Redefinir autenticador de outro administrador**. A justificativa é obrigatória. A redefinição encerra as sessões anteriores e exige configurar o aplicativo no próximo acesso. Para manter essa opção disponível, recomenda-se ter pelo menos dois administradores com acesso independente.
+
 ## Painel atual
 
 The console of who runs decisao.net (`docs/05-admin-plataforma.md`): every company and user

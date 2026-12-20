@@ -16,7 +16,15 @@ A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/202612201
 | session | UUID, referência à conta, índices únicos para hashes de acesso e renovação e índice por conta e família. Consulta, inclusão e revogação. |
 | audit | UUID, referência à conta e índice por conta e data. Somente inclusão de ações, sem senha, segredo, código ou token. |
 
-As ações sobre faturas continuam no escopo da pagadora com o ator administrativo auditado. A [D27](07-saas.md) delimita o encerramento de pendências. O novo painel cobre login e revisão de reembolsos. A administração das demais funções do painel e a recuperação de segundo fator permanecem pendentes.
+As ações sobre faturas continuam no escopo da pagadora com o ator administrativo auditado. A [D27](07-saas.md) delimita o encerramento de pendências. O novo painel cobre login, recuperação e revisão de reembolsos. A administração das demais funções do painel permanece pendente.
+
+### Recuperação administrativa
+
+Pela D29, a primeira confirmação do autenticador e cada troca concluída geram dez códigos descartáveis exibidos uma vez. A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/20261220191914_PlatformRecovery.cs) mantém apenas os hashes na conta. Contas já configuradas sem códigos recebem o conjunto no próximo login por TOTP. As sessões renovadas não recebem os códigos.
+
+Após validar a senha, o operador usa um código de recuperação para invalidar as sessões, trocar o segredo e iniciar uma nova configuração de TOTP. A transação consome o código sob bloqueio da conta. Se o operador perder o novo desafio, o próximo acesso exige outro código descartável. Só a confirmação do novo autenticador libera a sessão e substitui os códigos restantes.
+
+Sem códigos, outro administrador autenticado confirma a identidade do solicitante e informa o e-mail da conta e a justificativa. A ação invalida desafios, sessões e códigos anteriores. A senha permanece válida e o próximo acesso exige cadastrar o autenticador. A tabela `platform.audit` registra a conta afetada, o administrador responsável, a data e a justificativa. A referência ao administrador é indexada e a restrição impede que ele seja o próprio solicitante. Ver [testes de recuperação](../../backend-next/tests/Decisao.Tests/PlatformRecoveryTests.cs).
 
 ## Modelo
 
