@@ -1,0 +1,197 @@
+using System.Net.Mail;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Encodings.Web;
+using Decisao.Api.Common.Security;
+using Decisao.Domain;
+using Decisao.Infrastructure;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Npgsql;
+
+namespace Decisao.Api.Auth;
+
+internal sealed class PlatformBearer(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger,
+    UrlEncoder encoder, NpgsqlDataSource source) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        var header = Request.Headers.Authorization.ToString();
+        if (header.Length != 71 || !header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            return AuthenticateResult.NoResult();
+        var hash = PlatformAuth.Hash(header[7..]);
+        var now = DateTime.UtcNow;
+        var account = await PlatformIdentity.Run(source, db =>
+            (from session in db.Set<PlatformSession>()
+             join user in db.Set<PlatformAccount>() on session.AccountId equals user.Id
+             where session.AccessHash == hash && !session.Revoked && session.AccessExpiresAt > now &&
+                 session.ExpiresAt > now && user.Active && user.LastStep >= 0
+             select user).SingleOrDefaultAsync(Context.RequestAborted), Context.RequestAborted);
+        if (account == null) return AuthenticateResult.Fail("Invalid platform session.");
+        Context.Items[typeof(PlatformAccount)] = account;
+        var identity = new ClaimsIdentity([new Claim("sub", account.Id.ToString())], Scheme.Name);
+        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
+    }
+}
+
+internal sealed class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvider provider)
+{
+    internal const string Scheme = "platform-admin";
+    private static readonly PasswordHasher<PlatformAccount> Passwords = new();
+    private static readonly PlatformAccount Dummy = new() { Email = "", Name = "" };
+    private static readonly string DummyHash = Passwords.HashPassword(Dummy, Token());
+    private readonly IDataProtector protector = provider.CreateProtector("Decisao.Platform.Totp.v1");
+    private sealed record Login(string Email, string Password);
+    private sealed record VerifyInput(string Challenge, string Code);
+    private sealed record RefreshInput(string RefreshToken);
+    private static string Token() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+    internal static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+
+    internal static void Register(WebApplicationBuilder builder)
+    {
+        builder.Services.AddScoped<PlatformAuth>();
+        builder.Services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, PlatformBearer>(Scheme, _ => { });
+        builder.Services.AddAuthorizationBuilder().AddPolicy(Scheme,
+            p => p.AddAuthenticationSchemes(Scheme).RequireAuthenticatedUser());
+    }
+
+    internal static void Map(WebApplication app)
+    {
+        var routes = app.MapGroup("/v1/platform/auth").AddEndpointFilter(async (ctx, next) =>
+        {
+            ctx.HttpContext.Response.Headers.CacheControl = "no-store";
+            return await next(ctx);
+        });
+        routes.MapPost("/signin", (Login input, PlatformAuth auth, CancellationToken ct) =>
+            auth.SignIn(input, ct)).RequireRateLimiting("login");
+        routes.MapPost("/verify", (VerifyInput input, PlatformAuth auth, CancellationToken ct) =>
+            auth.Verify(input, ct)).RequireRateLimiting("login");
+        routes.MapPost("/refresh", (RefreshInput input, PlatformAuth auth, CancellationToken ct) =>
+            auth.Rotate(input, false, ct)).RequireRateLimiting("login");
+        routes.MapPost("/signout", (RefreshInput input, PlatformAuth auth, CancellationToken ct) =>
+            auth.Rotate(input, true, ct));
+        routes.MapGet("/me", (HttpContext http) => Profile((PlatformAccount)http.Items[typeof(PlatformAccount)]!))
+            .RequireAuthorization(Scheme);
+    }
+
+    internal static Task Provision(NpgsqlDataSource source)
+    {
+        var email = Environment.GetEnvironmentVariable("PLATFORM_ADMIN_EMAIL");
+        var name = Environment.GetEnvironmentVariable("PLATFORM_ADMIN_NAME");
+        var password = Environment.GetEnvironmentVariable("PLATFORM_ADMIN_PASSWORD");
+        if (string.IsNullOrWhiteSpace(email) || !MailAddress.TryCreate(email, out var address) ||
+            address.Address != email || string.IsNullOrWhiteSpace(name) ||
+            string.IsNullOrWhiteSpace(password) || password.Length is < 12 or > 256)
+            throw new InvalidOperationException("Set platform administrator name, email and password (12-256 characters).");
+        return Create(source, email, name, password);
+    }
+
+    internal static Task Create(NpgsqlDataSource source, string email, string name, string password) =>
+        PlatformIdentity.Run(source, db =>
+        {
+            var account = new PlatformAccount { Email = email.Trim().ToLowerInvariant(), Name = name.Trim() };
+            account.PasswordHash = Passwords.HashPassword(account, password);
+            db.Add(account);
+            PlatformIdentity.Audit(db, account, "created");
+            return Task.FromResult(true);
+        }, default);
+
+    private static object Profile(PlatformAccount account) => new {
+        account.Id, account.Email, account.Name, role = "operator", status = "active", partnerId = (Guid?)null,
+        mfaEnabled = account.LastStep >= 0, account.LastLoginAt, account.CreatedAt
+    };
+
+    private static IResult Denied() => Results.Problem(statusCode: 401, detail: "Credenciais inválidas ou expiradas.");
+
+    private static IResult Failure(AppDbContext db, PlatformAccount account)
+    {
+        if (++account.Failures >= 5)
+        {
+            account.LockedUntil = DateTime.UtcNow.AddMinutes(15);
+            account.Failures = 0;
+            account.ChallengeHash = null;
+        }
+        PlatformIdentity.Audit(db, account, "authentication_failed");
+        return Denied();
+    }
+
+    private Task<IResult> SignIn(Login input, CancellationToken ct) => PlatformIdentity.Run<IResult>(source, async db =>
+    {
+        if (string.IsNullOrWhiteSpace(input.Email) || string.IsNullOrEmpty(input.Password) || input.Password.Length > 256)
+            return Denied();
+        var email = input.Email.Trim().ToLowerInvariant();
+        var account = await db.Set<PlatformAccount>().FromSql(
+            $"SELECT * FROM platform.account WHERE email = {email} FOR UPDATE").SingleOrDefaultAsync(ct);
+        var valid = Passwords.VerifyHashedPassword(account ?? Dummy, account?.PasswordHash ?? DummyHash, input.Password);
+        if (account == null || !account.Active || account.LockedUntil > DateTime.UtcNow) return Denied();
+        if (valid == PasswordVerificationResult.Failed) return Failure(db, account);
+        var setup = account.LastStep < 0;
+        var secret = setup ? Totp.NewSecret() : null;
+        if (secret != null) account.ProtectedSecret = protector.Protect(secret);
+        var challenge = Token();
+        account.ChallengeHash = Hash(challenge);
+        account.ChallengeExpiresAt = DateTime.UtcNow.AddMinutes(5);
+        PlatformIdentity.Audit(db, account, "challenge_created");
+        return Results.Ok(new { step = setup ? "setup" : "totp", challenge, account.ChallengeExpiresAt, secret,
+            otpauthUrl = secret == null ? null : Totp.Url("decisao.net admin", email, secret) });
+    }, ct);
+
+    private Task<IResult> Verify(VerifyInput input, CancellationToken ct) => PlatformIdentity.Run<IResult>(source, async db =>
+    {
+        if (input.Challenge?.Length != 64) return Denied();
+        var hash = Hash(input.Challenge);
+        var account = await db.Set<PlatformAccount>().FromSql(
+            $"SELECT * FROM platform.account WHERE challenge_hash = {hash} FOR UPDATE").SingleOrDefaultAsync(ct);
+        var now = DateTime.UtcNow;
+        if (account == null || !account.Active || account.LockedUntil > now || account.ProtectedSecret == null ||
+            !(account.ChallengeExpiresAt > now)) return Denied();
+        var step = Totp.Check(protector.Unprotect(account.ProtectedSecret), input.Code ?? "", now, account.LastStep);
+        if (step == null) return Failure(db, account);
+        account.LastStep = step.Value;
+        account.LastLoginAt = now;
+        account.Failures = 0;
+        account.LockedUntil = null;
+        account.ChallengeHash = null;
+        account.ChallengeExpiresAt = null;
+        PlatformIdentity.Audit(db, account, "mfa_verified");
+        return Issue(db, account, Ids.New(), now.AddHours(8));
+    }, ct);
+
+    private static IResult Issue(AppDbContext db, PlatformAccount account, Guid family, DateTime expires)
+    {
+        var accessToken = Token();
+        var refreshToken = Token();
+        db.Add(new PlatformSession { AccountId = account.Id, FamilyId = family,
+            AccessHash = Hash(accessToken), RefreshHash = Hash(refreshToken),
+            AccessExpiresAt = DateTime.UtcNow.AddMinutes(15), ExpiresAt = expires });
+        return Results.Ok(new { accessToken, refreshToken, account = Profile(account) });
+    }
+
+    private Task<IResult> Rotate(RefreshInput input, bool logout, CancellationToken ct) =>
+        PlatformIdentity.Run<IResult>(source, async db =>
+        {
+            if (input.RefreshToken?.Length != 64) return Denied();
+            var hash = Hash(input.RefreshToken);
+            var accountId = await db.Set<PlatformSession>().Where(x => x.RefreshHash == hash)
+                .Select(x => x.AccountId).SingleOrDefaultAsync(ct);
+            if (accountId == Guid.Empty) return Denied();
+            var account = await db.Set<PlatformAccount>().FromSql(
+                $"SELECT * FROM platform.account WHERE id = {accountId} FOR UPDATE").SingleAsync(ct);
+            var session = await db.Set<PlatformSession>().SingleAsync(x => x.RefreshHash == hash, ct);
+            if (session.ExpiresAt <= DateTime.UtcNow) return Denied();
+            if (logout || session.Revoked || !account.Active)
+            {
+                foreach (var active in await db.Set<PlatformSession>().Where(x => x.AccountId == account.Id &&
+                    x.FamilyId == session.FamilyId && !x.Revoked).ToListAsync(ct)) active.Revoked = true;
+                PlatformIdentity.Audit(db, account, logout ? "signed_out" : "session_revoked");
+                return logout ? Results.NoContent() : Denied();
+            }
+            session.Revoked = true;
+            PlatformIdentity.Audit(db, account, "session_rotated");
+            return Issue(db, account, session.FamilyId, session.ExpiresAt);
+        }, ct);
+}

@@ -1,52 +1,87 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
+using System.Text.Json;
+using Decisao.Api.Auth;
+using Decisao.Api.Common.Security;
 using Decisao.Domain;
 using Decisao.Infrastructure;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.IdentityModel.JsonWebTokens;
-using Microsoft.IdentityModel.Protocols.OpenIdConnect;
-using Microsoft.IdentityModel.Tokens;
 using Xunit;
 
 namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    private async Task<JsonElement> LoginOperator(HttpClient client)
+    {
+        const string auth = "/v1/platform/auth/";
+        var email = Email(Ids.New().ToString("N"));
+        var password = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
+        await PlatformAuth.Create(db.Source, email, "Operator", password);
+        async Task<JsonElement> Post(string action, object body)
+        {
+            var response = await client.PostAsJsonAsync(auth + action, body);
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await client.PostAsJsonAsync(auth + "signin", new { email, password = "invalid" })).StatusCode);
+        var challenge = await Post("signin", new { email, password });
+        Assert.Equal("setup", Value(challenge, "step"));
+        var secret = Value(challenge, "secret");
+        var code = Totp.Code(secret, Totp.Step(DateTime.UtcNow));
+        var input = new { challenge = Value(challenge, "challenge"), code };
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await client.PostAsJsonAsync(auth + "verify", input with { code = "bad" })).StatusCode);
+        var login = await Post("verify", input);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync(auth + "verify", input)).StatusCode);
+        var next = await Post("signin", new { email, password });
+        Assert.Equal("totp", Value(next, "step"));
+        Assert.False(next.TryGetProperty("secret", out var value) && value.ValueKind == JsonValueKind.String);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await client.PostAsJsonAsync(auth + "verify", new { challenge = Value(next, "challenge"), code })).StatusCode);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", Value(login, "accessToken"));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(auth + "me")).StatusCode);
+        return login;
+    }
+
+    [Fact]
+    public async Task PlatformSessionsRotateAndRevoke()
+    {
+        const string auth = "/v1/platform/auth/";
+        using var client = app.CreateClient();
+        var login = await LoginOperator(client);
+        var input = new { refreshToken = Value(login, "refreshToken") };
+        var rotated = await client.PostAsJsonAsync(auth + "refresh", input);
+        rotated.EnsureSuccessStatusCode();
+        var next = await rotated.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(auth + "me")).StatusCode);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", Value(next, "accessToken"));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(auth + "me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync(auth + "refresh", input)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(auth + "me")).StatusCode);
+        var another = await LoginOperator(client);
+        var signout = new { refreshToken = Value(another, "refreshToken") };
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync(auth + "signout", signout)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(auth + "me")).StatusCode);
+        await db.Session.RunAsync(db.Scope(db.TenantId), async (ctx, ct) => {
+            Assert.Empty(await ctx.Set<PlatformAccount>().ToListAsync(ct));
+            Assert.Empty(await ctx.Set<PlatformSession>().ToListAsync(ct));
+            Assert.Empty(await ctx.Set<PlatformAudit>().ToListAsync(ct));
+            return true;
+        });
+    }
+
     private async Task VerifyPlatformReview(HttpClient owner, CompanyScope scope, Guid invoice, decimal amount)
     {
-        const string issuer = "https://platform.example.invalid";
-        using var rsa = RSA.Create(2048);
-        var key = new RsaSecurityKey(rsa) { KeyId = "test" };
-        var config = new OpenIdConnectConfiguration { Issuer = issuer };
-        config.SigningKeys.Add(key);
-        using var host = app.WithWebHostBuilder(b => b.UseSetting("Platform:Authority", issuer)
-            .ConfigureServices(s => s.Configure<JwtBearerOptions>("platform-refunds", o => o.Configuration = config)));
-        using var client = host.CreateClient();
+        using var client = app.CreateClient();
         var path = $"/v1/platform/tenants/{scope.TenantId}/companies/{scope.CompanyId}/invoices/{invoice}/refund-reviews";
         var post = path + "/dismiss";
         var input = new { paymentId = "other-review", cumulativeAmount = amount, reason = "Different settlement verified" };
-        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync(path)).StatusCode);
-        client.DefaultRequestHeaders.Authorization = owner.DefaultRequestHeaders.Authorization;
+        Assert.Equal(HttpStatusCode.Unauthorized, (await owner.GetAsync(path)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync(post, input)).StatusCode);
-        var actor = Ids.New();
-        void Sign(string role, string amr)
-        {
-            var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor {
-                Issuer = issuer, Audience = "decisao-platform", Expires = DateTime.UtcNow.AddMinutes(5),
-                Claims = new Dictionary<string, object> { ["sub"] = actor.ToString(), ["role"] = role, ["amr"] = amr },
-                SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.RsaSha256)
-            });
-            client.DefaultRequestHeaders.Authorization = new("Bearer", token);
-        }
-        Sign("owner", "mfa");
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(path)).StatusCode);
-        Sign("platform_admin", "pwd");
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(post, input)).StatusCode);
-        Sign("platform_admin", "mfa");
+        var login = await LoginOperator(client);
+        var actor = login.GetProperty("account").GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/v1/billing/refund-reviews")).StatusCode);
         Assert.Contains("other-review", await client.GetStringAsync(path));
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path.Replace(scope.CompanyId.ToString(), Ids.New().ToString()))).StatusCode);

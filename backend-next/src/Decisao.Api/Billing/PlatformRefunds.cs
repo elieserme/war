@@ -1,43 +1,19 @@
 using System.Globalization;
 using Decisao.Domain;
 using Decisao.Infrastructure;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Decisao.Api.Auth;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
 
 namespace Decisao.Api.Billing;
 
 internal static class PlatformRefunds
 {
-    private const string Scheme = "platform-refunds";
     private sealed record Dismissal(string PaymentId, decimal CumulativeAmount, string Reason);
-
-    internal static void Register(WebApplicationBuilder builder)
-    {
-        if (builder.Configuration["Platform:Authority"] is not { Length: > 0 } authority) return;
-        if (!Uri.TryCreate(authority, UriKind.Absolute, out var uri) || uri.Scheme != "https")
-            throw new InvalidOperationException("Platform authority must use HTTPS.");
-        builder.Services.AddAuthentication().AddJwtBearer(Scheme, o =>
-        {
-            o.Authority = authority;
-            o.MapInboundClaims = false;
-            o.TokenValidationParameters = new()
-            {
-                ValidAudience = "decisao-platform", ValidIssuer = authority,
-                ValidateIssuerSigningKey = true, ValidateLifetime = true, ClockSkew = TimeSpan.Zero,
-                ValidAlgorithms = [SecurityAlgorithms.RsaSha256]
-            };
-        });
-        builder.Services.AddAuthorizationBuilder().AddPolicy(Scheme, p => p.AddAuthenticationSchemes(Scheme)
-            .RequireAuthenticatedUser().RequireClaim("role", "platform_admin").RequireClaim("amr", "mfa")
-            .RequireAssertion(ctx => Guid.TryParse(ctx.User.FindFirst("sub")?.Value, out var id) && id != Guid.Empty));
-    }
 
     internal static void Map(WebApplication app)
     {
-        if (string.IsNullOrEmpty(app.Configuration["Platform:Authority"])) return;
         var group = app.MapGroup("/v1/platform/tenants/{tenant:guid}/companies/{company:guid}/invoices/{invoice:guid}/refund-reviews")
-            .RequireAuthorization(Scheme);
+            .RequireAuthorization(PlatformAuth.Scheme);
         group.MapGet("", (HttpContext http, Guid tenant, Guid company, Guid invoice, CompanySession session) =>
             Review(http, tenant, company, invoice, session, null));
         group.MapPost("/dismiss", (HttpContext http, Guid tenant, Guid company, Guid invoice, CompanySession session, Dismissal input) =>

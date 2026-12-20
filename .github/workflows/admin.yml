@@ -54,6 +54,11 @@ jobs:
           VITE_API_URL: ${{ secrets.VITE_API_URL }}
         run: echo "VITE_API_URL=$VITE_API_URL" > admin/.env.local
 
+      - name: Check platform console against the new API
+        env:
+          VITE_PLATFORM_NEXT: "true"
+        run: cd admin && npm run build -- --outDir dist-next
+
       - name: Build with Vite
         run: cd admin && npm run build
 

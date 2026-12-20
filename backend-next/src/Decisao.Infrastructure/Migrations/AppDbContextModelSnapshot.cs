@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220135057_RefundDismissals";
+    public override string LastMigrationId => "20261220140051_PlatformIdentity";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4823,6 +4823,154 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.PlatformAccount", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean")
+                    .HasColumnName("active");
+
+                b.Property<DateTime?>("ChallengeExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("challenge_expires_at");
+
+                b.Property<string>("ChallengeHash")
+                    .HasColumnType("text")
+                    .HasColumnName("challenge_hash");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("email");
+
+                b.Property<int>("Failures")
+                    .HasColumnType("integer")
+                    .HasColumnName("failures");
+
+                b.Property<DateTime?>("LastLoginAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_login_at");
+
+                b.Property<long>("LastStep")
+                    .HasColumnType("bigint")
+                    .HasColumnName("last_step");
+
+                b.Property<DateTime?>("LockedUntil")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("locked_until");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("name");
+
+                b.Property<string>("PasswordHash")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("password_hash");
+
+                b.Property<string>("ProtectedSecret")
+                    .HasColumnType("text")
+                    .HasColumnName("protected_secret");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ChallengeHash")
+                    .IsUnique()
+                    .HasDatabaseName("IX_account_challenge_hash1");
+
+                b.HasIndex("Email")
+                    .IsUnique()
+                    .HasDatabaseName("IX_account_email1");
+
+                b.ToTable("account", "platform");
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.PlatformAudit", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("AccountId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("account_id");
+
+                b.Property<string>("Action")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("action");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AccountId", "CreatedAt");
+
+                b.ToTable("audit", "platform");
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.PlatformSession", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTime>("AccessExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("access_expires_at");
+
+                b.Property<string>("AccessHash")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("access_hash");
+
+                b.Property<Guid>("AccountId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("account_id");
+
+                b.Property<DateTime>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.Property<Guid>("FamilyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("family_id");
+
+                b.Property<string>("RefreshHash")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("refresh_hash");
+
+                b.Property<bool>("Revoked")
+                    .HasColumnType("boolean")
+                    .HasColumnName("revoked");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AccessHash")
+                    .IsUnique();
+
+                b.HasIndex("RefreshHash")
+                    .IsUnique();
+
+                b.HasIndex("AccountId", "FamilyId");
+
+                b.ToTable("session", "platform");
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.Profile", b =>
             {
                 b.Property<Guid>("TenantId")
@@ -6416,6 +6564,24 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Decisao.Domain.Company", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.PlatformAudit", b =>
+            {
+                b.HasOne("Decisao.Infrastructure.PlatformAccount", null)
+                    .WithMany()
+                    .HasForeignKey("AccountId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.PlatformSession", b =>
+            {
+                b.HasOne("Decisao.Infrastructure.PlatformAccount", null)
+                    .WithMany()
+                    .HasForeignKey("AccountId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

@@ -24,7 +24,8 @@ internal sealed partial class AuthFlow
             .Select(g => new { InvoiceId = g.Key, Amount = g.Max(x => x.CumulativeAmount),
                 LastReceivedAt = g.Max(x => x.ReceivedAt) })
             .OrderByDescending(x => x.LastReceivedAt).ThenBy(x => x.InvoiceId).ToListAsync(ct);
-        return Results.Ok(rows.Select(x => new { x.InvoiceId, x.LastReceivedAt, pendingRefundAmount = SeatMoney(x.Amount) }));
+        return Results.Ok(rows.Select(x => new { x.InvoiceId, x.LastReceivedAt, pendingRefundAmount = SeatMoney(x.Amount),
+            reviewReference = $"{membership.TenantId:D}/{membership.CompanyId:D}/{x.InvoiceId:D}" }));
     }
 
     internal async Task<IResult> AnnualSeatHistory(Guid? after)

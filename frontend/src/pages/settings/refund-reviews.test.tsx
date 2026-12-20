@@ -10,6 +10,7 @@ it('keeps payer reviews read only and hides them after access is lost', async ()
     .mockResolvedValueOnce([
       {
         invoiceId: 'pending-bill',
+        reviewReference: 'tenant/payer/pending-bill',
         pendingRefundAmount: '12.45',
         lastReceivedAt: '2026-01-01T01:00:00Z',
       },
@@ -25,6 +26,7 @@ it('keeps payer reviews read only and hides them after access is lost', async ()
     );
     await vi.waitFor(() => expect(host.textContent).toContain('pending-bill'));
     expect(host.textContent).toContain('12,45');
+    expect(host.textContent).toContain('tenant/payer/pending-bill');
     expect(host.textContent).toContain('31/12/2025');
     expect(host.querySelectorAll('button')).toHaveLength(1);
     expect(host.querySelector('button')?.textContent).toBe(

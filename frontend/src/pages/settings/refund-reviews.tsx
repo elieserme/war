@@ -8,6 +8,7 @@ import { FormAlert } from '@/components/erp/form-alert';
 
 type Review = {
   invoiceId: string;
+  reviewReference: string;
   pendingRefundAmount: string;
   lastReceivedAt: string;
 };
@@ -54,6 +55,8 @@ export function RefundReviews({ scope }: { scope: string }) {
             <p className="text-muted-foreground">
               Último aviso em {reportDateTime(item.lastReceivedAt)} (São Paulo)
             </p>
+            <p>Referência para revisão</p>
+            <code className="select-all break-all">{item.reviewReference}</code>
           </div>
         ))}
       </CardContent>

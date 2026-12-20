@@ -282,6 +282,7 @@ public sealed partial class IdentityTests
         await Call(owner, history, status: 403);
         var pendingReview = Assert.Single((await Call(owner, reviews)).EnumerateArray());
         Assert.Equal(reviewInvoice, pendingReview.GetProperty("invoiceId").GetGuid());
+        Assert.Equal($"{tenant:D}/{payer:D}/{reviewInvoice:D}", Value(pendingReview, "reviewReference"));
         Assert.False(pendingReview.TryGetProperty("paymentId", out _));
         await VerifyPlatformReview(owner, scope, reviewInvoice, total);
         Assert.Empty((await Call(owner, reviews)).EnumerateArray());

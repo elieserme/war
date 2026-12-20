@@ -1291,7 +1291,11 @@ A tabela `ledger.late_sale_approval` mantém o histórico imutável por tenant, 
 
 ### T13 • Reserva de vaga e pagamento simulado
 
-As rotas de revisão da plataforma ficam desativadas por padrão. O teste usa um emissor simulado separado da autenticação de empresas. O adaptador opcional `Platform__Authority` exige emissor HTTPS, assinatura RS256, audiência `decisao-platform`, `sub` UUID, `role=platform_admin` e `amr=mfa`. Manter a configuração ausente até definir e homologar a identidade do novo painel. O token da empresa não autoriza a operação.
+Pela [D28](../docs/architecture/06-identity.md), as rotas administrativas usam contas próprias com senha e TOTP. Conceder ao papel da API USAGE no schema `platform`, SELECT e UPDATE em `platform.account`, SELECT, INSERT e UPDATE em `platform.session` e INSERT em `platform.audit`. O papel de provisionamento também precisa de INSERT em `platform.account`. Preservar o chaveiro do ASP.NET Data Protection em armazenamento protegido e compartilhado entre as réplicas para manter os segredos do segundo fator legíveis após reinícios.
+
+Em ambiente confiável, com a configuração normal da nova API e migrations aplicadas, fornecer `PLATFORM_ADMIN_NAME`, `PLATFORM_ADMIN_EMAIL` e `PLATFORM_ADMIN_PASSWORD` (12 a 256 caracteres) somente ao processo de provisionamento. Executar `dotnet Decisao.Api.dll platform-admin-create` na pasta publicada. O comando cria um administrador e termina. Não guardar a senha no repositório, em argumentos ou logs. Finalizar o cadastro do autenticador no primeiro login.
+
+O [painel](../admin/README.md) usa POST em `/v1/platform/auth/signin`, `verify`, `refresh` e `signout` e GET em `/v1/platform/auth/me`. A senha retorna apenas o desafio. A sessão só é emitida após validação do código. O token de empresa não autoriza ações da plataforma e o token administrativo não concede acesso às rotas de empresas.
 
 `GET /v1/billing/refund-reviews` permite ao proprietário da pagadora consultar pendências agrupadas por fatura, com o maior acumulado e a hora do último aviso. O acesso não concede poderes para contratar nem para encerrar avisos.
 

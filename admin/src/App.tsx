@@ -4,6 +4,8 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom
 import { Alert, Box, Button, CircularProgress, CssBaseline, ThemeProvider } from "@mui/material";
 
 import { AuthProvider, useAuth } from "./auth";
+import { nextPlatform } from "./api";
+import { RefundReviews } from "./pages/RefundReviews";
 import { Layout } from "./components/Layout";
 import { ScrollbarsWhileScrolling } from "./components/ScrollbarsWhileScrolling";
 import { MODE_STORAGE_KEY, theme } from "./theme";
@@ -129,7 +131,7 @@ export const App = () => (
                 <Route path="/login" element={<Login />} />
               </Route>
               <Route element={<Guard signedIn />}>
-                <Route element={<Layout />}>
+                {nextPlatform ? <Route path="*" element={<RefundReviews />} /> : <Route element={<Layout />}>
                   <Route path="/account" element={<MyAccount />} />
                   <Route index element={<Home />} />
                   <Route element={<PartnerGuard />}>
@@ -155,7 +157,7 @@ export const App = () => (
                     <Route path="/audit" element={<AuditList />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Route>
-                </Route>
+                </Route>}
               </Route>
             </Routes>
           </Suspense>

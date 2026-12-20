@@ -40,7 +40,7 @@ Na configuração protegida da instância, usar `Billing__MercadoPago__SandboxEn
 
 O receptor valida a [assinatura do Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/checkout-bricks/additional-content/your-integrations/notifications/webhooks) com uma tolerância local de cinco minutos. Consulta o pagamento no [serviço do provedor](https://www.mercadopago.com.br/developers/pt/docs/automatic-payments-orders/configure-notifications/profiles) antes da transação local. Usa o ID de requisição assinado e o ID do pagamento para conciliação. Ignora valores e escopo declarados no corpo. A baixa inicial exige pagamento aprovado de teste em BRL para o recebedor configurado, sem reembolso e no valor integral da fatura.
 
-A convenção local de `external_reference` é `dn1:<tenant>:<empresa pagadora>:<fatura>`, com três UUIDs sem hífens. O teste cria uma fatura sintética. A emissão da cobrança com essa referência, homologação externa, caixa de entrada persistente, integração ao painel da plataforma, reprocessamento e ciclo de assinatura ainda estão pendentes. O receptor confirma os demais estados além de `approved` e `refunded` sem alterar a baixa. Indisponibilidade do provedor retorna 503.
+A convenção local de `external_reference` é `dn1:<tenant>:<empresa pagadora>:<fatura>`, com três UUIDs sem hífens. O teste cria uma fatura sintética. A emissão da cobrança com essa referência, homologação externa, caixa de entrada persistente, publicação do novo painel, reprocessamento e ciclo de assinatura ainda estão pendentes. O receptor confirma os demais estados além de `approved` e `refunded` sem alterar a baixa. Indisponibilidade do provedor retorna 503.
 
 ### Reembolso parcial e acumulado
 
