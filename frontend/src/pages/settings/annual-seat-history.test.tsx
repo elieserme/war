@@ -38,6 +38,17 @@ it('pages through receipts and clears the visible invoice when access is revoked
       items: [{ ...row, status: 'paid', paidAt: '2025-01-01T01:00:00Z' }],
       next: 'op',
     })
+    .mockResolvedValueOnce({
+      items: [
+        {
+          ...row,
+          status: 'refunded',
+          paidAt: '2025-01-01T01:00:00Z',
+          refundedAt: '2025-01-02T01:00:00Z',
+        },
+      ],
+      next: null,
+    })
     .mockRejectedValue(new ApiError(403, { status: 403, code: 'forbidden' }));
   const host = document.createElement('div');
   const root = createRoot(host);
@@ -66,6 +77,12 @@ it('pages through receipts and clears the visible invoice when access is revoked
       expect(host.textContent).toContain('Pagamento aprovado em 31/12/2024'),
     );
     expect(host.textContent).toContain('bill-id');
+    click('Atualizar');
+    await vi.waitFor(() => expect(host.textContent).toContain('Reembolsada'));
+    expect(host.textContent).toContain(
+      'Reembolso integral registrado em 01/01/2025',
+    );
+    expect(host.textContent).toContain('Pagamento aprovado em 31/12/2024');
     click('Atualizar');
     await vi.waitFor(() => expect(host.textContent).toBe(''));
   } finally {

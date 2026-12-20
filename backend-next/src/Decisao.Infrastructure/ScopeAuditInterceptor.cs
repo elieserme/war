@@ -97,6 +97,7 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 Subscription plan when plan.TenantId == s.TenantId && e.State == EntityState.Added => new { plan.PlanVersionId, plan.UserLimit },
                 SeatReservation seat when seat.TenantId == s.TenantId => new { seat.SubjectId, seat.ExpiresAt },
                 BillingInvoice bill when InScope(bill, s) && e.State == EntityState.Added => new { bill.Id, bill.Total },
+                PaymentRefund refund when InScope(refund, s) && e.State == EntityState.Added => new { refund.ApprovedPaymentId, refund.RefundedAt },
                 ApprovedPayment payment when InScope(payment, s) && e.State == EntityState.Added => new { payment.Id, payment.InvoiceId, payment.Amount },
                 PartnerCatalog link when InScope(link, s) && e.State == EntityState.Added => new { link.CatalogId },
                 CatalogRow row when InScope(row, s) => new { row.Id, row.Deleted },

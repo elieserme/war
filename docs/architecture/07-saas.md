@@ -26,7 +26,7 @@ O ciclo e seu preço são provisionados pela plataforma. A tabela `saas.annual_s
 
 Ativação, fatura local e auditoria usam a mesma transação e o mesmo bloqueio dos convites. O mesmo ID de operação e os mesmos dados devolvem a contratação original. Uma simulação vencida não autoriza novo valor. A tela reutiliza o ID ao repetir uma confirmação sem resposta na mesma aba, inclusive após recarregar a página, sem reenviar automaticamente. São registros da plataforma, sem espelho offline. A cobrança externa e a renovação automática de vagas não são executadas por esse fluxo.
 
-O [histórico de vagas e faturas](../../frontend/src/pages/settings/annual-seat-history.tsx) exige a mesma autoridade da contratação na empresa pagadora, inclusive para ciclos encerrados. A consulta mostra o preço do ciclo, os dias proporcionais, o valor registrado na fatura e a data da aprovação em horário de São Paulo. Cada contratação aparece como paga, em aberto ou sem cobrança quando o total arredondou para zero.
+O [histórico de vagas e faturas](../../frontend/src/pages/settings/annual-seat-history.tsx) exige a mesma autoridade da contratação na empresa pagadora, inclusive para ciclos encerrados. A consulta mostra o preço do ciclo, os dias proporcionais, o valor registrado na fatura e a data da aprovação em horário de São Paulo. Cada contratação aparece como paga, reembolsada, em aberto ou sem cobrança quando o total arredondou para zero.
 
 ### Virada do ciclo anual
 
@@ -40,7 +40,13 @@ Na configuração protegida da instância, usar `Billing__MercadoPago__SandboxEn
 
 O receptor valida a [assinatura do Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/checkout-bricks/additional-content/your-integrations/notifications/webhooks) com uma tolerância local de cinco minutos. Consulta o pagamento no [serviço do provedor](https://www.mercadopago.com.br/developers/pt/docs/automatic-payments-orders/configure-notifications/profiles) antes da transação local. Usa o ID de requisição assinado e o ID do pagamento para conciliação. Ignora valores e escopo declarados no corpo. Somente aceita pagamento aprovado de teste em BRL para o recebedor configurado, sem reembolso e no valor integral da fatura.
 
-A convenção local de `external_reference` é `dn1:<tenant>:<empresa pagadora>:<fatura>`, com três UUIDs sem hífens. O teste cria uma fatura sintética. A emissão da cobrança com essa referência, homologação externa, caixa de entrada persistente, reconciliação de estornos, reprocessamento e ciclo de assinatura ainda estão pendentes. Notificação de status diferente de aprovado recebe confirmação sem baixa. Indisponibilidade do provedor retorna 503.
+A convenção local de `external_reference` é `dn1:<tenant>:<empresa pagadora>:<fatura>`, com três UUIDs sem hífens. O teste cria uma fatura sintética. A emissão da cobrança com essa referência, homologação externa, caixa de entrada persistente, conciliação de estornos sem baixa prévia, reprocessamento e ciclo de assinatura ainda estão pendentes. O receptor confirma os demais estados além de `approved` e `refunded` sem alterar a baixa. Indisponibilidade do provedor retorna 503.
+
+### Reembolso integral
+
+Pela D24, quando a consulta de homologação retornar `refunded` e o total reembolsado coincidir com o valor integral, registrar um estorno por pagamento aprovado na mesma pagadora e fatura. A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/20261220121646_FullPaymentRefund.cs) exclui as vagas correspondentes do saldo do tenant a partir do registro local em São Paulo. O histórico preserva a fatura, o pagamento e a data do estorno. A D23 continua valendo para acessos e reservas. Repetições e aprovações atrasadas não devolvem as vagas.
+
+Reembolso integral sem baixa local correspondente retorna 409 para conciliação. Valor parcial com status `refunded` retorna 422. Não há reembolso iniciado pela API. O teste usa provedor simulado.
 
 ## Casos de fronteira
 

@@ -14,6 +14,9 @@ internal sealed record BillingInvoice(Guid TenantId, Guid CompanyId, Guid Id, de
 internal sealed record ApprovedPayment(Guid TenantId, Guid CompanyId, Guid InvoiceId,
     Guid Id, string EventId, string PaymentId, decimal Amount, DateTime ApprovedAt) : ICompanyRow;
 
+internal sealed record PaymentRefund(Guid TenantId, Guid CompanyId, Guid ApprovedPaymentId,
+    string EventId, DateTime RefundedAt) : ICompanyRow;
+
 internal static class BillingModel
 {
     internal static void Configure(ModelBuilder model)
@@ -51,7 +54,14 @@ internal static class BillingModel
         paid.HasIndex(x => x.PaymentId).IsUnique();
         paid.Property(x => x.Amount).HasPrecision(18, 2);
 
-        foreach (var entity in new[] { plan.Metadata, seat.Metadata, claim.Metadata, bill.Metadata, paid.Metadata })
+        var refund = model.Entity<PaymentRefund>();
+        refund.ToTable("payment_refund", "saas");
+        refund.HasKey(x => new { x.TenantId, x.CompanyId, x.ApprovedPaymentId });
+        refund.HasOne<ApprovedPayment>().WithOne().HasForeignKey<PaymentRefund>(
+            x => new { x.TenantId, x.CompanyId, x.ApprovedPaymentId }).OnDelete(DeleteBehavior.Restrict);
+        refund.HasIndex(x => x.EventId).IsUnique();
+
+        foreach (var entity in new[] { plan.Metadata, seat.Metadata, claim.Metadata, bill.Metadata, paid.Metadata, refund.Metadata })
             foreach (var property in entity.GetProperties())
                 property.SetColumnName(JsonNamingPolicy.SnakeCaseLower.ConvertName(property.Name));
     }
@@ -88,6 +98,26 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
             if (current == null) db.Add(next);
             else db.Entry(current).CurrentValues.SetValues(next);
             return true;
+        }, ct);
+
+    internal Task<Guid> ApplyFullRefundAsync(CompanyScope scope, Guid invoice, string eventId,
+        string paymentId, decimal amount, CancellationToken ct = default) =>
+        session.RunAsync(scope, async (db, token) =>
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
+            ArgumentException.ThrowIfNullOrWhiteSpace(paymentId);
+            await Lock(db, token);
+            var payment = await db.Set<ApprovedPayment>().SingleOrDefaultAsync(x =>
+                x.InvoiceId == invoice && x.PaymentId == paymentId && x.Amount == amount, token)
+                ?? throw new PaymentConflict("No matching approved payment.");
+            var refunds = await db.Set<PaymentRefund>().Where(x =>
+                x.ApprovedPaymentId == payment.Id || x.EventId == eventId).ToListAsync(token);
+            if (refunds.Any(x => x.ApprovedPaymentId != payment.Id))
+                throw new PaymentConflict("Conflicting refund.");
+            if (refunds.Count == 0)
+                db.Add(new PaymentRefund(scope.TenantId, scope.CompanyId, payment.Id,
+                    eventId, clock.GetUtcNow().UtcDateTime));
+            return payment.Id;
         }, ct);
 
     // Only after provider verification. A payment is the settlement, never a mutable invoice flag.

@@ -102,8 +102,9 @@ internal static class PaymentNotification
         if (payment == null || payment.Id.ToString(CultureInfo.InvariantCulture) != id ||
             payment.LiveMode != false || payment.CollectorId != options.Collector || payment.Currency != "BRL")
             return Results.UnprocessableEntity();
-        if (payment.Status != "approved") return Results.Ok();
-        if (payment.Amount <= 0 || payment.Refunded != 0 ||
+        if (payment.Status is not ("approved" or "refunded")) return Results.Ok();
+        var refunded = payment.Status == "refunded";
+        if (payment.Amount <= 0 || payment.Refunded != (refunded ? payment.Amount : 0m) ||
             payment.Reference?.Split(':') is not ["dn1", var t, var c, var i] ||
             !Guid.TryParseExact(t, "N", out var tenant) || !Guid.TryParseExact(c, "N", out var company) ||
             !Guid.TryParseExact(i, "N", out var invoice) || tenant == Guid.Empty || company == Guid.Empty || invoice == Guid.Empty)
@@ -112,9 +113,18 @@ internal static class PaymentNotification
         try
         {
             var scope = new CompanyScope(tenant, company, options.Actor, Ids.New());
-            await billing.ApplyApprovedAsync(scope, invoice, requestId, id, payment.Amount, ct);
+            if (refunded)
+                await billing.ApplyFullRefundAsync(scope, invoice, requestId, id, payment.Amount, ct);
+            else
+                await billing.ApplyApprovedAsync(scope, invoice, requestId, id, payment.Amount, ct);
             return Results.Ok();
         }
         catch (PaymentConflict) { return Results.Conflict(); }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException ex) when (
+            ex.InnerException is Npgsql.PostgresException { SqlState: "23505", TableName: "payment_refund" or "payment" })
+        {
+            // Globally unique provider identifiers can conflict outside the visible RLS scope.
+            return Results.Conflict();
+        }
     }
 }

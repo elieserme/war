@@ -41,6 +41,8 @@
 
 - D23 (20/12/2026). As [vagas adicionais anuais](07-saas.md) da D22 encerram sua vigência na renovação. O provisionamento do preço do ciclo seguinte exige nova confirmação na pagadora para contratar vagas. Preservar os acessos existentes e as reservas válidas da D17. Sem capacidade livre, bloquear operações que aumentem a ocupação. O aceite de um convite reservado transfere a vaga ao usuário.
 
+- D24 (20/12/2026). O [reembolso integral confirmado](07-saas.md) retira as vagas da contratação correspondente. Preservar acessos e reservas válidas e bloquear nova ocupação sem saldo, como na D23. Registrar o estorno separadamente, sem apagar a fatura nem o pagamento.
+
 ## Validações em aberto
 
 | Tema | Evidência para fechar |

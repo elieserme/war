@@ -73,7 +73,7 @@ public sealed partial class IdentityTests
         Assert.Equal(0, provider.Requests);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, await Notify("one"));
         var approved = new { id = 31415926, collector_id = 987654, currency_id = "BRL", live_mode = false,
-            status = "approved", transaction_amount = 49.90m, transaction_amount_refunded = 0,
+            status = "approved", transaction_amount = 49.90m, transaction_amount_refunded = 0m,
             external_reference = $"dn1:{payer.TenantId:N}:{payer.CompanyId:N}:{invoice:N}" };
         provider.Result = approved with { status = "pending" };
         Assert.Equal(HttpStatusCode.OK, await Notify("one"));
@@ -93,8 +93,31 @@ public sealed partial class IdentityTests
         Assert.Equal(HttpStatusCode.Conflict, await Notify("one"));
         Task<int> Count() => db.Session.RunAsync(payer, (ctx, ct) => ctx.Set<ApprovedPayment>().CountAsync(ct));
         Assert.Equal(0, await Count());
+        var refund = approved with { status = "refunded", transaction_amount_refunded = approved.transaction_amount };
+        provider.Result = refund;
+        Assert.Equal(HttpStatusCode.Conflict, await Notify("early"));
         provider.Result = approved;
         Assert.All(await Task.WhenAll(Notify("one"), Notify("one"), Notify("two")), code => Assert.Equal(HttpStatusCode.OK, code));
         Assert.Equal(1, await Count());
+        provider.Result = refund with { transaction_amount_refunded = 1m };
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, await Notify("partial"));
+        var sibling = db.Scope(payer.TenantId);
+        var otherInvoice = Ids.New();
+        await db.Session.RunAsync(sibling, (ctx, _) => {
+            ctx.Add(new Company(sibling.TenantId, sibling.CompanyId, "00000000060", "Sibling"));
+            ctx.Add(new BillingInvoice(sibling.TenantId, sibling.CompanyId, otherInvoice, 49.90m));
+            return Task.FromResult(true);
+        });
+        var billing = new TenantBilling(db.Session, TimeProvider.System);
+        await billing.ApplyApprovedAsync(sibling, otherInvoice, "other-approval", "other-payment", 49.90m);
+        await billing.ApplyFullRefundAsync(sibling, otherInvoice, "collision", "other-payment", 49.90m);
+        provider.Result = refund;
+        Assert.Equal(HttpStatusCode.Conflict, await Notify("collision"));
+        Assert.Equal(0, await db.Session.RunAsync(payer, (ctx, ct) => ctx.Set<PaymentRefund>().CountAsync(ct)));
+        Assert.All(await Task.WhenAll(Notify("refund"), Notify("refund"), Notify("retry")), code => Assert.Equal(HttpStatusCode.OK, code));
+        provider.Result = approved;
+        Assert.Equal(HttpStatusCode.OK, await Notify("late"));
+        Assert.Equal(1, await Count());
+        Assert.Equal(1, await db.Session.RunAsync(payer, (ctx, ct) => ctx.Set<PaymentRefund>().CountAsync(ct)));
     }
 }
