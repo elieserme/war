@@ -33,6 +33,7 @@ public sealed class AppDbContext : DbContext
         model.Entity<SeatClaim>().HasQueryFilter(x => x.TenantId == Scope.TenantId);
         model.Entity<SeatReservation>().HasQueryFilter(x => x.TenantId == Scope.TenantId);
         model.Entity<BillingInvoice>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);
+        model.Entity<RefundNotice>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);
         model.Entity<RefundCredit>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);
         model.Entity<PaymentRefund>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);
         model.Entity<ApprovedPayment>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);

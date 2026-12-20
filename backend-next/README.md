@@ -23,7 +23,7 @@ dotnet test tests/Decisao.Tests -c Release --no-build
 dotnet ef migrations has-pending-model-changes --project src/Decisao.Infrastructure --configuration Release --no-build
 ```
 
-A suíte verifica UUID v7, contexto ausente, A/B/A e duas empresas no mesmo contratante, SQL direto, filtros desativados, FKs compostas, auditoria, rollback e políticas nas seis tabelas. Aplica as migrations duas vezes e compara o modelo ao snapshot.
+A suíte verifica UUID v7, contexto ausente, A/B/A e duas empresas no mesmo contratante, SQL direto, filtros desativados, FKs compostas, auditoria, rollback e políticas nas sete tabelas. Aplica as migrations duas vezes e compara o modelo ao snapshot.
 
 ## Subir os hosts em desenvolvimento
 
@@ -205,7 +205,7 @@ A migration `Inventory` amplia o depósito da fundação e implementa a primeira
 
 ### Persistência e concorrência
 
-- As seis tabelas novas possuem chave por contratante, empresa e UUID v7, com RLS forçado. As FKs de saldo e movimento vinculam loja a depósito e produto a variação. A API limita as consultas às lojas autorizadas. O banco mantém um único saldo por depósito e variação e um custo por loja e variação.
+- As sete tabelas novas possuem chave por contratante, empresa e UUID v7, com RLS forçado. As FKs de saldo e movimento vinculam loja a depósito e produto a variação. A API limita as consultas às lojas autorizadas. O banco mantém um único saldo por depósito e variação e um custo por loja e variação.
 - `inventory.movement` registra os dados do item, quantidade com sinal, custo aplicado, saldo posterior, origem e operador. O papel da API só consulta e insere. Um gatilho recusa alteração e exclusão. Um estorno manual gera um lançamento oposto vinculado ao original.
 - `inventory.balance` separa físico, reserva e bloqueio, com disponível igual ao físico menos as duas retenções. `inventory.store_cost` calcula média móvel por estabelecimento e variação, arredondada para quatro casas. Saídas usam o custo médio vigente. A transferência interna mantém esse custo.
 - `inventory.lot` identifica lote ou série por variação e código. `inventory.lot_balance` registra quantidade e retenções por depósito. `inventory.document` mantém o estado das operações e suas linhas em JSONB, com número por tipo e empresa e identidade estável para repetição.
@@ -1293,7 +1293,7 @@ A tabela `ledger.late_sale_approval` mantém o histórico imutável por tenant, 
 
 Na virada do ciclo, a D23 preserva acessos e exige nova confirmação para contratar adicionais na pagadora. A [migration de aceite](src/Decisao.Infrastructure/Migrations/20261220115510_PreserveInvitationSeat.cs) mantém a reserva até o fim da transação de aceite. Os [testes de vagas](tests/Decisao.Tests/AnnualSeatTests.cs) cobrem uso acima do limite, confirmação pelo preço do novo ciclo e aceite sem vaga livre.
 
-`GET /v1/billing/annual-seats/history` lista as contratações da pagadora, inclusive de ciclos encerrados, para o proprietário ativo de todas as empresas do tenant. Retorna até dez `items` por página em ordem decrescente de ativação e UUID da operação. Envie `next` como `after` até receber `next` nulo. Um UUID fora do histórico retorna 422. Cada item traz a memória de cálculo, `operationId`, `invoiceId`, `paidAt` e `status` (`open`, `paid`, `partially_refunded`, `refunded` ou `no_charge`), o acumulado decimal `refundedAmount` e `refundedAt` quando houver estorno integral.
+`GET /v1/billing/annual-seats/history` lista as contratações da pagadora, inclusive de ciclos encerrados, para o proprietário ativo de todas as empresas do tenant. Retorna até dez `items` por página em ordem decrescente de ativação e UUID da operação. Envie `next` como `after` até receber `next` nulo. Um UUID fora do histórico retorna 422. Cada item traz a memória de cálculo, `operationId`, `invoiceId`, `paidAt` e `status` (`open`, `paid`, `partially_refunded`, `refunded` ou `no_charge`), o acumulado decimal `refundedAmount` e `refundedAt` quando houver estorno integral. O campo `pendingRefundAmount` mostra o maior acumulado sem baixa correspondente ou nulo quando não há pendência.
 
 `TenantBilling` é interno. O teste `RaceForLastSeatAndDeduplicateProviderApproval` usa conexões concorrentes e aprovações simuladas após a fronteira de verificação. O serviço não recebe notificações públicas, não movimenta dinheiro e não ativa limites em cadastros existentes. Faltam o ciclo da assinatura, o catálogo de planos, a verificação do provedor e o histórico completo de eventos. O identificador estável do ocupante deve ser resolvido pelo servidor.
 
@@ -1305,10 +1305,11 @@ Na virada do ciclo, a D23 preserva acessos e exige nova confirmação para contr
 | payment | Tenant, empresa pagadora e ID. Uma baixa integral por fatura e unicidade externa de pagamento e evento inicial para o provedor único. Leitura e inclusão na empresa. |
 | payment_refund | Tenant, empresa pagadora e ID interno da baixa formam a chave e referência ao pagamento. Índice único do evento. RLS forçado e somente SELECT e INSERT na empresa. Estorno integral auditado sem espelho offline. |
 | refund_credit | Chave por tenant, pagadora, baixa e acumulado. Referência à baixa na mesma empresa e índice único do evento. Crédito incremental auditado, RLS forçado, apenas SELECT e INSERT na pagadora, sem espelho offline. |
+| refund_notice | Chave por tenant, pagadora, fatura, pagamento externo e acumulado. Referência à fatura e índice único do evento. Aviso auditado com RLS forçado, apenas SELECT e INSERT na pagadora, sem espelho offline. |
 
 A projeção adicional `saas.seat_claim` acompanha a mesma transação das alterações auditadas de usuário e convite. Chave por tenant, empresa, tipo da origem e ID. Índice por tenant, chave derivada do e-mail normalizado e vencimento. O RLS permite contagem por tenant e escrita por gatilho na empresa atual. A migration exige visibilidade de todos os vínculos para preencher os cadastros anteriores. O papel de serviço precisa de SELECT e INSERT na projeção, UPDATE de expires_at e leitura de subscription e seat_reservation. Sem assinatura configurada, o fluxo anterior permanece sem limite. Com assinatura, o limite excedido retorna 409 user_limit_reached e a transação não envia convite. Não há sincronização desta projeção interna para os aplicativos.
 
-As seis tabelas têm RLS forçado e gravações auditadas. Não integram o espelho comercial dos aparelhos. O papel descartável dos testes recebe SELECT e INSERT nas seis tabelas e UPDATE apenas da expiração da vaga. O provisionamento de planos e faturas em produção exige separar os privilégios da plataforma.
+As sete tabelas têm RLS forçado e gravações auditadas. Não integram o espelho comercial dos aparelhos. O papel descartável dos testes recebe SELECT e INSERT nas sete tabelas e UPDATE apenas da expiração da vaga. O provisionamento de planos e faturas em produção exige separar os privilégios da plataforma.
 
 ### Vagas anuais proporcionais
 

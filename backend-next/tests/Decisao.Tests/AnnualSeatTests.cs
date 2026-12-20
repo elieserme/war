@@ -249,6 +249,26 @@ public sealed partial class IdentityTests
         Assert.Equal("0.00", lastRows[1].GetProperty("total").GetString());
         Assert.Null(secondPage.GetProperty("next").GetString());
 
+        var reviewInvoice = firstRows.First(x => Value(x, "status") == "open").GetProperty("invoiceId").GetGuid();
+        Assert.Null(await billing.ApplyFullRefundAsync(scope, reviewInvoice, "review", "review-pay", total));
+        async Task CheckReview(long capacity, string? pending)
+        {
+            var page = await Call(owner, history);
+            var row = page.GetProperty("items").EnumerateArray().Single(x => x.GetProperty("invoiceId").GetGuid() == reviewInvoice);
+            Assert.Equal(pending, row.GetProperty("pendingRefundAmount").GetString());
+            Assert.Equal(pending == null ? "refunded" : "open", Value(row, "status"));
+            await db.Session.RunAsync(db.Scope(tenant), async (ctx, ct) => {
+                Assert.Empty(await ctx.Set<RefundNotice>().IgnoreQueryFilters().ToListAsync(ct));
+                Assert.Equal(capacity, await ctx.Database.SqlQuery<long>(
+                    $"SELECT saas.additional_seats({today}) AS \"Value\"").SingleAsync(ct));
+                return true;
+            });
+        }
+        await CheckReview(10, order.expectedTotal);
+        await Task.WhenAll(billing.ApplyApprovedAsync(scope, reviewInvoice, "confirm-review", "review-pay", total),
+            billing.ApplyApprovedAsync(scope, reviewInvoice, "confirm-retry", "review-pay", total));
+        await CheckReview(9, null);
+
         var third = db.Scope(tenant) with { ActorId = actor };
         await db.Session.RunAsync(third, (ctx, _) => {
             ctx.Add(new Company(tenant, third.CompanyId, Cnpj.WithDigits("861042370033"), "Third"));

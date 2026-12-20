@@ -20,6 +20,9 @@ internal sealed record PaymentRefund(Guid TenantId, Guid CompanyId, Guid Approve
 internal sealed record RefundCredit(Guid TenantId, Guid CompanyId, Guid ApprovedPaymentId,
     decimal CumulativeAmount, decimal Amount, string EventId, DateTime RecordedAt) : ICompanyRow;
 
+internal sealed record RefundNotice(Guid TenantId, Guid CompanyId, Guid InvoiceId, string PaymentId,
+    decimal CumulativeAmount, string EventId, DateTime ReceivedAt) : ICompanyRow;
+
 internal static class BillingModel
 {
     internal static void Configure(ModelBuilder model)
@@ -74,7 +77,15 @@ internal static class BillingModel
         credit.Property(x => x.CumulativeAmount).HasPrecision(18, 2);
         credit.HasIndex(x => x.EventId).IsUnique();
 
-        foreach (var entity in new[] { plan.Metadata, seat.Metadata, claim.Metadata, bill.Metadata, paid.Metadata, refund.Metadata, credit.Metadata })
+        var notice = model.Entity<RefundNotice>();
+        notice.ToTable("refund_notice", "saas", t => t.HasCheckConstraint("ck_refund_notice_total", "cumulative_amount > 0"));
+        notice.HasKey(x => new { x.TenantId, x.CompanyId, x.InvoiceId, x.PaymentId, x.CumulativeAmount });
+        notice.HasOne<BillingInvoice>().WithMany().HasForeignKey(
+            x => new { x.TenantId, x.CompanyId, x.InvoiceId }).OnDelete(DeleteBehavior.Restrict);
+        notice.Property(x => x.CumulativeAmount).HasPrecision(18, 2);
+        notice.HasIndex(x => x.EventId).IsUnique();
+
+        foreach (var entity in new[] { plan.Metadata, seat.Metadata, claim.Metadata, bill.Metadata, paid.Metadata, refund.Metadata, credit.Metadata, notice.Metadata })
             foreach (var property in entity.GetProperties())
                 property.SetColumnName(JsonNamingPolicy.SnakeCaseLower.ConvertName(property.Name));
     }
@@ -113,11 +124,11 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
             return true;
         }, ct);
 
-    internal Task<Guid> ApplyFullRefundAsync(CompanyScope scope, Guid invoice, string eventId,
+    internal Task<Guid?> ApplyFullRefundAsync(CompanyScope scope, Guid invoice, string eventId,
         string paymentId, decimal amount, CancellationToken ct = default) =>
         ApplyRefundAsync(scope, invoice, eventId, paymentId, amount, amount, ct);
 
-    internal Task<Guid> ApplyRefundAsync(CompanyScope scope, Guid invoice, string eventId,
+    internal Task<Guid?> ApplyRefundAsync(CompanyScope scope, Guid invoice, string eventId,
         string paymentId, decimal amount, decimal cumulative, CancellationToken ct = default) =>
         session.RunAsync(scope, async (db, token) =>
         {
@@ -126,9 +137,25 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
             ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
             ArgumentException.ThrowIfNullOrWhiteSpace(paymentId);
             await Lock(db, token);
-            var payment = await db.Set<ApprovedPayment>().SingleOrDefaultAsync(x =>
-                x.InvoiceId == invoice && x.PaymentId == paymentId && x.Amount == amount, token)
-                ?? throw new PaymentConflict("No matching approved payment.");
+            var payment = await db.Set<ApprovedPayment>().SingleOrDefaultAsync(x => x.InvoiceId == invoice, token);
+            if (payment == null)
+            {
+                if (!await db.Set<BillingInvoice>().AnyAsync(x => x.Id == invoice && x.Total == amount, token) ||
+                    await db.Set<ApprovedPayment>().AnyAsync(x => x.PaymentId == paymentId, token))
+                    throw new PaymentConflict("Invoice or payment mismatch.");
+                var notices = db.Set<RefundNotice>();
+                if (await notices.AnyAsync(x => x.EventId == eventId &&
+                    (x.InvoiceId != invoice || x.PaymentId != paymentId || x.CumulativeAmount != cumulative), token) ||
+                    await db.Set<RefundCredit>().AnyAsync(x => x.EventId == eventId, token))
+                    throw new PaymentConflict("Conflicting notice.");
+                if (!await notices.AnyAsync(x => x.InvoiceId == invoice && x.PaymentId == paymentId &&
+                    x.CumulativeAmount >= cumulative, token))
+                    db.Add(new RefundNotice(scope.TenantId, scope.CompanyId, invoice, paymentId,
+                        cumulative, eventId, clock.GetUtcNow().UtcDateTime));
+                return (Guid?)null;
+            }
+            if (payment.PaymentId != paymentId || payment.Amount != amount)
+                throw new PaymentConflict("No matching approved payment.");
             var refunds = await db.Set<PaymentRefund>().Where(x =>
                 x.ApprovedPaymentId == payment.Id || x.EventId == eventId).ToListAsync(token);
             if (refunds.Any(x => x.ApprovedPaymentId != payment.Id))
@@ -140,13 +167,18 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
             if (cumulative <= previous) return payment.Id;
             if (await credits.AnyAsync(x => x.EventId == eventId, token))
                 throw new PaymentConflict("Conflicting refund event.");
-            var now = clock.GetUtcNow().UtcDateTime;
-            db.Add(new RefundCredit(scope.TenantId, scope.CompanyId, payment.Id,
-                cumulative, cumulative - previous, eventId, now));
-            if (cumulative == amount)
-                db.Add(new PaymentRefund(scope.TenantId, scope.CompanyId, payment.Id, eventId, now));
+            RecordCredit(db, payment, eventId, cumulative, previous);
             return payment.Id;
         }, ct);
+
+    private void RecordCredit(AppDbContext db, ApprovedPayment payment, string eventId, decimal cumulative, decimal previous)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        db.Add(new RefundCredit(payment.TenantId, payment.CompanyId, payment.Id,
+            cumulative, cumulative - previous, eventId, now));
+        if (cumulative == payment.Amount)
+            db.Add(new PaymentRefund(payment.TenantId, payment.CompanyId, payment.Id, eventId, now));
+    }
 
     // Only after provider verification. A payment is the settlement, never a mutable invoice flag.
     internal Task<Guid> ApplyApprovedAsync(CompanyScope scope, Guid invoice, string eventId,
@@ -171,6 +203,10 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
             var result = new ApprovedPayment(scope.TenantId, scope.CompanyId, invoice, Ids.New(),
                 eventId, paymentId, amount, clock.GetUtcNow().UtcDateTime);
             db.Add(result);
+            var pending = await db.Set<RefundNotice>().Where(x => x.InvoiceId == invoice && x.PaymentId == paymentId)
+                .OrderByDescending(x => x.CumulativeAmount).FirstOrDefaultAsync(token);
+            if (pending != null)
+                RecordCredit(db, result, pending.EventId, pending.CumulativeAmount, 0m);
             return result.Id;
         }, ct);
 }

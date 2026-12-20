@@ -84,7 +84,7 @@ public sealed partial class IdentityTests
         provider.Result = approved with { currency_id = "USD" };
         Assert.Equal(HttpStatusCode.UnprocessableEntity, await Notify("one"));
         provider.Result = approved with { transaction_amount_refunded = 1 };
-        Assert.Equal(HttpStatusCode.Conflict, await Notify("one"));
+        Assert.Equal(HttpStatusCode.Accepted, await Notify("early-one"));
         foreach (var invalid in new[] { -1m, 0.001m, 49.90m, 50m })
         {
             provider.Result = approved with { transaction_amount_refunded = invalid };
@@ -99,8 +99,11 @@ public sealed partial class IdentityTests
         Task<int> Count() => db.Session.RunAsync(payer, (ctx, ct) => ctx.Set<ApprovedPayment>().CountAsync(ct));
         Assert.Equal(0, await Count());
         var refund = approved with { status = "refunded", transaction_amount_refunded = approved.transaction_amount };
-        provider.Result = refund;
-        Assert.Equal(HttpStatusCode.Conflict, await Notify("early"));
+        provider.Result = approved with { transaction_amount_refunded = 2.25m };
+        Assert.All(await Task.WhenAll(Notify("early"), Notify("early"), Notify("early-retry")),
+            code => Assert.Equal(HttpStatusCode.Accepted, code));
+        Assert.Equal(2, await db.Session.RunAsync(payer, (ctx, ct) => ctx.Set<RefundNotice>().CountAsync(ct)));
+        Assert.Equal(0, await db.Session.RunAsync(payer, (ctx, ct) => ctx.Set<RefundCredit>().CountAsync(ct)));
         provider.Result = approved;
         Assert.All(await Task.WhenAll(Notify("one"), Notify("one"), Notify("two")), code => Assert.Equal(HttpStatusCode.OK, code));
         Assert.Equal(1, await Count());
@@ -114,7 +117,7 @@ public sealed partial class IdentityTests
         Assert.Equal(HttpStatusCode.OK, await Notify("stale"));
         Task<decimal[]> Credits() => db.Session.RunAsync(payer, (ctx, ct) => ctx.Set<RefundCredit>()
             .OrderBy(x => x.CumulativeAmount).Select(x => x.Amount).ToArrayAsync(ct));
-        Assert.Equal(new[] { 10.25m, 9.75m }, await Credits());
+        Assert.Equal(new[] { 2.25m, 8m, 9.75m }, await Credits());
         var sibling = db.Scope(payer.TenantId);
         var otherInvoice = Ids.New();
         await db.Session.RunAsync(sibling, (ctx, _) => {
@@ -133,8 +136,17 @@ public sealed partial class IdentityTests
         Assert.Equal(HttpStatusCode.OK, await Notify("late"));
         provider.Result = approved with { transaction_amount_refunded = 35m };
         Assert.Equal(HttpStatusCode.OK, await Notify("late-partial"));
-        Assert.Equal(new[] { 10.25m, 9.75m, 29.90m }, await Credits());
+        Assert.Equal(new[] { 2.25m, 8m, 9.75m, 29.90m }, await Credits());
         Assert.Equal(1, await Count());
         Assert.Equal(1, await db.Session.RunAsync(payer, (ctx, ct) => ctx.Set<PaymentRefund>().CountAsync(ct)));
+        var unmatched = Ids.New();
+        await db.Session.RunAsync(payer, (ctx, _) => {
+            ctx.Add(new BillingInvoice(payer.TenantId, payer.CompanyId, unmatched, 49.90m));
+            return Task.FromResult(true);
+        });
+        Assert.Null(await billing.ApplyFullRefundAsync(payer, unmatched, "notice-a", "payment-a", 49.90m));
+        var different = await billing.ApplyApprovedAsync(payer, unmatched, "approval-b", "payment-b", 49.90m);
+        Assert.False(await db.Session.RunAsync(payer, (ctx, ct) => ctx.Set<RefundCredit>()
+            .AnyAsync(x => x.ApprovedPaymentId == different, ct)));
     }
 }

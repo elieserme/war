@@ -52,6 +52,8 @@ internal sealed partial class AuthFlow
                     select new { addon.OperationId, addon.InvoiceId, addon.Quantity, addon.ActivationDate,
                         addon.StartDate, addon.RenewalDate, cycle.AnnualUnitPrice,
                         Total = (decimal?)bill.Total, PaidAt = (DateTime?)paid.ApprovedAt,
+                        Pending = db.Set<RefundNotice>().Where(x => x.InvoiceId == addon.InvoiceId &&
+                            (paid == null || x.PaymentId != paid.PaymentId)).Max(x => (decimal?)x.CumulativeAmount),
                         Credit = db.Set<RefundCredit>().Where(x => x.ApprovedPaymentId == paid.Id)
                             .Max(x => (decimal?)x.CumulativeAmount),
                         RefundedAt = (DateTime?)reversed.RefundedAt };
@@ -63,6 +65,7 @@ internal sealed partial class AuthFlow
             remainingDays = row.RenewalDate.DayNumber - row.ActivationDate.DayNumber,
             total = SeatMoney(row.Total ?? 0m), row.PaidAt,
             row.RefundedAt,
+            pendingRefundAmount = row.Pending.HasValue ? SeatMoney(row.Pending.Value) : null,
             refundedAmount = SeatMoney((row.RefundedAt != null ? row.Total : row.Credit) ?? 0m),
             status = row.InvoiceId == null ? "no_charge" : row.RefundedAt != null ? "refunded" :
                 row.Credit != null ? "partially_refunded" :

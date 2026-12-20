@@ -97,6 +97,8 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                 Subscription plan when plan.TenantId == s.TenantId && e.State == EntityState.Added => new { plan.PlanVersionId, plan.UserLimit },
                 SeatReservation seat when seat.TenantId == s.TenantId => new { seat.SubjectId, seat.ExpiresAt },
                 BillingInvoice bill when InScope(bill, s) && e.State == EntityState.Added => new { bill.Id, bill.Total },
+                RefundNotice notice when InScope(notice, s) && e.State == EntityState.Added =>
+                    new { notice.InvoiceId, notice.CumulativeAmount, notice.ReceivedAt },
                 RefundCredit credit when InScope(credit, s) && e.State == EntityState.Added =>
                     new { credit.ApprovedPaymentId, credit.CumulativeAmount, credit.Amount, credit.RecordedAt },
                 PaymentRefund refund when InScope(refund, s) && e.State == EntityState.Added => new { refund.ApprovedPaymentId, refund.RefundedAt },
