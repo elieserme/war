@@ -14,7 +14,17 @@ A [cobrança atual](../10-plataforma-e-cobranca.md) usa assinatura por empresa. 
 | `payment`, `webhook_event` | Conciliação com Mercado Pago e repetição segura de eventos |
 | `partner`, `partner_commission`, `coupon` | Indicações, comissões e descontos versionados |
 
-Começar com teste configurável de 14 dias. Upgrade imediato, downgrade programado para o próximo ciclo se o uso couber. Definir o tratamento proporcional dos adicionais anuais antes da cobrança real. A mensalidade do decisao.net pertence ao financeiro da plataforma.
+Começar com teste configurável de 14 dias. Upgrade imediato, downgrade programado para o próximo ciclo se o uso couber. A mensalidade do decisao.net pertence ao financeiro da plataforma.
+
+## Vagas adicionais no plano anual
+
+Pela [D22](DECISIONS.md), a contratação exige propriedade ativa em todas as empresas do tenant e uma sessão na empresa pagadora. A [tela de assinatura](../../frontend/src/pages/settings/annual-seats.tsx) apresenta a simulação antes da confirmação. A data de ativação é o dia da confirmação no horário de São Paulo. O dia da renovação pertence ao ciclo seguinte.
+
+O [cálculo](../../backend-next/src/Decisao.Domain/AnnualSeatCharge.cs) multiplica o preço anual unitário pela quantidade e pelos dias restantes, divide pelos dias reais do ciclo e arredonda uma vez para centavos, com meio centavo para cima. Um ciclo de 01/01/2024 a 01/01/2025 tem 366 dias. Duas vagas de R$ 366,00 anuais ativadas em 29/02/2024 custam R$ 614,00 pelos 307 dias restantes. O vencimento continua em 01/01/2025. Se o total arredondado for zero, registra-se a ativação sem fatura de valor zero.
+
+O ciclo e seu preço são provisionados pela plataforma. A tabela `saas.annual_seat_cycle` tem chave de tenant e início, referência à assinatura e à pagadora e restrição de exclusão para impedir ciclos simultâneos. `saas.seat_addon` tem chave de tenant e operação, referência ao ciclo e índice único para a fatura quando houver. O índice de vigência atende à soma de vagas. Ambas usam RLS forçado por tenant e pagadora, sem atualização ou exclusão pelo papel da API. As outras empresas consultam somente a quantidade adicional agregada. A capacidade se soma ao limite contratado enquanto o adicional estiver vigente e não altera o limite base.
+
+Ativação, fatura local e auditoria usam a mesma transação e o mesmo bloqueio dos convites. O mesmo ID de operação e os mesmos dados devolvem a contratação original. Uma simulação vencida não autoriza novo valor. A tela reutiliza o ID ao repetir uma confirmação sem resposta na mesma aba, inclusive após recarregar a página, sem reenviar automaticamente. São registros da plataforma, sem espelho offline. A cobrança externa e a renovação automática de vagas não são executadas por esse fluxo.
 
 ## Notificações de pagamentos em homologação
 

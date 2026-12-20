@@ -28,6 +28,8 @@ public sealed class AppDbContext : DbContext
         model.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         BillingModel.Configure(model);
         model.Entity<Subscription>().HasQueryFilter(x => x.TenantId == Scope.TenantId);
+        model.Entity<AnnualSeatCycle>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);
+        model.Entity<SeatAddon>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);
         model.Entity<SeatClaim>().HasQueryFilter(x => x.TenantId == Scope.TenantId);
         model.Entity<SeatReservation>().HasQueryFilter(x => x.TenantId == Scope.TenantId);
         model.Entity<BillingInvoice>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);

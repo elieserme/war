@@ -90,6 +90,10 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                         before = new { Ncm = e.OriginalValues[nameof(Product.Ncm)], Cest = e.OriginalValues[nameof(Product.Cest)],
                             Origin = e.OriginalValues[nameof(Product.Origin)] },
                         after = new { p.Ncm,p.Cest,p.Origin } },
+                AnnualSeatCycle cycle when InScope(cycle, s) && e.State == EntityState.Added =>
+                    new { cycle.StartDate, cycle.RenewalDate, cycle.AnnualUnitPrice },
+                SeatAddon addon when InScope(addon, s) && e.State == EntityState.Added =>
+                    new { addon.OperationId, addon.InvoiceId, addon.Quantity, addon.StartDate, addon.ActivationDate, addon.RenewalDate },
                 Subscription plan when plan.TenantId == s.TenantId && e.State == EntityState.Added => new { plan.PlanVersionId, plan.UserLimit },
                 SeatReservation seat when seat.TenantId == s.TenantId => new { seat.SubjectId, seat.ExpiresAt },
                 BillingInvoice bill when InScope(bill, s) && e.State == EntityState.Added => new { bill.Id, bill.Total },

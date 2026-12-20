@@ -61,7 +61,7 @@ internal sealed class PaymentConflict(string message) : InvalidOperationExceptio
 
 internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
 {
-    private static Task Lock(AppDbContext db, CancellationToken ct) => db.Database.ExecuteSqlAsync(
+    internal static Task Lock(AppDbContext db, CancellationToken ct) => db.Database.ExecuteSqlAsync(
         $"SELECT pg_advisory_xact_lock(hashtextextended({db.Scope.TenantId.ToString()}, 75))", ct);
 
     internal Task<bool> ReserveAsync(CompanyScope scope, Guid subject, DateTime expiresAt, CancellationToken ct = default) =>
@@ -77,9 +77,12 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
             var current = await seats.SingleOrDefaultAsync(x => x.SubjectId == subject, token);
             if (current != null && current.ExpiresAt >= expiresAt) return true;
             var limit = await db.Set<Subscription>().Select(x => x.UserLimit).SingleAsync(token);
+            var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(now, "America/Sao_Paulo"));
+            var additional = await db.Database.SqlQuery<long>(
+                $"SELECT saas.additional_seats({day}) AS \"Value\"").SingleAsync(token);
             var identities = await db.Set<SeatClaim>().Where(x => x.ExpiresAt == null || x.ExpiresAt > now)
                 .Select(x => x.SubjectKey).Distinct().CountAsync(token);
-            if (identities + await seats.CountAsync(x => x.SubjectId != subject && x.ExpiresAt > now, token) >= limit)
+            if (identities + await seats.CountAsync(x => x.SubjectId != subject && x.ExpiresAt > now, token) >= limit + additional)
                 return false;
             var next = new SeatReservation(scope.TenantId, subject, expiresAt);
             if (current == null) db.Add(next);

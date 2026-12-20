@@ -88,6 +88,8 @@ internal static class AuthRoutes
         var admin = api.MapGroup("").RequireAuthorization();
         admin.MapCommercial();
         admin.MapFiscal();
+        admin.MapGet("/billing/annual-seats/quote", (int quantity, AuthFlow flow) => flow.AnnualSeats(quantity));
+        admin.MapPost("/billing/annual-seats", (AnnualSeatOrder order, AuthFlow flow) => flow.AnnualSeats(order.Quantity, order));
         admin.MapGet("/stores", (AuthFlow flow) => flow.Stores());
         secure.MapPut("/me", (EditAccount input, AuthFlow flow) => flow.Edit(input));
         admin.MapDelete("/users/invitations/{id:guid}", (Guid id, AuthFlow flow) => flow.CancelInvitation(id));
