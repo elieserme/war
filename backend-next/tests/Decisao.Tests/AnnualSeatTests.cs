@@ -46,17 +46,8 @@ public sealed class AnnualSeatChargeTests
 
 public sealed partial class IdentityTests
 {
-    [Fact]
-    public async Task AnnualSeatOrderIsScopedIdempotentAndAvailableToSiblingInvitations()
+    private async Task<Guid> AnnualPayer(Guid actor, string document)
     {
-        var document = Cnpj.WithDigits("861042370031");
-        var sibling = Cnpj.WithDigits("861042370032");
-        using var owner = Client();
-        var signup = await Call(owner, "signup", Signup(document), 201);
-        Use(owner, signup);
-        var actor = Id(signup.GetProperty("user"));
-        var tenant = await VerticalTenant(actor);
-        await AddSiblingCompany(actor, sibling);
         Guid payer;
         await using (var conn = await db.Source.OpenConnectionAsync())
         await using (var tx = await conn.BeginTransactionAsync())
@@ -70,6 +61,72 @@ public sealed partial class IdentityTests
             payer = Assert.IsType<Guid>(await cmd.ExecuteScalarAsync());
             await tx.CommitAsync();
         }
+        return payer;
+    }
+
+    [Fact]
+    public async Task AnnualSeatRenewalPreservesAccessAndReservationsUntilNewPurchase()
+    {
+        var document = Cnpj.WithDigits("861042370034");
+        using var owner = Client();
+        var signup = await Call(owner, "signup", Signup(document), 201);
+        Use(owner, signup);
+        var actor = Id(signup.GetProperty("user"));
+        var tenant = await VerticalTenant(actor);
+        var payer = await AnnualPayer(actor, document);
+        var scope = new CompanyScope(tenant, payer, actor, Ids.New());
+        const string invite = "../users/invitations";
+        const string orders = "../billing/annual-seats";
+        var roleIds = new[] { Id((await Call(owner, "../roles")).EnumerateArray().Single(r => Value(r, "code") == "seller")) };
+        async Task Accept(HttpClient client, string email)
+        {
+            var token = await Link(email, "invite");
+            Use(client, await Call(client, "invitations/" + token + "/accept", new { name = "Guest", password = Password }));
+        }
+        using var existing = Client();
+        using var pending = Client();
+        var activeEmail = Email("renew-active");
+        var reserved = Email("renew-reserved");
+        await Call(owner, invite, new { email = activeEmail, roleIds }, 201);
+        await Accept(existing, activeEmail);
+        await Call(owner, invite, new { email = reserved, roleIds }, 201);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "America/Sao_Paulo"));
+        var start = today.AddDays(-5);
+        var previous = start.AddYears(-1);
+        await db.Session.RunAsync(scope, async (ctx, ct) => {
+            await ctx.Database.ExecuteSqlAsync($"SELECT set_config('app.actor_id', {actor.ToString()}, true)", ct);
+            ctx.Add(new Subscription(tenant, Ids.New(), 1));
+            ctx.Add(new AnnualSeatCycle(tenant, payer, previous, start, 0.01m));
+            ctx.Add(new SeatAddon(tenant, payer, Ids.New(), previous, start, start.AddDays(-1), 3, null));
+            ctx.Add(new AnnualSeatCycle(tenant, payer, start, start.AddYears(1), 120m));
+            return true;
+        });
+        await Call(existing, "me");
+        var extra = new { email = Email("renew-extra"), roleIds };
+        await Call(owner, invite, extra, 409);
+        await Accept(pending, reserved);
+        await Call(pending, "me");
+        var quote = await Call(owner, orders + "/quote?quantity=3");
+        Assert.Equal("120.00", Value(quote, "annualUnitPrice"));
+        Assert.Single((await Call(owner, orders + "/history")).GetProperty("items").EnumerateArray());
+        await Call(owner, invite, extra, 409);
+        await Call(owner, orders, new { operationId = Ids.New(), quantity = 3, activationDate = today,
+            renewalDate = start.AddYears(1), annualUnitPrice = "120.00", expectedTotal = Value(quote, "total") });
+        await Call(owner, invite, extra, 201);
+    }
+
+    [Fact]
+    public async Task AnnualSeatOrderIsScopedIdempotentAndAvailableToSiblingInvitations()
+    {
+        var document = Cnpj.WithDigits("861042370031");
+        var sibling = Cnpj.WithDigits("861042370032");
+        using var owner = Client();
+        var signup = await Call(owner, "signup", Signup(document), 201);
+        Use(owner, signup);
+        var actor = Id(signup.GetProperty("user"));
+        var tenant = await VerticalTenant(actor);
+        await AddSiblingCompany(actor, sibling);
+        var payer = await AnnualPayer(actor, document);
         var scope = new CompanyScope(tenant, payer, actor, Ids.New());
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "America/Sao_Paulo"));
         var start = today.AddMonths(-3);

@@ -36,6 +36,7 @@ it('reviews the exact quote before invoicing and retries the same operation', as
   try {
     await vi.waitFor(() => expect(host.textContent).toContain('1 de 366'));
     expect(host.textContent).toContain('01/01/2025');
+    expect(host.textContent).toContain('nova confirmação na empresa pagadora');
     click('Revisar contratação');
     await vi.waitFor(() =>
       expect(host.textContent).toContain('Confirmar contratação'),

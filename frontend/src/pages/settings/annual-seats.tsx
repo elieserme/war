@@ -200,7 +200,9 @@ export function AnnualSeats({
             <p className="text-sm text-muted-foreground">
               O cálculo inclui o dia da ativação e termina na véspera da
               renovação. As vagas são compartilhadas entre as empresas da
-              assinatura.
+              assinatura. No próximo ciclo, as vagas adicionais exigem nova
+              confirmação na empresa pagadora. Os acessos existentes continuam
+              ativos. Sem saldo de vagas, novos usuários ficam bloqueados.
             </p>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
               <span>

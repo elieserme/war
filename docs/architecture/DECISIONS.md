@@ -39,6 +39,8 @@
 
 - D22 (19/12/2026). Na [assinatura anual](07-saas.md), cobrar vagas adicionais pelos dias restantes do ciclo, incluindo a ativação e excluindo o dia da renovação. Manter o vencimento original. Só pode confirmar o proprietário ativo de todas as empresas do tenant na sessão da empresa pagadora. A regra substitui a pendência de proporcionalidade anual e amplia a capacidade disponível para a contagem de D17. A autorização usa o critério de propriedade de D21 por decisão explícita para cobrança. Os [testes](../../backend-next/tests/Decisao.Tests/AnnualSeatTests.cs) cobrem ano bissexto, limites, concorrência e perda de autoridade.
 
+- D23 (20/12/2026). As [vagas adicionais anuais](07-saas.md) da D22 encerram sua vigência na renovação. O provisionamento do preço do ciclo seguinte exige nova confirmação na pagadora para contratar vagas. Preservar os acessos existentes e as reservas válidas da D17. Sem capacidade livre, bloquear operações que aumentem a ocupação. O aceite de um convite reservado transfere a vaga ao usuário.
+
 ## Validações em aberto
 
 | Tema | Evidência para fechar |
