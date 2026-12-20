@@ -4,7 +4,7 @@ import QRCode from "qrcode";
 import { EmailOutlined, LockOutlined, Login as LoginIcon, PhonelinkLockOutlined } from "@mui/icons-material";
 import { Alert, Box, Button, Card, CardContent, InputAdornment, Link, TextField, Typography } from "@mui/material";
 
-import { api, type AuthResponse, type Challenge } from "../api";
+import { api, nextPlatform, type AuthResponse, type Challenge } from "../api";
 import { useAuth } from "../auth";
 import { BrandLogo } from "../components/Brand";
 import { errorMessage } from "../components/common";
@@ -21,6 +21,9 @@ export const Login = () => {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [recover, setRecover] = useState(false);
+  const [enrolled, setEnrolled] = useState<AuthResponse | null>(null);
+  const recovering = nextPlatform && (recover || challenge?.step === "recovery");
   const [qr, setQr] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,12 +51,25 @@ export const Login = () => {
   const signin = (event: FormEvent) =>
     run(event, async () => {
       setChallenge(await api.post<Challenge>("/auth/signin", { email, password }));
+      setPassword("");
+      setRecover(false);
       setCode("");
     });
 
   const verify = (event: FormEvent) =>
     run(event, async () => {
-      signedIn(await api.post<AuthResponse>("/auth/verify", { challenge: challenge?.challenge, code }));
+      const input = { challenge: challenge?.challenge, code };
+      if (recovering) {
+        setChallenge(await api.post<Challenge>("/auth/recover", input));
+        setRecover(false);
+        setCode("");
+        return;
+      }
+      const auth = await api.post<AuthResponse>("/auth/verify", input);
+      setChallenge(null);
+      setCode("");
+      if (nextPlatform && auth.recoveryCodes?.length) setEnrolled(auth);
+      else signedIn(auth);
     });
 
   return (
@@ -77,7 +93,14 @@ export const Login = () => {
             </Alert>
           )}
 
-          {!challenge ? (
+          {enrolled ? (
+            <Box>
+              <Typography variant="h6">Códigos de recuperação</Typography>
+              <Typography variant="body2">Guarde os códigos em local seguro. Cada um funciona uma vez e esta tela não será exibida novamente para este conjunto.</Typography>
+              <Box component="pre" sx={{ my: 2, fontSize: 16, userSelect: "all" }}>{enrolled.recoveryCodes?.join("\n")}</Box>
+              <Button fullWidth variant="contained" onClick={() => signedIn(enrolled)}>Guardei os códigos</Button>
+            </Box>
+          ) : !challenge ? (
             <Box component="form" onSubmit={signin}>
               <TextField
                 label="E-mail"
@@ -107,7 +130,9 @@ export const Login = () => {
             </Box>
           ) : (
             <Box component="form" onSubmit={verify}>
-              {challenge.step === "setup" ? (
+              {recovering ? (
+                <Typography variant="body2">Use um código descartável para encerrar as sessões anteriores e configurar outro autenticador. Se não tiver códigos, solicite a redefinição a outro administrador.</Typography>
+              ) : challenge.step === "setup" ? (
                 <>
                   <Typography variant="subtitle2" gutterBottom>
                     Configure o segundo fator
@@ -129,22 +154,27 @@ export const Login = () => {
                 </Typography>
               )}
               <TextField
-                label="Código"
+                label={recovering ? "Código de recuperação" : "Código"}
                 fullWidth
                 required
                 autoFocus
                 margin="normal"
                 autoComplete="one-time-code"
                 value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                onChange={(e) => setCode(recovering ? e.target.value.slice(0, 24) : e.target.value.replace(/\D/g, "").slice(0, 6))}
                 slotProps={{
-                  htmlInput: { inputMode: "numeric", pattern: "[0-9]{6}", style: { letterSpacing: 6, fontSize: 20 } },
+                  htmlInput: recovering ? { autoCapitalize: "none", spellCheck: false } : { inputMode: "numeric", pattern: "[0-9]{6}", style: { letterSpacing: 6, fontSize: 20 } },
                   input: { startAdornment: <InputAdornment position="start"><PhonelinkLockOutlined /></InputAdornment> },
                 }}
               />
-              <Button type="submit" fullWidth variant="contained" size="large" disabled={busy || code.length !== 6} sx={{ mt: 2 }}>
-                {busy ? "Verificando…" : "Entrar"}
+              <Button type="submit" fullWidth variant="contained" size="large" disabled={busy || (recovering ? code.replace(/[- ]/g, "").length !== 10 : code.length !== 6)} sx={{ mt: 2 }}>
+                {busy ? "Verificando…" : recovering ? "Configurar novo autenticador" : "Entrar"}
               </Button>
+              {nextPlatform && challenge.step === "totp" && (
+                <Button fullWidth disabled={busy} onClick={() => { setCode(""); setRecover(!recover); }}>
+                  {recovering ? "Usar aplicativo autenticador" : "Usar código de recuperação"}
+                </Button>
+              )}
               <Box sx={{ textAlign: "center", mt: 2 }}>
                 <Link component="button" type="button" variant="body2" onClick={() => setChallenge(null)}>
                   Voltar

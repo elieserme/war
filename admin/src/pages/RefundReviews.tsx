@@ -11,6 +11,7 @@ import {
 } from "@mui/material";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import { ResetFactor } from "./ResetFactor";
 import { errorMessage } from "../components/common";
 
 type Notice = { paymentId: string; cumulativeAmount: string };
@@ -79,6 +80,7 @@ export function RefundReviews() {
           <Typography variant="h6">decisao.net · Plataforma</Typography>
           <Button onClick={() => void signOut()}>Sair</Button>
         </Stack>
+        <ResetFactor />
         <Typography variant="h4" component="h1">
           Revisão de reembolsos
         </Typography>

@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220140051_PlatformIdentity";
+    public override string LastMigrationId => "20261220191914_PlatformRecovery";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4881,6 +4881,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("protected_secret");
 
+                b.PrimitiveCollection<List<string>>("Recovery")
+                    .IsRequired()
+                    .HasColumnType("text[]")
+                    .HasColumnName("recovery");
+
+                b.Property<bool>("RecoveryRequired")
+                    .HasColumnType("boolean")
+                    .HasColumnName("recovery_required");
+
                 b.HasKey("Id");
 
                 b.HasIndex("ChallengeHash")
@@ -4910,15 +4919,29 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("action");
 
+                b.Property<Guid?>("AdministratorId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("administrator_id");
+
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
 
+                b.Property<string>("Reason")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("reason");
+
                 b.HasKey("Id");
+
+                b.HasIndex("AdministratorId");
 
                 b.HasIndex("AccountId", "CreatedAt");
 
-                b.ToTable("audit", "platform");
+                b.ToTable("audit", "platform", t =>
+                    {
+                        t.HasCheckConstraint("ck_platform_reset", "(action = 'factor_reset' AND administrator_id IS NOT NULL AND administrator_id <> account_id AND reason IS NOT NULL AND length(btrim(reason)) BETWEEN 1 AND 500) OR (action <> 'factor_reset' AND administrator_id IS NULL AND reason IS NULL)");
+                    });
             });
 
         modelBuilder.Entity("Decisao.Infrastructure.PlatformSession", b =>
@@ -6575,6 +6598,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("AccountId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+
+                b.HasOne("Decisao.Infrastructure.PlatformAccount", null)
+                    .WithMany()
+                    .HasForeignKey("AdministratorId")
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
         modelBuilder.Entity("Decisao.Infrastructure.PlatformSession", b =>

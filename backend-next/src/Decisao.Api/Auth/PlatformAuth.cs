@@ -47,6 +47,7 @@ internal sealed class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvi
     private readonly IDataProtector protector = provider.CreateProtector("Decisao.Platform.Totp.v1");
     private sealed record Login(string Email, string Password);
     private sealed record VerifyInput(string Challenge, string Code);
+    private sealed record ResetInput(string Email, string Reason);
     private sealed record RefreshInput(string RefreshToken);
     private static string Token() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     internal static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
@@ -70,6 +71,10 @@ internal sealed class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvi
             auth.SignIn(input, ct)).RequireRateLimiting("login");
         routes.MapPost("/verify", (VerifyInput input, PlatformAuth auth, CancellationToken ct) =>
             auth.Verify(input, ct)).RequireRateLimiting("login");
+        routes.MapPost("/recover", (VerifyInput input, PlatformAuth auth, CancellationToken ct) =>
+            auth.Recover(input, ct)).RequireRateLimiting("login");
+        routes.MapPost("/reset-factor", (ResetInput input, HttpContext http, PlatformAuth auth, CancellationToken ct) =>
+            auth.Reset(input, http, ct)).RequireAuthorization(Scheme).RequireRateLimiting("login");
         routes.MapPost("/refresh", (RefreshInput input, PlatformAuth auth, CancellationToken ct) =>
             auth.Rotate(input, false, ct)).RequireRateLimiting("login");
         routes.MapPost("/signout", (RefreshInput input, PlatformAuth auth, CancellationToken ct) =>
@@ -129,15 +134,73 @@ internal sealed class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvi
         var valid = Passwords.VerifyHashedPassword(account ?? Dummy, account?.PasswordHash ?? DummyHash, input.Password);
         if (account == null || !account.Active || account.LockedUntil > DateTime.UtcNow) return Denied();
         if (valid == PasswordVerificationResult.Failed) return Failure(db, account);
-        var setup = account.LastStep < 0;
+        if (account.RecoveryRequired) account.ProtectedSecret = null;
+        PlatformIdentity.Audit(db, account, "challenge_created");
+        return Challenge(account, account.LastStep < 0 && !account.RecoveryRequired);
+    }, ct);
+
+    private IResult Challenge(PlatformAccount account, bool setup)
+    {
         var secret = setup ? Totp.NewSecret() : null;
         if (secret != null) account.ProtectedSecret = protector.Protect(secret);
         var challenge = Token();
         account.ChallengeHash = Hash(challenge);
         account.ChallengeExpiresAt = DateTime.UtcNow.AddMinutes(5);
-        PlatformIdentity.Audit(db, account, "challenge_created");
-        return Results.Ok(new { step = setup ? "setup" : "totp", challenge, account.ChallengeExpiresAt, secret,
-            otpauthUrl = secret == null ? null : Totp.Url("decisao.net admin", email, secret) });
+        return Results.Ok(new { step = setup ? "setup" : account.RecoveryRequired ? "recovery" : "totp",
+            challenge, account.ChallengeExpiresAt, secret,
+            otpauthUrl = secret == null ? null : Totp.Url("decisao.net admin", account.Email, secret) });
+    }
+
+    private static async Task RevokeSessions(AppDbContext db, Guid account, CancellationToken ct)
+    {
+        foreach (var session in await db.Set<PlatformSession>().Where(x => x.AccountId == account && !x.Revoked).ToListAsync(ct))
+            session.Revoked = true;
+    }
+
+    private Task<IResult> Recover(VerifyInput input, CancellationToken ct) => PlatformIdentity.Run<IResult>(source, async db =>
+    {
+        if (input.Challenge?.Length != 64) return Denied();
+        var hash = Hash(input.Challenge);
+        var account = await db.Set<PlatformAccount>().FromSql(
+            $"SELECT * FROM platform.account WHERE challenge_hash = {hash} FOR UPDATE").SingleOrDefaultAsync(ct);
+        var now = DateTime.UtcNow;
+        if (account == null || !account.Active || account.LockedUntil > now || !(account.ChallengeExpiresAt > now) ||
+            (account.LastStep < 0 && account.ProtectedSecret != null)) return Denied();
+        if (string.IsNullOrWhiteSpace(input.Code) || !RecoveryCodes.Take(account.Recovery, input.Code))
+            return Failure(db, account);
+        await RevokeSessions(db, account.Id, ct);
+        account.LastStep = -1;
+        account.RecoveryRequired = true;
+        PlatformIdentity.Audit(db, account, "recovery_code_used");
+        return Challenge(account, true);
+    }, ct);
+
+    private Task<IResult> Reset(ResetInput input, HttpContext http, CancellationToken ct) => PlatformIdentity.Run<IResult>(source, async db =>
+    {
+        if (string.IsNullOrWhiteSpace(input.Email) || string.IsNullOrWhiteSpace(input.Reason) ||
+            input.Reason.Trim().Length > 500) return Results.UnprocessableEntity();
+        var actor = (PlatformAccount)http.Items[typeof(PlatformAccount)]!;
+        var email = input.Email.Trim().ToLowerInvariant();
+        if (email == actor.Email) return Results.Forbid(authenticationSchemes: [Scheme]);
+        var accounts = await db.Set<PlatformAccount>().FromSql(
+            $"SELECT * FROM platform.account WHERE id = {actor.Id} OR email = {email} ORDER BY id FOR UPDATE").ToListAsync(ct);
+        var access = Hash(http.Request.Headers.Authorization.ToString()[7..]);
+        if (!accounts.Any(x => x.Id == actor.Id && x.Active && x.LastStep >= 0) ||
+            !await db.Set<PlatformSession>().AnyAsync(x => x.AccountId == actor.Id && x.AccessHash == access &&
+                !x.Revoked && x.AccessExpiresAt > DateTime.UtcNow && x.ExpiresAt > DateTime.UtcNow, ct)) return Denied();
+        var target = accounts.SingleOrDefault(x => x.Email == email && x.Active);
+        if (target == null) return Results.NotFound();
+        if (target.LastStep < 0 && !target.RecoveryRequired) return Results.Conflict();
+        await RevokeSessions(db, target.Id, ct);
+        target.Recovery.Clear();
+        target.RecoveryRequired = false;
+        target.LastStep = -1;
+        target.ProtectedSecret = null;
+        target.ChallengeHash = null;
+        target.ChallengeExpiresAt = null;
+        db.SelectScope(db.Scope with { ActorId = target.Id });
+        db.Add(new PlatformAudit(Ids.New(), target.Id, "factor_reset", DateTime.UtcNow, actor.Id, input.Reason.Trim()));
+        return Results.NoContent();
     }, ct);
 
     private Task<IResult> Verify(VerifyInput input, CancellationToken ct) => PlatformIdentity.Run<IResult>(source, async db =>
@@ -151,6 +214,14 @@ internal sealed class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvi
             !(account.ChallengeExpiresAt > now)) return Denied();
         var step = Totp.Check(protector.Unprotect(account.ProtectedSecret), input.Code ?? "", now, account.LastStep);
         if (step == null) return Failure(db, account);
+        List<string>? recoveryCodes = null;
+        if (account.LastStep < 0 || account.Recovery.Count == 0)
+        {
+            var generated = RecoveryCodes.New();
+            account.Recovery = generated.Hashes;
+            recoveryCodes = generated.Codes;
+        }
+        account.RecoveryRequired = false;
         account.LastStep = step.Value;
         account.LastLoginAt = now;
         account.Failures = 0;
@@ -158,17 +229,18 @@ internal sealed class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvi
         account.ChallengeHash = null;
         account.ChallengeExpiresAt = null;
         PlatformIdentity.Audit(db, account, "mfa_verified");
-        return Issue(db, account, Ids.New(), now.AddHours(8));
+        return Issue(db, account, Ids.New(), now.AddHours(8), recoveryCodes);
     }, ct);
 
-    private static IResult Issue(AppDbContext db, PlatformAccount account, Guid family, DateTime expires)
+    private static IResult Issue(AppDbContext db, PlatformAccount account, Guid family, DateTime expires,
+        List<string>? recoveryCodes = null)
     {
         var accessToken = Token();
         var refreshToken = Token();
         db.Add(new PlatformSession { AccountId = account.Id, FamilyId = family,
             AccessHash = Hash(accessToken), RefreshHash = Hash(refreshToken),
             AccessExpiresAt = DateTime.UtcNow.AddMinutes(15), ExpiresAt = expires });
-        return Results.Ok(new { accessToken, refreshToken, account = Profile(account) });
+        return Results.Ok(new { accessToken, refreshToken, account = Profile(account), recoveryCodes });
     }
 
     private Task<IResult> Rotate(RefreshInput input, bool logout, CancellationToken ct) =>

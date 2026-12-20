@@ -51,6 +51,8 @@
 
 - D28 (20/12/2026). Manter [contas administrativas próprias](06-identity.md) na nova API. Exigir senha e segundo fator TOTP por aplicativo, inclusive no primeiro acesso. Contas, credenciais e sessões são independentes das empresas. O operador criado para a D27 é administrador da plataforma. A propriedade de empresas não concede essa autoridade.
 
+- D29 (20/12/2026). A [recuperação do segundo fator administrativo](06-identity.md) exige senha e um código descartável. Sem códigos, somente outro administrador autenticado pode redefinir o fator, com justificativa obrigatória e auditoria. Revogar as sessões existentes e exigir a confirmação de um novo autenticador. Manter a senha e invalidar códigos anteriores após a troca.
+
 ## Validações em aberto
 
 | Tema | Evidência para fechar |
