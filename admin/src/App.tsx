@@ -134,6 +134,10 @@ export const App = () => (
               <Route element={<Guard signedIn />}>
                 {nextPlatform ? <>
                   <Route path="/audit" element={<PlatformAudit />} />
+                  <Route path="/operators" element={<Container maxWidth="lg" sx={{ py: 5 }}>
+                    <Button component={Link} to="/">Voltar aos reembolsos</Button>
+                    <OperatorList />
+                  </Container>} />
                   <Route path="/account" element={<Container maxWidth="md" sx={{ py: 5 }}>
                     <Button component={Link} to="/">Voltar aos reembolsos</Button>
                     <MyAccount />

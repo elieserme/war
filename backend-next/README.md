@@ -1291,7 +1291,7 @@ A tabela `ledger.late_sale_approval` mantém o histórico imutável por tenant, 
 
 ### T13 • Reserva de vaga e pagamento simulado
 
-Pela [D28](../docs/architecture/06-identity.md), as rotas administrativas usam contas próprias com senha e TOTP. Conceder ao papel da API USAGE no schema `platform`, SELECT e UPDATE em `platform.account`, SELECT, INSERT e UPDATE em `platform.session` e SELECT e INSERT em `platform.audit`. O papel de provisionamento também precisa de INSERT em `platform.account`. Preservar o chaveiro do ASP.NET Data Protection em armazenamento protegido e compartilhado entre as réplicas para manter os segredos do segundo fator legíveis após reinícios.
+Pela [D28](../docs/architecture/06-identity.md), as rotas administrativas usam contas próprias com senha e TOTP. Conceder ao papel da API USAGE no schema `platform`, SELECT, INSERT e UPDATE em `platform.account`, SELECT, INSERT e UPDATE em `platform.session` e SELECT e INSERT em `platform.audit`. O papel de provisionamento também precisa de INSERT em `platform.account`. Preservar o chaveiro do ASP.NET Data Protection em armazenamento protegido e compartilhado entre as réplicas para manter os segredos do segundo fator legíveis após reinícios.
 
 Em ambiente confiável, com a configuração normal da nova API e migrations aplicadas, fornecer `PLATFORM_ADMIN_NAME`, `PLATFORM_ADMIN_EMAIL` e `PLATFORM_ADMIN_PASSWORD` (12 a 256 caracteres) somente ao processo de provisionamento. Executar `dotnet Decisao.Api.dll platform-admin-create` na pasta publicada. O comando cria um administrador e termina. Não guardar a senha no repositório, em argumentos ou logs. Finalizar o cadastro do autenticador no primeiro login.
 
@@ -1302,6 +1302,8 @@ Na [recuperação da plataforma](../docs/architecture/06-identity.md), `POST /v1
 O painel de identidade usa `GET /v1/platform/audit`. Os filtros opcionais `actorEmail`, `accountEmail` e `action` selecionam responsável, conta afetada e ação por igualdade. A resposta contém até 20 eventos em `items`. Envie `next` em `after` com os mesmos filtros. Cursor fora do filtro retorna 422. Conceder SELECT em `platform.audit` ao papel administrativo da API, mantendo RLS forçado. Omitir parâmetros de consulta nos logs dos proxies.
 
 O administrador autenticado troca a própria senha com `PUT /v1/platform/auth/password`, enviando `currentPassword` e `newPassword`. O retorno 204 confirma a troca e a revogação das demais sessões e desafios. Senha atual inválida, senha repetida ou tamanho fora de 12 a 256 caracteres retorna 422. Vale o bloqueio temporário por falhas de autenticação.
+
+Use `GET /v1/platform/accounts` para consultar operadores e POST no mesmo caminho para cadastrar outro administrador com `name`, `email` e `password` inicial de 12 a 256 caracteres. O cadastro exige INSERT em `platform.account` e registra o responsável. Conflito de e-mail retorna 409. POST em `/v1/platform/accounts/{id}/block` ou `/v1/platform/accounts/{id}/unblock` retorna 204, inclusive se a conta já estiver na situação solicitada. Alterar a própria situação retorna 403.
 
 `GET /v1/billing/refund-reviews` permite ao proprietário da pagadora consultar pendências agrupadas por fatura, com o maior acumulado e a hora do último aviso. O acesso não concede poderes para contratar nem para encerrar avisos.
 

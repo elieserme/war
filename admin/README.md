@@ -6,6 +6,10 @@ Para a [D28](../docs/architecture/06-identity.md), compilar com `VITE_PLATFORM_N
 
 Criar a conta pelo [procedimento de provisionamento](../backend-next/README.md) e confirmar o código do aplicativo autenticador no primeiro acesso. Para revisar uma divergência, colar a referência da tela de assinatura da pagadora. Conferir a fatura e os identificadores antes de encerrar o aviso com justificativa. O encerramento preserva créditos, pagamentos e vagas.
 
+### Operadores da plataforma
+
+Após provisionar o primeiro administrador, acesse **Operadores** para cadastrar outros com nome, e-mail e senha inicial. Cada administrador confirma seu próprio aplicativo autenticador ao entrar. O bloqueio encerra as sessões e invalida desafios pendentes. Desbloquear exige novo login. A redefinição do segundo fator fica na página inicial e exige justificativa.
+
 ### Minha conta
 
 Na tela inicial da nova plataforma, acesse **Minha conta** e informe a senha atual e uma nova senha de 12 a 256 caracteres. A troca preserva a sessão em uso e o aplicativo autenticador. Os outros dispositivos precisarão entrar novamente.

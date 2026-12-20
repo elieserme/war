@@ -23,7 +23,7 @@ import {
   TextField,
 } from "@mui/material";
 
-import { type Account, api } from "../api";
+import { type Account, api, nextPlatform } from "../api";
 import { useAuth } from "../auth";
 import { ConfirmDialog, errorMessage, StatusChip, useToast } from "../components/common";
 import { PageHeader } from "../components/Layout";
@@ -131,7 +131,7 @@ export const OperatorList = () => {
             Desbloquear
           </MenuItem>
         )}
-        <MenuItem
+        {!nextPlatform && <MenuItem
           disabled={!menu?.account.mfaEnabled}
           onClick={() => {
             if (menu) setAction({ action: "reset-mfa", account: menu.account });
@@ -139,7 +139,7 @@ export const OperatorList = () => {
           }}
         >
           Remover segundo fator
-        </MenuItem>
+        </MenuItem>}
       </Menu>
       {action && (
         <ConfirmDialog
@@ -213,7 +213,8 @@ const CreateDialog = ({ open, onClose, onCreated }: { open: boolean; onClose: ()
             autoComplete="new-password"
             value={form.password}
             onChange={set("password")}
-            helperText="Passe a senha ao operador por um canal seguro; ele pode trocá-la em Minha conta."
+            slotProps={nextPlatform ? { htmlInput: { minLength: 12, maxLength: 256 } } : undefined}
+            helperText={nextPlatform ? "Use entre 12 e 256 caracteres e entregue a senha por um canal seguro." : "Passe a senha ao operador por um canal seguro; ele pode trocá-la em Minha conta."}
           />
         </DialogContent>
         <DialogActions>

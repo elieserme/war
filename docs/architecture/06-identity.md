@@ -12,11 +12,17 @@ A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/202612201
 
 | Tabela | Chaves e política |
 |---|---|
-| account | UUID, e-mail normalizado e hash do desafio únicos. Inserção pelo provisionamento. A API consulta a conta e atualiza autenticação e bloqueio. |
+| account | UUID, e-mail normalizado e hash do desafio únicos. Inserção pelo provisionamento ou por administrador autenticado. A API consulta a conta e atualiza autenticação e bloqueio. |
 | session | UUID, referência à conta, índices únicos para hashes de acesso e renovação e índice por conta e família. Consulta, inclusão e revogação. |
 | audit | UUID, referência à conta e índice por conta e data. Leitura e inclusão de ações, sem senha, segredo, código ou token. |
 
 As ações sobre faturas continuam no escopo da pagadora com o ator administrativo auditado. A [D27](07-saas.md) delimita o encerramento de pendências. O novo painel cobre login, recuperação, auditoria de acesso e revisão de reembolsos. A administração das demais funções do painel permanece pendente.
+
+### Operadores
+
+O [painel de operadores](../../admin/src/pages/Operators.tsx) lista contas administrativas, situação, segundo fator e último acesso. O primeiro administrador é provisionado por comando. O [serviço](../../backend-next/src/Decisao.Api/Auth/PlatformOperators.cs) permite cadastrar, bloquear e desbloquear outros administradores, seguindo o [escopo do painel](../05-admin-plataforma.md). O cadastro não oferece perfis de empresa ou parceiro.
+
+Para mudar a situação, bloquear as linhas do responsável e da conta afetada em ordem de UUID e revalidar a sessão na mesma transação. O responsável precisa estar ativo e ser diferente do alvo. Assim, sempre resta um administrador ativo. A [auditoria](../../backend-next/src/Decisao.Infrastructure/Migrations/20261220232953_PlatformOperatorAudit.cs) preserva os dois identificadores. O [teste concorrente](../../backend-next/tests/Decisao.Tests/PlatformOperatorTests.cs) confirma que dois operadores não conseguem se bloquear mutuamente e que uma sessão revogada não volta a funcionar após desbloqueio.
 
 ### Troca da senha administrativa
 

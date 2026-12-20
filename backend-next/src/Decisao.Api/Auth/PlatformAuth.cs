@@ -38,7 +38,7 @@ internal sealed class PlatformBearer(IOptionsMonitor<AuthenticationSchemeOptions
     }
 }
 
-internal sealed class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvider provider)
+internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvider provider)
 {
     internal const string Scheme = "platform-admin";
     private static readonly PasswordHasher<PlatformAccount> Passwords = new();
@@ -64,6 +64,7 @@ internal sealed class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvi
     internal static void Map(WebApplication app)
     {
         app.MapGet("/v1/platform/audit", PlatformAuditQuery.Read).RequireAuthorization(Scheme);
+        MapOperators(app);
         var routes = app.MapGroup("/v1/platform/auth").AddEndpointFilter(async (ctx, next) =>
         {
             ctx.HttpContext.Response.Headers.CacheControl = "no-store";
@@ -110,7 +111,7 @@ internal sealed class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvi
         }, default);
 
     private static object Profile(PlatformAccount account) => new {
-        account.Id, account.Email, account.Name, role = "operator", status = "active", partnerId = (Guid?)null,
+        account.Id, account.Email, account.Name, role = "operator", status = account.Active ? "active" : "blocked", partnerId = (Guid?)null,
         mfaEnabled = account.LastStep >= 0, account.LastLoginAt, account.CreatedAt
     };
 

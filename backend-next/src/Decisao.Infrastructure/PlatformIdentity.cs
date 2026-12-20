@@ -57,7 +57,14 @@ internal static class PlatformIdentity
         session.HasOne<PlatformAccount>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
         var audit = model.Entity<PlatformAudit>();
         audit.ToTable("audit", "platform", t => t.HasCheckConstraint("ck_platform_reset",
-            "(action = 'factor_reset' AND administrator_id IS NOT NULL AND administrator_id <> account_id AND reason IS NOT NULL AND length(btrim(reason)) BETWEEN 1 AND 500) OR (action <> 'factor_reset' AND administrator_id IS NULL AND reason IS NULL)"));
+            """
+            (action = 'factor_reset' AND administrator_id IS NOT NULL AND administrator_id <> account_id
+                AND reason IS NOT NULL AND length(btrim(reason)) BETWEEN 1 AND 500)
+            OR (action IN ('operator_created','operator_blocked','operator_unblocked')
+                AND administrator_id IS NOT NULL AND administrator_id <> account_id AND reason IS NULL)
+            OR (action NOT IN ('factor_reset','operator_created','operator_blocked','operator_unblocked')
+                AND administrator_id IS NULL AND reason IS NULL)
+            """));
         audit.HasKey(x => x.Id);
         audit.HasIndex(x => new { x.AccountId, x.CreatedAt });
         audit.HasOne<PlatformAccount>().WithMany().HasForeignKey(x => x.AdministratorId).OnDelete(DeleteBehavior.Restrict);
