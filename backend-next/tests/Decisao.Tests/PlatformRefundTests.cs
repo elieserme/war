@@ -79,6 +79,7 @@ public sealed partial class IdentityTests
         var post = path + "/dismiss";
         var input = new { paymentId = "other-review", cumulativeAmount = amount, reason = "Different settlement verified" };
         Assert.Equal(HttpStatusCode.Unauthorized, (await owner.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await owner.GetAsync("/v1/platform/audit")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync(post, input)).StatusCode);
         var login = await LoginOperator(client);
         var actor = login.GetProperty("account").GetProperty("id").GetGuid();

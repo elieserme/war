@@ -6,6 +6,10 @@ Para a [D28](../docs/architecture/06-identity.md), compilar com `VITE_PLATFORM_N
 
 Criar a conta pelo [procedimento de provisionamento](../backend-next/README.md) e confirmar o código do aplicativo autenticador no primeiro acesso. Para revisar uma divergência, colar a referência da tela de assinatura da pagadora. Conferir a fatura e os identificadores antes de encerrar o aviso com justificativa. O encerramento preserva créditos, pagamentos e vagas.
 
+### Auditoria de acesso
+
+No novo painel, escolha **Auditoria** para consultar criação de contas, autenticações, sessões e recuperação do segundo fator. Filtre pelo e-mail completo do responsável, pelo e-mail da conta afetada ou pela ação. Em redefinições assistidas, confira a justificativa e os dois envolvidos. Tentativas sem identidade confirmada aparecem sem responsável. Os horários seguem São Paulo.
+
 ### Perda do autenticador
 
 Guarde os dez códigos em local seguro e separado do aparelho. Na tela de segundo fator, escolha **Usar código de recuperação**, informe um dos códigos e confirme o novo aplicativo. Guarde o novo conjunto. Cada código só funciona uma vez.
