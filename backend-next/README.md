@@ -1291,13 +1291,15 @@ A tabela `ledger.late_sale_approval` mantém o histórico imutável por tenant, 
 
 ### T13 • Reserva de vaga e pagamento simulado
 
-Pela [D28](../docs/architecture/06-identity.md), as rotas administrativas usam contas próprias com senha e TOTP. Conceder ao papel da API USAGE no schema `platform`, SELECT e UPDATE em `platform.account`, SELECT, INSERT e UPDATE em `platform.session` e INSERT em `platform.audit`. O papel de provisionamento também precisa de INSERT em `platform.account`. Preservar o chaveiro do ASP.NET Data Protection em armazenamento protegido e compartilhado entre as réplicas para manter os segredos do segundo fator legíveis após reinícios.
+Pela [D28](../docs/architecture/06-identity.md), as rotas administrativas usam contas próprias com senha e TOTP. Conceder ao papel da API USAGE no schema `platform`, SELECT e UPDATE em `platform.account`, SELECT, INSERT e UPDATE em `platform.session` e SELECT e INSERT em `platform.audit`. O papel de provisionamento também precisa de INSERT em `platform.account`. Preservar o chaveiro do ASP.NET Data Protection em armazenamento protegido e compartilhado entre as réplicas para manter os segredos do segundo fator legíveis após reinícios.
 
 Em ambiente confiável, com a configuração normal da nova API e migrations aplicadas, fornecer `PLATFORM_ADMIN_NAME`, `PLATFORM_ADMIN_EMAIL` e `PLATFORM_ADMIN_PASSWORD` (12 a 256 caracteres) somente ao processo de provisionamento. Executar `dotnet Decisao.Api.dll platform-admin-create` na pasta publicada. O comando cria um administrador e termina. Não guardar a senha no repositório, em argumentos ou logs. Finalizar o cadastro do autenticador no primeiro login.
 
 O [painel](../admin/README.md) usa POST em `/v1/platform/auth/signin`, `verify`, `refresh` e `signout` e GET em `/v1/platform/auth/me`. A senha retorna apenas o desafio. A sessão só é emitida após validação do código. O token de empresa não autoriza ações da plataforma e o token administrativo não concede acesso às rotas de empresas.
 
 Na [recuperação da plataforma](../docs/architecture/06-identity.md), `POST /v1/platform/auth/recover` recebe `challenge` e `code` após a senha e devolve outro desafio de configuração. Enviar o novo código TOTP a `/v1/platform/auth/verify`. Os dez `recoveryCodes` aparecem somente na resposta de emissão do conjunto. A redefinição assistida usa `POST /v1/platform/auth/reset-factor` com a sessão de outro administrador, `email` da conta afetada e `reason` de até 500 caracteres. Uma redefinição concluída retorna 204. A própria conta recebe 403 e a ausência de justificativa retorna 422.
+
+O painel de identidade usa `GET /v1/platform/audit`. Os filtros opcionais `actorEmail`, `accountEmail` e `action` selecionam responsável, conta afetada e ação por igualdade. A resposta contém até 20 eventos em `items`. Envie `next` em `after` com os mesmos filtros. Cursor fora do filtro retorna 422. Conceder SELECT em `platform.audit` ao papel administrativo da API, mantendo RLS forçado. Omitir parâmetros de consulta nos logs dos proxies.
 
 `GET /v1/billing/refund-reviews` permite ao proprietário da pagadora consultar pendências agrupadas por fatura, com o maior acumulado e a hora do último aviso. O acesso não concede poderes para contratar nem para encerrar avisos.
 

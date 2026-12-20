@@ -6,6 +6,7 @@ import { Alert, Box, Button, CircularProgress, CssBaseline, ThemeProvider } from
 import { AuthProvider, useAuth } from "./auth";
 import { nextPlatform } from "./api";
 import { RefundReviews } from "./pages/RefundReviews";
+import { PlatformAudit } from "./pages/PlatformAudit";
 import { Layout } from "./components/Layout";
 import { ScrollbarsWhileScrolling } from "./components/ScrollbarsWhileScrolling";
 import { MODE_STORAGE_KEY, theme } from "./theme";
@@ -131,7 +132,10 @@ export const App = () => (
                 <Route path="/login" element={<Login />} />
               </Route>
               <Route element={<Guard signedIn />}>
-                {nextPlatform ? <Route path="*" element={<RefundReviews />} /> : <Route element={<Layout />}>
+                {nextPlatform ? <>
+                  <Route path="/audit" element={<PlatformAudit />} />
+                  <Route path="*" element={<RefundReviews />} />
+                </> : <Route element={<Layout />}>
                   <Route path="/account" element={<MyAccount />} />
                   <Route index element={<Home />} />
                   <Route element={<PartnerGuard />}>

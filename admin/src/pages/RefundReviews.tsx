@@ -12,6 +12,7 @@ import {
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { ResetFactor } from "./ResetFactor";
+import { Link } from "react-router-dom";
 import { errorMessage } from "../components/common";
 
 type Notice = { paymentId: string; cumulativeAmount: string };
@@ -78,7 +79,12 @@ export function RefundReviews() {
           sx={{ justifyContent: "space-between", alignItems: "center" }}
         >
           <Typography variant="h6">decisao.net · Plataforma</Typography>
-          <Button onClick={() => void signOut()}>Sair</Button>
+          <Stack direction="row">
+            <Button component={Link} to="/audit">
+              Auditoria
+            </Button>
+            <Button onClick={() => void signOut()}>Sair</Button>
+          </Stack>
         </Stack>
         <ResetFactor />
         <Typography variant="h4" component="h1">

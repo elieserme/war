@@ -14,9 +14,13 @@ A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/202612201
 |---|---|
 | account | UUID, e-mail normalizado e hash do desafio únicos. Inserção pelo provisionamento. A API consulta a conta e atualiza autenticação e bloqueio. |
 | session | UUID, referência à conta, índices únicos para hashes de acesso e renovação e índice por conta e família. Consulta, inclusão e revogação. |
-| audit | UUID, referência à conta e índice por conta e data. Somente inclusão de ações, sem senha, segredo, código ou token. |
+| audit | UUID, referência à conta e índice por conta e data. Leitura e inclusão de ações, sem senha, segredo, código ou token. |
 
-As ações sobre faturas continuam no escopo da pagadora com o ator administrativo auditado. A [D27](07-saas.md) delimita o encerramento de pendências. O novo painel cobre login, recuperação e revisão de reembolsos. A administração das demais funções do painel permanece pendente.
+As ações sobre faturas continuam no escopo da pagadora com o ator administrativo auditado. A [D27](07-saas.md) delimita o encerramento de pendências. O novo painel cobre login, recuperação, auditoria de acesso e revisão de reembolsos. A administração das demais funções do painel permanece pendente.
+
+### Consulta da auditoria de acesso
+
+A [consulta administrativa](../../backend-next/src/Decisao.Api/Auth/PlatformAuditQuery.cs) exige sessão da plataforma. A [tela](../../admin/src/pages/PlatformAudit.tsx) apresenta os eventos de identidade em ordem decrescente de data e UUID. A redefinição do segundo fator identifica o administrador e a conta afetada. A criação por comando, a solicitação de desafio e as falhas de autenticação ficam sem responsável confirmado. A projeção omite credenciais, hashes, códigos, desafios e tokens. As decisões sobre faturas continuam na auditoria da pagadora.
 
 ### Recuperação administrativa
 

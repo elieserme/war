@@ -62,6 +62,7 @@ internal sealed class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvi
 
     internal static void Map(WebApplication app)
     {
+        app.MapGet("/v1/platform/audit", PlatformAuditQuery.Read).RequireAuthorization(Scheme);
         var routes = app.MapGroup("/v1/platform/auth").AddEndpointFilter(async (ctx, next) =>
         {
             ctx.HttpContext.Response.Headers.CacheControl = "no-store";

@@ -78,5 +78,33 @@ public sealed partial class IdentityTests
             return true;
         }, default);
         await Enroll(await Login());
+        const string auditPath = "/v1/platform/audit";
+        var actorEmail = Value(administrator.GetProperty("account"), "email");
+        var filter = auditPath + "?accountEmail=" + Uri.EscapeDataString(email.ToUpperInvariant());
+        var response = await other.GetAsync(filter + "&actorEmail=" + Uri.EscapeDataString(actorEmail) + "&action=factor_reset");
+        response.EnsureSuccessStatusCode();
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var resetAudit = Assert.Single((await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray());
+        Assert.Equal(actorEmail, Value(resetAudit, "actorEmail"));
+        Assert.Equal(email, Value(resetAudit, "accountEmail"));
+        Assert.Equal(reset.reason, Value(resetAudit, "reason"));
+        Assert.False(resetAudit.TryGetProperty("passwordHash", out _));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await other.GetAsync(filter + "&action=created&after=" + Value(resetAudit, "id"))).StatusCode);
+        for (var i = 0; i < 21; i++)
+            await PlatformIdentity.Run(db.Source, async ctx => {
+                var account = await ctx.Set<PlatformAccount>().SingleAsync(x => x.Id == target);
+                PlatformIdentity.Audit(ctx, account, "authentication_failed");
+                return true;
+            }, default);
+        var failures = filter + "&action=authentication_failed";
+        var firstPage = await other.GetFromJsonAsync<JsonElement>(failures);
+        var secondPage = await other.GetFromJsonAsync<JsonElement>(failures + "&after=" + Value(firstPage, "next"));
+        var entries = firstPage.GetProperty("items").EnumerateArray().Concat(secondPage.GetProperty("items").EnumerateArray()).ToArray();
+        Assert.Equal(22, entries.Length);
+        Assert.Equal(22, entries.Select(x => Value(x, "id")).Distinct().Count());
+        Assert.All(entries, entry => Assert.False(entry.TryGetProperty("actorEmail", out var who) && who.ValueKind == JsonValueKind.String));
+        using var anonymous = app.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(auditPath)).StatusCode);
     }
 }
