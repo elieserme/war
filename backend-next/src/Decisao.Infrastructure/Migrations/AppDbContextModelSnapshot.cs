@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220121646_FullPaymentRefund";
+    public override string LastMigrationId => "20261220125307_RefundCredits";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4874,6 +4874,50 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("profile", "identity");
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.RefundCredit", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("ApprovedPaymentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("approved_payment_id");
+
+                b.Property<decimal>("CumulativeAmount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("cumulative_amount");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("amount");
+
+                b.Property<string>("EventId")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("event_id");
+
+                b.Property<DateTime>("RecordedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("recorded_at");
+
+                b.HasKey("TenantId", "CompanyId", "ApprovedPaymentId", "CumulativeAmount");
+
+                b.HasIndex("EventId")
+                    .IsUnique();
+
+                b.ToTable("refund_credit", "saas", t =>
+                    {
+                        t.HasCheckConstraint("ck_refund_credit_amount", "amount > 0 AND cumulative_amount >= amount");
+                    });
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.Registration", b =>
             {
                 b.Property<Guid>("TenantId")
@@ -6293,6 +6337,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Decisao.Domain.Company", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.RefundCredit", b =>
+            {
+                b.HasOne("Decisao.Infrastructure.ApprovedPayment", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "ApprovedPaymentId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

@@ -43,6 +43,8 @@
 
 - D24 (20/12/2026). O [reembolso integral confirmado](07-saas.md) retira as vagas da contratação correspondente. Preservar acessos e reservas válidas e bloquear nova ocupação sem saldo, como na D23. Registrar o estorno separadamente, sem apagar a fatura nem o pagamento.
 
+- D25 (20/12/2026). O [reembolso parcial](07-saas.md) gera crédito financeiro e preserva as vagas. Registrar somente o acréscimo sobre o maior total reembolsado já confirmado para o pagamento. Quando o acumulado atingir o valor integral da fatura, aplicar a D24 uma única vez.
+
 ## Validações em aberto
 
 | Tema | Evidência para fechar |

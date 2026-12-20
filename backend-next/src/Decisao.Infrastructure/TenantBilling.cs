@@ -17,6 +17,9 @@ internal sealed record ApprovedPayment(Guid TenantId, Guid CompanyId, Guid Invoi
 internal sealed record PaymentRefund(Guid TenantId, Guid CompanyId, Guid ApprovedPaymentId,
     string EventId, DateTime RefundedAt) : ICompanyRow;
 
+internal sealed record RefundCredit(Guid TenantId, Guid CompanyId, Guid ApprovedPaymentId,
+    decimal CumulativeAmount, decimal Amount, string EventId, DateTime RecordedAt) : ICompanyRow;
+
 internal static class BillingModel
 {
     internal static void Configure(ModelBuilder model)
@@ -61,7 +64,17 @@ internal static class BillingModel
             x => new { x.TenantId, x.CompanyId, x.ApprovedPaymentId }).OnDelete(DeleteBehavior.Restrict);
         refund.HasIndex(x => x.EventId).IsUnique();
 
-        foreach (var entity in new[] { plan.Metadata, seat.Metadata, claim.Metadata, bill.Metadata, paid.Metadata, refund.Metadata })
+        var credit = model.Entity<RefundCredit>();
+        credit.ToTable("refund_credit", "saas", t => t.HasCheckConstraint("ck_refund_credit_amount",
+            "amount > 0 AND cumulative_amount >= amount"));
+        credit.HasKey(x => new { x.TenantId, x.CompanyId, x.ApprovedPaymentId, x.CumulativeAmount });
+        credit.HasOne<ApprovedPayment>().WithMany().HasForeignKey(
+            x => new { x.TenantId, x.CompanyId, x.ApprovedPaymentId }).OnDelete(DeleteBehavior.Restrict);
+        credit.Property(x => x.Amount).HasPrecision(18, 2);
+        credit.Property(x => x.CumulativeAmount).HasPrecision(18, 2);
+        credit.HasIndex(x => x.EventId).IsUnique();
+
+        foreach (var entity in new[] { plan.Metadata, seat.Metadata, claim.Metadata, bill.Metadata, paid.Metadata, refund.Metadata, credit.Metadata })
             foreach (var property in entity.GetProperties())
                 property.SetColumnName(JsonNamingPolicy.SnakeCaseLower.ConvertName(property.Name));
     }
@@ -102,8 +115,14 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
 
     internal Task<Guid> ApplyFullRefundAsync(CompanyScope scope, Guid invoice, string eventId,
         string paymentId, decimal amount, CancellationToken ct = default) =>
+        ApplyRefundAsync(scope, invoice, eventId, paymentId, amount, amount, ct);
+
+    internal Task<Guid> ApplyRefundAsync(CompanyScope scope, Guid invoice, string eventId,
+        string paymentId, decimal amount, decimal cumulative, CancellationToken ct = default) =>
         session.RunAsync(scope, async (db, token) =>
         {
+            if (cumulative <= 0 || cumulative > amount || decimal.Round(cumulative, 2) != cumulative)
+                throw new PaymentConflict("Invalid refund total.");
             ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
             ArgumentException.ThrowIfNullOrWhiteSpace(paymentId);
             await Lock(db, token);
@@ -114,9 +133,18 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
                 x.ApprovedPaymentId == payment.Id || x.EventId == eventId).ToListAsync(token);
             if (refunds.Any(x => x.ApprovedPaymentId != payment.Id))
                 throw new PaymentConflict("Conflicting refund.");
-            if (refunds.Count == 0)
-                db.Add(new PaymentRefund(scope.TenantId, scope.CompanyId, payment.Id,
-                    eventId, clock.GetUtcNow().UtcDateTime));
+            if (refunds.Count != 0) return payment.Id;
+            var credits = db.Set<RefundCredit>();
+            var previous = await credits.Where(x => x.ApprovedPaymentId == payment.Id)
+                .MaxAsync(x => (decimal?)x.CumulativeAmount, token) ?? 0m;
+            if (cumulative <= previous) return payment.Id;
+            if (await credits.AnyAsync(x => x.EventId == eventId, token))
+                throw new PaymentConflict("Conflicting refund event.");
+            var now = clock.GetUtcNow().UtcDateTime;
+            db.Add(new RefundCredit(scope.TenantId, scope.CompanyId, payment.Id,
+                cumulative, cumulative - previous, eventId, now));
+            if (cumulative == amount)
+                db.Add(new PaymentRefund(scope.TenantId, scope.CompanyId, payment.Id, eventId, now));
             return payment.Id;
         }, ct);
 

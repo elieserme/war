@@ -52,6 +52,8 @@ internal sealed partial class AuthFlow
                     select new { addon.OperationId, addon.InvoiceId, addon.Quantity, addon.ActivationDate,
                         addon.StartDate, addon.RenewalDate, cycle.AnnualUnitPrice,
                         Total = (decimal?)bill.Total, PaidAt = (DateTime?)paid.ApprovedAt,
+                        Credit = db.Set<RefundCredit>().Where(x => x.ApprovedPaymentId == paid.Id)
+                            .Max(x => (decimal?)x.CumulativeAmount),
                         RefundedAt = (DateTime?)reversed.RefundedAt };
         var rows = await query.Take(size + 1).ToListAsync(ct);
         var items = rows.Take(size).Select(row => new {
@@ -61,7 +63,9 @@ internal sealed partial class AuthFlow
             remainingDays = row.RenewalDate.DayNumber - row.ActivationDate.DayNumber,
             total = SeatMoney(row.Total ?? 0m), row.PaidAt,
             row.RefundedAt,
+            refundedAmount = SeatMoney((row.RefundedAt != null ? row.Total : row.Credit) ?? 0m),
             status = row.InvoiceId == null ? "no_charge" : row.RefundedAt != null ? "refunded" :
+                row.Credit != null ? "partially_refunded" :
                 row.PaidAt == null ? "open" : "paid"
         });
         return Results.Ok(new { items, next = rows.Count > size ? rows[size - 1].OperationId : (Guid?)null });

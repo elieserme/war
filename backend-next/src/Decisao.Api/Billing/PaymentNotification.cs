@@ -103,8 +103,9 @@ internal static class PaymentNotification
             payment.LiveMode != false || payment.CollectorId != options.Collector || payment.Currency != "BRL")
             return Results.UnprocessableEntity();
         if (payment.Status is not ("approved" or "refunded")) return Results.Ok();
-        var refunded = payment.Status == "refunded";
-        if (payment.Amount <= 0 || payment.Refunded != (refunded ? payment.Amount : 0m) ||
+        if (payment.Amount <= 0 || payment.Refunded is not decimal cumulative ||
+            cumulative < 0 || cumulative > payment.Amount || decimal.Round(cumulative, 2) != cumulative ||
+            (payment.Status == "refunded") != (cumulative == payment.Amount) ||
             payment.Reference?.Split(':') is not ["dn1", var t, var c, var i] ||
             !Guid.TryParseExact(t, "N", out var tenant) || !Guid.TryParseExact(c, "N", out var company) ||
             !Guid.TryParseExact(i, "N", out var invoice) || tenant == Guid.Empty || company == Guid.Empty || invoice == Guid.Empty)
@@ -113,15 +114,15 @@ internal static class PaymentNotification
         try
         {
             var scope = new CompanyScope(tenant, company, options.Actor, Ids.New());
-            if (refunded)
-                await billing.ApplyFullRefundAsync(scope, invoice, requestId, id, payment.Amount, ct);
+            if (cumulative > 0)
+                await billing.ApplyRefundAsync(scope, invoice, requestId, id, payment.Amount, cumulative, ct);
             else
                 await billing.ApplyApprovedAsync(scope, invoice, requestId, id, payment.Amount, ct);
             return Results.Ok();
         }
         catch (PaymentConflict) { return Results.Conflict(); }
         catch (Microsoft.EntityFrameworkCore.DbUpdateException ex) when (
-            ex.InnerException is Npgsql.PostgresException { SqlState: "23505", TableName: "payment_refund" or "payment" })
+            ex.InnerException is Npgsql.PostgresException { SqlState: "23505", TableName: "payment_refund" or "payment" or "refund_credit" })
         {
             // Globally unique provider identifiers can conflict outside the visible RLS scope.
             return Results.Conflict();

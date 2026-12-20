@@ -26,7 +26,7 @@ O ciclo e seu preço são provisionados pela plataforma. A tabela `saas.annual_s
 
 Ativação, fatura local e auditoria usam a mesma transação e o mesmo bloqueio dos convites. O mesmo ID de operação e os mesmos dados devolvem a contratação original. Uma simulação vencida não autoriza novo valor. A tela reutiliza o ID ao repetir uma confirmação sem resposta na mesma aba, inclusive após recarregar a página, sem reenviar automaticamente. São registros da plataforma, sem espelho offline. A cobrança externa e a renovação automática de vagas não são executadas por esse fluxo.
 
-O [histórico de vagas e faturas](../../frontend/src/pages/settings/annual-seat-history.tsx) exige a mesma autoridade da contratação na empresa pagadora, inclusive para ciclos encerrados. A consulta mostra o preço do ciclo, os dias proporcionais, o valor registrado na fatura e a data da aprovação em horário de São Paulo. Cada contratação aparece como paga, reembolsada, em aberto ou sem cobrança quando o total arredondou para zero.
+O [histórico de vagas e faturas](../../frontend/src/pages/settings/annual-seat-history.tsx) exige a mesma autoridade da contratação na empresa pagadora, inclusive para ciclos encerrados. A consulta mostra o preço do ciclo, os dias proporcionais, o valor registrado na fatura e a data da aprovação em horário de São Paulo. Cada contratação aparece como paga, parcialmente ou integralmente reembolsada, em aberto ou sem cobrança quando o total arredondou para zero.
 
 ### Virada do ciclo anual
 
@@ -38,9 +38,15 @@ O [receptor](../../backend-next/src/Decisao.Api/Billing/PaymentNotification.cs) 
 
 Na configuração protegida da instância, usar `Billing__MercadoPago__SandboxEnabled` como chave de ativação. Sob o mesmo prefixo `Billing__MercadoPago__`, configurar `WebhookSecret`, `AccessToken`, `CollectorId` e `ActorId` (UUID do ator técnico de auditoria). Nunca copiar chaves para o repositório. Direcionar o tópico de pagamentos ao POST `/v1/billing/mercado-pago/notifications`, com `type=payment` e `data.id` numérico na consulta.
 
-O receptor valida a [assinatura do Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/checkout-bricks/additional-content/your-integrations/notifications/webhooks) com uma tolerância local de cinco minutos. Consulta o pagamento no [serviço do provedor](https://www.mercadopago.com.br/developers/pt/docs/automatic-payments-orders/configure-notifications/profiles) antes da transação local. Usa o ID de requisição assinado e o ID do pagamento para conciliação. Ignora valores e escopo declarados no corpo. Somente aceita pagamento aprovado de teste em BRL para o recebedor configurado, sem reembolso e no valor integral da fatura.
+O receptor valida a [assinatura do Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/checkout-bricks/additional-content/your-integrations/notifications/webhooks) com uma tolerância local de cinco minutos. Consulta o pagamento no [serviço do provedor](https://www.mercadopago.com.br/developers/pt/docs/automatic-payments-orders/configure-notifications/profiles) antes da transação local. Usa o ID de requisição assinado e o ID do pagamento para conciliação. Ignora valores e escopo declarados no corpo. A baixa inicial exige pagamento aprovado de teste em BRL para o recebedor configurado, sem reembolso e no valor integral da fatura.
 
 A convenção local de `external_reference` é `dn1:<tenant>:<empresa pagadora>:<fatura>`, com três UUIDs sem hífens. O teste cria uma fatura sintética. A emissão da cobrança com essa referência, homologação externa, caixa de entrada persistente, conciliação de estornos sem baixa prévia, reprocessamento e ciclo de assinatura ainda estão pendentes. O receptor confirma os demais estados além de `approved` e `refunded` sem alterar a baixa. Indisponibilidade do provedor retorna 503.
+
+### Reembolso parcial e acumulado
+
+Pela D25, a consulta de homologação com estado `approved` e `transaction_amount_refunded` positivo inferior ao valor pago registra um crédito pelo acréscimo confirmado. O serviço exige a baixa original e serializa a gravação por tenant. Totais iguais ou menores não alteram o crédito. A [migration de créditos](../../backend-next/src/Decisao.Infrastructure/Migrations/20261220125307_RefundCredits.cs) mantém lançamentos imutáveis por pagamento na pagadora. A fatura original e a quantidade de vagas permanecem intactas até o reembolso integral.
+
+Em uma fatura de R$ 49,90, acumulados de R$ 10,25 e R$ 20,00 geram créditos de R$ 10,25 e R$ 9,75. Um aviso atrasado de R$ 5,00 não gera lançamento. A confirmação integral de R$ 49,90 registra os R$ 29,90 restantes e retira as vagas na mesma transação. O registro integral da D24 marca a retirada e não deve ser somado aos créditos. Estornos integrais anteriores à D25 continuam visíveis pelo valor original.
 
 ### Reembolso integral
 

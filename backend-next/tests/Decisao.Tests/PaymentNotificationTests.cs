@@ -84,7 +84,12 @@ public sealed partial class IdentityTests
         provider.Result = approved with { currency_id = "USD" };
         Assert.Equal(HttpStatusCode.UnprocessableEntity, await Notify("one"));
         provider.Result = approved with { transaction_amount_refunded = 1 };
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, await Notify("one"));
+        Assert.Equal(HttpStatusCode.Conflict, await Notify("one"));
+        foreach (var invalid in new[] { -1m, 0.001m, 49.90m, 50m })
+        {
+            provider.Result = approved with { transaction_amount_refunded = invalid };
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, await Notify("invalid"));
+        }
         provider.Result = approved with { id = 444 };
         Assert.Equal(HttpStatusCode.UnprocessableEntity, await Notify("one"));
         provider.Result = approved with { transaction_amount = 50m };
@@ -101,6 +106,15 @@ public sealed partial class IdentityTests
         Assert.Equal(1, await Count());
         provider.Result = refund with { transaction_amount_refunded = 1m };
         Assert.Equal(HttpStatusCode.UnprocessableEntity, await Notify("partial"));
+        provider.Result = approved with { transaction_amount_refunded = 10.25m };
+        Assert.All(await Task.WhenAll(Notify("p1"), Notify("p1"), Notify("p2")), code => Assert.Equal(HttpStatusCode.OK, code));
+        provider.Result = approved with { transaction_amount_refunded = 20m };
+        Assert.Equal(HttpStatusCode.OK, await Notify("p3"));
+        provider.Result = approved with { transaction_amount_refunded = 5m };
+        Assert.Equal(HttpStatusCode.OK, await Notify("stale"));
+        Task<decimal[]> Credits() => db.Session.RunAsync(payer, (ctx, ct) => ctx.Set<RefundCredit>()
+            .OrderBy(x => x.CumulativeAmount).Select(x => x.Amount).ToArrayAsync(ct));
+        Assert.Equal(new[] { 10.25m, 9.75m }, await Credits());
         var sibling = db.Scope(payer.TenantId);
         var otherInvoice = Ids.New();
         await db.Session.RunAsync(sibling, (ctx, _) => {
@@ -117,6 +131,9 @@ public sealed partial class IdentityTests
         Assert.All(await Task.WhenAll(Notify("refund"), Notify("refund"), Notify("retry")), code => Assert.Equal(HttpStatusCode.OK, code));
         provider.Result = approved;
         Assert.Equal(HttpStatusCode.OK, await Notify("late"));
+        provider.Result = approved with { transaction_amount_refunded = 35m };
+        Assert.Equal(HttpStatusCode.OK, await Notify("late-partial"));
+        Assert.Equal(new[] { 10.25m, 9.75m, 29.90m }, await Credits());
         Assert.Equal(1, await Count());
         Assert.Equal(1, await db.Session.RunAsync(payer, (ctx, ct) => ctx.Set<PaymentRefund>().CountAsync(ct)));
     }

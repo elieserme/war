@@ -23,7 +23,7 @@ dotnet test tests/Decisao.Tests -c Release --no-build
 dotnet ef migrations has-pending-model-changes --project src/Decisao.Infrastructure --configuration Release --no-build
 ```
 
-A suíte verifica UUID v7, contexto ausente, A/B/A e duas empresas no mesmo contratante, SQL direto, filtros desativados, FKs compostas, auditoria, rollback e políticas nas cinco tabelas. Aplica as migrations duas vezes e compara o modelo ao snapshot.
+A suíte verifica UUID v7, contexto ausente, A/B/A e duas empresas no mesmo contratante, SQL direto, filtros desativados, FKs compostas, auditoria, rollback e políticas nas seis tabelas. Aplica as migrations duas vezes e compara o modelo ao snapshot.
 
 ## Subir os hosts em desenvolvimento
 
@@ -1293,7 +1293,7 @@ A tabela `ledger.late_sale_approval` mantém o histórico imutável por tenant, 
 
 Na virada do ciclo, a D23 preserva acessos e exige nova confirmação para contratar adicionais na pagadora. A [migration de aceite](src/Decisao.Infrastructure/Migrations/20261220115510_PreserveInvitationSeat.cs) mantém a reserva até o fim da transação de aceite. Os [testes de vagas](tests/Decisao.Tests/AnnualSeatTests.cs) cobrem uso acima do limite, confirmação pelo preço do novo ciclo e aceite sem vaga livre.
 
-`GET /v1/billing/annual-seats/history` lista as contratações da pagadora, inclusive de ciclos encerrados, para o proprietário ativo de todas as empresas do tenant. Retorna até dez `items` por página em ordem decrescente de ativação e UUID da operação. Envie `next` como `after` até receber `next` nulo. Um UUID fora do histórico retorna 422. Cada item traz a memória de cálculo, `operationId`, `invoiceId`, `paidAt` e `status` (`open`, `paid`, `refunded` ou `no_charge`) e `refundedAt` quando houver estorno integral.
+`GET /v1/billing/annual-seats/history` lista as contratações da pagadora, inclusive de ciclos encerrados, para o proprietário ativo de todas as empresas do tenant. Retorna até dez `items` por página em ordem decrescente de ativação e UUID da operação. Envie `next` como `after` até receber `next` nulo. Um UUID fora do histórico retorna 422. Cada item traz a memória de cálculo, `operationId`, `invoiceId`, `paidAt` e `status` (`open`, `paid`, `partially_refunded`, `refunded` ou `no_charge`), o acumulado decimal `refundedAmount` e `refundedAt` quando houver estorno integral.
 
 `TenantBilling` é interno. O teste `RaceForLastSeatAndDeduplicateProviderApproval` usa conexões concorrentes e aprovações simuladas após a fronteira de verificação. O serviço não recebe notificações públicas, não movimenta dinheiro e não ativa limites em cadastros existentes. Faltam o ciclo da assinatura, o catálogo de planos, a verificação do provedor e o histórico completo de eventos. O identificador estável do ocupante deve ser resolvido pelo servidor.
 
@@ -1304,10 +1304,11 @@ Na virada do ciclo, a D23 preserva acessos e exige nova confirmação para contr
 | invoice | Tenant, empresa pagadora e ID. Leitura e inclusão na empresa. |
 | payment | Tenant, empresa pagadora e ID. Uma baixa integral por fatura e unicidade externa de pagamento e evento inicial para o provedor único. Leitura e inclusão na empresa. |
 | payment_refund | Tenant, empresa pagadora e ID interno da baixa formam a chave e referência ao pagamento. Índice único do evento. RLS forçado e somente SELECT e INSERT na empresa. Estorno integral auditado sem espelho offline. |
+| refund_credit | Chave por tenant, pagadora, baixa e acumulado. Referência à baixa na mesma empresa e índice único do evento. Crédito incremental auditado, RLS forçado, apenas SELECT e INSERT na pagadora, sem espelho offline. |
 
 A projeção adicional `saas.seat_claim` acompanha a mesma transação das alterações auditadas de usuário e convite. Chave por tenant, empresa, tipo da origem e ID. Índice por tenant, chave derivada do e-mail normalizado e vencimento. O RLS permite contagem por tenant e escrita por gatilho na empresa atual. A migration exige visibilidade de todos os vínculos para preencher os cadastros anteriores. O papel de serviço precisa de SELECT e INSERT na projeção, UPDATE de expires_at e leitura de subscription e seat_reservation. Sem assinatura configurada, o fluxo anterior permanece sem limite. Com assinatura, o limite excedido retorna 409 user_limit_reached e a transação não envia convite. Não há sincronização desta projeção interna para os aplicativos.
 
-As cinco tabelas têm RLS forçado e gravações auditadas. Não integram o espelho comercial dos aparelhos. O papel descartável dos testes recebe SELECT e INSERT nas cinco tabelas e UPDATE apenas da expiração da vaga. O provisionamento de planos e faturas em produção exige separar os privilégios da plataforma.
+As seis tabelas têm RLS forçado e gravações auditadas. Não integram o espelho comercial dos aparelhos. O papel descartável dos testes recebe SELECT e INSERT nas seis tabelas e UPDATE apenas da expiração da vaga. O provisionamento de planos e faturas em produção exige separar os privilégios da plataforma.
 
 ### Vagas anuais proporcionais
 
