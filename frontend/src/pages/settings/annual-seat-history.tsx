@@ -13,12 +13,14 @@ const labels = {
   open: 'Em aberto',
   no_charge: 'Sem cobrança',
   refunded: 'Reembolsada',
+  partially_refunded: 'Reembolso parcial',
 };
 type Entry = SeatQuote & {
   operationId: string;
   invoiceId: string | null;
   paidAt: string | null;
   refundedAt: string | null;
+  refundedAmount: string;
   status: keyof typeof labels;
 };
 
@@ -78,6 +80,12 @@ export function AnnualSeatHistory({ scope }: { scope: string }) {
                   {row.remainingDays} de {row.cycleDays} dias
                 </p>
                 {row.invoiceId && <p>Fatura {row.invoiceId}</p>}
+                {row.status === 'partially_refunded' && (
+                  <p>
+                    Crédito acumulado de {formatMoney(row.refundedAmount)}. O
+                    reembolso parcial mantém as vagas contratadas.
+                  </p>
+                )}
                 {row.refundedAt && (
                   <p>
                     Reembolso integral registrado em{' '}
