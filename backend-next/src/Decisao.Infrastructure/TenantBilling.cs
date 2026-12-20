@@ -23,6 +23,9 @@ internal sealed record RefundCredit(Guid TenantId, Guid CompanyId, Guid Approved
 internal sealed record RefundNotice(Guid TenantId, Guid CompanyId, Guid InvoiceId, string PaymentId,
     decimal CumulativeAmount, string EventId, DateTime ReceivedAt) : ICompanyRow;
 
+internal sealed record RefundDismissal(Guid TenantId, Guid CompanyId, Guid InvoiceId, string PaymentId,
+    decimal CumulativeAmount, Guid AdministratorId, string Reason, DateTime DismissedAt) : ICompanyRow;
+
 internal static class BillingModel
 {
     internal static void Configure(ModelBuilder model)
@@ -85,7 +88,16 @@ internal static class BillingModel
         notice.Property(x => x.CumulativeAmount).HasPrecision(18, 2);
         notice.HasIndex(x => x.EventId).IsUnique();
 
-        foreach (var entity in new[] { plan.Metadata, seat.Metadata, claim.Metadata, bill.Metadata, paid.Metadata, refund.Metadata, credit.Metadata, notice.Metadata })
+        var dismissal = model.Entity<RefundDismissal>();
+        dismissal.ToTable("refund_dismissal", "saas", t => t.HasCheckConstraint("ck_refund_dismissal_reason",
+            "length(btrim(reason)) BETWEEN 1 AND 500"));
+        dismissal.HasKey(x => new { x.TenantId, x.CompanyId, x.InvoiceId, x.PaymentId, x.CumulativeAmount });
+        dismissal.HasOne<RefundNotice>().WithOne().HasForeignKey<RefundDismissal>(
+            x => new { x.TenantId, x.CompanyId, x.InvoiceId, x.PaymentId, x.CumulativeAmount }).OnDelete(DeleteBehavior.Restrict);
+        dismissal.Property(x => x.CumulativeAmount).HasPrecision(18, 2);
+        dismissal.Property(x => x.Reason).HasMaxLength(500);
+
+        foreach (var entity in new[] { plan.Metadata, seat.Metadata, claim.Metadata, bill.Metadata, paid.Metadata, refund.Metadata, credit.Metadata, notice.Metadata, dismissal.Metadata })
             foreach (var property in entity.GetProperties())
                 property.SetColumnName(JsonNamingPolicy.SnakeCaseLower.ConvertName(property.Name));
     }
@@ -124,6 +136,12 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
             return true;
         }, ct);
 
+    internal static IQueryable<RefundNotice> PendingNotices(AppDbContext db) =>
+        db.Set<RefundNotice>().Where(x => !db.Set<ApprovedPayment>().Any(p =>
+            p.InvoiceId == x.InvoiceId && p.PaymentId == x.PaymentId) &&
+            !db.Set<RefundDismissal>().Any(d => d.InvoiceId == x.InvoiceId && d.PaymentId == x.PaymentId &&
+                d.CumulativeAmount >= x.CumulativeAmount));
+
     internal Task<Guid?> ApplyFullRefundAsync(CompanyScope scope, Guid invoice, string eventId,
         string paymentId, decimal amount, CancellationToken ct = default) =>
         ApplyRefundAsync(scope, invoice, eventId, paymentId, amount, amount, ct);
@@ -138,7 +156,7 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
             ArgumentException.ThrowIfNullOrWhiteSpace(paymentId);
             await Lock(db, token);
             var payment = await db.Set<ApprovedPayment>().SingleOrDefaultAsync(x => x.InvoiceId == invoice, token);
-            if (payment == null)
+            if (payment == null || payment.PaymentId != paymentId)
             {
                 if (!await db.Set<BillingInvoice>().AnyAsync(x => x.Id == invoice && x.Total == amount, token) ||
                     await db.Set<ApprovedPayment>().AnyAsync(x => x.PaymentId == paymentId, token))

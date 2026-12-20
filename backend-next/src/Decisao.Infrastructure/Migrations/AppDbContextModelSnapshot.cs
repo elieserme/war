@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220130837_RefundNotices";
+    public override string LastMigrationId => "20261220135057_RefundDismissals";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4918,6 +4918,51 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.RefundDismissal", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("InvoiceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("invoice_id");
+
+                b.Property<string>("PaymentId")
+                    .HasColumnType("text")
+                    .HasColumnName("payment_id");
+
+                b.Property<decimal>("CumulativeAmount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("cumulative_amount");
+
+                b.Property<Guid>("AdministratorId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("administrator_id");
+
+                b.Property<DateTime>("DismissedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("dismissed_at");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("reason");
+
+                b.HasKey("TenantId", "CompanyId", "InvoiceId", "PaymentId", "CumulativeAmount");
+
+                b.ToTable("refund_dismissal", "saas", t =>
+                    {
+                        t.HasCheckConstraint("ck_refund_dismissal_reason", "length(btrim(reason)) BETWEEN 1 AND 500");
+                    });
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.RefundNotice", b =>
             {
                 b.Property<Guid>("TenantId")
@@ -6389,6 +6434,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Decisao.Infrastructure.ApprovedPayment", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId", "ApprovedPaymentId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.RefundDismissal", b =>
+            {
+                b.HasOne("Decisao.Infrastructure.RefundNotice", null)
+                    .WithOne()
+                    .HasForeignKey("Decisao.Infrastructure.RefundDismissal", "TenantId", "CompanyId", "InvoiceId", "PaymentId", "CumulativeAmount")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

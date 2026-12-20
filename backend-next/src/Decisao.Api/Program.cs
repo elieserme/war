@@ -12,6 +12,7 @@ builder.Services.AddFastEndpoints();
 builder.Services.AddSingleton<INfeWriter,NfeWriter>();
 builder.Services.AddPersistence(builder.Configuration.GetConnectionString("App"));
 AuthRoutes.Register(builder);
+PlatformRefunds.Register(builder);
 PaymentNotification.Register(builder);
 var app = builder.Build();
 app.UseAuthentication();
@@ -19,6 +20,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 app.MapIdentityRoutes();
 PaymentNotification.Map(app);
+PlatformRefunds.Map(app);
 app.UseFastEndpoints();
 app.MapGet("/health/ready", async (NpgsqlDataSource source, CancellationToken ct) =>
 {

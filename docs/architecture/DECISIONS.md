@@ -47,6 +47,8 @@
 
 - D26 (20/12/2026). Quando o [aviso de reembolso](07-saas.md) chegar antes da baixa, registrar a pendência para revisão sem afetar vagas ou gerar crédito. Ao confirmar o pagamento correspondente, reprocessar o maior acumulado confirmado na mesma transação da baixa, conforme D24 e D25.
 
+- D27 (20/12/2026). O proprietário ativo da empresa pagadora pode consultar as [pendências de reembolso](07-saas.md) dessa empresa, mesmo sem ser proprietário das demais. Somente o administrador da plataforma pode encerrar um aviso incompatível com uma baixa existente, com justificativa obrigatória e auditoria. O encerramento preserva pagamentos, créditos e vagas. A D26 continua vigente enquanto faltar a baixa.
+
 ## Validações em aberto
 
 | Tema | Evidência para fechar |

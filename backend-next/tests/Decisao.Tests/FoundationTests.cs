@@ -139,7 +139,7 @@ public sealed class Database : IAsyncLifetime
             GRANT SELECT, INSERT, UPDATE ON identity.account, identity.login_session TO {name};
             GRANT SELECT, INSERT ON identity.tenant_user, identity.company_user, identity.store_user, identity.registration TO {name};
             GRANT SELECT, INSERT ON saas.tenant, saas.subscription, saas.invoice, saas.payment, saas.seat_reservation TO {name};
-            GRANT SELECT, INSERT ON saas.refund_notice TO {name};
+            GRANT SELECT, INSERT ON saas.refund_notice, saas.refund_dismissal TO {name};
             GRANT SELECT, INSERT ON saas.annual_seat_cycle, saas.seat_addon, saas.payment_refund, saas.refund_credit TO {name};
             GRANT EXECUTE ON FUNCTION saas.additional_seats(date) TO {name};
             GRANT SELECT, INSERT ON saas.seat_claim TO {name};
@@ -345,7 +345,7 @@ public sealed class FoundationTests(Database db) : IClassFixture<Database>
             """);
         await using var rows = await cmd.ExecuteReaderAsync();
         Assert.True(await rows.ReadAsync());
-        Assert.Equal(21L, rows.GetInt64(0));
+        Assert.Equal(22L, rows.GetInt64(0));
         Assert.True(rows.GetBoolean(1));
     }
 }
