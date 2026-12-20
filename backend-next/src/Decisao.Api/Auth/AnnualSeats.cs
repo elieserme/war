@@ -10,14 +10,62 @@ internal sealed record AnnualSeatOrder(Guid OperationId, int Quantity, DateOnly 
 
 internal sealed partial class AuthFlow
 {
+    private async Task<bool> CanManageAnnualSeats() => Owner && await db.Database.SqlQuery<bool>(
+        $"SELECT reporting.owns_all_companies({user.Id}) AS \"Value\"").SingleAsync(ct);
+
+    private static string SeatMoney(decimal value) => value.ToString("F2", CultureInfo.InvariantCulture);
+
+    internal async Task<IResult> AnnualSeatHistory(Guid? after)
+    {
+        requestContext.Response.Headers.CacheControl = "no-store";
+        if (!await CanManageAnnualSeats()) return Error(403, "forbidden");
+        if (!await db.Set<AnnualSeatCycle>().AnyAsync(ct)) return Error(404, "not_found");
+
+        const int size = 10;
+        var addons = db.Set<SeatAddon>().AsNoTracking();
+        if (after is Guid cursor)
+        {
+            var last = await addons.SingleOrDefaultAsync(x => x.OperationId == cursor, ct);
+            if (last == null) return Error(422, "invalid_cursor");
+            addons = addons.Where(x => x.ActivationDate < last.ActivationDate ||
+                (x.ActivationDate == last.ActivationDate && x.OperationId.CompareTo(cursor) < 0));
+        }
+
+        // All four inputs are scoped to the same payer and read from one snapshot.
+        var query = from addon in addons
+                    join cycle in db.Set<AnnualSeatCycle>()
+                        on new { addon.TenantId, addon.CompanyId, addon.StartDate }
+                        equals new { cycle.TenantId, cycle.CompanyId, cycle.StartDate }
+                    join invoice in db.Set<BillingInvoice>()
+                        on new { addon.TenantId, addon.CompanyId, addon.InvoiceId }
+                        equals new { invoice.TenantId, invoice.CompanyId, InvoiceId = (Guid?)invoice.Id } into bills
+                    from bill in bills.DefaultIfEmpty()
+                    join payment in db.Set<ApprovedPayment>()
+                        on new { addon.TenantId, addon.CompanyId, addon.InvoiceId }
+                        equals new { payment.TenantId, payment.CompanyId, InvoiceId = (Guid?)payment.InvoiceId } into payments
+                    from paid in payments.DefaultIfEmpty()
+                    orderby addon.ActivationDate descending, addon.OperationId descending
+                    select new { addon.OperationId, addon.InvoiceId, addon.Quantity, addon.ActivationDate,
+                        addon.StartDate, addon.RenewalDate, cycle.AnnualUnitPrice,
+                        Total = (decimal?)bill.Total, PaidAt = (DateTime?)paid.ApprovedAt };
+        var rows = await query.Take(size + 1).ToListAsync(ct);
+        var items = rows.Take(size).Select(row => new {
+            row.OperationId, row.InvoiceId, row.Quantity, row.ActivationDate, cycleStart = row.StartDate,
+            row.RenewalDate, annualUnitPrice = SeatMoney(row.AnnualUnitPrice),
+            cycleDays = row.RenewalDate.DayNumber - row.StartDate.DayNumber,
+            remainingDays = row.RenewalDate.DayNumber - row.ActivationDate.DayNumber,
+            total = SeatMoney(row.Total ?? 0m), row.PaidAt,
+            status = row.InvoiceId == null ? "no_charge" : row.PaidAt == null ? "open" : "paid"
+        });
+        return Results.Ok(new { items, next = rows.Count > size ? rows[size - 1].OperationId : (Guid?)null });
+    }
+
     internal async Task<IResult> AnnualSeats(int quantity, AnnualSeatOrder? order = null)
     {
         requestContext.Response.Headers.CacheControl = "no-store";
         if (quantity < 1 || order?.OperationId == Guid.Empty) return Error(422, "invalid_seat_order");
         if (order != null) await TenantBilling.Lock(db, ct);
-        if (!Owner || !await db.Database.SqlQuery<bool>(
-            $"SELECT reporting.owns_all_companies({user.Id}) AS \"Value\"").SingleAsync(ct))
-            return Error(403, "forbidden");
+        if (!await CanManageAnnualSeats()) return Error(403, "forbidden");
 
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "America/Sao_Paulo"));
         var prior = order == null ? null : await db.Set<SeatAddon>()
@@ -34,11 +82,10 @@ internal sealed partial class AuthFlow
         }
         catch (ArgumentOutOfRangeException) { return Error(422, "invalid_seat_order"); }
 
-        static string Money(decimal value) => value.ToString("F2", CultureInfo.InvariantCulture);
         IResult View(Guid? invoiceId) => Results.Ok(new {
             operationId = order?.OperationId, invoiceId, charge.Quantity, charge.CycleStart, charge.RenewalDate,
             charge.ActivationDate, charge.CycleDays, charge.RemainingDays,
-            annualUnitPrice = Money(charge.AnnualUnitPrice), total = Money(charge.Total)
+            annualUnitPrice = SeatMoney(charge.AnnualUnitPrice), total = SeatMoney(charge.Total)
         });
 
         if (order == null) return View(null);

@@ -81,11 +81,13 @@ public sealed partial class IdentityTests
             return Task.FromResult(true);
         });
         const string orders = "../billing/annual-seats";
+        const string history = orders + "/history";
         const string quote = orders + "/quote?quantity=1";
         const string invite = "../users/invitations";
         async Task<Guid[]> Roles() => [Id((await Call(owner, "../roles")).EnumerateArray().Single(r => Value(r, "code") == "seller"))];
         await Call(owner, invite, new { email = Email("limit-before"), roleIds = await Roles() }, 409);
         var preview = await Call(owner, quote);
+        Assert.Empty((await Call(owner, history)).GetProperty("items").EnumerateArray());
         var total = renewal.DayNumber - today.DayNumber;
         Assert.Equal(total.ToString("F2", CultureInfo.InvariantCulture), Value(preview, "total"));
         Assert.Equal(renewal.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Value(preview, "renewalDate"));
@@ -99,6 +101,17 @@ public sealed partial class IdentityTests
         Use(owner, await Call(owner, "switch-tenant", new { tenantId = document }));
         var replies = await Task.WhenAll(Call(owner, orders, order), Call(owner, orders, order));
         Assert.Equal(replies[0].GetRawText(), replies[1].GetRawText());
+        var open = Assert.Single((await Call(owner, history)).GetProperty("items").EnumerateArray());
+        Assert.Equal("open", Value(open, "status"));
+        Assert.Equal(Value(preview, "total"), Value(open, "total"));
+        Assert.Equal(total, open.GetProperty("remainingDays").GetInt32());
+        var billing = new TenantBilling(db.Session, TimeProvider.System);
+        await billing.ApplyApprovedAsync(scope, open.GetProperty("invoiceId").GetGuid(), "annual-event", "annual-payment", total);
+        var paid = Assert.Single((await Call(owner, history)).GetProperty("items").EnumerateArray());
+        Assert.Equal("paid", Value(paid, "status"));
+        Assert.Equal(order.operationId, paid.GetProperty("operationId").GetGuid());
+        Assert.True(paid.GetProperty("paidAt").TryGetDateTime(out _));
+        await Call(owner, history + "?after=" + Ids.New(), status: 422);
         await Call(owner, orders, order with { quantity = 2 }, 409);
         await db.Session.RunAsync(scope, async (ctx, ct) => {
             var bill = await ctx.Set<BillingInvoice>().SingleAsync(ct);
@@ -120,18 +133,42 @@ public sealed partial class IdentityTests
             });
         Use(owner, await Call(owner, "switch-tenant", new { tenantId = sibling }));
         var email = Email("annual-seat");
+        await Call(owner, history, status: 404);
         await Call(owner, invite, new { email, roleIds = await Roles() }, 201);
         await Call(owner, invite, new { email = Email("limit-after"), roleIds = await Roles() }, 409);
         using var seller = Client();
         Use(seller, await Call(seller, "invitations/" + await Link(email, "invite") + "/accept",
             new { name = "Seller", password = Password }));
         await Call(seller, orders, order, 403);
+        await Call(seller, history, status: 403);
         Use(owner, await Call(owner, "switch-tenant", new { tenantId = document }));
+        for (var n = 0; n < 10; n++)
+            await Call(owner, orders, order with { operationId = Ids.New() });
+        await db.Session.RunAsync(scope, async (ctx, ct) => {
+            await ctx.Database.ExecuteSqlAsync($"SELECT set_config('app.actor_id', {actor.ToString()}, true)", ct);
+            var oldStart = start.AddYears(-2);
+            var oldEnd = oldStart.AddYears(1);
+            ctx.Add(new AnnualSeatCycle(tenant, payer, oldStart, oldEnd, 0.01m));
+            ctx.Add(new SeatAddon(tenant, payer, Ids.New(), oldStart, oldEnd, oldEnd.AddDays(-1), 1, null));
+            return true;
+        });
+        var firstPage = await Call(owner, history);
+        var secondPage = await Call(owner, history + "?after=" + firstPage.GetProperty("next").GetString());
+        var firstRows = firstPage.GetProperty("items").EnumerateArray().ToArray();
+        var lastRows = secondPage.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(10, firstRows.Length);
+        Assert.Equal(2, lastRows.Length);
+        Assert.Equal(12, firstRows.Concat(lastRows).Select(x => x.GetProperty("operationId").GetGuid()).Distinct().Count());
+        Assert.Equal("no_charge", lastRows[1].GetProperty("status").GetString());
+        Assert.Equal("0.00", lastRows[1].GetProperty("total").GetString());
+        Assert.Null(secondPage.GetProperty("next").GetString());
+
         var third = db.Scope(tenant) with { ActorId = actor };
         await db.Session.RunAsync(third, (ctx, _) => {
             ctx.Add(new Company(tenant, third.CompanyId, Cnpj.WithDigits("861042370033"), "Third"));
             return Task.FromResult(true);
         });
         await Call(owner, orders, order with { operationId = Ids.New() }, 403);
+        await Call(owner, history, status: 403);
     }
 }
