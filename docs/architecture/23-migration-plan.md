@@ -9,6 +9,7 @@ O código em `backend-next` continua em banco separado. A tabela distingue o que
 | Frente | Implementação disponível | Evidência ainda necessária |
 |---|---|---|
 | Fundação e identidade | Escopo por empresa, RLS, auditoria, perfis, fila de e-mail, controle de vagas por tenant e contratação anual proporcional na pagadora | Revisar privilégios de serviço, testar SMTP, provisionar condições anuais, homologar o receptor de pagamentos e completar renovação e ciclo do plano |
+| [Administração da plataforma](06-identity.md) | Contas próprias com TOTP, recuperação, troca de senha, auditoria de acesso e revisão de divergências de reembolso | Exercitar provisionamento e persistência do chaveiro na homologação, concluir gestão de operadores e demais telas antes da substituição do painel atual |
 | Comercial e estoque | Pessoas compartilhadas entre dois cadastros vazios, embalagens, recebimentos parciais, kardex, lotes, séries e reservas | Validar em lojas físicas, coletor e SMTP. A migração de cadastros já preenchidos exige tratamento próprio |
 | Vendas e serviços | PDV, sincronização, devoluções e ordens de serviço | Repetir perda de resposta e troca de usuário em aparelhos reais. Conferir fila após reconstrução do espelho e visibilidade após reatribuição |
 | Financeiro | Títulos, baixas, estornos, pares, DRE com grupos fixos, fechamento mensal e autorização de ajuste tardio | Completar plano configurável, reconciliar por competência e obter aceite contábil |

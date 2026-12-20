@@ -23,6 +23,7 @@ const actions: Record<string, string> = {
   mfa_verified: "Segundo fator confirmado",
   created: "Conta criada",
   session_rotated: "Sessão renovada",
+  password_changed: "Senha alterada",
   session_revoked: "Sessão revogada",
   signed_out: "Sessão encerrada",
 };

@@ -83,6 +83,7 @@ export function RefundReviews() {
             <Button component={Link} to="/audit">
               Auditoria
             </Button>
+            <Button component={Link} to="/account">Minha conta</Button>
             <Button onClick={() => void signOut()}>Sair</Button>
           </Stack>
         </Stack>

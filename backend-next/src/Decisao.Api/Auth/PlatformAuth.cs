@@ -48,6 +48,7 @@ internal sealed class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvi
     private sealed record Login(string Email, string Password);
     private sealed record VerifyInput(string Challenge, string Code);
     private sealed record ResetInput(string Email, string Reason);
+    private sealed record PasswordInput(string CurrentPassword, string NewPassword);
     private sealed record RefreshInput(string RefreshToken);
     private static string Token() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     internal static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
@@ -76,6 +77,8 @@ internal sealed class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvi
             auth.Recover(input, ct)).RequireRateLimiting("login");
         routes.MapPost("/reset-factor", (ResetInput input, HttpContext http, PlatformAuth auth, CancellationToken ct) =>
             auth.Reset(input, http, ct)).RequireAuthorization(Scheme).RequireRateLimiting("login");
+        routes.MapPut("/password", (PasswordInput input, HttpContext http, PlatformAuth auth, CancellationToken ct) =>
+            auth.ChangePassword(input, http, ct)).RequireAuthorization(Scheme).RequireRateLimiting("login");
         routes.MapPost("/refresh", (RefreshInput input, PlatformAuth auth, CancellationToken ct) =>
             auth.Rotate(input, false, ct)).RequireRateLimiting("login");
         routes.MapPost("/signout", (RefreshInput input, PlatformAuth auth, CancellationToken ct) =>
@@ -203,6 +206,40 @@ internal sealed class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvi
         db.Add(new PlatformAudit(Ids.New(), target.Id, "factor_reset", DateTime.UtcNow, actor.Id, input.Reason.Trim()));
         return Results.NoContent();
     }, ct);
+
+    private Task<IResult> ChangePassword(PasswordInput input, HttpContext http, CancellationToken ct) =>
+        PlatformIdentity.Run<IResult>(source, async db =>
+        {
+            var id = ((PlatformAccount)http.Items[typeof(PlatformAccount)]!).Id;
+            var account = await db.Set<PlatformAccount>().FromSql(
+                $"SELECT * FROM platform.account WHERE id = {id} FOR UPDATE").SingleAsync(ct);
+            var access = Hash(http.Request.Headers.Authorization.ToString()[7..]);
+            var now = DateTime.UtcNow;
+            var sessions = await db.Set<PlatformSession>().Where(x => x.AccountId == id &&
+                !x.Revoked && x.ExpiresAt > now).ToListAsync(ct);
+            var current = sessions.SingleOrDefault(x => x.AccessHash == access && x.AccessExpiresAt > now);
+            if (current == null || !account.Active) return Denied();
+            if (account.LockedUntil > now)
+                return Results.Problem(statusCode: 429, detail: "Aguarde o fim do bloqueio para trocar a senha.");
+            if (string.IsNullOrWhiteSpace(input.NewPassword) || input.NewPassword.Length is < 12 or > 256 ||
+                input.NewPassword == input.CurrentPassword)
+                return Results.Problem(statusCode: 422, detail: "Use uma nova senha de 12 a 256 caracteres.");
+            if (string.IsNullOrEmpty(input.CurrentPassword) || input.CurrentPassword.Length > 256 ||
+                Passwords.VerifyHashedPassword(account, account.PasswordHash, input.CurrentPassword) == PasswordVerificationResult.Failed)
+            {
+                Failure(db, account);
+                return Results.Problem(statusCode: 422, detail: "Senha atual inválida.");
+            }
+            account.PasswordHash = Passwords.HashPassword(account, input.NewPassword);
+            account.ChallengeHash = null;
+            account.ChallengeExpiresAt = null;
+            account.Failures = 0;
+            account.LockedUntil = null;
+            foreach (var session in sessions)
+                if (session.Id != current.Id) session.Revoked = true;
+            PlatformIdentity.Audit(db, account, "password_changed");
+            return Results.NoContent();
+        }, ct);
 
     private Task<IResult> Verify(VerifyInput input, CancellationToken ct) => PlatformIdentity.Run<IResult>(source, async db =>
     {
