@@ -21,6 +21,7 @@ type Entry = SeatQuote & {
   paidAt: string | null;
   refundedAt: string | null;
   refundedAmount: string;
+  pendingRefundAmount: string | null;
   status: keyof typeof labels;
 };
 
@@ -69,6 +70,9 @@ export function AnnualSeatHistory({ scope }: { scope: string }) {
                 {formatDate(row.activationDate)} · {row.quantity}{' '}
                 {row.quantity === 1 ? 'vaga' : 'vagas'} ·{' '}
                 <strong>{formatMoney(row.total)}</strong> · {labels[row.status]}
+                {row.pendingRefundAmount && (
+                  <strong> · Reembolso em revisão</strong>
+                )}
               </summary>
               <div className="mt-2 space-y-1 break-words text-muted-foreground">
                 <p>
@@ -80,6 +84,13 @@ export function AnnualSeatHistory({ scope }: { scope: string }) {
                   {row.remainingDays} de {row.cycleDays} dias
                 </p>
                 {row.invoiceId && <p>Fatura {row.invoiceId}</p>}
+                {row.pendingRefundAmount && (
+                  <p>
+                    Reembolso de {formatMoney(row.pendingRefundAmount)}{' '}
+                    aguardando a confirmação do pagamento correspondente. As
+                    vagas permanecem inalteradas por esse aviso.
+                  </p>
+                )}
                 {row.status === 'partially_refunded' && (
                   <p>
                     Crédito acumulado de {formatMoney(row.refundedAmount)}. O

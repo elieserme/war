@@ -21,7 +21,10 @@ it('pages through receipts and clears the visible invoice when access is revoked
   };
   const get = vi
     .spyOn(api, 'get')
-    .mockResolvedValueOnce({ items: [row], next: 'op' })
+    .mockResolvedValueOnce({
+      items: [{ ...row, pendingRefundAmount: '0.55' }],
+      next: 'op',
+    })
     .mockResolvedValueOnce({
       items: [
         {
@@ -74,6 +77,8 @@ it('pages through receipts and clears the visible invoice when access is revoked
       </QueryClientProvider>,
     );
     await vi.waitFor(() => expect(host.textContent).toContain('Em aberto'));
+    expect(host.textContent).toContain('Reembolso em revisão');
+    expect(host.textContent).toContain('0,55');
     expect(host.textContent).toContain('1 de 366 dias');
     click('Próxima');
     await vi.waitFor(() => expect(host.textContent).toContain('Sem cobrança'));
@@ -88,6 +93,7 @@ it('pages through receipts and clears the visible invoice when access is revoked
       expect(host.textContent).toContain('Pagamento aprovado em 31/12/2024'),
     );
     expect(host.textContent).toContain('bill-id');
+    expect(host.textContent).not.toContain('Reembolso em revisão');
     click('Atualizar');
     await vi.waitFor(() =>
       expect(host.textContent).toContain('Reembolso parcial'),

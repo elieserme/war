@@ -45,6 +45,8 @@
 
 - D25 (20/12/2026). O [reembolso parcial](07-saas.md) gera crédito financeiro e preserva as vagas. Registrar somente o acréscimo sobre o maior total reembolsado já confirmado para o pagamento. Quando o acumulado atingir o valor integral da fatura, aplicar a D24 uma única vez.
 
+- D26 (20/12/2026). Quando o [aviso de reembolso](07-saas.md) chegar antes da baixa, registrar a pendência para revisão sem afetar vagas ou gerar crédito. Ao confirmar o pagamento correspondente, reprocessar o maior acumulado confirmado na mesma transação da baixa, conforme D24 e D25.
+
 ## Validações em aberto
 
 | Tema | Evidência para fechar |

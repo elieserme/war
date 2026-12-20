@@ -115,14 +115,17 @@ internal static class PaymentNotification
         {
             var scope = new CompanyScope(tenant, company, options.Actor, Ids.New());
             if (cumulative > 0)
-                await billing.ApplyRefundAsync(scope, invoice, requestId, id, payment.Amount, cumulative, ct);
+            {
+                if (await billing.ApplyRefundAsync(scope, invoice, requestId, id, payment.Amount, cumulative, ct) == null)
+                    return Results.Accepted();
+            }
             else
                 await billing.ApplyApprovedAsync(scope, invoice, requestId, id, payment.Amount, ct);
             return Results.Ok();
         }
         catch (PaymentConflict) { return Results.Conflict(); }
         catch (Microsoft.EntityFrameworkCore.DbUpdateException ex) when (
-            ex.InnerException is Npgsql.PostgresException { SqlState: "23505", TableName: "payment_refund" or "payment" or "refund_credit" })
+            ex.InnerException is Npgsql.PostgresException { SqlState: "23505", TableName: "payment_refund" or "payment" or "refund_credit" or "refund_notice" })
         {
             // Globally unique provider identifiers can conflict outside the visible RLS scope.
             return Results.Conflict();
