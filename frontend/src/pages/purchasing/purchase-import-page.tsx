@@ -9,7 +9,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { AlertTriangle, CirclePlus, FileCode, KeyRound, LoaderCircle, PackageCheck, Pencil, Save, Search, Upload, X } from '@/components/icons';
-import { api, errorMessage } from '@/api/client';
+import { api, ApiError, errorMessage } from '@/api/client';
+import { createNfeImport } from '@/api/nfe-import';
 import {
   NFE_MATCH,
   type NfeChoice,
@@ -272,7 +273,7 @@ function ItemProduct({
 }
 
 /** Step 2: the note read, the product of each item and where the goods go. */
-function NoteReview({ preview, onBack }: { preview: NfePreview; onBack: () => void }) {
+function NoteReview({ preview, onBack }: { preview: NfePreview & { duplicate?: boolean }; onBack: () => void }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { can } = useAuth();
@@ -300,20 +301,21 @@ function NoteReview({ preview, onBack }: { preview: NfePreview; onBack: () => vo
     if (ofStore.length === 1 || list.length === 1) setWarehouseId((ofStore[0] ?? list[0]).id);
   }, [warehouses.data, warehouseId, storeId]);
 
+  const [submit] = useState(createNfeImport);
   const save = useMutation({
-    mutationFn: () =>
-      api.post<{ id: string; code: string }>(
-        '/purchase-receipts/import-nfe',
-        nfeImportBody(preview, choices, { supplierId: null, warehouseId, paymentTermId, generatePayable }),
-      ),
+    mutationFn: () => submit(nfeImportBody(preview, choices, { supplierId: null, warehouseId, paymentTermId, generatePayable })),
     onSuccess: (receipt) => {
       allowLeave();
       for (const key of ['purchase-receipts', 'products', 'partners']) queryClient.invalidateQueries({ queryKey: [key] });
-      toast.success(`Recebimento ${receipt.code} criado. Confira e confirme para dar entrada no estoque.`);
+      toast.success(receipt.status === 'draft'
+        ? `Recebimento ${receipt.code} salvo. Confira e confirme para dar entrada no estoque.`
+        : `Recebimento ${receipt.code} localizado. Confira a situação atual.`);
       navigate(`/purchasing/receipts/${receipt.id}`);
     },
   });
   const errors = errorsOf(save.error);
+  const uncertain = save.isError && (!(save.error instanceof ApiError) || save.error.status >= 500 || save.error.status === 408);
+  const conflict = save.error instanceof ApiError && ['operation_conflict', 'duplicate_invoice'].includes(save.error.code ?? '');
 
   const set = (index: number, patch: Partial<NfeChoice>) => setChoices((list) => list.map((choice, i) => (i === index ? { ...choice, ...patch } : choice)));
   const pending = choices.filter(unresolved).length;
@@ -321,7 +323,7 @@ function NoteReview({ preview, onBack }: { preview: NfePreview; onBack: () => vo
   const supplier = preview.supplier;
   const newSupplier = !supplier.partnerId;
   const supplierBlocked = newSupplier ? !can('partners.create') : !supplier.isSupplier && !can('partners.update');
-  const ready = pending === 0 && !!warehouseId && !preview.receipt && !supplierBlocked && !save.isPending;
+  const ready = pending === 0 && !!warehouseId && !preview.receipt && !preview.duplicate && !conflict && !supplierBlocked && !save.isPending;
 
   return (
     <div className="space-y-5">
@@ -329,15 +331,16 @@ function NoteReview({ preview, onBack }: { preview: NfePreview; onBack: () => vo
         title={`NF-e ${preview.number}${preview.series ? ` série ${preview.series}` : ''}`}
         actions={
           <>
-            <Button type="button" variant="outline" onClick={onBack}>
+            <Button type="button" variant="outline" disabled={save.isPending} onClick={onBack}>
               Outra nota
             </Button>
             <Button type="button" disabled={!ready} onClick={() => save.mutate()}>
-              {save.isPending ? <LoaderCircle className="animate-spin" /> : <Save />} Criar recebimento
+              {save.isPending ? <LoaderCircle className="animate-spin" /> : <Save />} {uncertain ? 'Tentar novamente' : 'Criar recebimento'}
             </Button>
           </>
         }
       />
+      {preview.duplicate && !preview.receipt && <FormAlert message="Esta nota já foi importada. Peça a um responsável com acesso ao recebimento para conferir o registro." />}
       {preview.receipt && (
         <FormAlert
           message={
@@ -358,7 +361,11 @@ function NoteReview({ preview, onBack }: { preview: NfePreview; onBack: () => vo
         </div>
       )}
       {supplierBlocked && <FormAlert message="O fornecedor desta nota não está cadastrado como fornecedor e você não tem permissão para cadastrá-lo. Peça a quem administra a empresa." />}
-      {errors.general && <FormAlert message={errors.general} />}
+      {uncertain ? (
+        <FormAlert message="Não foi possível confirmar o resultado. Tente novamente sem alterar a nota. O mesmo envio não cria outro recebimento." />
+      ) : conflict ? (
+        <FormAlert message="Já existe um recebimento para esta nota ou operação. Selecione Outra nota e leia o XML novamente para conferir o registro." />
+      ) : errors.general && <FormAlert message={errors.general} />}
 
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_380px]">
         <div className="min-w-0 space-y-5">

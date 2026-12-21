@@ -21,16 +21,7 @@ export function eligible(series: Series, slot: Slot) {
     ['reserved', 'abandoned'].includes(slot.status)
   );
 }
-export function operationId() {
-  const stamp = Date.now().toString(16).padStart(12, '0');
-  return (
-    stamp.slice(0, 8) +
-    '-' +
-    stamp.slice(8) +
-    '-7' +
-    crypto.randomUUID().slice(15)
-  );
-}
+export { operationId } from '@/shared/operation-id';
 export function validity(end?: string, now = Date.now()) {
   if (!end) return 'A1 sem cadastro';
   const remaining = Date.parse(end) - now;

@@ -146,10 +146,20 @@ public sealed partial class IdentityTests
         await Call(c, path + "/send", new {});
         var body = new { xml, supplierId, warehouseId, purchaseOrderId,
             items = new[] { new { number = 1, productId, purchaseOrderItemId = Id(FirstLine(order)) } } };
-        var draft = await Call(c, import, body, 201);
+        var operation = new { id = Ids.New(), body.xml, body.supplierId, body.warehouseId, body.purchaseOrderId, body.items };
+        await Call(c, import, operation with { id = Guid.Empty }, 422);
+        var draft = await Call(c, import, operation, 201);
+        Assert.Equal(operation.id, Id(draft));
+        Assert.Equal(operation.id, Id(await Call(c, import, operation)));
+        Assert.Equal("operation_conflict", Value(await Call(c, import, operation with { xml = xml + " " }, 409), "code"));
+        await Call(c, import, operation with { id = Ids.New() }, 409);
+        var recovered = (await Call(c, preview, body)).GetProperty("receipt");
+        Assert.Equal(operation.id, Id(recovered));
+        Assert.Equal("draft", Value(recovered, "status"));
         await Call(c, import, body, 409);
         Assert.Equal(JsonValueKind.Null, FirstLine(await Call(c, preview, body)).GetProperty("product").ValueKind);
         await Call(c, $"../purchase-receipts/{Id(draft)}/confirm", new {});
+        Assert.Equal("confirmed", Value(await Call(c, import, operation), "status"));
         var line = FirstLine(await Call(c, preview, body));
         Assert.Equal("supplier_code", Value(line, "match"));
         Assert.Equal(productId, Id(line.GetProperty("product")));

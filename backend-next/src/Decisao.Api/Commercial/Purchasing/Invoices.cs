@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
 using Decisao.Api.Common.Validation;
+using Decisao.Domain;
 using Decisao.Domain.Commercial;
 using Microsoft.EntityFrameworkCore;
 using static Decisao.Infrastructure.StockWire;
@@ -10,7 +11,7 @@ namespace Decisao.Api.Commercial;
 
 internal sealed record InvoiceInput(string Xml, Guid? SupplierId = null, Guid? WarehouseId = null,
     Guid? PaymentTermId = null, bool GeneratePayable = true, InvoiceMatch[]? Items = null, string? Notes = null,
-    Guid? PurchaseOrderId = null, Guid? FinancialCategoryId = null);
+    Guid? PurchaseOrderId = null, Guid? FinancialCategoryId = null, Guid? Id = null);
 internal sealed record InvoiceMatch(int Number, Guid ProductId, Guid? PackageId = null, decimal? Quantity = null,
     decimal? NewSalePrice = null, Guid? PurchaseOrderItemId = null, Batch[]? Lots = null, OrderShare[]? Allocations = null);
 
@@ -44,7 +45,25 @@ internal sealed partial class CatalogService
         PermitPurchase("receipt", "create");
         Require("partners.read");
         Require("products.read");
-        if (import) await Lock();
+        string? fingerprint = null;
+        if (import)
+        {
+            await Lock();
+            if (body.Id is Guid operation)
+            {
+                if (!Ids.IsV7(operation)) throw Invalid("id");
+                if (string.IsNullOrWhiteSpace(body.Xml) || body.Xml.Length > 4_000_000) throw Invalid("xml");
+                fingerprint = PurchaseFingerprint(body);
+                // Match the original input before consulting mutable supplier and product mappings.
+                var prior = await DocumentsOf("receipt").SingleOrDefaultAsync(x => x.Id == operation, Ct);
+                if (prior != null)
+                {
+                    if (prior.ActorId != db.Scope.ActorId || prior.Fingerprint != fingerprint)
+                        throw Conflict("operation_conflict");
+                    return Results.Ok(PurchaseView(prior));
+                }
+            }
+        }
         var root = ReadInvoice(body.Xml);
         XNamespace ns = root.Name.Namespace;
         XElement One(XElement e, string name) => e.Elements(ns + name).Take(2).ToArray() is [var one] ? one : throw Invalid("xml");
@@ -140,15 +159,19 @@ internal sealed partial class CatalogService
         var total = Amount(totals, "vNF");
         if (Amount(totals, "vProd") != subtotal || Amount(totals, "vDesc", optional: true) != discounts ||
             total != subtotal - discounts + freight + insurance + other) throw Invalid("invoiceTotal");
+        var existing = !import && duplicate && can("purchase_receipts.read")
+            ? await DocumentsOf("receipt").SingleOrDefaultAsync(x => x.InvoiceKey == key && x.Status != "cancelled", Ct)
+            : null;
         if (!import) return Results.Ok(new { body.Xml, key, number, series, issueDate = date, duplicate,
+            receipt = existing == null ? null : new { existing.Id, code = PurchaseCode(existing), existing.Status },
             supplier = new { document, name = Get(emit, "xNome"), personType = "company", partnerId = supplier?.Id,
                 partnerName = supplier?.Name, isSupplier = supplier?.IsSupplier ?? false },
             recipientDocument = dest, forThisCompany = true, productsTotal = Money(subtotal), discountAmount = Money(discounts),
             freightAmount = Money(freight), insuranceAmount = Money(insurance), otherCosts = Money(other), total = Money(total), items = preview });
-        return await SavePurchase("receipt", new PurchaseInput(supplier!.Id, items.ToArray(), WarehouseId: body.WarehouseId,
+        return await SavePurchase("receipt", new PurchaseInput(supplier!.Id, items.ToArray(), Id: body.Id, WarehouseId: body.WarehouseId,
             PaymentTermId: body.PaymentTermId, PurchaseOrderId: body.PurchaseOrderId, FreightAmount: freight,
             InsuranceAmount: insurance, OtherCosts: other, InvoiceNumber: number, InvoiceSeries: series, InvoiceKey: key,
             InvoiceDate: date, GeneratePayable: body.GeneratePayable, Notes: body.Notes, FinancialCategoryId: body.FinancialCategoryId),
-            invoiceSnapshot: CaptureInvoice(info,emit,details,dest));
+            invoiceSnapshot: CaptureInvoice(info,emit,details,dest), invoiceFingerprint: fingerprint);
     }
 }
