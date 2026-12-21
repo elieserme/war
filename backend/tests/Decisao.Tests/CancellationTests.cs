@@ -62,6 +62,9 @@ public sealed partial class IdentityTests
         var sale = "../sales-orders/"+note.SaleId+"/cancel";
         var input = new { id = Ids.New(),reason = "Venda duplicada sem saída de mercadoria",goodsNotDispatched = true };
         var balance = await Current(c,cash);
+        var installments = "../financial-installments?sourceId="+note.SaleId;
+        var before = await Call(c,installments);
+        Assert.NotEmpty(before.EnumerateArray());
         await Call(c,sale,new { input.reason },409);
         await Call(c,cancel,new { input.id,input.reason,goodsNotDispatched = false },422);
         var calls = await Task.WhenAll(c.PostAsJsonAsync(cancel,input),c.PostAsJsonAsync(cancel,input));
@@ -97,8 +100,12 @@ public sealed partial class IdentityTests
         Assert.Contains("135260000000001",await c.GetStringAsync(path+"/protocol"));
         await Call(c,path+"/receipt",status:404);
         Assert.Equal(balance,await Current(c,cash));
+        Assert.Equal(before.GetRawText(),(await Call(c,installments)).GetRawText());
         await Call(c,sale,new { input.reason });
         await Call(c,sale,new { input.reason },409);
         Assert.Equal("70.00",await Current(c,cash));
+        var after = await Call(c,installments);
+        Assert.Equal(before.EnumerateArray().Select(x => Id(x)),after.EnumerateArray().Select(x => Id(x)));
+        Assert.All(after.EnumerateArray(),part => Assert.Equal("cancelled",Value(part,"status")));
     }
 }

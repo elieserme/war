@@ -2,6 +2,14 @@
 
 [Índice](00-overview.md) · [Decisões](DECISIONS.md) · [Próximo capítulo](23-migration-plan.md)
 
+## Cancelamento de NFC-e parcelada em contingência
+
+O [teste de transferência](../../backend/tests/Decisao.Tests/OfflineNfceTests.cs) usa o registro SQLite da biblioteca .NET do desktop e a API de teste com PostgreSQL. Simula a reinicialização do registro, o reenvio da venda e a entrega dos documentos fora de ordem. O segundo documento cobre uma entrada de R$ 5,00 com R$ 5,00 de troco e saldo de R$ 15,00 em duas parcelas de crediário ou um boleto. Os vencimentos seguem o dia de São Paulo.
+
+No [cancelamento simulado](../../backend/tests/Decisao.Tests/CancellationTests.cs), perder a resposta do autorizador exige consultar o resultado. Até cancelar a venda, o caixa e as parcelas devem permanecer iguais. Após cancelar a venda, apenas R$ 5,00 saem do caixa e as parcelas originais permanecem identificáveis como canceladas. Repetir o cancelamento comercial deve retornar 409 sem novo estorno.
+
+Para repetir em `backend/` com o banco de testes descartável da linha de base, execute `dotnet test tests/Decisao.Tests -c Release --filter FullyQualifiedName~OfflineNfceHandoff`. O teste monta o pedido do canal desktop e não exercita a interface Avalonia ou um autorizador externo.
+
 ## Reenvio de NFC-e no mobile
 
 O [contrato fiscal mobile](../../backend/tests/Decisao.Tests/mobile-fiscal.mjs) exercita seis vendas no mesmo caixa com a API em loopback e PostgreSQL 18. Repete a combinação original de dinheiro, Pix e cartões, o crediário em duas parcelas e o boleto com vencimento único, tanto conectado quanto em contingência. Após cada POST confirmado, o teste perde a primeira resposta e reinicia o envio da fila.
