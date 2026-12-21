@@ -1,5 +1,7 @@
 # 12 — App desktop (C# e Avalonia, offline primeiro)
 
+Quando a fila de envio mostrar uma venda em conflito, mantenha o lançamento original. Em `insufficient_stock`, confira o saldo e a reposição antes de reenviar. Em `cash_session_review`, confira a sessão de caixa com o responsável pelo fechamento. Não lance a venda de novo nem altere a data para fazê-la entrar em outra sessão. O reenvio preserva a identificação da venda e o horário offline. Se a resposta se perder, a operação permanece na fila para nova tentativa.
+
 Na nova API, HTTP 423 com `billing_read_only` pausa o envio por atraso na assinatura. O item permanece pendente com a mesma identificação e o mesmo conteúdo. O sincronizador tenta novamente com espera progressiva e retoma a fila em ordem após a regularização. Outros erros de validação continuam gerando conflito. Distribuir a versão com esse tratamento antes de habilitar o bloqueio no servidor.
 
 > Um terceiro cliente da API, em `desktop/`: o app do balcão da loja, que **funciona sem internet**.

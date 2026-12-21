@@ -282,7 +282,10 @@ describe('the queue', () => {
       const retry = await reopen();
       const [pending] = await items();
       expect(pending.status).toBe('conflict');
-      expect(JSON.parse(pending.error!)).toMatchObject({code});
+      expect(JSON.parse(pending.error!)).toMatchObject({
+        code,
+        message: expect.stringContaining(code === 'insufficient_stock' ? 'após a reposição' : 'data original'),
+      });
       expect(await read(db, 'sales_order', body.id)).toEqual(body);
       expect(await db.first('select cursor from sync_state')).toEqual({cursor: 'new'});
       await retry.retry(pending.id);
