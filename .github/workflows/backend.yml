@@ -51,6 +51,7 @@ jobs:
         run: |
           cmp frontend/src/api/sessions.ts mobile/src/api/sessions.ts
           cmp frontend/src/api/identity.ts mobile/src/api/identity.ts
+          cmp frontend/src/api/payments.ts mobile/src/api/payments.ts
       - name: Install mobile contract dependencies
         working-directory: mobile
         run: npm ci

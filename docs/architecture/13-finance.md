@@ -1,5 +1,11 @@
 # Financeiro e caixa
 
+## Movimentos por turno
+
+Use `GET /v1/financial-transactions?cashSessionId={uuid}&page=0&size=100` com `financial_transactions.read`. A API verifica o turno no escopo atual antes de paginar. Consultar turnos de terceiros requer `cash_sessions.read_all`. Identificador inválido gera 400 e turno ausente ou invisível gera 404. Duas aberturas na mesma conta permanecem separadas.
+
+Confira `cashSessionId`, `saleId` e a data do movimento. Uma saída `sale_return` pertence ao turno que devolveu o dinheiro, mesmo quando a venda ocorreu antes. A web não oferece estorno manual genérico em movimentos vinculados ao caixa ou à venda. Investigue divergências no fluxo de origem.
+
 [Índice](00-overview.md) · [Decisões](DECISIONS.md) · [Próximo capítulo](14-ledger.md)
 
 ## Do compromisso à liquidação

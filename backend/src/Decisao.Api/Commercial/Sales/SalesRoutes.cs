@@ -19,7 +19,12 @@ internal sealed record Tender(Guid PaymentMethodId, decimal Amount, int Installm
     string? PixTxid = null, string? Notes = null);
 internal sealed record SaleAction(Tender[]? Payments = null, string? Reason = null);
 internal sealed record RefundItem(Guid SaleItemId, decimal Quantity);
-internal sealed record RefundInput(Guid Id, string Reason, RefundItem[] Items);
+internal sealed record RefundInput(Guid Id, string Reason, RefundItem[] Items,
+    // Keep fingerprints of existing operations unchanged when these preconditions are absent.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? ExpectedReturnedAmount = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? ExpectedAmount = null);
 internal sealed record OpenShift(Guid StoreId, Guid FinancialAccountId, decimal OpeningAmount = 0, Guid? FromAccountId = null);
 internal sealed record ShiftAction(decimal? Amount = null, decimal? ClosingAmountDeclared = null, string? Description = null, string? Notes = null, Guid? Id = null);
 

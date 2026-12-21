@@ -17,7 +17,7 @@ internal sealed partial class CatalogService
     private static object EntryView(CashEntry e) => new
     {
         e.Id, e.OperationId, e.AccountId, e.InstallmentId, e.CategoryId, e.CostCenterId, e.Kind, e.Description,
-        e.ReversalOf, transactionDate = e.Date, direction = e.Delta > 0 ? "credit" : "debit",
+        e.SaleId, e.CashSessionId, e.ReversalOf, transactionDate = e.Date, direction = e.Delta > 0 ? "credit" : "debit",
         amount = Money(Math.Abs(e.Delta)), principal = Money(e.Principal), interest = Money(e.Interest),
         fine = Money(e.Fine), discount = Money(e.Discount), fee = Money(e.Fee)
     };
@@ -185,6 +185,11 @@ internal sealed partial class CatalogService
     {
         Require("financial_transactions.read");
         var q = Entries();
+        if (Filter("cashSessionId") is Guid sessionId)
+        {
+            if (!await Registers().AnyAsync(s => s.Id == sessionId, Ct)) throw Missing();
+            q = q.Where(x => x.CashSessionId == sessionId);
+        }
         if (Filter("accountId") is Guid bank) q = q.Where(x => x.AccountId == bank);
         if (Filter("installmentId") is Guid part) q = q.Where(x => x.InstallmentId == part);
         if (Query("kind") is string kind) q = q.Where(x => x.Kind == kind);
