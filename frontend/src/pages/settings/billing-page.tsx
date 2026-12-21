@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { AnnualSeats, type SeatQuote } from './annual-seats';
+import { BusinessTrial } from './business-trial';
 import { AnnualSeatHistory } from './annual-seat-history';
 import { RefundReviews } from './refund-reviews';
 import { useAuth } from '@/auth/auth-context';
@@ -368,6 +369,16 @@ function Invoices({ manage }: { manage: boolean }) {
 export const planPrice = (price: string) => (Number(price) === 0 ? 'Grátis' : `${formatMoney(price)} por mês`);
 
 export function BillingPage() {
+  const { company, user } = useAuth();
+  const scope = JSON.stringify([company?.id, user?.id]);
+  return (
+    <BusinessTrial key={scope} scope={scope}>
+      <AnnualBillingPage />
+    </BusinessTrial>
+  );
+}
+
+function AnnualBillingPage() {
   const { company, user } = useAuth();
   const [revision, setRevision] = useState(0);
   const scope = JSON.stringify([company?.id, user?.id, revision]);

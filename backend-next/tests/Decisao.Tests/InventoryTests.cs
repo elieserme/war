@@ -30,6 +30,7 @@ public sealed partial class IdentityTests
         using var c = await Shop("820012360001");
         var origin = (await Call(c,"me")).GetProperty("stores")[0].GetGuid();
         var (fromWarehouseId,productId) = await StockItem(c,"serial");
+        await Call(c, "../billing/plan/trial", new {});
         var storeId = await Create(c,"stores",new { name = "Destino" });
         var toWarehouseId = Id((await Call(c,"../warehouses?storeId="+storeId))[0]);
         var role = (await Call(c,"../roles")).EnumerateArray().Single(x => Value(x,"code") == "admin");
@@ -91,6 +92,7 @@ public sealed partial class IdentityTests
     {
         using var c = await Shop("820012350003");
         var (fromWarehouseId,productId) = await StockItem(c);
+        await Call(c, "../billing/plan/trial", new {});
         var storeId = await Create(c,"stores",new { name="Filial" });
         var toWarehouseId = Id((await Call(c,"../warehouses?storeId="+storeId))[0]);
         await Adjust(c,fromWarehouseId,productId,20,10);
@@ -286,6 +288,7 @@ public sealed partial class IdentityTests
         using var c = await Shop("820012340005");
         var (fromWarehouseId,productId) = await StockItem(c);
         var first = (await Call(c,"me")).GetProperty("stores")[0].GetGuid();
+        await Call(c, "../billing/plan/trial", new {});
         var storeId = await Create(c,"stores",new { name = "Filial" });
         var toWarehouseId = Id((await Call(c,"../warehouses?storeId=" + storeId))[0]);
         await Adjust(c,fromWarehouseId,productId,20,10);

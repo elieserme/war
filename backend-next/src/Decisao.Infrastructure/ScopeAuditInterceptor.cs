@@ -108,6 +108,8 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                     new { cycle.StartDate, cycle.RenewalDate, cycle.AnnualUnitPrice },
                 SeatAddon addon when InScope(addon, s) && e.State == EntityState.Added =>
                     new { addon.OperationId, addon.InvoiceId, addon.Quantity, addon.StartDate, addon.ActivationDate, addon.RenewalDate },
+                BusinessTrial trial when trial.TenantId == s.TenantId && trial.RequestedBy == s.ActorId && e.State == EntityState.Added =>
+                    new { trial.RequestedBy, trial.StartedAt, trial.EndsAt },
                 Subscription plan when plan.TenantId == s.TenantId && e.State == EntityState.Added => new { plan.PlanVersionId, plan.UserLimit },
                 SeatReservation seat when seat.TenantId == s.TenantId => new { seat.SubjectId, seat.ExpiresAt },
                 BillingInvoice bill when InScope(bill, s) && e.State == EntityState.Added => new { bill.Id, bill.Total },

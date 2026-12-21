@@ -53,6 +53,8 @@
 
 - D29 (20/12/2026). A [recuperação do segundo fator administrativo](06-identity.md) exige senha e um código descartável. Sem códigos, somente outro administrador autenticado pode redefinir o fator, com justificativa obrigatória e auditoria. Revogar as sessões existentes e exigir a confirmação de um novo autenticador. Manter a senha e invalidar códigos anteriores após a troca.
 
+- D30 (20/12/2026). Novos tenants iniciam no [Essencial gratuito](07-saas.md) com dois usuários e uma loja. Somente a solicitação do proprietário inicia a avaliação do Empresarial por 14 dias. Substitui a proposta de avaliação automática no cadastro. Mantém a contagem de D17 e a preservação de acessos e reservas de D23 ao retornar ao Essencial.
+
 ## Validações em aberto
 
 | Tema | Evidência para fechar |

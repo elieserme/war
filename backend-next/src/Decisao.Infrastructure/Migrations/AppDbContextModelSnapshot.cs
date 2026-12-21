@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220232953_PlatformOperatorAudit";
+    public override string LastMigrationId => "20261221005426_EssentialBusinessTrial";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4338,6 +4338,32 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.BusinessTrial", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<DateTime>("EndsAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("ends_at");
+
+                b.Property<Guid>("RequestedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("requested_by");
+
+                b.Property<DateTime>("StartedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("started_at");
+
+                b.HasKey("TenantId");
+
+                b.ToTable("business_trial", "saas", t =>
+                    {
+                        t.HasCheckConstraint("ck_trial_duration", "ends_at = started_at + interval '336 hours'");
+                    });
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.CatalogChange", b =>
             {
                 b.Property<Guid>("TenantId")
@@ -6504,6 +6530,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Decisao.Domain.Company", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.BusinessTrial", b =>
+            {
+                b.HasOne("Decisao.Infrastructure.Subscription", null)
+                    .WithOne()
+                    .HasForeignKey("Decisao.Infrastructure.BusinessTrial", "TenantId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

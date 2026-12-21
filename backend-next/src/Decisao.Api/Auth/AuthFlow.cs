@@ -80,6 +80,8 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
             return result;
         }
         catch (CatalogError error) { return error.Result; }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: "P7003" })
+        { return Error(409, "store_limit_reached"); }
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: "P7002" })
         { return Error(409, "user_limit_reached"); }
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: "P7001" })

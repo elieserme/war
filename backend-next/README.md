@@ -1291,6 +1291,10 @@ A tabela `ledger.late_sale_approval` mantém o histórico imutável por tenant, 
 
 ### T13 • Reserva de vaga e pagamento simulado
 
+Para os novos cadastros, a [D30](../docs/architecture/07-saas.md) define Essencial gratuito com duas vagas e uma loja. O proprietário consulta `GET /v1/billing/plan` e confirma a avaliação por `POST /v1/billing/plan/trial` com corpo `{}`. As respostas incluem `plan`, `maxUsers`, `maxStores` (nulo ou ausente para lojas ilimitadas), `trialDays`, `trialStatus` (`available`, `active` ou `expired`) e datas quando houver avaliação. Repetir a confirmação não renova o prazo. A página de configurações mantém o fluxo de assinaturas anteriores quando o contrato Essencial não existe.
+
+Conceder ao papel da API SELECT e INSERT em `saas.subscription` e `saas.business_trial`. O proprietário da função de limite de lojas precisa ler o total de lojas do tenant sob RLS forçado. O papel da API continua sem BYPASSRLS. Limites de novas lojas e usuários retornam 409 com `store_limit_reached` ou `user_limit_reached`. O provisionamento de outros planos e a conversão para plano pago permanecem separados da avaliação.
+
 Pela [D28](../docs/architecture/06-identity.md), as rotas administrativas usam contas próprias com senha e TOTP. Conceder ao papel da API USAGE no schema `platform`, SELECT, INSERT e UPDATE em `platform.account`, SELECT, INSERT e UPDATE em `platform.session` e SELECT e INSERT em `platform.audit`. O papel de provisionamento também precisa de INSERT em `platform.account`. Preservar o chaveiro do ASP.NET Data Protection em armazenamento protegido e compartilhado entre as réplicas para manter os segredos do segundo fator legíveis após reinícios.
 
 Em ambiente confiável, com a configuração normal da nova API e migrations aplicadas, fornecer `PLATFORM_ADMIN_NAME`, `PLATFORM_ADMIN_EMAIL` e `PLATFORM_ADMIN_PASSWORD` (12 a 256 caracteres) somente ao processo de provisionamento. Executar `dotnet Decisao.Api.dll platform-admin-create` na pasta publicada. O comando cria um administrador e termina. Não guardar a senha no repositório, em argumentos ou logs. Finalizar o cadastro do autenticador no primeiro login.
