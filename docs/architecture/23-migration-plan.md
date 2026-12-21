@@ -1,5 +1,7 @@
 # Plano de migração e reversão
 
+**21/12/2026 • D37 e D38** — [Implantação e execução local](26-deployment.md) · [Plano atualizado por prioridade](27-remaining-plan.md). As revisões anteriores registram o contexto histórico.
+
 [Índice](00-overview.md) · [Decisões](DECISIONS.md) · [Próximo capítulo](DECISIONS.md)
 
 ## Revisão técnica de 19/12/2026

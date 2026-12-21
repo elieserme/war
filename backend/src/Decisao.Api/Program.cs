@@ -1,3 +1,6 @@
+using System.Net;
+using Decisao.Api.Deployment;
+using Microsoft.AspNetCore.HttpOverrides;
 using Decisao.Nfce;
 using Decisao.Api.Auth;
 using Decisao.Api.Billing;
@@ -5,6 +8,18 @@ using Decisao.Infrastructure;
 using FastEndpoints;
 using Npgsql;
 
+if (args is ["migrate"])
+{
+    await DatabaseSetup.Run();
+    return;
+}
+if (args is ["healthcheck"])
+{
+    using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+    using var response = await client.GetAsync("http://127.0.0.1:8080/health/ready");
+    Environment.ExitCode = response.IsSuccessStatusCode ? 0 : 1;
+    return;
+}
 if (args is ["billing-monthly-worker"] or ["billing-monthly"])
 {
     var billing = Host.CreateApplicationBuilder();
@@ -23,6 +38,15 @@ if (args is ["billing-monthly-worker"] or ["billing-monthly"])
 var builder = WebApplication.CreateBuilder(args);
 // Invitation paths contain one-time codes. Omit request URLs from the default host logs.
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>()?
+    .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToArray() ?? [];
+foreach (var origin in origins)
+    if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) || origin != uri.GetLeftPart(UriPartial.Authority) ||
+        uri.UserInfo.Length != 0 || (uri.Scheme != "https" && !(uri.IsLoopback && uri.Scheme == "http")))
+        throw new InvalidOperationException("Invalid browser origin. Use HTTPS without a trailing slash.");
+if (origins.Length > 0)
+    builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy.WithOrigins(origins)
+        .AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("X-Total-Count", "Content-Disposition", "X-Request-Id")));
 builder.Services.AddFastEndpoints();
 builder.Services.AddSingleton<INfeWriter,NfeWriter>();
 builder.Services.AddPersistence(builder.Configuration.GetConnectionString("App"));
@@ -35,6 +59,17 @@ if (args is ["platform-admin-create"])
     await PlatformAuth.Provision(app.Services.GetRequiredService<NpgsqlDataSource>());
     return;
 }
+if (builder.Configuration["Proxy:Address"] is { Length: > 0 } address)
+{
+    var proxy = IPAddress.Parse(address);
+    var options = new ForwardedHeadersOptions {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+        ForwardLimit = 1
+    };
+    options.KnownProxies.Add(proxy);
+    app.UseForwardedHeaders(options);
+}
+if (origins.Length > 0) app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();

@@ -10,8 +10,8 @@ using Microsoft.Extensions.Logging;
 
 internal sealed class MailWorker(IServiceScopeFactory scopes, MailQueue queue, FiscalAlertSettings alerts, IConfiguration config, ILogger<MailWorker> log) : BackgroundService
 {
-    private string Required(string name) => config["Mail:" + name]
-        ?? throw new InvalidOperationException($"Missing Mail:{name}");
+    private string Required(string name) => config["Mail:" + name] is string value && !string.IsNullOrWhiteSpace(value)
+        ? value : throw new InvalidOperationException($"Missing Mail:{name}");
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
