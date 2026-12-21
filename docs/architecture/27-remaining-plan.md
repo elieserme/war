@@ -1,0 +1,28 @@
+# Plano após o arquivamento • 21/12/2026
+
+[Plano de transição](23-migration-plan.md) · [Evidências T01 a T14](24-acceptance.md) · [Operação](26-deployment.md)
+
+A API ativa em backend é o destino de produção. Arquivar código e preparar imagens não transfere dados, filas, contratos nem domínios. A aprovação de cada etapa exige registrar SHA, ambiente, comandos, resultado observado e responsável na matriz. Um teste simulado não encerra o aceite de loja.
+
+## P0 • Antes de qualquer piloto com dados reais
+
+1. **Infraestrutura e recuperação, T01, T02 e T14.** Publicar e executar a imagem candidata na arquitetura do servidor. Testar instalação limpa, atualização da versão anterior, rotação dos três logins e isolamento RLS sob carga. Proteger chaves e anexos em armazenamento externo, automatizar backup físico e WAL e restaurar em outro host. O teste de dump da CI cobre uma empresa sintética no mesmo cluster. Medir RPO de até 5 minutos e RTO de até 60 minutos incluindo chaves, anexos e filas. Monitorar prontidão, disco, falhas de worker e latência p95 e p99.
+2. **Contratos e identidades, T02 e T10.** Inventariar rotas usadas por web, admin, desktop e mobile, substituir tipos congelados do Go por contratos gerados ou mantidos a partir da nova API e validar erros, dinheiro, datas e paginação. Completar as telas administrativas que ainda dependam do serviço antigo. Validar MFA, recuperação, revogação e SMTP de homologação. Exigir os binários candidatos funcionando sem chamadas ao legado.
+3. **Dados e dispositivos, T05, T06 e T10.** Criar importação repetível para banco separado, com mapa de IDs por tenant, empresa, loja e dispositivo. Inventariar snapshots, comprovantes, certificados, documentos e operações não enviadas. Ensaiar duas cargas e uma retomada interrompida. Comparar quantidades, saldos por depósito, caixa, títulos e protocolos. Exigir zero divergência sem explicação e nenhuma operação duplicada ou descartada.
+
+## P1 • Homologação por fluxo
+
+| Frente | Trabalho restante e condição de aceite |
+|---|---|
+| Comercial e compras, T03 e T04 | Medir venda de 101 itens e devoluções parciais com volume de loja. Repetir a importação idempotente de NF-e após perda de rede real. Validar o tratamento de fornecedor e produto ainda sem vínculo antes de automatizar cadastros. |
+| Estoque, caixa e inventário, T05 a T07 | Repetir conflitos após reinício físico do desktop e celular e conciliar caixa pelo operador. T07 permanece pendente por decisão do produto. Usar duas lojas, operadores distintos, coletor e SMTP de homologação. Comparar séries, lotes, validade e avisos. |
+| Financeiro e serviços, T08 e T09 | Completar plano de contas configurável. Obter aceite contábil para venda tardia com data original e ajuste autorizado em período aberto. Repetir anexo, atribuição e aplicação de peça com desconexão real. Conferir comissões, garantias e estornos. |
+| Fiscal, T11 | Homologar cada modelo, UF e regime efetivamente utilizados com credenciais dedicadas. Provar autorização, consulta após timeout, cancelamento, contingência e recuperação do XML. Bloquear emissão real onde faltar evidência. |
+| Relatórios, T12 | Completar o construtor e validar versões, revogação, custos e escopo de loja com sessões reais. Confirmar períodos relativos em America/Sao_Paulo e compartilhamento entre empresas apenas por administrador do tenant. |
+| SaaS, T13 | Homologar provedor externo, notificações, baixa, reembolso fora de ordem e revisão de divergência. Exercitar avaliação, cancelamento, recontratação, inadimplência, renovação de vagas e reservas concorrentes por e-mail. Conciliar faturas e capacidade na pagadora antes de ativar cobranças. |
+
+## P2 • Corte controlado
+
+- Escolher uma empresa piloto após P0 e os aceites P1 pertinentes. Registrar responsáveis por dados, fiscal, suporte e retorno. Congelar alterações, drenar filas, capturar delta final e conferir totais antes de direcionar clientes.
+- Validar a primeira venda online e offline, sincronização, estoque, caixa, emissão aplicável e fechamento. Interromper expansão em caso de acesso entre tenants, duplicação, perda de fila, inconsistência financeira ou falha de recuperação.
+- Antes da primeira escrita, desfazer o direcionamento se necessário. Depois de gravar, isolar o destino, preservar evidências e reconciliar novos fatos conforme o plano de reversão. Expandir por lotes apenas após fechamento conciliado e aprovação dos responsáveis. Manter os artefatos históricos somente para consulta e retenção.

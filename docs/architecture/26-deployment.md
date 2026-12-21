@@ -1,0 +1,129 @@
+# Operação do backend .NET 11
+
+[Decisões D37 e D38](DECISIONS.md) · [Pendências e critérios de corte](27-remaining-plan.md)
+
+O [Compose](../../backend/docker-compose.prod.yml) atende a um host Linux com Docker Engine 25+ e Compose v2.24+ ou mais recente, PostgreSQL 18 dedicado e proxy HTTPS no próprio host. Não há alta disponibilidade automática. Use um projeto por ambiente. O primeiro início cria um banco vazio. Não importe um dump do Go, do ASP.NET antigo, do Core ou do DFe. Não reutilize volumes ou credenciais desses sistemas.
+
+## Desenvolvimento com os três projetos
+
+Na raiz do checkout, com Docker em modo Linux e Node 24 com npm, execute em PowerShell ou Bash. Não precisa de SDK .NET no host para este caminho.
+
+```sh
+npm ci --prefix frontend
+npm ci --prefix admin
+cd backend
+node deploy/init-env.mjs local
+docker compose --env-file .env.local -f docker-compose.prod.yml -f docker-compose.local.yml build api
+docker compose --env-file .env.local -f docker-compose.prod.yml -f docker-compose.local.yml up -d --no-build --wait --wait-timeout 150
+node deploy/clients.mjs
+```
+
+Gere o arquivo só na primeira vez. Nas próximas inicializações repita o build se mudou o backend. O [overlay](../../backend/docker-compose.local.yml) usa a imagem local e mantém as restrições de produção. O lançador inicia os dois Vite em localhost com portas fixas, `VITE_API_URL=/api/v1`, `VITE_PLATFORM_NEXT=true` e proxy para a API. Se mudar API_PORT no arquivo, exporte o mesmo API_PORT no terminal do lançador. Não carregue o arquivo inteiro no shell do Vite.
+
+- ERP em http://localhost:5174. Use o cadastro da empresa com dados fictícios.
+- Admin em http://localhost:5173. Provisione a conta de plataforma conforme abaixo. A conta de proprietário da empresa é distinta.
+- API em http://127.0.0.1:8080/v1 e prontidão em http://127.0.0.1:8080/health/ready. O banco não publica porta.
+- Para apenas conferir páginas e proxies use `node deploy/clients.mjs --check` com os dois Vite parados. Para encerrar use Ctrl+C e o comando abaixo em backend. Os volumes persistem.
+
+```sh
+docker compose --env-file .env.local -f docker-compose.prod.yml -f docker-compose.local.yml down
+```
+
+## Preparar uma versão no servidor
+
+1. Selecione um SHA aprovado da main. Em Actions → backend → Run workflow, escolha main e marque publish. Espere verify, compose e publish. A [rotina](../../.github/workflows/backend.yml) publica `ghcr.io/elieserme/war-backend:<SHA completo>` para linux/amd64 e linux/arm64. Não atualiza o servidor. Prefira fixar o digest do índice publicado. Para pacote privado faça `docker login ghcr.io` com uma conta de leitura de pacotes. Não grave tokens no repositório.
+2. Por SSH, use uma conta restrita com acesso ao Docker. Reserve disco para banco, WAL, volumes de chaves e logs. Libere apenas HTTPS, HTTP se necessário para certificados e SSH administrativo restrito. Configure DNS e certificado do novo host de API antes de direcionar clientes. Copie o diretório backend da mesma revisão, incluindo arquivos ocultos versionados, ou faça checkout limpo do SHA. Entre em backend. Mantenha esse diretório e o nome do projeto estáveis.
+3. Gere o ambiente uma vez. Pode gerar em uma estação com Node 24 e transferir por canal seguro para o servidor sem Node. O [gerador](../../backend/deploy/init-env.mjs) recusa sobrescrita. Edite em local privado e proteja uma cópia fora do host.
+
+```bash
+umask 077
+node deploy/init-env.mjs prod
+chmod 600 .env.prod
+vi .env.prod
+```
+
+### Configuração do [modelo](../../backend/.env.example)
+
+| Variável | Preenchimento |
+|---|---|
+| COMPOSE_PROJECT_NAME | Identidade dos volumes e rede. O gerador usa decisao-erp-prod em produção. |
+| API_IMAGE | Imagem com SHA ou digest da versão. Para build no próprio host use `docker build -t decisao-backend:SEU_SHA .` em backend, configure essa tag e omita o pull da API. |
+| API_PORT | Porta no loopback do servidor, padrão 8080. |
+| POSTGRES_PASSWORD | Gerada para inicializar o cluster e usada pelo migrador. Preserve os 64 caracteres hexadecimais. |
+| DECISAO_API_PASSWORD, DECISAO_BILLING_PASSWORD, DECISAO_MAIL_PASSWORD | Três senhas hexadecimais distintas de 64 caracteres, geradas inclusive para perfis inativos. |
+| AUTH_SIGNING_KEY | Chave aleatória em base64 para assinatura. Manter entre reinícios. |
+| BILLING_ACTOR_ID | UUID de auditoria gerado por ambiente. Manter estável. |
+| WEB_ORIGIN, ADMIN_ORIGIN | Origens públicas HTTPS exatas, por exemplo `https://erp.example.org` e `https://admin.example.org`, sem caminho ou barra final. WEB_ORIGIN também compõe os links dos e-mails. |
+| TRUSTED_PROXY_IP | IP de origem do único proxy visto pelo contêiner. Deixar vazio até confirmar. |
+| SMTP_HOST, SMTP_PORT, SMTP_FROM, SMTP_USER, SMTP_PASSWORD | Exigidos para ativar mail. STARTTLS, normalmente 587, remetente autorizado. Use aspas simples para valores literais com $ ou #. |
+
+Não exporte variáveis antigas que sobrescrevam o arquivo do Compose. Use somente `config --quiet` em logs. O acesso ao daemon Docker permite ler variáveis privadas. Trocar uma senha no arquivo não altera papéis existentes. Para rotação, pause serviços, altere a senha no PostgreSQL por sessão segura, atualize o cofre e o arquivo, repita migrate e recrie os serviços.
+
+### Subir e verificar
+
+Em Bash, a partir de backend, defina a função novamente a cada sessão.
+
+```bash
+dc() { docker compose --env-file .env.prod -f docker-compose.prod.yml "$@"; }
+dc config --quiet
+dc pull db api
+dc up -d --wait --wait-timeout 150
+dc ps -a
+dc logs --tail 30 migrate
+curl -fsS http://127.0.0.1:8080/health/ready
+```
+
+Pare ao primeiro erro. Espere db e api saudáveis, migrate encerrado com código 0 e HTTP 200. O [migrador](../../backend/src/Decisao.Api/Deployment/DatabaseSetup.cs) aplica EF Code First e [permissões](../../backend/src/Decisao.Api/Deployment/roles.sql) antes da API e valida os três logins. O usuário postgres fica restrito ao banco e à tarefa de migração. Se houver falha, examine o log local, confira o banco, espaço e segredos, corrija e repita a subida. Não apague volumes. A API funciona sem os perfis opcionais.
+
+### Proxy e clientes publicados
+
+No bloco server HTTPS do Nginx, com certificado e domínio válidos, preserve o caminho e substitua os cabeçalhos recebidos. Exemplo para acesso direto ao Nginx, sem outro proxy à frente.
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $remote_addr;
+}
+```
+
+Confira o gateway com `docker network inspect decisao-erp-prod_default --format '{{(index .IPAM.Config 0).Gateway}}'`. Confirme o endereço efetivo de origem do proxy antes de definir TRUSTED_PROXY_IP. Não confie na sub-rede inteira. Revalide após recriação da rede. Repita `dc up -d --wait`, valide `nginx -t`, recarregue o Nginx e confira /health/ready por HTTPS e a identificação do IP para limites de acesso. Revise limites de upload e timeouts com anexos sintéticos.
+
+Somente na janela de corte aprovada configure no GitHub o secret compartilhado VITE_API_URL com a URL pública **incluindo /v1**, por exemplo `https://api.example.org/v1`, e a variável VITE_PLATFORM_NEXT com `true`. São configurações públicas incorporadas no build. Republique frontend e admin pelos respectivos workflows e valide cadastro, acesso, troca de empresa e MFA em navegador. Nunca coloque credenciais em VITE_*. O merge por si só mantém o modo de admin configurado.
+
+### Primeira conta de plataforma
+
+No Bash com dc definido, use os comandos abaixo. Para desenvolvimento substitua a função por `dc() { docker compose --env-file .env.local -f docker-compose.prod.yml -f docker-compose.local.yml "$@"; }` em Bash ou `function dc { docker compose --env-file .env.local -f docker-compose.prod.yml -f docker-compose.local.yml @args }` no PowerShell.
+
+```bash
+read -r -p 'Nome completo ' PLATFORM_ADMIN_NAME
+read -r -p 'E-mail ' PLATFORM_ADMIN_EMAIL
+read -rs -p 'Senha forte e única ' PLATFORM_ADMIN_PASSWORD
+export PLATFORM_ADMIN_NAME PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD
+dc run --rm --no-deps -e PLATFORM_ADMIN_NAME -e PLATFORM_ADMIN_EMAIL -e PLATFORM_ADMIN_PASSWORD api platform-admin-create
+unset PLATFORM_ADMIN_NAME PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD
+```
+
+Em PowerShell 7, após definir a função local acima, use
+
+```powershell
+$env:PLATFORM_ADMIN_NAME = Read-Host 'Nome completo'
+$env:PLATFORM_ADMIN_EMAIL = Read-Host 'E-mail'
+$env:PLATFORM_ADMIN_PASSWORD = Read-Host 'Senha forte e única' -MaskInput
+try {
+  dc run --rm --no-deps -e PLATFORM_ADMIN_NAME -e PLATFORM_ADMIN_EMAIL -e PLATFORM_ADMIN_PASSWORD api platform-admin-create
+} finally {
+  Remove-Item Env:PLATFORM_ADMIN_NAME, Env:PLATFORM_ADMIN_EMAIL, Env:PLATFORM_ADMIN_PASSWORD
+}
+```
+
+Entre no admin, configure o aplicativo autenticador, valide o código e guarde os códigos de recuperação no cofre. Não registre a senha, QR ou códigos em logs.
+
+### Perfis e manutenção
+
+- Sem mail, mensagens ficam pendentes. Antes de ativar confira a fila e os destinatários. Homologue em ambiente isolado com servidor de testes. Com SMTP validado use `dc --profile mail up -d --wait` e confira entrega de convite e redefinição.
+- Após aceite financeiro use `dc --profile billing up -d --wait` para a emissão periódica de faturas mensais locais. Isso não habilita cobrança externa. Para os dois serviços inclua ambos os argumentos --profile em todas as atualizações. Confira `dc logs --tail 30 billing mail` localmente e monitore fila, falhas e ciclos. O estado running de worker não comprova entrega. Não habilite integrações fiscais ou de pagamento reais com configurações de sandbox.
+- Antes de atualizar, bloqueie gravações no proxy, pause filas, preserve o SHA e execute `dc --profile mail --profile billing stop mail billing api`. Faça cópia consistente do banco com `dc exec -T db pg_dump -U postgres -Fc decisao > /backup/decisao.dump` em diretório protegido fora do checkout (use caminho absoluto no redirecionamento). Verifique com `dc exec -T db pg_restore -l < /backup/decisao.dump`. Guarde juntos, cifrados fora do host, o dump, .env.prod, volumes auth_keys, mail_keys e fiscal_keys, anexos e a revisão. As chaves de proteção persistidas exigem proteção do disco. Agende backups e arquivamento de WAL conforme [continuidade](21-infrastructure.md).
+- Ensaie a restauração em projeto isolado, com nome e porta próprios, sem saída externa. Suba só db. Em um cluster novo abra `dc exec db psql -U postgres -d decisao`. Para cada nome decisao_api, decisao_billing e decisao_mail, execute `CREATE ROLE decisao_api LOGIN NOBYPASSRLS;` e `\password decisao_api` substituindo o nome e informando a senha correspondente do cofre. Saia com `\q`. Preserve as permissões e revogações do dump, inclusive as de funções privilegiadas. Execute `dc exec -T db pg_restore -U postgres -d decisao --exit-on-error < /backup/decisao.dump` em banco vazio. Restaure chaves com permissões originais, suba a versão correspondente para verificar os privilégios, confira saldos, filas, MFA e documentos. Meça perda de dados e tempo de retorno.
+- Atualize Compose e API_IMAGE juntos. Repita pull, subida com os perfis aprovados e verificações. Só reabra tráfego após conciliar. Se o esquema for compatível, volte à imagem anterior. Caso contrário restaure em ambiente isolado e reconcilie escritas posteriores antes da troca. Nunca execute down com remoção de volumes em produção. Não redirecione novas escritas para o legado.

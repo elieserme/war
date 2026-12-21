@@ -12,6 +12,8 @@ A [API em .NET 11](backend/README.md) é a única linha ativa. O banco é Postgr
 
 ## Desenvolvimento
 
+[Instalação local e produção](docs/architecture/26-deployment.md) · [Próximas etapas](docs/architecture/27-remaining-plan.md)
+
 Use .NET 11 e 10, Node 24 e Docker. Com Bash e OpenSSL disponíveis, execute na raiz em uma máquina de desenvolvimento com Docker autorizado.
 
 ```bash

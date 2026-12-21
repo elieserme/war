@@ -27,7 +27,9 @@ internal static class AuthRoutes
         var signing = new SymmetricSecurityKey(key);
         var services = builder.Services;
         services.AddSingleton(signing);
-        services.AddDataProtection();
+        var protection = services.AddDataProtection();
+        if (builder.Configuration["Auth:KeyDirectory"] is { Length: > 0 } authPath)
+            protection.PersistKeysToFileSystem(new DirectoryInfo(authPath)).SetApplicationName("Decisao.Api");
         if (builder.Configuration["Fiscal:KeyDirectory"] is { Length: > 0 } fiscalPath &&
             Path.IsPathFullyQualified(fiscalPath) && Directory.Exists(fiscalPath))
             services.AddKeyedSingleton<IDataProtectionProvider>("fiscal", (_,_) =>
