@@ -1,5 +1,7 @@
 # 13 — Mobile offline (o modelo do desktop no app)
 
+Na nova API, HTTP 423 com `billing_read_only` pausa o envio por atraso na assinatura. O item permanece pendente com a mesma identificação e o mesmo conteúdo. O sincronizador tenta novamente com espera progressiva e retoma a fila em ordem após a regularização. Outros erros de validação continuam gerando conflito. Distribuir a versão com esse tratamento antes de habilitar o bloqueio no servidor.
+
 > Plano da F13. Leva ao app mobile (`mobile/`, 07) o modelo do desktop (12): um banco local
 > sincronizado pela API, a **venda e a abertura de OS sem conexão**, uma fila de envio idempotente e a
 > revisão do que chega com divergência. Por fim, a sincronização com o app em segundo plano, que no

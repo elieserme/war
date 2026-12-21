@@ -237,7 +237,7 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
                     continue;
                 }
                 // A 401 goes up: nothing goes until the operator signs in again
-                if (e.Status is >= 500 or 408 or 429)
+                if (e.Status is >= 500 or 408 or 429 || e is { Status: 423, Code: "billing_read_only" })
                 {
                     MarkRetry(item, e.Message);
                     return sent;

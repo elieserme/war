@@ -1,5 +1,7 @@
 # 12 — App desktop (C# e Avalonia, offline primeiro)
 
+Na nova API, HTTP 423 com `billing_read_only` pausa o envio por atraso na assinatura. O item permanece pendente com a mesma identificação e o mesmo conteúdo. O sincronizador tenta novamente com espera progressiva e retoma a fila em ordem após a regularização. Outros erros de validação continuam gerando conflito. Distribuir a versão com esse tratamento antes de habilitar o bloqueio no servidor.
+
 > Um terceiro cliente da API, em `desktop/`: o app do balcão da loja, que **funciona sem internet**.
 > Ele guarda no SQLite os produtos, o estoque, os clientes, as vendas e as ordens de serviço, vende e
 > abre OS offline e sincroniza em segundo plano assim que há rede. **C# com Avalonia**, para
