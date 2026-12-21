@@ -95,6 +95,33 @@ if (process.argv[4] === 'nfce') {
     const sessions = await api.get('/auth/sessions');
     assert.ok(sessions[0].current);
     await api.delete('/auth/sessions/' + sessions[1].familyId);
+
+    // Return the mobile sale from the web and replay a lost response.
+    const { api: web } = await import(new URL('frontend/src/api/client.ts', root));
+    const webSession = await import(new URL('frontend/src/auth/session.ts', root));
+    const { quoteReturn } = await import(new URL('frontend/src/api/sale-returns.ts', root));
+    await webSession.saveSession(await web.post('/auth/signin',
+      {email, password: process.env.TEST_ACCOUNT_PASSWORD}, {auth: false}), false);
+    const bank = await web.post('/financial-accounts', {name: 'Caixa teste', kind: 'cash',
+      storeId: me.stores[0], openingBalance: '50.00'});
+    const shift = await web.post('/cash-sessions/open', {storeId: me.stores[0],
+      financialAccountId: bank.id, openingAmount: '50.00'});
+    const detail = await web.get('/sales-orders/' + order.id);
+    const quote = quoteReturn(detail.items, {[detail.items[0].id]: '1'});
+    const path = '/sales-orders/' + order.id + '/returns';
+    const request = {id: '01990be2-3260-77b4-805a-144d9ffe7389', reason: 'Troca',
+      expectedReturnedAmount: detail.returnedAmount, ...quote};
+    const receipt = await web.post(path, request);
+    assert.equal(receipt.amount, '14.90');
+    assert.equal((await web.post(path, request)).id, receipt.id);
+    assert.equal((await web.get(path)).length, 1);
+    const page = await web.page('/financial-transactions',
+      {cashSessionId: shift.id, kind: 'sale_return', size: 100, page: 0});
+    assert.equal(page.total, 1);
+    assert.equal(page.rows[0].cashSessionId, shift.id);
+    assert.equal(page.rows[0].saleId, order.id);
+    assert.equal((await web.get('/cash-sessions/' + shift.id + '/summary')).expected, '35.10');
+    await webSession.clearSession();
   }
   await api.post('/auth/signout', {refreshToken: renewed.refreshToken});
   await session.clearSession();

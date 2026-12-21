@@ -30,6 +30,9 @@ describe('finance', () => {
 
   it('what can be reversed, and where a title comes from', () => {
     expect(reversibleTransaction({ kind: 'settlement', reversedAt: null })).toBe(true);
+    expect(reversibleTransaction({ kind: 'sale_return', reversedAt: null })).toBe(false);
+    expect(reversibleTransaction({ kind: 'settlement', saleId: 'sale', reversedAt: null })).toBe(false);
+    expect(reversibleTransaction({ kind: 'settlement', cashSessionId: 'cash', reversedAt: null })).toBe(false);
     expect(reversibleTransaction({ kind: 'settlement', reversedAt: '2026-11-02T00:00:00Z' })).toBe(false);
     expect(reversibleTransaction({ kind: 'cash_withdrawal', reversedAt: null })).toBe(false);
     expect(reversibleTransaction({ kind: 'reversal', reversedAt: null })).toBe(false);

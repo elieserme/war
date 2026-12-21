@@ -1,5 +1,15 @@
 # Vendas, PDV, entregas e devoluções
 
+## Devolução em dinheiro
+
+Na web, abra uma venda concluída e selecione **Devoluções**. O histórico exige `sales.read`. Para registrar, é preciso `sales.cancel`, acesso à venda paga e turno próprio aberto na loja com dinheiro suficiente. Vendas de ordem de serviço ficam fora deste fluxo. Respeite bloqueios fiscais. A operação não emite documento fiscal nem solicita estorno à adquirente ou ao Pix.
+
+Informe o motivo e as quantidades com até quatro casas decimais. Para linha com lote, devolva a linha inteira. Confira o botão com o valor antes de confirmar. O cálculo usa o líquido de cada linha após descontos, sem ratear frete ou acréscimos separados. Arredonda o total proporcional acumulado em centavos e desconta o que já foi devolvido. Assim três entregas iguais de um total de R$ 10,00 devolvem R$ 3,33, R$ 3,34 e R$ 3,33.
+
+O GET e o POST usam `/v1/sales-orders/{id}/returns`. A web envia UUIDv7 em `id`, `reason`, `items` com `saleItemId` e `quantity`, além de `expectedReturnedAmount` (total anterior) e `expectedAmount` (saída proposta), em strings decimais. Em `409 return_changed`, releia a venda e confirme novamente. Repetir exatamente o pedido recupera o comprovante sem duplicar estoque, caixa ou comissão. Alterar o pedido com o mesmo ID gera `operation_conflict`.
+
+Se perder a resposta, mantenha a página aberta e use **Conferir devolução** para repetir a operação original. A solicitação fica apenas na memória da tela. Após sair ou recarregar, concilie o histórico com a saída do turno e confirme a entrega física com o operador antes de qualquer nova ação. Se houver dúvida, suspenda o pagamento e encaminhe para revisão.
+
 [Índice](00-overview.md) · [Decisões](DECISIONS.md) · [Próximo capítulo](13-finance.md)
 
 ## Cinco estados por pedido

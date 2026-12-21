@@ -23,7 +23,20 @@ export type InstallmentView = Schema<'FinancialInstallmentView'>;
 
 export type Account = Schema<'FinancialAccount'>;
 
-export type Transaction = Schema<'FinancialTransaction'>;
+export type Transaction = Schema<'FinancialTransaction'> & { saleId?: string | null; cashSessionId?: string | null };
+
+export interface CashMovement {
+  id: string;
+  operationId: string;
+  accountId: string;
+  cashSessionId: string;
+  saleId: string | null;
+  transactionDate: string;
+  direction: 'credit' | 'debit';
+  amount: string;
+  kind: string;
+  description: string;
+}
 
 export type Statement = Schema<'Statement'>;
 
@@ -40,6 +53,7 @@ export const TITLE_STATUS: Record<TitleStatus, string> = { open: 'Em aberto', pa
 export const INSTALLMENT_STATUS: Record<TitleStatus, string> = { open: 'Em aberto', partial: 'Paga em parte', paid: 'Paga', cancelled: 'Cancelada' };
 export const TRANSACTION_KIND: Record<string, string> = {
   settlement: 'Baixa',
+  sale_return: 'Devolução de venda',
   manual: 'Lançamento avulso',
   transfer: 'Transferência',
   cash_opening: 'Abertura de caixa',
@@ -51,8 +65,8 @@ export const TRANSACTION_KIND: Record<string, string> = {
 };
 
 /** The kinds the API does not reverse by /reverse (the cash ones and transfers). */
-const NOT_REVERSIBLE = ['transfer', 'cash_opening', 'cash_withdrawal', 'cash_supply', 'cash_closing_adjustment', 'reversal'];
-export const reversibleTransaction = (transaction: Pick<Transaction, 'kind' | 'reversedAt'>) => !NOT_REVERSIBLE.includes(transaction.kind) && !transaction.reversedAt;
+const NOT_REVERSIBLE = ['sale_return', 'transfer', 'cash_opening', 'cash_withdrawal', 'cash_supply', 'cash_closing_adjustment', 'reversal'];
+export const reversibleTransaction = (transaction: Pick<Transaction, 'kind' | 'reversedAt'> & Partial<Pick<Transaction, 'saleId' | 'cashSessionId'>>) => !transaction.saleId && !transaction.cashSessionId && !NOT_REVERSIBLE.includes(transaction.kind) && !transaction.reversedAt;
 
 /** The page of the document behind a title. */
 export function titleSource(title: Pick<FinancialTitle, 'sourceType' | 'sourceId'>): { to: string; label: string } | null {

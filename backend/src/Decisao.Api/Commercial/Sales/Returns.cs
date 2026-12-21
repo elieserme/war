@@ -32,6 +32,8 @@ internal sealed partial class CatalogService
             if (old.SaleId != id || old.ActorId != db.Scope.ActorId || old.Fingerprint != hash) throw Conflict("operation_conflict");
             return Results.Ok(RefundView(old));
         }
+        if (input.ExpectedReturnedAmount is decimal previous && previous != d.ReturnedAmount)
+            throw Conflict("return_changed");
         if (await HasNationalDispatch(d)) throw Conflict("nfse_dispatch_conflict");
         if (await InvoiceCancellationBlocksRefund(d)) throw Conflict("nfe_cancellation_conflict");
         if (await RetailDispatches(d).AnyAsync(x => x.CancelStatus != null && x.CancelStatus != "rejected",Ct))
@@ -68,6 +70,7 @@ internal sealed partial class CatalogService
             }
             lines[index] = next;
         }
+        if (input.ExpectedAmount is decimal expected && expected != ret.Amount) throw Conflict("return_changed");
         if (ret.Amount <= 0 || ret.Amount > shift.Expected) throw Conflict("insufficient_cash");
         ret.Lines = Serialize(allocations);
         shift.Refunds += ret.Amount;

@@ -1,5 +1,14 @@
 # Operação do backend .NET 11
 
+## Homologação de devoluções
+
+1. Antes de liberar o uso da tela, valide a API da mesma revisão em homologação. Versões anteriores podem ignorar os valores esperados e o filtro de turno. Verifique que um `cashSessionId` inválido resulta em 400 com usuário autorizado.
+2. Use dados fictícios e pagamentos simulados. Abra um caixa com R$ 50,00, registre uma venda mobile paga por Pix de R$ 14,90 em outra conta e consulte-a na web. Confira saldo, estoque e permissões antes da devolução.
+3. Devolva o item em dinheiro. Simule a perda da resposta e repita pela mesma tela. Verifique um comprovante, uma saída, uma reposição para item de estoque e saldo esperado de R$ 35,10. Não efetue pagamento real. Consulte outro turno da mesma conta e confira que a saída não aparece.
+4. Em outra venda, faça uma devolução parcial em paralelo e tente confirmar a proposta antiga. Exija rejeição sem nova saída. Registre revisão, resultado e divergências sem dados pessoais. Bloqueie a liberação em caso de divergência.
+
+O [teste integrado](../../backend/tests/Decisao.Tests/client-contracts.mjs) cobre o caminho mobile → web → caixa. A conferência física e a homologação fiscal permanecem separadas.
+
 [Decisões D37 e D38](DECISIONS.md) · [Pendências e critérios de corte](27-remaining-plan.md)
 
 O [Compose](../../backend/docker-compose.prod.yml) atende a um host Linux com Docker Engine 25+ e Compose v2.24+ ou mais recente, PostgreSQL 18 dedicado e proxy HTTPS no próprio host. Não há alta disponibilidade automática. Use um projeto por ambiente. O primeiro início cria um banco vazio. Não importe um dump do Go, do ASP.NET antigo, do Core ou do DFe. Não reutilize volumes ou credenciais desses sistemas.

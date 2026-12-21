@@ -30,6 +30,8 @@ import { PageToolbar } from '@/layouts/app/components/page-header';
 import { FiscalSection } from '@/pages/fiscal/fiscal-document-card';
 import { NFCE_CHANNELS } from '@/api/fiscal';
 import { SaleTaxes } from './sale-taxes';
+import type { SaleDetail } from '@/api/sale-returns';
+import { SaleReturns } from './sale-returns';
 import { PaymentDialog } from './payment-dialog';
 import { openPrint, WhatsAppButton } from './sale-done';
 
@@ -102,7 +104,7 @@ function CancelDialog({ onCancel }: { onCancel: (reason: string) => Promise<unkn
 export function SalePage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { can, company } = useAuth();
+  const { can, company, user } = useAuth();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const users = useUserNames();
@@ -111,7 +113,7 @@ export function SalePage() {
   const [paying, setPaying] = useState(false);
   const key = ['sales-orders', company?.id, id];
 
-  const query = useQuery({ queryKey: key, queryFn: ({ signal }) => api.get<SalesOrder>(`/sales-orders/${id}`, undefined, { signal }) });
+  const query = useQuery({ queryKey: key, queryFn: ({ signal }) => api.get<SaleDetail>(`/sales-orders/${id}`, undefined, { signal }) });
   const order = query.data;
 
   const refresh = (next?: SalesOrder) => {
@@ -141,6 +143,7 @@ export function SalePage() {
   if (query.isLoading) return <Skeleton className="h-96" />;
   if (!order) return <div>{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
 
+  const scope = JSON.stringify([company?.id, user?.id, order.id]);
   const editable = EDITABLE.includes(order.status);
   const methodName = (methodId: string) => methods.data?.find((method) => method.id === methodId)?.name ?? 'Forma de pagamento';
   const title = order.status === 'quote' || order.status === 'expired' ? `Orçamento ${order.code}` : `Venda ${order.code}`;
@@ -232,7 +235,10 @@ export function SalePage() {
             <Wallet /> Concluir
           </Button>
         )}
-        {(order.status === 'confirmed' || order.status === 'completed') && can('sales.cancel') && (
+        {order.status === 'completed' && !order.serviceOrderId && order.returnedAmount != null && (
+          <SaleReturns key={scope} scope={scope} sale={order} mayReturn={can('sales.cancel')} />
+        )}
+        {(order.status === 'confirmed' || (order.status === 'completed' && !toNumber(order.returnedAmount))) && can('sales.cancel') && (
           <CancelDialog
             onCancel={(reason) =>
               action('cancel', { reason }).then(() => toast.success('Venda cancelada.'))

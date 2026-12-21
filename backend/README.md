@@ -1,5 +1,7 @@
 # decisao.net • Fundação, identidade, catálogo, estoque, compras, financeiro, vendas, ordens de serviço e simulação tributária em .NET 11
 
+Para conferir devoluções e reenvios em `/v1/sales-orders/{id}/returns`, consulte o [contrato de vendas](../docs/architecture/12-sales.md#devolução-em-dinheiro) e o [filtro por turno](../docs/architecture/13-finance.md#movimentos-por-turno).
+
 [Docker Compose, ambiente local e servidor de produção](../docs/architecture/26-deployment.md) · [Pendências](../docs/architecture/27-remaining-plan.md)
 
 Esta é a API escolhida para produção conforme a [decisão D19](../docs/architecture/DECISIONS.md). O [plano de migração](../docs/architecture/23-migration-plan.md) prevê validar os consumidores com a nova API e reconciliar dados e filas antes da troca dos hosts. A compatibilidade com a API legada é dispensada. Nenhuma migration deve ser aplicada a um banco do legado.

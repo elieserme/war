@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/auth/auth-context';
 import { STALE } from '@/providers/query-provider';
 import { api } from './client';
+import type { SalesPayment } from './payments';
 import type { Schema } from './types';
 
 export type SalesStatus = Schema<'SalesOrder'>['status'];
@@ -38,7 +39,7 @@ export const EDITABLE: SalesStatus[] = ['draft', 'quote', 'confirmed'];
 export type SalesItem = Schema<'SalesOrderItemInput'>;
 
 /** A payment as sent (complete, deliver). */
-export type SalesPayment = Schema<'SalesOrderPaymentInput'>;
+export type { SalesPayment } from './payments';
 
 export type SalesOrder = Schema<'SalesOrder'>;
 

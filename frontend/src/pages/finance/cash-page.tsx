@@ -1,7 +1,7 @@
 /**
  * Financeiro > Caixa (04 §11.6, 06 §5): the cash session of the store — open it, withdrawals
  * (sangria) and supplies (suprimento), the summary (opening + cash sales + supplies −
- * withdrawals = expected) and the closing with the amount counted; the sessions before it.
+ * withdrawals − refunds = expected) and the closing with the amount counted; the sessions before it.
  */
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,12 +10,12 @@ import { ArrowDownToLine, ArrowUpFromLine, Lock, LoaderCircle, Smartphone, Unloc
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
-import { type CashSessionView, type CashSummary, type Transaction, TRANSACTION_KIND } from '@/api/finance';
+import { type CashSessionView, type CashSummary, type CashMovement, TRANSACTION_KIND } from '@/api/finance';
 import { fromCents } from '@/api/sales';
 import { useAuth } from '@/auth/auth-context';
 import { cn } from '@/lib/utils';
 import { useStore } from '@/providers/store-provider';
-import { formatDateTime, formatMoney, parseDecimal, toNumber } from '@/shared/format';
+import { formatDate, formatDateTime, formatMoney, parseDecimal, toNumber } from '@/shared/format';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -234,31 +234,35 @@ function SummaryCard({ summary, session }: { summary: CashSummary | undefined; s
 }
 
 function SessionTransactions({ sessionId }: { sessionId: string }) {
-  const { company } = useAuth();
+  const { company, can } = useAuth();
+  const [page, setPage] = useState(0);
+  const size = 100;
+  const allowed = can('financial_transactions.read');
   const query = useQuery({
-    queryKey: ['financial-transactions', company?.id, 'cash', sessionId],
-    queryFn: ({ signal }) => api.get<Transaction[]>('/financial-transactions', { cashSessionId: sessionId, size: 100 }, { signal }),
+    enabled: allowed,
+    queryKey: ['financial-transactions', company?.id, 'cash', sessionId, page],
+    queryFn: ({ signal }) => api.page<CashMovement>('/financial-transactions', { cashSessionId: sessionId, size, page }, signal),
   });
   return (
     <Card className="min-w-0">
       <CardHeader>
         <CardTitle>Movimentos do caixa</CardTitle>
       </CardHeader>
-      {(query.data ?? []).length === 0 ? (
+      {!allowed ? <CardContent>Sem permissão para consultar os movimentos.</CardContent> : query.error ? <CardContent><FormAlert message={errorMessage(query.error)} /></CardContent> : !query.data?.rows.length ? (
         <CardContent className="py-8 text-center text-sm text-muted-foreground">{query.isLoading ? 'Carregando…' : 'Nenhum movimento.'}</CardContent>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Quando</TableHead>
+              <TableHead>Data</TableHead>
               <TableHead>Descrição</TableHead>
               <TableHead className="text-end">Valor</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {(query.data ?? []).map((transaction) => (
+            {(query.data?.rows ?? []).map((transaction) => (
               <TableRow key={transaction.id}>
-                <TableCell className="w-40 text-sm">{formatDateTime(transaction.createdAt)}</TableCell>
+                <TableCell className="w-40 text-sm">{formatDate(transaction.transactionDate)}</TableCell>
                 <TableCell>
                   <div className="font-medium text-foreground">{transaction.description ?? TRANSACTION_KIND[transaction.kind]}</div>
                   <div className="text-xs text-muted-foreground">{TRANSACTION_KIND[transaction.kind] ?? transaction.kind}</div>
@@ -271,6 +275,11 @@ function SessionTransactions({ sessionId }: { sessionId: string }) {
           </TableBody>
         </Table>
       )}
+      {allowed && (page > 0 || (query.data?.total ?? 0) > size) && <div className="flex items-center justify-between gap-2 px-4">
+        <Button type="button" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Anterior</Button>
+        <span className="text-sm">Página {page + 1}</span>
+        <Button type="button" variant="outline" disabled={(page + 1) * size >= (query.data?.total ?? 0)} onClick={() => setPage(page + 1)}>Próxima</Button>
+      </div>}
     </Card>
   );
 }
@@ -367,7 +376,7 @@ export function CashPage() {
             )}
           </div>
           <div className="grid items-start gap-5 lg:grid-cols-[1fr_340px]">
-            <SessionTransactions sessionId={session.id} />
+            <SessionTransactions key={session.id} sessionId={session.id} />
             <SummaryCard summary={summary.data} session={session} />
           </div>
           <MoveDialog kind={move} sessionId={session.id} onOpenChange={(open) => !open && setMove(null)} />
@@ -405,7 +414,7 @@ export function CashSessionPage() {
       />
       {session.notes && <p className="mb-5 whitespace-pre-line text-sm text-muted-foreground">{session.notes}</p>}
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_340px]">
-        <SessionTransactions sessionId={session.id} />
+        <SessionTransactions key={session.id} sessionId={session.id} />
         <SummaryCard summary={summary.data} session={session} />
       </div>
     </div>

@@ -27,7 +27,7 @@ export type StockMovement = Schema<'StockMovement'>;
 export type SalesOrder = Schema<'SalesOrder'>;
 export type SalesOrderInput = Schema<'SalesOrderInput'>;
 export type SalesItem = Schema<'SalesOrderItemInput'>;
-export type SalesPayment = Schema<'SalesOrderPaymentInput'>;
+export type {SalesPayment} from './payments';
 export type SalesPrint = Schema<'SalesPrint'>;
 export type FiscalDocument = Schema<'FiscalDocument'>;
 export type NfceStation = Schema<'NFCeStation'>;
