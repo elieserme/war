@@ -15,15 +15,18 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Creates the product used as a taxable goods source.</summary>
     private static async Task<Guid> DocumentProduct(HttpClient c) => await Create(c,"products",new {
         name = "PAO FRANCES",sku = "SIM",unitId = await UnitId(c),salePrice = 10,ncm = "19059090",controlsStock = false });
 
+    /// <summary>Prepares a rule for the goods portion of a document.</summary>
     private static async Task GoodsRule(HttpClient c,string path) =>
         await Call(c,path+"/tax/rules",new {
             scenario = new Scenario("mei","SP","SP","sale","consumer","19059090",0,null,null),
             validFrom = "2020-01-01",reference = "Synthetic",cfop = "5102",
             components = new[] { new Component("pis","99",1,0,false) } },201);
 
+    /// <summary>Checks that a preview preserves eligible lines without counting freight twice.</summary>
     [Fact]
     public async Task SalePreviewKeepsValidLinesAndAllocatesFreightOnce()
     {
@@ -54,6 +57,7 @@ public sealed partial class IdentityTests
         Assert.Equal(0.02m,amounts.Sum(x => x.GetProperty("discount").GetDecimal()));
     }
 
+    /// <summary>Checks signature, recovery and cancellation without charging the customer again.</summary>
     [Fact]
     public async Task DocumentSignsRecoversAndCancelsWithNoNewCharge()
     {
@@ -153,6 +157,7 @@ public sealed partial class IdentityTests
         await Call(other,taxes+"/preview",context,404);
     }
 
+    /// <summary>Checks the split between merchandise and labor in a mixed service order.</summary>
     [Fact]
     public async Task DocumentMixedServiceOrderSplitsGoodsFromLabor()
     {
@@ -194,6 +199,7 @@ public sealed partial class IdentityTests
         Assert.Equal("130.00",await Current(c,account));
     }
 
+    /// <summary>Ensures the national service declaration excludes merchandise amounts.</summary>
     [Theory]
     [InlineData("mei","691012380001","2")]
     [InlineData("simples_nacional","691012390001","3")]
@@ -255,6 +261,7 @@ public sealed partial class IdentityTests
         var check = new SignedXml(xml);
         check.LoadXml((XmlElement)xml.DocumentElement!.LastChild!);
         Assert.True(check.CheckSignature());
+        // Reads the named element from the signed declaration.
         string Tag(string tag) => xml.GetElementsByTagName(tag)[0]!.InnerText;
         Assert.Equal("DPS",xml.DocumentElement.LocalName);
         Assert.Equal("1.02",xml.DocumentElement.GetAttribute("versao"));
@@ -305,6 +312,7 @@ public sealed partial class IdentityTests
         }
     }
 
+    /// <summary>Checks tenant isolation and prevents edits to historical fiscal evidence.</summary>
     [Fact]
     public async Task DocumentStorageIsScopedAndHistoryCannotBeEdited()
     {

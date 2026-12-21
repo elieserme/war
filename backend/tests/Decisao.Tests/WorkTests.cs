@@ -7,6 +7,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Prepares the store and customer for service intake.</summary>
     private static async Task<(Guid Store, Guid Customer)> Desk(HttpClient c)
     {
         var storeId = (await Call(c,"me")).GetProperty("stores")[0].GetGuid();
@@ -14,6 +15,7 @@ public sealed partial class IdentityTests
         return (storeId,customerId);
     }
 
+    /// <summary>Records approval of the active work order estimate.</summary>
     private static async Task ApproveWork(HttpClient c, string path)
     {
         await Call(c,path + "/status",new { status = "diagnosing" });
@@ -21,6 +23,7 @@ public sealed partial class IdentityTests
         await Call(c,path + "/approval",new { approved = true, approvedByName = "Cliente", channel = "presencial", revision = 1 });
     }
 
+    /// <summary>Checks intake, checklist history and repeated offline submission.</summary>
     [Fact]
     public async Task WorkIntakeChecklistHistoryAndOfflineReplay()
     {
@@ -54,6 +57,7 @@ public sealed partial class IdentityTests
         Assert.Equal(4L,await q.ExecuteScalarAsync());
     }
 
+    /// <summary>Checks single reservation and billing across delivery and warranty service.</summary>
     [Fact]
     public async Task WorkReservesOnceBillsOnceAndSupportsWarranty()
     {
@@ -95,6 +99,7 @@ public sealed partial class IdentityTests
         Assert.Equal(2,(await Call(c,$"../service-assets/{assetId}/history")).GetArrayLength());
     }
 
+    /// <summary>Invalidates prior acceptance on revision and retains cancellation evidence.</summary>
     [Fact]
     public async Task WorkNewQuoteInvalidatesAcceptanceAndCancellationRetainsOfflineEvidence()
     {
@@ -123,7 +128,9 @@ public sealed partial class IdentityTests
         Assert.Empty((await Call(c,"../financial-titles")).EnumerateArray());
     }
 
+    /// <summary>Creates a synthetic image for evidence upload tests.</summary>
     private static byte[] TestPng() => Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+    /// <summary>Submits work order evidence through the API.</summary>
     private static MultipartFormDataContent Upload(Guid uuid,string kind) => new()
     {
         { new StringContent(uuid.ToString()), "id" },
@@ -131,6 +138,7 @@ public sealed partial class IdentityTests
         { new ByteArrayContent(TestPng()), "file", "test.png" }
     };
 
+    /// <summary>Checks that repeated evidence and signed terms cannot duplicate charges.</summary>
     [Fact]
     public async Task WorkPhotosSignaturesAndTermDoNotDuplicateCharges()
     {
@@ -159,6 +167,7 @@ public sealed partial class IdentityTests
         Assert.Empty((await Call(c,"../financial-transactions")).EnumerateArray());
     }
 
+    /// <summary>Removes the former technician's access after reassignment.</summary>
     [Fact]
     public async Task WorkTechnicianLosesAccessAfterReassignment()
     {

@@ -8,6 +8,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261219185939_SaleProvisionalCode : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Keeps the terminal's provisional sale reference after synchronization.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.AddColumn<string>(
@@ -26,6 +27,7 @@ public partial class _20261219185939_SaleProvisionalCode : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes the index and storage for provisional references.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropIndex(

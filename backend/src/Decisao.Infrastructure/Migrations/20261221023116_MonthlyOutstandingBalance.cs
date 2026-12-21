@@ -8,6 +8,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261221023116_MonthlyOutstandingBalance : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Exposes unpaid monthly obligations to the billing access check.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("""
@@ -24,6 +25,7 @@ public partial class _20261221023116_MonthlyOutstandingBalance : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes the outstanding balance lookup used by billing restrictions.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("DROP FUNCTION saas.oldest_unpaid_monthly();");

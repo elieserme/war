@@ -5,6 +5,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Exports classifications for review outside the system.</summary>
     internal async Task<IResult> ExportClassifications(Guid store, Guid[] ids)
     {
         if (await Check(store,"read") is { } denied) return denied;
@@ -23,6 +24,7 @@ internal sealed partial class FiscalService
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","classificacoes.xlsx");
     }
 
+    /// <summary>Previews workbook edits before any product classification is changed.</summary>
     internal async Task<IResult> PreviewClassifications(Guid store)
     {
         if (await Check(store,"read") is { } denied) return denied;

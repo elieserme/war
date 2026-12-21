@@ -5,8 +5,10 @@ namespace Decisao.Api.Commercial;
 
 internal static class CommercialRoutes
 {
+    /// <summary>Maps commercial endpoints to the scoped catalog service.</summary>
     internal static void MapCommercial(this RouteGroupBuilder api)
     {
+        // Installs the common operations for one catalog resource.
         void Resource<T>(string route, string permission) where T : CatalogRow
         {
             var group = api.MapGroup("/" + route);

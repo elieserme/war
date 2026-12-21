@@ -8,6 +8,7 @@ using Decisao.Infrastructure;
 using FastEndpoints;
 using Npgsql;
 
+// Maintenance commands exit before the web host starts. Keep database setup out of normal API startup.
 if (args is ["migrate"])
 {
     await DatabaseSetup.Run();
@@ -20,6 +21,7 @@ if (args is ["healthcheck"])
     Environment.ExitCode = response.IsSuccessStatusCode ? 0 : 1;
     return;
 }
+// The scheduler and the one-shot command share billing logic but have different host lifetimes.
 if (args is ["billing-monthly-worker"] or ["billing-monthly"])
 {
     var billing = Host.CreateApplicationBuilder();
@@ -78,6 +80,7 @@ PaymentNotification.Map(app);
 PlatformRefunds.Map(app);
 PlatformAuth.Map(app);
 app.UseFastEndpoints();
+// A successful process probe alone cannot detect missing schema access. This query requires no business rows.
 app.MapGet("/health/ready", async (NpgsqlDataSource source, CancellationToken ct) =>
 {
     try
@@ -95,12 +98,14 @@ app.Run();
 
 public sealed class Live : EndpointWithoutRequest
 {
+    /// <summary>Maps anonymous process liveness separately from database readiness.</summary>
     public override void Configure()
     {
         Get("/health/live");
         AllowAnonymous();
     }
 
+    /// <summary>Confirms the HTTP process is serving requests without probing dependencies.</summary>
     public override Task HandleAsync(CancellationToken ct) => Send.OkAsync(ct);
 }
 public partial class Program { }

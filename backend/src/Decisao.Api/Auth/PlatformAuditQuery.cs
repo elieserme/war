@@ -6,6 +6,7 @@ namespace Decisao.Api.Auth;
 
 internal static class PlatformAuditQuery
 {
+    /// <summary>Reads platform audit records under the supplied filters and paging limits.</summary>
     internal static Task<IResult> Read(HttpContext http, NpgsqlDataSource source, string? actorEmail,
         string? accountEmail, string? action, Guid? after, CancellationToken ct)
     {

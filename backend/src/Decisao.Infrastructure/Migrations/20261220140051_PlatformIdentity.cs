@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261220140051_PlatformIdentity : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Separates platform operator accounts and sessions from tenant identity.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.EnsureSchema(
@@ -138,6 +139,7 @@ public partial class _20261220140051_PlatformIdentity : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Drops platform operator credentials, sessions and their audit records.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

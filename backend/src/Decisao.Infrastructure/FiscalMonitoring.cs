@@ -22,6 +22,7 @@ internal static class FiscalMonitoring
         public bool Dispatched {get;set;}
     }
 
+    /// <summary>Builds the establishment query used by fiscal monitoring.</summary>
     internal static IQueryable<MonitorRow> Rows(AppDbContext db,Guid store,bool manage,bool allSales,DateTime now)
     {
         // One row per sale document. Local simulations never stand in for a SEFAZ authorization.
@@ -90,6 +91,7 @@ internal static class FiscalMonitoring
             """);
     }
 
+    /// <summary>Aggregates the filtered monitoring records by status.</summary>
     internal static async Task<Dictionary<string,int>> Totals(IQueryable<MonitorRow> rows,bool manage,CancellationToken ct)
     {
         var groups=await rows.GroupBy(r=>new {r.State,r.Stage,r.Mail,r.Overdue,r.Repeated,r.MailOverdue,r.MailRepeated})

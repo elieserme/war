@@ -7,6 +7,7 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Preserves evidence submitted against a work order that has since changed.</summary>
     private async Task<IResult> RetainConflict(WorkOrder w, string action, WorkAction body)
     {
         var payload = JsonSerializer.SerializeToUtf8Bytes(new { action, body });
@@ -20,9 +21,11 @@ internal sealed partial class CatalogService
         return Results.Json(new { id = body.Id, serviceOrderId = w.Id, w.Status, reconciliationRequired = true },statusCode:202);
     }
 
+    /// <summary>Projects evidence metadata without embedding the attachment.</summary>
     private static object EvidenceView(WorkEvidence e) => new { e.Id, serviceOrderId = e.WorkOrderId, e.CreatedAt,
         e.Revision, e.Kind, e.MediaType, url = $"/v1/service-orders/{e.WorkOrderId}/attachments/{e.Id}" };
 
+    /// <summary>Validates and records work order evidence under its operation identity.</summary>
     internal async Task<IResult> AddEvidence(Guid id, bool signature)
     {
         Require("service_orders.update");
@@ -59,6 +62,7 @@ internal sealed partial class CatalogService
         return Results.Json(EvidenceView(row), statusCode: kind == "conflict_photo" ? 202 : 201);
     }
 
+    /// <summary>Retrieves evidence under the caller's work order access.</summary>
     internal async Task<IResult> Evidence(Guid id, Guid? file = null, bool conflicts = false)
     {
         Require("service_orders.read");

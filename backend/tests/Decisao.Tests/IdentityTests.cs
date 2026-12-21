@@ -13,6 +13,7 @@ using Xunit;
 
 namespace Decisao.Tests;
 
+/// <summary>Shares the test server and database fixture across the partial API integration scenarios.</summary>
 public sealed partial class IdentityTests(Database db) : IClassFixture<Database>, IDisposable
 {
     private readonly WebApplicationFactory<Program> app = new WebApplicationFactory<Program>()
@@ -20,13 +21,16 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
             .UseSetting("Auth:SigningKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)))
             .ConfigureServices(s => s.AddSingleton<IDataProtectionProvider>(TestKeys)));
     private const string Password = "Demo1234!tests";
+    /// <summary>Derives an isolated test address from the company identifier.</summary>
     private static string Email(string doc) => doc + "@example.invalid";
+    /// <summary>Builds the onboarding payload used across identity tests.</summary>
     private static object Signup(string doc) => new
     {
         company = new { cnpj = doc, legalName = "Demo", tradeName = "Demo", taxRegime = "mei" },
         user = new { name = "Teste", email = Email(doc), password = Password, acceptTerms = true }
     };
 
+    /// <summary>Creates a client bound to the test application.</summary>
     private HttpClient Client()
     {
         var client = app.CreateClient();
@@ -34,6 +38,7 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
         return client;
     }
 
+    /// <summary>Executes an API request and checks the expected status before reading JSON.</summary>
     private static async Task<JsonElement> Call(HttpClient client, string route, object? input = null, int status = 200)
     {
         using var response = input == null ? await client.GetAsync(route) : await client.PostAsJsonAsync(route, input);
@@ -42,10 +47,13 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
         return body.Length == 0 ? default : JsonSerializer.Deserialize<JsonElement>(body);
     }
 
+    /// <summary>Reads the named string field from a test response.</summary>
     private static string Value(JsonElement e, string name) => e.GetProperty(name).GetString()!;
+    /// <summary>Attaches the issued access token to subsequent client requests.</summary>
     private static void Use(HttpClient c, JsonElement result) =>
         c.DefaultRequestHeaders.Authorization = new("Bearer", Value(result, "accessToken"));
 
+    /// <summary>Exercises sign-up, credential rotation and logout as one session lifecycle.</summary>
     [Fact]
     public async Task OnboardingRefreshAndSignout()
     {
@@ -84,6 +92,7 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
         await Call(c, "me", status: 401);
     }
 
+    /// <summary>Checks replay rejection for both challenges and recovery codes.</summary>
     [Fact]
     public async Task ChallengesAndRecoveryCodesAreSingleUse()
     {
@@ -98,6 +107,7 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
         var codes = enabled.GetProperty("recoveryCodes");
         Assert.Equal(10, codes.GetArrayLength());
         var login = new { email = Email(doc), password = Password, tenantId = doc };
+        // Obtains a fresh second-factor challenge for the test account.
         async Task<string> Challenge()
         {
             var response = await Call(c, "signin", login);
@@ -118,6 +128,7 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
         Assert.False((await Call(c, "mfa")).GetProperty("enabled").GetBoolean());
     }
 
+    /// <summary>Requires the authenticator to replace recovery codes and rejects the earlier batch.</summary>
     [Fact]
     public async Task RecoveryRotationRequiresAuthenticatorAndInvalidatesPreviousBatch()
     {
@@ -148,6 +159,7 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
         Assert.Equal(0, (await Call(c, "mfa")).GetProperty("recoveryCodesLeft").GetInt32());
     }
 
+    /// <summary>Checks membership and store grants after a company context change.</summary>
     [Fact]
     public async Task CompanyScopeIsRecomputedAndStoresAreRestricted()
     {
@@ -202,6 +214,7 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
         Assert.Equal(0L, await check.ExecuteScalarAsync());
     }
 
+    /// <summary>Verifies that authentication failures do not lock unrelated users.</summary>
     [Fact]
     public async Task InvalidCredentialsLockOnlyTheAffectedAccount()
     {
@@ -216,6 +229,7 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
         Assert.Equal(0L, await check.ExecuteScalarAsync());
     }
 
+    /// <summary>Checks audit field selection and atomic rollback on duplicate onboarding data.</summary>
     [Fact]
     public async Task SignupAuditsOnlyApprovedFieldsAndRollsBackConflicts()
     {
@@ -253,5 +267,6 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
         Assert.DoesNotContain("Hash", revision);
     }
 
+    /// <summary>Releases resources owned by this test instance.</summary>
     public void Dispose() => app.Dispose();
 }

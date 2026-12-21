@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261221005426_EssentialBusinessTrial : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Adds trial eligibility and its effect on capacity.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -64,6 +65,7 @@ public partial class _20261221005426_EssentialBusinessTrial : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Restores pre-trial capacity checks and removes trial tracking.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         ConfigureSeats(migrationBuilder, false);
@@ -76,6 +78,7 @@ public partial class _20261221005426_EssentialBusinessTrial : Migration
             schema: "saas");
     }
 
+    /// <summary>Installs the seat policy for either side of the EssentialBusinessTrial migration.</summary>
     private static void ConfigureSeats(MigrationBuilder migrationBuilder, bool enabled)
     {
         var baseLimit = enabled ? """

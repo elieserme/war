@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261219193201_InvitationSeats : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Includes outstanding invitations in seat accounting.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -116,6 +117,7 @@ public partial class _20261219193201_InvitationSeats : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Restores the capacity rules that predate invitation reservations.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("""

@@ -7,12 +7,14 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Clears approval when the estimate it covered is no longer current.</summary>
     private static void InvalidateApproval(WorkOrder w, ref WorkDetails details)
     {
         w.Revision++;
         details = details with { ApprovalStatus = null, ApprovedByName = null, ApprovedAt = null, ApprovalChannel = null };
     }
 
+    /// <summary>Adds a workflow transition to the work order history.</summary>
     private void RecordStep(WorkOrder w, string? previous, string next, WorkAction? body,
         string? fingerprint = null, bool quote = false, string? decision = null)
     {
@@ -24,6 +26,7 @@ internal sealed partial class CatalogService
         w.History = Serialize(history.Append(step));
     }
 
+    /// <summary>Coordinates parts reservations with the current workflow transition.</summary>
     private async Task Parts(WorkOrder w, string action)
     {
         var stock = AsSale(w);
@@ -32,6 +35,7 @@ internal sealed partial class CatalogService
         w.StockReserved = action == "hold" && Parse<SoldLine>(w.Lines).Any(x => x.Stock);
     }
 
+    /// <summary>Completes delivery and reconciles charges with the linked sale.</summary>
     private async Task Deliver(WorkOrder w, WorkAction body)
     {
         var details = Details(w);
@@ -53,6 +57,7 @@ internal sealed partial class CatalogService
             sale.DiscountAmount = details.DiscountAmount + lines.Sum(x => x.Discount);
             sale.Subtotal = sale.Total + sale.DiscountAmount - sale.OtherAmount;
             Book(sale);
+            // A delivery either supplies payment lines or creates a term-based title. Accepting both would bill the work twice.
             if (body.Payments is { Length: > 0 })
             {
                 if (body.PaymentTermId != null) throw Invalid("payments");
@@ -84,6 +89,7 @@ internal sealed partial class CatalogService
         w.DeliveredAt = DateTime.UtcNow;
     }
 
+    /// <summary>Checks the permitted transition before updating the work order.</summary>
     internal async Task<IResult> WorkStep(Guid id, string action, WorkAction body)
     {
         if (action == "status" && body.Status == "cancelled") action = "cancel";

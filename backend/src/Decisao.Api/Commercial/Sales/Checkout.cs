@@ -6,6 +6,7 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Reserves, releases, sells or restores stock from the saved sale lines.</summary>
     private async Task SaleStock(Sale d, string action, DateOnly? postingDate = null)
     {
         var source = d.ServiceOrderId == null ? "sales_order" : "service_order";
@@ -53,6 +54,7 @@ internal sealed partial class CatalogService
         }
     }
 
+    /// <summary>Validates the tender split and posts stock, receivables and immediate settlements together.</summary>
     private async Task FinishSale(Sale d, Tender[]? payments)
     {
         if (d.ServiceOrderId == null) Require("sales.complete");
@@ -62,8 +64,10 @@ internal sealed partial class CatalogService
             || payments.Sum(x => x.Amount) != d.Total) throw Invalid("payments");
         if (d.IssueDate > Today) throw Invalid("issueDate");
         var approval = await SaleAdjustment(d);
+        // Keep the original issue date for history. Only an approved adjustment may move the accounting date.
         var postingDate = approval?.PostingDate ?? d.IssueDate;
         var shift = approval == null ? await OwnSession(d.StoreId) : null;
+        // An offline sale cannot be attributed to a shift that opened after the device recorded it.
         if (d.OfflineAt < shift?.OpenedAt) shift = null;
         d.CashSessionId = shift?.Id;
         var title = await Recognize(new FinanceTitle { SaleId = d.Id, ServiceOrderId = d.ServiceOrderId, PartnerId = d.CustomerId,
@@ -88,6 +92,7 @@ internal sealed partial class CatalogService
             var received = payment.ReceivedAmount ?? payment.Amount;
             if (received < payment.Amount || received > payment.Amount && (!cash || !method.AllowsChange)) throw Invalid("receivedAmount");
             d.ChangeAmount += received - payment.Amount;
+            // The register keeps the net tender. Excess cash is change returned to the customer.
             if (cash && shift != null) shift.CashSales += payment.Amount;
             var accountId = cash ? approval?.CashAccountId ?? shift!.FinancialAccountId : method.FinancialAccountId;
             if (!credit)
@@ -108,6 +113,7 @@ internal sealed partial class CatalogService
                 var proposal = Parse<StoredDue>(d.PaymentSchedule ?? "[]");
                 if (proposal.Length != schedule.Length || payment.Amount != d.Total && proposal.Any(p => p.Percent == null))
                     throw Conflict("payment_schedule_changed");
+                // A down payment changes the base. Reapply the saved weights to the credit portion, never to the full sale.
                 var expected = payment.Amount == d.Total ? proposal.Select(p => p.Amount).ToArray() :
                     Shares(payment.Amount, proposal.Select(p => p.Percent!.Value).ToArray());
                 if (!schedule.SequenceEqual(proposal.Select((p, i) => p.Due(expected[i]))))
@@ -122,6 +128,7 @@ internal sealed partial class CatalogService
                 var part = Book(new Installment { TitleId = title.Id, Number = parts.Count + 1, PaymentMethodId = method.Id,
                     DueDate = schedule?[i].DueDate ?? first.AddMonths(i), Amount = amount, Paid = credit ? 0 : amount });
                 parts.Add(part);
+                // A receivable remains open until settlement. Posting cash here would collect the same installment twice.
                 if (credit) continue;
                 var fee = Cents(amount * method.FeePercent / 100);
                 if (fee >= amount) throw Invalid("feePercent");
@@ -141,6 +148,7 @@ internal sealed partial class CatalogService
         d.CompletedAt = DateTime.UtcNow;
     }
 
+    /// <summary>Compensates the sale's posted effects without erasing the original records.</summary>
     private async Task VoidSale(Sale d)
     {
         if (d.ReturnedAmount > 0) throw Conflict("sale_has_returns");

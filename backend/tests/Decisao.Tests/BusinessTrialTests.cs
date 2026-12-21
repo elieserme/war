@@ -7,6 +7,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Checks that only an owner can start the trial and retries preserve its original boundary.</summary>
     [Fact]
     public async Task EssentialTrialRequiresOwnerAndNeverRenewsOnRetry()
     {

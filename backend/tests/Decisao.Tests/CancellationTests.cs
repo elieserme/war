@@ -11,10 +11,12 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Simulates cancellation and optionally loses the initial response to force a protocol lookup.</summary>
     private sealed class CancelTransport(bool lose) : ISefazTransport
     {
         internal int Sends,Lookups;
 
+        /// <summary>Simulates the cancellation authority including a lost submission response.</summary>
         public async Task<string> Exchange(FiscalPacket packet,FiscalAction action,CancellationToken ct)
         {
             using var request = SefazXml.Request(action,packet.Key,packet.Xml);
@@ -55,6 +57,7 @@ public sealed partial class IdentityTests
         }
     }
 
+    /// <summary>Checks lookup recovery and separation of fiscal cancellation from commercial reversal.</summary>
     private async Task ExerciseCancellation(HttpClient c,DispatchScope scope,string path,OfflineNote note,
         Guid cash,bool lose,X509Certificate2 cert)
     {

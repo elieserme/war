@@ -13,12 +13,15 @@ internal sealed partial class FiscalService
     private const string RecheckAction = "recheck_sp65";
     private const string InvoiceRecheck = "recheck_55";
 
+    /// <summary>Identifies failures for which a status lookup is supported.</summary>
     private static bool Recoverable(string? code) =>
         code is "217" or "204" or "539" or "103" or "105" or "999" or "exchange_failed";
 
+    /// <summary>Queries the recorded follow-up events for this establishment.</summary>
     private IQueryable<DocumentEvent> Rechecks(Guid store) =>
         Rows<DocumentEvent>(store).Where(x => (x.Action == RecheckAction || x.Action == InvoiceRecheck));
 
+    /// <summary>Shows outstanding retail submissions that need operator attention.</summary>
     internal async Task<IResult> RetailIssues(Guid store,Guid? after)
     {
         if (await Check(store,"read") is { } error) return error;
@@ -37,6 +40,7 @@ internal sealed partial class FiscalService
             next = rows.Length > 100 ? (Guid?)rows[99].DocumentId : null });
     }
 
+    /// <summary>Requests a status lookup without resending the signed document.</summary>
     internal async Task<IResult> Recheck(Guid store,Guid id,RecheckInput input)
     {
         if (await Check(store,"manage") is { } error) return error;
@@ -62,6 +66,7 @@ internal sealed partial class FiscalService
         return Results.Json(new { input.Id,documentId = id },statusCode:202);
     }
 
+    /// <summary>Returns the receipt evidence for the linked retail dispatch.</summary>
     internal async Task<IResult> RetailReceipt(Guid store,Guid id)
     {
         if (await Check(store,"read") is { } error) return error;
@@ -73,6 +78,7 @@ internal sealed partial class FiscalService
         return Results.Ok(new { doc.Id,doc.SaleId,doc.SignedXml,job.Digest,job.Protocol });
     }
 
+    /// <summary>Queues a fiscal submission or reads its status and protocol for this store.</summary>
     internal async Task<IResult> Dispatch(Guid store,Guid id,bool enqueue,bool protocol = false)
     {
         if (await Check(store,enqueue ? "issue" : "read") is { } error) return error;

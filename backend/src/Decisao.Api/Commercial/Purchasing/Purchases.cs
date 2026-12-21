@@ -9,9 +9,11 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Queries purchasing records in the current scope.</summary>
     private IQueryable<T> Purchases<T>() where T : PurchaseRow =>
         db.Set<T>().Where(x => x.TenantId == Tenant && x.CompanyId == Company);
 
+    /// <summary>Tracks a new purchasing row in this unit of work.</summary>
     private T RegisterPurchase<T>(T row) where T : PurchaseRow
     {
         row.TenantId = Tenant;
@@ -20,21 +22,26 @@ internal sealed partial class CatalogService
         return row;
     }
 
+    /// <summary>Resolves documents related to a purchase.</summary>
     private IQueryable<Purchase> DocumentsOf(string kind) =>
         Purchases<Purchase>().Where(x => x.Kind == kind && stores.Any(s => s.Id == x.StoreId));
 
+    /// <summary>Loads a purchase by its scoped identifier.</summary>
     private async Task<Purchase> PurchaseById(string kind, Guid id) =>
         await DocumentsOf(kind).SingleOrDefaultAsync(x => x.Id == id, Ct) ?? throw Missing();
 
+    /// <summary>Checks the caller's authority for the requested purchase operation.</summary>
     private void PermitPurchase(string kind, string action)
     {
         Require("products.view_cost");
         Require((kind is "receipt" or "return" ? "purchase_receipts." : "purchase_orders.") + action);
     }
 
+    /// <summary>Builds the business reference for the purchase.</summary>
     private static string PurchaseCode(Purchase d) =>
         (d.Kind switch { "request" => "SC", "order" => "PC", "return" => "DEV", _ => "REC" }) + $"-{d.Number:D6}";
 
+    /// <summary>Projects purchase lines and their current fulfillment state.</summary>
     private static object PurchaseView(Purchase d) => new
     {
         d.Id, d.Number, code = PurchaseCode(d), d.Status, d.StoreId, d.WarehouseId, d.SupplierId, d.SupplierName,
@@ -56,6 +63,7 @@ internal sealed partial class CatalogService
         })
     };
 
+    /// <summary>Lists purchases after permission and request filters.</summary>
     internal async Task<IResult> ReadPurchases(string kind, Guid? id = null)
     {
         PermitPurchase(kind, "read");
@@ -72,9 +80,11 @@ internal sealed partial class CatalogService
         return Results.Ok((await StockPage(q.OrderByDescending(x => x.Number))).Select(PurchaseView));
     }
 
+    /// <summary>Rounds a purchase amount to monetary precision.</summary>
     private static decimal Cents(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
 
     // Round cumulative shares so even a large number of small items conserves the exact total.
+    /// <summary>Distributes an amount across lines while preserving the total in cents.</summary>
     private static decimal[] Shares(decimal amount, decimal[] weights)
     {
         var sum = weights.Sum();
@@ -90,6 +100,7 @@ internal sealed partial class CatalogService
         }).ToArray();
     }
 
+    /// <summary>Resolves the receiving warehouse within the permitted store.</summary>
     private async Task<Warehouse> PurchaseWarehouse(Guid? store)
     {
         var sites = await Sites().Where(x => x.IsDefault && x.Active && (store == null || x.StoreId == store))
@@ -97,6 +108,7 @@ internal sealed partial class CatalogService
         return sites.Length == 1 ? sites[0] : throw Invalid("warehouseId");
     }
 
+    /// <summary>Builds a purchase line with package conversion and pricing data.</summary>
     private async Task<PurchaseLine> BuildLine(PurchaseItem x)
     {
         var product = await Find<Product>(x.ProductId);
@@ -126,9 +138,11 @@ internal sealed partial class CatalogService
             x.UpdateSalePrice ? x.NewSalePrice : null, Allocations: x.Allocations, Unit: (await Find<Unit>(pack.UnitId)).Code);
     }
 
+    /// <summary>Identifies a changed payload on a retried purchase operation.</summary>
     private static string PurchaseFingerprint<T>(T input) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input)));
 
+    /// <summary>Validates and persists a purchase together with its line snapshots.</summary>
     internal async Task<IResult> SavePurchase(string kind, PurchaseInput input, Guid? id = null, Guid? requestId = null,
         string? invoiceSnapshot = null, string? invoiceFingerprint = null)
     {

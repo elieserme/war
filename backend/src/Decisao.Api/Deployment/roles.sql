@@ -7,6 +7,7 @@ BEGIN
         IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = principal) THEN
             EXECUTE format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L',
                 principal, current_setting('deploy.' || principal));
+        -- An existing privileged role must fail setup instead of silently retaining a way around row security.
         ELSIF EXISTS (SELECT FROM pg_roles WHERE rolname = principal AND
             (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls OR NOT rolcanlogin))
             OR EXISTS (SELECT FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member WHERE r.rolname=principal)

@@ -10,9 +10,11 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Locates the JavaScript contract fixture relative to this test source.</summary>
     private static string Script([CallerFilePath] string file = "") =>
         Path.Combine(Path.GetDirectoryName(file)!, "client-contracts.mjs");
 
+    /// <summary>Exercises the desktop HTTP client and both JavaScript clients against one loopback API.</summary>
     [Fact]
     public async Task DesktopWebAndMobileUseTheSameApi()
     {

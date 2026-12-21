@@ -36,6 +36,7 @@ internal sealed record ShiftAction(decimal? Amount = null, decimal? ClosingAmoun
 
 internal static class SalesRoutes
 {
+    /// <summary>Maps sale, register and reporting operations to the commercial service.</summary>
     public static void MapSales(this RouteGroupBuilder api)
     {
         var sales = api.MapGroup("/sales-orders");

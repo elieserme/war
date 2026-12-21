@@ -7,6 +7,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Prepares an open register and returns its store, account, cash method and session.</summary>
     private static async Task<(Guid Store, Guid Account, Guid Method, Guid Session)> Register(HttpClient c, DateOnly? openingDate = null)
     {
         var storeId = (await Call(c, "me")).GetProperty("stores")[0].GetGuid();
@@ -16,6 +17,7 @@ public sealed partial class IdentityTests
         return (storeId, financialAccountId, method, session);
     }
 
+    /// <summary>Checks private immutable report versions after an interrupted save.</summary>
     [Fact]
     public async Task SalesVersionsArePrivateAndAppendOnlyAcrossLostResponses()
     {
@@ -75,6 +77,7 @@ public sealed partial class IdentityTests
         Assert.Equal(0L, await command.ExecuteScalarAsync());
     }
 
+    /// <summary>Checks payment separation and revenue-weighted margins across sales.</summary>
     [Fact]
     public async Task SaleReportKeepsPaymentsSeparateAndWeightsMarginByRevenue()
     {
@@ -170,6 +173,7 @@ public sealed partial class IdentityTests
         Assert.DoesNotContain("grossProfit",await seller.GetStringAsync("../reports/sales-item-totals?format=csv"));
     }
 
+    /// <summary>Keeps the sold package and stable product identity in rankings.</summary>
     [Fact]
     public async Task SaleRankingUsesStableIdAndPreservesSoldPackage()
     {
@@ -179,6 +183,7 @@ public sealed partial class IdentityTests
         await Adjust(c, w, productId, 30, 4);
         var variantId = Id((await Call(c, "../variants?productId=" + productId))[0]);
         var unitId = await UnitId(c, "CX");
+        // Posts a sale for the ranking fixture.
         async Task<Guid> Sell(int factor)
         {
             var packageId = await Create(c, "packages", new { variantId, unitId, factor });
@@ -207,6 +212,7 @@ public sealed partial class IdentityTests
         Assert.Empty((await Call(other, report)).EnumerateArray());
     }
 
+    /// <summary>Reconciles historical package conversions and repeated partial returns.</summary>
     [Fact]
     public async Task SaleRankingReconcilesPartialReturnsAcrossPackageChangesAndRetries()
     {
@@ -232,6 +238,7 @@ public sealed partial class IdentityTests
             payments = new[] { new { paymentMethodId = method, amount = 12000, receivedAmount = 12000 } }
         });
 
+        // Compares the reported sales measures against expected inventory and financial totals.
         async Task Check(string units, string net, string profit, string stock, string expectedCash, int sales)
         {
             var rank = Assert.Single((await Call(c, "../reports/product-ranking")).EnumerateArray());
@@ -248,6 +255,7 @@ public sealed partial class IdentityTests
         }
 
         var path = $"../sales-orders/{Id(first)}/returns";
+        // Returns one portion of the original sale.
         async Task ReturnOne(string expected)
         {
             var input = new { id = Ids.New(), reason = "Return", items = new[] { new { saleItemId = item, quantity = 1 } } };
@@ -265,6 +273,7 @@ public sealed partial class IdentityTests
         Assert.Equal(3, (await Call(c, path)).GetArrayLength());
     }
 
+    /// <summary>Races two registers for the last unit and checks offline replay.</summary>
     [Fact]
     public async Task SaleLastUnitAcrossRegistersAndOfflineRetry()
     {
@@ -298,6 +307,7 @@ public sealed partial class IdentityTests
         Assert.Equal(2, (await Call(c, "../financial-installments?sourceType=sales_order")).GetArrayLength());
     }
 
+    /// <summary>Excludes inactive devices from the register summary and retains the original payment identity.</summary>
     [Fact]
     public async Task RegisterSummaryShowsOnlyActivePendingDevicesAndPreservesPaymentIdentity()
     {
@@ -334,6 +344,7 @@ public sealed partial class IdentityTests
         Assert.Empty((await Call(c, path)).GetProperty("pendingDevices").EnumerateArray());
     }
 
+    /// <summary>Keeps the original shift on replay while rejecting new late postings.</summary>
     [Fact]
     public async Task SaleReplayAfterCloseKeepsOriginalRegisterAndRejectsLatePosting()
     {
@@ -360,6 +371,7 @@ public sealed partial class IdentityTests
         Assert.Single((await Call(c, "../financial-installments?sourceType=sales_order")).EnumerateArray());
     }
 
+    /// <summary>Checks mixed offline settlement, cost visibility and historical snapshots.</summary>
     [Fact]
     public async Task SaleOfflineMixedReplayCostAndHistory()
     {
@@ -405,6 +417,7 @@ public sealed partial class IdentityTests
         Assert.Equal("0.00", Value(await Call(c, "../reports/dre"), "result"));
     }
 
+    /// <summary>Checks stock release and rollback when a sale leaves the quoted or held state.</summary>
     [Fact]
     public async Task SaleQuoteHoldEditReleaseAndFailedCheckout()
     {
@@ -412,6 +425,7 @@ public sealed partial class IdentityTests
         var (storeId, cash, method, _) = await Register(c);
         var (w, productId) = await StockItem(c);
         await Adjust(c, w, productId, 10, 5);
+        // Builds sale input with a controlled quantity.
         object Draft(int quantity) => new { storeId, items = new[] { new { productId, quantity } } };
         Assert.Equal("80.00", Value(await Call(c, "../sales-orders/calculate", Draft(4)), "total"));
         var id = await Create(c, "sales-orders", Draft(4));
@@ -431,6 +445,7 @@ public sealed partial class IdentityTests
         Assert.Empty((await Call(c, "../financial-titles")).EnumerateArray());
     }
 
+    /// <summary>Checks partial reimbursement, duplicate rejection and cash timing.</summary>
     [Fact]
     public async Task SaleReturnPartialNoDoubleRefundAndLateCash()
     {
@@ -486,6 +501,7 @@ public sealed partial class IdentityTests
         Assert.Equal("95.00", await Current(c, cash));
     }
 
+    /// <summary>Rejects changed schedules and verifies the reviewed balance against receivables.</summary>
     [Fact]
     public async Task SaleAppliesOnlyTheReviewedSchedule()
     {
@@ -557,6 +573,7 @@ public sealed partial class IdentityTests
         Assert.Equal(2, (await Call(c, "../financial-installments?status=open&sourceId=" + offline.id)).GetArrayLength());
     }
 
+    /// <summary>Checks that commissions become available only as installments settle.</summary>
     [Fact]
     public async Task SaleInstallmentsReleaseCommissionOnlyAfterSettlement()
     {
@@ -586,6 +603,7 @@ public sealed partial class IdentityTests
         Assert.Equal("5.0000", Value(await Balance(c,w,productId), "quantity"));
     }
 
+    /// <summary>Restricts seller visibility and prevents unauthorized price changes.</summary>
     [Fact]
     public async Task SaleSellerCannotSeeAnotherOperatorOrOverridePrice()
     {

@@ -9,12 +9,14 @@ assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(base).hostname));
 const root = new URL('../../../', import.meta.url);
 const storage = new Map();
 globalThis.BroadcastChannel = undefined; // Single tab. No channel should keep Node running.
+// Use in-memory browser storage so the test cannot read or persist an operator session.
 globalThis.localStorage = globalThis.sessionStorage = {
   getItem: k => storage.get(k) ?? null,
   setItem: (k, v) => storage.set(k, v),
   removeItem: k => storage.delete(k)
 };
 registerHooks({
+  // Redirect Expo dependencies and frontend aliases to the isolated Node fixture.
   resolve(name, context, next) {
     if (name === 'expo-secure-store' || name === '../config')
       return {url: 'fixture:' + name, shortCircuit: true};
@@ -22,6 +24,7 @@ registerHooks({
     if (context.parentURL?.endsWith('.ts') && name.startsWith('.')) name += '.ts';
     return next(name, context);
   },
+  // Load real client TypeScript against loopback, replacing only platform-specific dependencies.
   load(url, context, next) {
     const module = source => ({source, format: 'module', shortCircuit: true});
     if (url === 'fixture:../config') return module('export const API_URL = ' + JSON.stringify(base));

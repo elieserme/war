@@ -6,6 +6,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Returns the audit history behind reference and coverage changes.</summary>
     internal async Task<IResult> ComplianceLog(Guid store,DateOnly? from,DateOnly? to,bool excel)
     {
         if (await Check(store,"read") is { } denied) return denied;

@@ -16,6 +16,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Prepares the fiscal route and issuer for tax scenarios.</summary>
     private static async Task<string> TaxPath(HttpClient client, string root)
     {
         var path = await FiscalPath(client);
@@ -23,6 +24,7 @@ public sealed partial class IdentityTests
         return path + "/tax";
     }
 
+    /// <summary>Checks reference alert delivery through the simulated mailbox.</summary>
     private async Task CheckReferenceMail(HttpClient c,ReferenceTarget site,Guid worker,DateTimeOffset now,string path)
     {
         var target = new FiscalTarget(site.TenantId,site.CompanyId,site.StoreId,"refs@example.invalid");
@@ -41,10 +43,12 @@ public sealed partial class IdentityTests
         var clock = new DispatchClock { Time = now.AddMinutes(5) };
         var sender = new FiscalNotifications(db.Session,clock);
         var protector = TestKeys.CreateProtector(MailMessageData.Purpose);
+        // Runs the reference alert scan using the test data protector.
         Task<int> Queue() => sender.Scan(target,worker,x=>protector.Protect(x),default);
         Assert.Equal(new[] { 0,1 },(await Task.WhenAll(Queue(),Queue())).Order());
         var notice = Assert.Single(await Deliver(),x=>x.Recipient==target.Recipient).Alert!;
         Assert.Equal("reference_products",notice.Kind);
+        // Builds the queued reference message for inspection.
         Task<System.Net.Mail.MailMessage?> Prepare() =>
             sender.Prepare(target,worker,notice,target.Recipient,"from@example.invalid",default);
         using var message = await Prepare();
@@ -59,6 +63,7 @@ public sealed partial class IdentityTests
         Assert.Null(await Prepare());
     }
 
+    /// <summary>Checks product-specific expiry thresholds and excludes depleted lots.</summary>
     [Fact]
     public async Task SerialBatchExpiryUsesProductOverrideAndSuppressesEmptyStock()
     {
@@ -106,6 +111,7 @@ public sealed partial class IdentityTests
         (await c.PutAsJsonAsync(route,policy)).EnsureSuccessStatusCode();
         var sender = new FiscalNotifications(db.Session,new DispatchClock {Time=now});
         var protector = TestKeys.CreateProtector(MailMessageData.Purpose);
+        // Runs the expiry notification scan under the test worker identity.
         Task<int> Queue() => sender.Scan(target,worker,x=>protector.Protect(x),default);
         Assert.Equal(0,await Queue());
         (await c.PutAsJsonAsync(route,policy with {Revision=1,ExpiryWindows=[category]})).EnsureSuccessStatusCode();
@@ -113,6 +119,7 @@ public sealed partial class IdentityTests
         Assert.Equal(0,await Queue());
         var notice = Assert.Single(await Deliver(),x=>x.Recipient==target.Recipient).Alert!;
         Assert.Equal(2,notice.Count);
+        // Builds the queued expiry message for inspection.
         Task<System.Net.Mail.MailMessage?> Prepare() =>
             sender.Prepare(target,worker,notice,target.Recipient,"from@example.invalid",default);
         using var draft = await Prepare();
@@ -122,6 +129,7 @@ public sealed partial class IdentityTests
         Assert.Null(await Prepare());
     }
 
+    /// <summary>Separates reference warnings from actual removals.</summary>
     [Fact]
     public void ReferenceNoticeWarningsAreSeparateAndDoNotReportFalseRemovals()
     {
@@ -132,6 +140,7 @@ public sealed partial class IdentityTests
             item with { Kind = "checked",Missing = 2,ExpiringCest = 1 })));
     }
 
+    /// <summary>Checks daily reference deduplication and recovery after source failure.</summary>
     [Fact]
     public async Task ReferenceMonitorRecordsImpactOncePerDayAndRecoversFromOutages()
     {
@@ -156,6 +165,7 @@ public sealed partial class IdentityTests
         var target = new ReferenceTarget(read.GetGuid(0),read.GetGuid(1),store);
         var worker = Ids.New();
         var now = new DateTimeOffset(2026,12,19,12,0,0,TimeSpan.Zero);
+        // Advances the reference scan against a controlled feed or outage.
         Task<bool> Scan(int hours,TaxReference[]? feed) =>
             ReferenceHistory.Scan(db.Session,target,worker,feed,now.AddHours(hours),CancellationToken.None);
         Assert.True(await Scan(0,null));
@@ -182,6 +192,7 @@ public sealed partial class IdentityTests
         await Call(other,path+"/history",null,404);
 
         var log = path.Replace("/references","/coverage/history");
+        // Captures a compliance observation at the specified time offset.
         Task<bool> Capture(int offset) => ComplianceHistory.Capture(db.Session,target,worker,now.AddDays(offset),default);
         Assert.Equal(new[] { false,true },(await Task.WhenAll(Capture(0),Capture(0))).Order());
         var scenario = new Scenario("mei","SP","SP","sale","consumer","01012100",0,"0123456",null);
@@ -209,6 +220,7 @@ public sealed partial class IdentityTests
         Assert.DoesNotContain("MON2",xml);
     }
 
+    /// <summary>Ensures a preview never deletes entries omitted by the source.</summary>
     [Fact]
     public async Task ReferenceImportsPreviewChangesWithoutDeletingMissingCodes()
     {
@@ -224,6 +236,7 @@ public sealed partial class IdentityTests
               {"Codigo":"0101.21.00","Descricao":"Nova","Data_Inicio":"01/01/2020","Data_Fim":"31/12/9999"},
               {"Codigo":"0101.29.00","Descricao":"Outra","Data_Inicio":"01/01/2020","Data_Fim":"31/12/9999"}]}
             """;
+        // Requests the proposed changes from the reference importer.
         async Task<JsonElement> Preview(string kind,string body)
         {
             using var response = await c.PostAsync(path+"/preview?kind="+kind,new StringContent(body));
@@ -255,6 +268,7 @@ public sealed partial class IdentityTests
         Assert.Equal(422,(int)bad.StatusCode);
     }
 
+    /// <summary>Checks effective dates, overlapping windows, revisions and isolation.</summary>
     [Fact]
     public async Task ReferenceCatalogChecksValidityOverlapRevisionAndScope()
     {
@@ -278,6 +292,7 @@ public sealed partial class IdentityTests
         Assert.Empty((await Call(other,otherPath)).GetProperty("entries").EnumerateArray());
     }
 
+    /// <summary>Requires operator review of workbook changes and rejects stale product rows.</summary>
     [Fact]
     public async Task ClassificationExcelRequiresReviewAndRejectsStaleRows()
     {
@@ -289,6 +304,7 @@ public sealed partial class IdentityTests
         using var download = await c.PostAsJsonAsync(path+"/excel/export",new[] { id });
         download.EnsureSuccessStatusCode();
         var bytes = await download.Content.ReadAsByteArrayAsync();
+        // Submits the workbook for a preview without committing changes.
         async Task<JsonElement> Preview(byte[] input)
         {
             using var response = await c.PostAsync(path+"/excel/preview",new ByteArrayContent(input));
@@ -296,6 +312,7 @@ public sealed partial class IdentityTests
             return await response.Content.ReadFromJsonAsync<JsonElement>();
         }
         Assert.Equal(1,(await Preview(bytes)).GetProperty("unchanged").GetInt32());
+        // Changes an exported workbook cell for the review scenario.
         byte[] Edit(string code)
         {
             using var stream = new MemoryStream();
@@ -349,6 +366,7 @@ public sealed partial class IdentityTests
         Assert.Equal(422,(int)invalid.StatusCode);
     }
 
+    /// <summary>Checks that revisions leave historical tax descriptions and rates intact.</summary>
     [Fact]
     public async Task TaxHistoryRetainsDescriptionAndRateAfterRevision()
     {
@@ -358,9 +376,11 @@ public sealed partial class IdentityTests
         var unitId = await UnitId(c);
         var productId = await Create(c,"products",new { name = "PAO FRANCES",sku = "P1",unitId,salePrice = 10,ncm = "19059090" });
         var scenario = new Scenario("mei","SP","SP","sale","consumer","19059090",0,null,null);
+        // Builds a rule revision for the historical calculation scenario.
         object Rule(string start,string? end,decimal rate) => new { scenario, validFrom = start, validUntil = end,
             reference = "Synthetic rate", cfop = "5102", components = new[] { new Component("pis","99",rate,10,true) } };
         var op = Ids.New();
+        // Builds a tax assessment using the selected inputs.
         object Request(Guid id,string competence) => new { id, competence, productId,operation = "sale",
             destination = "SP",recipient = "consumer", amounts = new ItemAmounts(10,10,5,2) };
         var first = Request(op,"2026-12-31");
@@ -430,6 +450,7 @@ public sealed partial class IdentityTests
         await Call(other,path+"/calculations/"+op,status:404);
     }
 
+    /// <summary>Checks service taxation by municipality and rejects incompatible components.</summary>
     [Fact]
     public async Task TaxServiceSeparatesMunicipalitiesAndRejectsInvalidComponents()
     {
@@ -439,6 +460,7 @@ public sealed partial class IdentityTests
         var productId = await Create(c,"products",new { name = "Reparo",kind = "service",sku = "REP",
             unitId = await UnitId(c,"HR"),serviceCode = "140101",salePrice = 100 });
         var scenario = new Scenario("mei","SP","SP","service","consumer","140101",null,null,"3550308");
+        // Builds a municipal tax rule for the service scenario.
         object Rule(params Component[] components) => new { scenario, validFrom = "2026-01-01", reference = "Fixture", components };
         var iss = new Component("iss","demo",2,0,false);
         await Call(c,path+"/rules",Rule(iss,iss),422);
@@ -455,6 +477,7 @@ public sealed partial class IdentityTests
         Assert.Single((await Call(c,path+"/rules")).EnumerateArray());
     }
 
+    /// <summary>Checks exact classification matching and simultaneous assessment retries.</summary>
     [Fact]
     public async Task TaxSimplesMatchesExactClassificationAndConcurrentRetries()
     {
@@ -501,6 +524,7 @@ public sealed partial class IdentityTests
         Assert.Equal(0.13m,lines[1].GetProperty("amount").GetDecimal());
     }
 
+    /// <summary>Checks that the exported batch represents the reviewed product set.</summary>
     [Fact]
     public async Task TaxBatchComparesCoveredProductsAndExportsTheReviewedResult()
     {
@@ -512,6 +536,7 @@ public sealed partial class IdentityTests
         await Create(c,"products",new { name = "Item B",sku = "BB",unitId,salePrice = 5,ncm = "19059091" });
         await Create(c,"products",new { name = "Item C",sku = "BC",unitId,salePrice = 8 });
         var scenario = new Scenario("mei","SP","SP","sale","consumer","19059090",0,null,null);
+        // Constructs a fiscal policy for the batch comparison.
         object Policy(string validFrom,decimal rate) => new { scenario, validFrom,
             reference = "Synthetic batch",cfop = "5102",components = new[] { new Component("pis","99",rate,0,false) } };
         await Call(c,path+"/rules",Policy("2026-01-01",5),201);
@@ -550,6 +575,7 @@ public sealed partial class IdentityTests
         await Call(other,batch,input,404);
     }
 
+    /// <summary>Reconciles additions, removals and zero amounts in batch comparisons.</summary>
     [Fact]
     public async Task TaxBatchReconcilesEntriesExitsAndZeroAmounts()
     {
@@ -597,6 +623,7 @@ public sealed partial class IdentityTests
         Assert.Contains("CBS",xml.Root.Value);
     }
 
+    /// <summary>Detects gaps between effective windows without reviving expired policies.</summary>
     [Fact]
     public async Task TaxCoverageFindsInteriorGapsAndNeverReactivatesExpiredRules()
     {
@@ -612,6 +639,7 @@ public sealed partial class IdentityTests
         await Create(c,"products",new { name = "No classification",sku = "CC3",unitId,salePrice = 10 });
         await Create(c,"products",new { name = "Different CEST",sku = "CC4",unitId,salePrice = 10,ncm = "19059090",cest = "1234567" });
         await Create(c,"products",new { name = "Unmatched",sku = "CC5",unitId,salePrice = 10,ncm = "19059092" });
+        // Publishes a rule with controlled validity boundaries.
         async Task PublishRule(string ncm,string validFrom,string? validUntil)
         {
             var scenario = new Scenario("mei","SP","SP","sale","consumer",ncm,0,null,null);
@@ -659,6 +687,7 @@ public sealed partial class IdentityTests
         await Call(other,period,status:404);
     }
 
+    /// <summary>Checks scoped corrections and rejects edits against an obsolete version.</summary>
     [Fact]
     public async Task TaxCoverageCorrectionsAreScopedVersionedAndRechecked()
     {
@@ -705,6 +734,7 @@ public sealed partial class IdentityTests
         Assert.Equal(100m,renewed.GetProperty("percent").GetDecimal());
     }
 
+    /// <summary>Requires every row to pass validation before writing the audited classification batch.</summary>
     [Fact]
     public async Task TaxBatchClassificationChecksEveryVersionBeforeWritingAndAuditsTogether()
     {
@@ -770,6 +800,7 @@ public sealed partial class IdentityTests
         Assert.Contains("19059091",audit);
     }
 
+    /// <summary>Checks isolation and immutability of fiscal history.</summary>
     [Fact]
     public async Task TaxTablesAreIsolatedAndAppendOnly()
     {

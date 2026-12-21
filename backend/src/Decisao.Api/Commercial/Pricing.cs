@@ -8,6 +8,7 @@ internal sealed record QuoteInput(Guid StoreId, Guid PackageId, decimal Quantity
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Validates pricing constraints before persisting a price.</summary>
     private async Task PriceRules(Price p, Price? old)
     {
         if (p.StoreId is Guid store)
@@ -34,6 +35,7 @@ internal sealed partial class CatalogService
             throw Problem(409, "overlapping_price");
     }
 
+    /// <summary>Resolves the product and packaging for a sales lookup.</summary>
     internal async Task<IResult> Lookup(string? code)
     {
         Require("products.read");
@@ -61,15 +63,18 @@ internal sealed partial class CatalogService
         return Results.Ok(result);
     }
 
+    /// <summary>Rounds to cents using midpoint-to-even and formats the wire value.</summary>
     private static string Money(decimal value) => decimal.Round(value, 2, MidpointRounding.ToEven)
         .ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>Calculates the applicable price for the requested sales context.</summary>
     internal async Task<IResult> Quote(QuoteInput input)
     {
         Require("products.read");
         return Results.Ok(CatalogWire.Render(await SaleSnapshot(input), false));
     }
 
+    /// <summary>Captures the product and package values needed to reproduce a sale.</summary>
     private async Task<LineSnapshot> SaleSnapshot(QuoteInput input)
     {
         if (!await stores.AnyAsync(s => s.Id == input.StoreId, Ct)) throw Missing();

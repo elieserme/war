@@ -10,6 +10,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261220191914_PlatformRecovery : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Adds recovery state for platform second factors.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.AddColumn<Guid>(
@@ -67,6 +68,7 @@ public partial class _20261220191914_PlatformRecovery : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes the additional operator recovery state and references.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropForeignKey(

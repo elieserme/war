@@ -13,13 +13,16 @@ public sealed record NfeJurisdiction(string State,string Code,string Authorizer)
         new("MT","51","MT"), new("GO","52","GO"), new("DF","53","SVRS")
     ];
 
+    /// <summary>Resolves the fiscal jurisdiction of the supplied state.</summary>
     public static NfeJurisdiction? Find(string state) => Routes.SingleOrDefault(x => x.State == state);
 
+    /// <summary>Derives the issuing jurisdiction from the invoice access key.</summary>
     public static NfeJurisdiction? FromKey(string key) =>
         key is { Length:44 } && key.All(char.IsAsciiDigit) && key.Substring(20,2) == "55" && key[34] == '1'
             ? Routes.SingleOrDefault(x => key.StartsWith(x.Code,StringComparison.Ordinal)) : null;
 
     // Distinct service and opt-in even for an issuer that also dispatches model 55.
+    /// <summary>Chooses the submission route for the jurisdiction and document model.</summary>
     public static NfeJurisdiction? DispatchRoute(string key) =>
         key is { Length:44 } && key.All(char.IsAsciiDigit) && key.StartsWith("35",StringComparison.Ordinal) &&
         key.Substring(20,2) == "65" && key[34] is '1' or '9' ? new("SP","35","SP65") : FromKey(key);

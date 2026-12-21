@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261218151100_NfceCancellation : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Adds tracking for retail cancellation requests and responses.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.AddColumn<int>(
@@ -90,6 +91,7 @@ public partial class _20261218151100_NfceCancellation : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes retail cancellation tracking and its indexes.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropIndex(

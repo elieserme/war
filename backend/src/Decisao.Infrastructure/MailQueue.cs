@@ -9,10 +9,12 @@ public sealed record MailMessageData(string Recipient, string Template, string? 
 
 public sealed record FiscalMail(string Key,string Xml,byte[] Pdf,DateTime RequestedAt)
 {
+    /// <summary>Checks whether the destination is usable for mail delivery.</summary>
     public static bool ValidAddress(string? value) => value is {Length:>0 and <=254} && !value.Any(char.IsControl) &&
         System.Net.Mail.MailAddress.TryCreate(value,out var address) && address.Address==value &&
         !value.Contains(',') && !value.Contains(';');
 
+    /// <summary>Builds the outgoing message from the queued template and data.</summary>
     public System.Net.Mail.MailMessage Compose(string from,string recipient,string? allowed)
     {
         if (!ValidAddress(recipient) || recipient!=allowed || Key.Length!=50 || !Key.All(char.IsAsciiLetterOrDigit) ||
@@ -31,8 +33,10 @@ public sealed class OutsideAlertWindow : Exception;
 public sealed class SuppressedFiscalAlert : Exception;
 
 // A worker owns one job for the duration of a bounded send. Delivery is at least once.
+/// <summary>Coordinates pending mail delivery and retry state independently of the original HTTP transaction.</summary>
 public sealed class MailQueue(NpgsqlDataSource source)
 {
+    /// <summary>Delivers an eligible queued message and records success or retry state.</summary>
     public async Task<bool> Dispatch(Func<string, CancellationToken, Task> send, CancellationToken ct)
     {
         await using var conn = await source.OpenConnectionAsync(ct);
@@ -67,6 +71,7 @@ public sealed class MailQueue(NpgsqlDataSource source)
             return true;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested) { failure = ex; }
+        // Clear the protected payload on success. A failed send must retain it until a later attempt can deliver it.
         cmd.CommandText = failure is null
             ? "UPDATE identity.mail_outbox SET sent_at = now(), payload = '' WHERE id = @id"
             : """

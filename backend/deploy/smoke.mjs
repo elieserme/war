@@ -5,6 +5,7 @@ const { API_PORT, COMPOSE_PROJECT_NAME, PLATFORM_ADMIN_EMAIL, PLATFORM_ADMIN_PAS
 assert.match(COMPOSE_PROJECT_NAME, /^war-verify-[0-9]+$/);
 assert.match(API_PORT, /^\d{4,5}$/);
 const base = 'http://127.0.0.1:' + API_PORT;
+// Reject redirects and unexpected status codes so a proxy fallback cannot pass as a healthy API.
 async function request(path, status, headers = {}, data) {
   const response = await fetch(base + path, {
     method: data ? 'POST' : 'GET', redirect: 'error',

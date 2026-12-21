@@ -12,6 +12,7 @@ namespace Decisao.Nfce;
 
 public sealed record Contingency(DateTimeOffset EnteredAt,string Reason)
 {
+    /// <summary>Checks that contingency began no later than the issue time and has a reason.</summary>
     public bool Valid(DateTimeOffset issued) => EnteredAt <= issued && EnteredAt != default &&
         Reason is { Length: >= 15 and <= 256 } && Reason.Trim() == Reason && !Reason.Any(char.IsControl);
 }
@@ -30,10 +31,12 @@ public sealed record OfflineNote(Guid Id,Guid SaleId,Guid SeriesId,Guid Terminal
 }
 
 // One durable SQLite database per installation. A certificate is supplied only for a new signature.
+/// <summary>Binds the SQLite archive to a terminal profile so repeated issuance can recover the original signed note.</summary>
 public sealed class OfflineRegister(string databasePath,OfflineProfile profile)
 {
     internal Guid StoreId => profile.StoreId;
     private static readonly JsonSerializerOptions Wire = JsonSerializerOptions.Web;
+    /// <summary>Checks the terminal profile before using its numbering series.</summary>
     private void Validate()
     {
         if (!Path.IsPathFullyQualified(databasePath) || !Ids.IsV7(profile.TerminalId) || !Ids.IsV7(profile.SeriesId) ||
@@ -41,6 +44,7 @@ public sealed class OfflineRegister(string databasePath,OfflineProfile profile)
             throw new InvalidOperationException("Invalid register");
     }
 
+    /// <summary>Opens the local SQLite archive for this terminal.</summary>
     private SqliteConnection Open()
     {
         Validate();
@@ -49,6 +53,7 @@ public sealed class OfflineRegister(string databasePath,OfflineProfile profile)
         return db;
     }
 
+    /// <summary>Issues or replays a note within a local transaction.</summary>
     public OfflineNote Issue(CashSale sale,Street address,Contingency contingency,X509Certificate2 cert)
     {
         using var db = Open();
@@ -59,6 +64,7 @@ public sealed class OfflineRegister(string databasePath,OfflineProfile profile)
     }
 
     // A host POS can commit the signed archive together with the sale, stock and delivery queue.
+    /// <summary>Uses the caller's SQLite transaction so sale, number and signed XML commit together.</summary>
     public OfflineNote IssueInTransaction(SqliteTransaction tx,CashSale sale,Street address,
         Contingency contingency,X509Certificate2 cert)
     {
@@ -103,6 +109,7 @@ public sealed class OfflineRegister(string databasePath,OfflineProfile profile)
             }
         }
         cmd.CommandText = "SELECT COALESCE(MAX(number),0) FROM nfce_archive WHERE series=$series";
+        // The server may know earlier submissions while SQLite still holds unsent numbers. Neither counter may regress.
         var last = Math.Max(profile.LastNumber,Convert.ToInt32(cmd.ExecuteScalar(),CultureInfo.InvariantCulture));
         if (last >= 999999999) throw new InvalidOperationException("Series exhausted");
         var note = Sign(sale,address,contingency,cert,last+1);
@@ -118,6 +125,7 @@ public sealed class OfflineRegister(string databasePath,OfflineProfile profile)
         return note;
     }
 
+    /// <summary>Returns archived notes still awaiting server acknowledgment.</summary>
     public IReadOnlyList<OfflineNote> Pending()
     {
         using var db = Open();
@@ -140,6 +148,7 @@ public sealed class OfflineRegister(string databasePath,OfflineProfile profile)
         return notes;
     }
 
+    /// <summary>Binds the terminal and series identifiers to the SQLite command.</summary>
     private void Bind(SqliteCommand cmd)
     {
         cmd.Parameters.AddWithValue("$store",profile.StoreId.ToString());
@@ -147,6 +156,7 @@ public sealed class OfflineRegister(string databasePath,OfflineProfile profile)
         cmd.Parameters.AddWithValue("$terminal",profile.TerminalId.ToString());
     }
 
+    /// <summary>Marks a note transferred only if the server digest matches the archived XML.</summary>
     public bool Acknowledge(Guid saleId,string serverDigest)
     {
         using var db = Open();
@@ -161,6 +171,7 @@ public sealed class OfflineRegister(string databasePath,OfflineProfile profile)
         return cmd.ExecuteNonQuery() == 1;
     }
 
+    /// <summary>Builds and signs the contingency note from the saved sale and terminal profile.</summary>
     private OfflineNote Sign(CashSale sale,Street address,Contingency contingency,X509Certificate2 cert,int number)
     {
         var when = sale.IssuedAt.ToOffset(TimeSpan.FromHours(-3));
@@ -174,6 +185,7 @@ public sealed class OfflineRegister(string databasePath,OfflineProfile profile)
         var code = RandomNumberGenerator.GetInt32(10000000,100000000);
         while (code == number) code = RandomNumberGenerator.GetInt32(10000000,100000000);
         var numericCode = code.ToString(CultureInfo.InvariantCulture);
+        // Constructs the zero-amount tax component for the supported offline profile.
         static object Part(string tax,string code) => new { tax,code,amount = 0,rate = 0,deduction = 0 };
         var items = sale.Items.Select(x =>
         {

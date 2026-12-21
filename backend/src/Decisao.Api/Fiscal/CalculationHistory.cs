@@ -6,6 +6,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Lists previously saved calculations in the store's scope.</summary>
     internal async Task<IResult> Calculations(Guid store, string? q, string? tax, DateOnly? from, DateOnly? to, int page)
     {
         if (await Check(store,"read") is { } error) return error;
@@ -36,6 +37,7 @@ internal sealed partial class FiscalService
             new { x.CreatedAt, snapshot = JsonSerializer.Deserialize<JsonElement>(x.Snapshot) }) });
     }
 
+    /// <summary>Compares a stored assessment with another reference date.</summary>
     internal async Task<IResult> CompareStored(Guid store, Guid id, Guid other)
     {
         if (await Check(store,"read") is { } error) return error;
@@ -52,6 +54,7 @@ internal sealed partial class FiscalService
             beforeRule = first.GetProperty("rule"), afterRule = second.GetProperty("rule"), changes });
     }
 
+    /// <summary>Exports the selected calculation from its historical data.</summary>
     internal async Task<IResult> ExportCalculation(Guid store, Guid id, string format)
     {
         if (await Check(store,"read") is { } error) return error;

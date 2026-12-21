@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261221020143_ResumeMonthlyPlan : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Allows restoration of renewal against a specific cancellation.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropForeignKey(
@@ -187,6 +188,7 @@ public partial class _20261221020143_ResumeMonthlyPlan : Migration
         ConfigureSeats(migrationBuilder, true);
     }
 
+    /// <summary>Installs the seat policy for either side of the ResumeMonthlyPlan migration.</summary>
     private static void ConfigureSeats(MigrationBuilder migrationBuilder, bool enabled)
     {
         var active = enabled ? """
@@ -283,6 +285,7 @@ public partial class _20261221020143_ResumeMonthlyPlan : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Checks the existing restoration state before reverting renewal rules.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("""

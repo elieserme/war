@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.References;
 public sealed record ReferenceEvent(DateTimeOffset At, string Kind, int Revision, int Added, int Changed,
     int Missing, int ExpiringCest, int ProductCount, string[] Skus)
 {
+    /// <summary>Captures a reference publication in the monitoring history.</summary>
     public static ReferenceEvent Saved(DateTimeOffset at, ReferenceCatalog catalog) =>
         new(at,"saved",catalog.Revision,0,0,0,0,0,[]);
 }
@@ -18,18 +19,22 @@ public sealed record ReferenceTarget(Guid TenantId, Guid CompanyId, Guid StoreId
 public static class ReferenceHistory
 {
     public const string Column = "ClassificationHistory";
+    /// <summary>Restores recorded reference events from JSON.</summary>
     public static ReferenceEvent[] Read(string? json) =>
         json == null ? [] : JsonSerializer.Deserialize<ReferenceEvent[]>(json)!;
 
+    /// <summary>Adds an event to the issuer's reference history.</summary>
     public static void Append(AppDbContext db, Issuer issuer, ReferenceEvent item)
     {
         var column = db.Entry(issuer).Property<string?>(Column);
         column.CurrentValue = JsonSerializer.Serialize(Read(column.CurrentValue).Prepend(item).Take(60).ToArray());
     }
 
+    /// <summary>Resolves the local reporting day of a reference check.</summary>
     public static DateOnly Day(DateTimeOffset at) => DateOnly.FromDateTime(
         TimeZoneInfo.ConvertTimeBySystemTimeZoneId(at.UtcDateTime,"America/Sao_Paulo"));
 
+    /// <summary>Determines whether another reference scan is due.</summary>
     public static bool Due(ReferenceEvent[] history, DateTimeOffset now)
     {
         var last = history.FirstOrDefault(x => x.Kind != "saved");
@@ -37,10 +42,12 @@ public static class ReferenceHistory
             (last.Kind == "unavailable" && now - last.At >= TimeSpan.FromHours(1));
     }
 
+    /// <summary>Compares catalog states and identifies the affected classification codes.</summary>
     public static (ReferenceEvent Item, HashSet<string> Codes, TaxReference[] Links) Analyze(
         ReferenceCatalog catalog, TaxReference[]? feed, DateTimeOffset now)
     {
         var day = Day(now);
+        // Selects entries effective on the comparison day.
         bool Active(TaxReference x) => x.From <= day && (x.Until == null || x.Until >= day);
         var horizon = day.AddDays(30);
         var links = catalog.Entries.Where(x => x.Cest != null && x.From <= day)
@@ -63,6 +70,7 @@ public static class ReferenceHistory
         return (item with { Kind = "checked", Added = added, Changed = changed, Missing = current.Count },codes,links);
     }
 
+    /// <summary>Records a scoped reference check without duplicating the day's result.</summary>
     public static Task<bool> Scan(CompanySession session, ReferenceTarget target, Guid worker,
         TaxReference[]? feed, DateTimeOffset now, CancellationToken ct)
     {

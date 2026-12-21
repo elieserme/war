@@ -36,15 +36,19 @@ public sealed record Breakdown(string Tax, string Code, decimal Rate, decimal De
 public static class TaxCalculator
 {
     public const string Algorithm = "ad-valorem-v1";
+    /// <summary>Rounds fiscal amounts to cents with midpoint values away from zero.</summary>
     private static decimal Round(decimal n) => decimal.Round(n,2,MidpointRounding.AwayFromZero);
+    /// <summary>Computes the extended item price before deductions.</summary>
     public static decimal Gross(ItemAmounts a) => Round(a.Quantity * a.UnitPrice);
 
+    /// <summary>Checks the item amounts before calculating a tax base.</summary>
     public static bool Valid(ItemAmounts a) =>
         a.Quantity is > 0 and <= 100000000 && a.UnitPrice is >= 0 and <= 100000000 &&
         a.Other is >= 0 and <= 100000000 && Round(a.Other) == a.Other && a.Discount >= 0 && a.Freight is >= 0 and <= 100000000 &&
         decimal.Round(a.Quantity,4) == a.Quantity && decimal.Round(a.UnitPrice,4) == a.UnitPrice &&
         Round(a.Discount) == a.Discount && Round(a.Freight) == a.Freight && a.Discount <= Gross(a);
 
+    /// <summary>Computes the taxable base and amount for one rule component.</summary>
     public static Breakdown Evaluate(ItemAmounts a, Component c)
     {
         if (!Valid(a) || a.Other != 0 && c.IncludeOther == null || c.Rate is < 0 or > 100 || c.Reduction is < 0 or > 100)

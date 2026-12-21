@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261221161513_SettlementMethodAndSaleSchedule : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Preserves settlement method identity and the reviewed installment split.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.AddColumn<string>(
@@ -50,6 +51,7 @@ public partial class _20261221161513_SettlementMethodAndSaleSchedule : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes the new settlement relationships and schedule data.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropForeignKey(

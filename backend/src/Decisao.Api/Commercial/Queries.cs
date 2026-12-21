@@ -7,22 +7,27 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Reads the first query-string value without supplying a default.</summary>
     private string? Query(string key) => http.Request.Query[key].FirstOrDefault();
+    /// <summary>Parses an optional UUID filter and rejects malformed values instead of widening the query.</summary>
     private Guid? Filter(string key) => Query(key) is not string raw ? null :
         Guid.TryParse(raw, out var id) ? id : throw Problem(400, "bad_request");
 
     private sealed record CategoryNode(Category Data, CategoryNode[] Children);
 
+    /// <summary>Organizes catalog categories by parent.</summary>
     internal async Task<IResult> CategoryTree()
     {
         Require("categories.read");
         var categories = await Rows<Category>().AsNoTracking().OrderBy(c => c.SortOrder)
             .ThenBy(c => c.Name).ThenBy(c => c.Id).ToListAsync(Ct);
         var children = categories.ToLookup(c => c.ParentId);
+        // Builds one category subtree from its descendants.
         CategoryNode[] Branch(Guid? id) => children[id].Select(c => new CategoryNode(c, Branch(c.Id))).ToArray();
         return Results.Ok(Branch(null));
     }
 
+    /// <summary>Loads products with the requested catalog filters.</summary>
     private async Task<IQueryable<Product>> Products()
     {
         var rows = Rows<Product>();
@@ -62,6 +67,7 @@ internal sealed partial class CatalogService
         return rows;
     }
 
+    /// <summary>Returns a page of visible catalog data.</summary>
     internal async Task<IResult> List<T>(string permission) where T : CatalogRow
     {
         Require(permission + ".read");
@@ -108,5 +114,6 @@ internal sealed partial class CatalogService
         return Results.Ok(views);
     }
 
+    /// <summary>Converts a property name to its wire representation.</summary>
     private static string JsonName(string name) => char.ToLowerInvariant(name[0]) + name[1..];
 }

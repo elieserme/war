@@ -8,6 +8,7 @@ internal sealed record MemberInput(Guid[]? RoleIds, Guid[]? StoreIds, string? St
 
 internal sealed partial class AuthFlow
 {
+    /// <summary>Projects a membership with its assigned roles and store scope.</summary>
     private object Member(CompanyUser link, Account account, Guid[] stores) => new
     {
         id = link.UserId,
@@ -18,6 +19,7 @@ internal sealed partial class AuthFlow
         link.JobTitle, link.CommissionPercent, link.DefaultStoreId, link.JoinedAt
     };
 
+    /// <summary>Lists company members for directory administration.</summary>
     internal async Task<IResult> Members(Guid? id = null)
     {
         if (!Can("users.read")) return Refused();
@@ -33,6 +35,7 @@ internal sealed partial class AuthFlow
         return id == null ? Page(results) : results.FirstOrDefault() is { } item ? Results.Ok(item) : Missing();
     }
 
+    /// <summary>Verifies that proposed roles and stores can be granted by this actor.</summary>
     private async Task<IResult?> ValidateGrant(Guid[]? roleIds, Guid[] stores)
     {
         if (roleIds == null || roleIds.Length == 0 || roles.Count(r => roleIds.Contains(r.Id)) != roleIds.Length)
@@ -44,6 +47,7 @@ internal sealed partial class AuthFlow
         return null;
     }
 
+    /// <summary>Changes access while preserving an active owner and enforcing seat limits.</summary>
     internal async Task<IResult> UpdateMember(Guid id, MemberInput input)
     {
         if (!Can("users.update")) return Refused();

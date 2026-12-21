@@ -8,8 +8,10 @@ namespace Decisao.Infrastructure;
 
 internal static class ServiceModel
 {
+    /// <summary>Maps service orders, equipment and evidence records.</summary>
     public static void Configure(ModelBuilder model)
     {
+        // Applies shared service record keys and scope conventions.
         EntityTypeBuilder<T> Row<T>(string name) where T : FinanceRow
         {
             var b = model.Entity<T>();
@@ -18,6 +20,7 @@ internal static class ServiceModel
             b.Property(x => x.Id).ValueGeneratedNever();
             return b;
         }
+        // Constrains work order references to their owning scope.
         void Ref<T,U>(string column) where T : FinanceRow where U : class =>
             model.Entity<T>().HasOne<U>().WithMany().HasForeignKey("TenantId", "CompanyId", column).OnDelete(DeleteBehavior.Restrict);
         var asset = Row<ServiceAsset>("asset");

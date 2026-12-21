@@ -15,15 +15,18 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Resolves the fiscal route for the test establishment.</summary>
     private static async Task<string> FiscalPath(HttpClient c) =>
         "../fiscal/establishments/" + (await Call(c,"me")).GetProperty("stores")[0].GetGuid();
 
+    /// <summary>Builds an issuer profile with a controlled revision.</summary>
     private static object ProfileFor(string root, int revision = 0) => new
     {
         cnpj = Cnpj.WithDigits(root), state = "SP", municipality = "3550308", regime = "mei",
         serviceProvider = "national", revision
     };
 
+    /// <summary>Checks establishment isolation and rejection of stale fiscal changes.</summary>
     [Fact]
     public async Task FiscalScopeAndRevision()
     {
@@ -52,6 +55,7 @@ public sealed partial class IdentityTests
         Assert.Equal(0L,result.GetInt64(2));
     }
 
+    /// <summary>Races number reservations and verifies terminal ownership.</summary>
     [Fact]
     public async Task FiscalConcurrentReservationsAndOfflineOwnership()
     {
@@ -79,6 +83,7 @@ public sealed partial class IdentityTests
         Assert.Equal(1,(await Call(c,route+"/"+online+"/reservations",new { documentId = Ids.New() },201)).GetProperty("number").GetInt32());
     }
 
+    /// <summary>Checks restricted fiscal access and failure without signing keys.</summary>
     [Fact]
     public async Task FiscalReadOnlyAndUnconfiguredKeyRing()
     {
@@ -103,6 +108,7 @@ public sealed partial class IdentityTests
             last = 1,reason = "Tentativa sem permissão",reservations = new[] { Ids.New() } },403);
     }
 
+    /// <summary>Creates an ephemeral certificate bundle for simulated issuer operations.</summary>
     private static byte[] SyntheticPfx(string doc, string password, bool expired = false)
     {
         using var key = RSA.Create(2048);
@@ -120,6 +126,7 @@ public sealed partial class IdentityTests
         return cert.Export(X509ContentType.Pkcs12,password);
     }
 
+    /// <summary>Ensures signing credentials cannot be substituted across issuer contexts.</summary>
     [Fact]
     public async Task FiscalCertificateUsesOnlyBoundProtectedMaterial()
     {
@@ -133,6 +140,7 @@ public sealed partial class IdentityTests
         var secret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(20));
         var doc = Cnpj.WithDigits("591012370001");
         var bytes = SyntheticPfx(doc,secret);
+        // Uploads the generated test certificate for the selected issuer.
         async Task UploadCertificate(byte[] data,string password,int status)
         {
             using var form = new MultipartFormDataContent();

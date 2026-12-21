@@ -8,11 +8,14 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+/// <summary>Connects queued messages to the configured mail transport and fiscal recipient settings.</summary>
 internal sealed class MailWorker(IServiceScopeFactory scopes, MailQueue queue, FiscalAlertSettings alerts, IConfiguration config, ILogger<MailWorker> log) : BackgroundService
 {
+    /// <summary>Requires a configured mail delivery setting.</summary>
     private string Required(string name) => config["Mail:" + name] is string value && !string.IsNullOrWhiteSpace(value)
         ? value : throw new InvalidOperationException($"Missing Mail:{name}");
 
+    /// <summary>Polls the mail queue until cancellation.</summary>
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         var protector = DataProtectionProvider.Create(new DirectoryInfo(Required("KeyDirectory")))
@@ -22,6 +25,7 @@ internal sealed class MailWorker(IServiceScopeFactory scopes, MailQueue queue, F
         var host = Required("Host");
         var from = Required("From");
         var credentials = new NetworkCredential(Required("User"), Required("Password"));
+        // Delivers a prepared message through the configured mail transport.
         async Task Deliver(string payload, CancellationToken token)
         {
             var m = JsonSerializer.Deserialize<MailMessageData>(protector.Unprotect(payload))!;

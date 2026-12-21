@@ -14,6 +14,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Validates state-specific invoice output against the local schemas.</summary>
     [Fact]
     public async Task NfeLocalSchemasForAllStates()
     {

@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261221154118_SaleConditions : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Links a sale to its commercial conditions and proposed schedule.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.AddColumn<DateOnly>(
@@ -43,6 +44,7 @@ public partial class _20261221154118_SaleConditions : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes the sale condition relationship and its saved proposal.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropForeignKey(

@@ -8,6 +8,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Checks how stored preferences control alert selection and delivery.</summary>
     private async Task VerifyPreferences(HttpClient c,HttpClient other,string fiscal,IConfiguration config,DispatchScope scope)
     {
         var route=fiscal+"/alert-settings";
@@ -25,6 +26,7 @@ public sealed partial class IdentityTests
         Assert.Equal(0,initial.GetProperty("policy").GetProperty("revision").GetInt32());
         Assert.Equal(2,initial.GetProperty("allowed").GetArrayLength());
         var policy=new FiscalPreferences(0,true,target.Allowed,"critical",1320,360,["certificate_invalid"]);
+        // Saves a proposed preference revision and checks its HTTP result.
         async Task Save(FiscalPreferences input,int expected)
         {
             using var response=await c.PutAsJsonAsync(route,input);
@@ -39,6 +41,7 @@ public sealed partial class IdentityTests
         var clock=new DispatchClock {Time=new DateTimeOffset(DateTime.UtcNow.Date.AddDays(8).AddHours(1))};
         var scanner=new FiscalNotifications(db.Session,clock);
         var protector=TestKeys.CreateProtector(MailMessageData.Purpose);
+        // Runs one alert scan with the test protection provider.
         Task<int> Scan()=>scanner.Scan(target,scope.WorkerId,value=>protector.Protect(value),default);
         Assert.Equal(2,await Scan());
         Assert.Equal(0,await Scan());
@@ -53,6 +56,7 @@ public sealed partial class IdentityTests
         Assert.Equal(2,alerts.Count);
         Assert.All(alerts,a=>Assert.Equal("certificate_invalid",a.Alert!.Kind));
         var notice=alerts.First().Alert!;
+        // Prepares a queued alert for the selected test mailbox.
         Task<System.Net.Mail.MailMessage?> Prepare(string address)=>scanner.Prepare(target,scope.WorkerId,notice,address,"from@example.invalid",default);
         using var draft=await Prepare(target.Recipient);
         Assert.NotNull(draft);

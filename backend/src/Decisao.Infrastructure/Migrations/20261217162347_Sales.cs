@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261217162347_Sales : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Introduces sale snapshots, payments and register activity.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.EnsureSchema(
@@ -299,6 +300,7 @@ public partial class _20261217162347_Sales : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes register and sale relationships before dropping their records.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropForeignKey(

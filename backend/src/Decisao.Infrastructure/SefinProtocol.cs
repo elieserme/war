@@ -11,6 +11,7 @@ namespace Decisao.Infrastructure;
 
 public interface ISefinTransport
 {
+    /// <summary>Exchanges the national service invoice request through the configured transport.</summary>
     Task<string> Exchange(FiscalPacket packet,HttpRequestMessage request,CancellationToken ct);
 }
 
@@ -25,16 +26,20 @@ public static class SefinProtocol
     private static readonly UTF8Encoding Utf8 = new(false,true);
     private const int Limit = 4*1024*1024;
 
+    /// <summary>Computes a content digest for service invoice evidence.</summary>
     public static string Digest(string xml) => Convert.ToHexString(SHA256.HashData(Utf8.GetBytes(xml)));
+    /// <summary>Parses the national service XML for inspection.</summary>
     private static XElement Read(string xml)
     {
         using var reader = XmlReader.Create(new StringReader(xml.TrimStart('\uFEFF')),new XmlReaderSettings {
             XmlResolver = null, DtdProcessing = DtdProcessing.Prohibit, MaxCharactersInDocument = Limit });
         return XElement.Load(reader);
     }
+    /// <summary>Requires exactly one matching element in the national response.</summary>
     private static XElement One(XElement root,string name) =>
         root.Elements(N+name).Take(2).ToArray() is [var e] ? e : throw new InvalidDataException();
 
+    /// <summary>Extracts the declaration identifier from XML.</summary>
     public static string Identify(string xml)
     {
         var root = Read(xml);
@@ -48,7 +53,9 @@ public static class SefinProtocol
             id[30..] != One(info,"nDPS").Value.PadLeft(15,'0')) throw new InvalidDataException();
         return id;
     }
+    /// <summary>Checks the national invoice key before using it for lookup.</summary>
     private static bool ValidKey(string key) => key.Length == 50 && key.All(char.IsAsciiLetterOrDigit);
+    /// <summary>Builds the national request for the current fiscal packet.</summary>
     public static HttpRequestMessage Request(FiscalPacket packet,bool submit,string? key = null)
     {
         if (Identify(packet.Xml) != packet.Key || key != null && (!ValidKey(key) || submit)) throw new InvalidDataException();
@@ -60,6 +67,7 @@ public static class SefinProtocol
     }
 
     private sealed record Response(int? TipoAmbiente,string? IdDps,string? ChaveAcesso,string? NfseXmlGZipB64);
+    /// <summary>Interprets a service response against the expected declaration.</summary>
     private static Response Parse(string json,string id)
     {
         var result = JsonSerializer.Deserialize<Response>(json,JsonSerializerOptions.Web) ?? throw new InvalidDataException();
@@ -67,11 +75,13 @@ public static class SefinProtocol
             throw new InvalidDataException();
         return result;
     }
+    /// <summary>Extracts the service invoice access key.</summary>
     public static string AccessKey(string json,string id)
     {
         var key = Parse(json,id).ChaveAcesso;
         return key != null && ValidKey(key) ? key : throw new InvalidDataException();
     }
+    /// <summary>Checks the returned service document against the expected evidence.</summary>
     private static void Verify(string xml,string key)
     {
         var document = new XmlDocument { PreserveWhitespace=true,XmlResolver=null };
@@ -88,6 +98,7 @@ public static class SefinProtocol
             reference.Uri!="#"+key || !check.CheckSignature()) throw new InvalidDataException();
     }
 
+    /// <summary>Decodes the national payload before document inspection.</summary>
     public static SefinArchive Decode(string json,FiscalPacket packet,string? expected = null)
     {
         var response = Parse(json,packet.Key);
@@ -98,6 +109,7 @@ public static class SefinProtocol
         return Invoice(xml,key,packet);
     }
 
+    /// <summary>Decompresses the returned service document for validation.</summary>
     private static string Inflate(string encoded)
     {
         using var zip = new GZipStream(new MemoryStream(Convert.FromBase64String(encoded)),CompressionMode.Decompress);
@@ -112,6 +124,7 @@ public static class SefinProtocol
         return Utf8.GetString(data.ToArray());
     }
 
+    /// <summary>Builds the request for cancellation of a national invoice.</summary>
     internal static HttpRequestMessage Cancellation(FiscalPacket packet,SefinCancellation cancel,bool submit)
     {
         var key=cancel.Key;
@@ -126,15 +139,18 @@ public static class SefinProtocol
     }
 
     private sealed record EventResponse(int TipoAmbiente,string? EventoXmlGZipB64);
+    /// <summary>Requests the replacement event for the original invoice.</summary>
     internal static HttpRequestMessage ReplacementEvent(string original)
     {
         if (!ValidKey(original)) throw new InvalidDataException();
         return new(HttpMethod.Get,Base+"nfse/"+original+"/eventos/105102/1");
     }
 
+    /// <summary>Checks cancellation evidence and returns the verified archive.</summary>
     internal static SefinArchive Confirm(string json,SefinCancellation cancel) =>
         ConfirmEvent(json,cancel.Key,"101101",detail=>XNode.DeepEquals(detail,One(Read(cancel.Xml),"infPedReg")));
 
+    /// <summary>Checks the link between the original and replacement invoices.</summary>
     internal static SefinArchive ConfirmReplacement(string json,SefinReplacement replacement,string key) =>
         ConfirmEvent(json,replacement.Key,"105102",detail=>
         {
@@ -144,6 +160,7 @@ public static class SefinProtocol
                 One(change,"xDesc").Value=="Cancelamento de NFS-e por Substituição";
         });
 
+    /// <summary>Validates an event against the original key and required event code.</summary>
     private static SefinArchive ConfirmEvent(string json,string original,string code,Func<XElement,bool> matches)
     {
         var response=JsonSerializer.Deserialize<EventResponse>(json,JsonSerializerOptions.Web);
@@ -170,6 +187,7 @@ public static class SefinProtocol
         return new(original,number,xml,Digest(xml));
     }
 
+    /// <summary>Binds the returned invoice XML to its expected key and fiscal packet.</summary>
     private static SefinArchive Invoice(string xml,string key,FiscalPacket packet)
     {
         var root = Read(xml);

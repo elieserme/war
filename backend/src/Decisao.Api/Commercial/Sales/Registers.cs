@@ -6,6 +6,7 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Queries register sessions in the permitted store scope.</summary>
     private IQueryable<CashSession> Registers()
     {
         var all = can("cash_sessions.read_all");
@@ -13,9 +14,11 @@ internal sealed partial class CatalogService
             (all || x.OperatorId == db.Scope.ActorId));
     }
 
+    /// <summary>Finds the operator's register session in the requested store.</summary>
     private async Task<CashSession?> OwnSession(Guid store) => await Registers().SingleOrDefaultAsync(
         x => x.OperatorId == db.Scope.ActorId && x.StoreId == store && x.Status == "open", Ct);
 
+    /// <summary>Projects the shift and its register amounts for the client.</summary>
     private static object RegisterView(CashSession x, object? methods = null, object? pendingDevices = null) => new
     {
         x.Id, x.StoreId, x.OperatorId, x.FinancialAccountId, x.OpenedAt, x.ClosedAt, x.Status, x.Notes, methods, pendingDevices,
@@ -25,12 +28,14 @@ internal sealed partial class CatalogService
         difference = x.ClosingAmountDeclared is decimal declared ? Money(declared - x.Expected) : null
     };
 
+    /// <summary>Resolves the active shift for this operator.</summary>
     internal async Task<IResult> CurrentShift(Guid storeId)
     {
         Require("cash_sessions.open");
         return Results.Ok(RegisterView(await OwnSession(storeId) ?? throw Missing()));
     }
 
+    /// <summary>Lists register shifts within the requested scope.</summary>
     internal async Task<IResult> Shifts(Guid? id = null)
     {
         if (!can("cash_sessions.read_all")) Require("cash_sessions.open");
@@ -54,6 +59,7 @@ internal sealed partial class CatalogService
         return Results.Ok((await StockPage(q.OrderByDescending(x => x.Id))).Select(x => RegisterView(x)));
     }
 
+    /// <summary>Opens a register with its initial cash balance.</summary>
     internal async Task<IResult> OpenRegister(OpenShift input)
     {
         Require("cash_sessions.open");
@@ -75,6 +81,7 @@ internal sealed partial class CatalogService
         return Results.Json(RegisterView(shift), statusCode: 201);
     }
 
+    /// <summary>Records a register operation against the selected shift.</summary>
     internal async Task<IResult> MoveRegister(Guid id, string action, ShiftAction body)
     {
         Require(action == "close" ? "cash_sessions.close" : "cash_sessions.open");

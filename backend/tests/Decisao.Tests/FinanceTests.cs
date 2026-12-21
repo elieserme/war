@@ -7,14 +7,18 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Creates a settlement account for the specified store.</summary>
     private static Task<Guid> AccountFor(HttpClient c, Guid? storeId = null, decimal openingBalance = 0) =>
         Create(c, "financial-accounts", new { storeId, openingBalance, kind = "checking", name = "Banco" });
 
+    /// <summary>Reads the current balance for reconciliation assertions.</summary>
     private static async Task<string> Current(HttpClient c, Guid id) =>
         Value(await Call(c, "../financial-accounts/" + id), "currentBalance");
 
+    /// <summary>Selects the first installment ID from a title response.</summary>
     private static Guid FirstDue(JsonElement title) => Id(title.GetProperty("installments")[0]);
 
+    /// <summary>Checks a separate open-period adjustment while retaining the original offline date.</summary>
     [Fact]
     public async Task ApprovedLateSalePostsOnceInOpenPeriodWithoutReopeningOrChangingOriginalDate()
     {
@@ -65,6 +69,7 @@ public sealed partial class IdentityTests
         await Call(owner,approve,approval with { id=Ids.New(),expectedRevision=1 },409);
     }
 
+    /// <summary>Races period closure with posting and checks rollback of blocked work.</summary>
     [Fact]
     public async Task FinancePeriodSerializesClosingAndRollsBackOfflinePosting()
     {
@@ -107,6 +112,7 @@ public sealed partial class IdentityTests
         Assert.Equal("16.00",Value(await Call(c,"../reports/dre"),"result"));
     }
 
+    /// <summary>Checks partial settlement retries and compensating entries.</summary>
     [Fact]
     public async Task FinancePartialReplayAndReversal()
     {
@@ -144,6 +150,7 @@ public sealed partial class IdentityTests
         Assert.Equal("1000.00", Value(await Call(c, "../reports/dre"), "result"));
     }
 
+    /// <summary>Verifies atomic settlement batches including charges and accounting dimensions.</summary>
     [Fact]
     public async Task FinanceBatchRollbackChargesAndDimensions()
     {
@@ -174,6 +181,7 @@ public sealed partial class IdentityTests
         Assert.Equal("858.00", Value(statement, "closingBalance"));
     }
 
+    /// <summary>Checks linked transfer postings and rejection of out-of-scope accounts.</summary>
     [Fact]
     public async Task FinanceTransferBothSidesAndIsolation()
     {
@@ -203,6 +211,7 @@ public sealed partial class IdentityTests
         Assert.Equal(0L, await hidden.ExecuteScalarAsync());
     }
 
+    /// <summary>Requires reversal of a settled purchase before commercial cancellation.</summary>
     [Fact]
     public async Task FinancePurchaseRequiresSettlementReversalBeforeCancel()
     {
@@ -227,6 +236,7 @@ public sealed partial class IdentityTests
         Assert.Equal("0.0000", Value(await Balance(c, warehouseId, productId), "quantity"));
     }
 
+    /// <summary>Checks statement import deduplication, conflicting records and reconciliation release.</summary>
     [Fact]
     public async Task FinanceOfxRepeatConflictMatchAndRelease()
     {

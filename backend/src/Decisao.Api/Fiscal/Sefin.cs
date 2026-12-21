@@ -11,6 +11,7 @@ internal sealed record NationalCancel(Guid Id,int Code,string Reason,string? Key
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Handles national service invoice submission state for the selected document.</summary>
     internal async Task<IResult> Sefin(Guid store,Guid id,string action,RecheckInput? input=null,NationalCancel? cancel=null)
     {
         var permission = action switch { "send"=>"issue","recheck" or "cancel"=>"manage",_=>"read" };

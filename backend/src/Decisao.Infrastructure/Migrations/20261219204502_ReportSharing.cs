@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261219204502_ReportSharing : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Adds scoped publication of saved report versions.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -96,6 +97,7 @@ public partial class _20261219204502_ReportSharing : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes report audience policies and publication records.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("DROP POLICY published_version ON reporting.report_version");

@@ -13,6 +13,7 @@ public sealed partial class IdentityTests
 {
     private static readonly IDataProtectionProvider TestKeys = new EphemeralDataProtectionProvider();
 
+    /// <summary>Captures a simulated delivery instead of contacting an SMTP server.</summary>
     private async Task<List<MailMessageData>> Deliver()
     {
         var messages = new List<MailMessageData>();
@@ -27,9 +28,11 @@ public sealed partial class IdentityTests
         return messages;
     }
 
+    /// <summary>Reads the queued link for the specified recipient and mail template.</summary>
     private async Task<string> Link(string email, string template) =>
         (await Deliver()).Single(x => x.Recipient == email && x.Template == template).Token!;
 
+    /// <summary>Checks that replaying a password reset cannot restore any prior session.</summary>
     [Fact]
     public async Task PasswordResetIsSingleUseAndEndsEverySession()
     {
@@ -55,6 +58,7 @@ public sealed partial class IdentityTests
         await Call(c, "signin", new { email, password = reset.newPassword });
     }
 
+    /// <summary>Checks mobile session continuity and isolation between account holders.</summary>
     [Fact]
     public async Task MobileSessionsSurviveRotationAndArePrivate()
     {
@@ -77,6 +81,7 @@ public sealed partial class IdentityTests
         await Call(device, "me", status: 401);
     }
 
+    /// <summary>Exercises role assignment through invitation, membership and subsequent changes.</summary>
     [Fact]
     public async Task CompanyRoleInvitationAndMembershipLifecycle()
     {
@@ -128,6 +133,7 @@ public sealed partial class IdentityTests
         await Call(guest, "signin", new { email, password = Password });
     }
 
+    /// <summary>Checks that failed mail remains retryable and successful mail loses its protected payload.</summary>
     [Fact]
     public async Task MailFailureDefersRetryAndSuccessClearsCiphertext()
     {
@@ -148,6 +154,7 @@ public sealed partial class IdentityTests
         Assert.Equal(0L, await check.ExecuteScalarAsync());
     }
 
+    /// <summary>Requires both MFA completion and the latest invitation before activating access.</summary>
     [Fact]
     public async Task MembershipWaitsForMfaAndRequiresTheCurrentInvitation()
     {
@@ -197,6 +204,7 @@ public sealed partial class IdentityTests
         Assert.Equal(9, (await Call(guest, "mfa")).GetProperty("recoveryCodesLeft").GetInt32());
     }
 
+    /// <summary>Exercises revoked links and acceptance by an already authenticated recipient.</summary>
     [Fact]
     public async Task CancelledInvitationAndExistingSignedInAccount()
     {
@@ -229,6 +237,7 @@ public sealed partial class IdentityTests
         Assert.Equal("Perfil", Value((await Call(guest, "me")).GetProperty("user"), "name"));
     }
 
+    /// <summary>Races changes to ownership to ensure the company retains an active owner.</summary>
     [Fact]
     public async Task ConcurrentOwnerSuspensionsLeaveOneOwner()
     {

@@ -38,6 +38,7 @@ try {
   }
   await engine.pull();
   const terms = await localTerms(db);
+  // Use a dedicated terminal series for contingency and a separate server series for connected sales.
   const series = async (series, terminalId) =>
     (await api.post(base + '/series', {series, terminalId, model: 65, environment: 'homologation'})).id;
   const local = await series(17, await engine.deviceId());
@@ -78,6 +79,7 @@ try {
       }
       return result;
     }};
+    // Recreate the sender on every attempt while preserving the SQLite queue across simulated restarts.
     const push = () => new SyncEngine({db, http, platform: 'android'}).push();
     for (let n = 0; n < (offline ? 2 : 4); n++) {
       await assert.rejects(push, NetworkError);

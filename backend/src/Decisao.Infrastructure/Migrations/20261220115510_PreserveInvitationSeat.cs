@@ -8,6 +8,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261220115510_PreserveInvitationSeat : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Preserves valid reservations when purchased capacity expires.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         // EF may update the invitation before inserting the membership. Keep the
@@ -24,6 +25,7 @@ public partial class _20261220115510_PreserveInvitationSeat : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Restores the previous treatment of pending invitations.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("""
