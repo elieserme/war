@@ -74,6 +74,57 @@ public sealed partial class IdentityTests
     }
 
     [Fact]
+    public void MonthlyCancellationUsesExclusiveBoundary()
+    {
+        var start = new DateTime(2027, 2, 1, 1, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(start, MonthlyBilling.AccessEnd(start, start.AddSeconds(-1)));
+        Assert.Equal(start.AddDays(28), MonthlyBilling.AccessEnd(start, start));
+        Assert.Equal(start.AddDays(59), MonthlyBilling.AccessEnd(start, start.AddDays(28)));
+    }
+
+    [Theory]
+    [InlineData(true, "861042370086")]
+    [InlineData(false, "861042370087")]
+    public async Task MonthlyCancellationStopsFutureCyclesEvenWithLateBilling(bool free, string document)
+    {
+        using var owner = Client();
+        var signup = await Call(owner, "signup", Signup(Cnpj.WithDigits(document)), 201);
+        Use(owner, signup);
+        var actor = Id(signup.GetProperty("user"));
+        var tenant = await VerticalTenant(actor);
+        const string plan = "../billing/plan";
+        const string cancel = plan + "/monthly/cancel";
+        var trial = await Call(owner, plan + "/trial", new {});
+        var companyId = trial.GetProperty("payerId").GetGuid();
+        var trialEndsAt = trial.GetProperty("trialEndsAt").GetDateTime();
+        var operationId = Guid.NewGuid();
+        await Call(owner, plan + "/monthly", new { operationId, companyId, expectedPrice = 499, trialEndsAt });
+        if (!free) await db.ExpireTrial(tenant, true);
+        var offer = (await Call(owner, plan)).GetProperty("cancellationOffer");
+        var expectedEnd = offer.GetProperty("expectedEnd").GetDateTime();
+        if (free) Assert.Equal(trialEndsAt, expectedEnd);
+        var body = new { operationId, companyId, expectedEnd };
+        await Call(owner, cancel, body with { companyId = Guid.NewGuid() }, 403);
+        await Call(owner, cancel, body with { operationId = Guid.NewGuid() }, 404);
+        await Call(owner, cancel, body with { expectedEnd = expectedEnd.AddDays(-1) }, 409);
+        var replies = await Task.WhenAll(Call(owner, cancel, body), Call(owner, cancel, body));
+        Assert.Equal(replies[0].GetRawText(), replies[1].GetRawText());
+        var current = await Call(owner, plan);
+        Assert.Equal(expectedEnd, current.GetProperty("accessEndsAt").GetDateTime());
+        Assert.Equal("empresarial", Value(current, "plan"));
+        await Call(owner, "../stores", new { name = "Second" }, 201);
+        await db.AdvanceCancelledPlan(tenant);
+        await MonthlyBilling.Run(db.Source, actor);
+        await MonthlyBilling.Run(db.Source, actor);
+        var ended = await Call(owner, plan);
+        Assert.Equal("essencial", Value(ended, "plan"));
+        Assert.Equal(2, ended.GetProperty("usage").GetProperty("stores").GetInt32());
+        await Call(owner, "../stores", new { name = "Third" }, 409);
+        var scope = new CompanyScope(tenant, companyId, actor, Guid.NewGuid());
+        Assert.Equal(free ? 0 : 1, await db.Session.RunAsync(scope, (ctx, ct) => ctx.Set<BillingInvoice>().CountAsync(ct)));
+    }
+
+    [Fact]
     public void MonthlyBoundariesKeepOriginalLocalDay()
     {
         var anchor = new DateTime(2027, 2, 1, 1, 0, 0, DateTimeKind.Utc);

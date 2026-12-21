@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221010845_MonthlyBusinessPlan";
+    public override string LastMigrationId => "20261221014547_CancelMonthlyPlan";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4715,6 +4715,39 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("login_session", "identity");
             });
 
+        modelBuilder.Entity("Decisao.Infrastructure.MonthlyCancellation", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<DateTime>("CancelledAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("cancelled_at");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<DateTime>("EndsAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("ends_at");
+
+                b.Property<Guid>("RequestedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("requested_by");
+
+                b.HasKey("TenantId");
+
+                b.HasIndex("TenantId", "CompanyId")
+                    .IsUnique();
+
+                b.ToTable("monthly_cancellation", "saas", t =>
+                    {
+                        t.HasCheckConstraint("ck_cancellation_end", "ends_at > cancelled_at");
+                    });
+            });
+
         modelBuilder.Entity("Decisao.Infrastructure.MonthlyContract", b =>
             {
                 b.Property<Guid>("TenantId")
@@ -6671,6 +6704,16 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Decisao.Infrastructure.CompanyUser", null)
                     .WithMany()
                     .HasForeignKey("UserId", "TenantId", "CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.MonthlyCancellation", b =>
+            {
+                b.HasOne("Decisao.Infrastructure.MonthlyContract", null)
+                    .WithOne()
+                    .HasForeignKey("Decisao.Infrastructure.MonthlyCancellation", "TenantId", "CompanyId")
+                    .HasPrincipalKey("Decisao.Infrastructure.MonthlyContract", "TenantId", "CompanyId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

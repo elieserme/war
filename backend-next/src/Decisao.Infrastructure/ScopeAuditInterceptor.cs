@@ -112,6 +112,9 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
                     new { trial.RequestedBy, trial.StartedAt, trial.EndsAt },
                 Subscription plan when plan.TenantId == s.TenantId && e.State == EntityState.Added => new { plan.PlanVersionId, plan.UserLimit },
                 SeatReservation seat when seat.TenantId == s.TenantId => new { seat.SubjectId, seat.ExpiresAt },
+                MonthlyCancellation cancellation when cancellation.TenantId == s.TenantId && cancellation.CompanyId == s.CompanyId &&
+                    cancellation.RequestedBy == s.ActorId && e.State == EntityState.Added =>
+                    new { cancellation.CancelledAt, cancellation.EndsAt },
                 MonthlyContract contract when contract.TenantId == s.TenantId && contract.CompanyId == s.CompanyId &&
                     contract.RequestedBy == s.ActorId && e.State == EntityState.Added =>
                     new { contract.OperationId, contract.ConfirmedAt, contract.StartsAt, contract.Price },

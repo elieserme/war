@@ -16,6 +16,14 @@ internal static class MonthlyBilling
         return TimeZoneInfo.ConvertTimeToUtc(TimeZoneInfo.ConvertTimeFromUtc(anchor, zone).AddMonths(number), zone);
     }
 
+    internal static DateTime AccessEnd(DateTime anchor, DateTime now)
+    {
+        if (now < anchor) return anchor;
+        var number = Math.Max(0, (now.Year - anchor.Year) * 12 + now.Month - anchor.Month - 1);
+        while (Boundary(anchor, number) <= now) number++;
+        return Boundary(anchor, number);
+    }
+
     internal static bool Issue(AppDbContext db, MonthlyContract contract, int number, DateTime now)
     {
         var start = Boundary(contract.StartsAt, number);
@@ -41,7 +49,9 @@ internal static class MonthlyBilling
                 var contract = await db.Set<MonthlyContract>().SingleAsync(ct);
                 var now = await Now(db, ct);
                 var number = await db.Set<MonthlyPeriod>().CountAsync(ct);
-                while (Issue(db, contract, number, now)) number++;
+                var stop = await db.Set<MonthlyCancellation>().Select(x => (DateTime?)x.EndsAt).SingleOrDefaultAsync(ct);
+                while ((!stop.HasValue || Boundary(contract.StartsAt, number) < stop.Value)
+                       && Issue(db, contract, number, now)) number++;
                 return number;
             });
     }

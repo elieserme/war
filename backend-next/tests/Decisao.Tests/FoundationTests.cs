@@ -142,7 +142,7 @@ public sealed class Database : IAsyncLifetime
             GRANT USAGE ON SCHEMA platform TO {name};
             GRANT SELECT, INSERT, UPDATE ON platform.account, platform.session TO {name};
             GRANT SELECT, INSERT ON platform.audit TO {name};
-            GRANT SELECT, INSERT ON saas.business_trial, saas.monthly_contract, saas.monthly_period TO {name};
+            GRANT SELECT, INSERT ON saas.business_trial, saas.monthly_contract, saas.monthly_cancellation, saas.monthly_period TO {name};
             GRANT SELECT, INSERT ON saas.refund_notice, saas.refund_dismissal TO {name};
             GRANT SELECT, INSERT ON saas.annual_seat_cycle, saas.seat_addon, saas.payment_refund, saas.refund_credit TO {name};
             GRANT EXECUTE ON FUNCTION saas.tenant_store_count(), saas.monthly_due() TO {name};
@@ -180,6 +180,21 @@ public sealed class Database : IAsyncLifetime
         cmd.Parameters.AddWithValue("users", users);
         cmd.Parameters.AddWithValue("tenant", tenant);
         Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+    }
+
+    internal async Task AdvanceCancelledPlan(Guid tenant)
+    {
+        var cs = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN"))
+            { Database = name, Pooling = false };
+        await using var owner = new NpgsqlConnection(cs.ConnectionString);
+        await owner.OpenAsync();
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE saas.business_trial SET started_at=started_at-interval '4 years', ends_at=ends_at-interval '4 years' WHERE tenant_id=@tenant;
+            UPDATE saas.monthly_contract SET confirmed_at=confirmed_at-interval '4 years', starts_at=starts_at-interval '4 years' WHERE tenant_id=@tenant;
+            UPDATE saas.monthly_cancellation SET cancelled_at=cancelled_at-interval '4 years', ends_at=ends_at-interval '4 years' WHERE tenant_id=@tenant;
+            """, owner);
+        cmd.Parameters.AddWithValue("tenant", tenant);
+        Assert.Equal(3, await cmd.ExecuteNonQueryAsync());
     }
 
     internal async Task ExpireTrial(Guid tenant, bool contracted = false)
@@ -378,7 +393,7 @@ public sealed class FoundationTests(Database db) : IClassFixture<Database>
             """);
         await using var rows = await cmd.ExecuteReaderAsync();
         Assert.True(await rows.ReadAsync());
-        Assert.Equal(25L, rows.GetInt64(0));
+        Assert.Equal(26L, rows.GetInt64(0));
         Assert.True(rows.GetBoolean(1));
     }
 }
