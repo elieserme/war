@@ -35,16 +35,17 @@ internal static class MonthlyBilling
         return true;
     }
 
-    internal static async Task Run(NpgsqlDataSource source, Guid actor)
+    internal static async Task<int> Run(NpgsqlDataSource source, Guid actor, CancellationToken cancellation = default)
     {
         var session = new CompanySession(source);
         await using var command = source.CreateCommand("SELECT tenant_id, company_id FROM saas.monthly_due()");
         var scopes = new List<CompanyScope>();
-        await using (var reader = await command.ExecuteReaderAsync())
-            while (await reader.ReadAsync())
+        await using (var reader = await command.ExecuteReaderAsync(cancellation))
+            while (await reader.ReadAsync(cancellation))
                 scopes.Add(new CompanyScope(reader.GetGuid(0), reader.GetGuid(1), actor, Ids.New()));
-        foreach (var scope in scopes)
-            await session.RunAsync(scope, async (db, ct) => {
+        return await RunScopes(scopes, (scope, token) =>
+            session.RunAsync(scope, async (db, ct) => {
+                var issued = 0;
                 await TenantBilling.Lock(db, ct);
                 var contracts = await db.Set<MonthlyContract>().Where(x => x.CompanyId == scope.CompanyId).ToListAsync(ct);
                 var now = await Now(db, ct);
@@ -54,9 +55,33 @@ internal static class MonthlyBilling
                     var stop = await TenantBilling.PendingCancellations(db).Where(x => x.OperationId == contract.OperationId)
                         .Select(x => (DateTime?)x.EndsAt).SingleOrDefaultAsync(ct);
                     while ((!stop.HasValue || Boundary(contract.StartsAt, number) < stop.Value)
-                           && Issue(db, contract, number, now)) number++;
+                           && Issue(db, contract, number, now))
+                    {
+                        issued++;
+                        number++;
+                    }
                 }
-                return true;
-            });
+                return issued;
+            }, token), cancellation);
+    }
+
+    internal static async Task<int> RunScopes(IEnumerable<CompanyScope> scopes,
+        Func<CompanyScope, CancellationToken, Task<int>> process, CancellationToken cancellation)
+    {
+        var failed = 0;
+        var issued = 0;
+        foreach (var scope in scopes)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            try { issued += await process(scope, cancellation); }
+            catch (Exception ex) when (ex is NpgsqlException or DbUpdateException or TimeoutException)
+            {
+                // The failed transaction remains due. Do not log database details or skip later payers.
+                failed++;
+            }
+        }
+        cancellation.ThrowIfCancellationRequested();
+        if (failed > 0) throw new MonthlyBatchException(failed, issued);
+        return issued;
     }
 }

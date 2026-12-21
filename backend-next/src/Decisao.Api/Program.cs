@@ -5,6 +5,21 @@ using Decisao.Infrastructure;
 using FastEndpoints;
 using Npgsql;
 
+if (args is ["billing-monthly-worker"] or ["billing-monthly"])
+{
+    var billing = Host.CreateApplicationBuilder();
+    var actor = billing.Configuration.GetValue<Guid>("Billing:Monthly:ActorId");
+    if (actor == Guid.Empty) throw new InvalidOperationException("Missing monthly billing actor.");
+    billing.Services.AddPersistence(billing.Configuration.GetConnectionString("App"));
+    billing.Services.AddHostedService(sp => new MonthlyWorker(
+        ct => MonthlyBilling.Run(sp.GetRequiredService<NpgsqlDataSource>(), actor, ct),
+        sp.GetRequiredService<ILogger<MonthlyWorker>>()));
+    using var host = billing.Build();
+    if (args[0] == "billing-monthly-worker") await host.RunAsync();
+    else await MonthlyBilling.Run(host.Services.GetRequiredService<NpgsqlDataSource>(), actor);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 // Invitation paths contain one-time codes. Omit request URLs from the default host logs.
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
@@ -15,13 +30,6 @@ AuthRoutes.Register(builder);
 PlatformAuth.Register(builder);
 PaymentNotification.Register(builder);
 var app = builder.Build();
-if (args is ["billing-monthly"])
-{
-    var actor = builder.Configuration.GetValue<Guid>("Billing:Monthly:ActorId");
-    if (actor == Guid.Empty) throw new InvalidOperationException("Missing monthly billing actor.");
-    await MonthlyBilling.Run(app.Services.GetRequiredService<NpgsqlDataSource>(), actor);
-    return;
-}
 if (args is ["platform-admin-create"])
 {
     await PlatformAuth.Provision(app.Services.GetRequiredService<NpgsqlDataSource>());
