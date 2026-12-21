@@ -1,5 +1,12 @@
 # Operação do backend .NET 11
 
+## Homologação da D49
+
+1. Valide primeiro a API da D48. A D49 não exige nova migration. Em uma instalação desktop de testes sem NFC-e automática, sincronize cliente, estoque, forma de pagamento e condição de 25% em 15 dias e 75% em 45 dias. Use meios simulados. Consulte as [instruções do PDV](../12-desktop.md#condição-de-pagamento-no-pdv).
+2. Desconecte o PDV. Em uma venda de R$ 18,90, registre entrada de R$ 8,88 e crediário de R$ 10,02. Selecione a condição e confira R$ 2,51 e R$ 7,51 no resumo e no comprovante provisório. Feche e reabra o aplicativo. Reconecte e simule perda de resposta. Confira uma venda, uma entrada e duas parcelas abertas com as datas originais.
+3. Em outro pedido, altere os percentuais no servidor antes de sincronizar. Confira o conflito, o aviso de revisão e a preservação da fila. Não descarte o registro. Valide separadamente o bloqueio de aplicação dessa condição quando houver NFC-e automática.
+4. Rode `dotnet test desktop/Decisao.Desktop.slnx -c Release` na raiz. Confira os [testes de venda](../../desktop/tests/Decisao.Desktop.Tests/SaleTests.cs) e de [reenvio](../../desktop/tests/Decisao.Desktop.Tests/SyncTests.cs). O merge executa verificações, sem gerar uma versão instalável.
+
 ## Homologação da D48
 
 1. Valide a D47 e a API da nova revisão antes de liberar os clientes. A D48 preserva os percentuais no campo de cronograma existente, sem migration adicional. Use dados fictícios e uma conta de teste sem integração bancária.

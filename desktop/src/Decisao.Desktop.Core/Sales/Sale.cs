@@ -54,6 +54,15 @@ public sealed class SaleDraft
 
     public IReadOnlyList<SaleItem> Items => items;
     public IReadOnlyList<SalePayment> Payments => payments;
+    public PaymentPlan? Plan { get; private set; }
+
+    public void ApplyPlan(PaymentPlan? plan)
+    {
+        if (plan != null && (Remaining != 0 || Customer.Id.Length == 0 ||
+            !payments.Any(p => p.Id == plan.PaymentId && p.Amount == plan.Dues.Sum(x => x.Amount))))
+            throw new InvalidOperationException("Confira o cliente e o saldo do parcelamento.");
+        Plan = plan;
+    }
     public CustomerInfo Customer { get; set; } = CustomerInfo.None;
     public GeneralDiscount DiscountMode { get; set; } = GeneralDiscount.Amount;
     /// <summary>Cents (Amount) or hundredths of a point (Percent).</summary>
@@ -71,7 +80,7 @@ public sealed class SaleDraft
     public void Clear()
     {
         items.Clear();
-        payments.Clear();
+        ClearPayments();
         Customer = CustomerInfo.None;
         DiscountMode = GeneralDiscount.Amount;
         Discount = 0;
@@ -143,12 +152,13 @@ public sealed class SaleDraft
         installments = Math.Max(1, installments);
         if (method.MaxInstallments > 0)
             installments = Math.Min(installments, method.MaxInstallments);
+        Plan = null;
         payments.Add(new SalePayment(method.Id, method.Name, amount, takes, installments));
     }
 
-    public void RemovePayment(int index) => payments.RemoveAt(index);
+    public void RemovePayment(int index) { Plan = null; payments.RemoveAt(index); }
 
-    public void ClearPayments() => payments.Clear();
+    public void ClearPayments() { Plan = null; payments.Clear(); }
 
     public long Paid => payments.Sum(p => p.Amount);
 
@@ -200,6 +210,15 @@ public sealed class SaleDraft
             ["complete"] = true,
             ["payments"] = pays,
         };
+        if (Plan is { } plan)
+        {
+            if (PaymentPlan.IssueDate(offlineAt) != plan.Day)
+                throw new InvalidOperationException("A data mudou. Confira novamente os vencimentos.");
+            var credit = pays.Single(p => p.Str("id") == plan.PaymentId)!;
+            credit["installments"] = plan.Dues.Length;
+            credit["schedule"] = plan.Schedule();
+            body["conditions"] = new JsonObject { ["paymentTermId"] = plan.TermId };
+        }
         if (ApprovalToken.Length > 0)
             body["approvalToken"] = ApprovalToken;
         return body;
@@ -391,11 +410,13 @@ public static class SaleStore
         var totals = draft.Totals();
         if (draft.Remaining != 0)
             throw new InvalidOperationException("Os pagamentos não fecham o total da venda.");
+        if (nfce && draft.Plan != null)
+            throw new InvalidOperationException("O parcelamento por condição requer venda sem NFC-e automática.");
         var at = DateTimeOffset.Now;
         var id = UuidV7.New();
         var change = draft.Change;
         var body = draft.Body(id, storeId, at);
-        var day = at.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var day = (draft.Plan?.Day ?? DateOnly.FromDateTime(at.DateTime)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return db.InTransaction(() =>
         {
             var code = $"D{station}-{db.NextSequence("sale_number"):000000}";
@@ -412,6 +433,11 @@ public static class SaleStore
             local["changeAmount"] = MoneyText(change);
             local["customerName"] = draft.Customer.Name;
             local["provisional"] = true;
+            if (draft.Plan is { } plan)
+            {
+                local["scheduleApplied"] = true;
+                local["schedule"] = plan.Schedule();
+            }
             db.Execute("INSERT INTO sales_order (id, code, status, store_id, customer_id, issue_date, total, stock_review, json) " +
                 "VALUES ($id, $code, 'completed', $store, $customer, $day, $total, 0, $json)",
                 "id", id, "code", code, "store", storeId, "customer", draft.Customer.Id.Length > 0 ? draft.Customer.Id : null,

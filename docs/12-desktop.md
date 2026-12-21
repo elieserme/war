@@ -1,5 +1,13 @@
 # 12 — App desktop (C# e Avalonia, offline primeiro)
 
+## Condição de pagamento no PDV
+
+Com `payment_terms.read` e `sales.offline`, sincronize a loja antes do atendimento. Para venda sem NFC-e automática, informe o cliente, adicione a entrada se houver e uma única linha de crediário ou boleto pelo saldo. Quando o total fechar, use **Condição sobre o saldo a prazo**. O padrão conserva as parcelas da forma de pagamento. Para aplicar uma condição, escolha-a e confira os vencimentos e valores antes de concluir. Alterar os pagamentos desfaz a escolha.
+
+A lista considera condições ativas sincronizadas, a quantidade máxima da forma e parcelas de pelo menos um centavo. Se o dia mudar em São Paulo antes de gravar, reabra o pagamento e confira as novas datas. O comprovante local é provisório. No retorno da conexão, confira a fila e o financeiro.
+
+Em `payment_schedule_changed`, preserve o pedido, compare o comprovante com a condição vigente e encaminhe para revisão pelo responsável. O reenvio não altera valores nem a data de emissão. Não recrie o pedido, não altere a fila e não cobre o cliente novamente. Veja a [homologação da D49](architecture/26-deployment.md#homologação-da-d49).
+
 Quando a fila de envio mostrar uma venda em conflito, mantenha o lançamento original. Em `insufficient_stock`, confira o saldo e a reposição antes de reenviar. Em `cash_session_review`, confira a sessão de caixa com o responsável pelo fechamento. Não lance a venda de novo nem altere a data para fazê-la entrar em outra sessão. O reenvio preserva a identificação da venda e o horário offline. Se a resposta se perder, a operação permanece na fila para nova tentativa.
 
 Na nova API, HTTP 423 com `billing_read_only` pausa o envio por atraso na assinatura. O item permanece pendente com a mesma identificação e o mesmo conteúdo. O sincronizador tenta novamente com espera progressiva e retoma a fila em ordem após a regularização. Outros erros de validação continuam gerando conflito. Distribuir a versão com esse tratamento antes de habilitar o bloqueio no servidor.

@@ -543,6 +543,18 @@ public sealed partial class IdentityTests
         Assert.Equal("59.98", Value(pending[1], "amount"));
         var receipt = (await Call(c, url + "/print")).GetProperty("order");
         Assert.Equal("59.98", Value(receipt.GetProperty("schedule")[1], "amount"));
+
+        await Adjust(c, w, productId, 10, 4);
+        var offline = new { id = Ids.New(), channel = "desktop", provisionalCode = "D03-000124",
+            offlineAt = new DateTimeOffset(date.ToDateTime(new TimeOnly(3, 0)), TimeSpan.Zero),
+            storeId, customerId, conditions = new { paymentTermId = term },
+            items = new[] { new { productId, quantity = 5 } }, complete = true,
+            payments = new object[] { down, credit } };
+        var first = await Call(c, "../sales-orders", offline, 201);
+        Assert.Equal(offline.id, Id(first));
+        Assert.Equal(offline.id, Id(await Call(c, "../sales-orders", offline)));
+        Assert.Equal("40.04", await Current(c, bank));
+        Assert.Equal(2, (await Call(c, "../financial-installments?status=open&sourceId=" + offline.id)).GetArrayLength());
     }
 
     [Fact]
