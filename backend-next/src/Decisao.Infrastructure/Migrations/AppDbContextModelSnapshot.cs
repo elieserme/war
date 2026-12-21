@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220191914_PlatformRecovery";
+    public override string LastMigrationId => "20261220232953_PlatformOperatorAudit";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4940,7 +4940,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("audit", "platform", t =>
                     {
-                        t.HasCheckConstraint("ck_platform_reset", "(action = 'factor_reset' AND administrator_id IS NOT NULL AND administrator_id <> account_id AND reason IS NOT NULL AND length(btrim(reason)) BETWEEN 1 AND 500) OR (action <> 'factor_reset' AND administrator_id IS NULL AND reason IS NULL)");
+                        t.HasCheckConstraint("ck_platform_reset", "(action = 'factor_reset' AND administrator_id IS NOT NULL AND administrator_id <> account_id\r\n    AND reason IS NOT NULL AND length(btrim(reason)) BETWEEN 1 AND 500)\r\nOR (action IN ('operator_created','operator_blocked','operator_unblocked')\r\n    AND administrator_id IS NOT NULL AND administrator_id <> account_id AND reason IS NULL)\r\nOR (action NOT IN ('factor_reset','operator_created','operator_blocked','operator_unblocked')\r\n    AND administrator_id IS NULL AND reason IS NULL)");
                     });
             });
 

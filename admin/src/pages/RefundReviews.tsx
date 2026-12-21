@@ -76,14 +76,23 @@ export function RefundReviews() {
       <Stack spacing={3}>
         <Stack
           direction="row"
-          sx={{ justifyContent: "space-between", alignItems: "center" }}
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+          }}
         >
           <Typography variant="h6">decisao.net · Plataforma</Typography>
-          <Stack direction="row">
+          <Stack direction="row" sx={{ flexWrap: "wrap" }}>
+            <Button component={Link} to="/operators">
+              Operadores
+            </Button>
             <Button component={Link} to="/audit">
               Auditoria
             </Button>
-            <Button component={Link} to="/account">Minha conta</Button>
+            <Button component={Link} to="/account">
+              Minha conta
+            </Button>
             <Button onClick={() => void signOut()}>Sair</Button>
           </Stack>
         </Stack>

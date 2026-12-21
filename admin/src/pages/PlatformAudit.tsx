@@ -24,6 +24,9 @@ const actions: Record<string, string> = {
   created: "Conta criada",
   session_rotated: "Sessão renovada",
   password_changed: "Senha alterada",
+  operator_created: "Operador criado",
+  operator_blocked: "Operador bloqueado",
+  operator_unblocked: "Operador desbloqueado",
   session_revoked: "Sessão revogada",
   signed_out: "Sessão encerrada",
 };
