@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Decisao.Api.Common.Security;
 using Decisao.Api.Common.Validation;
 using Decisao.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
@@ -145,6 +146,55 @@ public sealed partial class IdentityTests
         Assert.Equal(Email(doc), Assert.Single(await Deliver()).Recipient);
         await using var check = db.Source.CreateCommand("SELECT count(*) FROM identity.mail_outbox WHERE sent_at IS NOT NULL AND payload <> ''");
         Assert.Equal(0L, await check.ExecuteScalarAsync());
+    }
+
+    [Fact]
+    public async Task MembershipWaitsForMfaAndRequiresTheCurrentInvitation()
+    {
+        using var owner = Client();
+        using var guest = Client();
+        using var anonymous = Client();
+        var first = Cnpj.WithDigits("470012340091");
+        var second = Cnpj.WithDigits("470012340092");
+        Use(owner, await Call(owner, "signup", Signup(first), 201));
+        Use(guest, await Call(guest, "signup", Signup(second), 201));
+        var secret = Value(await Call(guest, "mfa/setup", new {}), "secret");
+        var enabled = await Call(guest, "mfa/enable", new { code = Totp.Code(secret, Totp.Step(DateTime.UtcNow) - 1) });
+        var code = enabled.GetProperty("recoveryCodes")[0].GetString();
+        var seller = (await Call(owner, "../roles")).EnumerateArray().Single(r => Value(r, "code") == "seller");
+        var email = Email(second);
+        var input = new { email, roleIds = new[] { Value(seller, "id") } };
+        const string route = "../users/invitations";
+        var invite = await Call(owner, route, input, 201);
+        Assert.Equal(new[] { "acceptedAt", "createdAt", "email", "expiresAt", "id", "name", "roleIds", "status", "storeIds" },
+            invite.EnumerateObject().Select(x => x.Name).Order());
+        var manage = route + "/" + Value(invite, "id");
+        var path = "invitations/" + await Link(email, "invite");
+        var preview = await Call(anonymous, path);
+        Assert.Equal(new[] { "companyName", "email", "expiresAt", "hasAccount" },
+            preview.EnumerateObject().Select(p => p.Name).Order());
+        var challenge = Value(await Call(anonymous, path + "/accept", new { password = Password }), "challenge");
+        await Call(anonymous, "mfa/verify", new { challenge, code = "incorrect" }, 401);
+        Assert.Single((await Call(guest, "me")).GetProperty("companies").EnumerateArray());
+        await Call(anonymous, path);
+        Assert.Equal("pending", Value(Assert.Single((await Call(owner, route)).EnumerateArray()), "status"));
+        await Call(owner, manage + "/resend", new {});
+        await Call(anonymous, "mfa/verify", new { challenge, code }, 401);
+        path = "invitations/" + await Link(email, "invite");
+        challenge = Value(await Call(guest, path + "/accept", new {}), "challenge");
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync(manage)).StatusCode);
+        await Call(anonymous, "mfa/verify", new { challenge, code }, 401);
+        Assert.Single((await Call(guest, "me")).GetProperty("companies").EnumerateArray());
+        await Call(owner, route, input, 201);
+        path = "invitations/" + await Link(email, "invite");
+        challenge = Value(await Call(guest, path + "/accept", new {}), "challenge");
+        var accepted = await Call(anonymous, "mfa/verify", new { challenge, code });
+        Assert.Equal(first, Value(accepted.GetProperty("company"), "id"));
+        Assert.Equal("accepted", Value(Assert.Single((await Call(owner, route)).EnumerateArray()), "status"));
+        Assert.Equal(2, accepted.GetProperty("companies").GetArrayLength());
+        await Call(anonymous, "mfa/verify", new { challenge, code }, 401);
+        await Call(anonymous, path, status: 404);
+        Assert.Equal(9, (await Call(guest, "mfa")).GetProperty("recoveryCodesLeft").GetInt32());
     }
 
     [Fact]

@@ -74,9 +74,9 @@ internal sealed partial class AuthFlow
         return Challenge();
     }
 
-    private IResult Challenge()
+    private IResult Challenge(string? invitation = null)
     {
-        var challenge = Token();
+        var challenge = invitation ?? Token();
         user.ChallengeHash = Hash(challenge);
         user.ChallengeCompany = company.Id;
         user.ChallengeExpires = DateTime.UtcNow.AddMinutes(5);

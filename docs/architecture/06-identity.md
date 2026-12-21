@@ -40,6 +40,18 @@ Após validar a senha, o operador usa um código de recuperação para invalidar
 
 Sem códigos, outro administrador autenticado confirma a identidade do solicitante e informa o e-mail da conta e a justificativa. A ação invalida desafios, sessões e códigos anteriores. A senha permanece válida e o próximo acesso exige cadastrar o autenticador. A tabela `platform.audit` registra a conta afetada, o administrador responsável, a data e a justificativa. A referência ao administrador é indexada e a restrição impede que ele seja o próprio solicitante. Ver [testes de recuperação](../../backend/tests/Decisao.Tests/PlatformRecoveryTests.cs).
 
+## Cadastro, convites e segundo fator
+
+A [D42](DECISIONS.md) abrange contas do ERP. As contas administrativas da plataforma têm endpoints próprios. O [contrato de cadastro web](../../frontend/src/api/enrollment.ts) representa a empresa e seu primeiro proprietário. A web exige aceite dos termos, valida o CNPJ e limita a razão social a 200 caracteres. O cadastro não chama serviços externos de preenchimento. A API mantém os cinco regimes aceitos e usa simples_nacional quando o regime é omitido.
+
+1. O administrador cria um convite por empresa e e-mail. A API grava o convite e enfileira a mensagem na mesma transação. O link vale sete dias e pode ser substituído por reenvio. A prévia expõe somente nome da empresa, e-mail, existência da conta e validade.
+2. Uma conta nova fornece nome e senha. Uma existente comprova identidade pela sessão correspondente ou pela senha. Com MFA ativo, a resposta intermediária contém apenas mfaRequired, challenge e challengeExpiresAt. A pessoa ainda não ganhou acesso. A reserva continua pendente até aceite, expiração ou cancelamento, com a contagem por e-mail vigente.
+3. Web e mobile repassam o desafio inteiro para POST /v1/auth/mfa/verify. Não interpretar nem truncar o campo. Ele vence em cinco minutos e um novo desafio substitui o anterior. O desafio de convite usa Data Protection para proteger a referência ao hash do link. A conta armazena o hash do desafio. Nenhuma tabela nova é necessária.
+4. Na confirmação, a API verifica novamente a conta, o convite, o bloqueio de faturamento, os perfis e as lojas. Depois de obter o bloqueio do diretório da empresa, confirma que o mesmo link segue pendente. O segundo fator válido, o vínculo, o aceite e a emissão da sessão são efetivados na mesma transação. Reenviar ou revogar impede o uso do desafio anterior. Erro de código não cria vínculo. Um desafio concluído não é reutilizável.
+5. Ao habilitar ou renovar os códigos de recuperação, guarde os dez códigos fora do dispositivo. A renovação exige o aplicativo autenticador, invalida o lote anterior e encerra as outras sessões. Cada código de recuperação serve uma vez para entrar ou desativar o segundo fator.
+
+Referências de implementação em [convites](../../backend/src/Decisao.Api/Auth/Invitations.cs) e [MFA](../../backend/src/Decisao.Api/Auth/Factors.cs). As definições de prévia, aceite e verificação estão nos contratos de [web](../../frontend/src/api/identity.ts) e [mobile](../../mobile/src/api/identity.ts), comparados na CI.
+
 ## Lojas da sessão
 
 A partir da [D41](DECISIONS.md), a [resposta autenticada](../../backend/src/Decisao.Api/Auth/AuthResponse.cs) inclui `stores`, uma lista de UUIDs da empresa corrente. Cadastro, entrada, confirmação de MFA, aceite de convite com sessão, renovação e troca de empresa usam esse contrato. O desafio de MFA anterior à confirmação contém apenas mfaRequired, challenge e challengeExpiresAt. O login dos administradores da plataforma segue seu contrato próprio.

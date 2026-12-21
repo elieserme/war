@@ -29,6 +29,18 @@ Gere o arquivo só na primeira vez. Nas próximas inicializações repita o buil
 docker compose --env-file .env.local -f docker-compose.prod.yml -f docker-compose.local.yml down
 ```
 
+## Homologação de cadastro, convite e MFA
+
+Use ambiente isolado, dados sintéticos e caixas de correio de teste. O [teste integrado](../../backend/tests/Decisao.Tests/client-contracts.mjs) registra outra empresa pela web e aceita o convite pelo mobile contra uma API local. A entrega da fila de e-mail é simulada. Para testar a entrega de verdade, configure o perfil mail com SMTP dedicado de homologação. Antes de trocar de versão, preserve o volume auth_keys, atualize a API e confira a prontidão. Peça aos operadores com desafios em curso que reiniciem o aceite pelo link mais recente. Nunca registre senha, QR, chave, link de convite, desafio, token ou código de recuperação nas evidências.
+
+1. Cadastre duas empresas com proprietários distintos. Preencha manualmente CNPJ, razão social, endereço e CEP. Confira a loja inicial e os acessos do proprietário. Não use o preenchimento automático como critério de aceite.
+2. Habilite o segundo fator do segundo proprietário em sua conta do ERP. Confirme o código do aplicativo em até dez minutos e guarde os códigos de recuperação. Em uma segunda sessão, confira a entrada com um desses códigos e a rejeição da reutilização.
+3. Pelo primeiro proprietário, convide o segundo para a primeira empresa com uma loja autorizada. Verifique a entrega do e-mail e abra o link. Pare ao chegar ao desafio. Atualize o painel de usuários da primeira empresa e confira o estado pendente. A empresa ainda não deve aparecer nas escolhas da segunda conta.
+4. Teste um código errado e confira que o acesso continua pendente. Reenvie o convite. O desafio antigo deve falhar. Repita com revogação. Por fim, crie um convite válido e conclua o segundo fator. Confira um único vínculo, o perfil e as lojas esperadas. Se perder a resposta após confirmar, entre novamente e confira as empresas antes de reenviar.
+5. Gere novos códigos pelo aplicativo autenticador. Confirme que as demais sessões foram encerradas e que o lote anterior perdeu validade. Registre SHA, plataforma, estados, horários e resultado sem dados privados.
+
+O histórico de vínculos já efetivados antes da D42 permanece intacto. Na preparação do corte, confira os vínculos ativos com os responsáveis por cada empresa. Se houver divergência, use a administração de usuários para revisar o acesso.
+
 ## Atualização dos clientes de loja
 
 Para o corte da [D41](06-identity.md#lojas-da-sessão), disponibilize primeiro a API que devolve stores na sessão. Confira o retorno de cadastro, entrada, renovação e troca de empresa com dados sintéticos antes de apontar os clientes para esse servidor. Não copie tokens para chamados, capturas ou logs.

@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useQueryClient} from '@tanstack/react-query';
 
 import {api, setUnauthorizedHandler} from '../api/client';
+import type {FactorVerification, InvitationAcceptance} from '../api/identity';
 import type {AuthResponse, CompanyAccess, CompanyView, InvitationPreview, MeResponse, MfaChallenge, SignInResult, UserView} from '../api/types';
 import {biometricsAvailable, biometricsEnabled, setBiometricsEnabled} from '../auth/biometrics';
 import {RELOCK_AFTER_MS, shouldRelock} from '../auth/relock';
@@ -66,7 +67,7 @@ export interface AuthContextValue extends AuthState {
    * one, or nothing when signed in with its e-mail. The session starts kept ("manter conectado");
    * an account with the second factor answers its challenge (then verifyMfa).
    */
-  acceptInvitation: (token: string, body: {name?: string; password?: string}) => Promise<MfaChallenge | null>;
+  acceptInvitation: (token: string, body: InvitationAcceptance) => Promise<MfaChallenge | null>;
   /** Locked: the biometrics passed, the kept session goes on. */
   unlock: () => Promise<void>;
   /** Locked: forget the kept session and sign in with the password. */
@@ -261,7 +262,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         return null;
       },
       async verifyMfa(challenge, code, remember) {
-        const auth = await api.post<AuthResponse>('/auth/mfa/verify', {challenge, code: code.trim()}, {auth: false});
+        const auth = await api.post<AuthResponse>('/auth/mfa/verify', {challenge, code: code.trim()} satisfies FactorVerification, {auth: false});
         await start(auth, remember, auth.companies.length > 1);
       },
       async signOut(allDevices = false) {

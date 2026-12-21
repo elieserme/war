@@ -47,4 +47,4 @@ export type ServiceOrderAttachment = Schema<'ServiceOrderAttachment'>;
 export type ServiceOrderPrint = Schema<'ServiceOrderPrint'>;
 export type ServiceOrderQuestion = Schema<'ServiceOrderQuestion'>;
 export type ServiceOrderAnswer = Schema<'ServiceOrderAnswer'>;
-export type InvitationPreview = Schema<'InvitationPreview'>;
+export type {InvitationPreview} from './identity';

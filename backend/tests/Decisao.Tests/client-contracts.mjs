@@ -98,4 +98,31 @@ if (process.argv[4] === 'nfce') {
   }
   await api.post('/auth/signout', {refreshToken: renewed.refreshToken});
   await session.clearSession();
+
+  // A pending invitation survives registration in another company. Never print the link.
+  const guest = process.env.TEST_GUEST_DOCUMENT;
+  const invitation = '/auth/invitations/' + process.env.TEST_INVITATION;
+  const preview = await api.get(invitation, undefined, {auth: false});
+  assert.equal(preview.hasAccount, name === 'mobile');
+  assert.equal(preview.email, guest + '@example.invalid');
+  const password = process.env.TEST_ACCOUNT_PASSWORD;
+  if (name === 'frontend') {
+    const registered = await api.post('/auth/signup', {
+      company: {cnpj: guest, legalName: 'Demo', tradeName: 'Demo', taxRegime: 'simples_nacional',
+        address: {zipCode: '00000000', city: 'Teste', state: 'SP'}},
+      user: {name: 'Demo', email: preview.email, password, acceptTerms: true},
+    }, {auth: false});
+    await session.saveSession(registered, false);
+    const status = await api.get('/auth/mfa');
+    assert.deepEqual(status, {enabled: false, enabledAt: null, recoveryCodesLeft: 0});
+    const setup = await api.post('/auth/mfa/setup', {});
+    assert.ok(setup.secret && setup.otpauthUrl.startsWith('otpauth://'));
+    await api.post('/auth/signout', {refreshToken: registered.refreshToken});
+    await session.clearSession();
+  } else {
+    const joined = await api.post(invitation + '/accept', {password}, {auth: false});
+    assert.deepEqual(joined.roles, ['seller']);
+    assert.equal(joined.company.id, me.company.id);
+    assert.equal(joined.companies.length, 2);
+  }
 }

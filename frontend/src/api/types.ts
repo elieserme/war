@@ -12,19 +12,15 @@ export type Answer<Path extends keyof paths, Method extends keyof paths[Path]> =
   : never;
 
 export type { AuthResponse, CompanyAccess, CompanyView, MeResponse, MfaChallenge, SignInResult, UserView } from './identity';
-export type InvitationPreview = Schema<'InvitationPreview'>;
-export type MfaStatus = Schema<'MfaStatus'>;
+export type { InvitationPreview } from './identity';
+export type { Address, MfaSetup, MfaStatus, SignUpRequest, TaxRegime } from './enrollment';
 export type SocialStatus = Schema<'SocialStatus'>;
-export type MfaSetup = Schema<'MfaSetup'>;
 export type { SessionView } from './sessions';
-export type SignUpRequest = Schema<'SignUpRequest'>;
 export type CnpjLookup = Schema<'CnpjLookup'>;
 export type Store = Schema<'Store'>;
 export type DashboardFigures = Schema<'DashboardFigures'>;
 export type DashboardSummary = Schema<'DashboardSummary'>;
 
-export type TaxRegime = NonNullable<NonNullable<SignUpRequest['company']>['taxRegime']>;
-export type Address = NonNullable<NonNullable<SignUpRequest['company']>['address']>;
 
 export type Enums = Answer<'/v1/enums', 'get'>;
 export type EnumValue = Enums[string][number];
