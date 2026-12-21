@@ -169,7 +169,6 @@ function A4({ data, withContract }: { data: SalesPrint; withContract: boolean })
           <div className="text-base font-semibold">{order.code}</div>
           <div>Emissão: {formatDate(order.issueDate)}</div>
           {quote && order.validUntil && <div>Válido até: {formatDate(order.validUntil)}</div>}
-          {order.deliveryDate && <div>Entrega: {formatDate(order.deliveryDate)}</div>}
           <div>Situação: {SALES_STATUS[order.status]}</div>
         </div>
       </header>

@@ -11,7 +11,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { invalidateAfter } from '@/api/invalidate';
-import { discountPercentOf, EDITABLE, fromCents, type SalesOrder, type SalesPayment, usePaymentTerms } from '@/api/sales';
+import { discountPercentOf, EDITABLE, fromCents, type SalesOrder, type SalesPayment } from '@/api/sales';
 import { useLoadedCompanySettings, useMaxDiscountWithoutApproval } from '@/api/company-settings';
 import { useAuth } from '@/auth/auth-context';
 import { useStore } from '@/providers/store-provider';
@@ -67,7 +67,6 @@ export function SaleFormPage() {
   const { can, company, user } = useAuth();
   const { stores, storeId: chosenStore } = useStore();
   const queryClient = useQueryClient();
-  const terms = usePaymentTerms();
   const users = useUserNames();
   const quote = params.get('type') === 'quote';
 
@@ -286,21 +285,6 @@ export function SaleFormPage() {
               <CardTitle>Condições</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 md:grid-cols-2">
-              <Field label="Condição de pagamento">
-                <Select value={draft.paymentTermId || NONE} onValueChange={(value) => set('paymentTermId', value === NONE ? '' : value)}>
-                  <SelectTrigger aria-label="Condição de pagamento">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE}>—</SelectItem>
-                    {(terms.data ?? []).map((term) => (
-                      <SelectItem key={term.id} value={term.id}>
-                        {term.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
               {can('users.read') && (
                 <Field label="Vendedor">
                   <Select value={draft.sellerId || NONE} onValueChange={(value) => set('sellerId', value === NONE ? '' : value)}>
@@ -325,9 +309,6 @@ export function SaleFormPage() {
                   <Input id="valid-until" type="date" min={today()} value={draft.validUntil} onChange={(event) => set('validUntil', event.target.value)} />
                 </Field>
               )}
-              <Field label="Previsão de entrega" htmlFor="delivery-date">
-                <Input id="delivery-date" type="date" value={draft.deliveryDate} onChange={(event) => set('deliveryDate', event.target.value)} />
-              </Field>
               <Field label="Desconto geral">
                 <div className="flex gap-2">
                   <ToggleGroup type="single" variant="outline" value={draft.discountMode} onValueChange={(value) => value && set('discountMode', value as SaleDraft['discountMode'])}>

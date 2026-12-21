@@ -36,7 +36,8 @@ export const CHANNELS: Record<Channel, string> = {
 export const EDITABLE: SalesStatus[] = ['draft', 'quote', 'confirmed'];
 
 /** An item as sent (POST, PUT, /calculate); as answered it is SalesOrder['items'][number]. */
-export type SalesItem = Schema<'SalesOrderItemInput'>;
+import type { SalesItem } from './sales-order';
+export type { SalesItem } from './sales-order';
 
 /** A payment as sent (complete, deliver). */
 export type { SalesPayment } from './payments';

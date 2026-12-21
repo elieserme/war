@@ -1,5 +1,13 @@
 # Operação do backend .NET 11
 
+## Homologação de baixas
+
+1. Valide primeiro a API da revisão D44 ou posterior. Em ambiente isolado, crie uma conta com abertura anterior à data de teste e uma parcela de R$ 1.000,00 em período aberto.
+2. Abra a parcela em duas sessões. Na primeira registre R$ 400,00 com data de ontem. Simule a perda da resposta e use **Repetir baixa**. Confira no extrato uma única entrada com a data de ontem e saldo da parcela de R$ 600,00.
+3. Na segunda sessão tente baixar R$ 400,00 com o saldo original. Exija conflito e extrato inalterado. Reabra a parcela e confira o saldo. Repita com uma conta a pagar e verifique o sinal de saída. Não emita ordens bancárias reais.
+
+Os [testes de API](../../backend/tests/Decisao.Tests/FinanceTests.cs) e de [repetição na web](../../frontend/src/pages/finance/settle-dialog.test.tsx) cobrem a concorrência e o reenvio.
+
 ## Homologação de devoluções
 
 1. Antes de liberar o uso da tela, valide a API da mesma revisão em homologação. Versões anteriores podem ignorar os valores esperados e o filtro de turno. Verifique que um `cashSessionId` inválido resulta em 400 com usuário autorizado.
