@@ -12,6 +12,8 @@ Os editores de pedidos [web](../../frontend/src/pages/sales/sale-draft.ts) e [mo
 
 ## Parcelamento por condição
 
+O [PDV desktop](../12-desktop.md#condição-de-pagamento-no-pdv) usa as condições sincronizadas para vendas sem emissão automática. A API confere cada parcela quando recebe o pedido. A fila mantém divergências para revisão.
+
 Na web ou no mobile online, informe o cliente. Se houver entrada, adicione primeiro os outros meios e deixe o saldo para uma única linha de crediário ou boleto. Confira as datas e os valores e marque **Aplicar condição**. A forma precisa admitir a quantidade proposta e cada parcela deve valer pelo menos um centavo. A entrada mantém as próprias regras de liquidação. Não divida a condição entre dois crediários ou boletos.
 
 Uma venda de R$ 100,00 com entrada de R$ 20,02 e percentuais de 25% e 75% gera parcelas de R$ 20,00 e R$ 59,98. Se mudar os pagamentos, revise a seleção. Na web, sem a marcação, valem as regras de cada meio. No mobile, remova a condição antes de concluir sem ela.
