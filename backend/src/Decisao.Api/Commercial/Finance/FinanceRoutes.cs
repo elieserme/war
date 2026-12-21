@@ -9,7 +9,9 @@ internal sealed record TitleInput(string Kind, string Description, decimal Total
     DateOnly? IssueDate = null, DateOnly? CompetenceDate = null, string? DocumentNumber = null, string? Notes = null,
     Guid? PaymentTermId = null, DateOnly? FirstDueDate = null, Due[]? Installments = null, object? Repeat = null);
 internal sealed record Payment(Guid InstallmentId, decimal? Amount = null, decimal Interest = 0, decimal Fine = 0,
-    decimal Discount = 0, decimal Fee = 0);
+    decimal Discount = 0, decimal Fee = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? ExpectedRemaining = null);
 internal sealed record CashInput(Guid AccountId = default, Guid? Id = null, decimal? Amount = null,
     decimal Interest = 0, decimal Fine = 0, decimal Discount = 0, decimal Fee = 0, Payment[]? Items = null,
     DateOnly? TransactionDate = null, string? Description = null, string? Direction = null,

@@ -1,3 +1,4 @@
+import { operationId } from '@/shared/operation-id';
 /**
  * Financeiro > Contas e extratos (06 §5): the accounts with their balance, a manual entry, and
  * the statement of an account (/finance/accounts/:id) by period, with the reversal of entries.
@@ -210,25 +211,28 @@ export function StatementPage() {
   };
   // Running balance: the statement brings the transactions oldest first
   const rows = useMemo(() => {
-    let balance = cents(statement?.openingBalance);
+    let balance = cents(statement?.openingBalance) + cents(statement?.openingAdjustment);
+    const reversed = new Set(statement?.reversedTransactionIds);
     return (statement?.transactions ?? []).map((transaction) => {
       balance += (transaction.direction === 'credit' ? 1 : -1) * cents(transaction.amount);
-      return { ...transaction, running: fromCents(balance) };
+      return { ...transaction, reversed: reversed.has(transaction.id), running: fromCents(balance) };
     });
   }, [statement]);
 
-  const reverse = (transaction: Transaction) =>
-    confirm({
+  const reverse = (transaction: Transaction) => {
+    const id = operationId();
+    return confirm({
       title: 'Estornar o lançamento?',
       description: `${transaction.description ?? TRANSACTION_KIND[transaction.kind]} · ${formatMoney(transaction.amount)}. ${transaction.kind === 'settlement' ? 'A parcela volta a ficar em aberto.' : ''}`,
       confirmLabel: 'Estornar',
       destructive: true,
       action: () =>
-        api.post(`/financial-transactions/${transaction.id}/reverse`, {}).then(() => {
+        api.post(`/financial-transactions/${transaction.id}/reverse`, { id }).then(() => {
           invalidateFinance(queryClient);
           toast.success('Lançamento estornado.');
         }),
     });
+  };
 
   return (
     <div>
@@ -257,7 +261,7 @@ export function StatementPage() {
         <div className="mb-5 grid gap-3 sm:grid-cols-4">
           {(
             [
-              ['Saldo inicial', statement.openingBalance, ''],
+              ['Saldo inicial', fromCents(cents(statement.openingBalance) + cents(statement.openingAdjustment)), ''],
               ['Entradas', statement.credits, 'text-green-600'],
               ['Saídas', statement.debits, 'text-red-600'],
               ['Saldo final', statement.closingBalance, toNumber(statement.closingBalance) < 0 ? 'text-red-600' : ''],
@@ -292,7 +296,7 @@ export function StatementPage() {
             </TableHeader>
             <TableBody>
               {rows.map((transaction) => (
-                <TableRow key={transaction.id} className={cn(transaction.reversedAt && 'opacity-60')}>
+                <TableRow key={transaction.id} className={cn((transaction.reversed || transaction.reversedAt) && 'opacity-60')}>
                   <TableCell>{formatDate(transaction.transactionDate)}</TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1.5 font-medium text-foreground">
@@ -301,7 +305,7 @@ export function StatementPage() {
                     </div>
                     <div className="text-xs text-muted-foreground">
                       {TRANSACTION_KIND[transaction.kind] ?? transaction.kind}
-                      {transaction.reversedAt && ' · estornado'}
+                      {(transaction.reversed || transaction.reversedAt) && ' · estornado'}
                     </div>
                   </TableCell>
                   <TableCell className={cn('text-end font-medium', transaction.direction === 'credit' ? 'text-green-600' : 'text-red-600')}>
@@ -309,7 +313,7 @@ export function StatementPage() {
                   </TableCell>
                   <TableCell className="text-end">{formatMoney(transaction.running)}</TableCell>
                   <TableCell>
-                    {can('financial_transactions.reverse') && reversibleTransaction(transaction) && (
+                    {can('financial_transactions.reverse') && !transaction.reversed && reversibleTransaction(transaction) && (
                       <Button variant="ghost" size="icon-sm" aria-label="Estornar" title="Estornar" onClick={() => reverse(transaction)}>
                         <Undo2 />
                       </Button>

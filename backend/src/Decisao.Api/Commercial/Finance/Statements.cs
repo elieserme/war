@@ -25,7 +25,9 @@ internal sealed partial class CatalogService
         var opening = (bank.OpeningDate <= from ? bank.OpeningBalance : 0) + await q.Where(x => x.Date < from).SumAsync(x => x.Delta, Ct);
         var added = bank.OpeningDate > from && bank.OpeningDate <= to ? bank.OpeningBalance : 0;
         var lines = await q.Where(x => x.Date >= from && x.Date <= to).OrderBy(x => x.Date).ThenBy(x => x.Id).ToListAsync(Ct);
-        return Results.Ok(new { accountId = id, openingBalance = Money(opening),
+        var reversedTransactionIds = await q.Where(x => x.Date >= from && x.Date <= to &&
+            q.Any(r => r.ReversalOf == x.Id)).Select(x => x.Id).ToArrayAsync(Ct);
+        return Results.Ok(new { accountId = id, bank.Name, reversedTransactionIds, openingBalance = Money(opening),
             credits = Money(lines.Sum(x => Math.Max(0, x.Delta))), debits = Money(lines.Sum(x => Math.Max(0, -x.Delta))),
             openingAdjustment = Money(added), closingBalance = Money(opening + added + lines.Sum(x => x.Delta)), transactions = lines.Select(EntryView) });
     }

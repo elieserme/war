@@ -1,5 +1,11 @@
 # Operação do backend .NET 11
 
+## Homologação de reedição e estorno
+
+1. Valide a API da D45 antes de liberar os clientes. Use uma loja de teste e um pedido com embalagem, lote, desconto fixo e comissão. Edite as observações, salve e reabra. Compare depósito, data, SKU, embalagem, lote, validade, desconto, comissão e total. Adicione o produto genérico e confirme que a linha original ficou intacta.
+2. Verifique que a conta de outra loja não aparece na baixa individual. Na API envie duas parcelas em lote com saldo desatualizado na segunda. Confira que nenhuma foi baixada. Atualize os saldos, use uma nova chave para confirmar e repita o pedido idêntico. Confira uma saída ou entrada por parcela.
+3. Estorne uma das baixas, recarregue o extrato e confira a reabertura da parcela e a ausência de outra ação de estorno no original. Compare saldo acumulado e final incluindo a abertura da conta. Consulte os [testes financeiros](../../backend/tests/Decisao.Tests/FinanceTests.cs) e o [fluxo integrado](../../backend/tests/Decisao.Tests/client-contracts.mjs).
+
 ## Homologação de baixas
 
 1. Valide primeiro a API da revisão D44 ou posterior. Em ambiente isolado, crie uma conta com abertura anterior à data de teste e uma parcela de R$ 1.000,00 em período aberto.

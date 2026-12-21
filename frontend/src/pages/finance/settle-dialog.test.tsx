@@ -6,7 +6,7 @@ import { SettleDialog } from './settle-dialog';
 
 vi.mock('@/api/finance', async (original) => ({
   ...(await original<typeof import('@/api/finance')>()),
-  useAccounts: () => ({ data: [{ id: 'bank', kind: 'checking', name: 'Banco' }] }),
+  useAccounts: () => ({ data: [{ id: 'other', storeId: 'other-store', kind: 'checking', name: 'Outra loja' }, { id: 'bank', kind: 'checking', name: 'Banco' }] }),
 }));
 
 it('replays the exact settlement after a lost response', async () => {

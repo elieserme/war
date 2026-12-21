@@ -17,9 +17,9 @@ export type Direction = Schema<'FinancialTransaction'>['direction'];
 
 export type TitleInstallment = Schema<'FinancialTitleInstallment'>;
 
-export type FinancialTitle = Schema<'FinancialTitle'>;
+export type FinancialTitle = Schema<'FinancialTitle'> & { storeId?: string | null };
 
-export type InstallmentView = Schema<'FinancialInstallmentView'>;
+export type InstallmentView = Schema<'FinancialInstallmentView'> & { storeId?: string | null };
 
 export type Account = Schema<'FinancialAccount'>;
 
@@ -38,7 +38,7 @@ export interface CashMovement {
   description: string;
 }
 
-export type Statement = Schema<'Statement'>;
+export type Statement = Schema<'Statement'> & { openingAdjustment?: string; reversedTransactionIds?: string[] };
 
 export type Category = Schema<'FinancialCategory'>;
 
