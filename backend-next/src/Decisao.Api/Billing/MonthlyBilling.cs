@@ -30,7 +30,7 @@ internal static class MonthlyBilling
         if (start > now) return false;
         var invoice = new BillingInvoice(contract.TenantId, contract.CompanyId, Ids.New(), contract.Price);
         db.Add(invoice);
-        db.Add(new MonthlyPeriod(contract.TenantId, contract.CompanyId, number, start,
+        db.Add(new MonthlyPeriod(contract.TenantId, contract.CompanyId, contract.OperationId, number, start,
             Boundary(contract.StartsAt, number + 1), invoice.Id));
         return true;
     }
@@ -46,13 +46,17 @@ internal static class MonthlyBilling
         foreach (var scope in scopes)
             await session.RunAsync(scope, async (db, ct) => {
                 await TenantBilling.Lock(db, ct);
-                var contract = await db.Set<MonthlyContract>().SingleAsync(ct);
+                var contracts = await db.Set<MonthlyContract>().Where(x => x.CompanyId == scope.CompanyId).ToListAsync(ct);
                 var now = await Now(db, ct);
-                var number = await db.Set<MonthlyPeriod>().CountAsync(ct);
-                var stop = await db.Set<MonthlyCancellation>().Select(x => (DateTime?)x.EndsAt).SingleOrDefaultAsync(ct);
-                while ((!stop.HasValue || Boundary(contract.StartsAt, number) < stop.Value)
-                       && Issue(db, contract, number, now)) number++;
-                return number;
+                foreach (var contract in contracts)
+                {
+                    var number = await db.Set<MonthlyPeriod>().CountAsync(x => x.OperationId == contract.OperationId, ct);
+                    var stop = await TenantBilling.PendingCancellations(db).Where(x => x.OperationId == contract.OperationId)
+                        .Select(x => (DateTime?)x.EndsAt).SingleOrDefaultAsync(ct);
+                    while ((!stop.HasValue || Boundary(contract.StartsAt, number) < stop.Value)
+                           && Issue(db, contract, number, now)) number++;
+                }
+                return true;
             });
     }
 }

@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221014547_CancelMonthlyPlan";
+    public override string LastMigrationId => "20261221020143_ResumeMonthlyPlan";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4721,6 +4721,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("tenant_id");
 
+                b.Property<Guid>("OperationId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("operation_id");
+
+                b.Property<int>("Revision")
+                    .HasColumnType("integer")
+                    .HasColumnName("revision");
+
                 b.Property<DateTime>("CancelledAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("cancelled_at");
@@ -4737,10 +4745,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("requested_by");
 
-                b.HasKey("TenantId");
-
-                b.HasIndex("TenantId", "CompanyId")
-                    .IsUnique();
+                b.HasKey("TenantId", "OperationId", "Revision");
 
                 b.ToTable("monthly_cancellation", "saas", t =>
                     {
@@ -4754,6 +4759,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("tenant_id");
 
+                b.Property<Guid>("OperationId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("operation_id");
+
                 b.Property<Guid>("CompanyId")
                     .HasColumnType("uuid")
                     .HasColumnName("company_id");
@@ -4761,10 +4770,6 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("ConfirmedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("confirmed_at");
-
-                b.Property<Guid>("OperationId")
-                    .HasColumnType("uuid")
-                    .HasColumnName("operation_id");
 
                 b.Property<decimal>("Price")
                     .HasPrecision(18, 2)
@@ -4779,7 +4784,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("starts_at");
 
-                b.HasKey("TenantId");
+                b.HasKey("TenantId", "OperationId");
+
+                b.HasIndex("TenantId", "ConfirmedAt")
+                    .IsUnique();
 
                 b.ToTable("monthly_contract", "saas", t =>
                     {
@@ -4792,6 +4800,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("TenantId")
                     .HasColumnType("uuid")
                     .HasColumnName("tenant_id");
+
+                b.Property<Guid>("OperationId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("operation_id");
 
                 b.Property<int>("Number")
                     .HasColumnType("integer")
@@ -4813,15 +4825,51 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("starts_at");
 
-                b.HasKey("TenantId", "Number");
+                b.HasKey("TenantId", "OperationId", "Number");
 
                 b.HasIndex("TenantId", "CompanyId", "InvoiceId")
                     .IsUnique();
+
+                b.HasIndex("TenantId", "CompanyId", "OperationId");
 
                 b.ToTable("monthly_period", "saas", t =>
                     {
                         t.HasCheckConstraint("ck_monthly_period", "number >= 0 AND ends_at > starts_at");
                     });
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.MonthlyRestore", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid>("OperationId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("operation_id");
+
+                b.Property<int>("Revision")
+                    .HasColumnType("integer")
+                    .HasColumnName("revision");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("company_id");
+
+                b.Property<Guid>("RequestedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("requested_by");
+
+                b.Property<DateTime>("RestoredAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("restored_at");
+
+                b.HasKey("TenantId", "OperationId", "Revision");
+
+                b.HasIndex("TenantId", "CompanyId", "OperationId", "Revision")
+                    .IsUnique();
+
+                b.ToTable("monthly_restore", "saas");
             });
 
         modelBuilder.Entity("Decisao.Infrastructure.PartnerCatalog", b =>
@@ -6711,9 +6759,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Decisao.Infrastructure.MonthlyCancellation", b =>
             {
                 b.HasOne("Decisao.Infrastructure.MonthlyContract", null)
-                    .WithOne()
-                    .HasForeignKey("Decisao.Infrastructure.MonthlyCancellation", "TenantId", "CompanyId")
-                    .HasPrincipalKey("Decisao.Infrastructure.MonthlyContract", "TenantId", "CompanyId")
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "OperationId")
+                    .HasPrincipalKey("TenantId", "CompanyId", "OperationId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
@@ -6721,8 +6769,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Decisao.Infrastructure.MonthlyContract", b =>
             {
                 b.HasOne("Decisao.Infrastructure.Subscription", null)
-                    .WithOne()
-                    .HasForeignKey("Decisao.Infrastructure.MonthlyContract", "TenantId")
+                    .WithMany()
+                    .HasForeignKey("TenantId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
@@ -6735,16 +6783,26 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Decisao.Infrastructure.MonthlyPeriod", b =>
             {
-                b.HasOne("Decisao.Infrastructure.MonthlyContract", null)
-                    .WithMany()
-                    .HasForeignKey("TenantId", "CompanyId")
-                    .HasPrincipalKey("TenantId", "CompanyId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-
                 b.HasOne("Decisao.Infrastructure.BillingInvoice", null)
                     .WithOne()
                     .HasForeignKey("Decisao.Infrastructure.MonthlyPeriod", "TenantId", "CompanyId", "InvoiceId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Decisao.Infrastructure.MonthlyContract", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "OperationId")
+                    .HasPrincipalKey("TenantId", "CompanyId", "OperationId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Decisao.Infrastructure.MonthlyRestore", b =>
+            {
+                b.HasOne("Decisao.Infrastructure.MonthlyCancellation", null)
+                    .WithOne()
+                    .HasForeignKey("Decisao.Infrastructure.MonthlyRestore", "TenantId", "CompanyId", "OperationId", "Revision")
+                    .HasPrincipalKey("Decisao.Infrastructure.MonthlyCancellation", "TenantId", "CompanyId", "OperationId", "Revision")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

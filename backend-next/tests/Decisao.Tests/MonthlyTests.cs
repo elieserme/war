@@ -122,6 +122,59 @@ public sealed partial class IdentityTests
         await Call(owner, "../stores", new { name = "Third" }, 409);
         var scope = new CompanyScope(tenant, companyId, actor, Guid.NewGuid());
         Assert.Equal(free ? 0 : 1, await db.Session.RunAsync(scope, (ctx, ct) => ctx.Set<BillingInvoice>().CountAsync(ct)));
+        Assert.True(ended.GetProperty("canSubscribe").GetBoolean());
+        Assert.Equal(operationId, ended.GetProperty("previousOperationId").GetGuid());
+        await Call(owner, plan + "/monthly/restore", body with {
+            expectedEnd = ended.GetProperty("accessEndsAt").GetDateTime()
+        }, 409);
+        var next = new { operationId = Guid.NewGuid(), previousOperationId = operationId, companyId, expectedPrice = 499m };
+        await Call(owner, plan + "/monthly", next with { previousOperationId = Guid.NewGuid() }, 409);
+        var confirmed = await Call(owner, plan + "/monthly", next);
+        Assert.Equal(confirmed.GetRawText(), (await Call(owner, plan + "/monthly", next)).GetRawText());
+        await Call(owner, cancel, body, 404);
+        await MonthlyBilling.Run(db.Source, actor);
+        Assert.Equal(free ? 1 : 2, await db.Session.RunAsync(scope, (ctx, ct) => ctx.Set<BillingInvoice>().CountAsync(ct)));
+        await Call(owner, "../stores", new { name = "Third" }, 201);
+        await Call(owner, plan + "/trial", new {}, 409);
+    }
+
+    [Theory]
+    [InlineData(false, "861042370088")]
+    [InlineData(true, "861042370089")]
+    public async Task MonthlyRestoreIsBoundToOneCancellationAndNeverRebills(bool trial, string document)
+    {
+        using var owner = Client();
+        var signup = await Call(owner, "signup", Signup(Cnpj.WithDigits(document)), 201);
+        Use(owner, signup);
+        var actor = Id(signup.GetProperty("user"));
+        var tenant = await VerticalTenant(actor);
+        const string plan = "../billing/plan";
+        const string cancel = plan + "/monthly/cancel";
+        const string restore = plan + "/monthly/restore";
+        var offer = trial ? await Call(owner, plan + "/trial", new {}) : await Call(owner, plan);
+        var companyId = offer.GetProperty("payerId").GetGuid();
+        DateTime? trialEndsAt = trial ? offer.GetProperty("trialEndsAt").GetDateTime() : null;
+        var order = new { operationId = Guid.NewGuid(), companyId, trialEndsAt, expectedPrice = 499m };
+        var contract = await Call(owner, plan + "/monthly", order);
+        var original = (await Call(owner, plan)).GetProperty("cancellationOffer");
+        await Call(owner, cancel, original);
+        var first = (await Call(owner, plan)).GetProperty("restoreOffer");
+        var replies = await Task.WhenAll(Call(owner, restore, first), Call(owner, restore, first));
+        Assert.Equal(replies[0].GetRawText(), replies[1].GetRawText());
+        await Call(owner, cancel, original);
+        var renewed = await Call(owner, plan);
+        Assert.Equal(Value(contract, "startsAt"), Value(renewed, "monthlyStartsAt"));
+        Assert.Equal("499.00", Value(renewed, "monthlyPrice"));
+        var next = renewed.GetProperty("cancellationOffer");
+        Assert.Equal(1, next.GetProperty("revision").GetInt32());
+        await Call(owner, cancel, next);
+        await Call(owner, restore, first);
+        var second = (await Call(owner, plan)).GetProperty("restoreOffer");
+        Assert.Equal(1, second.GetProperty("revision").GetInt32());
+        await Call(owner, restore, second);
+        await MonthlyBilling.Run(db.Source, actor);
+        var scope = new CompanyScope(tenant, companyId, actor, Guid.NewGuid());
+        Assert.Equal(trial ? 0 : 1, await db.Session.RunAsync(scope, (ctx, ct) => ctx.Set<BillingInvoice>().CountAsync(ct)));
     }
 
     [Fact]
