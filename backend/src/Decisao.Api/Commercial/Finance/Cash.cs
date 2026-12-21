@@ -51,6 +51,7 @@ internal sealed partial class CatalogService
         Require(kind switch { "settlement" => "financial_titles.settle", "transfer" => "financial_transfers.create",
             _ => "financial_transactions.create" });
         await Lock();
+        if (!single.HasValue && input.ExpectedRemaining != null) throw Invalid("expectedRemaining");
         var operation = Child(input.Id ?? Guid.Empty);
         var hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { kind, input, single })));
         var previous = await Finance<CashEntry>().Where(x => x.OperationId == operation).OrderBy(x => x.Id).ToListAsync(Ct);
@@ -107,6 +108,8 @@ internal sealed partial class CatalogService
             if (!replay)
             {
                 if (t.Status is not ("open" or "partial") || p.Remaining <= 0) throw Conflict("invalid_status");
+                if (input.ExpectedRemaining is decimal expected && expected != p.Remaining)
+                    throw Conflict("installment_changed");
                 var amount = item.Amount ?? p.Remaining;
                 Number(amount, "amount");
                 Number(item.Interest, "interest");

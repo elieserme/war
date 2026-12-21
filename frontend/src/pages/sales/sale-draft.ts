@@ -1,3 +1,4 @@
+import type { SalesOrderInput } from '@/api/sales-order';
 /**
  * The sale being made, shared by the PDV and the order editor: the items, the customer and the
  * values typed (pt-BR text), the body of /sales-orders, and the totals confirmed by
@@ -39,10 +40,8 @@ export interface SaleDraft {
   discount: string;
   freight: string;
   other: string;
-  paymentTermId: string;
   sellerId: string;
   validUntil: string;
-  deliveryDate: string;
   notes: string;
   internalNotes: string;
 }
@@ -54,10 +53,8 @@ export const emptyDraft = (): SaleDraft => ({
   discount: '',
   freight: '',
   other: '',
-  paymentTermId: '',
   sellerId: '',
   validUntil: '',
-  deliveryDate: '',
   notes: '',
   internalNotes: '',
 });
@@ -116,13 +113,11 @@ export function draftToBody(draft: SaleDraft, { storeId, channel }: { storeId: s
     generalDiscountAmount: draft.discountMode === 'amount' ? discount : '0',
     freightAmount: parseDecimal(draft.freight) ?? '0',
     otherAmount: parseDecimal(draft.other) ?? '0',
-    paymentTermId: draft.paymentTermId || null,
     sellerId: draft.sellerId || null,
     validUntil: draft.validUntil || null,
-    deliveryDate: draft.deliveryDate || null,
     notes: empty(draft.notes),
     internalNotes: empty(draft.internalNotes),
-  };
+  } satisfies SalesOrderInput;
 }
 
 /** An order of the API as the draft of the editor. */
@@ -146,10 +141,8 @@ export function orderToDraft(order: SalesOrder): SaleDraft {
     discount: percent ? decimalText(String(Number(order.discountPercent))) : text(order.generalDiscountAmount),
     freight: text(order.freightAmount),
     other: text(order.otherAmount),
-    paymentTermId: order.paymentTermId ?? '',
     sellerId: order.sellerId ?? '',
     validUntil: order.validUntil ?? '',
-    deliveryDate: order.deliveryDate ?? '',
     notes: order.notes ?? '',
     internalNotes: order.internalNotes ?? '',
   };

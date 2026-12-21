@@ -1,3 +1,4 @@
+import type { SalesOrderInput } from '../api/sales-order';
 /**
  * The sale being made in the app (07 §9), as the web's sale-draft.ts: the lines, the customer and
  * the values typed (pt-BR text), the body of /sales-orders and the totals computed here (the same
@@ -135,7 +136,7 @@ export function cartToBody(cart: Cart, storeId: string) {
     customerId: cart.customer?.id ?? null,
     items: itemsBody(cart.lines),
     discountPercent: parseDecimal(cart.discountPercent) ?? '0',
-  };
+  } satisfies SalesOrderInput;
 }
 
 export interface Totals {

@@ -111,15 +111,20 @@ public sealed partial class IdentityTests
     public async Task FinancePartialReplayAndReversal()
     {
         using var c = await Shop("860012340001");
-        var accountId = await AccountFor(c);
+        var paymentDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-2);
+        var accountId = await Create(c, "financial-accounts", new { openingDate = paymentDate, kind = "checking", name = "Banco" });
         var title = await Call(c, "../financial-titles", new { kind = "receivable", description = "Serviço", totalAmount = 1000 }, 201);
         var part = FirstDue(title);
         var path = $"../financial-installments/{part}/settle";
-        var body = new { accountId, id = Ids.New(), amount = 400 };
+        var body = new { accountId, id = Ids.New(), amount = 400, paymentDate, expectedRemaining = "1000.00" };
         var calls = await Task.WhenAll(c.PostAsJsonAsync(path, body), c.PostAsJsonAsync(path, body));
         Assert.All(calls, r => r.EnsureSuccessStatusCode());
         Assert.Equal("400.00", await Current(c, accountId));
         await Call(c, path, body with { amount = 300 }, 409);
+        await Call(c, path, body with { id = Ids.New() }, 409);
+        var entries = await Call(c, $"../financial-transactions?installmentId={part}");
+        Assert.Equal(1, entries.GetArrayLength());
+        Assert.Equal(paymentDate.ToString("yyyy-MM-dd"), Value(entries[0], "transactionDate"));
         await Call(c, path, new { accountId, amount = 300 });
         Assert.Equal("paid", Value(await Call(c, path, new { accountId, amount = 300 }), "status"));
         var tx = (await Call(c, $"../financial-transactions?installmentId={part}"))[0];

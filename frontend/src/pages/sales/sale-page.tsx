@@ -10,7 +10,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import { invalidateAfter } from '@/api/invalidate';
-import { CHANNELS, EDITABLE, SALES_STATUS, type SalesOrder, type SalesPayment, usePaymentMethods, usePaymentTerms } from '@/api/sales';
+import { CHANNELS, EDITABLE, SALES_STATUS, type SalesOrder, type SalesPayment, usePaymentMethods } from '@/api/sales';
 import { useAuth } from '@/auth/auth-context';
 import { formatDate, formatDateTime, formatMoney, formatQuantity, toNumber } from '@/shared/format';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -44,10 +44,8 @@ const SALES_FIELDS: Record<string, string> = {
   generalDiscountAmount: 'Desconto',
   freightAmount: 'Frete',
   otherAmount: 'Outros valores',
-  paymentTermId: 'Condição de pagamento',
   sellerId: 'Vendedor',
   validUntil: 'Validade',
-  deliveryDate: 'Entrega',
   notes: 'Observações',
   internalNotes: 'Observações internas',
   total: 'Total',
@@ -109,7 +107,6 @@ export function SalePage() {
   const queryClient = useQueryClient();
   const users = useUserNames();
   const methods = usePaymentMethods();
-  const terms = usePaymentTerms();
   const [paying, setPaying] = useState(false);
   const key = ['sales-orders', company?.id, id];
 
@@ -391,10 +388,8 @@ export function SalePage() {
                 </Info>
                 <Info label="Vendedor">{order.sellerId && users.get(order.sellerId)}</Info>
                 <Info label="Canal">{CHANNELS[order.channel]}</Info>
-                <Info label="Condição">{order.paymentTermId && terms.data?.find((term) => term.id === order.paymentTermId)?.name}</Info>
                 <Info label="Emissão">{formatDate(order.issueDate)}</Info>
                 {order.validUntil && <Info label="Validade">{formatDate(order.validUntil)}</Info>}
-                {order.deliveryDate && <Info label="Entrega">{formatDate(order.deliveryDate)}</Info>}
               </dl>
               <dl>
                 {order.confirmedAt && <Info label="Confirmada em">{formatDateTime(order.confirmedAt)}</Info>}

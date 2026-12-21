@@ -1,5 +1,13 @@
 # Financeiro e caixa
 
+## Baixa individual
+
+No título ou na lista de parcelas, escolha a conta, a data efetiva e o principal. O saldo é sugerido e pode ser reduzido para baixa parcial. Confira juros, multa e desconto. O valor movimentado é principal mais juros e multa menos desconto. A API não registra uma forma de pagamento separada nessa operação.
+
+A web envia `POST /v1/financial-installments/{id}/settle` com permissão `financial_titles.settle`. Use `id` UUIDv7, `accountId`, `paymentDate` no formato AAAA-MM-DD, `expectedRemaining`, `amount`, `interest`, `fine` e `discount`. Informe valores em strings decimais. A API compara o saldo anterior dentro da transação. O campo opcional `expectedRemaining` não altera a impressão digital quando ausente e não se aplica a lotes. Em `409 installment_changed` ou `invalid_status`, reabra a parcela e confira a situação atual.
+
+Se a resposta se perder, use **Repetir baixa** no diálogo aberto. O pedido fica em memória com a mesma chave e os campos bloqueados. Após fechar ou recarregar, verifique a parcela e o extrato antes de tentar outra baixa. Uma nova chave representa uma nova operação. Para corrigir lançamentos efetivados, siga o fluxo de estorno.
+
 ## Movimentos por turno
 
 Use `GET /v1/financial-transactions?cashSessionId={uuid}&page=0&size=100` com `financial_transactions.read`. A API verifica o turno no escopo atual antes de paginar. Consultar turnos de terceiros requer `cash_sessions.read_all`. Identificador inválido gera 400 e turno ausente ou invisível gera 404. Duas aberturas na mesma conta permanecem separadas.

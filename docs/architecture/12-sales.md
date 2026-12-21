@@ -1,5 +1,11 @@
 # Vendas, PDV, entregas e devoluções
 
+## Entrada de pedidos
+
+Os editores de pedidos [web](../../frontend/src/pages/sales/sale-draft.ts) e [mobile](../../mobile/src/shared/sale.ts) validam os itens e o corpo inicial com [SalesOrderInput](../../frontend/src/api/sales-order.ts). A CI compara as definições nos dois clientes. Use strings decimais, preserve os identificadores e os lotes das filas existentes. O contrato é de entrada e não substitui a leitura dos pedidos.
+
+Enquanto não houver persistência no pedido, a web omite `paymentTermId` e `deliveryDate`. Não confunda a validade do orçamento com a data de entrega. Os pagamentos da conclusão continuam usando os meios efetivamente recebidos.
+
 ## Devolução em dinheiro
 
 Na web, abra uma venda concluída e selecione **Devoluções**. O histórico exige `sales.read`. Para registrar, é preciso `sales.cancel`, acesso à venda paga e turno próprio aberto na loja com dinheiro suficiente. Vendas de ordem de serviço ficam fora deste fluxo. Respeite bloqueios fiscais. A operação não emite documento fiscal nem solicita estorno à adquirente ou ao Pix.

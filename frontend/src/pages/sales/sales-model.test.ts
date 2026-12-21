@@ -107,10 +107,8 @@ describe('the draft of a sale', () => {
       generalDiscountAmount: '0',
       freightAmount: '12.50',
       otherAmount: '0',
-      paymentTermId: null,
       sellerId: null,
       validUntil: null,
-      deliveryDate: null,
       notes: 'entregar à tarde',
       internalNotes: null,
     });
@@ -126,10 +124,8 @@ describe('the draft of a sale', () => {
       generalDiscountAmount: '5.00',
       freightAmount: '0.00',
       otherAmount: '0.00',
-      paymentTermId: null,
       sellerId: 'u1',
       validUntil: '2026-11-17',
-      deliveryDate: null,
       notes: null,
       internalNotes: null,
     } as unknown as SalesOrder;
