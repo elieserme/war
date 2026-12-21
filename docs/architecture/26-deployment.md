@@ -1,5 +1,12 @@
 # Operação do backend .NET 11
 
+## Homologação da D48
+
+1. Valide a D47 e a API da nova revisão antes de liberar os clientes. A D48 preserva os percentuais no campo de cronograma existente, sem migration adicional. Use dados fictícios e uma conta de teste sem integração bancária.
+2. Faça uma venda de R$ 100,00 com cliente, entrada Pix simulada de R$ 20,02 e saldo em crediário com limite de duas ou mais parcelas. Aplique a condição de 25% em 15 dias e 75% em 45 dias. Confira entrada única e saldo de R$ 79,98 no financeiro. Compare vencimentos e valores de R$ 20,00 e R$ 59,98 com o impresso.
+3. Repita no aplicativo conectado sem NFC-e automática. Simule perda da resposta e repita pela mesma tela. Confira um único pedido, uma saída de estoque, a entrada e duas parcelas abertas. Confira o PDF não fiscal. Com conexão indisponível ou emissão automática, a nova condição deve ficar indisponível. Não altere nem descarte as filas existentes.
+4. Tente enviar o cronograma do total depois de incluir entrada. Exija `409 payment_schedule_changed` e nenhuma movimentação. Confira também a rejeição de duas linhas a prazo quando uma usa a condição. Veja os [testes integrados](../../backend/tests/Decisao.Tests/client-contracts.mjs).
+
 ## Implantação da D47
 
 1. Verifique backup e restauração. Suba o Compose da revisão e confira a saída 0 de `migrate` e a saúde da API antes de usar as novas funções. A [migration Code First](../../backend/src/Decisao.Infrastructure/Migrations/20261221161513_SettlementMethodAndSaleSchedule.cs) adiciona o cronograma opcional em `sales.sale` e o identificador e nome opcionais em `finance.cash_entry`. O índice e a chave estrangeira restritiva usam tenant, empresa e forma de pagamento. Mantêm-se as políticas das tabelas. Em reversão, preserve as colunas e suspenda o uso das funções novas.

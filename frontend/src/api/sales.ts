@@ -44,6 +44,7 @@ export type { SalesPayment } from './payments';
 
 export type SalesOrder = Schema<'SalesOrder'> & Pick<import('./sales-order').SalesOrderInput, 'conditions'> & {
   schedule?: import('./payments').ScheduledDue[];
+  scheduleWeights?: string[] | null;
   scheduleApplied?: boolean;
 };
 

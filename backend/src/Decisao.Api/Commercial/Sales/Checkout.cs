@@ -71,6 +71,8 @@ internal sealed partial class CatalogService
             Description = "Venda " + SaleCode(d), DocumentNumber = SaleCode(d), TotalAmount = d.Total });
         var paid = new List<PaidLine>();
         var parts = new List<Installment>();
+        var scheduled = payments.Count(p => p.Schedule != null);
+        if (scheduled > 1) throw Invalid("schedule");
         foreach (var payment in payments)
         {
             Number(payment.Amount, "amount");
@@ -97,11 +99,18 @@ internal sealed partial class CatalogService
             var first = payment.FirstDueDate ?? d.IssueDate.AddDays(method.DaysToSettle);
             if (first.Year > 9989) throw Invalid("firstDueDate");
             var schedule = payment.Schedule;
+            if (scheduled > 0 && schedule == null && method.Kind is ("store_credit" or "bank_slip"))
+                throw Invalid("schedule");
             if (schedule != null)
             {
-                if (payments.Length != 1 || method.Kind is not ("store_credit" or "bank_slip") ||
+                if (method.Kind is not ("store_credit" or "bank_slip") ||
                     payment.FirstDueDate != null || schedule.Length != payment.Installments) throw Invalid("schedule");
-                if (d.PaymentSchedule == null || !schedule.SequenceEqual(Parse<ScheduledDue>(d.PaymentSchedule)))
+                var proposal = Parse<StoredDue>(d.PaymentSchedule ?? "[]");
+                if (proposal.Length != schedule.Length || payment.Amount != d.Total && proposal.Any(p => p.Percent == null))
+                    throw Conflict("payment_schedule_changed");
+                var expected = payment.Amount == d.Total ? proposal.Select(p => p.Amount).ToArray() :
+                    Shares(payment.Amount, proposal.Select(p => p.Percent!.Value).ToArray());
+                if (!schedule.SequenceEqual(proposal.Select((p, i) => p.Due(expected[i]))))
                     throw Conflict("payment_schedule_changed");
             }
             var amounts = schedule?.Select(p => p.Amount).ToArray() ??

@@ -16,6 +16,11 @@ internal sealed record SoldLine(Guid Id, LineSnapshot Product, decimal Price, de
     public decimal Refunded => decimal.Round(Net * Returned / Product.Quantity, 2, MidpointRounding.AwayFromZero);
 }
 
+internal sealed record StoredDue(Guid PaymentTermId, string Name, DateOnly DueDate, decimal Amount, decimal? Percent = null)
+{
+    public ScheduledDue Due(decimal amount) => new(PaymentTermId, Name, DueDate, amount);
+}
+
 internal sealed record PaidLine(Guid Id, Tender Payment, string Name, string Kind);
 
 internal sealed partial class CatalogService
@@ -32,14 +37,18 @@ internal sealed partial class CatalogService
     {
         var lines = Parse<SoldLine>(d.Lines);
         var payments = Parse<PaidLine>(d.Payments);
+        var proposal = Parse<StoredDue>(d.PaymentSchedule ?? "[]");
+        var applied = payments.Select(p => p.Payment.Schedule).FirstOrDefault(x => x != null);
         return new
         {
             d.Id, d.Number, code = SaleCode(d), d.Channel, d.Status, d.StoreId, d.WarehouseId, d.SellerId,
             d.ServiceOrderId, d.CustomerId, d.CustomerName, d.CustomerDocument, d.CashSessionId, d.IssueDate, d.ValidUntil, d.OfflineAt,
             conditions = new SaleConditions(d.PaymentTermId, d.DeliveryDate),
-            schedule = Parse<ScheduledDue>(d.PaymentSchedule ?? "[]").Select(p => new {
+            scheduleWeights = applied == null && proposal.All(p => p.Percent > 0)
+                ? proposal.Select(p => Qty(p.Percent!.Value)).ToArray() : null,
+            schedule = (applied ?? proposal.Select(p => p.Due(p.Amount)).ToArray()).Select(p => new {
                 p.PaymentTermId, p.Name, p.DueDate, amount = Money(p.Amount) }),
-            scheduleApplied = payments.Any(p => p.Payment.Schedule != null),
+            scheduleApplied = applied != null,
             d.Notes, d.InternalNotes, d.ConfirmedAt, d.CompletedAt, d.CancelledAt, d.CancelReason, d.ApprovedDiscountBy,
             subtotal = Money(d.Subtotal), discountAmount = Money(d.DiscountAmount), discountPercent = Qty(d.DiscountPercent),
             generalDiscountAmount = Money(d.GeneralDiscountAmount), freightAmount = Money(d.FreightAmount),
@@ -179,7 +188,7 @@ internal sealed partial class CatalogService
                 throw Invalid("issueDate");
             var amounts = Shares(d.Total, term.Installments.Select(p => p.Percent).ToArray());
             d.PaymentSchedule = Serialize(term.Installments.Select((p, i) =>
-                new ScheduledDue(term.Id, term.Name, d.IssueDate.AddDays(p.Days), amounts[i])));
+                new StoredDue(term.Id, term.Name, d.IssueDate.AddDays(p.Days), amounts[i], p.Percent)));
         }
         if (!calculate && d.Total <= 0 && d.ServiceOrderId == null) throw Invalid("total");
     }

@@ -12,11 +12,15 @@ Os editores de pedidos [web](../../frontend/src/pages/sales/sale-draft.ts) e [mo
 
 ## Parcelamento por condição
 
-Para usar a condição na web, informe o cliente e selecione uma única forma de pagamento do tipo crediário ou boleto pelo total. Confira a lista e marque **Aplicar condição** antes de concluir. A forma precisa admitir a quantidade proposta e cada parcela deve valer pelo menos um centavo. Sem a marcação, pagamentos mistos, cartões e demais meios seguem as regras da forma escolhida.
+Na web ou no mobile online, informe o cliente. Se houver entrada, adicione primeiro os outros meios e deixe o saldo para uma única linha de crediário ou boleto. Confira as datas e os valores e marque **Aplicar condição**. A forma precisa admitir a quantidade proposta e cada parcela deve valer pelo menos um centavo. A entrada mantém as próprias regras de liquidação. Não divida a condição entre dois crediários ou boletos.
+
+Uma venda de R$ 100,00 com entrada de R$ 20,02 e percentuais de 25% e 75% gera parcelas de R$ 20,00 e R$ 59,98. Se mudar os pagamentos, revise a seleção. Na web, sem a marcação, valem as regras de cada meio. No mobile, remova a condição antes de concluir sem ela.
 
 A API soma os dias de cada parcela à data de emissão e arredonda os percentuais acumulados em centavos. A diferença entre dois acumulados define cada parcela. Alterar a condição, a emissão ou o total recalcula a proposta com o cadastro vigente. Apenas renomear a condição não altera a proposta já gravada. Para um rascunho anterior à D47 com condição, edite e salve novamente para gerar a proposta.
 
-O campo `schedule` da venda contém a lista com `paymentTermId`, `name`, `dueDate` e `amount`. Para aplicar a lista, envie-a integralmente no único pagamento, com `installments` igual ao tamanho da lista e sem `firstDueDate`. Em `409 payment_schedule_changed`, releia o pedido e revise o plano antes de confirmar. Sem a lista, a impressão digital de reenvios offline anteriores permanece inalterada.
+O campo `schedule` da venda contém a lista com `paymentTermId`, `name`, `dueDate` e `amount`. Em novos pedidos, `scheduleWeights` traz os percentuais com quatro casas decimais. Para pagamento misto, recalcule pelo saldo usando o [cálculo compartilhado](../../frontend/src/api/payment-plan.ts). Propostas antigas sem percentuais só aceitam a condição sobre o total. Não deduza percentuais dos valores arredondados. Para aplicar, envie a lista calculada na linha a prazo, com `installments` igual ao tamanho da lista e sem `firstDueDate`. Em `409 payment_schedule_changed`, releia o pedido e revise o plano antes de confirmar. Sem a lista, a impressão digital de reenvios offline anteriores permanece inalterada.
+
+No mobile, a seleção exige conexão, `payment_terms.read` e ausência de emissão fiscal automática. Após resposta incerta, **Repetir venda** reenvia os mesmos dados e UUID mantidos na tela. Não há conversão automática dessa tentativa em uma nova venda offline. Se sair da tela, confira o histórico antes de tentar novamente. O PDF não fiscal e a tela final exibem o cronograma confirmado.
 
 O comprovante de 80 mm e a impressão A4 mostram a previsão de entrega. Antes da conclusão, identificam o parcelamento como proposta. Depois, exibem o cronograma somente se `scheduleApplied` for verdadeiro. Consulte os [testes de confirmação e impressão](../../frontend/src/pages/sales/payment-schedule.test.tsx).
 

@@ -7,7 +7,7 @@
 import QRCode from 'qrcode';
 
 import type {SalesPrint} from '../api/types';
-import {formatDateTime, formatMoney, formatPhone, formatQuantity, toNumber} from './format';
+import {formatDate, formatDateTime, formatMoney, formatPhone, formatQuantity, toNumber} from './format';
 import {documentLabel, escapeHtml as escape} from './html';
 
 const row = (label: string, value: string, bold = false) =>
@@ -62,6 +62,10 @@ export function receiptHtml(data: SalesPrint, provisional = false, qrSvg = ''): 
         '</div>',
     )
     .join('');
+  const plan = !nfce && order.scheduleApplied && order.schedule?.length
+    ? row('Parcelamento confirmado', order.schedule[0].name, true) +
+      order.schedule.map((part, i) => row(`${i + 1}ª · ${formatDate(part.dueDate)}`, formatMoney(part.amount))).join('')
+    : '';
   const payments = data.payments
     .map(
       (payment) =>
@@ -101,6 +105,7 @@ ${toNumber(order.otherAmount) > 0 ? row('Outros', formatMoney(order.otherAmount)
 <div class="row bold total"><span>TOTAL</span><span>${escape(formatMoney(order.total))}</span></div>
 <div class="center">(${escape(data.totalInWords)})</div>
 ${payments ? line + payments : ''}
+${plan ? line + plan : ''}
 ${toNumber(order.changeAmount) > 0 ? row('Troco', formatMoney(order.changeAmount)) : ''}
 ${!nfce && data.customer ? `${line}<div>Cliente: ${escape(data.customer.name)}</div>${data.customer.document ? `<div>${escape(documentLabel(data.customer.document))}</div>` : ''}` : ''}
 ${nfceBlock(data, qrSvg)}

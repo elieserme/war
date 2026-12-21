@@ -518,6 +518,31 @@ public sealed partial class IdentityTests
         var printed = (await Call(c, path + "/print")).GetProperty("order");
         Assert.True(printed.GetProperty("scheduleApplied").GetBoolean());
         Assert.Equal(schedule.GetRawText(), printed.GetProperty("schedule").GetRawText());
+
+        var bank = await AccountFor(c, storeId);
+        var pix = await Create(c, "payment-methods", new { name = "Entrada", kind = "pix", financialAccountId = bank });
+        var mixed = await Create(c, "sales-orders", new { storeId, customerId, conditions = new { paymentTermId = term },
+            items = new[] { new { productId, quantity = 5 } } });
+        var url = $"../sales-orders/{mixed}";
+        var quote = await Call(c, url);
+        Assert.Equal("25.0000", quote.GetProperty("scheduleWeights")[0].GetString());
+        var down = new { paymentMethodId = pix, amount = "20.02" };
+        await Call(c, url + "/complete", new { payments = new object[] { down,
+            new { paymentMethodId = method, amount = "79.98", installments = 2, schedule } } }, 409);
+        Assert.Equal("0.00", await Current(c, bank));
+        var reviewed = new[] { "20.00", "59.98" }.Select((amount, i) => new {
+            paymentTermId = term, name = "15/45", dueDate = schedule[i].GetProperty("dueDate"), amount }).ToArray();
+        var credit = new { paymentMethodId = method, amount = "79.98", installments = 2, schedule = reviewed };
+        await Call(c, url + "/complete", new { payments = new object[] {
+            new { paymentMethodId = method, amount = "20.02" }, credit } }, 422);
+        await Call(c, url + "/complete", new { payments = new object[] { down, credit } });
+        Assert.Equal("20.02", await Current(c, bank));
+        var pending = await Call(c, "../financial-installments?status=open&sourceId=" + mixed);
+        Assert.Equal(2, pending.GetArrayLength());
+        Assert.Equal("20.00", Value(pending[0], "amount"));
+        Assert.Equal("59.98", Value(pending[1], "amount"));
+        var receipt = (await Call(c, url + "/print")).GetProperty("order");
+        Assert.Equal("59.98", Value(receipt.GetProperty("schedule")[1], "amount"));
     }
 
     [Fact]
