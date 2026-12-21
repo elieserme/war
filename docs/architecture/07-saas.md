@@ -104,7 +104,15 @@ Valor parcial com status `refunded` retorna 422. Não há reembolso iniciado pel
 
 Pela D26, a notificação verificada de uma fatura existente sem baixa retorna 202 após registrar o [aviso auditado](../../backend-next/src/Decisao.Infrastructure/Migrations/20261220130837_RefundNotices.cs) na pagadora. Validar o valor original da fatura e a identidade de tenant e empresa antes de aceitar. Um acumulado igual ou menor não cria outro aviso. O histórico exibe o maior valor pendente para revisão, sem alterar o crédito nem a capacidade.
 
-Ao confirmar a baixa da mesma fatura e do mesmo pagamento, o serviço aplica o maior acumulado pendente em uma única transação com a baixa. O vínculo ao pagamento resolve a pendência e preserva os avisos. Uma baixa com outro identificador mantém o aviso em revisão. Fatura inexistente, valor original divergente ou pagamento já associado a outra fatura na pagadora retornam 409. A confirmação precisa chegar ao serviço de baixa. A consulta periódica ao provedor continua pendente.
+Ao confirmar a baixa da mesma fatura e do mesmo pagamento, o serviço aplica o maior acumulado pendente em uma única transação com a baixa. O vínculo ao pagamento resolve a pendência e preserva os avisos. Uma baixa com outro identificador mantém o aviso em revisão. Fatura inexistente, valor original divergente ou pagamento já associado a outra fatura na pagadora retornam 409. A confirmação pode chegar pelo receptor ou pela consulta de homologação da D35.
+
+### Consulta periódica de avisos anteriores à baixa
+
+O [processo de conciliação](../../backend-next/src/Decisao.Api/Billing/RefundReconciliation.cs) fica desligado por padrão. Na mesma instância isolada do receptor de homologação, habilitar `Billing__MercadoPago__Reconciliation__Enabled` e definir os UUIDs de `TenantId` e `CompanyId` sob o prefixo `Billing__MercadoPago__Reconciliation__`. Esses identificadores correspondem à pagadora. Usar uma única instância com essa tarefa por pagadora para evitar consultas redundantes.
+
+Após cinco minutos, consultar até 25 pares distintos de fatura e pagamento por rodada, com intervalo de cinco minutos entre o término de uma rodada e a próxima. A seleção ocorre sob RLS da pagadora e exclui faturas com baixa e avisos encerrados. A transação de leitura termina antes da consulta HTTP. O relatório operacional conta consultas, confirmações e indisponibilidades sem revelar dados de pagamento.
+
+A referência devolvida deve coincidir com tenant, pagadora e fatura selecionados. A baixa exige a mesma aprovação integral sem reembolso exigida pelo receptor. Se a resposta indicar apenas reembolso, aprovação com valor já devolvido, dados incompatíveis ou indisponibilidade, a pendência permanece. Uma confirmação válida reaplica o maior acumulado já registrado na mesma transação da baixa. O reenvio posterior do webhook não repete o crédito. A consulta não descobre pagamentos sem aviso anterior nem substitui a revisão de divergências.
 
 ### Revisão da divergência
 

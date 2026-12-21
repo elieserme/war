@@ -1318,6 +1318,10 @@ Pela [D33](../docs/architecture/07-saas.md), envie o objeto inteiro da oferta, p
 
 Conceder EXECUTE em `saas.oldest_unpaid_monthly()` ao papel da API. A função não aceita argumentos. Seu proprietário precisa ler períodos e baixas do tenant sob RLS forçado. A API permanece sem BYPASSRLS. Distribuir primeiro as versões do mobile e do desktop que mantêm HTTP 423 com `billing_read_only` na fila. Não converter a recusa em descarte ou conflito permanente. Ver [D34 e exceções de acesso](../docs/architecture/07-saas.md).
 
+### T13 • Conciliação de avisos anteriores à baixa
+
+A [D35](../docs/architecture/07-saas.md) permite consultar avisos sem baixa na pagadora configurada. Somente em uma instância isolada de homologação com o receptor sandbox ativo, configure `Billing__MercadoPago__Reconciliation__Enabled=true` e os UUIDs internos `Billing__MercadoPago__Reconciliation__TenantId` e `Billing__MercadoPago__Reconciliation__CompanyId`. A primeira rodada ocorre após cinco minutos. Para desativar, remova a ativação e reinicie a instância. A validação automatizada usa o [provedor simulado](tests/Decisao.Tests/PaymentNotificationTests.cs).
+
 ### T13 • Reserva de vaga e pagamento simulado
 
 Para os novos cadastros, a [D30](../docs/architecture/07-saas.md) define Essencial gratuito com duas vagas e uma loja. O proprietário consulta `GET /v1/billing/plan` e confirma a avaliação por `POST /v1/billing/plan/trial` com corpo `{}`. As respostas incluem `plan`, `maxUsers`, `maxStores` (nulo ou ausente para lojas ilimitadas), `trialDays`, `trialStatus` (`available`, `active` ou `expired`) e datas quando houver avaliação. Repetir a confirmação não renova o prazo. A página de configurações mantém o fluxo de assinaturas anteriores quando o contrato Essencial não existe.

@@ -10,7 +10,7 @@ using Decisao.Infrastructure;
 
 namespace Decisao.Api.Billing;
 
-internal static class PaymentNotification
+internal static partial class PaymentNotification
 {
     private const string Client = "mercado-pago-sandbox";
     private const string Section = "Billing:MercadoPago";
@@ -40,6 +40,7 @@ internal static class PaymentNotification
             client.MaxResponseContentBufferSize = 1024 * 1024;
         }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
           .RemoveAllLoggers();
+        RegisterReconciliation(builder, config);
         builder.Services.AddRateLimiter(options => options.AddPolicy(Client, _ =>
             RateLimitPartition.GetFixedWindowLimiter(Client, _ => new FixedWindowRateLimiterOptions {
                 PermitLimit = 120, Window = TimeSpan.FromMinutes(1)
@@ -74,6 +75,44 @@ internal static class PaymentNotification
         return CryptographicOperations.FixedTimeEquals(expected, Convert.FromHexString(mac));
     }
 
+    private sealed record Verified(Guid Tenant, Guid Company, Guid Invoice, decimal Refunded);
+
+    private static Verified? Verify(Payment payment)
+    {
+        if (payment.Amount <= 0 || payment.Refunded is not decimal cumulative ||
+            cumulative < 0 || cumulative > payment.Amount || decimal.Round(cumulative, 2) != cumulative ||
+            (payment.Status == "refunded") != (cumulative == payment.Amount) ||
+            payment.Reference?.Split(':') is not ["dn1", var t, var c, var i] ||
+            !Guid.TryParseExact(t, "N", out var tenant) || !Guid.TryParseExact(c, "N", out var company) ||
+            !Guid.TryParseExact(i, "N", out var invoice) || tenant == Guid.Empty || company == Guid.Empty || invoice == Guid.Empty)
+            return null;
+        return new(tenant, company, invoice, cumulative);
+    }
+
+    private static async Task<(Payment? Payment, int Error)> Lookup(string id, Options options,
+        IHttpClientFactory clients, CancellationToken ct)
+    {
+        if (id.Length is < 1 or > 19 || !id.All(char.IsAsciiDigit)) return (null, 422);
+        Payment? payment;
+        try
+        {
+            using var client = clients.CreateClient(Client);
+            using var lookup = new HttpRequestMessage(HttpMethod.Get, "v1/payments/" + id);
+            lookup.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.Token);
+            using var response = await client.SendAsync(lookup, ct);
+            if (!response.IsSuccessStatusCode) return (null, 503);
+            payment = await response.Content.ReadFromJsonAsync<Payment>(ct);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or JsonException or TaskCanceledException or NotSupportedException)
+        {
+            return (null, 503);
+        }
+        if (payment == null || payment.Id.ToString(CultureInfo.InvariantCulture) != id ||
+            payment.LiveMode != false || payment.CollectorId != options.Collector || payment.Currency != "BRL")
+            return (null, 422);
+        return (payment, 0);
+    }
+
     private static async Task<IResult> Receive(HttpRequest request, Options options, IHttpClientFactory clients,
         CompanySession session, TimeProvider clock, CancellationToken ct)
     {
@@ -85,31 +124,12 @@ internal static class PaymentNotification
         if (request.Query["type"].ToString() != "payment") return Results.BadRequest();
 
         // No callback body field authorizes a settlement or selects a tenant.
-        Payment? payment;
-        try
-        {
-            using var client = clients.CreateClient(Client);
-            using var lookup = new HttpRequestMessage(HttpMethod.Get, "v1/payments/" + id);
-            lookup.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.Token);
-            using var response = await client.SendAsync(lookup, ct);
-            if (!response.IsSuccessStatusCode) return Results.StatusCode(503);
-            payment = await response.Content.ReadFromJsonAsync<Payment>(ct);
-        }
-        catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or JsonException or TaskCanceledException or NotSupportedException)
-        {
-            return Results.StatusCode(503);
-        }
-        if (payment == null || payment.Id.ToString(CultureInfo.InvariantCulture) != id ||
-            payment.LiveMode != false || payment.CollectorId != options.Collector || payment.Currency != "BRL")
-            return Results.UnprocessableEntity();
+        var (payment, error) = await Lookup(id, options, clients, ct);
+        if (payment == null) return Results.StatusCode(error);
         if (payment.Status is not ("approved" or "refunded")) return Results.Ok();
-        if (payment.Amount <= 0 || payment.Refunded is not decimal cumulative ||
-            cumulative < 0 || cumulative > payment.Amount || decimal.Round(cumulative, 2) != cumulative ||
-            (payment.Status == "refunded") != (cumulative == payment.Amount) ||
-            payment.Reference?.Split(':') is not ["dn1", var t, var c, var i] ||
-            !Guid.TryParseExact(t, "N", out var tenant) || !Guid.TryParseExact(c, "N", out var company) ||
-            !Guid.TryParseExact(i, "N", out var invoice) || tenant == Guid.Empty || company == Guid.Empty || invoice == Guid.Empty)
-            return Results.UnprocessableEntity();
+        var verified = Verify(payment);
+        if (verified == null) return Results.UnprocessableEntity();
+        var (tenant, company, invoice, cumulative) = verified;
         var billing = new TenantBilling(session, clock);
         try
         {
