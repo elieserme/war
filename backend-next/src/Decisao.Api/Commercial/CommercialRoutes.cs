@@ -41,11 +41,11 @@ internal static class CommercialRoutes
         api.MapGet("/product-categories/tree", (AuthFlow f) => f.Commercial.CategoryTree());
         api.MapGet("/products/lookup", (AuthFlow f, string? code) => f.Commercial.Lookup(code));
         api.MapPost("/products/{id:guid}/grid", (AuthFlow f, Guid id, GridInput input) => f.Commercial.Grid(id, input));
-        api.MapPost("/prices/quote", (AuthFlow f, QuoteInput input) => f.Commercial.Quote(input));
+        api.MapPost("/prices/quote", (AuthFlow f, QuoteInput input) => f.Commercial.Quote(input)).WithMetadata(new AllowedDuringBillingHold());
         api.MapGet("/sync/devices", (AuthFlow f) => f.Commercial.ListDevices());
         api.MapGet("/sync/devices/{id:guid}", (Guid id, AuthFlow f) => f.Commercial.Device(id, false));
         api.MapDelete("/sync/devices/{id:guid}", (Guid id, AuthFlow f) => f.Commercial.Device(id, true));
-        api.MapPut("/sync/devices/{id:guid}", (Guid id, DeviceInput body, AuthFlow f) => f.Commercial.RegisterDevice(id, body));
+        api.MapPut("/sync/devices/{id:guid}", (Guid id, DeviceInput body, AuthFlow f) => f.Commercial.RegisterDevice(id, body)).WithMetadata(new AllowedDuringBillingHold());
         api.MapGet("/sync/changes", (AuthFlow f) => f.Commercial.Changes());
     }
 }

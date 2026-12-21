@@ -116,6 +116,14 @@ public sealed partial class IdentityTests
         await db.AdvanceCancelledPlan(tenant);
         await MonthlyBilling.Run(db.Source, actor);
         await MonthlyBilling.Run(db.Source, actor);
+        if (!free)
+        {
+            var blocked = await Call(owner, plan);
+            Assert.False(blocked.GetProperty("canSubscribe").GetBoolean());
+            await new TenantBilling(db.Session, TimeProvider.System).ApplyApprovedAsync(
+                new CompanyScope(tenant, companyId, actor, Guid.NewGuid()),
+                blocked.GetProperty("latestInvoice").GetProperty("invoiceId").GetGuid(), "settle-old", "paid-old", 499m);
+        }
         var ended = await Call(owner, plan);
         Assert.Equal("essencial", Value(ended, "plan"));
         Assert.Equal(2, ended.GetProperty("usage").GetProperty("stores").GetInt32());

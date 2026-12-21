@@ -81,20 +81,20 @@ internal static class FiscalRoutes
         docs.MapPost("/{id:guid}/events", (Guid storeId, Guid id, StepInput input, AuthFlow f) => f.Fiscal.Advance(storeId,id,input));
         group.MapGet("/tax/sales/{saleId:guid}", (Guid storeId, Guid saleId, AuthFlow f) => f.Fiscal.SaleHistory(storeId,saleId));
         group.MapPost("/tax/sales/{saleId:guid}/preview", (Guid storeId, Guid saleId, SaleTaxInput input, AuthFlow f) =>
-            f.Fiscal.PreviewSale(storeId,saleId,input));
+            f.Fiscal.PreviewSale(storeId,saleId,input)).WithMetadata(new AllowedDuringBillingHold());
         group.MapPost("/tax/rules", (Guid storeId, TaxPolicy input, int? expectedVersion, AuthFlow f) =>
             f.Fiscal.Publish(storeId,input,expectedVersion));
         group.MapGet("/tax/rules", (Guid storeId, AuthFlow f) => f.Fiscal.Rules(storeId));
         group.MapPost("/tax/references/preview", (Guid storeId, string kind, AuthFlow f) =>
-            f.Fiscal.PreviewReferences(storeId,kind));
+            f.Fiscal.PreviewReferences(storeId,kind)).WithMetadata(new AllowedDuringBillingHold());
         group.MapGet("/tax/references/history", (Guid storeId, AuthFlow f) => f.Fiscal.ReferenceLog(storeId));
         group.MapGet("/tax/references", (Guid storeId, AuthFlow f) => f.Fiscal.GetReferences(storeId));
         group.MapPost("/tax/references", (Guid storeId, ReferenceCatalog input, AuthFlow f) =>
             f.Fiscal.SaveReferences(storeId,input));
         group.MapPost("/tax/coverage/excel/export", (Guid storeId, Guid[] ids, AuthFlow f) =>
-            f.Fiscal.ExportClassifications(storeId,ids));
+            f.Fiscal.ExportClassifications(storeId,ids)).WithMetadata(new AllowedDuringBillingHold());
         group.MapPost("/tax/coverage/excel/preview", (Guid storeId, AuthFlow f) =>
-            f.Fiscal.PreviewClassifications(storeId));
+            f.Fiscal.PreviewClassifications(storeId)).WithMetadata(new AllowedDuringBillingHold());
         group.MapPost("/tax/coverage/classifications", (Guid storeId, ClassificationChange[] input, AuthFlow f) =>
             f.Fiscal.CorrectClassifications(storeId,input));
         group.MapPost("/tax/coverage/{id:guid}/classification", (Guid storeId, Guid id, ClassificationFix input, AuthFlow f) =>
@@ -110,7 +110,7 @@ internal static class FiscalRoutes
             f.Fiscal.Batch(storeId,input,format,revision));
         group.MapPost("/tax/compare", (Guid storeId, DateOnly compareTo, Assessment input, AuthFlow f) =>
             f.Fiscal.CompareTax(storeId,input,compareTo));
-        group.MapPost("/tax/simulate", (Guid storeId, Assessment input, AuthFlow f) => f.Fiscal.Calculate(storeId,input,false));
+        group.MapPost("/tax/simulate", (Guid storeId, Assessment input, AuthFlow f) => f.Fiscal.Calculate(storeId,input,false)).WithMetadata(new AllowedDuringBillingHold());
         group.MapPost("/tax/calculations", (Guid storeId, Assessment input, AuthFlow f) => f.Fiscal.Calculate(storeId,input,true));
         group.MapGet("/tax/calculations", (Guid storeId, string? q, string? tax, DateOnly? from, DateOnly? to,
             int? page, AuthFlow f) => f.Fiscal.Calculations(storeId,q,tax,from,to,page ?? 0));

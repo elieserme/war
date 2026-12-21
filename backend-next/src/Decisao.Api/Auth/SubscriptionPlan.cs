@@ -115,7 +115,16 @@ internal sealed partial class AuthFlow
             db.Add(trial);
         }
         var active = trial != null && trial.StartedAt <= now && now < trial.EndsAt;
+        var access = await BillingState();
         var canManage = await CanManageBilling();
+        // The tenant-wide timestamp never grants access to another company's invoice.
+        var outstanding = canManage && access.DueAt.HasValue
+            ? await (from period in db.Set<MonthlyPeriod>()
+                     join invoice in db.Set<BillingInvoice>() on period.InvoiceId equals invoice.Id
+                     where period.StartsAt == access.DueAt.Value &&
+                         !db.Set<ApprovedPayment>().Any(x => x.InvoiceId == period.InvoiceId)
+                     select new { period.InvoiceId, invoice.Total }).SingleOrDefaultAsync(ct)
+            : null;
         var latest = contract?.CompanyId == membership.CompanyId && canManage
             ? await (from period in db.Set<MonthlyPeriod>()
                      join invoice in db.Set<BillingInvoice>() on period.InvoiceId equals invoice.Id
@@ -143,13 +152,17 @@ internal sealed partial class AuthFlow
         return Results.Ok(new {
             usage = new { activeUsers, reservedSeats = occupied - activeUsers, stores },
             previousOperationId = canManage && ended ? (Guid?)contract!.OperationId : null,
-            restoreOffer = payer && cancellation != null && !ended
+            access,
+            restoreOffer = !access.Blocked && payer && cancellation != null && !ended
                 ? new { cancellation.OperationId, cancellation.CompanyId, cancellation.Revision, expectedEnd = cancellation.EndsAt }
                 : null,
             cancelledAt = cancellation?.CancelledAt, accessEndsAt = cancellation?.EndsAt,
             cancellationOffer = contract != null && contract.CompanyId == membership.CompanyId && canManage && cancellation == null
                 ? new { contract.OperationId, contract.CompanyId, revision, expectedEnd = MonthlyBilling.AccessEnd(contract.StartsAt, now) }
                 : null,
+            outstandingInvoice = outstanding == null ? null : new {
+                outstanding.InvoiceId, total = SeatMoney(outstanding.Total), access.DueAt
+            },
             latestInvoice = latest == null ? null : new {
                 latest.InvoiceId, latest.StartsAt, latest.EndsAt, total = SeatMoney(latest.Total),
                 latest.PaidAt, refunded = SeatMoney(latest.Refunded ?? 0m)
@@ -157,7 +170,7 @@ internal sealed partial class AuthFlow
             payerId = canManage && (contract == null || ended || contract.CompanyId == membership.CompanyId)
                 ? membership.CompanyId : (Guid?)null,
             monthlyPrice = SeatMoney(ended ? MonthlyPrice : contract?.Price ?? MonthlyPrice), monthlyStartsAt = ended ? null : contract?.StartsAt,
-            canSubscribe = (contract == null || ended) && canManage,
+            canSubscribe = !access.Blocked && (contract == null || ended) && canManage,
             plan = business ? "empresarial" : "essencial",
             maxUsers = business ? SignupPlan.BusinessUsers : subscription.UserLimit,
             maxStores = business ? (int?)null : 1,
