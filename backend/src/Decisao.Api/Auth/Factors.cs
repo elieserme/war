@@ -73,6 +73,6 @@ internal sealed partial class AuthFlow
         user.ChallengeExpires = null;
         user.Failures = 0;
         user.LockedUntil = null;
-        return Issue();
+        return await Issue();
     }
 }

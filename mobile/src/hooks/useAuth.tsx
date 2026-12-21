@@ -26,7 +26,7 @@ export interface AuthState {
   company: CompanyView | null;
   roles: string[];
   permissions: string[];
-  /** The stores of the membership; empty = every store of the company. */
+  /** Explicit stores granted to this membership. */
   stores: string[];
   companies: CompanyAccess[];
   /** Right after the signin of a user of several companies: SelectCompany comes first. */
@@ -110,8 +110,7 @@ function fromAuth(auth: AuthResponse | MeResponse, current?: AuthState): AuthSta
     company: auth.company,
     roles: auth.roles,
     permissions: auth.permissions,
-    // The stores of the membership come only from /auth/me; a refresh keeps them
-    stores: 'stores' in auth ? auth.stores : current?.company?.id === auth.company.id ? current.stores : [],
+    stores: auth.stores ?? [],
     companies: auth.companies,
     choosingCompany: current?.choosingCompany ?? false,
     offline: false,
@@ -125,7 +124,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
 
   const loadMe = useCallback(async () => {
     const me = await api.get<MeResponse>('/auth/me');
-    setState((current) => fromAuth(me, current));
+    setState((current) => current.user?.id === me.user.id && current.company?.id === me.company.id ? fromAuth(me, current) : current);
   }, []);
 
   /** The kept session goes on: the refresh token gives the access token. */
@@ -136,8 +135,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         if (alive()) setState({...signedOut, endedBy: 'expired'});
         return;
       }
-      const me = await api.get<MeResponse>('/auth/me');
-      if (alive()) setState(fromAuth(me));
+      if (alive()) setState(fromAuth(auth));
     } catch (error) {
       // No connection: the kept session goes on offline with the last /auth/me (13 §4.4); without
       // one, SignIn says so when tried and the stored token stays for the next opening
@@ -234,18 +232,12 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     return () => setUnauthorizedHandler(null);
   }, [queryClient]);
 
-  /** A new session: the tokens, then /auth/me for the stores of the membership. */
+  /** A new session includes the store grants of the selected company. */
   const start = useCallback(async (auth: AuthResponse, remember?: boolean, choosingCompany = false) => {
     queryClient.clear();
     setRelocked(false);
     await saveSession(auth, remember);
     setState((current) => ({...fromAuth(auth, current), choosingCompany}));
-    try {
-      const me = await api.get<MeResponse>('/auth/me');
-      setState((current) => fromAuth(me, current));
-    } catch {
-      // The roles and permissions of the signin are enough to go on
-    }
   }, [queryClient]);
 
   const value = useMemo<AuthContextValue>(() => {

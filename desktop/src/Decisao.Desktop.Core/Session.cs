@@ -78,20 +78,18 @@ public sealed class Session : IDisposable
         dbFile = file;
         using var db = OpenDb();
         db.SetMeta("company_id", companyId);
-        StoreId = db.GetMeta("store_id");
     }
 
     void Accept(JsonObject answer)
     {
-        auth = answer;
+        auth = (JsonObject)answer.DeepClone();
+        auth.Remove("accessToken");
+        auth.Remove("refreshToken");
         OpenCompany(Str("company.id"));
         Api.Tokens.Set(answer.Str("accessToken"), answer.Str("refreshToken"));
-        // What the screens show offline: the auth without the tokens
-        var kept = (JsonObject)answer.DeepClone();
-        kept.Remove("accessToken");
-        kept.Remove("refreshToken");
         using (var db = OpenDb())
-            db.SetMeta("auth", kept.ToJsonString());
+            db.SetMeta("auth", auth.ToJsonString());
+        LoadCachedStores();
         Settings.LastCompany = CompanyId;
         Online = true;
     }
@@ -143,14 +141,18 @@ public sealed class Session : IDisposable
     {
         var me = await Api.GetAsync("/auth/me", ct).ConfigureAwait(false);
         var list = await Api.GetAsync("/stores?page=0&size=100&sort=name", ct).ConfigureAwait(false) as JsonArray ?? [];
-        // The stores of the bond (none = all of them)
+        // Empty or missing grants must never expose a cached store.
         var allowed = me.Array("stores")?.Select(s => Json.Text(s)).ToHashSet() ?? [];
         var kept = new JsonArray();
         foreach (var store in list)
-            if ((allowed.Count == 0 || allowed.Contains(store.Str("id"))) && store.Bool("active", true))
+            if (allowed.Contains(store.Str("id")) && store.Bool("active", true))
                 kept.Add(new JsonObject { ["id"] = store.Str("id"), ["name"] = store.Str("name") });
+        auth!["stores"] = me?["stores"]?.DeepClone();
         using (var db = OpenDb())
-            db.SetMeta("stores", kept.ToJsonString());
+        {
+            db.SetMeta("auth", auth.ToJsonString());
+            db.SetMeta("stores:" + UserId, kept.ToJsonString());
+        }
         LoadCachedStores();
         return Stores;
     }
@@ -158,8 +160,12 @@ public sealed class Session : IDisposable
     void LoadCachedStores()
     {
         using var db = OpenDb();
-        Stores = (JsonNode.Parse(db.GetMeta("stores", "[]")) as JsonArray ?? [])
+        var allowed = auth.Array("stores")?.Select(s => Json.Text(s)).ToHashSet() ?? [];
+        Stores = (JsonNode.Parse(db.GetMeta("stores:" + UserId, "[]")) as JsonArray ?? [])
+            .Where(s => allowed.Contains(s.Str("id")))
             .Select(s => new StoreInfo(s.Str("id"), s.Str("name"))).ToArray();
+        var selected = db.GetMeta("store_id:" + UserId);
+        StoreId = Stores.Any(s => s.Id == selected) ? selected : "";
     }
 
     public void SelectStore(string storeId)
@@ -167,7 +173,7 @@ public sealed class Session : IDisposable
         if (Stores.All(s => s.Id != storeId))
             throw new InvalidOperationException("Essa loja não é sua.");
         using var db = OpenDb();
-        db.SetMeta("store_id", storeId);
+        db.SetMeta("store_id:" + UserId, storeId);
         StoreId = storeId;
     }
 
@@ -183,7 +189,6 @@ public sealed class Session : IDisposable
         {
             sealedRefresh = db.GetMeta("refresh_token");
             kept = db.GetMeta("auth");
-            StoreId = db.GetMeta("store_id");
         }
         if (sealedRefresh.Length == 0 || kept.Length == 0)
             return ResumeResult.None;
@@ -204,10 +209,12 @@ public sealed class Session : IDisposable
         {
             var me = await Api.GetAsync("/auth/me", ct).ConfigureAwait(false);
             // The permissions and the name may have changed since the last session
+            auth["stores"] = me?["stores"]?.DeepClone();
             auth["permissions"] = me?["permissions"]?.DeepClone();
             auth["user"] = me?["user"]?.DeepClone();
             using (var db = OpenDb())
                 db.SetMeta("auth", auth.ToJsonString());
+            LoadCachedStores();
             Online = true;
             return ResumeResult.Online;
         }

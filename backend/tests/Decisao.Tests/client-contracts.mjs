@@ -43,6 +43,9 @@ if (process.argv[4] === 'nfce') {
   const renewed = name === 'frontend' ? await session.refreshSession(base) : await session.refreshSession();
   assert.ok(renewed && renewed.refreshToken !== auth.refreshToken);
   const me = await api.get('/auth/me');
+  assert.ok(me.stores.length > 0);
+  assert.deepEqual(auth.stores, me.stores);
+  assert.deepEqual(renewed.stores, me.stores);
   assert.equal(me.user.email, email);
   const item = await api.get("/products/lookup", {code: "PDV"});
   assert.equal(item.salePrice, "14.90");

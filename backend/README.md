@@ -116,7 +116,7 @@ Os contratos de resposta, o catálogo de sete perfis, os validadores de document
 
 | Rotas a partir de `/v1` | Contrato |
 | --- | --- |
-| GET e PUT `auth/me` | Lê o contexto e altera nome, telefone e idioma da conta global. |
+| GET e PUT `auth/me` | Lê o contexto com [lojas autorizadas](../docs/architecture/06-identity.md#lojas-da-sessão) e altera nome, telefone e idioma da conta global. |
 | GET `auth/sessions`, DELETE `auth/sessions/{familyId}` | Lista sessões ativas da conta e encerra uma família. A renovação conserva a família e a data inicial. |
 | POST `auth/change-password` | Exige senha atual e mantém apenas a sessão que fez a alteração. |
 | POST `auth/recover-password` e `auth/reset-password` | A solicitação retorna 202 inclusive para e-mail desconhecido. A redefinição usa um token de uso único válido por 30 minutos, encerra as sessões e preserva o segundo fator. Requer ao menos um vínculo ativo. |

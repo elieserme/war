@@ -4,13 +4,7 @@ import type {components} from './openapi';
 /** A schema of the document: an answer (`Schema<'Store'>`) or a body (`Schema<'StoreInput'>`). */
 export type Schema<Name extends keyof components['schemas']> = components['schemas'][Name];
 
-export type UserView = Schema<'UserView'>;
-export type CompanyView = Schema<'CompanyView'>;
-export type CompanyAccess = Schema<'CompanyAccess'>;
-export type AuthResponse = Schema<'AuthResponse'>;
-export type MeResponse = Schema<'MeResponse'>;
-export type SignInResult = Schema<'SignInResult'>;
-export type MfaChallenge = Schema<'MfaChallenge'>;
+export type { AuthResponse, CompanyAccess, CompanyView, MeResponse, MfaChallenge, SignInResult, UserView } from './identity';
 export type Store = Schema<'Store'>;
 
 /**

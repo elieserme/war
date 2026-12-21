@@ -171,8 +171,10 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
         db.Stores.Where(s => db.Set<StoreUser>().Any(x => x.UserId == user.Id &&
             x.TenantId == s.TenantId && x.CompanyId == s.CompanyId && x.StoreId == s.Id && !x.Disabled));
 
+    private Task<Guid[]> StoreIds() => AllowedStores().OrderBy(s => s.Id).Select(s => s.Id).ToArrayAsync(ct);
+
     internal async Task<IResult> Me() => Results.Ok(new MeResponse(User, Company,
-        membership.Roles, Permissions, await AllowedStores().Select(x => x.Id).ToArrayAsync(ct), Companies));
+        membership.Roles, Permissions, await StoreIds(), Companies));
 
     internal async Task<IResult> Stores() => (membership.Roles.Contains("owner") || Permissions.Contains("stores.read"))
         ? Page(await AllowedStores().OrderBy(s => s.Name).Select(s => new { s.Id, s.Name, active = true }).ToArrayAsync(ct))
@@ -184,6 +186,6 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
         var doc = Cnpj.Normalize(request.TenantId ?? "");
         if (!await Select(choices.SingleOrDefault(x => x.Document == doc))) return Forbidden();
         session.Revoked = true;
-        return Issue();
+        return await Issue();
     }
 }

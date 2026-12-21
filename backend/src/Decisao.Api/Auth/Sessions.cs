@@ -48,7 +48,7 @@ internal sealed partial class AuthFlow
             new Registration(tenant, id, details), new TenantUser(user.Id, tenant, true), link);
         Commercial.SeedUnits();
         Enqueue(user.Email, "welcome");
-        return Issue(201);
+        return await Issue(201, initialStores: [store.Id]);
     }
 
     internal async Task<IResult> Login(SignIn input)
@@ -69,7 +69,7 @@ internal sealed partial class AuthFlow
         {
             user.Failures = 0;
             user.LockedUntil = null;
-            return Issue();
+            return await Issue();
         }
         return Challenge();
     }
@@ -93,7 +93,7 @@ internal sealed partial class AuthFlow
         return Error(401, error);
     }
 
-    private IResult Issue(int status = 200, Guid? family = null)
+    private async Task<IResult> Issue(int status = 200, Guid? family = null, Guid[]? initialStores = null)
     {
         var refresh = Token();
         var now = DateTime.UtcNow;
@@ -118,7 +118,7 @@ internal sealed partial class AuthFlow
             }
         });
         return Results.Json(new AuthResponse(jwt, expires, refresh, login.Expires, User, Company,
-            membership.Roles, Permissions, Companies), statusCode: status);
+            membership.Roles, Permissions, Companies, initialStores ?? await StoreIds()), statusCode: status);
     }
 
     internal async Task<IResult> Renew(Refresh input)
@@ -150,7 +150,7 @@ internal sealed partial class AuthFlow
         if (!await Resume(db.Set<LoginSession>().Where(x => x.Id == current.Id)))
             return Error(401, "token_invalid");
         current.Revoked = true;
-        return Issue(family: current.FamilyId);
+        return await Issue(family: current.FamilyId);
     }
 
     private async Task RevokeOthers(bool all = false)

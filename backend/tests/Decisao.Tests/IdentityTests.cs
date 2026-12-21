@@ -54,7 +54,7 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
         await Call(c, "signup", Signup("00000000000000"), 422);
         var result = await Call(c, "signup", Signup(doc), 201);
         Assert.Equal(new[] { "accessToken", "accessTokenExpiresAt", "companies", "company", "permissions",
-            "refreshToken", "refreshTokenExpiresAt", "roles", "user" }, result.EnumerateObject().Select(x => x.Name).Order());
+            "refreshToken", "refreshTokenExpiresAt", "roles", "stores", "user" }, result.EnumerateObject().Select(x => x.Name).Order());
         Assert.Equal(doc, Value(result.GetProperty("company"), "id"));
         Assert.Equal("*", Assert.Single(result.GetProperty("permissions").EnumerateArray()).GetString());
         Assert.Equal(doc, Value(result.GetProperty("companies")[0], "tenantId"));
@@ -63,6 +63,13 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
         Use(c, result);
         var me = await Call(c, "me");
         Assert.Single(me.GetProperty("stores").EnumerateArray());
+        Assert.Equal(me.GetProperty("stores").GetRawText(), result.GetProperty("stores").GetRawText());
+        Assert.Equal(new[] { "avatarThumbUrl", "avatarUrl", "email", "id", "locale", "mfaEnabled", "name", "phone" },
+            result.GetProperty("user").EnumerateObject().Select(x => x.Name).Order());
+        Assert.Equal(new[] { "cnpj", "id", "legalName", "logoThumbUrl", "logoUrl", "tradeName" },
+            result.GetProperty("company").EnumerateObject().Select(x => x.Name).Order());
+        Assert.Equal(new[] { "cnpj", "roles", "tenantId", "tradeName" },
+            result.GetProperty("companies")[0].EnumerateObject().Select(x => x.Name).Order());
         Assert.Equal("Matriz", Value((await Call(c, "stores"))[0], "name"));
         var refresh = new { refreshToken = Value(result, "refreshToken") };
         var responses = await Task.WhenAll(c.PostAsJsonAsync("refresh", refresh), c.PostAsJsonAsync("refresh", refresh));
@@ -91,7 +98,14 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
         var codes = enabled.GetProperty("recoveryCodes");
         Assert.Equal(10, codes.GetArrayLength());
         var login = new { email = Email(doc), password = Password, tenantId = doc };
-        async Task<string> Challenge() => Value(await Call(c, "signin", login), "challenge");
+        async Task<string> Challenge()
+        {
+            var response = await Call(c, "signin", login);
+            Assert.Equal(new[] { "challenge", "challengeExpiresAt", "mfaRequired" },
+                response.EnumerateObject().Select(x => x.Name).Order());
+            Assert.True(response.GetProperty("mfaRequired").GetBoolean());
+            return Value(response, "challenge");
+        }
         var challenge = await Challenge();
         var otp = new { challenge, code = Totp.Code(secret, step) };
         Use(c, await Call(c, "mfa/verify", otp));
@@ -144,6 +158,7 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
             await tx.CommitAsync();
         }
         var second = await Call(c, "switch-tenant", selection);
+        Assert.Equal(store.Id, Assert.Single(second.GetProperty("stores").EnumerateArray()).GetGuid());
         await Call(c, "me", status: 401);
         Use(c, second);
         var me = await Call(c, "me");
@@ -151,6 +166,8 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
         Assert.Equal(store.Id, Assert.Single(me.GetProperty("stores").EnumerateArray()).GetGuid());
         Assert.DoesNotContain("users.update", me.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
         Assert.Equal("Permitida", Value(Assert.Single((await Call(c, "stores")).EnumerateArray()), "name"));
+        var rotation = await Call(c, "refresh", new { refreshToken = Value(second, "refreshToken") });
+        Assert.Equal(store.Id, Assert.Single(rotation.GetProperty("stores").EnumerateArray()).GetGuid());
         await using var check = db.Source.CreateCommand("SELECT count(*) FROM identity.company_user");
         Assert.Equal(0L, await check.ExecuteScalarAsync());
     }
