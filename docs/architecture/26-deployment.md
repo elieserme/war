@@ -29,6 +29,14 @@ Gere o arquivo só na primeira vez. Nas próximas inicializações repita o buil
 docker compose --env-file .env.local -f docker-compose.prod.yml -f docker-compose.local.yml down
 ```
 
+## Atualização dos clientes de loja
+
+Para o corte da [D41](06-identity.md#lojas-da-sessão), disponibilize primeiro a API que devolve stores na sessão. Confira o retorno de cadastro, entrada, renovação e troca de empresa com dados sintéticos antes de apontar os clientes para esse servidor. Não copie tokens para chamados, capturas ou logs.
+
+1. Antes de atualizar um dispositivo, inventarie suas filas e preserve o banco local. Sincronize com o operador e a empresa originais quando possível. Não reinstale apagando os dados.
+2. Faça a primeira entrada com conexão, em cada aparelho e empresa. Atualize todas as abas do ERP. A escolha antiga de loja era compartilhada pela empresa e deixa de ser usada. Se aparecerem várias lojas, escolha novamente. O desktop recarrega a lista vinculada ao usuário. Sem lojas, confira o vínculo na administração e renove a sessão antes de operar.
+3. Confira as lojas visíveis e a loja escolhida, inclusive ao trocar de usuário na mesma empresa. Só depois ensaie a retomada offline. Não interprete a falta de uma loja como motivo para apagar a fila. Compare IDs das operações, quantidades e saldos antes de liberar a operação.
+
 ## Ensaio de recuperação isolada
 
 Para repetir o [teste T14 da CI](../../backend/deploy/recovery.mjs) na raiz do checkout, use Docker local com contêineres Linux e Node 24. Reserve as portas 18741, 18742, 5173 e 5174 e pare os Vite locais. Use um terminal sem credenciais de produção. O build atualiza a tag de desenvolvimento decisao-backend:local.

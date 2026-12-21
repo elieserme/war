@@ -40,6 +40,15 @@ Após validar a senha, o operador usa um código de recuperação para invalidar
 
 Sem códigos, outro administrador autenticado confirma a identidade do solicitante e informa o e-mail da conta e a justificativa. A ação invalida desafios, sessões e códigos anteriores. A senha permanece válida e o próximo acesso exige cadastrar o autenticador. A tabela `platform.audit` registra a conta afetada, o administrador responsável, a data e a justificativa. A referência ao administrador é indexada e a restrição impede que ele seja o próprio solicitante. Ver [testes de recuperação](../../backend/tests/Decisao.Tests/PlatformRecoveryTests.cs).
 
+## Lojas da sessão
+
+A partir da [D41](DECISIONS.md), a [resposta autenticada](../../backend/src/Decisao.Api/Auth/AuthResponse.cs) inclui `stores`, uma lista de UUIDs da empresa corrente. Cadastro, entrada, confirmação de MFA, aceite de convite com sessão, renovação e troca de empresa usam esse contrato. O desafio de MFA anterior à confirmação contém apenas mfaRequired, challenge e challengeExpiresAt. O login dos administradores da plataforma segue seu contrato próprio.
+
+- A API expande o acesso a todas as lojas em IDs explícitos. Em vínculos restritos, consulta lojas do vínculo ativo. O resultado obedece ao mesmo escopo de [GET /v1/auth/me](../../backend/src/Decisao.Api/Auth/MeResponse.cs). A renovação recalcula esse escopo, sem copiá-lo do token anterior.
+- O cadastro inclui a matriz recém-criada. O aceite restrito inclui os IDs validados no convite, pois os vínculos ainda estão na transação. O significado de lista vazia na **entrada de convite** continua sendo todas as lojas. Na **resposta de autenticação**, uma lista vazia significa nenhuma loja.
+- Web e mobile intersectam os IDs com a lista de lojas que receberam ou carregaram localmente. O desktop aplica o mesmo filtro à lista de lojas ativas e ao cache por operador no arquivo da empresa. Uma lista ausente não libera as linhas do cache. Os clientes não substituem as verificações de autorização do servidor.
+- Uma revogação feita durante a desconexão só chega ao aparelho quando ele volta a consultar o servidor. Uma operação offline recusada permanece sujeita à revisão no escopo original. Não transferir a fila para outro operador.
+
 ## Modelo
 
 - `identity.tenant_user` registra participação e estado do convite.

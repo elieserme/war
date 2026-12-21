@@ -11,14 +11,8 @@ export type Answer<Path extends keyof paths, Method extends keyof paths[Path]> =
   ? T
   : never;
 
-export type UserView = Schema<'UserView'>;
-export type CompanyView = Schema<'CompanyView'>;
-export type CompanyAccess = Schema<'CompanyAccess'>;
-export type AuthResponse = Schema<'AuthResponse'>;
-export type MeResponse = Schema<'MeResponse'>;
+export type { AuthResponse, CompanyAccess, CompanyView, MeResponse, MfaChallenge, SignInResult, UserView } from './identity';
 export type InvitationPreview = Schema<'InvitationPreview'>;
-export type SignInResult = Schema<'SignInResult'>;
-export type MfaChallenge = Schema<'MfaChallenge'>;
 export type MfaStatus = Schema<'MfaStatus'>;
 export type SocialStatus = Schema<'SocialStatus'>;
 export type MfaSetup = Schema<'MfaSetup'>;

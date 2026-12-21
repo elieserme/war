@@ -105,6 +105,7 @@ public sealed partial class IdentityTests
         Assert.False((await Call(guest, route)).GetProperty("hasAccount").GetBoolean());
         var acceptance = new { name = "Convidado", password = Password };
         var auth = await Call(guest, route + "/accept", acceptance);
+        Assert.Equal(storeId, Assert.Single(auth.GetProperty("stores").EnumerateArray()).GetGuid());
         Use(guest, auth);
         await Call(guest, route + "/accept", acceptance, 404);
         await Call(guest, "../users", status: 403);

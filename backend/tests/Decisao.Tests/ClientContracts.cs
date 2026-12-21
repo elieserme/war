@@ -29,6 +29,7 @@ public sealed partial class IdentityTests
         tokens.Set(auth!["accessToken"]!.GetValue<string>(), auth["refreshToken"]!.GetValue<string>());
         Assert.True(await desktop.RefreshAfterAsync(tokens.Access));
         var me = await desktop.GetAsync("/auth/me");
+        Assert.True(JsonNode.DeepEquals(auth["stores"], me!["stores"]));
         var stores = await desktop.GetAsync("/stores?page=0&size=100&sort=name");
         Assert.Equal(me!["stores"]![0]!.GetValue<string>(), stores![0]!["id"]!.GetValue<string>());
         Assert.True(stores[0]!["active"]!.GetValue<bool>());

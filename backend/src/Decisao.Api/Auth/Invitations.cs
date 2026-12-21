@@ -148,6 +148,8 @@ internal sealed partial class AuthFlow
         db.Add(membership);
         foreach (var store in item.StoreIds) db.Add(new StoreUser(user.Id, item.TenantId, item.CompanyId, store));
         item.AcceptedAt = DateTime.UtcNow;
-        return user.EnabledAt.HasValue ? Challenge() : Issue();
+        // Restricted store links are validated above but not yet committed to the database.
+        return user.EnabledAt.HasValue ? Challenge() : await Issue(initialStores:
+            membership.AllStores ? null : item.StoreIds.Order().ToArray());
     }
 }

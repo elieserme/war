@@ -1,12 +1,13 @@
 /**
  * The store of the app (07 §7): sales, cash and service orders happen in one store, so a user
- * who sees more than one chooses it (SelectStore), and the choice is kept per company on the
- * device. The stores are those of the membership (empty in /auth/me = every store).
+ * who sees more than one chooses it (SelectStore), and the choice is kept per operator and company on the
+ * device. The stores are those of the membership.
  */
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useState} from 'react';
 import Storage from '@react-native-async-storage/async-storage';
 import {useQuery} from '@tanstack/react-query';
 
+import {storePreference, visibleStores} from '../api/identity';
 import {api} from '../api/client';
 import type {Store} from '../api/types';
 import {useAuth} from './useAuth';
@@ -28,14 +29,14 @@ interface StoreContextValue {
 
 const StoreContext = createContext<StoreContextValue | null>(null);
 
-const key = (companyId: string) => `decisao.store.${companyId}`;
 
 export function StoreProvider({children}: {children: React.ReactNode}) {
-  const {status, company, stores: allowed} = useAuth();
+  const {status, user, company, stores: allowed} = useAuth();
   const companyId = status === 'signedIn' ? company?.id : undefined;
+  const scope = storePreference(user?.id, companyId);
   const {db} = useSyncHandles();
   const query = useQuery({
-    queryKey: ['stores', companyId, 'switcher', db ? 'db' : 'api'],
+    queryKey: ['stores', companyId, 'switcher', user?.id, db ? 'db' : 'api'],
     queryFn: async ({signal}) => {
       try {
         return await api.page<Store>('/stores', {page: 0, size: 100, sort: 'name'}, signal);
@@ -55,30 +56,30 @@ export function StoreProvider({children}: {children: React.ReactNode}) {
 
   const stores = useMemo(() => {
     const rows = query.data?.rows ?? [];
-    return allowed.length ? rows.filter((store) => allowed.includes(store.id)) : rows;
+    return visibleStores(rows, allowed);
   }, [query.data, allowed]);
 
-  // The choice kept on the device, read once per company (until then, of another company)
-  const [kept, setKept] = useState<{companyId: string; id: string | null} | null>(null);
+  // The choice kept on the device, read once per operator and company (until then, of another company)
+  const [kept, setKept] = useState<{scope: string; id: string | null} | null>(null);
   useEffect(() => {
-    if (!companyId) return;
+    if (!scope) return;
     let cancelled = false;
-    Storage.getItem(key(companyId))
+    Storage.getItem(scope)
       .catch(() => null)
-      .then((id) => !cancelled && setKept({companyId, id}));
+      .then((id) => !cancelled && setKept({scope, id}));
     return () => {
       cancelled = true;
     };
-  }, [companyId]);
-  const storeId = kept && kept.companyId === companyId ? kept.id : undefined;
+  }, [scope]);
+  const storeId = kept && kept.scope === scope ? kept.id : undefined;
 
   const setStoreId = useCallback(
     (id: string) => {
-      if (!companyId) return;
-      setKept({companyId, id});
-      Storage.setItem(key(companyId), id).catch(() => {});
+      if (!scope) return;
+      setKept({scope, id});
+      Storage.setItem(scope, id).catch(() => {});
     },
-    [companyId],
+    [scope],
   );
 
   // A kept store the user no longer sees; a single store is always the one

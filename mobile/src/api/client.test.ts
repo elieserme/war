@@ -15,6 +15,7 @@ function auth(n: number): AuthResponse {
     accessTokenExpiresAt: '2026-11-20T12:15:00Z',
     refreshToken: `refresh-${n}`,
     refreshTokenExpiresAt: '2026-12-20T12:00:00Z',
+    stores: ['s1'],
     companies: [],
     company: {id: 'c1', cnpj: '', legalName: 'L', tradeName: 'T', logoUrl: null, logoThumbUrl: null},
     permissions: [],

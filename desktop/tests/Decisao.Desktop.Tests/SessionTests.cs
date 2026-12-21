@@ -85,6 +85,31 @@ public class SessionTests : IDisposable
     }
 
     [Fact]
+    public async Task RevokedStoreIsUnavailableAfterOnlineAndOfflineResume()
+    {
+        using (var first = NewSession())
+        {
+            await first.SignInAsync("ana@x.com", "certa");
+            await first.LoadStoresAsync();
+            first.SelectStore("s1");
+        }
+        fake.On("GET /auth/me", 200, """{"user":{"id":"u1"},"permissions":[],"stores":[]}""");
+        using (var online = NewSession())
+        {
+            Assert.Equal(ResumeResult.Online, await online.ResumeAsync());
+            Assert.Empty(online.StoreId);
+            Assert.Empty(online.Stores);
+            Assert.Empty(await online.LoadStoresAsync());
+            Assert.Throws<InvalidOperationException>(() => online.SelectStore("s1"));
+        }
+        fake.Offline = true;
+        using var offline = NewSession();
+        Assert.Equal(ResumeResult.Offline, await offline.ResumeAsync());
+        Assert.Empty(offline.Stores);
+        Assert.Empty(offline.StoreId);
+    }
+
+    [Fact]
     public async Task ResumeOnlineOfflineOrNot()
     {
         using (var first = NewSession())

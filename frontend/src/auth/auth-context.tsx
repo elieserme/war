@@ -22,7 +22,7 @@ export interface AuthState {
   company: CompanyView | null;
   roles: string[];
   permissions: string[];
-  /** The stores of the membership; empty = every store. */
+  /** Explicit stores granted to this membership. */
   stores: string[];
   companies: CompanyAccess[];
 }
@@ -64,7 +64,7 @@ const signedOut: AuthState = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function fromAuth(auth: AuthResponse | MeResponse, stores?: string[]): AuthState {
+function fromAuth(auth: MeResponse): AuthState {
   return {
     status: 'signedIn',
     endedBy: null,
@@ -72,7 +72,7 @@ function fromAuth(auth: AuthResponse | MeResponse, stores?: string[]): AuthState
     company: auth.company,
     roles: auth.roles,
     permissions: auth.permissions,
-    stores: 'stores' in auth ? auth.stores : (stores ?? []),
+    stores: auth.stores ?? [],
     companies: auth.companies,
   };
 }
@@ -82,7 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loadMe = useCallback(async () => {
     const me = await api.get<MeResponse>('/auth/me');
-    setState(fromAuth(me));
+    setState((current) => current.user?.id === me.user.id && current.company?.id === me.company.id ? fromAuth(me) : current);
   }, []);
 
   // Start: the refresh token of the last visit gives the access token (it lives only in memory)
@@ -102,8 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (!cancelled) setState({ ...signedOut, endedBy: 'expired' });
             return;
           }
-          const me = await api.get<MeResponse>('/auth/me');
-          if (!cancelled) setState(fromAuth(me));
+          if (!cancelled) setState(fromAuth(auth));
           return;
         } catch (error) {
           const refused = error instanceof ApiError && error.status < 500 && error.status !== 408 && error.status !== 429;
@@ -138,11 +137,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const switched = companyId.current !== null && companyId.current !== event.auth.company.id;
         const userChanged = userId.current !== null && userId.current !== event.auth.user.id;
         if (switched || userChanged) queryClient.clear();
-        setState((current) => fromAuth(event.auth, switched ? [] : current.stores));
-        // A switch of company in another tab: the stores of the new membership
-        if (switched) void loadMe().catch(() => {});
+        setState(fromAuth(event.auth));
       }),
-    [loadMe, queryClient],
+    [queryClient],
   );
 
   useEffect(() => {
@@ -159,10 +156,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queryClient.clear();
       saveSession(auth, remember);
       setState(fromAuth(auth));
-      // The stores of the membership come only from /auth/me
-      await loadMe().catch(() => {});
     },
-    [loadMe, queryClient],
+    [queryClient],
   );
 
   const value = useMemo<AuthContextValue>(() => {
@@ -233,7 +228,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       async updateProfile(data) {
         const me = await api.put<MeResponse>('/auth/me', data);
-        setState(fromAuth(me));
+        setState((current) => current.user?.id === me.user.id && current.company?.id === me.company.id ? fromAuth(me) : current);
       },
       reload: loadMe,
     };

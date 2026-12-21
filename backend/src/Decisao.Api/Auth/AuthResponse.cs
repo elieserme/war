@@ -24,4 +24,5 @@ public sealed record AuthResponse(
     CompanyView Company,
     IReadOnlyList<string> Roles,
     IReadOnlyList<string> Permissions,
-    IReadOnlyList<CompanyChoice> Companies);
+    IReadOnlyList<CompanyChoice> Companies,
+    IReadOnlyList<Guid> Stores);
