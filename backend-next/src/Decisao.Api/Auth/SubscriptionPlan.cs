@@ -20,7 +20,13 @@ internal sealed partial class AuthFlow
             db.Add(trial);
         }
         var active = trial != null && trial.StartedAt <= now && now < trial.EndsAt;
+        var subjects = db.Set<SeatClaim>().Where(x => x.ExpiresAt == null || x.ExpiresAt > now);
+        var activeUsers = await subjects.Where(x => !x.Invitation).Select(x => x.SubjectKey).Distinct().CountAsync(ct);
+        var occupied = await subjects.Select(x => x.SubjectKey).Distinct().CountAsync(ct)
+            + await db.Set<SeatReservation>().CountAsync(x => x.ExpiresAt > now, ct);
+        var stores = await db.Database.SqlQuery<long>($"SELECT saas.tenant_store_count() AS \"Value\"").SingleAsync(ct);
         return Results.Ok(new {
+            usage = new { activeUsers, reservedSeats = occupied - activeUsers, stores },
             plan = active ? "empresarial" : "essencial",
             maxUsers = active ? SignupPlan.BusinessUsers : subscription.UserLimit,
             maxStores = active ? (int?)null : 1,
