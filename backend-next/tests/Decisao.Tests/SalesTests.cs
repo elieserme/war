@@ -208,6 +208,64 @@ public sealed partial class IdentityTests
     }
 
     [Fact]
+    public async Task SaleRankingReconcilesPartialReturnsAcrossPackageChangesAndRetries()
+    {
+        using var c = await Shop("870012340099");
+        var (storeId, cash, method, _) = await Register(c);
+        var (warehouse, productId) = await StockItem(c);
+        await Adjust(c, warehouse, productId, 650, 4);
+        var variantId = Id((await Call(c, "../variants?productId=" + productId))[0]);
+        var original = await Create(c, "packages", new { variantId, unitId = await UnitId(c, "CX"), factor = 12 });
+        var first = await Call(c, "../sales-orders", new {
+            storeId, complete = true, generalDiscountAmount = 0.01m,
+            items = new[] { new { productId, packageId = original, quantity = 3, unitPrice = 240 } },
+            payments = new[] { new { paymentMethodId = method, amount = 719.99m, receivedAmount = 719.99m } }
+        }, 201);
+        var item = Id(FirstLine(first));
+        (await c.PutAsJsonAsync("../products/" + productId, new {
+            name = "Updated", sku = "ST-none", unitId = await UnitId(c), salePrice = 20
+        })).EnsureSuccessStatusCode();
+        var packageId = await Create(c, "packages", new { variantId, unitId = await UnitId(c, "PC"), factor = 6 });
+        await Create(c, "sales-orders", new {
+            storeId, complete = true,
+            items = Enumerable.Range(0, 100).Select(_ => new { productId, packageId, quantity = 1, unitPrice = 120 }).ToArray(),
+            payments = new[] { new { paymentMethodId = method, amount = 12000, receivedAmount = 12000 } }
+        });
+
+        async Task Check(string units, string net, string profit, string stock, string expectedCash, int sales)
+        {
+            var rank = Assert.Single((await Call(c, "../reports/product-ranking")).EnumerateArray());
+            Assert.Equal(productId, rank.GetProperty("productId").GetGuid());
+            Assert.Equal("Updated", Value(rank, "name"));
+            Assert.Equal(units, Value(rank, "baseQuantity"));
+            Assert.Equal(net, Value(rank, "total"));
+            var totals = await Call(c, "../reports/sales-item-totals?profit=true");
+            Assert.Equal(net, Value(totals, "netSales"));
+            Assert.Equal(profit, Value(totals, "grossProfit"));
+            Assert.Equal(sales, totals.GetProperty("saleCount").GetInt32());
+            Assert.Equal(stock, Value(await Balance(c, warehouse, productId), "quantity"));
+            Assert.Equal(expectedCash, await Current(c, cash));
+        }
+
+        var path = $"../sales-orders/{Id(first)}/returns";
+        async Task ReturnOne(string expected)
+        {
+            var input = new { id = Ids.New(), reason = "Return", items = new[] { new { saleItemId = item, quantity = 1 } } };
+            Assert.Equal(expected, Value(await Call(c, path, input, 201), "amount"));
+            Assert.Equal(input.id, Id(await Call(c, path, input)));
+        }
+
+        await Check("636.0000", "12719.99", "10175.99", "14.0000", "12769.99", 2);
+        await ReturnOne("240.00");
+        await Check("624.0000", "12479.99", "9983.99", "26.0000", "12529.99", 2);
+        await ReturnOne("239.99");
+        await Check("612.0000", "12240.00", "9792.00", "38.0000", "12290.00", 2);
+        await ReturnOne("240.00");
+        await Check("600.0000", "12000.00", "9600.00", "50.0000", "12050.00", 1);
+        Assert.Equal(3, (await Call(c, path)).GetArrayLength());
+    }
+
+    [Fact]
     public async Task SaleLastUnitAcrossRegistersAndOfflineRetry()
     {
         using var c = await Shop("870012340009");
