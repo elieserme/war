@@ -10,6 +10,16 @@ Se houver desconto percentual, o valor monetário devolvido pela API é resultad
 
 Os editores de pedidos [web](../../frontend/src/pages/sales/sale-draft.ts) e [mobile](../../mobile/src/shared/sale.ts) validam os itens e o corpo inicial com [SalesOrderInput](../../frontend/src/api/sales-order.ts). A CI compara as definições nos dois clientes. Use strings decimais, preserve os identificadores e os lotes das filas existentes. O contrato é de entrada e não substitui a leitura dos pedidos.
 
+## Parcelamento por condição
+
+Para usar a condição na web, informe o cliente e selecione uma única forma de pagamento do tipo crediário ou boleto pelo total. Confira a lista e marque **Aplicar condição** antes de concluir. A forma precisa admitir a quantidade proposta e cada parcela deve valer pelo menos um centavo. Sem a marcação, pagamentos mistos, cartões e demais meios seguem as regras da forma escolhida.
+
+A API soma os dias de cada parcela à data de emissão e arredonda os percentuais acumulados em centavos. A diferença entre dois acumulados define cada parcela. Alterar a condição, a emissão ou o total recalcula a proposta com o cadastro vigente. Apenas renomear a condição não altera a proposta já gravada. Para um rascunho anterior à D47 com condição, edite e salve novamente para gerar a proposta.
+
+O campo `schedule` da venda contém a lista com `paymentTermId`, `name`, `dueDate` e `amount`. Para aplicar a lista, envie-a integralmente no único pagamento, com `installments` igual ao tamanho da lista e sem `firstDueDate`. Em `409 payment_schedule_changed`, releia o pedido e revise o plano antes de confirmar. Sem a lista, a impressão digital de reenvios offline anteriores permanece inalterada.
+
+O comprovante de 80 mm e a impressão A4 mostram a previsão de entrega. Antes da conclusão, identificam o parcelamento como proposta. Depois, exibem o cronograma somente se `scheduleApplied` for verdadeiro. Consulte os [testes de confirmação e impressão](../../frontend/src/pages/sales/payment-schedule.test.tsx).
+
 ## Condições comerciais do pedido
 
 A web permite escolher a condição cadastrada com `payment_terms.read` e informar uma previsão de entrega igual ou posterior à emissão. A condição é uma referência comercial. Confira os vencimentos, os meios e as parcelas na conclusão. A previsão não agenda a expedição nem altera a validade do orçamento.

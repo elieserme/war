@@ -1,5 +1,11 @@
 # Financeiro e caixa
 
+## Forma de pagamento da baixa
+
+Na baixa individual ou em lote, selecione a conta e, se desejar, informe como o dinheiro foi pago ou recebido. A forma deve estar ativa e sem conta vinculada ou vinculada à conta escolhida. Trocar a conta limpa a seleção. No lote, a mesma forma vale para todas as parcelas. Para meios distintos, separe os lotes.
+
+Envie `paymentMethodId` na raiz da requisição de baixa. Informar o meio exige `payment_methods.read` além de `financial_titles.settle`. A informação não altera juros, taxas, data ou valor, nem aciona provedores. O extrato mostra o nome gravado na baixa mesmo após renomear o cadastro. O estorno conserva essa referência. Os registros anteriores continuam sem forma informada. A forma prevista na parcela é independente da usada na baixa.
+
 ## Baixa em lote na web
 
 Em **Contas a pagar** ou **Contas a receber**, com `financial_titles.settle`, marque até 100 parcelas abertas ou parciais da mesma loja. A seleção acompanha a paginação e os filtros, inclusive quando uma linha fica oculta. Use **Limpar seleção** para começar de novo. A troca de empresa, usuário ou natureza descarta a seleção.
@@ -18,7 +24,7 @@ No extrato, `openingAdjustment` representa o saldo de abertura da conta se a abe
 
 ## Baixa individual
 
-No título ou na lista de parcelas, escolha a conta, a data efetiva e o principal. O saldo é sugerido e pode ser reduzido para baixa parcial. Confira juros, multa e desconto. O valor movimentado é principal mais juros e multa menos desconto. A API não registra uma forma de pagamento separada nessa operação.
+No título ou na lista de parcelas, escolha a conta, a data efetiva e o principal. O saldo é sugerido e pode ser reduzido para baixa parcial. Confira juros, multa e desconto. O valor movimentado é principal mais juros e multa menos desconto. O registro da forma de pagamento é opcional desde a D47.
 
 A web envia `POST /v1/financial-installments/{id}/settle` com permissão `financial_titles.settle`. Use `id` UUIDv7, `accountId`, `paymentDate` no formato AAAA-MM-DD, `expectedRemaining`, `amount`, `interest`, `fine` e `discount`. Informe valores em strings decimais. A API compara o saldo anterior dentro da transação. O campo opcional `expectedRemaining` não altera a impressão digital quando ausente e não se aplica a lotes. Em `409 installment_changed` ou `invalid_status`, reabra a parcela e confira a situação atual.
 

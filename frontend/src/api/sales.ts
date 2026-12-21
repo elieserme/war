@@ -42,7 +42,10 @@ export type { SalesItem } from './sales-order';
 /** A payment as sent (complete, deliver). */
 export type { SalesPayment } from './payments';
 
-export type SalesOrder = Schema<'SalesOrder'> & Pick<import('./sales-order').SalesOrderInput, 'conditions'>;
+export type SalesOrder = Schema<'SalesOrder'> & Pick<import('./sales-order').SalesOrderInput, 'conditions'> & {
+  schedule?: import('./payments').ScheduledDue[];
+  scheduleApplied?: boolean;
+};
 
 export type PaymentKind = Schema<'PaymentMethod'>['kind'];
 
@@ -55,7 +58,7 @@ export type { CashSession } from './sessions';
 export type FinancialAccount = Schema<'FinancialAccount'>;
 
 /** GET /sales-orders/{id}/print */
-export type SalesPrint = Schema<'SalesPrint'>;
+export type SalesPrint = Omit<Schema<'SalesPrint'>, 'order'> & { order: SalesOrder };
 
 export type PrintParty = NonNullable<Schema<'SalesPrint'>['customer']>;
 
@@ -69,7 +72,7 @@ function useList<T>(resource: string, query: Record<string, string | number> = {
   });
 }
 
-export const usePaymentMethods = () => useList<PaymentMethod>('payment-methods');
+export const usePaymentMethods = (enabled = true) => useList<PaymentMethod>('payment-methods', {}, enabled);
 export const usePaymentTerms = (enabled = true) => useList<PaymentTerm>('payment-terms', { sort: 'name' }, enabled);
 
 // --- Money in cents: the browser computes like the API, without the errors of floats ---

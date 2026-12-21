@@ -1,3 +1,4 @@
+import { SettlementMethod } from './settlement-method';
 import { operationId } from '@/shared/operation-id';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -39,7 +40,7 @@ export function invalidateFinance(queryClient: ReturnType<typeof useQueryClient>
 }
 
 export function settlementBody(values: {
-  accountId: string; paymentDate: string; amount: string; interest: string; fine: string; discount: string;
+  accountId: string; paymentMethodId?: string; paymentDate: string; amount: string; interest: string; fine: string; discount: string;
 }, expectedRemaining: string, id: string) {
   const money = (text: string) => {
     if (!text.trim()) return '0';
@@ -54,7 +55,7 @@ export function settlementBody(values: {
   if (!accountId || !paymentDate || paymentDate > today() || !amount || !interest || !fine || !discount ||
       Number(amount) <= 0 || Number(amount) > Number(expectedRemaining) || Number(discount) > Number(amount) ||
       settlementTotal(values) <= 0) return null;
-  return { id, accountId, paymentDate, amount, interest, fine, discount, expectedRemaining };
+  return { id, accountId, ...(values.paymentMethodId && { paymentMethodId: values.paymentMethodId }), paymentDate, amount, interest, fine, discount, expectedRemaining };
 }
 
 export function SettleDialog({ target: current, onOpenChange }: { target: Settleable | null; onOpenChange: (open: boolean) => void }) {
@@ -66,7 +67,7 @@ export function SettleDialog({ target: current, onOpenChange }: { target: Settle
   const accounts = useAccounts();
   const eligible = accounts.data?.filter((account) => account.active !== false && (account.storeId ?? null) === (target?.storeId ?? null));
 
-  const [values, setValues] = useState({ accountId: '', paymentDate: today(), amount: '', interest: '', fine: '', discount: '' });
+  const [values, setValues] = useState({ accountId: '', paymentMethodId: '', paymentDate: today(), amount: '', interest: '', fine: '', discount: '' });
 
   const [pending, setPending] = useState<ReturnType<typeof settlementBody>>(null);
   const initialized = useRef<string | null>(null);
@@ -79,7 +80,7 @@ export function SettleDialog({ target: current, onOpenChange }: { target: Settle
     if (!accounts.data || initialized.current === current.id) return;
     initialized.current = current.id;
     const account = eligible?.find((each) => each.kind === 'checking') ?? eligible?.[0];
-    setValues({ accountId: account?.id ?? '', paymentDate: today(), amount: moneyInput(current.remaining), interest: '', fine: '', discount: '' });
+    setValues({ accountId: account?.id ?? '', paymentMethodId: '', paymentDate: today(), amount: moneyInput(current.remaining), interest: '', fine: '', discount: '' });
   }, [current, accounts.data, eligible]);
 
   const settle = useMutation({
@@ -124,7 +125,7 @@ export function SettleDialog({ target: current, onOpenChange }: { target: Settle
         <fieldset disabled={!!pending} className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label>Conta</Label>
-            <Select disabled={!!pending} value={values.accountId} onValueChange={(value) => setValues({ ...values, accountId: value })}>
+            <Select disabled={!!pending} value={values.accountId} onValueChange={(value) => setValues({ ...values, accountId: value, paymentMethodId: '' })}>
               <SelectTrigger aria-label="Conta">
                 <SelectValue placeholder="Escolha a conta" />
               </SelectTrigger>
@@ -137,6 +138,9 @@ export function SettleDialog({ target: current, onOpenChange }: { target: Settle
               </SelectContent>
             </Select>
             {eligible?.length === 0 && <p>Nenhuma conta ativa disponível para este título.</p>}
+          </div>
+          <div className="space-y-2">
+            <SettlementMethod accountId={values.accountId} value={values.paymentMethodId} disabled={!!pending} change={(paymentMethodId) => setValues({ ...values, paymentMethodId })} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="settle-date">Data</Label>

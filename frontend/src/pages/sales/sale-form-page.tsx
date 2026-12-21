@@ -300,7 +300,7 @@ export function SaleFormPage() {
                       <SelectItem key={term.id} value={term.id}>{term.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-muted-foreground">Referência comercial. Confira as parcelas ao concluir a venda.</p>
+                <p className="text-xs text-muted-foreground">Confira e aplique as parcelas ao concluir com crediário ou boleto.</p>
               </Field>}
               <Field label="Previsão de entrega" htmlFor="delivery-date">
                 <Input id="delivery-date" type="date" min={draft.issueDate || today()} value={draft.deliveryDate ?? ''} onChange={(event) => set('deliveryDate', event.target.value)} />
@@ -419,6 +419,7 @@ export function SaleFormPage() {
         onOpenChange={setPaying}
         total={totalCents}
         hasCustomer={!!draft.customer}
+        schedule={calculating ? undefined : server?.schedule}
         pending={save.isPending}
         error={save.error ? errorMessage(save.error) : null}
         onConfirm={(payments) => save.mutate({ payments })}

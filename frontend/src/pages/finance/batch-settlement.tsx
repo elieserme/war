@@ -1,3 +1,4 @@
+import { SettlementMethod } from './settlement-method';
 import { useRef, useState } from 'react';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { useAccounts } from '@/api/finance';
@@ -40,11 +41,12 @@ export function batchTotal(rows: Settleable[]) {
   );
 }
 
-function request(rows: Settleable[], accountId: string, paymentDate: string) {
+function request(rows: Settleable[], accountId: string, paymentDate: string, paymentMethodId: string) {
   return {
     id: operationId(),
     accountId,
     paymentDate,
+    ...(paymentMethodId && { paymentMethodId }),
     items: rows.map(({ id, remaining }) => ({
       installmentId: id,
       amount: remaining,
@@ -68,6 +70,7 @@ export function BatchSettlement({
     (a) =>
       a.active !== false && (a.storeId ?? null) === (rows[0].storeId ?? null),
   );
+  const [paymentMethodId, setPaymentMethodId] = useState('');
   const [accountId, setAccountId] = useState('');
   const [paymentDate, setPaymentDate] = useState(today());
   const [pending, setPending] = useState<ReturnType<typeof request> | null>(
@@ -155,7 +158,7 @@ export function BatchSettlement({
           className="h-10 w-full rounded-md border bg-background px-2"
           disabled={!!pending}
           value={accountId}
-          onChange={(event) => setAccountId(event.target.value)}
+          onChange={(event) => { setAccountId(event.target.value); setPaymentMethodId(''); }}
         >
           <option value="">Escolha a conta</option>
           {eligible?.map((account) => (
@@ -171,6 +174,7 @@ export function BatchSettlement({
             <p>Nenhuma conta ativa disponível para essas parcelas.</p>
           )
         )}
+        <SettlementMethod accountId={accountId} value={paymentMethodId} disabled={!!pending} change={setPaymentMethodId} />
         <Label htmlFor="batch-date">Data da baixa</Label>
         <Input
           id="batch-date"
@@ -202,7 +206,7 @@ export function BatchSettlement({
             disabled={mutation.isPending || (!pending && !valid)}
             onClick={() => {
               if (busy.current) return;
-              const body = pending ?? request(rows, accountId, paymentDate);
+              const body = pending ?? request(rows, accountId, paymentDate, paymentMethodId);
               busy.current = true;
               setPending(body);
               mutation.mutate(body);

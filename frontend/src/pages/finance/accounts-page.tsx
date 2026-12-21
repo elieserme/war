@@ -305,6 +305,7 @@ export function StatementPage() {
                     </div>
                     <div className="text-xs text-muted-foreground">
                       {TRANSACTION_KIND[transaction.kind] ?? transaction.kind}
+                      {transaction.paymentMethodName && ' · ' + transaction.paymentMethodName}
                       {(transaction.reversed || transaction.reversedAt) && ' · estornado'}
                     </div>
                   </TableCell>

@@ -18,7 +18,9 @@ internal sealed record CashInput(Guid AccountId = default, Guid? Id = null, deci
     Guid? CategoryId = null, Guid? CostCenterId = null, Guid FromAccountId = default,
     Guid ToAccountId = default, DateOnly? TransferDate = null, DateOnly? PaymentDate = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    decimal? ExpectedRemaining = null);
+    decimal? ExpectedRemaining = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Guid? PaymentMethodId = null);
 internal sealed record FinanceAction(string? Reason = null, Guid? Id = null);
 internal sealed record ImportInput(Guid AccountId, string Ofx);
 internal sealed record MatchInput(Guid? TransactionId);

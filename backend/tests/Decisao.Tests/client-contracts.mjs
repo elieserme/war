@@ -93,9 +93,12 @@ if (process.argv[4] === 'nfce') {
       assert.equal(updated.items[0][key], line[key]);
     }
     const companyBank = await api.post('/financial-accounts', {name: 'Empresa', kind: 'checking'});
-    const batch = {id: '01990be2-3260-77b4-805a-144d9ffe7390', accountId: companyBank.id,
+    const settlementMethod = await api.post('/payment-methods', {name: 'Pix empresa', kind: 'pix', financialAccountId: companyBank.id});
+    const batch = {id: '01990be2-3260-77b4-805a-144d9ffe7390', accountId: companyBank.id, paymentMethodId: settlementMethod.id,
       items: [{installmentId: title.installments[0].id, amount: '10.00', expectedRemaining: '25.00'}]};
-    await assert.rejects(api.post('/financial-installments/settle-batch', {...batch, accountId: account.id}),
+    await assert.rejects(api.post('/financial-installments/settle-batch', {...batch, paymentMethodId: method.id}),
+      error => error.status === 422 && !!error.problem.errors.paymentMethodId);
+    await assert.rejects(api.post('/financial-installments/settle-batch', {...batch, accountId: account.id, paymentMethodId: method.id}),
       error => error.status === 422 && !!error.problem.errors.accountId);
     await api.post('/financial-installments/settle-batch', batch);
     await api.post('/financial-installments/settle-batch', batch);
@@ -106,12 +109,14 @@ if (process.argv[4] === 'nfce') {
     assert.equal((await api.get(parts, {titleId: title.id, status: ['open', 'partial']}))[0].remaining, '15.00');
     assert.equal((await api.get(parts, {titleId: title.id, status: 'open'})).length, 0);
     await assert.rejects(api.get(parts, {status: 'invalid'}), error => error.status === 400);
+    assert.equal(paid.transactions[0].paymentMethodId, settlementMethod.id);
     const original = paid.transactions[0].id;
     const reversal = {id: '01990be2-3260-77b4-805a-144d9ffe7391'};
     const undo = '/financial-transactions/' + original + '/reverse';
     assert.equal((await api.post(undo, reversal)).id, (await api.post(undo, reversal)).id);
     const reversed = await api.get(statementPath);
     assert.deepEqual(reversed.reversedTransactionIds, [original]);
+    assert.equal(reversed.transactions.find(row => row.reversalOf === original).paymentMethodName, 'Pix empresa');
     assert.equal(reversed.closingBalance, '0.00');
     const supplier = await api.post('/partners', {name: 'Fornecedor', personType: 'company', isSupplier: true});
     const order = await api.post('/purchase-orders', {supplierId: supplier.id, storeId: me.stores[0],

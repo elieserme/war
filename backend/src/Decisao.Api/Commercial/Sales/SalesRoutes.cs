@@ -19,7 +19,10 @@ internal sealed record SaleItem(Guid ProductId, decimal Quantity, Guid? Id = nul
     decimal CommissionPercent = 0, Batch[]? Lots = null, string? Notes = null);
 internal sealed record Tender(Guid PaymentMethodId, decimal Amount, int Installments = 1, decimal? ReceivedAmount = null,
     Guid? Id = null, DateOnly? FirstDueDate = null, string? AuthorizationCode = null, string? CardBrand = null,
-    string? PixTxid = null, string? Notes = null);
+    string? PixTxid = null, string? Notes = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ScheduledDue[]? Schedule = null);
+internal sealed record ScheduledDue(Guid PaymentTermId, string Name, DateOnly DueDate, decimal Amount);
 internal sealed record SaleAction(Tender[]? Payments = null, string? Reason = null);
 internal sealed record RefundItem(Guid SaleItemId, decimal Quantity);
 internal sealed record RefundInput(Guid Id, string Reason, RefundItem[] Items,

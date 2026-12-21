@@ -1,3 +1,4 @@
+import type { ScheduledDue } from '@/api/payments';
 /**
  * The payment of a sale (06 §8.1): one or more methods,
  * what is left to pay, the change of the cash and the installments of the credit card. Used by
@@ -6,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Banknote, CreditCard, Landmark, LoaderCircle, QrCode, Receipt, Ticket, Trash2, Wallet } from '@/components/icons';
 import { cents, fromCents, paymentBalance, type PaymentKind, type PaymentMethod, type SalesPayment, usePaymentMethods } from '@/api/sales';
-import { decimalText, formatMoney, parseDecimal } from '@/shared/format';
+import { decimalText, formatDate, formatMoney, parseDecimal } from '@/shared/format';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -55,6 +56,7 @@ export function PaymentDialog({
   onOpenChange,
   total,
   hasCustomer,
+  schedule,
   pos,
   pending,
   error,
@@ -66,6 +68,7 @@ export function PaymentDialog({
   total: number;
   /** A method that generates a receivable (boleto, crediário) needs the customer. */
   hasCustomer: boolean;
+  schedule?: ScheduledDue[];
   /** Only the methods of the PDV. */
   pos?: boolean;
   pending?: boolean;
@@ -76,9 +79,10 @@ export function PaymentDialog({
   const available = useMemo(() => (methods.data ?? []).filter((method) => method.active && (!pos || method.availableInPos)), [methods.data, pos]);
   const [rows, setRows] = useState<Row[]>([]);
 
+  const [accepted, setAccepted] = useState<string | null>(null);
   // A new payment starts empty
   useEffect(() => {
-    if (open) setRows([]);
+    if (open) { setRows([]); setAccepted(null); }
   }, [open]);
 
   const payments = rowsToPayments(rows);
@@ -90,8 +94,14 @@ export function PaymentDialog({
   };
   const update = (key: number, patch: Partial<Row>) => setRows((list) => list.map((row) => (row.key === key ? { ...row, ...patch } : row)));
 
-  const needsCustomer = rows.some((row) => row.method.generatesReceivable) && !hasCustomer;
-  const ready = rows.length > 0 && remaining === 0 && !needsCustomer && rows.every((row) => cents(parseDecimal(row.amount)) > 0);
+  const termMethod = rows.length === 1 && ['store_credit', 'bank_slip'].includes(rows[0].method.kind);
+  const offered = termMethod && schedule?.length && remaining === 0 &&
+    schedule.length <= rows[0].method.maxInstallments && schedule.every((part) => cents(part.amount) > 0) &&
+    schedule.reduce((sum, part) => sum + cents(part.amount), 0) === total ? schedule : null;
+  const key = offered && JSON.stringify([rows[0].key, offered]);
+  const applied = offered && key === accepted ? offered : null;
+  const needsCustomer = rows.some((row) => row.method.generatesReceivable || ['bank_slip', 'store_credit'].includes(row.method.kind)) && !hasCustomer;
+  const ready = (!accepted || !!applied) && rows.length > 0 && remaining === 0 && !needsCustomer && rows.every((row) => cents(parseDecimal(row.amount)) > 0);
 
   return (
     <Dialog open={open} onOpenChange={(value) => !pending && onOpenChange(value)}>
@@ -159,7 +169,7 @@ export function PaymentDialog({
                       />
                     </div>
                   )}
-                  {row.method.maxInstallments > 1 && (
+                  {row.method.maxInstallments > 1 && !applied && (
                     <div className="w-28 space-y-1">
                       <Label className="text-xs">Parcelas</Label>
                       <Select value={String(row.installments)} onValueChange={(value) => update(row.key, { installments: Number(value) })}>
@@ -183,6 +193,17 @@ export function PaymentDialog({
               ))}
             </ul>
           )}
+          {offered && <div className="rounded-md border p-3 text-sm">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" disabled={pending} checked={!!applied} onChange={(event) => setAccepted(event.target.checked ? key : null)} />
+              Aplicar condição {offered[0].name}
+            </label>
+            <div className="mt-2 max-h-32 overflow-auto">
+              {offered.map((due, index) => <div key={index}>{index + 1}ª · {formatDate(due.dueDate)} · {formatMoney(due.amount)}</div>)}
+            </div>
+            {!applied && <p>Sem marcar, valem as parcelas da forma de pagamento.</p>}
+          </div>}
+          {accepted && !applied && <Button variant="outline" type="button" onClick={() => setAccepted(null)}>Parcelamento alterado. Desmarcar e revisar</Button>}
           {needsCustomer && <FormAlert message="Esta forma de pagamento gera conta a receber: informe o cliente da venda." />}
           {remaining < 0 && <FormAlert message="Os pagamentos passam do total. Para troco, use o campo Recebido do dinheiro." />}
           {error && <FormAlert message={error} />}
@@ -191,7 +212,7 @@ export function PaymentDialog({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
             Voltar
           </Button>
-          <Button type="button" disabled={!ready || pending} onClick={() => onConfirm(payments)}>
+          <Button type="button" disabled={!ready || pending} onClick={() => onConfirm(applied ? [{ ...payments[0], installments: applied.length, schedule: applied }] : payments)}>
             {pending && <LoaderCircle className="animate-spin" />}
             Concluir venda
           </Button>
