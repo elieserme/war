@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { reportDateTime } from '@/api/report-calendar';
+import { formatMoney } from '@/shared/format';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,11 +9,23 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { FormAlert } from '@/components/erp/form-alert';
 
 type Plan = {
+  latestInvoice?: {
+    invoiceId: string;
+    startsAt: string;
+    endsAt: string;
+    total: string;
+    paidAt?: string | null;
+    refunded: string;
+  };
+  payerId?: string;
+  monthlyPrice?: string;
+  monthlyStartsAt?: string | null;
+  canSubscribe?: boolean;
   usage?: { activeUsers: number; reservedSeats: number; stores: number };
   plan: 'essencial' | 'empresarial';
   maxUsers: number;
   maxStores: number | null;
-  trialStatus: 'available' | 'active' | 'expired';
+  trialStatus: 'available' | 'active' | 'expired' | 'unavailable';
   trialDays: number;
   trialEndsAt?: string | null;
 };
@@ -20,12 +33,20 @@ const path = '/billing/plan';
 
 export function BusinessTrial({
   scope,
+  payer,
   children,
 }: {
   scope: string;
+  payer?: string;
   children: ReactNode;
 }) {
   const [review, setReview] = useState(false);
+  const [order, setOrder] = useState<{
+    operationId: string;
+    companyId: string;
+    expectedPrice: number;
+    trialEndsAt: string | null;
+  }>();
   const client = useQueryClient();
   const queryKey = ['subscription-plan', scope];
   const current = useQuery({
@@ -35,6 +56,20 @@ export function BusinessTrial({
     gcTime: 0,
     refetchInterval: (query) =>
       query.state.data?.trialStatus === 'active' ? 60000 : false,
+  });
+  const monthly = useMutation({
+    mutationFn: (body: NonNullable<typeof order>) =>
+      api.post(path + '/monthly', body),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey });
+      setOrder(undefined);
+    },
+    onError: async (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        setOrder(undefined);
+        await client.invalidateQueries({ queryKey });
+      }
+    },
   });
   const start = useMutation({
     mutationFn: () => api.post<Plan>(path + '/trial', {}),
@@ -60,7 +95,11 @@ export function BusinessTrial({
     <Card>
       <CardHeader>
         <CardTitle>
-          {active ? 'Empresarial em avaliação' : 'Essencial gratuito'}
+          {plan.monthlyStartsAt && !active
+            ? 'Empresarial mensal'
+            : active
+              ? 'Empresarial em avaliação'
+              : 'Essencial gratuito'}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
@@ -109,7 +148,16 @@ export function BusinessTrial({
             </div>
           </section>
         )}
-        {plan.trialStatus === 'available' ? (
+        {plan.monthlyStartsAt ? (
+          <p>
+            Empresarial mensal · {formatMoney(plan.monthlyPrice ?? '499.00')}{' '}
+            por mês.{' '}
+            {active
+              ? 'A avaliação gratuita continua até o início da cobrança em'
+              : 'Início da cobrança em'}{' '}
+            {reportDateTime(plan.monthlyStartsAt)} (São Paulo).
+          </p>
+        ) : order ? null : plan.trialStatus === 'available' ? (
           <>
             <p>
               Experimente o Empresarial por {plan.trialDays} dias com até 10
@@ -164,6 +212,101 @@ export function BusinessTrial({
                 : 'O Essencial voltou a valer. Usuários e lojas existentes continuam disponíveis. Novos cadastros dependem dos limites do plano.'}
             </p>
           </>
+        )}
+        {!review &&
+          !plan.monthlyStartsAt &&
+          plan.canSubscribe &&
+          payer &&
+          plan.payerId &&
+          plan.monthlyPrice && (
+            <section className="space-y-3 border-t pt-4">
+              {order ? (
+                <>
+                  <p>Empresa pagadora · {payer}</p>
+                  <p>
+                    Empresarial para toda a assinatura ·{' '}
+                    {formatMoney(String(order.expectedPrice))} por mês, com até
+                    10 usuários e lojas ilimitadas.
+                  </p>
+                  <p>
+                    {order.trialEndsAt
+                      ? 'A avaliação permanece gratuita. A cobrança começa em ' +
+                        reportDateTime(order.trialEndsAt) +
+                        ' (São Paulo).'
+                      : 'A cobrança começa na confirmação.'}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      disabled={monthly.isPending}
+                      onClick={() => monthly.mutate(order)}
+                    >
+                      Confirmar contratação mensal
+                    </Button>
+                    <Button
+                      variant="outline"
+                      disabled={monthly.isPending}
+                      onClick={() => {
+                        setOrder(undefined);
+                        monthly.reset();
+                      }}
+                    >
+                      Cancelar
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    monthly.reset();
+                    setOrder({
+                      operationId: crypto.randomUUID(),
+                      companyId: plan.payerId!,
+                      expectedPrice: Number(plan.monthlyPrice),
+                      trialEndsAt: active ? (plan.trialEndsAt ?? null) : null,
+                    });
+                  }}
+                >
+                  Contratar Empresarial por {formatMoney(plan.monthlyPrice)}/mês
+                </Button>
+              )}
+              {monthly.isError && (
+                <FormAlert
+                  message={
+                    monthly.error instanceof ApiError &&
+                    monthly.error.status === 409
+                      ? 'Condições alteradas. Revise o plano antes de confirmar.'
+                      : errorMessage(monthly.error)
+                  }
+                />
+              )}
+            </section>
+          )}
+        {plan.latestInvoice && (
+          <section className="space-y-1 border-t pt-4">
+            <h3 className="font-medium">
+              Última fatura · {formatMoney(plan.latestInvoice.total)}
+            </h3>
+            <p>
+              Período de {reportDateTime(plan.latestInvoice.startsAt)} até{' '}
+              {reportDateTime(plan.latestInvoice.endsAt)} (São Paulo)
+            </p>
+            <p>
+              {plan.latestInvoice.paidAt
+                ? 'Pagamento confirmado em ' +
+                  reportDateTime(plan.latestInvoice.paidAt)
+                : 'Aguardando pagamento'}
+            </p>
+            {Number(plan.latestInvoice.refunded) > 0 && (
+              <p>
+                Reembolso confirmado ·{' '}
+                {formatMoney(plan.latestInvoice.refunded)}
+              </p>
+            )}
+            <p className="break-all text-muted-foreground">
+              Fatura {plan.latestInvoice.invoiceId}
+            </p>
+          </section>
         )}
       </CardContent>
     </Card>

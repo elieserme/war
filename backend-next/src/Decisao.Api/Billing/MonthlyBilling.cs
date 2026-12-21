@@ -1,0 +1,48 @@
+using Decisao.Domain;
+using Decisao.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace Decisao.Api.Billing;
+
+internal static class MonthlyBilling
+{
+    internal static Task<DateTime> Now(AppDbContext db, CancellationToken ct) =>
+        db.Database.SqlQuery<DateTime>($"SELECT clock_timestamp() AS \"Value\"").SingleAsync(ct);
+
+    internal static DateTime Boundary(DateTime anchor, int number)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+        return TimeZoneInfo.ConvertTimeToUtc(TimeZoneInfo.ConvertTimeFromUtc(anchor, zone).AddMonths(number), zone);
+    }
+
+    internal static bool Issue(AppDbContext db, MonthlyContract contract, int number, DateTime now)
+    {
+        var start = Boundary(contract.StartsAt, number);
+        if (start > now) return false;
+        var invoice = new BillingInvoice(contract.TenantId, contract.CompanyId, Ids.New(), contract.Price);
+        db.Add(invoice);
+        db.Add(new MonthlyPeriod(contract.TenantId, contract.CompanyId, number, start,
+            Boundary(contract.StartsAt, number + 1), invoice.Id));
+        return true;
+    }
+
+    internal static async Task Run(NpgsqlDataSource source, Guid actor)
+    {
+        var session = new CompanySession(source);
+        await using var command = source.CreateCommand("SELECT tenant_id, company_id FROM saas.monthly_due()");
+        var scopes = new List<CompanyScope>();
+        await using (var reader = await command.ExecuteReaderAsync())
+            while (await reader.ReadAsync())
+                scopes.Add(new CompanyScope(reader.GetGuid(0), reader.GetGuid(1), actor, Ids.New()));
+        foreach (var scope in scopes)
+            await session.RunAsync(scope, async (db, ct) => {
+                await TenantBilling.Lock(db, ct);
+                var contract = await db.Set<MonthlyContract>().SingleAsync(ct);
+                var now = await Now(db, ct);
+                var number = await db.Set<MonthlyPeriod>().CountAsync(ct);
+                while (Issue(db, contract, number, now)) number++;
+                return number;
+            });
+    }
+}

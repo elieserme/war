@@ -10,7 +10,7 @@ internal sealed record AnnualSeatOrder(Guid OperationId, int Quantity, DateOnly 
 
 internal sealed partial class AuthFlow
 {
-    private async Task<bool> CanManageAnnualSeats() => Owner && await db.Database.SqlQuery<bool>(
+    private async Task<bool> CanManageBilling() => Owner && await db.Database.SqlQuery<bool>(
         $"SELECT reporting.owns_all_companies({user.Id}) AS \"Value\"").SingleAsync(ct);
 
     private static string SeatMoney(decimal value) => value.ToString("F2", CultureInfo.InvariantCulture);
@@ -31,7 +31,7 @@ internal sealed partial class AuthFlow
     internal async Task<IResult> AnnualSeatHistory(Guid? after)
     {
         requestContext.Response.Headers.CacheControl = "no-store";
-        if (!await CanManageAnnualSeats()) return Error(403, "forbidden");
+        if (!await CanManageBilling()) return Error(403, "forbidden");
         if (!await db.Set<AnnualSeatCycle>().AnyAsync(ct)) return Error(404, "not_found");
 
         const int size = 10;
@@ -93,7 +93,7 @@ internal sealed partial class AuthFlow
         requestContext.Response.Headers.CacheControl = "no-store";
         if (quantity < 1 || order?.OperationId == Guid.Empty) return Error(422, "invalid_seat_order");
         if (order != null) await TenantBilling.Lock(db, ct);
-        if (!await CanManageAnnualSeats()) return Error(403, "forbidden");
+        if (!await CanManageBilling()) return Error(403, "forbidden");
 
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "America/Sao_Paulo"));
         var prior = order == null ? null : await db.Set<SeatAddon>()

@@ -15,6 +15,13 @@ AuthRoutes.Register(builder);
 PlatformAuth.Register(builder);
 PaymentNotification.Register(builder);
 var app = builder.Build();
+if (args is ["billing-monthly"])
+{
+    var actor = builder.Configuration.GetValue<Guid>("Billing:Monthly:ActorId");
+    if (actor == Guid.Empty) throw new InvalidOperationException("Missing monthly billing actor.");
+    await MonthlyBilling.Run(app.Services.GetRequiredService<NpgsqlDataSource>(), actor);
+    return;
+}
 if (args is ["platform-admin-create"])
 {
     await PlatformAuth.Provision(app.Services.GetRequiredService<NpgsqlDataSource>());
