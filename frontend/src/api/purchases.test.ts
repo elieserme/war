@@ -1,4 +1,6 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+import { api } from './client';
+import { createNfeImport } from './nfe-import';
 import { initialChoices, nfeImportBody, nfeUnitCost, type NfePreview, unresolved } from './purchases';
 
 const item = (number: number, extra: Partial<NfePreview['items'][number]> = {}): NfePreview['items'][number] => ({
@@ -30,6 +32,25 @@ const preview = {
 } as NfePreview;
 
 describe('the import of the NF-e', () => {
+  test('replays the same receipt operation after losing the response and starts fresh for another review', async () => {
+    const body = nfeImportBody(preview, initialChoices(preview, 'u'), {
+      supplierId: null, warehouseId: 'w', paymentTermId: '', generatePayable: true,
+    });
+    const receipt = { id: 'saved', code: 'REC-000001', status: 'draft' };
+    const send = vi.spyOn(api, 'post').mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue(receipt);
+    try {
+      const submit = createNfeImport();
+      await expect(submit(body)).rejects.toThrow('offline');
+      await expect(submit(body)).resolves.toEqual(receipt);
+      const first = send.mock.calls[0];
+      expect(first).toEqual(['/purchase-receipts/import-nfe', { ...body, id: expect.stringMatching(/^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/) }]);
+      expect(send.mock.calls[1]).toEqual(first);
+      await createNfeImport()(body);
+      expect(send.mock.calls[2][1]).not.toEqual(first[1]);
+    } finally {
+      send.mockRestore();
+    }
+  });
   test('the items found keep their product; the others wait for a choice', () => {
     const choices = initialChoices(preview, 'u-un');
     expect(choices.map(unresolved)).toEqual([false, true, true]);

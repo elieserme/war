@@ -126,13 +126,16 @@ internal sealed partial class CatalogService
             x.UpdateSalePrice ? x.NewSalePrice : null, Allocations: x.Allocations, Unit: (await Find<Unit>(pack.UnitId)).Code);
     }
 
+    private static string PurchaseFingerprint<T>(T input) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input)));
+
     internal async Task<IResult> SavePurchase(string kind, PurchaseInput input, Guid? id = null, Guid? requestId = null,
-        string? invoiceSnapshot = null)
+        string? invoiceSnapshot = null, string? invoiceFingerprint = null)
     {
         PermitPurchase(kind, id == null ? "create" : "update");
         await Lock();
         if (input.Id is Guid key && (!Ids.IsV7(key) || id != null && key != id)) throw Invalid("id");
-        var hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input)));
+        var hash = invoiceFingerprint ?? PurchaseFingerprint(input);
         if (id == null && input.Id != null && await DocumentsOf(kind).SingleOrDefaultAsync(x => x.Id == input.Id, Ct) is { } replay)
         {
             if (replay.ActorId != db.Scope.ActorId || replay.Fingerprint != hash) throw Conflict("operation_conflict");
