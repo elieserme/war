@@ -2,6 +2,18 @@
 
 [Índice](00-overview.md) · [Decisões](DECISIONS.md) · [Próximo capítulo](23-migration-plan.md)
 
+## Reenvio de NFC-e no mobile
+
+O [contrato fiscal mobile](../../backend/tests/Decisao.Tests/mobile-fiscal.mjs) exercita seis vendas no mesmo caixa com a API em loopback e PostgreSQL 18. Repete a combinação original de dinheiro, Pix e cartões, o crediário em duas parcelas e o boleto com vencimento único, tanto conectado quanto em contingência. Após cada POST confirmado, o teste perde a primeira resposta e reinicia o envio da fila.
+
+A CI verifica um documento por venda, o XML arquivado, o troco e o saldo acumulado do caixa. Para D51, compara ainda o cronograma com os títulos e a baixa da entrada. Em contingência exige o mesmo XML assinado e apenas três números locais consumidos. A execução usa certificado sintético, SQLite em memória e nenhum envio à SEFAZ. Mantenha o [aceite físico](26-deployment.md#homologação-da-d51) separado.
+
+Para repetir com as dependências e variáveis da linha de base, execute em `backend/` com a porta local dinâmica (`ASPNETCORE_URLS=http://127.0.0.1:0`).
+
+```sh
+dotnet test tests/Decisao.Tests -c Release -p:ClientContracts=true -p:MobileFiscalContracts=true --filter FullyQualifiedName~MobileFiscalContract
+```
+
 ## Linha de base reproduzível
 
 Fixar os commits e registrar SDK, arquitetura, PostgreSQL, dados de teste e conjunto de clientes. Seguir o [workflow atual](../../.github/workflows/backend.yml) para pré-requisitos e variáveis de teste. A partir de `backend/`, com SDK 11 e banco descartável preparado, executar a suíte funcional.
