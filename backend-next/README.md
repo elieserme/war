@@ -1303,6 +1303,12 @@ Na pagadora, o proprietário de todas as empresas recebe `cancellationOffer` na 
 
 Pela [D33](../docs/architecture/07-saas.md), envie o objeto inteiro da oferta, preservando também `revision`. Para desfazer o cancelamento, envie `restoreOffer` da consulta em `POST /v1/billing/plan/monthly/restore` após revisar o preço e a data original. Não há fatura adicional. No fim do acesso a oferta expira e a resposta 409 exige nova consulta. Se `canSubscribe` estiver disponível novamente, confirme a preço vigente com outro `operationId` e o `previousOperationId` retornado. Não reutilize o identificador anterior. Conceder SELECT e INSERT à API em `saas.monthly_restore` e SELECT ao faturamento. A migration precisa de acesso aos registros históricos sob RLS forçado para associar períodos e cancelamentos à contratação original.
 
+### T13 • Acesso durante a carência
+
+`GET /v1/billing/access` retorna `status` igual a `current`, `grace` ou `read_only` para a assinatura da sessão. Com mensalidade pendente, `dueAt` identifica o vencimento mais antigo e `readOnlyAt` o fim exclusivo da carência, sete dias depois. A consulta do plano inclui `access`. Apenas o proprietário de todas as empresas na pagadora recebe `outstandingInvoice` com a referência e o valor dessa fatura. O aviso da web consulta a situação a cada minuto. A API confere a cada gravação.
+
+Conceder EXECUTE em `saas.oldest_unpaid_monthly()` ao papel da API. A função não aceita argumentos. Seu proprietário precisa ler períodos e baixas do tenant sob RLS forçado. A API permanece sem BYPASSRLS. Distribuir primeiro as versões do mobile e do desktop que mantêm HTTP 423 com `billing_read_only` na fila. Não converter a recusa em descarte ou conflito permanente. Ver [D34 e exceções de acesso](../docs/architecture/07-saas.md).
+
 ### T13 • Reserva de vaga e pagamento simulado
 
 Para os novos cadastros, a [D30](../docs/architecture/07-saas.md) define Essencial gratuito com duas vagas e uma loja. O proprietário consulta `GET /v1/billing/plan` e confirma a avaliação por `POST /v1/billing/plan/trial` com corpo `{}`. As respostas incluem `plan`, `maxUsers`, `maxStores` (nulo ou ausente para lojas ilimitadas), `trialDays`, `trialStatus` (`available`, `active` ou `expired`) e datas quando houver avaliação. Repetir a confirmação não renova o prazo. A página de configurações mantém o fluxo de assinaturas anteriores quando o contrato Essencial não existe.

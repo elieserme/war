@@ -15,6 +15,12 @@ type Cancellation = {
   expectedEnd: string;
 };
 type Plan = {
+  access?: { status: 'current' | 'grace' | 'read_only' };
+  outstandingInvoice?: {
+    invoiceId: string;
+    total: string;
+    dueAt: string;
+  } | null;
   previousOperationId?: string | null;
   restoreOffer?: Cancellation | null;
   cancellationOffer?: Cancellation | null;
@@ -68,6 +74,8 @@ export function BusinessTrial({
     retry: false,
     gcTime: 0,
     refetchInterval: (query) =>
+      query.state.data?.access?.status === 'grace' ||
+      query.state.data?.access?.status === 'read_only' ||
       query.state.data?.trialStatus === 'active' ||
       (query.state.data?.accessEndsAt &&
         query.state.data.plan === 'empresarial')
@@ -454,32 +462,49 @@ export function BusinessTrial({
             )}
           </section>
         )}
-        {plan.latestInvoice && (
+        {plan.outstandingInvoice && (
           <section className="space-y-1 border-t pt-4">
             <h3 className="font-medium">
-              Última fatura · {formatMoney(plan.latestInvoice.total)}
+              Mensalidade em aberto ·{' '}
+              {formatMoney(plan.outstandingInvoice.total)}
             </h3>
             <p>
-              Período de {reportDateTime(plan.latestInvoice.startsAt)} até{' '}
-              {reportDateTime(plan.latestInvoice.endsAt)} (São Paulo)
+              Vencimento em {reportDateTime(plan.outstandingInvoice.dueAt)} (São
+              Paulo)
             </p>
-            <p>
-              {plan.latestInvoice.paidAt
-                ? 'Pagamento confirmado em ' +
-                  reportDateTime(plan.latestInvoice.paidAt)
-                : 'Aguardando pagamento'}
-            </p>
-            {Number(plan.latestInvoice.refunded) > 0 && (
-              <p>
-                Reembolso confirmado ·{' '}
-                {formatMoney(plan.latestInvoice.refunded)}
-              </p>
-            )}
             <p className="break-all text-muted-foreground">
-              Fatura {plan.latestInvoice.invoiceId}
+              Fatura {plan.outstandingInvoice.invoiceId}
             </p>
           </section>
         )}
+        {plan.latestInvoice &&
+          plan.latestInvoice.invoiceId !==
+            plan.outstandingInvoice?.invoiceId && (
+            <section className="space-y-1 border-t pt-4">
+              <h3 className="font-medium">
+                Última fatura · {formatMoney(plan.latestInvoice.total)}
+              </h3>
+              <p>
+                Período de {reportDateTime(plan.latestInvoice.startsAt)} até{' '}
+                {reportDateTime(plan.latestInvoice.endsAt)} (São Paulo)
+              </p>
+              <p>
+                {plan.latestInvoice.paidAt
+                  ? 'Pagamento confirmado em ' +
+                    reportDateTime(plan.latestInvoice.paidAt)
+                  : 'Aguardando pagamento'}
+              </p>
+              {Number(plan.latestInvoice.refunded) > 0 && (
+                <p>
+                  Reembolso confirmado ·{' '}
+                  {formatMoney(plan.latestInvoice.refunded)}
+                </p>
+              )}
+              <p className="break-all text-muted-foreground">
+                Fatura {plan.latestInvoice.invoiceId}
+              </p>
+            </section>
+          )}
       </CardContent>
     </Card>
   );

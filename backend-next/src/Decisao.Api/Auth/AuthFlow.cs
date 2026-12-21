@@ -67,6 +67,10 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
                 await Actor(actor);
                 if (!await Resume(db.Set<LoginSession>().Where(x => x.Id == sid && x.UserId == actor)))
                     return Error(401, "invalid_session");
+                if (!HttpMethods.IsGet(http.Request.Method) &&
+                    http.GetEndpoint()?.Metadata.GetMetadata<AllowedDuringBillingHold>() == null &&
+                    (await BillingState()).Blocked)
+                    return Error(423, "billing_read_only");
             }
             if (HttpMethods.IsGet(http.Request.Method) && (http.Request.Path.StartsWithSegments("/v1/stock") ||
                 http.Request.Path.StartsWithSegments("/v1/sync/changes") ||

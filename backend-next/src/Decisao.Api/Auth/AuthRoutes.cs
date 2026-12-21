@@ -80,7 +80,7 @@ internal static class AuthRoutes
         login.MapPost("/reset-password", (PasswordRequest request, AuthFlow flow) => flow.Reset(request));
         login.MapGet("/invitations/{token}", (string token, AuthFlow flow) => flow.Preview(token));
         login.MapPost("/invitations/{token}/accept", (string token, Acceptance? request, AuthFlow flow) => flow.Accept(token, request));
-        var secure = group.MapGroup("").RequireAuthorization();
+        var secure = group.MapGroup("").RequireAuthorization().WithMetadata(new AllowedDuringBillingHold());
         secure.MapPost("/change-password", (PasswordRequest request, AuthFlow flow) => flow.ChangePassword(request))
             .RequireRateLimiting("login");
         secure.MapGet("/sessions", (AuthFlow flow) => flow.ListSessions());
@@ -90,8 +90,9 @@ internal static class AuthRoutes
         admin.MapFiscal();
         admin.MapGet("/billing/annual-seats/quote", (int quantity, AuthFlow flow) => flow.AnnualSeats(quantity));
         admin.MapPost("/billing/plan/monthly/restore", (AuthFlow flow, CancelMonthlyOrder order) => flow.RestoreMonthly(order));
-        admin.MapPost("/billing/plan/monthly/cancel", (AuthFlow flow, CancelMonthlyOrder order) => flow.CancelMonthly(order));
+        admin.MapPost("/billing/plan/monthly/cancel", (AuthFlow flow, CancelMonthlyOrder order) => flow.CancelMonthly(order)).WithMetadata(new AllowedDuringBillingHold());
         admin.MapPost("/billing/plan/monthly", (AuthFlow flow, MonthlyOrder order) => flow.ConfirmMonthly(order));
+        admin.MapGet("/billing/access", (AuthFlow flow) => flow.AccessStatus());
         admin.MapGet("/billing/plan", (AuthFlow flow) => flow.SubscriptionPlan(false));
         admin.MapPost("/billing/plan/trial", (AuthFlow flow) => flow.SubscriptionPlan(true));
         admin.MapGet("/billing/refund-reviews", (AuthFlow flow) => flow.RefundReviews());

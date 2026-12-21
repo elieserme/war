@@ -136,6 +136,7 @@ internal sealed partial class AuthFlow
             [], [], item.StoreIds.Length == 0, true);
         await LockDirectory(link.CompanyId);
         if (!await Select(link)) return Missing();
+        if ((await BillingState()).Blocked) return Error(423, "billing_read_only");
         if (await Scoped<CompanyUser>().AnyAsync(x => x.UserId == user.Id, ct)) return Error(409, "duplicate");
         var codes = roles.Where(r => item.RoleIds.Contains(r.Id)).Select(r => r.Code).ToArray();
         if (codes.Length != item.RoleIds.Length ||

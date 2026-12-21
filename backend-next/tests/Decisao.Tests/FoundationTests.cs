@@ -178,7 +178,7 @@ public sealed class Database : IAsyncLifetime
             GRANT SELECT, INSERT ON saas.business_trial, saas.monthly_contract, saas.monthly_cancellation, saas.monthly_restore, saas.monthly_period TO {name};
             GRANT SELECT, INSERT ON saas.refund_notice, saas.refund_dismissal TO {name};
             GRANT SELECT, INSERT ON saas.annual_seat_cycle, saas.seat_addon, saas.payment_refund, saas.refund_credit TO {name};
-            GRANT EXECUTE ON FUNCTION saas.tenant_store_count(), saas.monthly_due() TO {name};
+            GRANT EXECUTE ON FUNCTION saas.tenant_store_count(), saas.monthly_due(), saas.oldest_unpaid_monthly() TO {name};
             GRANT EXECUTE ON FUNCTION saas.additional_seats(date) TO {name};
             GRANT SELECT, INSERT ON saas.seat_claim TO {name};
             GRANT UPDATE (expires_at) ON saas.seat_reservation, saas.seat_claim TO {name};
@@ -213,6 +213,23 @@ public sealed class Database : IAsyncLifetime
         cmd.Parameters.AddWithValue("users", users);
         cmd.Parameters.AddWithValue("tenant", tenant);
         Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+    }
+
+    internal async Task AgeMonthly(Guid tenant)
+    {
+        var cs = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN"))
+            { Database = name, Pooling = false };
+        await using var owner = new NpgsqlConnection(cs.ConnectionString);
+        await owner.OpenAsync();
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE saas.monthly_contract SET confirmed_at=confirmed_at-interval '42 days',
+                starts_at=starts_at-interval '42 days' WHERE tenant_id=@tenant;
+            UPDATE saas.monthly_period p SET starts_at=c.starts_at,
+                ends_at=((c.starts_at AT TIME ZONE 'America/Sao_Paulo') + interval '1 month') AT TIME ZONE 'America/Sao_Paulo'
+            FROM saas.monthly_contract c WHERE p.tenant_id=c.tenant_id AND p.tenant_id=@tenant;
+            """, owner);
+        cmd.Parameters.AddWithValue("tenant", tenant);
+        Assert.Equal(2, await cmd.ExecuteNonQueryAsync());
     }
 
     internal async Task AdvanceCancelledPlan(Guid tenant)

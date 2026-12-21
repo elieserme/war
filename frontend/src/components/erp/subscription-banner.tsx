@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { api } from '@/api/client';
+import { api, ApiError } from '@/api/client';
+import { reportDateTime } from '@/api/report-calendar';
 import { useAuth } from '@/auth/auth-context';
 import { AlertTriangle, Clock } from '@/components/icons';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -72,12 +73,12 @@ export const daysLeft = (instant: string | null, now = Date.now()): number =>
   instant ? Math.max(0, Math.ceil((new Date(instant).getTime() - now) / DAY)) : 0;
 
 /** The subscription of the company, shared by the page and the banner (404: none). */
-export function useSubscription() {
+export function useSubscription(enabled = true) {
   const { company } = useAuth();
   return useQuery({
     queryKey: ['subscription', company?.id],
     queryFn: ({ signal }) => api.get<Subscription>('/billing/subscription', undefined, { signal }),
-    enabled: Boolean(company?.id),
+    enabled: enabled && Boolean(company?.id),
     retry: false,
     staleTime: 60_000,
   });
@@ -127,10 +128,37 @@ export function bannerOf(
 }
 
 /** The banner on top of every page while the subscription needs attention. */
+export type MonthlyAccess = {
+  status: 'current' | 'grace' | 'read_only';
+  dueAt?: string | null;
+  readOnlyAt?: string | null;
+};
+
+export function monthlyBanner(access: MonthlyAccess) {
+  if (access.status === 'current') return null;
+  const locked = access.status === 'read_only';
+  return {
+    title: locked ? 'Assinatura somente para leitura' : 'Mensalidade em aberto',
+    text: locked
+      ? 'As consultas continuam disponíveis. As gravações e o envio das operações offline serão retomados após a confirmação dos pagamentos em atraso.'
+      : `A mensalidade venceu em ${reportDateTime(access.dueAt)}. Regularize até ${reportDateTime(access.readOnlyAt)} (São Paulo) para continuar gravando dados.`,
+    danger: locked,
+    pay: false,
+  };
+}
+
 export function SubscriptionBanner() {
-  const { can } = useAuth();
-  const { data } = useSubscription();
-  const banner = bannerOf(data);
+  const { can, company, user } = useAuth();
+  const access = useQuery({
+    queryKey: ['billing-access', company?.id, user?.id],
+    queryFn: ({signal}) => api.get<MonthlyAccess>('/billing/access', undefined, {signal}),
+    enabled: Boolean(company?.id),
+    retry: false,
+    gcTime: 0,
+    refetchInterval: query => query.state.error instanceof ApiError && query.state.error.status === 404 ? false : 60_000,
+  });
+  const { data } = useSubscription(access.error instanceof ApiError && access.error.status === 404);
+  const banner = access.data ? monthlyBanner(access.data) : bannerOf(data);
   if (!banner) return null;
   return (
     <Alert

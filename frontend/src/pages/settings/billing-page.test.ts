@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import { monthlyBanner } from '@/components/erp/subscription-banner';
 import { bannerOf, daysLeft, type Subscription } from './billing-page';
+
+it('shows the seven-day deadline in São Paulo and clears the warning after settlement', () => {
+  const access = {
+    dueAt: '2026-12-25T01:00:00Z',
+    readOnlyAt: '2027-01-01T01:00:00Z',
+  };
+  const grace = monthlyBanner({ ...access, status: 'grace' });
+  expect(grace?.text).toContain('24/12/2026');
+  expect(grace?.text).toContain('31/12/2026');
+  expect(grace?.danger).toBe(false);
+  expect(monthlyBanner({ ...access, status: 'read_only' })?.danger).toBe(true);
+  expect(monthlyBanner({ status: 'current' })).toBeNull();
+});
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = Date.parse('2026-11-16T12:00:00Z');
