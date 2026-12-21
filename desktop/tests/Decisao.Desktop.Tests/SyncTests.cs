@@ -103,8 +103,10 @@ public class SyncEngineTests : IDisposable
         Assert.Equal("recent,waiting", db.Scalar("SELECT group_concat(entity_id) FROM (SELECT entity_id FROM outbox ORDER BY entity_id)"));
     }
 
-    [Fact]
-    public async Task TheQueueGoesInOrderWithConflictsAndRetries()
+    [Theory]
+    [InlineData(503, "unavailable")]
+    [InlineData(423, "billing_read_only")]
+    public async Task TheQueueGoesInOrderWithConflictsAndRetries(int status, string code)
     {
         var bodies = new[] { "first", "second", "third" };
         foreach (var name in bodies)
@@ -117,7 +119,7 @@ public class SyncEngineTests : IDisposable
             "first" => (201, """{"id":"first","name":"first","active":true}"""),
             "second" => (422, FakeApi.ProblemBody("validation_error", "Dados inválidos.",
                 new JsonObject { ["document"] = new JsonArray("CPF inválido.") })),
-            _ => (503, FakeApi.ProblemBody("unavailable", "Fora do ar.")),
+            _ => (status, FakeApi.ProblemBody(code, "Envio temporariamente indisponível.")),
         });
         Assert.Equal(1, await engine.PushAsync());
         var items = engine.Items();

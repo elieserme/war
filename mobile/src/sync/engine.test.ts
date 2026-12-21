@@ -349,12 +349,15 @@ describe('the queue', () => {
     expect(sent.status).toBe('sent');
   });
 
-  it('holds the queue on a 5xx and tries again later', async () => {
+  it.each([
+    [503, 'unavailable'],
+    [423, 'billing_read_only'],
+  ] as const)('holds the queue on %i %s and tries again later', async (status, code) => {
     let fail = true;
     const {http, calls} = fakeApi(
       routes({
         'POST /sales-orders': (_m, _p, o) => {
-          if (fail) throw problem(503, 'unavailable');
+          if (fail) throw problem(status, code);
           return o.body;
         },
       }),
