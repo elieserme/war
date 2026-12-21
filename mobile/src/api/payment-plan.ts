@@ -20,6 +20,10 @@ export function offerSchedule(proposal: ScheduleProposal, amount: string, max: n
   const full = schedule.reduce((sum, part) => sum + BigInt(part.amount.replace('.', '')), BigInt(0));
   if (cents <= BigInt(0) || cents > full) return null;
   if (cents === full) return schedule.every(part => Number(part.amount) > 0) ? schedule : null;
+  return allocateSchedule(schedule, weights, cents);
+}
+
+export function allocateSchedule(schedule: ScheduledDue[], weights: string[] | null | undefined, cents: bigint): ScheduledDue[] | null {
   if (weights?.length !== schedule.length || weights.some(w => !/^\d+\.\d{4}$/.test(w) || Number(w) <= 0)) return null;
   let cumulative = BigInt(0);
   let previous = BigInt(0);

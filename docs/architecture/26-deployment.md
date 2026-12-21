@@ -1,5 +1,12 @@
 # Operação do backend .NET 11
 
+## Homologação da D50
+
+1. Use o aplicativo em aparelho de testes, API da D48 ou posterior, dados simulados, permissões de leitura das condições e venda offline. Sincronize a base, desative a emissão automática e desconecte o aparelho. A D50 não exige nova migration.
+2. Em uma venda de R$ 96,04 com cliente, use R$ 16,06 de entrada Pix simulada e R$ 79,98 no crediário. Aplique 25% em 15 dias e 75% em 45 dias. Compare os vencimentos com a data de São Paulo. Confira R$ 20,00 e R$ 59,98 na tela e no comprovante provisório.
+3. Repita a preparação mudando a conexão antes de salvar. Exija nova conferência. Em outra tentativa online, interrompa a resposta após a gravação. Use **Repetir venda** e confira que não há lançamento local paralelo.
+4. Reinicie o aplicativo e sincronize. Compare as filas antes e depois e confirme uma venda e uma saída de estoque por pedido, sem cobrança externa. Simule divergência de percentuais em outro pedido e verifique o aviso de revisão. Preserve o conteúdo original. Os [testes SQLite](../../mobile/src/sync/sale.test.ts) e de [sincronização](../../mobile/src/sync/engine.test.ts) cobrem as proteções locais.
+
 ## Homologação da D49
 
 1. Valide primeiro a API da D48. A D49 não exige nova migration. Em uma instalação desktop de testes sem NFC-e automática, sincronize cliente, estoque, forma de pagamento e condição de 25% em 15 dias e 75% em 45 dias. Use meios simulados. Consulte as [instruções do PDV](../12-desktop.md#condição-de-pagamento-no-pdv).
@@ -11,7 +18,7 @@
 
 1. Valide a D47 e a API da nova revisão antes de liberar os clientes. A D48 preserva os percentuais no campo de cronograma existente, sem migration adicional. Use dados fictícios e uma conta de teste sem integração bancária.
 2. Faça uma venda de R$ 100,00 com cliente, entrada Pix simulada de R$ 20,02 e saldo em crediário com limite de duas ou mais parcelas. Aplique a condição de 25% em 15 dias e 75% em 45 dias. Confira entrada única e saldo de R$ 79,98 no financeiro. Compare vencimentos e valores de R$ 20,00 e R$ 59,98 com o impresso.
-3. Repita no aplicativo conectado sem NFC-e automática. Simule perda da resposta e repita pela mesma tela. Confira um único pedido, uma saída de estoque, a entrada e duas parcelas abertas. Confira o PDF não fiscal. Com conexão indisponível ou emissão automática, a nova condição deve ficar indisponível. Não altere nem descarte as filas existentes.
+3. Repita no aplicativo conectado sem NFC-e automática. Simule perda da resposta e repita pela mesma tela. Confira um único pedido, uma saída de estoque, a entrada e duas parcelas abertas. Confira o PDF não fiscal. Com emissão automática, a condição fica indisponível. Sem conexão, siga a D50. Não altere nem descarte as filas existentes.
 4. Tente enviar o cronograma do total depois de incluir entrada. Exija `409 payment_schedule_changed` e nenhuma movimentação. Confira também a rejeição de duas linhas a prazo quando uma usa a condição. Veja os [testes integrados](../../backend/tests/Decisao.Tests/client-contracts.mjs).
 
 ## Implantação da D47

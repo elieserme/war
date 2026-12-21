@@ -246,7 +246,7 @@ describe('the queue', () => {
   const sale = (id: string) => ({kind: 'sales_order', entityId: id, method: 'POST' as const, path: '/sales-orders', body: {id}});
   const items = () => db.all<OutboxItem>('select * from outbox order by seq');
 
-  it.each(['insufficient_stock', 'cash_session_review'])('keeps %s through reset, restart and a lost reply', async (code) => {
+  it.each(['insufficient_stock', 'cash_session_review', 'payment_schedule_changed'])('keeps %s through reset, restart and a lost reply', async (code) => {
     const directory = mkdtempSync(join(tmpdir(), 'sale-replay-'));
     const path = join(directory, 'queue.sqlite');
     const original = db;
@@ -284,7 +284,7 @@ describe('the queue', () => {
       expect(pending.status).toBe('conflict');
       expect(JSON.parse(pending.error!)).toMatchObject({
         code,
-        message: expect.stringContaining(code === 'insufficient_stock' ? 'após a reposição' : 'data original'),
+        message: expect.stringContaining(code === 'insufficient_stock' ? 'após a reposição' : code === 'payment_schedule_changed' ? 'não repita a cobrança' : 'data original'),
       });
       expect(await read(db, 'sales_order', body.id)).toEqual(body);
       expect(await db.first('select cursor from sync_state')).toEqual({cursor: 'new'});
