@@ -372,7 +372,7 @@ export function BillingPage() {
   const { company, user } = useAuth();
   const scope = JSON.stringify([company?.id, user?.id]);
   return (
-    <BusinessTrial key={scope} scope={scope}>
+    <BusinessTrial key={scope} scope={scope} payer={company?.tradeName}>
       <AnnualBillingPage />
     </BusinessTrial>
   );

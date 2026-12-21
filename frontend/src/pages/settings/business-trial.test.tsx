@@ -18,7 +18,9 @@ function render() {
   const client = new QueryClient();
   root.render(
     <QueryClientProvider client={client}>
-      <BusinessTrial scope="tenant">Assinatura existente</BusinessTrial>
+      <BusinessTrial scope="tenant" payer="Pagadora">
+        Assinatura existente
+      </BusinessTrial>
     </QueryClientProvider>,
   );
   const click = (label: string) =>
@@ -27,6 +29,85 @@ function render() {
       .click();
   return { root, host, client, click };
 }
+it('reviews payer and preserves the free days on monthly confirmation', async () => {
+  const trialEndsAt = '2026-12-25T01:00:00Z';
+  const plan = {
+    ...essential,
+    trialStatus: 'active',
+    trialEndsAt,
+    payerId: 'payer',
+    monthlyPrice: '499.00',
+    canSubscribe: true,
+  };
+  const get = vi
+    .spyOn(api, 'get')
+    .mockResolvedValueOnce(plan)
+    .mockResolvedValue({
+      ...plan,
+      monthlyStartsAt: trialEndsAt,
+      canSubscribe: false,
+    });
+  const post = vi.spyOn(api, 'post').mockResolvedValue({});
+  const { root, host, client, click } = render();
+  try {
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain('Contratar Empresarial'),
+    );
+    Array.from(host.querySelectorAll('button'))
+      .find((b) => b.textContent?.includes('Contratar Empresarial'))
+      ?.click();
+    await vi.waitFor(() => expect(host.textContent).toContain('Pagadora'));
+    expect(host.textContent).toContain('avaliação permanece gratuita');
+    expect(post).not.toHaveBeenCalled();
+    click('Confirmar contratação mensal');
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain('avaliação gratuita continua'),
+    );
+    expect(post).toHaveBeenCalledWith('/billing/plan/monthly', {
+      operationId: expect.any(String),
+      expectedPrice: 499,
+      companyId: 'payer',
+      trialEndsAt,
+    });
+  } finally {
+    root.unmount();
+    client.clear();
+    get.mockRestore();
+    post.mockRestore();
+  }
+});
+it('shows the last issued invoice and confirmed credit', async () => {
+  const get = vi
+    .spyOn(api, 'get')
+    .mockResolvedValue({
+      ...essential,
+      plan: 'empresarial',
+      trialStatus: 'unavailable',
+      monthlyStartsAt: '2026-12-25T01:00:00Z',
+      monthlyPrice: '499.00',
+      latestInvoice: {
+        invoiceId: 'invoice-01',
+        startsAt: '2026-12-25T01:00:00Z',
+        endsAt: '2027-01-25T01:00:00Z',
+        total: '499.00',
+        paidAt: '2026-12-26T01:00:00Z',
+        refunded: '12.00',
+      },
+    });
+  const { root, host, client } = render();
+  try {
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain('Fatura invoice-01'),
+    );
+    expect(host.textContent).toContain('Pagamento confirmado');
+    expect(host.textContent).toContain('Reembolso confirmado');
+    expect(host.textContent).not.toContain('Avaliar Empresarial');
+  } finally {
+    root.unmount();
+    client.clear();
+    get.mockRestore();
+  }
+});
 it('requires confirmation and does not start or extend a trial on page load', async () => {
   const get = vi.spyOn(api, 'get').mockResolvedValue(essential);
   const post = vi.spyOn(api, 'post').mockResolvedValue({

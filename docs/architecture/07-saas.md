@@ -24,6 +24,14 @@ A avaliação libera dez usuários e lojas ilimitadas durante 14 dias consecutiv
 
 Na expiração, sem contratação, os limites do Essencial voltam a valer sem depender de um job. Usuários, reservas válidas, lojas existentes e respectivos dados são preservados. Bloquear somente aumentos de uso que excedam os limites. O [teste de integração](../../backend-next/tests/Decisao.Tests/BusinessTrialTests.cs) cobre o cadastro, a autorização, a última vaga, pedidos simultâneos, expiração e preservação de acessos.
 
+### Empresarial mensal
+
+A D31 preserva até o último instante dos 14 dias gratuitos. Sem avaliação ativa, a contratação inicia imediatamente o primeiro ciclo. O fluxo adota a autoridade financeira da D22 e identifica a empresa em sessão como pagadora na revisão. O pedido fixa o preço mensal de R$ 499,00 e o fim da avaliação exibido. Se o prazo mudar antes da confirmação, a API exige nova revisão. Reenviar a mesma operação devolve o comprovante original. Outra contratação recebe conflito.
+
+A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/20261221010845_MonthlyBusinessPlan.cs) cria `saas.monthly_contract`, com chave por tenant, vínculo à assinatura e chave alternativa com a pagadora. RLS força leitura por tenant e inclusão pela pagadora com verificação do solicitante. Em `saas.monthly_period`, a chave por tenant e número do ciclo impede duplicação. A referência composta ao contrato fixa a pagadora e o índice único vincula uma fatura por período. RLS restringe os períodos à empresa do tenant. Ambos são imutáveis para a aplicação, auditados e sem réplica offline.
+
+O [processador](../../backend-next/src/Decisao.Api/Billing/MonthlyBilling.cs) usa o aniversário mensal em São Paulo, limitado ao último dia quando necessário, sempre a partir da data original. A primeira fatura imediata participa da transação da contratação. Nos demais casos o comando periódico registra os ciclos iniciados, sem antecipar cobrança. O acesso ao Empresarial independe do horário de execução do comando. A integração externa, a política de atraso e o cancelamento ainda exigem validação antes da operação comercial.
+
 ### Consumo da assinatura
 
 O proprietário consulta o total do tenant. A contagem de vagas usa as mesmas chaves de identidade da D17. Um convite pendente para um usuário já contabilizado não aumenta a ocupação e o aceite de uma reserva transfere uma vaga para a contagem de ativos. O [agregado de lojas](../../backend-next/src/Decisao.Infrastructure/Migrations/20261221010217_TenantStoreUsage.cs) usa o contexto do tenant sem aceitar identificador externo. A tela mostra quando a ocupação excede o plano e preserva os totais reais, mesmo acima da franquia.

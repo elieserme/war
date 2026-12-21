@@ -4,6 +4,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Infrastructure;
 
+internal sealed record MonthlyContract(Guid TenantId, Guid CompanyId, Guid RequestedBy, Guid OperationId,
+    DateTime ConfirmedAt, DateTime StartsAt, decimal Price) : ITenantRow;
+internal sealed record MonthlyPeriod(Guid TenantId, Guid CompanyId, int Number, DateTime StartsAt,
+    DateTime EndsAt, Guid InvoiceId) : ICompanyRow;
+
 internal static class SignupPlan
 {
     internal static readonly Guid Essential = Guid.Parse("019d7d26-dce5-7662-8ef6-d602096940a1");
@@ -52,6 +57,24 @@ internal static class BillingModel
         trial.HasOne<Subscription>().WithOne().HasForeignKey<BusinessTrial>(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         foreach (var property in trial.Metadata.GetProperties())
             property.SetColumnName(JsonNamingPolicy.SnakeCaseLower.ConvertName(property.Name));
+
+        var contract = model.Entity<MonthlyContract>();
+        contract.ToTable("monthly_contract", "saas", t => t.HasCheckConstraint("ck_monthly_terms",
+            "price = 499 AND starts_at >= confirmed_at"));
+        contract.HasKey(x => x.TenantId);
+        contract.HasAlternateKey(x => new { x.TenantId, x.CompanyId });
+        contract.Property(x => x.Price).HasPrecision(18, 2);
+        contract.HasOne<Subscription>().WithOne().HasForeignKey<MonthlyContract>(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        contract.HasOne<Company>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId }).OnDelete(DeleteBehavior.Restrict);
+
+        var period = model.Entity<MonthlyPeriod>();
+        period.ToTable("monthly_period", "saas", t => t.HasCheckConstraint("ck_monthly_period",
+            "number >= 0 AND ends_at > starts_at"));
+        period.HasKey(x => new { x.TenantId, x.Number });
+        period.HasOne<MonthlyContract>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId })
+            .HasPrincipalKey(x => new { x.TenantId, x.CompanyId }).OnDelete(DeleteBehavior.Restrict);
+        period.HasOne<BillingInvoice>().WithOne().HasForeignKey<MonthlyPeriod>(x => new { x.TenantId, x.CompanyId, x.InvoiceId })
+            .OnDelete(DeleteBehavior.Restrict);
 
         var seat = model.Entity<SeatReservation>();
         seat.ToTable("seat_reservation", "saas");
@@ -115,7 +138,7 @@ internal static class BillingModel
         dismissal.Property(x => x.CumulativeAmount).HasPrecision(18, 2);
         dismissal.Property(x => x.Reason).HasMaxLength(500);
 
-        foreach (var entity in new[] { plan.Metadata, seat.Metadata, claim.Metadata, bill.Metadata, paid.Metadata, refund.Metadata, credit.Metadata, notice.Metadata, dismissal.Metadata })
+        foreach (var entity in new[] { contract.Metadata, period.Metadata, plan.Metadata, seat.Metadata, claim.Metadata, bill.Metadata, paid.Metadata, refund.Metadata, credit.Metadata, notice.Metadata, dismissal.Metadata })
             foreach (var property in entity.GetProperties())
                 property.SetColumnName(JsonNamingPolicy.SnakeCaseLower.ConvertName(property.Name));
     }
@@ -142,7 +165,8 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
             if (current != null && current.ExpiresAt >= expiresAt) return true;
             var plan = await db.Set<Subscription>().SingleAsync(token);
             var limit = plan.PlanVersionId == SignupPlan.Essential &&
-                await db.Set<BusinessTrial>().AnyAsync(x => x.StartedAt <= now && now < x.EndsAt, token)
+                (await db.Set<BusinessTrial>().AnyAsync(x => x.StartedAt <= now && now < x.EndsAt, token)
+                 || await db.Set<MonthlyContract>().AnyAsync(x => x.StartsAt <= now, token))
                 ? SignupPlan.BusinessUsers : plan.UserLimit;
             var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(now, "America/Sao_Paulo"));
             var additional = await db.Database.SqlQuery<long>(
