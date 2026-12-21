@@ -410,8 +410,9 @@ public static class SaleStore
         var totals = draft.Totals();
         if (draft.Remaining != 0)
             throw new InvalidOperationException("Os pagamentos não fecham o total da venda.");
-        if (nfce && draft.Plan != null)
-            throw new InvalidOperationException("O parcelamento por condição requer venda sem NFC-e automática.");
+        var fiscalSetup = nfce ? SignedNfce.Setup(db) : null;
+        if (nfce && draft.Plan != null && fiscalSetup == null)
+            throw new InvalidOperationException("O parcelamento por condição requer o perfil fiscal de NFC-e SP.");
         var at = DateTimeOffset.Now;
         var id = UuidV7.New();
         var change = draft.Change;
@@ -446,7 +447,7 @@ public static class SaleStore
             body["provisionalCode"] = code;
             SyncEngine.Enqueue(db, "sales_order", id, body);
             ContingencyNote? note = null;
-            if (nfce && SignedNfce.Setup(db) is { } setup)
+            if (fiscalSetup is { } setup)
                 return new SavedSale(id, code, totals.Total, change)
                 {
                     SignedLines = SignedNfce.Save(db, setup, storeId, id, draft, at, disconnected, certificate)

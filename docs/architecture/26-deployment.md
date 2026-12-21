@@ -1,5 +1,12 @@
 # Operação do backend .NET 11
 
+## Homologação da D51
+
+1. Em testes, atualize primeiro a API e depois desktop e mobile. Não há nova migration. Sincronize condições, formas, catálogo e perfil fiscal SP do próprio terminal. Confira série central, série exclusiva de contingência, A1 de teste e permissões de venda offline, leitura das condições, leitura e emissão fiscal.
+2. Ative NFC-e automática. Com cliente identificado, registre entrada em dinheiro e saldo em crediário com duas parcelas. Repita com boleto de vencimento único. Confira o [XML esperado](17-fiscal.md#parcelamento-na-nfc-e-sp), o troco, os títulos em aberto e a baixa apenas da entrada.
+3. Repita sem rede. Reinicie o caixa, simule perda da resposta ao sincronizar e confira a mesma chave, XML, numeração e uma só venda, sem duplicar estoque ou títulos. Se a condição divergir, preserve a fila e revise o conflito. Não refaça a venda.
+4. Sem perfil fiscal, verifique que a opção fica indisponível. Testes locais com simuladores não comprovam autorização. Antes de uso real, validar em equipamento físico e homologação dedicada da SEFAZ SP.
+
 ## Homologação da D50
 
 1. Use o aplicativo em aparelho de testes, API da D48 ou posterior, dados simulados, permissões de leitura das condições e venda offline. Sincronize a base, desative a emissão automática e desconecte o aparelho. A D50 não exige nova migration.

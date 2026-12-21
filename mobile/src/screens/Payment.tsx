@@ -91,7 +91,13 @@ function PaymentForm() {
   const offline = calcError instanceof NetworkError || (disconnected && !server && !calcError);
   const offlineSale = offline && !!writer;
   const localMode = disconnected || offline;
-  const allowTerms = index >= 0 && !!cart.customer && !nfce && (!can('fiscal.issue') || autoNfce.isSuccess) &&
+  const fiscalPlan = useQuery({
+    queryKey: ['nfce-plan', company?.id, storeId],
+    enabled: nfce && !!writer && can('fiscal.read'),
+    networkMode: 'always',
+    queryFn: async () => !!writer && !!(await terminal(writer.db)),
+  });
+  const allowTerms = index >= 0 && !!cart.customer && (!nfce || (!!writer && can('fiscal.read') && fiscalPlan.data === true)) && (!can('fiscal.issue') || autoNfce.isSuccess) &&
     (!localMode || !!writer) && can('payment_terms.read');
   const terms = useQuery({
     queryKey: ['payment-terms', company?.id, 'checkout', localMode ? 'local' : 'api'],
@@ -144,11 +150,13 @@ function PaymentForm() {
         const planned = {...cartToBody(cart, storeId as string), complete: true,
           conditions: {paymentTermId: term, deliveryDate: null}, payments: applySchedule(payments, index, applied)};
         const request = {...planned, id: saleId.of(planned)};
-        if (localMode) {
+        if (localMode || nfce) {
+          if (nfce && !localMode && (calculating || calcError)) throw calcError ?? new TerminalError('Aguarde o cálculo da venda.');
           if (!writer || !user) throw new NetworkError();
           const order = await recordSale(writer.db, writer.engine, {
             id: request.id, cart, storeId: request.storeId, sellerId: user.id, payments: planned.payments,
-            deviceNumber: writer.deviceNumber, now: new Date(),
+            deviceNumber: writer.deviceNumber, now: new Date(), nfce,
+            signed: nfce ? {offline: localMode, random: bytes => Crypto.getRandomValues(bytes)} : undefined,
           });
           writer.wake();
           return {order, local: true};

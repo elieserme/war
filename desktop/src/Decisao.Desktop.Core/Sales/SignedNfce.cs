@@ -75,11 +75,15 @@ public static class SignedNfce
         var methods = SaleStore.PosPaymentMethods(db).ToDictionary(m => m.Id);
         var payments = draft.Payments.Select(p =>
         {
+            var plan = draft.Plan;
+            var scheduled = plan != null && plan.PaymentId == p.Id;
+            var count = scheduled ? plan!.Dues.Length : p.Installments;
             if (!methods.TryGetValue(p.MethodId, out var method) || p.Received > p.Amount && !method.AllowsChange ||
-                method.MaxInstallments > 0 && p.Installments > method.MaxInstallments)
+                scheduled != (method.Kind is "store_credit" or "bank_slip") ||
+                method.MaxInstallments > 0 && count > method.MaxInstallments)
                 throw new InvalidOperationException("Confira a forma de pagamento da NFC-e.");
             return new RetailPayment(Guid.Parse(p.Id), method.Kind, p.Amount / 100m,
-                (p.Received > 0 ? p.Received : p.Amount) / 100m, p.Installments);
+                (p.Received > 0 ? p.Received : p.Amount) / 100m, count);
         }).ToArray();
         var totals = draft.Totals();
         var details = RetailPayment.Details(payments, totals.Total / 100m);

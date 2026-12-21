@@ -10,6 +10,7 @@ public static class ContingencyDanfe
 {
     public static string PaymentName(string code) => code switch
     {
+        "05" => "Crediário", "15" => "Boleto",
         "01" => "Dinheiro", "03" => "Crédito", "04" => "Débito", "17" or "20" => "Pix",
         _ => "Pagamento"
     };

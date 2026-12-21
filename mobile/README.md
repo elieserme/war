@@ -33,6 +33,8 @@ npx expo-doctor
 
 ## Parcelamento online e offline
 
+Com NFC-e automática, a condição exige o [perfil SP de homologação](../docs/architecture/26-deployment.md#homologação-da-d51), sincronização, `sales.offline`, `payment_terms.read` e `fiscal.read`. Confira e aplique a condição antes de concluir. Mesmo conectado, acompanhe a venda e o documento pela fila local. Em contingência, preserve o XML e aguarde a sincronização sem repetir a venda.
+
 Informe o cliente e adicione um crediário ou boleto. Se houver entrada, informe-a antes e deixe somente o saldo para a forma a prazo. Com permissão `payment_terms.read` e sem emissão automática de NFC-e, escolha a condição, confira as parcelas e toque em **Aplicar condição**. Se perder a resposta do envio online, mantenha a tela aberta e use **Repetir venda**. Ao sair, confira o histórico antes de registrar outra venda. Veja o [roteiro de homologação](../docs/architecture/26-deployment.md#homologação-da-d48).
 
 Sem conexão, use uma base já sincronizada com `sales.offline`. Confira o aviso **Condição sincronizada no aparelho** e valide as datas e os valores antes de concluir. Se a conexão mudar durante a revisão, confirme novamente a condição. O comprovante local é provisório. Verifique a fila depois de reconectar. Em `payment_schedule_changed`, preserve o lançamento e solicite revisão do acordo sem repetir a venda ou a cobrança. Consulte o [teste offline](../docs/architecture/26-deployment.md#homologação-da-d50).
