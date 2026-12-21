@@ -20,6 +20,8 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {Block, Button, Input, Modal, Text} from '../components';
 import Notice from '../components/erp/Notice';
 import {api, ApiError, errorMessage, NetworkError} from '../api/client';
+import {applySchedule, creditIndex, offerSchedule} from '../api/payment-plan';
+import type {SalesOrderInput} from '../api/sales-order';
 import {useCurrentCash, usePaymentMethods, useServerTotals} from '../api/sales';
 import type {PaymentMethod, SalesOrder} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
@@ -46,8 +48,14 @@ const CARDS = ['credit_card', 'debit_card'];
 let sequence = 0;
 
 export default function Payment() {
+  const {company, user} = useAuth();
+  const {storeId} = useStore();
+  return <PaymentForm key={[company?.id, user?.id, storeId].join('/')} />;
+}
+
+function PaymentForm() {
   const {t} = useTranslation();
-  const {can, user} = useAuth();
+  const {can, user, company} = useAuth();
   const {db} = useSyncHandles();
   const writer = useOfflineWriter('sales.offline');
   const {storeId} = useStore();
@@ -60,7 +68,10 @@ export default function Payment() {
   const nfce = can('fiscal.issue') && autoNfce.data === true;
 
   const methods = usePaymentMethods();
-  const {server, error: calcError, calculating} = useServerTotals(cart, storeId);
+  const [term, setTerm] = useState('');
+  const [accepted, setAccepted] = useState('');
+  const [retry, setRetry] = useState<SalesOrderInput | null>(null);
+  const {server, error: calcError, calculating} = useServerTotals(cart, storeId, term);
   const total = server ? cents(server.total) : cartTotals(cart).total;
 
   const [rows, setRows] = useState<PaymentRow[]>([]);
@@ -73,18 +84,31 @@ export default function Payment() {
   const hasCash = rows.some((row) => row.method.kind === 'cash');
   const cash = useCurrentCash(storeId, hasCash);
   const cashClosed = hasCash && cash.isSuccess && !cash.data;
-  const needsCustomer = rows.find((row) => row.method.generatesReceivable) && !cart.customer;
-  const badDue = rows.some((row) => row.method.generatesReceivable && !row.firstDueDate);
+  const index = creditIndex(rows.map(row => row.method));
+  const needsCustomer = !cart.customer && rows.find(row => row.method.generatesReceivable || ['store_credit', 'bank_slip'].includes(row.method.kind));
   const disconnected = useOffline();
   const offline = calcError instanceof NetworkError || (disconnected && !server && !calcError);
   const offlineSale = offline && !!writer;
+  const allowTerms = index >= 0 && !!cart.customer && !nfce && (!can('fiscal.issue') || autoNfce.isSuccess) &&
+    !disconnected && !offline && can('payment_terms.read');
+  const terms = useQuery({
+    queryKey: ['payment-terms', company?.id, 'checkout'],
+    enabled: allowTerms,
+    queryFn: () => api.get<{id: string; name: string; active: boolean}[]>('/payment-terms', {active: true, size: 200}),
+  });
+  const offer = term && allowTerms && server && remaining === 0 && server.schedule?.[0]?.paymentTermId === term ?
+    offerSchedule(server, payments[index].amount, rows[index].method.maxInstallments) : null;
+  const review = offer ? JSON.stringify([payments, offer]) : '';
+  const applied = offer && accepted === review ? offer : null;
+  const badDue = rows.some((row, i) => !(applied && i === index) && row.method.generatesReceivable && !row.firstDueDate);
   // Why the NFC-e of a sale kept waits for the connection (no certificate, the PDV not registered)
   const contingencyGap = useQuery({
     queryKey: ['nfce-contingency', 'unready'],
     queryFn: async () => await terminal(writer!.db) ? null : unready(writer!.db, new Date()),
     enabled: offlineSale && nfce,
   });
-  const ready =
+  const ready = !!retry || (
+    (!term || !!applied) &&
     (!can('fiscal.issue') || autoNfce.isSuccess) &&
     rows.length > 0 &&
     remaining === 0 &&
@@ -92,7 +116,7 @@ export default function Payment() {
     !badDue &&
     !cashClosed &&
     (!offline || offlineSale) &&
-    rows.every((row) => cents(parseDecimal(row.amount)) > 0);
+    rows.every((row) => cents(parseDecimal(row.amount)) > 0));
 
   const add = (method: PaymentMethod) => {
     const key = `pay-${++sequence}`;
@@ -109,6 +133,15 @@ export default function Payment() {
   const [saleId] = useState(resendId);
   const finish = useSubmit({
     mutationFn: async (): Promise<{order: SalesOrder; local: boolean}> => {
+      if (retry) return {order: await api.post<SalesOrder>('/sales-orders', retry), local: false};
+      if (term) {
+        if (!applied || !allowTerms) throw new TerminalError('Confira novamente o parcelamento.');
+        const planned = {...cartToBody(cart, storeId as string), complete: true,
+          conditions: {paymentTermId: term, deliveryDate: null}, payments: applySchedule(payments, index, applied)};
+        const request = {...planned, id: saleId.of(planned)};
+        setRetry(request);
+        return {order: await api.post<SalesOrder>('/sales-orders', request), local: false};
+      }
       // The id of the app: a sale sent again (the answer lost) is the same sale
       const body = {...cartToBody(cart, storeId as string), payments, complete: true};
       const id = saleId.of(body);
@@ -152,6 +185,13 @@ export default function Payment() {
       navigation.reset({index: 1, routes: [{name: 'Home'}, {name: 'SaleDone', params: {id: order.id, change: order.changeAmount, local, nfce}}]});
     },
     onError: (error) => {
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408) {
+        setRetry(null);
+        if (error.code === 'payment_schedule_changed') {
+          setAccepted('');
+          queryClient.invalidateQueries({queryKey: ['sales-orders']});
+        }
+      }
       if (error instanceof ApiError && error.code === 'insufficient_stock') {
         navigation.popTo('Cart', {short: shortLines(error.problem.errors, cart.lines)});
       } else if (error instanceof ApiError && error.code === 'cash_session_required') {
@@ -174,6 +214,16 @@ export default function Payment() {
     </Block>
   );
 
+  if (retry) return (
+    <Block padding={sizes.padding}>
+      <Notice tone="warning" message={finish.isPending ? 'Enviando venda…' :
+        'Resposta incerta. Repita a mesma venda online. Se sair, confira o histórico antes de registrar outra. Operação ' + retry.id} />
+      <Button gradient={gradients.primary} disabled={finish.isPending} onPress={() => finish.mutate()}>
+        <Text white bold>Repetir venda</Text>
+      </Button>
+    </Block>
+  );
+
   return (
     <Block>
       <Block scroll padding={sizes.padding} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingBottom: sizes.xxl}}>
@@ -185,7 +235,7 @@ export default function Payment() {
 
         {offline ? <Notice tone="warning" message={offlineSale ? t('cart.offlineSale') : t('cart.offline')} /> : null}
         {offlineSale && nfce && contingencyGap.data ? <Notice tone="warning" message={t('payment.nfceLater', {reason: contingencyGap.data})} /> : null}
-        {needsCustomer ? <Notice tone="warning" message={t('payment.needsCustomer', {method: rows.find((r) => r.method.generatesReceivable)?.method.name})} /> : null}
+        {needsCustomer ? <Notice tone="warning" message={t('payment.needsCustomer', {method: needsCustomer.method.name})} /> : null}
         {cashClosed ? (
           <Block flex={0} marginBottom={sizes.sm}>
             <Notice tone="warning" message={t('payment.cashClosed')} />
@@ -231,7 +281,7 @@ export default function Payment() {
                 onChangeText={(received) => patch(row.key, {received})}
               />
             ) : null}
-            {row.method.maxInstallments > 1 ? (
+            {row.method.maxInstallments > 1 && !(applied && rows[index] === row) ? (
               <Block row flex={0} align="center" justify="space-between" marginBottom={sizes.s}>
                 <Text size={13} semibold>{t('payment.installments')}</Text>
                 <Block row flex={0} align="center">
@@ -278,7 +328,7 @@ export default function Payment() {
                 onChangeText={(authorizationCode) => patch(row.key, {authorizationCode})}
               />
             ) : null}
-            {row.method.generatesReceivable ? (
+            {row.method.generatesReceivable && !(applied && rows[index] === row) ? (
               <Input
                 label={t('payment.firstDue')}
                 value={dueText[row.key] ?? ''}
@@ -294,6 +344,31 @@ export default function Payment() {
           </Block>
         ))}
 
+        {allowTerms && terms.data?.length ? (
+          <Block card flex={0} marginBottom={sizes.sm}>
+            <Text semibold>Condição de pagamento online</Text>
+            {terms.data.filter(item => item.active).map(item => (
+              <Button key={item.id} outlined primary onPress={() => {setTerm(item.id); setAccepted('');}}>
+                <Text primary>{item.name}</Text>
+              </Button>
+            ))}
+          </Block>
+        ) : null}
+        {term ? (
+          <Block card flex={0} marginBottom={sizes.sm}>
+            {offer ? (
+              <>
+                <Text semibold>{offer[0].name} · {formatMoney(payments[index].amount)}</Text>
+                {offer.map((part, i) => <Text key={i}>{formatDate(part.dueDate)} · {formatMoney(part.amount)}</Text>)}
+                <Button outlined primary onPress={() => setAccepted(applied ? '' : review)}>
+                  <Text primary>{applied ? 'Desmarcar condição' : 'Aplicar condição'}</Text>
+                </Button>
+              </>
+            ) : <Notice tone="warning" message={calculating ? 'Calculando parcelas…' :
+              'Confira a conexão, o cliente, o total e o limite de parcelas. Use apenas um crediário ou boleto.'} />}
+            <Button onPress={() => {setTerm(''); setAccepted('');}}><Text primary>Remover condição</Text></Button>
+          </Block>
+        ) : null}
         {methods.isError ? <Notice message={errorMessage(methods.error)} /> : null}
         <Button outlined primary disabled={!methods.data} onPress={() => setChoosing(true)}>
           {methods.isPending ? (

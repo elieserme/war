@@ -137,6 +137,27 @@ if (process.argv[4] === 'nfce') {
     assert.equal((await api.post('/sales-orders', order)).status, 'completed');
     assert.equal((await api.post('/sales-orders', order)).id, order.id);
     const job = feed.changes.find(row => row.entity === 'service_order').data;
+    const {offerSchedule, applySchedule} = await import(new URL('mobile/src/api/payment-plan.ts', root));
+    const term = await api.post('/payment-terms', {name: 'Entrada e saldo', installments: [
+      {days: 15, percent: 25}, {days: 45, percent: 75}]});
+    const credit = await api.post('/payment-methods', {name: 'Crediário', kind: 'store_credit',
+      generatesReceivable: true, maxInstallments: 2});
+    const mixed = {channel: 'mobile', storeId: order.storeId, customerId: job.customerId, items: order.items,
+      conditions: {paymentTermId: term.id, deliveryDate: null}};
+    const proposal = await api.post('/sales-orders/calculate', mixed);
+    const schedule = offerSchedule(proposal, '10.02', 2);
+    assert.deepEqual(schedule.map(p => p.amount), ['2.51', '7.51']);
+    const requestMixed = {...mixed, id: '01990be2-3260-77b4-805a-144d9ffe7392', complete: true,
+      payments: applySchedule([{...order.payments[0], amount: '4.88'},
+        {paymentMethodId: credit.id, amount: '10.02', installments: 1}], 1, schedule)};
+    const saved = await api.post('/sales-orders', requestMixed);
+    assert.equal(saved.scheduleApplied, true);
+    assert.deepEqual(saved.schedule, schedule);
+    assert.equal((await api.post('/sales-orders', requestMixed)).id, saved.id);
+    const dues = await api.get('/financial-installments', {sourceId: saved.id});
+    assert.equal(dues.length, 3);
+    assert.deepEqual(dues.map(p => p.paidAmount), ['4.88', '0.00', '0.00']);
+    assert.deepEqual(dues.map(p => p.remaining), ['0.00', '2.51', '7.51']);
     const ticket = {id: '01990be2-3260-77b4-805a-144d9ffe7367', customerId: job.customerId, storeId: me.stores[0],
       priority: 'normal', serviceLocation: 'in_store', reportedIssue: 'Bateria', items: [], equipments: [],
       offlineAt: new Date().toISOString(), answers: []};

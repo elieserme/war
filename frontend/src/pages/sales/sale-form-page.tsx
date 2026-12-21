@@ -420,6 +420,7 @@ export function SaleFormPage() {
         total={totalCents}
         hasCustomer={!!draft.customer}
         schedule={calculating ? undefined : server?.schedule}
+        scheduleWeights={server?.scheduleWeights}
         pending={save.isPending}
         error={save.error ? errorMessage(save.error) : null}
         onConfirm={(payments) => save.mutate({ payments })}
