@@ -12,7 +12,7 @@ dotnet build Decisao.slnx --no-restore -c Release
 dotnet test tests/Decisao.Api.Tests/Decisao.Api.Tests.csproj --no-build -c Release
 ```
 
-Executar o smoke em etapa própria com os serviços de `docker-compose.smoke.yml`. Conferir [contrato de referência](../../backend/tests/Decisao.Api.Tests/Contract/openapi.json) e [OpenAPI publicado](../../backend/src/Decisao.Api/Common/Http/openapi.json). Na base examinada, há 502 operações em 401 caminhos em ambos, com diferença no nome do parâmetro de relatório. Conferir também nulabilidade, escalas, paginação, erros e efeito persistido.
+Executar o smoke em etapa própria com os serviços de `docker-compose.smoke.yml`. Conferir [contrato de referência](../../archive/backend/tests/Decisao.Api.Tests/Contract/openapi.json) e [OpenAPI publicado](../../archive/backend/src/Decisao.Api/Common/Http/openapi.json). Na base examinada, há 502 operações em 401 caminhos em ambos, com diferença no nome do parâmetro de relatório. Conferir também nulabilidade, escalas, paginação, erros e efeito persistido.
 
 ## Matriz mínima de regressão
 

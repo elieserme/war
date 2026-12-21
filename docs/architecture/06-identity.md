@@ -6,9 +6,9 @@ Uma conta de usuário pertence a vários contratantes por vínculos explícitos.
 
 ## Identidade administrativa da plataforma
 
-Pela D28, o [serviço de autenticação](../../backend-next/src/Decisao.Api/Auth/PlatformAuth.cs) exige uma conta administrativa criada em ambiente confiável. Não há cadastro público. A primeira senha válida permite configurar o aplicativo autenticador. O primeiro código confirma o vínculo e libera a sessão. Cada desafio vale cinco minutos e cada passo TOTP só pode ser usado uma vez. Cinco falhas bloqueiam o acesso por quinze minutos. A sessão dura até oito horas com acesso de quinze minutos. A rotação invalida o acesso anterior. Reutilizar a renovação revoga a família da sessão.
+Pela D28, o [serviço de autenticação](../../backend/src/Decisao.Api/Auth/PlatformAuth.cs) exige uma conta administrativa criada em ambiente confiável. Não há cadastro público. A primeira senha válida permite configurar o aplicativo autenticador. O primeiro código confirma o vínculo e libera a sessão. Cada desafio vale cinco minutos e cada passo TOTP só pode ser usado uma vez. Cinco falhas bloqueiam o acesso por quinze minutos. A sessão dura até oito horas com acesso de quinze minutos. A rotação invalida o acesso anterior. Reutilizar a renovação revoga a família da sessão.
 
-A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/20261220140051_PlatformIdentity.cs) cria tabelas globais protegidas por RLS forçado no schema `platform`. Somente o contexto transacional da identidade administrativa acessa esses registros. Não há espelho offline.
+A [migration](../../backend/src/Decisao.Infrastructure/Migrations/20261220140051_PlatformIdentity.cs) cria tabelas globais protegidas por RLS forçado no schema `platform`. Somente o contexto transacional da identidade administrativa acessa esses registros. Não há espelho offline.
 
 | Tabela | Chaves e política |
 |---|---|
@@ -20,25 +20,25 @@ As ações sobre faturas continuam no escopo da pagadora com o ator administrati
 
 ### Operadores
 
-O [painel de operadores](../../admin/src/pages/Operators.tsx) lista contas administrativas, situação, segundo fator e último acesso. O primeiro administrador é provisionado por comando. O [serviço](../../backend-next/src/Decisao.Api/Auth/PlatformOperators.cs) permite cadastrar, bloquear e desbloquear outros administradores, seguindo o [escopo do painel](../05-admin-plataforma.md). O cadastro não oferece perfis de empresa ou parceiro.
+O [painel de operadores](../../admin/src/pages/Operators.tsx) lista contas administrativas, situação, segundo fator e último acesso. O primeiro administrador é provisionado por comando. O [serviço](../../backend/src/Decisao.Api/Auth/PlatformOperators.cs) permite cadastrar, bloquear e desbloquear outros administradores, seguindo o [escopo do painel](../05-admin-plataforma.md). O cadastro não oferece perfis de empresa ou parceiro.
 
-Para mudar a situação, bloquear as linhas do responsável e da conta afetada em ordem de UUID e revalidar a sessão na mesma transação. O responsável precisa estar ativo e ser diferente do alvo. Assim, sempre resta um administrador ativo. A [auditoria](../../backend-next/src/Decisao.Infrastructure/Migrations/20261220232953_PlatformOperatorAudit.cs) preserva os dois identificadores. O [teste concorrente](../../backend-next/tests/Decisao.Tests/PlatformOperatorTests.cs) confirma que dois operadores não conseguem se bloquear mutuamente e que uma sessão revogada não volta a funcionar após desbloqueio.
+Para mudar a situação, bloquear as linhas do responsável e da conta afetada em ordem de UUID e revalidar a sessão na mesma transação. O responsável precisa estar ativo e ser diferente do alvo. Assim, sempre resta um administrador ativo. A [auditoria](../../backend/src/Decisao.Infrastructure/Migrations/20261220232953_PlatformOperatorAudit.cs) preserva os dois identificadores. O [teste concorrente](../../backend/tests/Decisao.Tests/PlatformOperatorTests.cs) confirma que dois operadores não conseguem se bloquear mutuamente e que uma sessão revogada não volta a funcionar após desbloqueio.
 
 ### Troca da senha administrativa
 
-O próprio administrador autenticado confirma a senha atual e escolhe outra de 12 a 256 caracteres em [Minha conta](../../admin/src/pages/MyAccount.tsx). A transação bloqueia a conta, revalida a sessão atual, invalida desafios já emitidos e encerra as demais sessões, inclusive a renovação. O autenticador e os códigos de recuperação continuam válidos. A auditoria registra `password_changed` sem conteúdo das credenciais. Os [testes de troca de senha](../../backend-next/tests/Decisao.Tests/PlatformPasswordTests.cs) verificam as duas sessões e o desafio pendente.
+O próprio administrador autenticado confirma a senha atual e escolhe outra de 12 a 256 caracteres em [Minha conta](../../admin/src/pages/MyAccount.tsx). A transação bloqueia a conta, revalida a sessão atual, invalida desafios já emitidos e encerra as demais sessões, inclusive a renovação. O autenticador e os códigos de recuperação continuam válidos. A auditoria registra `password_changed` sem conteúdo das credenciais. Os [testes de troca de senha](../../backend/tests/Decisao.Tests/PlatformPasswordTests.cs) verificam as duas sessões e o desafio pendente.
 
 ### Consulta da auditoria de acesso
 
-A [consulta administrativa](../../backend-next/src/Decisao.Api/Auth/PlatformAuditQuery.cs) exige sessão da plataforma. A [tela](../../admin/src/pages/PlatformAudit.tsx) apresenta os eventos de identidade em ordem decrescente de data e UUID. A redefinição do segundo fator identifica o administrador e a conta afetada. A criação por comando, a solicitação de desafio e as falhas de autenticação ficam sem responsável confirmado. A projeção omite credenciais, hashes, códigos, desafios e tokens. As decisões sobre faturas continuam na auditoria da pagadora.
+A [consulta administrativa](../../backend/src/Decisao.Api/Auth/PlatformAuditQuery.cs) exige sessão da plataforma. A [tela](../../admin/src/pages/PlatformAudit.tsx) apresenta os eventos de identidade em ordem decrescente de data e UUID. A redefinição do segundo fator identifica o administrador e a conta afetada. A criação por comando, a solicitação de desafio e as falhas de autenticação ficam sem responsável confirmado. A projeção omite credenciais, hashes, códigos, desafios e tokens. As decisões sobre faturas continuam na auditoria da pagadora.
 
 ### Recuperação administrativa
 
-Pela D29, a primeira confirmação do autenticador e cada troca concluída geram dez códigos descartáveis exibidos uma vez. A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/20261220191914_PlatformRecovery.cs) mantém apenas os hashes na conta. Contas já configuradas sem códigos recebem o conjunto no próximo login por TOTP. As sessões renovadas não recebem os códigos.
+Pela D29, a primeira confirmação do autenticador e cada troca concluída geram dez códigos descartáveis exibidos uma vez. A [migration](../../backend/src/Decisao.Infrastructure/Migrations/20261220191914_PlatformRecovery.cs) mantém apenas os hashes na conta. Contas já configuradas sem códigos recebem o conjunto no próximo login por TOTP. As sessões renovadas não recebem os códigos.
 
 Após validar a senha, o operador usa um código de recuperação para invalidar as sessões, trocar o segredo e iniciar uma nova configuração de TOTP. A transação consome o código sob bloqueio da conta. Se o operador perder o novo desafio, o próximo acesso exige outro código descartável. Só a confirmação do novo autenticador libera a sessão e substitui os códigos restantes.
 
-Sem códigos, outro administrador autenticado confirma a identidade do solicitante e informa o e-mail da conta e a justificativa. A ação invalida desafios, sessões e códigos anteriores. A senha permanece válida e o próximo acesso exige cadastrar o autenticador. A tabela `platform.audit` registra a conta afetada, o administrador responsável, a data e a justificativa. A referência ao administrador é indexada e a restrição impede que ele seja o próprio solicitante. Ver [testes de recuperação](../../backend-next/tests/Decisao.Tests/PlatformRecoveryTests.cs).
+Sem códigos, outro administrador autenticado confirma a identidade do solicitante e informa o e-mail da conta e a justificativa. A ação invalida desafios, sessões e códigos anteriores. A senha permanece válida e o próximo acesso exige cadastrar o autenticador. A tabela `platform.audit` registra a conta afetada, o administrador responsável, a data e a justificativa. A referência ao administrador é indexada e a restrição impede que ele seja o próprio solicitante. Ver [testes de recuperação](../../backend/tests/Decisao.Tests/PlatformRecoveryTests.cs).
 
 ## Modelo
 

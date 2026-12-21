@@ -4,7 +4,7 @@
 
 ## Revisão técnica de 19/12/2026
 
-O código em `backend-next` continua em banco separado. A tabela distingue o que já pode ser exercitado dos critérios para avançar. Consulte os [testes de aceite](22-testing.md) e os [comandos e limites por módulo](../../backend-next/README.md).
+O código em `backend` continua em banco separado. A tabela distingue o que já pode ser exercitado dos critérios para avançar. Consulte os [testes de aceite](22-testing.md) e os [comandos e limites por módulo](../../backend/README.md).
 
 | Frente | Implementação disponível | Evidência ainda necessária |
 |---|---|---|
@@ -22,14 +22,14 @@ A [PR #121](https://github.com/elieserme/war/pull/121) entregou a série por cri
 
 ## Prova vertical de regressão
 
-Ampliar a [prova integrada](../../backend-next/tests/Decisao.Tests/VerticalRegressionTests.cs) conforme a [matriz](24-acceptance.md). O cenário completo exige uma prova vertical com duas empresas no mesmo tenant e uma terceira em outro. Compartilhar pessoas entre as duas primeiras, separar produtos, importar 2 CX de 12 UN, vender 3 UN offline e reenviar. Esperar 21 UN, um único efeito financeiro e ambos os códigos pesquisáveis. Repetir consulta em empresa distinta e conferir o isolamento. Executar com emissor simulado antes da homologação externa.
+Ampliar a [prova integrada](../../backend/tests/Decisao.Tests/VerticalRegressionTests.cs) conforme a [matriz](24-acceptance.md). O cenário completo exige uma prova vertical com duas empresas no mesmo tenant e uma terceira em outro. Compartilhar pessoas entre as duas primeiras, separar produtos, importar 2 CX de 12 UN, vender 3 UN offline e reenviar. Esperar 21 UN, um único efeito financeiro e ambos os códigos pesquisáveis. Repetir consulta em empresa distinta e conferir o isolamento. Executar com emissor simulado antes da homologação externa.
 
 ## Sequência de implementação
 
 | Etapa | Entrega | Saída para a próxima etapa |
 |---|---|---|
 | 0 | Congelar contrato e reunir dados sintéticos | Referência de respostas, totais e filas locais documentada |
-| 1 | Comparar `backend/` com [f94625d8](https://github.com/elieserme/war/tree/f94625d84855034322ff6c8acead1c4bb331c523/backend) em árvore isolada | Mapa de código reaproveitado, testes posteriores preservados, build JIT |
+| 1 | Comparar `archive/backend/` com [f94625d8](https://github.com/elieserme/war/tree/f94625d84855034322ff6c8acead1c4bb331c523/backend) em árvore isolada | Mapa de código reaproveitado, testes posteriores preservados, build JIT |
 | 2 | Criar banco novo, organização, identidade, assinatura, EF e RLS | T01, T02 e T13 |
 | 3 | Cadastros, estoque, precificação, compra e prova vertical | T03 a T07 |
 | 4 | Vendas completas, financeiro, ledger, serviços, devoluções e apps | T08 a T10, reexecução da prova vertical |
@@ -43,7 +43,7 @@ Em paralelo às etapas iniciais, testar cedo a viabilidade de assinatura, PDF e 
 
 - No legado, `tenantId` representa o documento da empresa. Manter mapa explícito para `(tenant UUID, company UUID)` durante a transição. Não reinterpretar o mesmo campo silenciosamente. Verificar login, troca de contexto, URLs, storage e caches.
 - `productId` antigo precisa apontar à variação padrão e embalagem base. Validar venda por embalagem adicional nos clientes destinados à produção.
-- Conforme [D19](DECISIONS.md), publicar a API de `backend-next` e as versões dos clientes validadas com ela. A compatibilidade com a API legada é dispensada. Inventariar os consumidores, atualizar contratos e testar login, escopo, sincronização, reenvio e exportações antes do corte. Reconciliar filas antigas antes de substituir clientes.
+- Conforme [D19](DECISIONS.md), publicar a API de `backend` e as versões dos clientes validadas com ela. A compatibilidade com a API legada é dispensada. Inventariar os consumidores, atualizar contratos e testar login, escopo, sincronização, reenvio e exportações antes do corte. Reconciliar filas antigas antes de substituir clientes.
 - Selecionar consultas especializadas pelo plano e pela medição. Preservar trilhas de auditoria, lotes e escopos. Não restaurar todo o repositório para um commit histórico.
 
 ## Corte e retorno

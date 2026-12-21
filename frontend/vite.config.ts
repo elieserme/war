@@ -4,9 +4,9 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { iconWeights } from './vite-icon-weights';
 
-// The API (../api) serves on http://localhost:8080; API_TARGET proxies somewhere else.
+// The API (../backend) serves on http://127.0.0.1:8080; API_TARGET proxies somewhere else.
 // /api/* goes through Vite to the API (/api/v1/x → /v1/x), so there is no CORS in dev.
-const API_TARGET = process.env.API_TARGET ?? 'http://localhost:8080';
+const API_TARGET = process.env.API_TARGET ?? 'http://127.0.0.1:8080';
 const proxy = {
   '/api': {
     target: API_TARGET,

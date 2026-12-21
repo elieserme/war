@@ -2,7 +2,7 @@
 
 [Índice](00-overview.md) · [Decisões](DECISIONS.md) · [Próximo capítulo](21-infrastructure.md)
 
-**O construtor integra a primeira versão.** Preservar os 16 relatórios do [catálogo C#](../../backend/src/Decisao.Api/Features/Reports/ReportCatalog.cs), incluindo preços, estoque, Kardex, curva ABC, vendas, comissões, serviços, caixa, fluxo, títulos e DRE. Manter JSON, CSV e PDF e acrescentar Excel.
+**O construtor integra a primeira versão.** Preservar os 16 relatórios do [catálogo C#](../../archive/backend/src/Decisao.Api/Features/Reports/ReportCatalog.cs), incluindo preços, estoque, Kardex, curva ABC, vendas, comissões, serviços, caixa, fluxo, títulos e DRE. Manter JSON, CSV e PDF e acrescentar Excel.
 
 ## Entrega inicial do T12
 

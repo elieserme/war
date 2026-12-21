@@ -1,24 +1,3 @@
-#!/bin/sh
-# Before a commit: the checks of each project the commit touches. For now the Go API (api/):
-# go vet and gofmt (mise run check, as CI), in a few seconds.
-#
-# Install once per clone: mise run hooks   (git config core.hooksPath .githooks)
-# Skip once: git commit --no-verify
-set -e
-root=$(git rev-parse --show-toplevel)
-
-if git diff --cached --name-only --diff-filter=ACMR -- 'api/*.go' 'api/go.mod' 'api/go.sum' | grep -q .; then
-	echo "pre-commit: api - go vet and gofmt"
-	cd "$root/api"
-	if command -v mise >/dev/null 2>&1; then
-		mise run --quiet check
-	else
-		go vet ./...
-		unformatted=$(gofmt -l .)
-		if [ -n "$unformatted" ]; then
-			echo "not gofmt-ed (gofmt -w .):"
-			echo "$unformatted"
-			exit 1
-		fi
-	fi
-fi
+#!/usr/bin/env sh
+set -eu
+git diff --cached --check -- . ':!archive/**'
