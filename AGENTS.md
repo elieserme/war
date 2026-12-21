@@ -4,11 +4,11 @@
 
 Leia o [README](README.md), a documentação do domínio em `docs/` e os testes próximos da mudança. Para a migração, consulte a [arquitetura de destino](docs/architecture/00-overview.md), as [decisões](docs/architecture/DECISIONS.md) e o [plano](docs/architecture/23-migration-plan.md). A arquitetura proposta descreve trabalho futuro. Preserve o comportamento atual ao corrigir a linha existente.
 
-O repositório contém `api/` em Go, `backend/` em C#, `core/` experimental, `dfe/` e os clientes. Limite alterações à tarefa. Verifique o projeto, a versão e o contrato de cada consumidor. Não reverta a árvore inteira para recuperar o EF histórico.
+A única API ativa está em `backend/`. A pasta `archive/` preserva as quatro linhas anteriores, fora da compilação e publicação. Limite alterações à tarefa. Verifique o projeto, a versão e o contrato de cada consumidor. Não reverta a árvore inteira para recuperar o EF histórico.
 
 ## Regras da migração
 
-- Código em inglês e comunicação com o usuário em português brasileiro. Preservar contratos de resposta, formatos decimais, códigos de erro e cursores de clientes antigos.
+- Código em inglês e comunicação com o usuário em português brasileiro. Preservar os formatos decimais, códigos de erro e cursores acordados com os clientes ativos. A D19 dispensa compatibilidade com as APIs arquivadas.
 - Separar tenant, empresa e estabelecimento. Para cada tabela nova declarar escopo, chaves, índices e políticas. Usar SQL parametrizado, mesma transação e contexto em EF e Npgsql. Escritas diretas participam de auditoria e sincronização.
 - IDs de operação offline são estáveis. Testar repetições e perdas de resposta. Preservar filas, snapshots, saldos e lançamentos. Usar estornos para fatos efetivados.
 - Confirmar efeitos locais antes de integrações externas. Nos testes usar provedores simulados ou homologação dedicada. Não incluir credenciais, PFX, XML real de clientes ou dados pessoais em fixtures e logs.

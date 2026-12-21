@@ -12,8 +12,7 @@
     "ios": "npx expo start --ios",
     "test": "jest",
     "lint": "expo lint",
-    "typecheck": "tsc --noEmit",
-    "gen:api": "cd ../api && go run ./cmd/dev openapi dev/openapi.json && cd ../mobile && npx --yes -p typescript@5 -p openapi-typescript@7.13.0 openapi-typescript ../api/dev/openapi.json -o src/api/openapi.ts --default-non-nullable false"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

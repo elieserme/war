@@ -24,3 +24,9 @@ hs_err_pid*
 replay_pid*
 
 .vscode/
+**/bin/
+**/obj/
+**/.env
+**/.env.local
+**/.env.prod
+**/.env.deploy

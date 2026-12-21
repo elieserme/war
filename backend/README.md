@@ -101,7 +101,7 @@ dotnet run --no-build -c Release --project src/Decisao.Worker
 | POST mfa/enable, mfa/recovery-codes e mfa/disable | Confirma o código e encerra outras sessões. Códigos de recuperação só são exibidos na criação ou renovação. |
 | POST mfa/verify | Consome desafio e TOTP ou código de recuperação. Um novo desafio substitui o anterior. |
 
-Os contratos de resposta, o catálogo de sete perfis, os validadores de documentos e as rotinas de TOTP e recuperação vieram de [backend](../backend/src/Decisao.Api). O proprietário recebe `["*"]`. Os demais recebem as permissões dos perfis e as concessões conhecidas da empresa ativa. A API usa PasswordHasher do ASP.NET Core Identity, JWT HS256 de 15 minutos e renovação de 30 dias. Após cinco erros, a conta fica bloqueada por 15 minutos. Os testes de integração usam chaves efêmeras.
+Os contratos de resposta, o catálogo de sete perfis, os validadores de documentos e as rotinas de TOTP e recuperação vieram de [backend](../archive/backend/src/Decisao.Api). O proprietário recebe `["*"]`. Os demais recebem as permissões dos perfis e as concessões conhecidas da empresa ativa. A API usa PasswordHasher do ASP.NET Core Identity, JWT HS256 de 15 minutos e renovação de 30 dias. Após cinco erros, a conta fica bloqueada por 15 minutos. Os testes de integração usam chaves efêmeras.
 
 ### Escopo e auditoria
 
@@ -184,7 +184,7 @@ A migration Code First `SyncDevices` cria `catalog.sync_device` com RLS forçada
 - `PUT /v1/sync/devices/{id}` registra o aparelho com plataforma, nome, versão e quantidade pendente. A primeira chamada retorna 201 e as demais retornam 200 com o mesmo número. Omitir `pushToken` preserva o valor. Uma string vazia remove o token.
 - `GET /v1/sync/devices` lista os aparelhos do operador. A consulta por `userId` de terceiros ou por identificador de outro operador exige `users.read`.
 - `DELETE /v1/sync/devices/{id}` revoga o próprio aparelho ou exige `users.update` para terceiros. A operação é idempotente. O aparelho revogado recebe `401 device_revoked` ao tentar se registrar, sincronizar com seu identificador ou usar a série vinculada na contingência.
-- Para testar o contrato fiscal do Expo, instale as dependências com `npm ci` em `mobile` e use `MOBILE_FISCAL_CONTRACTS=true bash verify.sh` em `backend-next`. O teste interrompe o recebimento de respostas após o commit, repete o envio nas duas séries e confere a unicidade dos documentos e os saldos do caixa.
+- Para testar o contrato fiscal do Expo, instale as dependências com `npm ci` em `mobile` e use `MOBILE_FISCAL_CONTRACTS=true bash verify.sh` em `backend`. O teste interrompe o recebimento de respostas após o commit, repete o envio nas duas séries e confere a unicidade dos documentos e os saldos do caixa.
 
 ### Espelho offline
 

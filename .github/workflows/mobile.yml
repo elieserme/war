@@ -48,10 +48,10 @@ jobs:
       - name: Test
         run: npm test -- --ci
 
-      # The app uses the API types of the web (npm run gen:api writes the same file)
+      # Keep the shared type snapshots aligned during client migration
       - name: The API types are the web's
         run: |
           cmp src/api/openapi.ts ../frontend/src/api/openapi.ts || {
-            echo "::error file=mobile/src/api/openapi.ts::stale: run 'npm run gen:api' in mobile and commit it"
+            echo "::error file=mobile/src/api/openapi.ts::client type snapshots differ"
             exit 1
           }

@@ -1,7 +1,7 @@
 # decisao.net — app mobile
 
 O app Expo (React Native) da decisao.net, para o balcão e o campo: consulta de estoque, venda
-rápida e ordens de serviço. O fluxo original usa a API Go. O perfil de homologação de NFC-e SP usa a API C# em `../backend-next`. O plano está em
+rápida e ordens de serviço. O fluxo original usa a API Go. O perfil de homologação de NFC-e SP usa a API C# em `../backend`. O plano está em
 [`../docs/07-mobile-expo.md`](../docs/07-mobile-expo.md) e as fases em
 [`../docs/08-roadmap-e-aceite.md`](../docs/08-roadmap-e-aceite.md) (F9).
 
@@ -44,14 +44,14 @@ Use uma instalação de testes dedicada e um development build com SQLCipher. Ap
 
 A venda, a baixa, a numeração, o XML e as duas operações de envio são gravados na mesma transação SQLite. Um erro de emissão local desfaz a transação. Quando a conexão cai depois da escolha da série central, o aplicativo repete os pedidos com os mesmos identificadores. A fila bloqueia o descarte do documento e da venda de origem. Resolva pendências antes de sair, trocar de empresa ou revogar o aparelho. A revogação remota mantém a política de apagar a base local. Nunca copie a base nem reutilize a série de outro terminal.
 
-Se a autorização ficar em revisão, toque em **Consultar situação** para ler o estado atual na API. Um gestor pode solicitar uma nova consulta pela chave na API de homologação, conforme o [roteiro de revisão](../backend-next/README.md#revisão-da-autorização-de-nfc-e-em-sp). A sincronização volta a acompanhar a nota sem criar outra venda. Uma rejeição exige análise na central fiscal.
+Se a autorização ficar em revisão, toque em **Consultar situação** para ler o estado atual na API. Um gestor pode solicitar uma nova consulta pela chave na API de homologação, conforme o [roteiro de revisão](../backend/README.md#revisão-da-autorização-de-nfc-e-em-sp). A sincronização volta a acompanhar a nota sem criar outra venda. Uma rejeição exige análise na central fiscal.
 
 Na consulta de numeração da API, uma lacuna na série de um aparelho pode indicar uma nota ainda na fila. Sincronize o dispositivo e confira o recebimento antes de desativá-lo. A inutilização é restrita às séries centrais.
 
 O cancelamento da NFC-e é solicitado na API. Em uma nota autorizada, toque em **Consultar situação** com conexão para atualizar o estado antes da reimpressão. Assim que o aplicativo identifica o cancelamento em andamento ou confirmado, o comprovante local deixa de incluir o DANFE. Uma cópia desconectada pode manter o estado antigo até a próxima consulta.
 
-O perfil C# é opcional. Sem ele, permanecem os contratos anteriores. O emissor TypeScript cobre o subconjunto fiscal documentado no [backend](../backend-next/README.md#nfc-e-65-e-contingência-offline-em-são-paulo). A API reconstrói e valida o XML ao receber. A validação XSD completa não roda no telefone.
+O perfil C# é opcional. Sem ele, permanecem os contratos anteriores. O emissor TypeScript cobre o subconjunto fiscal documentado no [backend](../backend/README.md#nfc-e-65-e-contingência-offline-em-são-paulo). A API reconstrói e valida o XML ao receber. A validação XSD completa não roda no telefone.
 
 ### Testes
 
-Execute `npm ci`, `npm run typecheck` e `npm test -- --runInBand` em `mobile`. Para exercitar o cliente contra Kestrel e PostgreSQL descartáveis, execute `MOBILE_FISCAL_CONTRACTS=true CLIENT_CONTRACTS=true bash verify.sh` em `backend-next` com Node 24, .NET 11 e Docker. O teste usa o cliente TypeScript, SQLite em memória, certificado sintético e armazenamento de sessão simulado. Ainda é preciso validar Android e iOS físicos, o cofre do sistema, a impressão e a comunicação externa em homologação.
+Execute `npm ci`, `npm run typecheck` e `npm test -- --runInBand` em `mobile`. Para exercitar o cliente contra Kestrel e PostgreSQL descartáveis, execute `MOBILE_FISCAL_CONTRACTS=true CLIENT_CONTRACTS=true bash verify.sh` em `backend` com Node 24, .NET 11 e Docker. O teste usa o cliente TypeScript, SQLite em memória, certificado sintético e armazenamento de sessão simulado. Ainda é preciso validar Android e iOS físicos, o cofre do sistema, a impressão e a comunicação externa em homologação.
