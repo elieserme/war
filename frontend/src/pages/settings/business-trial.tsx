@@ -8,7 +8,14 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FormAlert } from '@/components/erp/form-alert';
 
+type Cancellation = {
+  operationId: string;
+  companyId: string;
+  expectedEnd: string;
+};
 type Plan = {
+  cancellationOffer?: Cancellation | null;
+  accessEndsAt?: string | null;
   latestInvoice?: {
     invoiceId: string;
     startsAt: string;
@@ -47,6 +54,7 @@ export function BusinessTrial({
     expectedPrice: number;
     trialEndsAt: string | null;
   }>();
+  const [cancelOffer, setCancelOffer] = useState<Cancellation>();
   const client = useQueryClient();
   const queryKey = ['subscription-plan', scope];
   const current = useQuery({
@@ -55,7 +63,25 @@ export function BusinessTrial({
     retry: false,
     gcTime: 0,
     refetchInterval: (query) =>
-      query.state.data?.trialStatus === 'active' ? 60000 : false,
+      query.state.data?.trialStatus === 'active' ||
+      (query.state.data?.accessEndsAt &&
+        query.state.data.plan === 'empresarial')
+        ? 60000
+        : false,
+  });
+  const cancel = useMutation({
+    mutationFn: (body: Cancellation) =>
+      api.post(path + '/monthly/cancel', body),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey });
+      setCancelOffer(undefined);
+    },
+    onError: async (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        setCancelOffer(undefined);
+        await client.invalidateQueries({ queryKey });
+      }
+    },
   });
   const monthly = useMutation({
     mutationFn: (body: NonNullable<typeof order>) =>
@@ -95,7 +121,7 @@ export function BusinessTrial({
     <Card>
       <CardHeader>
         <CardTitle>
-          {plan.monthlyStartsAt && !active
+          {plan.monthlyStartsAt && !active && plan.plan === 'empresarial'
             ? 'Empresarial mensal'
             : active
               ? 'Empresarial em avaliação'
@@ -148,7 +174,20 @@ export function BusinessTrial({
             </div>
           </section>
         )}
-        {plan.monthlyStartsAt ? (
+        {plan.accessEndsAt ? (
+          <p>
+            {plan.plan === 'essencial'
+              ? 'O Empresarial terminou em '
+              : active
+                ? 'Contratação cancelada. A avaliação continua gratuita até '
+                : 'Renovação cancelada. O Empresarial continua disponível até '}
+            {reportDateTime(plan.accessEndsAt)} (São Paulo).{' '}
+            {plan.plan === 'essencial'
+              ? 'O Essencial voltou a valer.'
+              : 'Depois, a assinatura volta ao Essencial sem nova cobrança.'}{' '}
+            Usuários e lojas existentes permanecem disponíveis.
+          </p>
+        ) : plan.monthlyStartsAt ? (
           <p>
             Empresarial mensal · {formatMoney(plan.monthlyPrice ?? '499.00')}{' '}
             por mês.{' '}
@@ -282,6 +321,60 @@ export function BusinessTrial({
               )}
             </section>
           )}
+        {plan.cancellationOffer && payer && (
+          <section className="space-y-3">
+            {cancelOffer ? (
+              <>
+                <p>Empresa pagadora · {payer}</p>
+                <p>
+                  {cancelOffer.expectedEnd === plan.monthlyStartsAt
+                    ? 'A primeira fatura não será emitida. A avaliação continua gratuita até '
+                    : 'O ciclo atual continua devido. O acesso ao Empresarial termina em '}
+                  {reportDateTime(cancelOffer.expectedEnd)} (São Paulo). Depois,
+                  a assinatura volta ao Essencial, sem renovação.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    disabled={cancel.isPending}
+                    onClick={() => cancel.mutate(cancelOffer)}
+                  >
+                    Confirmar cancelamento
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={cancel.isPending}
+                    onClick={() => {
+                      setCancelOffer(undefined);
+                      cancel.reset();
+                    }}
+                  >
+                    Manter contratação
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  cancel.reset();
+                  setCancelOffer(plan.cancellationOffer ?? undefined);
+                }}
+              >
+                {active ? 'Cancelar contratação' : 'Cancelar renovação'}
+              </Button>
+            )}
+            {cancel.isError && (
+              <FormAlert
+                message={
+                  cancel.error instanceof ApiError &&
+                  cancel.error.status === 409
+                    ? 'O ciclo mudou. Revise a nova data antes de confirmar.'
+                    : errorMessage(cancel.error)
+                }
+              />
+            )}
+          </section>
+        )}
         {plan.latestInvoice && (
           <section className="space-y-1 border-t pt-4">
             <h3 className="font-medium">

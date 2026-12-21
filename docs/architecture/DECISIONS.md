@@ -53,6 +53,7 @@
 
 - D29 (20/12/2026). A [recuperação do segundo fator administrativo](06-identity.md) exige senha e um código descartável. Sem códigos, somente outro administrador autenticado pode redefinir o fator, com justificativa obrigatória e auditoria. Revogar as sessões existentes e exigir a confirmação de um novo autenticador. Manter a senha e invalidar códigos anteriores após a troca.
 
+- D32 (20/12/2026). O [cancelamento mensal](07-saas.md) interrompe a renovação ao fim do ciclo em curso. Se a avaliação continua ativa, cancela a contratação antes da primeira fatura e preserva todos os dias gratuitos. Complementa D31 sem alterar faturas nem pagamentos anteriores. [Testes](../../backend-next/tests/Decisao.Tests/MonthlyTests.cs).
 - D31 (20/12/2026). Na contratação do [Empresarial mensal](07-saas.md) por R$ 499,00, o primeiro ciclo pago começa no instante em que termina a avaliação ativa. Sem avaliação ativa, começa na confirmação. A contratação não consome dias gratuitos e a avaliação por si só não autoriza cobrança. [Testes de fronteira e repetição](../../backend-next/tests/Decisao.Tests/MonthlyTests.cs).
 - D30 (20/12/2026). Novos tenants iniciam no [Essencial gratuito](07-saas.md) com dois usuários e uma loja. Somente a solicitação do proprietário inicia a avaliação do Empresarial por 14 dias. Substitui a proposta de avaliação automática no cadastro. Mantém a contagem de D17 e a preservação de acessos e reservas de D23 ao retornar ao Essencial.
 

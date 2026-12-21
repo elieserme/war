@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Auth;
 
+internal sealed record CancelMonthlyOrder(Guid OperationId, Guid CompanyId, DateTimeOffset ExpectedEnd);
 internal sealed record MonthlyOrder(Guid OperationId, Guid CompanyId, decimal ExpectedPrice, DateTimeOffset? TrialEndsAt);
 
 internal sealed partial class AuthFlow
@@ -42,6 +43,27 @@ internal sealed partial class AuthFlow
         return Results.Ok(new { contract.OperationId, contract.ConfirmedAt, contract.StartsAt, price = SeatMoney(contract.Price) });
     }
 
+    internal async Task<IResult> CancelMonthly(CancelMonthlyOrder order)
+    {
+        requestContext.Response.Headers.CacheControl = "no-store";
+        if (!Owner || order.CompanyId != membership.CompanyId) return Error(403, "forbidden");
+        await TenantBilling.Lock(db, ct);
+        if (!await CanManageBilling()) return Error(403, "forbidden");
+        var contract = await db.Set<MonthlyContract>().SingleOrDefaultAsync(ct);
+        if (contract == null || contract.CompanyId != membership.CompanyId || contract.OperationId != order.OperationId)
+            return Error(404, "not_found");
+        var prior = await db.Set<MonthlyCancellation>().SingleOrDefaultAsync(ct);
+        var now = await MonthlyBilling.Now(db, ct);
+        var end = prior?.EndsAt ?? MonthlyBilling.AccessEnd(contract.StartsAt, now);
+        if (end != order.ExpectedEnd.UtcDateTime) return Error(409, "monthly_terms_changed");
+        if (prior == null)
+        {
+            prior = new MonthlyCancellation(contract.TenantId, contract.CompanyId, user.Id, now, end);
+            db.Add(prior);
+        }
+        return Results.Ok(new { prior.CancelledAt, prior.EndsAt });
+    }
+
     internal async Task<IResult> SubscriptionPlan(bool start)
     {
         requestContext.Response.Headers.CacheControl = "no-store";
@@ -73,7 +95,8 @@ internal sealed partial class AuthFlow
                              .Max(x => (decimal?)x.CumulativeAmount)
                      }).FirstOrDefaultAsync(ct)
             : null;
-        var business = active || contract?.StartsAt <= now;
+        var cancellation = await db.Set<MonthlyCancellation>().SingleOrDefaultAsync(ct);
+        var business = active || (contract?.StartsAt <= now && (cancellation == null || now < cancellation.EndsAt));
         var subjects = db.Set<SeatClaim>().Where(x => x.ExpiresAt == null || x.ExpiresAt > now);
         var activeUsers = await subjects.Where(x => !x.Invitation).Select(x => x.SubjectKey).Distinct().CountAsync(ct);
         var occupied = await subjects.Select(x => x.SubjectKey).Distinct().CountAsync(ct)
@@ -81,6 +104,10 @@ internal sealed partial class AuthFlow
         var stores = await db.Database.SqlQuery<long>($"SELECT saas.tenant_store_count() AS \"Value\"").SingleAsync(ct);
         return Results.Ok(new {
             usage = new { activeUsers, reservedSeats = occupied - activeUsers, stores },
+            cancelledAt = cancellation?.CancelledAt, accessEndsAt = cancellation?.EndsAt,
+            cancellationOffer = contract != null && contract.CompanyId == membership.CompanyId && canManage && cancellation == null
+                ? new { contract.OperationId, contract.CompanyId, expectedEnd = MonthlyBilling.AccessEnd(contract.StartsAt, now) }
+                : null,
             latestInvoice = latest == null ? null : new {
                 latest.InvoiceId, latest.StartsAt, latest.EndsAt, total = SeatMoney(latest.Total),
                 latest.PaidAt, refunded = SeatMoney(latest.Refunded ?? 0m)

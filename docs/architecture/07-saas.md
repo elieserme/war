@@ -30,7 +30,13 @@ A D31 preserva até o último instante dos 14 dias gratuitos. Sem avaliação at
 
 A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/20261221010845_MonthlyBusinessPlan.cs) cria `saas.monthly_contract`, com chave por tenant, vínculo à assinatura e chave alternativa com a pagadora. RLS força leitura por tenant e inclusão pela pagadora com verificação do solicitante. Em `saas.monthly_period`, a chave por tenant e número do ciclo impede duplicação. A referência composta ao contrato fixa a pagadora e o índice único vincula uma fatura por período. RLS restringe os períodos à empresa do tenant. Ambos são imutáveis para a aplicação, auditados e sem réplica offline.
 
-O [processador](../../backend-next/src/Decisao.Api/Billing/MonthlyBilling.cs) usa o aniversário mensal em São Paulo, limitado ao último dia quando necessário, sempre a partir da data original. A primeira fatura imediata participa da transação da contratação. Nos demais casos o comando periódico registra os ciclos iniciados, sem antecipar cobrança. O acesso ao Empresarial independe do horário de execução do comando. A integração externa, a política de atraso e o cancelamento ainda exigem validação antes da operação comercial.
+O [processador](../../backend-next/src/Decisao.Api/Billing/MonthlyBilling.cs) usa o aniversário mensal em São Paulo, limitado ao último dia quando necessário, sempre a partir da data original. A primeira fatura imediata participa da transação da contratação. Nos demais casos o comando periódico registra os ciclos iniciados, sem antecipar cobrança. O acesso ao Empresarial independe do horário de execução do comando. A integração externa e a política de atraso ainda exigem validação antes da operação comercial.
+
+### Cancelamento do Empresarial mensal
+
+Pela D32, a pagadora confirma o encerramento na mesma condição de autoridade da contratação. Durante a avaliação, o acesso gratuito termina no instante previsto e a primeira fatura não nasce. No ciclo pago, o limite exclusivo é o aniversário seguinte. O faturamento atrasado recupera os ciclos iniciados antes desse limite e não renova depois dele. A aplicação volta aos limites do Essencial sem apagar usuários, reservas válidas, lojas ou histórico. Cancelar não estorna faturas. Uma nova contratação após o cancelamento ainda não está habilitada.
+
+A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/20261221014547_CancelMonthlyPlan.cs) cria `saas.monthly_cancellation` com chave por tenant, índice único e referência ao contrato por tenant e pagadora. RLS forçado restringe leitura ao tenant e inclusão à pagadora, com verificação de ator e propriedade de todas as empresas. O registro auditado é imutável para a aplicação e não integra a sincronização offline. O bloqueio da assinatura serializa o cancelamento com o faturamento. Os limites de lojas e vagas são calculados no instante da escrita.
 
 ### Consumo da assinatura
 

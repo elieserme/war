@@ -77,23 +77,21 @@ it('reviews payer and preserves the free days on monthly confirmation', async ()
   }
 });
 it('shows the last issued invoice and confirmed credit', async () => {
-  const get = vi
-    .spyOn(api, 'get')
-    .mockResolvedValue({
-      ...essential,
-      plan: 'empresarial',
-      trialStatus: 'unavailable',
-      monthlyStartsAt: '2026-12-25T01:00:00Z',
-      monthlyPrice: '499.00',
-      latestInvoice: {
-        invoiceId: 'invoice-01',
-        startsAt: '2026-12-25T01:00:00Z',
-        endsAt: '2027-01-25T01:00:00Z',
-        total: '499.00',
-        paidAt: '2026-12-26T01:00:00Z',
-        refunded: '12.00',
-      },
-    });
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    ...essential,
+    plan: 'empresarial',
+    trialStatus: 'unavailable',
+    monthlyStartsAt: '2026-12-25T01:00:00Z',
+    monthlyPrice: '499.00',
+    latestInvoice: {
+      invoiceId: 'invoice-01',
+      startsAt: '2026-12-25T01:00:00Z',
+      endsAt: '2027-01-25T01:00:00Z',
+      total: '499.00',
+      paidAt: '2026-12-26T01:00:00Z',
+      refunded: '12.00',
+    },
+  });
   const { root, host, client } = render();
   try {
     await vi.waitFor(() =>
@@ -108,6 +106,66 @@ it('shows the last issued invoice and confirmed credit', async () => {
     get.mockRestore();
   }
 });
+it.each([true, false])(
+  'reviews cancellation before stopping renewal, trial=%s',
+  async (active) => {
+    const monthlyStartsAt = '2026-12-25T01:00:00Z';
+    const expectedEnd = active ? monthlyStartsAt : '2027-01-25T01:00:00Z';
+    const cancellationOffer = {
+      operationId: 'order',
+      companyId: 'payer',
+      expectedEnd,
+    };
+    const plan = {
+      ...essential,
+      plan: 'empresarial',
+      trialStatus: active ? 'active' : 'unavailable',
+      monthlyStartsAt,
+      monthlyPrice: '499.00',
+    };
+    const get = vi
+      .spyOn(api, 'get')
+      .mockResolvedValueOnce({ ...plan, cancellationOffer })
+      .mockResolvedValue({ ...plan, accessEndsAt: expectedEnd });
+    const post = vi.spyOn(api, 'post').mockResolvedValue({});
+    const { root, host, client, click } = render();
+    try {
+      const label = active ? 'Cancelar contratação' : 'Cancelar renovação';
+      await vi.waitFor(() => expect(host.textContent).toContain(label));
+      click(label);
+      await vi.waitFor(() =>
+        expect(host.textContent).toContain(
+          active
+            ? 'primeira fatura não será emitida'
+            : 'ciclo atual continua devido',
+        ),
+      );
+      click('Manter contratação');
+      await vi.waitFor(() => expect(host.textContent).toContain(label));
+      expect(post).not.toHaveBeenCalled();
+      click(label);
+      await vi.waitFor(() =>
+        expect(host.textContent).toContain('Confirmar cancelamento'),
+      );
+      click('Confirmar cancelamento');
+      await vi.waitFor(() =>
+        expect(host.textContent).toContain(
+          active ? 'Contratação cancelada' : 'Renovação cancelada',
+        ),
+      );
+      expect(post).toHaveBeenCalledWith(
+        '/billing/plan/monthly/cancel',
+        cancellationOffer,
+      );
+      expect(host.textContent).not.toContain(label);
+    } finally {
+      root.unmount();
+      client.clear();
+      get.mockRestore();
+      post.mockRestore();
+    }
+  },
+);
 it('requires confirmation and does not start or extend a trial on page load', async () => {
   const get = vi.spyOn(api, 'get').mockResolvedValue(essential);
   const post = vi.spyOn(api, 'post').mockResolvedValue({
