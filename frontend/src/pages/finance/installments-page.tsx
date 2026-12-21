@@ -20,15 +20,25 @@ import { StatusBadge } from '@/components/erp/status-badge';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { type Settleable, settleableOf, SettleDialog } from './settle-dialog';
 
+import { BatchSettlement, batchTotal, compatible } from './batch-settlement';
+
 const ALL = '__all__';
 /** Open and partial: what is still to receive or pay. */
 const PENDING = '__pending__';
 
 export function InstallmentsPage({ kind }: { kind: TitleKind }) {
+  const { company, user } = useAuth();
+  return <InstallmentList key={[company?.id, user?.id, kind].join('/')} kind={kind} />;
+}
+
+function InstallmentList({ kind }: { kind: TitleKind }) {
+  const [rows, setRows] = useState<Settleable[]>([]);
+  const [review, setReview] = useState(false);
   const navigate = useNavigate();
   const { can } = useAuth();
   const [params, setParams] = useSearchParams();
   const [settling, setSettling] = useState<Settleable | null>(null);
+  const permitted = can('financial_titles.settle');
   const status = params.get('status') ?? PENDING;
 
   const setFilter = (key: string, value: string | null) => {
@@ -41,6 +51,22 @@ export function InstallmentsPage({ kind }: { kind: TitleKind }) {
 
   const columns = useMemo<ColumnDef<InstallmentView>[]>(
     () => [
+      {
+        id: 'batch',
+        header: () => null,
+        size: 40,
+        cell: ({ row }) => {
+          if (!permitted) return null;
+          const part = settleableOf(row.original);
+          const checked = rows.some((item) => item.id === part.id);
+          if (!checked && !['open', 'partial'].includes(row.original.status)) return null;
+          return <input type="checkbox" aria-label={'Selecionar ' + part.label} checked={checked}
+            disabled={!checked && !compatible(rows, part)}
+            onClick={(event) => event.stopPropagation()}
+            onChange={() => setRows((current) => checked ? current.filter((item) => item.id !== part.id) :
+              compatible(current, part) ? [...current, part] : current)} />;
+        },
+      },
       {
         id: 'dueDate',
         accessorKey: 'dueDate',
@@ -94,6 +120,7 @@ export function InstallmentsPage({ kind }: { kind: TitleKind }) {
         cell: ({ row }) =>
           can('financial_titles.settle') && (row.original.status === 'open' || row.original.status === 'partial') ? (
             <Button
+              disabled={rows.length > 0}
               size="sm"
               variant="outline"
               onClick={(event) => {
@@ -107,7 +134,7 @@ export function InstallmentsPage({ kind }: { kind: TitleKind }) {
         size: 110,
       },
     ],
-    [kind, can],
+    [kind, can, permitted, rows],
   );
 
   const baseFilters = useMemo<Record<string, string | string[]>>(
@@ -128,6 +155,14 @@ export function InstallmentsPage({ kind }: { kind: TitleKind }) {
           )
         }
       />
+      {permitted && rows.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md border p-3">
+          <span className="text-sm">{rows.length} de 100 parcelas · {formatMoney(batchTotal(rows))} · Selecione parcelas da mesma loja.</span>
+          <Button size="sm" variant="outline" onClick={() => setRows([])}>Limpar seleção</Button>
+          <Button size="sm" onClick={() => setReview(true)}>Conferir lote</Button>
+        </div>
+      )}
+      {permitted && review && rows.length > 0 && <BatchSettlement rows={rows} close={() => setReview(false)} clear={() => { setReview(false); setRows([]); }} />}
       <DataTable<InstallmentView>
         key={kind}
         resource="/financial-installments"

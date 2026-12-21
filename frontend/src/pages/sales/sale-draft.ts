@@ -37,6 +37,9 @@ export interface DraftItem {
 }
 
 export interface SaleDraft {
+  paymentTermId?: string;
+  deliveryDate?: string;
+  hadConditions?: boolean;
   warehouseId?: string;
   issueDate?: string;
   anonymousCustomer?: { customerName?: string | null; customerDocument?: string | null };
@@ -117,6 +120,9 @@ export function draftToBody(draft: SaleDraft, { storeId, channel }: { storeId: s
   const empty = (text: string) => (text.trim() ? text.trim() : null);
   return {
     channel,
+    ...(draft.hadConditions || draft.paymentTermId || draft.deliveryDate ? {
+      conditions: { paymentTermId: draft.paymentTermId || null, deliveryDate: draft.deliveryDate || null },
+    } : {}),
     storeId,
     ...(draft.warehouseId && { warehouseId: draft.warehouseId }),
     ...(draft.issueDate && { issueDate: draft.issueDate }),
@@ -140,6 +146,9 @@ export function orderToDraft(order: SalesOrder): SaleDraft {
   const text = (value: string | null | undefined) => (value && Number(value) ? decimalText(value) : '');
   return {
     warehouseId: order.warehouseId ?? undefined,
+    paymentTermId: order.conditions?.paymentTermId ?? '',
+    deliveryDate: order.conditions?.deliveryDate ?? '',
+    hadConditions: !!(order.conditions?.paymentTermId || order.conditions?.deliveryDate),
     issueDate: order.issueDate ?? undefined,
     anonymousCustomer: !order.customerId && (order.customerName || order.customerDocument) ?
       { customerName: order.customerName, customerDocument: order.customerDocument } : undefined,

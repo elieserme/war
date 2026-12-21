@@ -155,6 +155,16 @@ it('preserves selected packs, fixed discounts, commission and lot identity on ed
   expect(body.items[1]).not.toHaveProperty('discountAmount');
 });
 
+it('keeps saved sale conditions and allows clearing both explicitly', () => {
+  const conditions = { paymentTermId: 'term', deliveryDate: '2027-01-01' };
+  const draft = orderToDraft({ items: [], conditions } as unknown as SalesOrder);
+  const options = { storeId: 's', channel: 'counter' as const };
+  expect(draftToBody(draft, options).conditions).toEqual(conditions);
+  expect(draftToBody({ ...draft, paymentTermId: '', deliveryDate: '' }, options).conditions)
+    .toEqual({ paymentTermId: null, deliveryDate: null });
+  expect(draftToBody(emptyDraft(), options)).not.toHaveProperty('conditions');
+});
+
 describe('WhatsApp', () => {
   const data = {
     company: { name: 'Loja X Ltda' },

@@ -11,7 +11,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { invalidateAfter } from '@/api/invalidate';
-import { discountPercentOf, EDITABLE, fromCents, type SalesOrder, type SalesPayment } from '@/api/sales';
+import { discountPercentOf, EDITABLE, fromCents, type SalesOrder, type SalesPayment, usePaymentTerms } from '@/api/sales';
 import { useLoadedCompanySettings, useMaxDiscountWithoutApproval } from '@/api/company-settings';
 import { useAuth } from '@/auth/auth-context';
 import { useStore } from '@/providers/store-provider';
@@ -68,6 +68,7 @@ export function SaleFormPage() {
   const { stores, storeId: chosenStore } = useStore();
   const queryClient = useQueryClient();
   const users = useUserNames();
+  const terms = usePaymentTerms(can('payment_terms.read'));
   const quote = params.get('type') === 'quote';
 
   const existing = useQuery({
@@ -288,6 +289,22 @@ export function SaleFormPage() {
               <CardTitle>Condições</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 md:grid-cols-2">
+              {can('payment_terms.read') && <Field label="Condição de pagamento">
+                <Select value={draft.paymentTermId || NONE} onValueChange={(value) => set('paymentTermId', value === NONE ? '' : value)}>
+                  <SelectTrigger aria-label="Condição de pagamento"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Sem condição definida</SelectItem>
+                    {draft.paymentTermId && !terms.data?.some((term) => term.active !== false && term.id === draft.paymentTermId) &&
+                      <SelectItem value={draft.paymentTermId}>Condição salva</SelectItem>}
+                    {terms.data?.filter((term) => term.active !== false).map((term) =>
+                      <SelectItem key={term.id} value={term.id}>{term.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">Referência comercial. Confira as parcelas ao concluir a venda.</p>
+              </Field>}
+              <Field label="Previsão de entrega" htmlFor="delivery-date">
+                <Input id="delivery-date" type="date" min={draft.issueDate || today()} value={draft.deliveryDate ?? ''} onChange={(event) => set('deliveryDate', event.target.value)} />
+              </Field>
               {can('users.read') && (
                 <Field label="Vendedor">
                   <Select value={draft.sellerId || NONE} onValueChange={(value) => set('sellerId', value === NONE ? '' : value)}>
