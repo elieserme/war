@@ -32,6 +32,10 @@ A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/202612210
 
 O [processador](../../backend-next/src/Decisao.Api/Billing/MonthlyBilling.cs) usa o aniversário mensal em São Paulo, limitado ao último dia quando necessário, sempre a partir da data original. A primeira fatura imediata participa da transação da contratação. Nos demais casos o comando periódico registra os ciclos iniciados, sem antecipar cobrança. O acesso ao Empresarial independe do horário de execução do comando. A integração externa e a política de atraso ainda exigem validação antes da operação comercial.
 
+### Execução do faturamento
+
+O [serviço periódico](../../backend-next/src/Decisao.Api/Billing/MonthlyWorker.cs) é um modo explícito do executável, separado da API web. A primeira rodada ocorre na partida e as demais começam um minuto após a anterior terminar. Cada pagadora usa sua própria transação. Falhas de persistência são contadas sem registrar dados financeiros, credenciais ou identificadores pessoais. A próxima rodada busca novamente apenas as pendências. O operador também pode usar a execução avulsa com agendador externo. A escolha de um minuto reduz o atraso entre o início do ciclo e a emissão local sem mudar o vencimento.
+
 ### Cancelamento do Empresarial mensal
 
 Pela D32, a pagadora confirma o encerramento na mesma condição de autoridade da contratação. Durante a avaliação, o acesso gratuito termina no instante previsto e a primeira fatura não nasce. No ciclo pago, o limite exclusivo é o aniversário seguinte. O faturamento atrasado recupera os ciclos iniciados antes desse limite e não renova depois dele. A aplicação volta aos limites do Essencial sem apagar usuários, reservas válidas, lojas ou histórico. Cancelar não estorna faturas. A D33 permite desfazer o cancelamento ou contratar novamente conforme a data.

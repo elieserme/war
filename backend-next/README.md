@@ -1295,6 +1295,15 @@ A [D31](../docs/architecture/07-saas.md) acrescenta `canSubscribe`, `payerId`, `
 
 Conceder SELECT e INSERT em `saas.monthly_contract` e `saas.monthly_period` à API. Para a rotina periódica, configurar uma identidade técnica em `Billing__Monthly__ActorId` e conexão em `ConnectionStrings__App`. Executar `dotnet Decisao.Api.dll billing-monthly` no diretório publicado com agendador dedicado. Restringir EXECUTE em `saas.monthly_due()` à rotina, cujo papel precisa ler contratos e períodos, gravar períodos, faturas e auditoria. A função lista apenas pares de tenant e pagadora com ciclo iniciado e sem fatura correspondente. Seu proprietário precisa consultar as tabelas sob RLS forçado. A rotina revalida sob bloqueio do tenant e recupera ciclos em atraso. Não aciona provedor financeiro.
 
+### T13 • Execução periódica do faturamento
+
+Escolha uma forma de execução no diretório publicado. Ambas usam `ConnectionStrings__App` de um processo dedicado e `Billing__Monthly__ActorId` com UUID técnico não vazio. Configure a conexão com o papel de faturamento descrito acima, separado do papel HTTP. A execução não precisa de credenciais de pagamento e não abre porta web.
+
+- `dotnet Decisao.Api.dll billing-monthly` executa uma rodada. Retorna erro se houver falha parcial após processar as outras pagadoras.
+- `dotnet Decisao.Api.dll billing-monthly-worker` inicia uma rodada imediatamente e aguarda um minuto após cada término. A inicialização normal da API não ativa o serviço.
+
+Monitorar a mensagem de conclusão de cada rodada, a contagem de faturas e falhas e a ausência de novas conclusões. Em falha de banco, verificar conectividade, permissões e migrations antes de repetir. O bloqueio transacional e a chave por contrato e ciclo preservam as emissões concluídas. O serviço tenta novamente na próxima rodada e aceita encerramento pelo host. [Testes do serviço](tests/Decisao.Tests/MonthlyWorkerTests.cs).
+
 ### T13 • Cancelamento mensal
 
 Na pagadora, o proprietário de todas as empresas recebe `cancellationOffer` na consulta do plano quando há contrato mensal sem cancelamento. Após revisar o término, envie o objeto completo (`operationId` original, `companyId` e `expectedEnd`) em `POST /v1/billing/plan/monthly/cancel`. Repetir a operação devolve as mesmas datas. Se o ciclo mudou, o erro 409 exige nova revisão. Após o cancelamento a consulta informa `cancelledAt` e `accessEndsAt`. O fim da avaliação continua gratuito. Após o primeiro ciclo começar, o encerramento ocorre no fim do ciclo em curso. Conceder SELECT e INSERT à API em `saas.monthly_cancellation` e apenas SELECT nessa tabela ao faturamento periódico. A [D32](../docs/architecture/07-saas.md) não altera o histórico de pagamentos.
