@@ -4,6 +4,7 @@
  * (two-factor-card.tsx), the accounts of Google and Apple (social-login-card.tsx) and the sessions open
  * (GET /auth/sessions, DELETE /auth/sessions/{familyId}).
  */
+import type { SessionView } from '@/api/sessions';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, KeyRound, LoaderCircle, LogOut, Monitor, Smartphone, Trash2 } from '@/components/icons';
@@ -236,17 +237,7 @@ export function SecurityPage() {
   );
 }
 
-export interface SessionView {
-  familyId: string;
-  companyId: string;
-  companyName: string;
-  startedAt: string;
-  lastUsedAt: string;
-  expiresAt: string;
-  userAgent: string | null;
-  ip: string | null;
-  current: boolean;
-}
+export type { SessionView } from '@/api/sessions';
 
 /** "Chrome no Windows" from the User-Agent. */
 export function deviceOf(userAgent: string | null | undefined): { label: string; mobile: boolean } {

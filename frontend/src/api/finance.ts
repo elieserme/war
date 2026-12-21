@@ -33,9 +33,7 @@ export type Transfer = Schema<'FinancialTransfer'>;
 
 export type MethodTotal = Schema<'MethodTotal'>;
 
-export type CashSessionView = Schema<'CashSession'>;
-
-export type CashSummary = Schema<'CashSummary'>;
+export type { CashSession as CashSessionView, CashSummary } from './sessions';
 
 export const TITLE_KIND: Record<TitleKind, string> = { receivable: 'A receber', payable: 'A pagar' };
 export const TITLE_STATUS: Record<TitleStatus, string> = { open: 'Em aberto', partial: 'Pago em parte', paid: 'Pago', cancelled: 'Cancelado' };

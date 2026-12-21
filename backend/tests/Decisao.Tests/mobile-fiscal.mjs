@@ -79,6 +79,13 @@ try {
     const summary = await api.get('/cash-sessions/' + sale.cashSessionId + '/summary');
     assert.equal(sale.changeAmount, '5.00');
     assert.equal(summary.expected, offline ? '55.00' : '60.00');
+    assert.ok(Array.isArray(summary.pendingDevices));
+    assert.equal(summary.refunds, '0.00');
+    assert.ok(summary.methods.length > 0);
+    for (const method of summary.methods) {
+      assert.match(method.paymentMethodId, /^[0-9a-f-]{36}$/);
+      assert.match(method.amount, /^\d+\.\d{2}$/);
+    }
     if (offline) {
       const note = JSON.parse(seen.get(base + '/homologation/nfce/contingencies'));
       assert.match(note.signedXml, /<vTroco>5.00<\/vTroco>/);

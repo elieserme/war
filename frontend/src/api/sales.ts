@@ -48,7 +48,7 @@ export type PaymentMethod = Schema<'PaymentMethod'>;
 
 export type PaymentTerm = Schema<'PaymentTerm'>;
 
-export type CashSession = Schema<'CashSession'>;
+export type { CashSession } from './sessions';
 
 export type FinancialAccount = Schema<'FinancialAccount'>;
 
