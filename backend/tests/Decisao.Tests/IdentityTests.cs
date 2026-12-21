@@ -119,6 +119,36 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
     }
 
     [Fact]
+    public async Task RecoveryRotationRequiresAuthenticatorAndInvalidatesPreviousBatch()
+    {
+        using var c = Client();
+        using var second = Client();
+        var doc = Cnpj.WithDigits("222333440099");
+        Use(c, await Call(c, "signup", Signup(doc), 201));
+        var setup = await Call(c, "mfa/setup", new {});
+        Assert.Equal(new[] { "otpauthUrl", "secret" }, setup.EnumerateObject().Select(x => x.Name).Order());
+        var secret = Value(setup, "secret");
+        var step = Totp.Step(DateTime.UtcNow);
+        var enabled = await Call(c, "mfa/enable", new { code = Totp.Code(secret, step - 1) });
+        var oldCode = enabled.GetProperty("recoveryCodes")[0].GetString();
+        var status = await Call(c, "mfa");
+        Assert.Equal(new[] { "enabled", "enabledAt", "recoveryCodesLeft" },
+            status.EnumerateObject().Select(x => x.Name).Order());
+        Assert.True(status.GetProperty("enabled").GetBoolean());
+        Assert.Equal(10, status.GetProperty("recoveryCodesLeft").GetInt32());
+        await Call(c, "mfa/recovery-codes", new { code = oldCode }, 422);
+        var challenge = Value(await Call(second, "signin", new { email = Email(doc), password = Password }), "challenge");
+        Use(second, await Call(second, "mfa/verify", new { challenge, code = enabled.GetProperty("recoveryCodes")[1].GetString() }));
+        var fresh = await Call(c, "mfa/recovery-codes", new { code = Totp.Code(secret, step) });
+        Assert.Equal("recoveryCodes", Assert.Single(fresh.EnumerateObject()).Name);
+        Assert.Equal(10, fresh.GetProperty("recoveryCodes").GetArrayLength());
+        await Call(second, "me", status: 401);
+        await Call(c, "mfa/disable", new { code = oldCode }, 422);
+        await Call(c, "mfa/disable", new { code = fresh.GetProperty("recoveryCodes")[0].GetString() }, 204);
+        Assert.Equal(0, (await Call(c, "mfa")).GetProperty("recoveryCodesLeft").GetInt32());
+    }
+
+    [Fact]
     public async Task CompanyScopeIsRecomputedAndStoresAreRestricted()
     {
         using var c = Client();

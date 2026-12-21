@@ -1,6 +1,7 @@
 using System.Net.Mail;
 using Decisao.Infrastructure;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Auth;
@@ -84,7 +85,11 @@ internal sealed partial class AuthFlow
     private async Task<Invitation?> Pending(string token)
     {
         if (token.Length != 43) return null;
-        var hash = Hash(token);
+        return await PendingByHash(Hash(token));
+    }
+
+    private async Task<Invitation?> PendingByHash(string hash)
+    {
         await db.Database.ExecuteSqlAsync($"SELECT set_config('app.invitation_hash', {hash}, true)", ct);
         return await db.Set<Invitation>().SingleOrDefaultAsync(x => x.TokenHash == hash &&
             x.AcceptedAt == null && x.RevokedAt == null && x.ExpiresAt > DateTime.UtcNow, ct);
@@ -128,6 +133,13 @@ internal sealed partial class AuthFlow
                 return await Failed();
         }
 
+        return await JoinInvitation(item, existing == null);
+    }
+
+    private IDataProtector InvitationChallenge => protection.CreateProtector("decisao.invitation-mfa.v1");
+
+    private async Task<IResult> JoinInvitation(Invitation item, bool newAccount, Factor? proof = null)
+    {
         await LoadChoices();
         var tenant = await db.Set<TenantUser>().SingleOrDefaultAsync(x =>
             x.UserId == user.Id && x.TenantId == item.TenantId, ct);
@@ -135,21 +147,29 @@ internal sealed partial class AuthFlow
         var link = new CompanyUser(user.Id, item.TenantId, item.CompanyId, item.Document, item.TradeName,
             [], [], item.StoreIds.Length == 0, true);
         await LockDirectory(link.CompanyId);
+        // Resend or cancellation may have won the lock since the initial token lookup.
+        if (!await db.Set<Invitation>().AnyAsync(x => x.Id == item.Id && x.TokenHash == item.TokenHash &&
+            x.AcceptedAt == null && x.RevokedAt == null && x.ExpiresAt > DateTime.UtcNow, ct)) return Missing();
         if (!await Select(link)) return Missing();
         if ((await BillingState()).Blocked) return Error(423, "billing_read_only");
         if (await Scoped<CompanyUser>().AnyAsync(x => x.UserId == user.Id, ct)) return Error(409, "duplicate");
         var codes = roles.Where(r => item.RoleIds.Contains(r.Id)).Select(r => r.Code).ToArray();
         if (codes.Length != item.RoleIds.Length ||
             await db.Stores.CountAsync(s => item.StoreIds.Contains(s.Id), ct) != item.StoreIds.Length) return Missing();
+        if (user.EnabledAt.HasValue)
+        {
+            if (proof == null) return Challenge("invite." + InvitationChallenge.Protect(item.TokenHash));
+            if (!CompleteFactor(proof)) return await Failed("invalid_code");
+        }
         membership = link with { Roles = codes };
         choices = [.. choices, membership];
-        if (existing == null) db.Add(user);
+        if (newAccount) db.Add(user);
         if (tenant == null) db.Add(new TenantUser(user.Id, item.TenantId, true));
         db.Add(membership);
         foreach (var store in item.StoreIds) db.Add(new StoreUser(user.Id, item.TenantId, item.CompanyId, store));
         item.AcceptedAt = DateTime.UtcNow;
         // Restricted store links are validated above but not yet committed to the database.
-        return user.EnabledAt.HasValue ? Challenge() : await Issue(initialStores:
+        return await Issue(initialStores:
             membership.AllStores ? null : item.StoreIds.Order().ToArray());
     }
 }

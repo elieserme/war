@@ -59,3 +59,20 @@ export function visibleStores<T extends {id: string}>(rows: T[], grants: string[
 export function storePreference(userId?: string, companyId?: string): string | undefined {
   return userId && companyId ? `decisao.store.${userId}.${companyId}` : undefined;
 }
+
+export interface InvitationPreview {
+  companyName: string;
+  email: string;
+  hasAccount: boolean;
+  expiresAt: string;
+}
+
+export type InvitationAcceptance =
+  | {name: string; password: string}
+  | {name?: never; password: string}
+  | {name?: never; password?: never};
+
+export interface FactorVerification {
+  challenge: string;
+  code: string;
+}

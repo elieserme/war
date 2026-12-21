@@ -5,6 +5,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, API_URL, setUnauthorizedHandler } from '@/api/client';
+import type { FactorVerification, InvitationAcceptance } from '@/api/identity';
 import type { AuthResponse, CompanyAccess, CompanyView, InvitationPreview, MeResponse, MfaChallenge, SignInResult, SignUpRequest, UserView } from '@/api/types';
 import { clearSession, getRefreshToken, onSession, refreshSession, saveSession } from './session';
 import type { SocialToken } from './social';
@@ -42,7 +43,7 @@ export interface AuthContextValue extends AuthState {
   logout: (allDevices?: boolean) => Promise<void>;
   switchCompany: (tenantId: string) => Promise<void>;
   previewInvitation: (token: string) => Promise<InvitationPreview>;
-  acceptInvitation: (token: string, data: { name?: string; password?: string }) => Promise<MfaChallenge | null>;
+  acceptInvitation: (token: string, data: InvitationAcceptance) => Promise<MfaChallenge | null>;
   requestPasswordReset: (email: string) => Promise<void>;
   resetPassword: (token: string, newPassword: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -184,7 +185,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return null;
       },
       async verifyMfa(challenge, code, remember) {
-        const auth = await api.post<AuthResponse>('/auth/mfa/verify', { challenge, code: code.trim() }, { auth: false });
+        const auth = await api.post<AuthResponse>('/auth/mfa/verify', { challenge, code: code.trim() } satisfies FactorVerification, { auth: false });
         await start(auth, remember);
       },
       async register(request) {
@@ -210,7 +211,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       async acceptInvitation(token, data) {
         // Signed in, the invitation joins the current user; otherwise name and password create it
         const result = await api.post<SignInResult>(`/auth/invitations/${encodeURIComponent(token)}/accept`, data, {
-          auth: state.status === 'signedIn',
+          auth: state.status === 'signedIn' && !data.password,
         });
         // An existing account with the second factor: the code comes next (verifyMfa)
         if ('mfaRequired' in result) return result;
