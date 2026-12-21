@@ -166,6 +166,94 @@ it.each([true, false])(
     }
   },
 );
+it('reviews the original terms before undoing one cancellation', async () => {
+  const expectedEnd = '2027-01-25T01:00:00Z';
+  const restoreOffer = {
+    operationId: 'order',
+    companyId: 'payer',
+    expectedEnd,
+    revision: 2,
+  };
+  const plan = {
+    ...essential,
+    plan: 'empresarial',
+    trialStatus: 'unavailable',
+    monthlyStartsAt: '2026-12-25T01:00:00Z',
+    monthlyPrice: '499.00',
+  };
+  const get = vi
+    .spyOn(api, 'get')
+    .mockResolvedValueOnce({ ...plan, restoreOffer, accessEndsAt: expectedEnd })
+    .mockResolvedValue(plan);
+  const post = vi.spyOn(api, 'post').mockResolvedValue({});
+  const { root, host, client, click } = render();
+  try {
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain('Desfazer cancelamento'),
+    );
+    click('Desfazer cancelamento');
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain('não gera outra fatura'),
+    );
+    expect(post).not.toHaveBeenCalled();
+    click('Confirmar retomada');
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain('Início da cobrança'),
+    );
+    expect(post).toHaveBeenCalledWith(
+      '/billing/plan/monthly/restore',
+      restoreOffer,
+    );
+  } finally {
+    root.unmount();
+    client.clear();
+    get.mockRestore();
+    post.mockRestore();
+  }
+});
+it('requires a fresh order after access ends', async () => {
+  const get = vi
+    .spyOn(api, 'get')
+    .mockResolvedValue({
+      ...essential,
+      trialStatus: 'unavailable',
+      previousOperationId: 'previous',
+      canSubscribe: true,
+      payerId: 'payer',
+      monthlyPrice: '499.00',
+      accessEndsAt: '2026-12-25T01:00:00Z',
+    });
+  const post = vi.spyOn(api, 'post').mockResolvedValue({});
+  const { root, host, client, click } = render();
+  try {
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain('Contratar Empresarial'),
+    );
+    expect(host.textContent).not.toContain('Desfazer cancelamento');
+    Array.from(host.querySelectorAll('button'))
+      .find((b) => b.textContent?.includes('Contratar Empresarial'))
+      ?.click();
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain('A cobrança começa na confirmação'),
+    );
+    expect(post).not.toHaveBeenCalled();
+    click('Confirmar contratação mensal');
+    await vi.waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/billing/plan/monthly', {
+        previousOperationId: 'previous',
+        operationId: expect.any(String),
+        companyId: 'payer',
+        expectedPrice: 499,
+        trialEndsAt: null,
+      }),
+    );
+  } finally {
+    root.unmount();
+    client.clear();
+    get.mockRestore();
+    post.mockRestore();
+  }
+});
 it('requires confirmation and does not start or extend a trial on page load', async () => {
   const get = vi.spyOn(api, 'get').mockResolvedValue(essential);
   const post = vi.spyOn(api, 'post').mockResolvedValue({

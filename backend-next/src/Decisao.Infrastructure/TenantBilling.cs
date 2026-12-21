@@ -6,9 +6,11 @@ namespace Decisao.Infrastructure;
 
 internal sealed record MonthlyContract(Guid TenantId, Guid CompanyId, Guid RequestedBy, Guid OperationId,
     DateTime ConfirmedAt, DateTime StartsAt, decimal Price) : ITenantRow;
-internal sealed record MonthlyCancellation(Guid TenantId, Guid CompanyId, Guid RequestedBy,
+internal sealed record MonthlyRestore(Guid TenantId, Guid CompanyId, Guid OperationId, int Revision, Guid RequestedBy,
+    DateTime RestoredAt) : ITenantRow;
+internal sealed record MonthlyCancellation(Guid TenantId, Guid CompanyId, Guid OperationId, int Revision, Guid RequestedBy,
     DateTime CancelledAt, DateTime EndsAt) : ITenantRow;
-internal sealed record MonthlyPeriod(Guid TenantId, Guid CompanyId, int Number, DateTime StartsAt,
+internal sealed record MonthlyPeriod(Guid TenantId, Guid CompanyId, Guid OperationId, int Number, DateTime StartsAt,
     DateTime EndsAt, Guid InvoiceId) : ICompanyRow;
 
 internal static class SignupPlan
@@ -63,26 +65,35 @@ internal static class BillingModel
         var contract = model.Entity<MonthlyContract>();
         contract.ToTable("monthly_contract", "saas", t => t.HasCheckConstraint("ck_monthly_terms",
             "price = 499 AND starts_at >= confirmed_at"));
-        contract.HasKey(x => x.TenantId);
-        contract.HasAlternateKey(x => new { x.TenantId, x.CompanyId });
+        contract.HasKey(x => new { x.TenantId, x.OperationId });
+        contract.HasIndex(x => new { x.TenantId, x.ConfirmedAt }).IsUnique();
+        contract.HasAlternateKey(x => new { x.TenantId, x.CompanyId, x.OperationId });
         contract.Property(x => x.Price).HasPrecision(18, 2);
-        contract.HasOne<Subscription>().WithOne().HasForeignKey<MonthlyContract>(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        contract.HasOne<Subscription>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         contract.HasOne<Company>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId }).OnDelete(DeleteBehavior.Restrict);
 
         var cancellation = model.Entity<MonthlyCancellation>();
         cancellation.ToTable("monthly_cancellation", "saas", t =>
             t.HasCheckConstraint("ck_cancellation_end", "ends_at > cancelled_at"));
-        cancellation.HasKey(x => x.TenantId);
-        cancellation.HasOne<MonthlyContract>().WithOne()
-            .HasForeignKey<MonthlyCancellation>(x => new { x.TenantId, x.CompanyId })
-            .HasPrincipalKey<MonthlyContract>(x => new { x.TenantId, x.CompanyId }).OnDelete(DeleteBehavior.Restrict);
+        cancellation.HasKey(x => new { x.TenantId, x.OperationId, x.Revision });
+        cancellation.HasAlternateKey(x => new { x.TenantId, x.CompanyId, x.OperationId, x.Revision });
+        cancellation.HasOne<MonthlyContract>().WithMany()
+            .HasForeignKey(x => new { x.TenantId, x.CompanyId, x.OperationId })
+            .HasPrincipalKey(x => new { x.TenantId, x.CompanyId, x.OperationId }).OnDelete(DeleteBehavior.Restrict);
+
+        var restore = model.Entity<MonthlyRestore>();
+        restore.ToTable("monthly_restore", "saas");
+        restore.HasKey(x => new { x.TenantId, x.OperationId, x.Revision });
+        restore.HasOne<MonthlyCancellation>().WithOne()
+            .HasForeignKey<MonthlyRestore>(x => new { x.TenantId, x.CompanyId, x.OperationId, x.Revision })
+            .HasPrincipalKey<MonthlyCancellation>(x => new { x.TenantId, x.CompanyId, x.OperationId, x.Revision }).OnDelete(DeleteBehavior.Restrict);
 
         var period = model.Entity<MonthlyPeriod>();
         period.ToTable("monthly_period", "saas", t => t.HasCheckConstraint("ck_monthly_period",
             "number >= 0 AND ends_at > starts_at"));
-        period.HasKey(x => new { x.TenantId, x.Number });
-        period.HasOne<MonthlyContract>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId })
-            .HasPrincipalKey(x => new { x.TenantId, x.CompanyId }).OnDelete(DeleteBehavior.Restrict);
+        period.HasKey(x => new { x.TenantId, x.OperationId, x.Number });
+        period.HasOne<MonthlyContract>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId, x.OperationId })
+            .HasPrincipalKey(x => new { x.TenantId, x.CompanyId, x.OperationId }).OnDelete(DeleteBehavior.Restrict);
         period.HasOne<BillingInvoice>().WithOne().HasForeignKey<MonthlyPeriod>(x => new { x.TenantId, x.CompanyId, x.InvoiceId })
             .OnDelete(DeleteBehavior.Restrict);
 
@@ -148,7 +159,7 @@ internal static class BillingModel
         dismissal.Property(x => x.CumulativeAmount).HasPrecision(18, 2);
         dismissal.Property(x => x.Reason).HasMaxLength(500);
 
-        foreach (var entity in new[] { cancellation.Metadata, contract.Metadata, period.Metadata, plan.Metadata, seat.Metadata, claim.Metadata, bill.Metadata, paid.Metadata, refund.Metadata, credit.Metadata, notice.Metadata, dismissal.Metadata })
+        foreach (var entity in new[] { restore.Metadata, cancellation.Metadata, contract.Metadata, period.Metadata, plan.Metadata, seat.Metadata, claim.Metadata, bill.Metadata, paid.Metadata, refund.Metadata, credit.Metadata, notice.Metadata, dismissal.Metadata })
             foreach (var property in entity.GetProperties())
                 property.SetColumnName(JsonNamingPolicy.SnakeCaseLower.ConvertName(property.Name));
     }
@@ -158,6 +169,10 @@ internal sealed class PaymentConflict(string message) : InvalidOperationExceptio
 
 internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
 {
+    internal static IQueryable<MonthlyCancellation> PendingCancellations(AppDbContext db) =>
+        db.Set<MonthlyCancellation>().Where(c => !db.Set<MonthlyRestore>()
+            .Any(r => r.OperationId == c.OperationId && r.Revision == c.Revision));
+
     internal static Task Lock(AppDbContext db, CancellationToken ct) => db.Database.ExecuteSqlAsync(
         $"SELECT pg_advisory_xact_lock(hashtextextended({db.Scope.TenantId.ToString()}, 75))", ct);
 
@@ -174,10 +189,11 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
             var current = await seats.SingleOrDefaultAsync(x => x.SubjectId == subject, token);
             if (current != null && current.ExpiresAt >= expiresAt) return true;
             var plan = await db.Set<Subscription>().SingleAsync(token);
+            var cancellations = PendingCancellations(db);
             var limit = plan.PlanVersionId == SignupPlan.Essential &&
                 (await db.Set<BusinessTrial>().AnyAsync(x => x.StartedAt <= now && now < x.EndsAt, token)
-                 || (await db.Set<MonthlyContract>().AnyAsync(x => x.StartsAt <= now, token)
-                     && !await db.Set<MonthlyCancellation>().AnyAsync(x => x.EndsAt <= now, token)))
+                 || await db.Set<MonthlyContract>().AnyAsync(x => x.StartsAt <= now &&
+                     !cancellations.Any(c => c.OperationId == x.OperationId && c.EndsAt <= now), token))
                 ? SignupPlan.BusinessUsers : plan.UserLimit;
             var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(now, "America/Sao_Paulo"));
             var additional = await db.Database.SqlQuery<long>(

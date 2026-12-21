@@ -9,11 +9,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { FormAlert } from '@/components/erp/form-alert';
 
 type Cancellation = {
+  revision: number;
   operationId: string;
   companyId: string;
   expectedEnd: string;
 };
 type Plan = {
+  previousOperationId?: string | null;
+  restoreOffer?: Cancellation | null;
   cancellationOffer?: Cancellation | null;
   accessEndsAt?: string | null;
   latestInvoice?: {
@@ -51,10 +54,12 @@ export function BusinessTrial({
   const [order, setOrder] = useState<{
     operationId: string;
     companyId: string;
+    previousOperationId?: string;
     expectedPrice: number;
     trialEndsAt: string | null;
   }>();
   const [cancelOffer, setCancelOffer] = useState<Cancellation>();
+  const [restoreOffer, setRestoreOffer] = useState<Cancellation>();
   const client = useQueryClient();
   const queryKey = ['subscription-plan', scope];
   const current = useQuery({
@@ -68,6 +73,20 @@ export function BusinessTrial({
         query.state.data.plan === 'empresarial')
         ? 60000
         : false,
+  });
+  const restore = useMutation({
+    mutationFn: (body: Cancellation) =>
+      api.post(path + '/monthly/restore', body),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey });
+      setRestoreOffer(undefined);
+    },
+    onError: async (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        setRestoreOffer(undefined);
+        await client.invalidateQueries({ queryKey });
+      }
+    },
   });
   const cancel = useMutation({
     mutationFn: (body: Cancellation) =>
@@ -301,6 +320,9 @@ export function BusinessTrial({
                     setOrder({
                       operationId: crypto.randomUUID(),
                       companyId: plan.payerId!,
+                      ...(plan.previousOperationId
+                        ? { previousOperationId: plan.previousOperationId }
+                        : {}),
                       expectedPrice: Number(plan.monthlyPrice),
                       trialEndsAt: active ? (plan.trialEndsAt ?? null) : null,
                     });
@@ -321,6 +343,63 @@ export function BusinessTrial({
               )}
             </section>
           )}
+        {plan.restoreOffer && payer && (
+          <section className="space-y-3">
+            {restoreOffer ? (
+              <>
+                <p>Empresa pagadora · {payer}</p>
+                <p>
+                  O Empresarial continuará por{' '}
+                  {formatMoney(plan.monthlyPrice ?? '499.00')} por mês. Desfazer
+                  o cancelamento não gera outra fatura nem altera as datas.
+                </p>
+                <p>
+                  {active
+                    ? 'A avaliação continua gratuita. A primeira cobrança começa em '
+                    : 'A próxima renovação será em '}
+                  {reportDateTime(restoreOffer.expectedEnd)} (São Paulo).
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    disabled={restore.isPending}
+                    onClick={() => restore.mutate(restoreOffer)}
+                  >
+                    Confirmar retomada
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={restore.isPending}
+                    onClick={() => {
+                      setRestoreOffer(undefined);
+                      restore.reset();
+                    }}
+                  >
+                    Manter cancelamento
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  restore.reset();
+                  setRestoreOffer(plan.restoreOffer ?? undefined);
+                }}
+              >
+                Desfazer cancelamento
+              </Button>
+            )}
+          </section>
+        )}
+        {restore.isError && (
+          <FormAlert
+            message={
+              restore.error instanceof ApiError && restore.error.status === 409
+                ? 'O prazo de retomada terminou. Revise a oferta atual antes de contratar.'
+                : errorMessage(restore.error)
+            }
+          />
+        )}
         {plan.cancellationOffer && payer && (
           <section className="space-y-3">
             {cancelOffer ? (

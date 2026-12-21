@@ -95,7 +95,40 @@ public sealed class Database : IAsyncLifetime
                 """);
             await upgrade.CommitAsync();
         }
+        await context.GetService<IMigrator>().MigrateAsync("20261221014547_CancelMonthlyPlan");
+        var operation = Ids.New();
+        var invoice = Ids.New();
+        await using (var seed = new NpgsqlCommand("""
+            INSERT INTO saas.subscription (tenant_id,plan_version_id,user_limit)
+                VALUES (@tenant,@plan,2) ON CONFLICT DO NOTHING;
+            INSERT INTO saas.monthly_contract (tenant_id,company_id,operation_id,requested_by,confirmed_at,starts_at,price)
+                VALUES (@tenant,@company,@operation,@actor,'2026-01-01 00:00:00+00','2026-01-01 00:00:00+00',499);
+            INSERT INTO saas.invoice (tenant_id,company_id,id,total) VALUES (@tenant,@company,@invoice,499);
+            INSERT INTO saas.monthly_period (tenant_id,company_id,number,starts_at,ends_at,invoice_id)
+                VALUES (@tenant,@company,0,'2026-01-01 00:00:00+00','2026-02-01 00:00:00+00',@invoice);
+            INSERT INTO saas.monthly_cancellation (tenant_id,company_id,requested_by,cancelled_at,ends_at)
+                VALUES (@tenant,@company,@actor,'2026-01-15 00:00:00+00','2026-02-01 00:00:00+00');
+            """, owner))
+        {
+            seed.Parameters.AddWithValue("tenant", UpgradeTenant);
+            seed.Parameters.AddWithValue("company", UpgradeCompany);
+            seed.Parameters.AddWithValue("plan", SignupPlan.Essential);
+            seed.Parameters.AddWithValue("operation", operation);
+            seed.Parameters.AddWithValue("actor", Ids.New());
+            seed.Parameters.AddWithValue("invoice", invoice);
+            await seed.ExecuteNonQueryAsync();
+        }
         await context.Database.MigrateAsync();
+        await using (var verify = new NpgsqlCommand("""
+            SELECT count(*) FROM saas.monthly_period p JOIN saas.monthly_cancellation x
+                USING (tenant_id, company_id, operation_id)
+            WHERE p.operation_id=@operation AND p.invoice_id=@invoice AND x.revision=0
+            """, owner))
+        {
+            verify.Parameters.AddWithValue("operation", operation);
+            verify.Parameters.AddWithValue("invoice", invoice);
+            Assert.Equal(1L, await verify.ExecuteScalarAsync());
+        }
         await context.Database.MigrateAsync();
         Assert.False(context.Database.HasPendingModelChanges());
         await Execute(owner, $"""
@@ -142,7 +175,7 @@ public sealed class Database : IAsyncLifetime
             GRANT USAGE ON SCHEMA platform TO {name};
             GRANT SELECT, INSERT, UPDATE ON platform.account, platform.session TO {name};
             GRANT SELECT, INSERT ON platform.audit TO {name};
-            GRANT SELECT, INSERT ON saas.business_trial, saas.monthly_contract, saas.monthly_cancellation, saas.monthly_period TO {name};
+            GRANT SELECT, INSERT ON saas.business_trial, saas.monthly_contract, saas.monthly_cancellation, saas.monthly_restore, saas.monthly_period TO {name};
             GRANT SELECT, INSERT ON saas.refund_notice, saas.refund_dismissal TO {name};
             GRANT SELECT, INSERT ON saas.annual_seat_cycle, saas.seat_addon, saas.payment_refund, saas.refund_credit TO {name};
             GRANT EXECUTE ON FUNCTION saas.tenant_store_count(), saas.monthly_due() TO {name};
@@ -393,7 +426,7 @@ public sealed class FoundationTests(Database db) : IClassFixture<Database>
             """);
         await using var rows = await cmd.ExecuteReaderAsync();
         Assert.True(await rows.ReadAsync());
-        Assert.Equal(26L, rows.GetInt64(0));
+        Assert.Equal(27L, rows.GetInt64(0));
         Assert.True(rows.GetBoolean(1));
     }
 }

@@ -28,6 +28,7 @@ public sealed class AppDbContext : DbContext
         model.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         BillingModel.Configure(model);
         PlatformIdentity.Configure(model);
+        model.Entity<MonthlyRestore>().HasQueryFilter(x => x.TenantId == Scope.TenantId);
         model.Entity<MonthlyCancellation>().HasQueryFilter(x => x.TenantId == Scope.TenantId);
         model.Entity<MonthlyContract>().HasQueryFilter(x => x.TenantId == Scope.TenantId);
         model.Entity<MonthlyPeriod>().HasQueryFilter(x => x.TenantId == Scope.TenantId && x.CompanyId == Scope.CompanyId);

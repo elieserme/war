@@ -34,9 +34,17 @@ O [processador](../../backend-next/src/Decisao.Api/Billing/MonthlyBilling.cs) us
 
 ### Cancelamento do Empresarial mensal
 
-Pela D32, a pagadora confirma o encerramento na mesma condição de autoridade da contratação. Durante a avaliação, o acesso gratuito termina no instante previsto e a primeira fatura não nasce. No ciclo pago, o limite exclusivo é o aniversário seguinte. O faturamento atrasado recupera os ciclos iniciados antes desse limite e não renova depois dele. A aplicação volta aos limites do Essencial sem apagar usuários, reservas válidas, lojas ou histórico. Cancelar não estorna faturas. Uma nova contratação após o cancelamento ainda não está habilitada.
+Pela D32, a pagadora confirma o encerramento na mesma condição de autoridade da contratação. Durante a avaliação, o acesso gratuito termina no instante previsto e a primeira fatura não nasce. No ciclo pago, o limite exclusivo é o aniversário seguinte. O faturamento atrasado recupera os ciclos iniciados antes desse limite e não renova depois dele. A aplicação volta aos limites do Essencial sem apagar usuários, reservas válidas, lojas ou histórico. Cancelar não estorna faturas. A D33 permite desfazer o cancelamento ou contratar novamente conforme a data.
 
 A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/20261221014547_CancelMonthlyPlan.cs) cria `saas.monthly_cancellation` com chave por tenant, índice único e referência ao contrato por tenant e pagadora. RLS forçado restringe leitura ao tenant e inclusão à pagadora, com verificação de ator e propriedade de todas as empresas. O registro auditado é imutável para a aplicação e não integra a sincronização offline. O bloqueio da assinatura serializa o cancelamento com o faturamento. Os limites de lojas e vagas são calculados no instante da escrita.
+
+### Retomada e recontratação
+
+Antes do fim exclusivo do acesso, a D33 permite ao proprietário ativo em todas as empresas desfazer o cancelamento na pagadora. Nenhum título é gerado nessa ação. O preço e a data original de início continuam valendo, inclusive quando o início ainda é futuro. Cada cancelamento tem uma revisão própria, iniciada em zero. Repetir uma retomada de revisão anterior não remove um cancelamento posterior.
+
+A partir do término, a consulta oferece o preço vigente. A nova confirmação identifica a contratação anterior e usa outro identificador de operação. O novo ciclo começa na confirmação sem reiniciar a avaliação. Um pedido antigo não pode abrir outro ciclo. O faturamento apura períodos de cada contratação separadamente, inclusive quando ainda há faturas anteriores por emitir.
+
+A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/20261221020143_ResumeMonthlyPlan.cs) preserva as linhas anteriores vinculando períodos e cancelamentos à operação original. A chave do contrato passa a ser tenant e operação, com índice único por tenant e instante de confirmação. Períodos acrescentam número do ciclo e cancelamentos acrescentam revisão à chave do contrato. Referências compostas incluem a pagadora. A tabela imutável `saas.monthly_restore` usa a mesma chave do cancelamento e índice único incluindo empresa. RLS forçado restringe leitura ao tenant e inclusão à pagadora com verificação de ator e propriedade de todas as empresas. Cada retomada gera auditoria, sem cópia offline. A reversão da migration recusa perda de histórico.
 
 ### Consumo da assinatura
 
