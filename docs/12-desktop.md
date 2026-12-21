@@ -2,7 +2,7 @@
 
 ## Condição de pagamento no PDV
 
-Com `payment_terms.read` e `sales.offline`, sincronize a loja antes do atendimento. Para venda sem NFC-e automática, informe o cliente, adicione a entrada se houver e uma única linha de crediário ou boleto pelo saldo. Quando o total fechar, use **Condição sobre o saldo a prazo**. O padrão conserva as parcelas da forma de pagamento. Para aplicar uma condição, escolha-a e confira os vencimentos e valores antes de concluir. Alterar os pagamentos desfaz a escolha.
+Com `payment_terms.read` e `sales.offline`, sincronize a loja antes do atendimento. Para venda sem NFC-e automática ou com [perfil SP de homologação preparado](architecture/26-deployment.md#homologação-da-d51) e `fiscal.read`, informe o cliente, adicione a entrada se houver e uma única linha de crediário ou boleto pelo saldo. Quando o total fechar, use **Condição sobre o saldo a prazo**. O padrão conserva as parcelas da forma de pagamento. Para aplicar uma condição, escolha-a e confira os vencimentos e valores antes de concluir. Alterar os pagamentos desfaz a escolha.
 
 A lista considera condições ativas sincronizadas, a quantidade máxima da forma e parcelas de pelo menos um centavo. Se o dia mudar em São Paulo antes de gravar, reabra o pagamento e confira as novas datas. O comprovante local é provisório. No retorno da conexão, confira a fila e o financeiro.
 

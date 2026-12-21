@@ -8,13 +8,21 @@ public sealed record PaymentDetail(Guid PaymentId,string? PixType = null,int? In
 // POS profile for payments confirmed externally by the operator.
 public sealed record RetailPayment(Guid Id,string Kind,decimal Amount,decimal Received,int Installments)
 {
+    internal static string? DeferredCode(string kind) => kind switch
+    {
+        "store_credit" => "05",
+        "bank_slip" => "15",
+        _ => null
+    };
+
     internal PaymentEntry Entry()
     {
         if (!Decisao.Domain.Ids.IsV7(Id) || Amount <= 0 || Received < Amount ||
             decimal.Round(Amount,2) != Amount || decimal.Round(Received,2) != Received ||
             Kind != "cash" && Received != Amount || Installments < 1 ||
-            Installments > 1 && Kind != "credit_card" || Amount * 100 < Installments)
+            Installments > 1 && Kind != "credit_card" && DeferredCode(Kind) == null || Amount * 100 < Installments)
             throw new InvalidOperationException("Confira os valores, parcelas e troco da NFC-e.");
+        if (DeferredCode(Kind) is { } code) return new(code,Amount,true);
         return Kind switch
         {
             "cash" => new("01",Received,false),

@@ -151,7 +151,7 @@ export async function recordSale(db: Db, engine: SyncEngine, sale: OfflineSale):
     const scheduled = payments.find(p => p.schedule);
     const day = scheduled ? issueDay(now) : now.toISOString().slice(0, 10);
     const conditions = scheduled ? await checkSchedule(tx, payments, day) : null;
-    if (scheduled && (!conditions || !cart.customer?.id || sale.nfce || signed || sale.contingency))
+    if (scheduled && (!conditions || !cart.customer?.id || !!sale.nfce !== !!signed || sale.contingency))
       throw new TerminalError('Confira a condição, o cliente e os vencimentos antes de gravar.');
     const n = Number((await getMeta(tx, 'sale_sequence')) ?? '0') + 1;
     await setMeta(tx, 'sale_sequence', String(n));

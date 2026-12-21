@@ -419,7 +419,8 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
         using (var db = Session.OpenDb())
         {
             methods = SaleStore.PosPaymentMethods(db);
-            terms = !IssuesNfce && Session.Can("payment_terms.read") && Session.Can("sales.offline")
+            terms = (!IssuesNfce || Session.Can("fiscal.read") && SignedNfce.Setup(db) != null)
+                && Session.Can("payment_terms.read") && Session.Can("sales.offline")
                 ? PaymentTerm.Active(db) : [];
             shortages = CompanySettings.Load(db).AllowNegativeStock ? [] : SaleStore.Shortages(db, draft, Session.StoreId);
         }

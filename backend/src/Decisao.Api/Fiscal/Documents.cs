@@ -117,7 +117,8 @@ internal sealed partial class FiscalService
             var local = TimeZoneInfo.ConvertTimeFromUtc(createdAt,Regions.Zone(issuer.State,issuer.Municipality));
             if (DateOnly.FromDateTime(local) != sale.IssueDate) return Error(422,"unsupported_nfe_issueDate");
             var payments = JsonSerializer.Deserialize<PaidLine[]>(sale.Payments)!;
-            var settlement = NfePayments.Capture(payments,input.Nfe.Payments ?? [],sale.Total,sale.ChangeAmount);
+            var settlement = NfePayments.Capture(payments,input.Nfe.Payments ?? [],sale.Total,sale.ChangeAmount,
+                allowDeferred: input.Model == "65" && issuer.State == "SP");
             if (settlement == null)
                 return Error(422,"unsupported_nfe_payment");
             nfe = new { layout = input.Nfe, company.LegalName, settlement, buyer,
