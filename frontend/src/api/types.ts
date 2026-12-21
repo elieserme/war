@@ -1,8 +1,4 @@
-/**
- * Types of the API, from its OpenAPI document (openapi.ts, generated from GET /openapi/v1.json by
- * `npm run gen:api`; 02-api.md §15). The answers of the API are checked against that document by
- * its tests, so a property of an answer is never absent and is null only where the type says so.
- */
+// openapi.ts is a frozen reference. Prefer explicit contracts verified against backend.
 import type { components, paths } from './openapi';
 
 /** A schema of the document: an answer (`Schema<'Color'>`) or a body (`Schema<'ColorInput'>`). */
@@ -26,7 +22,7 @@ export type MfaChallenge = Schema<'MfaChallenge'>;
 export type MfaStatus = Schema<'MfaStatus'>;
 export type SocialStatus = Schema<'SocialStatus'>;
 export type MfaSetup = Schema<'MfaSetup'>;
-export type SessionView = Schema<'SessionView'>;
+export type { SessionView } from './sessions';
 export type SignUpRequest = Schema<'SignUpRequest'>;
 export type CnpjLookup = Schema<'CnpjLookup'>;
 export type Store = Schema<'Store'>;

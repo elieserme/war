@@ -338,6 +338,7 @@
     "none": "Nenhum caixa aberto nesta loja.",
     "openedAt": "Aberto em {{when}}",
     "cashSales": "Vendas em dinheiro",
+    "refunds": "Devoluções em dinheiro",
     "supplies": "Suprimentos",
     "withdrawals": "Sangrias",
     "expected": "Esperado em dinheiro",
@@ -349,7 +350,7 @@
     "description": "Motivo",
     "notes": "Observações",
     "closeConfirm": "Fechar o caixa com {{amount}} contados?",
-    "pendingWarning": "Há {{count}} venda(s) deste operador na fila de algum aparelho. Feche depois que forem enviadas, ou elas entram como lançamento tardio. Fechar mesmo assim?"
+    "pendingWarning": "Seus aparelhos informaram {{count}} pendência(s) nesta empresa. Sincronize antes de fechar. Vendas enviadas depois podem exigir revisão. Fechar mesmo assim?"
   },
   "saleDone": {
     "title": "Venda concluída",

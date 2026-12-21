@@ -299,6 +299,42 @@ public sealed partial class IdentityTests
     }
 
     [Fact]
+    public async Task RegisterSummaryShowsOnlyActivePendingDevicesAndPreservesPaymentIdentity()
+    {
+        using var c = await Shop("870012340091");
+        using var other = await Shop("870012340092");
+        var (store, _, method, session) = await Register(c);
+        var path = $"../cash-sessions/{session}/summary";
+        Assert.Empty((await Call(c, path)).GetProperty("pendingDevices").EnumerateArray());
+        var device = "../sync/devices/" + Ids.New();
+        var revoked = "../sync/devices/" + Ids.New();
+        var body = new { platform = "android", pending = 2 };
+        Assert.Equal(201, (int)(await other.PutAsJsonAsync(device, body)).StatusCode);
+        Assert.Equal(201, (int)(await c.PutAsJsonAsync(device, body)).StatusCode);
+        Assert.Equal(201, (int)(await c.PutAsJsonAsync(revoked, body)).StatusCode);
+        Assert.Equal(204, (int)(await c.DeleteAsync(revoked)).StatusCode);
+        var (warehouse, productId) = await StockItem(c);
+        await Adjust(c, warehouse, productId, 1, 4);
+        await Call(c, "../sales-orders", new { id = Ids.New(), storeId = store, complete = true,
+            items = new[] { new { productId, quantity = 1, unitPrice = 20 } },
+            payments = new[] { new { paymentMethodId = method, amount = 20 } } }, 201);
+        var summary = await Call(c, path);
+        var pending = Assert.Single(summary.GetProperty("pendingDevices").EnumerateArray());
+        Assert.Equal(2, pending.GetProperty("pending").GetInt32());
+        Assert.Equal(new[] { "id", "lastSeenAt", "name", "number", "pending" },
+            pending.EnumerateObject().Select(p => p.Name).Order());
+        var payment = Assert.Single(summary.GetProperty("methods").EnumerateArray());
+        Assert.Equal(method, payment.GetProperty("paymentMethodId").GetGuid());
+        Assert.Equal("20.00", Value(payment, "amount"));
+        Assert.Equal("0.00", Value(summary, "refunds"));
+        Assert.Equal(200, (int)(await c.PutAsJsonAsync(device, body with { pending = 0 })).StatusCode);
+        Assert.Empty((await Call(c, path)).GetProperty("pendingDevices").EnumerateArray());
+        Assert.Equal(200, (int)(await c.PutAsJsonAsync(device, body)).StatusCode);
+        await Call(c, $"../cash-sessions/{session}/close", new { closingAmountDeclared = 70 });
+        Assert.Empty((await Call(c, path)).GetProperty("pendingDevices").EnumerateArray());
+    }
+
+    [Fact]
     public async Task SaleReplayAfterCloseKeepsOriginalRegisterAndRejectsLatePosting()
     {
         using var c = await Shop("870012340010");

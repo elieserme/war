@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@/components/erp/data-table/table';
-import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Lock, LoaderCircle, Smartphone, Unlock } from '@/components/icons';
+import { ArrowDownToLine, ArrowUpFromLine, Lock, LoaderCircle, Smartphone, Unlock } from '@/components/icons';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
@@ -107,7 +107,7 @@ export function PendingDevicesAlert({ devices }: { devices: CashSummary['pending
       <Smartphone />
       <AlertDescription className="space-y-1">
         <span>
-          {total === 1 ? 'Há 1 venda feita sem conexão que ainda não chegou' : `Há ${total} vendas feitas sem conexão que ainda não chegaram`}. Se chegarem depois do fechamento, entram neste caixa e a diferença é refeita.
+          Seus aparelhos informaram {total} pendência(s) nesta empresa. Sincronize antes de fechar. Vendas enviadas depois podem exigir revisão.
         </span>
         <ul className="list-disc ps-4">
           {devices.map((device) => (
@@ -185,6 +185,7 @@ function SummaryCard({ summary, session }: { summary: CashSummary | undefined; s
   const lines: [string, string, string?][] = [
     ['Abertura', summary.openingAmount],
     ['Vendas em dinheiro', summary.cashSales, 'text-green-600'],
+    ['Devoluções em dinheiro', `-${summary.refunds}`, 'text-red-600'],
     ['Suprimentos', summary.supplies, 'text-green-600'],
     ['Sangrias', `-${summary.withdrawals}`, 'text-red-600'],
   ];
@@ -214,19 +215,13 @@ function SummaryCard({ summary, session }: { summary: CashSummary | undefined; s
               <span>Diferença</span>
               <span>{formatMoney(session.difference)}</span>
             </div>
-            {toNumber(session.lateCash) !== 0 && (
-              <div className="flex items-start gap-2 pt-2 text-xs text-amber-700 dark:text-amber-500" data-testid="late-cash">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                <span>{formatMoney(session.lateCash)} de vendas feitas sem conexão chegaram depois do fechamento: já estão no esperado e a diferença foi refeita.</span>
-              </div>
-            )}
           </>
         )}
         {summary.methods.length > 0 && (
           <div className="mt-3 space-y-1.5 border-t border-border pt-3">
             <div className="text-xs font-medium uppercase text-muted-foreground">Vendas por forma</div>
             {summary.methods.map((method) => (
-              <div key={method.paymentMethodId} className="flex justify-between">
+              <div key={JSON.stringify([method.paymentMethodId, method.kind, method.name])} className="flex justify-between">
                 <span className="text-muted-foreground">{method.name}</span>
                 <span className="text-foreground">{formatMoney(method.amount)}</span>
               </div>

@@ -65,6 +65,8 @@ public sealed partial class IdentityTests
         Use(stranger, await Call(stranger, "signup", Signup(Cnpj.WithDigits("770001230002")), 201));
         var auth = await Call(device, "signin", new { email = Email(doc), password = Password });
         var list = await Call(c, "sessions");
+        Assert.Equal(new[] { "companyId", "companyName", "current", "expiresAt", "familyId", "ip", "lastUsedAt", "startedAt", "userAgent" },
+            list[0].EnumerateObject().Select(p => p.Name).Order());
         Assert.True(list[0].GetProperty("current").GetBoolean());
         var family = Value(list[1], "familyId");
         Use(device, await Call(device, "refresh", new { refreshToken = Value(auth, "refreshToken") }));

@@ -47,6 +47,8 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Check session contracts in both clients
+        run: cmp frontend/src/api/sessions.ts mobile/src/api/sessions.ts
       - name: Install mobile contract dependencies
         working-directory: mobile
         run: npm ci
