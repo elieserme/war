@@ -80,6 +80,8 @@ public sealed class CashEntry : FinanceRow
 {
     public Guid AccountId { get; set; }
     public Guid? InstallmentId { get; set; }
+    public Guid? PaymentMethodId { get; set; }
+    public string? PaymentMethodName { get; set; }
     public Guid? CashSessionId { get; set; }
     public Guid? SaleId { get; set; }
     public Guid? CategoryId { get; set; }

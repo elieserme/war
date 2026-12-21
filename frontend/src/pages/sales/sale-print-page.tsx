@@ -62,6 +62,22 @@ export function StorePlace({ store }: { store: PrintStore }) {
   );
 }
 
+export function PrintedSchedule({ order }: { order: SalesPrint['order'] }) {
+  const schedule = order.schedule;
+  const show = schedule?.length && (order.scheduleApplied || ['draft', 'quote', 'confirmed'].includes(order.status));
+  return (
+    <>
+      {order.conditions?.deliveryDate && <div>Previsão de entrega: {formatDate(order.conditions.deliveryDate)}</div>}
+      {!!show && schedule && <div className="my-2 text-xs">
+        <strong>{order.scheduleApplied ? 'Parcelamento confirmado' : 'Proposta de parcelamento'} · {schedule[0].name}</strong>
+        {schedule.map((due, index) => <div key={index} className="flex justify-between gap-2">
+          <span>{index + 1}ª · {formatDate(due.dueDate)}</span><span>{formatMoney(due.amount)}</span>
+        </div>)}
+      </div>}
+    </>
+  );
+}
+
 function Receipt({ data }: { data: SalesPrint }) {
   const { order } = data;
   const line = <div className="my-1.5 border-t border-dashed border-black" />;
@@ -103,6 +119,7 @@ function Receipt({ data }: { data: SalesPrint }) {
         <span>TOTAL</span>
         <span>{formatMoney(order.total)}</span>
       </div>
+      <PrintedSchedule order={order} />
       {data.payments.length > 0 && line}
       {data.payments.map((payment, index) => (
         <div key={index}>
@@ -207,6 +224,7 @@ function A4({ data, withContract }: { data: SalesPrint; withContract: boolean })
 
       <div className="mt-3 flex justify-between gap-8">
         <div className="max-w-[55%] space-y-2">
+          <PrintedSchedule order={order} />
           {data.payments.length > 0 && (
             <div>
               <div className="text-[11px] font-semibold uppercase">Pagamento</div>

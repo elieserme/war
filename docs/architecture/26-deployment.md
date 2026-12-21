@@ -1,5 +1,11 @@
 # Operação do backend .NET 11
 
+## Implantação da D47
+
+1. Verifique backup e restauração. Suba o Compose da revisão e confira a saída 0 de `migrate` e a saúde da API antes de usar as novas funções. A [migration Code First](../../backend/src/Decisao.Infrastructure/Migrations/20261221161513_SettlementMethodAndSaleSchedule.cs) adiciona o cronograma opcional em `sales.sale` e o identificador e nome opcionais em `finance.cash_entry`. O índice e a chave estrangeira restritiva usam tenant, empresa e forma de pagamento. Mantêm-se as políticas das tabelas. Em reversão, preserve as colunas e suspenda o uso das funções novas.
+2. Em homologação, use uma venda fictícia de R$ 100,00 com cliente e uma condição de 25% em 15 dias e 75% em 45 dias. Confira a proposta no orçamento. Selecione crediário com limite de pelo menos duas parcelas, marque a condição e conclua. Confira R$ 25,00 e R$ 75,00 com vencimentos contados da emissão, no financeiro e nas impressões A4 e térmica. Repita sem marcar e confirme que a proposta não aparece como aplicada.
+3. Valide baixa individual e lote com forma vinculada à conta de teste. Troque a conta e confira que a seleção foi limpa. Repita uma baixa com a mesma chave, renomeie a forma e estorne o movimento. Confira o nome original no extrato e a ausência de débitos ou créditos duplicados. Use apenas dados simulados, sem cobrança real.
+
 ## Implantação da D46
 
 1. Faça o backup e verifique a restauração conforme este guia. Use o Compose da revisão com a [migration SaleConditions](../../backend/src/Decisao.Infrastructure/Migrations/20261221154118_SaleConditions.cs). Aguarde a saída 0 de `migrate` e a saúde da API antes do uso das novas telas. A API anterior pode ignorar as condições comerciais e o filtro de situação.

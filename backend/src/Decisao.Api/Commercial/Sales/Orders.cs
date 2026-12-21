@@ -37,6 +37,9 @@ internal sealed partial class CatalogService
             d.Id, d.Number, code = SaleCode(d), d.Channel, d.Status, d.StoreId, d.WarehouseId, d.SellerId,
             d.ServiceOrderId, d.CustomerId, d.CustomerName, d.CustomerDocument, d.CashSessionId, d.IssueDate, d.ValidUntil, d.OfflineAt,
             conditions = new SaleConditions(d.PaymentTermId, d.DeliveryDate),
+            schedule = Parse<ScheduledDue>(d.PaymentSchedule ?? "[]").Select(p => new {
+                p.PaymentTermId, p.Name, p.DueDate, amount = Money(p.Amount) }),
+            scheduleApplied = payments.Any(p => p.Payment.Schedule != null),
             d.Notes, d.InternalNotes, d.ConfirmedAt, d.CompletedAt, d.CancelledAt, d.CancelReason, d.ApprovedDiscountBy,
             subtotal = Money(d.Subtotal), discountAmount = Money(d.DiscountAmount), discountPercent = Qty(d.DiscountPercent),
             generalDiscountAmount = Money(d.GeneralDiscountAmount), freightAmount = Money(d.FreightAmount),
@@ -73,7 +76,7 @@ internal sealed partial class CatalogService
             return Results.Ok(new { order = SaleView(d), totalInWords = InWords.Of(d.Total), company = new { name = company.LegalName, company.Document },
                 store = new { store.Name }, customer = d.CustomerName == null ? null : new { name = d.CustomerName, document = d.CustomerDocument },
                 payments = Parse<PaidLine>(d.Payments).Select(x => new { method = x.Name, amount = Money(x.Payment.Amount),
-                    x.Payment.Installments, receivedAmount = Money(x.Payment.ReceivedAmount ?? x.Payment.Amount) }) });
+                    x.Payment.Installments, receivedAmount = x.Kind is "store_credit" or "bank_slip" ? null : Money(x.Payment.ReceivedAmount ?? x.Payment.Amount) }) });
         }
         if (Query("code") is string code)
         {
@@ -107,6 +110,7 @@ internal sealed partial class CatalogService
     {
         if (input.Items is not { Length: > 0 and <= 500 } || input.Items.Any(x => x == null)) throw Invalid("items");
         if (input.Channel is not ("mobile" or "desktop" or "counter" or "web" or "pos" or "phone" or "online" or "field")) throw Invalid("channel");
+        var prior = (d.PaymentTermId, d.IssueDate, d.Total);
         d.Channel = input.Channel;
         d.CustomerId = input.CustomerId;
         var customer = input.CustomerId is Guid id ? await Find<Partner>(id) : null;
@@ -167,6 +171,16 @@ internal sealed partial class CatalogService
         d.Lines = Serialize(lines.Select((x,i) => x with { Share = shares[i] }));
         d.Total = d.Subtotal - d.DiscountAmount + d.FreightAmount + d.OtherAmount;
         Number(d.Total, "total");
+        if (d.PaymentTermId == null) d.PaymentSchedule = null;
+        else if (d.PaymentSchedule == null || prior != (d.PaymentTermId, d.IssueDate, d.Total))
+        {
+            var term = await Find<PaymentTerm>(d.PaymentTermId.Value);
+            if (term.Installments.Any(p => p.Days > DateOnly.MaxValue.DayNumber - d.IssueDate.DayNumber))
+                throw Invalid("issueDate");
+            var amounts = Shares(d.Total, term.Installments.Select(p => p.Percent).ToArray());
+            d.PaymentSchedule = Serialize(term.Installments.Select((p, i) =>
+                new ScheduledDue(term.Id, term.Name, d.IssueDate.AddDays(p.Days), amounts[i])));
+        }
         if (!calculate && d.Total <= 0 && d.ServiceOrderId == null) throw Invalid("total");
     }
 

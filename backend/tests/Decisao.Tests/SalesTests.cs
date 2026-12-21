@@ -487,6 +487,40 @@ public sealed partial class IdentityTests
     }
 
     [Fact]
+    public async Task SaleAppliesOnlyTheReviewedSchedule()
+    {
+        using var c = await Shop("870012340088");
+        var (w, productId) = await StockItem(c);
+        await Adjust(c, w, productId, 10, 4);
+        var storeId = (await Call(c, "me")).GetProperty("stores")[0].GetGuid();
+        var customerId = await Create(c, "partners", new { name = "Teste", personType = "individual" });
+        var method = await Create(c, "payment-methods", new { name = "Prazo", kind = "store_credit",
+            generatesReceivable = true, maxInstallments = 3 });
+        var term = await Create(c, "payment-terms", new { name = "15/45",
+            installments = new[] { new { days = 15, percent = 25 }, new { days = 45, percent = 75 } } });
+        var order = await Create(c, "sales-orders", new { storeId, customerId, conditions = new { paymentTermId = term },
+            items = new[] { new { productId, quantity = 5 } } });
+        var path = $"../sales-orders/{order}";
+        var view = await Call(c, path);
+        var schedule = view.GetProperty("schedule");
+        var date = DateOnly.Parse(Value(view, "issueDate"));
+        Assert.Equal("25.00", Value(schedule[0], "amount"));
+        Assert.Equal(date.AddDays(45), DateOnly.Parse(Value(schedule[1], "dueDate")));
+        await Call(c, path + "/confirm", new {});
+        var payment = new { paymentMethodId = method, amount = 100, installments = 2, schedule };
+        await Call(c, path + "/complete", new { payments = new[] { payment with {
+            schedule = JsonSerializer.SerializeToElement(new[] { schedule[1], schedule[0] }) } } }, 409);
+        await Call(c, path + "/complete", new { payments = new[] { payment } });
+        var parts = await Call(c, "../financial-installments?sourceId=" + order);
+        Assert.Equal(2, parts.GetArrayLength());
+        Assert.Equal("75.00", Value(parts[1], "amount"));
+        Assert.Equal(date.AddDays(15), DateOnly.Parse(Value(parts[0], "dueDate")));
+        var printed = (await Call(c, path + "/print")).GetProperty("order");
+        Assert.True(printed.GetProperty("scheduleApplied").GetBoolean());
+        Assert.Equal(schedule.GetRawText(), printed.GetProperty("schedule").GetRawText());
+    }
+
+    [Fact]
     public async Task SaleInstallmentsReleaseCommissionOnlyAfterSettlement()
     {
         using var c = await Shop("870012340005");

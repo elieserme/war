@@ -38,7 +38,7 @@ export interface CashMovement {
   description: string;
 }
 
-export type Statement = Schema<'Statement'> & { openingAdjustment?: string; reversedTransactionIds?: string[] };
+export type Statement = Omit<Schema<'Statement'>, 'transactions'> & { transactions: (Transaction & { paymentMethodName?: string | null })[]; openingAdjustment?: string; reversedTransactionIds?: string[] };
 
 export type Category = Schema<'FinancialCategory'>;
 

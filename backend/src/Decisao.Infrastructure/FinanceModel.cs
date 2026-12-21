@@ -48,6 +48,7 @@ internal static class FinanceModel
         var e = Row<CashEntry>("cash_entry");
         Ref<CashEntry, FinanceAccount>(e, "AccountId");
         Ref<CashEntry, Installment>(e, "InstallmentId");
+        Ref<CashEntry, PaymentMethod>(e, "PaymentMethodId");
         Ref<CashEntry, FinanceCategory>(e, "CategoryId");
         Ref<CashEntry, CostCenter>(e, "CostCenterId");
         Ref<CashEntry, CashEntry>(e, "ReversalOf");

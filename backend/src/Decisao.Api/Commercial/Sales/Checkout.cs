@@ -96,19 +96,28 @@ internal sealed partial class CatalogService
             }
             var first = payment.FirstDueDate ?? d.IssueDate.AddDays(method.DaysToSettle);
             if (first.Year > 9989) throw Invalid("firstDueDate");
-            var amounts = Shares(payment.Amount, Enumerable.Repeat(1m, payment.Installments).ToArray());
+            var schedule = payment.Schedule;
+            if (schedule != null)
+            {
+                if (payments.Length != 1 || method.Kind is not ("store_credit" or "bank_slip") ||
+                    payment.FirstDueDate != null || schedule.Length != payment.Installments) throw Invalid("schedule");
+                if (d.PaymentSchedule == null || !schedule.SequenceEqual(Parse<ScheduledDue>(d.PaymentSchedule)))
+                    throw Conflict("payment_schedule_changed");
+            }
+            var amounts = schedule?.Select(p => p.Amount).ToArray() ??
+                Shares(payment.Amount, Enumerable.Repeat(1m, payment.Installments).ToArray());
             for (var i = 0; i < amounts.Length; ++i)
             {
                 var amount = amounts[i];
                 if (amount <= 0) throw Invalid("installments");
                 var part = Book(new Installment { TitleId = title.Id, Number = parts.Count + 1, PaymentMethodId = method.Id,
-                    DueDate = first.AddMonths(i), Amount = amount, Paid = credit ? 0 : amount });
+                    DueDate = schedule?[i].DueDate ?? first.AddMonths(i), Amount = amount, Paid = credit ? 0 : amount });
                 parts.Add(part);
                 if (credit) continue;
                 var fee = Cents(amount * method.FeePercent / 100);
                 if (fee >= amount) throw Invalid("feePercent");
                 var e = Book(new CashEntry { SaleId = d.Id, CashSessionId = cash ? shift?.Id : null,
-                    InstallmentId = part.Id, ActorId = db.Scope.ActorId, OperationId = d.Id, AccountId = accountId!.Value,
+                    InstallmentId = part.Id, PaymentMethodId = method.Id, PaymentMethodName = method.Name, ActorId = db.Scope.ActorId, OperationId = d.Id, AccountId = accountId!.Value,
                     Principal = amount, Delta = amount - fee, Fee = fee, Date = postingDate, Description = title.Description,
                     Kind = "settlement", Fingerprint = d.Fingerprint });
                 Journal(e, d.StoreId, true);
@@ -145,7 +154,7 @@ internal sealed partial class CatalogService
             var reversal = Book(new CashEntry { SaleId = d.Id, AccountId = e.AccountId, CashSessionId = e.CashSessionId,
                 InstallmentId = e.InstallmentId, ActorId = db.Scope.ActorId, OperationId = op, Kind = "reversal",
                 Date = Today, Description = d.CancelReason!, Principal = e.Principal, Fee = e.Fee, Delta = -e.Delta,
-                ReversalOf = e.Id, Fingerprint = d.Fingerprint });
+                PaymentMethodId = e.PaymentMethodId, PaymentMethodName = e.PaymentMethodName, ReversalOf = e.Id, Fingerprint = d.Fingerprint });
             Journal(reversal, d.StoreId, true, true);
         }
         UpdateStatus(t, parts);

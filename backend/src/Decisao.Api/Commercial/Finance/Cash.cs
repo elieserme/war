@@ -16,7 +16,7 @@ internal sealed partial class CatalogService
 
     private static object EntryView(CashEntry e) => new
     {
-        e.Id, e.OperationId, e.AccountId, e.InstallmentId, e.CategoryId, e.CostCenterId, e.Kind, e.Description,
+        e.Id, e.OperationId, e.AccountId, e.PaymentMethodId, e.PaymentMethodName, e.InstallmentId, e.CategoryId, e.CostCenterId, e.Kind, e.Description,
         e.SaleId, e.CashSessionId, e.ReversalOf, transactionDate = e.Date, direction = e.Delta > 0 ? "credit" : "debit",
         amount = Money(Math.Abs(e.Delta)), principal = Money(e.Principal), interest = Money(e.Interest),
         fine = Money(e.Fine), discount = Money(e.Discount), fee = Money(e.Fee)
@@ -57,6 +57,15 @@ internal sealed partial class CatalogService
         var previous = await Finance<CashEntry>().Where(x => x.OperationId == operation).OrderBy(x => x.Id).ToListAsync(Ct);
         if (previous.Any(x => x.ActorId != db.Scope.ActorId || x.Fingerprint != hash)) throw Conflict("operation_conflict");
         var replay = previous.Count > 0;
+        PaymentMethod? method = null;
+        if (!replay && input.PaymentMethodId is Guid methodId)
+        {
+            if (kind != "settlement") throw Invalid("paymentMethodId");
+            Require("payment_methods.read");
+            method = await Find<PaymentMethod>(methodId);
+            if (!method.Active || method.FinancialAccountId is Guid fixedBank && fixedBank != input.AccountId)
+                throw Invalid("paymentMethodId");
+        }
         var bank = await Bank(kind == "transfer" ? input.FromAccountId : input.AccountId, !replay);
         var date = (kind == "transfer" ? input.TransferDate : input.PaymentDate ?? input.TransactionDate) ?? Today;
         if (date < bank.OpeningDate || date > Today) throw Invalid("transactionDate");
@@ -123,6 +132,8 @@ internal sealed partial class CatalogService
                 if (net == 0) throw Invalid("net");
                 var e = Entry(bank.Id, income ? net : -net, t.Description);
                 e.InstallmentId = p.Id;
+                e.PaymentMethodId = method?.Id;
+                e.PaymentMethodName = method?.Name;
                 e.CategoryId = t.CategoryId;
                 e.CostCenterId = t.CostCenterId;
                 e.Principal = amount;
@@ -173,7 +184,7 @@ internal sealed partial class CatalogService
                 UpdateStatus(title, parts);
             }
             reversal = Book(new CashEntry { AccountId = e.AccountId, Kind = "reversal", OperationId = operation,
-                ActorId = db.Scope.ActorId, ReversalOf = e.Id, Delta = -e.Delta, Principal = e.Principal,
+                ActorId = db.Scope.ActorId, ReversalOf = e.Id, PaymentMethodId = e.PaymentMethodId, PaymentMethodName = e.PaymentMethodName, Delta = -e.Delta, Principal = e.Principal,
                 Interest = e.Interest, Fine = e.Fine, Discount = e.Discount, Fee = e.Fee, InstallmentId = e.InstallmentId,
                 CategoryId = e.CategoryId, CostCenterId = e.CostCenterId, Description = body?.Reason ?? "Estorno",
                 Date = Today, Fingerprint = "reversal" });

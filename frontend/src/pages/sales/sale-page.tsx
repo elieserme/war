@@ -422,6 +422,7 @@ export function SalePage() {
         onOpenChange={setPaying}
         total={Math.round(toNumber(order.total) * 100)}
         hasCustomer={!!order.customerId}
+        schedule={order.schedule}
         pending={complete.isPending}
         error={complete.error ? errorMessage(complete.error) : null}
         onConfirm={(payments) => complete.mutate(payments)}

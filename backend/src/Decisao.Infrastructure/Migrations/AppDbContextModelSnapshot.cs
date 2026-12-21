@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221154118_SaleConditions";
+    public override string LastMigrationId => "20261221161513_SettlementMethodAndSaleSchedule";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -292,6 +292,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("operation_id");
 
+                b.Property<Guid?>("PaymentMethodId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("payment_method_id");
+
+                b.Property<string>("PaymentMethodName")
+                    .HasColumnType("text")
+                    .HasColumnName("payment_method_name");
+
                 b.Property<decimal>("Principal")
                     .HasPrecision(18, 2)
                     .HasColumnType("numeric(18,2)")
@@ -316,6 +324,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "CompanyId", "InstallmentId");
 
                 b.HasIndex("TenantId", "CompanyId", "OperationId");
+
+                b.HasIndex("TenantId", "CompanyId", "PaymentMethodId");
 
                 b.HasIndex("TenantId", "CompanyId", "ReversalOf")
                     .IsUnique();
@@ -2052,6 +2062,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasPrecision(18, 2)
                     .HasColumnType("numeric(18,2)")
                     .HasColumnName("other_amount");
+
+                b.Property<string>("PaymentSchedule")
+                    .HasColumnType("text")
+                    .HasColumnName("payment_schedule");
 
                 b.Property<Guid?>("PaymentTermId")
                     .HasColumnType("uuid")
@@ -5888,6 +5902,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Decisao.Domain.Commercial.Installment", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId", "InstallmentId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Decisao.Domain.Commercial.PaymentMethod", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "PaymentMethodId")
                     .OnDelete(DeleteBehavior.Restrict);
 
                 b.HasOne("Decisao.Domain.Commercial.CashEntry", null)
