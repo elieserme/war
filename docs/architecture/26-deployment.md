@@ -29,6 +29,26 @@ Gere o arquivo só na primeira vez. Nas próximas inicializações repita o buil
 docker compose --env-file .env.local -f docker-compose.prod.yml -f docker-compose.local.yml down
 ```
 
+## Ensaio de recuperação isolada
+
+Para repetir o [teste T14 da CI](../../backend/deploy/recovery.mjs) na raiz do checkout, use Docker local com contêineres Linux e Node 24. Reserve as portas 18741, 18742, 5173 e 5174 e pare os Vite locais. Use um terminal sem credenciais de produção. O build atualiza a tag de desenvolvimento decisao-backend:local.
+
+```sh
+npm ci --prefix frontend
+npm ci --prefix admin
+cd backend
+docker build -t decisao-backend:local .
+node deploy/recovery.mjs
+```
+
+O script usa .env.example e gera os próprios segredos em memória. Ele cria projetos aleatórios war-verify e war-recovery, cada um com banco, rede e volumes próprios. Na origem, aplica as migrations duas vezes, provisiona um administrador sintético, inicia o MFA, cadastra uma empresa e testa os proxies. Não ativa SMTP, pagamentos externos ou emissão fiscal.
+
+Depois de parar o faturamento e concluir as requisições de teste, copia os arquivos dos três volumes de chaves e desliga a API. Gera o dump e desliga o banco. O destino recebe senhas novas para os papéis, a chave de assinatura original, o dump com as permissões e os arquivos de proteção. O teste compara os arquivos e as contagens de empresas, revisões e e-mails pendentes, verifica privilégios administrativos e a execução exclusiva de saas.monthly_due() pelo faturamento. Exige que o token anterior funcione e que o destino conclua o desafio MFA iniciado na origem em até cinco minutos.
+
+A saída final registra segundos desde a parada da origem até a validação da API restaurada. Em 21/12/2026, o teste local com uma empresa levou 15 segundos nessa etapa. O cronômetro exclui preparação e backup. O teste não mede o RPO, não simula perda de host nem valida entrega SMTP, anexos externos ou credenciais fiscais reais. Para esses aceites siga [continuidade](21-infrastructure.md).
+
+Em falha, não publique a imagem. Confira portas, memória do Docker, sincronização dos relógios e a etapa informada. O script exclui somente seus dois projetos descartáveis e volumes ao finalizar. Após interrupção forçada, identifique projetos órfãos com `docker compose ls -a`, confira os rótulos e os nomes aleatórios antes de qualquer limpeza. Nunca reaproveite este teste para restaurar um dump real.
+
 ## Preparar uma versão no servidor
 
 1. Selecione um SHA aprovado da main. Em Actions → backend → Run workflow, escolha main e marque publish. Espere verify, compose e publish. A [rotina](../../.github/workflows/backend.yml) publica `ghcr.io/elieserme/war-backend:<SHA completo>` para linux/amd64 e linux/arm64. Não atualiza o servidor. Prefira fixar o digest do índice publicado. Para pacote privado faça `docker login ghcr.io` com uma conta de leitura de pacotes. Não grave tokens no repositório.

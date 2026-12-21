@@ -60,9 +60,6 @@ jobs:
   compose:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    env:
-      COMPOSE_PROJECT_NAME: war-verify-${{ github.run_id }}
-      API_PORT: '18741'
     defaults:
       run:
         working-directory: backend
@@ -75,28 +72,10 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --prefix ../frontend && npm ci --prefix ../admin
-      - name: Test deployment against an empty database
+      - name: Build the local image and rehearse recovery on a fresh cluster
         run: |
-          set -euo pipefail
-          node deploy/init-env.mjs local
-          dc() { docker compose --env-file .env.local -f docker-compose.prod.yml -f docker-compose.local.yml "$@"; }
-          dc --profile mail --profile billing config --quiet
-          dc build api
-          dc --profile billing up -d --no-build --wait --wait-timeout 150
-          dc run --rm --no-deps migrate
-          test "$(dc exec -T db psql -U postgres -d decisao -Atc "SELECT rolname FROM pg_roles WHERE rolname LIKE 'decisao_%' AND (rolsuper OR rolbypassrls OR has_function_privilege(rolname,'saas.monthly_due()', 'EXECUTE'))")" = decisao_billing
-          export PLATFORM_ADMIN_NAME='Test Admin' PLATFORM_ADMIN_EMAIL='admin@example.invalid'
-          export PLATFORM_ADMIN_PASSWORD="$(openssl rand -hex 24)Aa1!"
-          dc run --rm --no-deps -e PLATFORM_ADMIN_NAME -e PLATFORM_ADMIN_EMAIL -e PLATFORM_ADMIN_PASSWORD api platform-admin-create
-          node deploy/smoke.mjs
-          dc exec -T db pg_dump -U postgres -Fc decisao -f /tmp/verify.dump
-          dc exec -T db createdb -U postgres restore_verify
-          dc exec -T db pg_restore -U postgres -d restore_verify --exit-on-error /tmp/verify.dump
-          test "$(dc exec -T db psql -U postgres -d restore_verify -Atc "SELECT count(*) FROM organization.company WHERE NOT has_function_privilege('decisao_api','saas.monthly_due()', 'EXECUTE')")" = 1
-          unset PLATFORM_ADMIN_PASSWORD
-          node deploy/clients.mjs --check
-      - if: always() && hashFiles('backend/.env.local') != ''
-        run: docker compose --env-file .env.local -f docker-compose.prod.yml -f docker-compose.local.yml --profile billing down --volumes
+          docker build -t decisao-backend:local .
+          node deploy/recovery.mjs
 
   publish:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
