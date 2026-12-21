@@ -33,6 +33,7 @@ import {useOffline, useSyncHandles} from '../sync/context';
 import {TerminalError} from '../sync/nfceXml';
 import {CertificateError} from '../shared/certificate';
 import {terminal} from '../sync/signed';
+import {issueDay, localSchedule, localTerms, type LocalTerm} from '../sync/paymentPlan';
 import {recordSale} from '../sync/sale';
 import {nfceAuto} from '../lib/nfcePreference';
 import {contingencyTools} from '../lib/certificate';
@@ -72,7 +73,8 @@ function PaymentForm() {
   const [accepted, setAccepted] = useState('');
   const [retry, setRetry] = useState<SalesOrderInput | null>(null);
   const {server, error: calcError, calculating} = useServerTotals(cart, storeId, term);
-  const total = server ? cents(server.total) : cartTotals(cart).total;
+  const disconnected = useOffline();
+  const total = server && !(disconnected && term) ? cents(server.total) : cartTotals(cart).total;
 
   const [rows, setRows] = useState<PaymentRow[]>([]);
   // The due date as typed (dd/mm/aaaa), by row
@@ -86,19 +88,22 @@ function PaymentForm() {
   const cashClosed = hasCash && cash.isSuccess && !cash.data;
   const index = creditIndex(rows.map(row => row.method));
   const needsCustomer = !cart.customer && rows.find(row => row.method.generatesReceivable || ['store_credit', 'bank_slip'].includes(row.method.kind));
-  const disconnected = useOffline();
   const offline = calcError instanceof NetworkError || (disconnected && !server && !calcError);
   const offlineSale = offline && !!writer;
+  const localMode = disconnected || offline;
   const allowTerms = index >= 0 && !!cart.customer && !nfce && (!can('fiscal.issue') || autoNfce.isSuccess) &&
-    !disconnected && !offline && can('payment_terms.read');
+    (!localMode || !!writer) && can('payment_terms.read');
   const terms = useQuery({
-    queryKey: ['payment-terms', company?.id, 'checkout'],
+    queryKey: ['payment-terms', company?.id, 'checkout', localMode ? 'local' : 'api'],
     enabled: allowTerms,
-    queryFn: () => api.get<{id: string; name: string; active: boolean}[]>('/payment-terms', {active: true, size: 200}),
+    networkMode: 'always',
+    queryFn: () => localMode && writer ? localTerms(writer.db) : api.get<LocalTerm[]>('/payment-terms', {active: true, size: 200}),
   });
-  const offer = term && allowTerms && server && remaining === 0 && server.schedule?.[0]?.paymentTermId === term ?
-    offerSchedule(server, payments[index].amount, rows[index].method.maxInstallments) : null;
-  const review = offer ? JSON.stringify([payments, offer]) : '';
+  const selected = terms.data?.find(item => item.id === term && item.active);
+  const offer = !selected || !allowTerms || remaining !== 0 ? null : localMode ?
+    localSchedule(selected, payments[index].amount, rows[index].method.maxInstallments, issueDay(new Date())) :
+    server?.schedule?.[0]?.paymentTermId === term ? offerSchedule(server, payments[index].amount, rows[index].method.maxInstallments) : null;
+  const review = offer ? JSON.stringify([localMode, payments, offer]) : '';
   const applied = offer && accepted === review ? offer : null;
   const badDue = rows.some((row, i) => !(applied && i === index) && row.method.generatesReceivable && !row.firstDueDate);
   // Why the NFC-e of a sale kept waits for the connection (no certificate, the PDV not registered)
@@ -139,6 +144,15 @@ function PaymentForm() {
         const planned = {...cartToBody(cart, storeId as string), complete: true,
           conditions: {paymentTermId: term, deliveryDate: null}, payments: applySchedule(payments, index, applied)};
         const request = {...planned, id: saleId.of(planned)};
+        if (localMode) {
+          if (!writer || !user) throw new NetworkError();
+          const order = await recordSale(writer.db, writer.engine, {
+            id: request.id, cart, storeId: request.storeId, sellerId: user.id, payments: planned.payments,
+            deviceNumber: writer.deviceNumber, now: new Date(),
+          });
+          writer.wake();
+          return {order, local: true};
+        }
         setRetry(request);
         return {order: await api.post<SalesOrder>('/sales-orders', request), local: false};
       }
@@ -185,6 +199,10 @@ function PaymentForm() {
       navigation.reset({index: 1, routes: [{name: 'Home'}, {name: 'SaleDone', params: {id: order.id, change: order.changeAmount, local, nfce}}]});
     },
     onError: (error) => {
+      if (term && error instanceof TerminalError) {
+        setAccepted('');
+        queryClient.invalidateQueries({queryKey: ['payment-terms']});
+      }
       if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408) {
         setRetry(null);
         if (error.code === 'payment_schedule_changed') {
@@ -346,7 +364,7 @@ function PaymentForm() {
 
         {allowTerms && terms.data?.length ? (
           <Block card flex={0} marginBottom={sizes.sm}>
-            <Text semibold>Condição de pagamento online</Text>
+            <Text semibold>{localMode ? 'Condição sincronizada no aparelho' : 'Condição de pagamento online'}</Text>
             {terms.data.filter(item => item.active).map(item => (
               <Button key={item.id} outlined primary onPress={() => {setTerm(item.id); setAccepted('');}}>
                 <Text primary>{item.name}</Text>
@@ -364,7 +382,7 @@ function PaymentForm() {
                   <Text primary>{applied ? 'Desmarcar condição' : 'Aplicar condição'}</Text>
                 </Button>
               </>
-            ) : <Notice tone="warning" message={calculating ? 'Calculando parcelas…' :
+            ) : <Notice tone="warning" message={calculating && !localMode ? 'Calculando parcelas…' :
               'Confira a conexão, o cliente, o total e o limite de parcelas. Use apenas um crediário ou boleto.'} />}
             <Button onPress={() => {setTerm(''); setAccepted('');}}><Text primary>Remover condição</Text></Button>
           </Block>

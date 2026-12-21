@@ -18,6 +18,7 @@ import {queueSigned, terminal, signedPrint} from './signed';
 import {uuid7, type Random} from './uuid7';
 import type {SyncEngine} from './engine';
 import {read, upsert} from './mirror';
+import {checkSchedule, issueDay} from './paymentPlan';
 import {contingencyBody, contingencyNote, issueContingency, withContingency} from './contingency';
 import {enqueueNfce, NFCE_KIND, nfcePath} from './nfce';
 
@@ -147,6 +148,11 @@ export async function recordSale(db: Db, engine: SyncEngine, sale: OfflineSale):
   );
   if (paid !== totals.total) throw new Error('payments do not add up to the total');
   return db.transaction(async (tx) => {
+    const scheduled = payments.find(p => p.schedule);
+    const day = scheduled ? issueDay(now) : now.toISOString().slice(0, 10);
+    const conditions = scheduled ? await checkSchedule(tx, payments, day) : null;
+    if (scheduled && (!conditions || !cart.customer?.id || sale.nfce || signed || sale.contingency))
+      throw new TerminalError('Confira a condição, o cliente e os vencimentos antes de gravar.');
     const n = Number((await getMeta(tx, 'sale_sequence')) ?? '0') + 1;
     await setMeta(tx, 'sale_sequence', String(n));
     const warehouseId = await warehouseOf(tx, storeId);
@@ -175,7 +181,8 @@ export async function recordSale(db: Db, engine: SyncEngine, sale: OfflineSale):
       customerId: cart.customer?.id ?? null,
       customerName: cart.customer?.name ?? null,
       customerDocument: cart.customer?.document ?? null,
-      issueDate: offlineAt.slice(0, 10),
+      issueDate: day,
+      ...(conditions && {conditions, schedule: scheduled?.schedule, scheduleApplied: true}),
       subtotal: fromCents(totals.subtotal),
       discountPercent: (Number(parseDecimal(cart.discountPercent)) || 0).toFixed(4),
       generalDiscountAmount: fromCents(generalDiscount),
@@ -215,6 +222,7 @@ export async function recordSale(db: Db, engine: SyncEngine, sale: OfflineSale):
           items: itemsBody(cart.lines),
           discountPercent: order.discountPercent,
           payments,
+          ...(conditions && {conditions}),
           complete: true,
           provisionalCode: order.code,
           offlineAt,

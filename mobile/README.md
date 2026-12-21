@@ -31,9 +31,11 @@ npx expo-doctor
 
 `src/api/openapi.ts` contém tipos históricos. Não regenere contratos a partir da API arquivada. Para vendas use [pedidos](src/api/sales-order.ts), [pagamentos](src/api/payments.ts) e [cálculo das parcelas](src/api/payment-plan.ts). A CI compara esses arquivos com os da web.
 
-## Parcelamento online
+## Parcelamento online e offline
 
-Informe o cliente e adicione um crediário ou boleto. Se houver entrada, informe-a antes e deixe somente o saldo para a forma a prazo. Com conexão, permissão `payment_terms.read` e sem emissão automática de NFC-e, escolha a condição, confira as parcelas e toque em **Aplicar condição**. Se perder a resposta, mantenha a tela aberta e use **Repetir venda**. Ao sair, confira o histórico antes de registrar outra venda. Veja o [roteiro de homologação](../docs/architecture/26-deployment.md#homologação-da-d48).
+Informe o cliente e adicione um crediário ou boleto. Se houver entrada, informe-a antes e deixe somente o saldo para a forma a prazo. Com permissão `payment_terms.read` e sem emissão automática de NFC-e, escolha a condição, confira as parcelas e toque em **Aplicar condição**. Se perder a resposta do envio online, mantenha a tela aberta e use **Repetir venda**. Ao sair, confira o histórico antes de registrar outra venda. Veja o [roteiro de homologação](../docs/architecture/26-deployment.md#homologação-da-d48).
+
+Sem conexão, use uma base já sincronizada com `sales.offline`. Confira o aviso **Condição sincronizada no aparelho** e valide as datas e os valores antes de concluir. Se a conexão mudar durante a revisão, confirme novamente a condição. O comprovante local é provisório. Verifique a fila depois de reconectar. Em `payment_schedule_changed`, preserve o lançamento e solicite revisão do acordo sem repetir a venda ou a cobrança. Consulte o [teste offline](../docs/architecture/26-deployment.md#homologação-da-d50).
 
 ## NFC-e no Expo em homologação SP
 

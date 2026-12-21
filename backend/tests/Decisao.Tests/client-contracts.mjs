@@ -158,6 +158,13 @@ if (process.argv[4] === 'nfce') {
     assert.equal(dues.length, 3);
     assert.deepEqual(dues.map(p => p.paidAmount), ['4.88', '0.00', '0.00']);
     assert.deepEqual(dues.map(p => p.remaining), ['0.00', '2.51', '7.51']);
+    const queued = {...requestMixed, id: '01990be2-3260-77b4-805a-144d9ffe7393',
+      provisionalCode: 'M014-000031', offlineAt: proposal.issueDate + 'T03:00:00.000Z'};
+    const replay = await api.post('/sales-orders', queued);
+    assert.deepEqual(replay.schedule, schedule);
+    assert.equal((await api.post('/sales-orders', queued)).id, queued.id);
+    const open = await api.get('/financial-installments', {sourceId: queued.id, status: 'open'});
+    assert.deepEqual(open.map(p => p.remaining), ['2.51', '7.51']);
     const ticket = {id: '01990be2-3260-77b4-805a-144d9ffe7367', customerId: job.customerId, storeId: me.stores[0],
       priority: 'normal', serviceLocation: 'in_store', reportedIssue: 'Bateria', items: [], equipments: [],
       offlineAt: new Date().toISOString(), answers: []};

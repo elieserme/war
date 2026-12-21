@@ -1,3 +1,4 @@
+import {issueDay, localSchedule, localTerms} from './paymentPlan';
 import {migrate} from '../db/schema';
 import {memoryDb} from '../db/testing';
 import type {Db} from '../db/types';
@@ -143,5 +144,29 @@ describe('a sale made on the phone', () => {
     await keepHeading(db, heading);
     expect((await localPrint(db, 'v1', {name: '', document: ''}))?.store.openingHours).toBe('8h às 18h');
     expect(await localPrint(db, 'nada', {name: '', document: ''})).toBeNull();
+  });
+});
+
+it('keeps one reviewed offline schedule across a São Paulo day boundary and local receipt', async () => {
+  const late = new Date('2026-11-25T02:59:00Z');
+  expect(issueDay(late)).toBe('2026-11-24');
+  await upsert(db, 'payment_method', {id: 'credit', name: 'Prazo', kind: 'store_credit', active: true, availableInPos: true, maxInstallments: 2});
+  await upsert(db, 'payment_term', {id: 'term', name: '15/45', active: true, installments: [{days: 15, percent: 25}, {days: 45, percent: 75}]});
+  const [term] = await localTerms(db);
+  const schedule = localSchedule(term, '79.98', 2, issueDay(late))!;
+  expect(schedule.map(due => [due.amount, due.dueDate])).toEqual([['20.00', '2026-12-09'], ['59.98', '2027-01-08']]);
+  const payments = [{paymentMethodId: 'm2', amount: '16.06'}, {paymentMethodId: 'credit', amount: '79.98', installments: 2, schedule}];
+  const input = {id: 'planned', cart: cart(), storeId: 's1', sellerId: 'u1', payments, deviceNumber: 14, now: late};
+  await expect(recordSale(db, engine, {...input, now: new Date('2026-11-25T03:00:00Z')})).rejects.toThrow('vencimentos');
+  await expect(recordSale(db, engine, {...input, nfce: true})).rejects.toThrow('vencimentos');
+  expect(await db.all('select * from outbox')).toHaveLength(0);
+  const saved = await recordSale(db, engine, input);
+  expect(saved).toMatchObject({issueDate: '2026-11-24', schedule, scheduleApplied: true, code: 'M014-000001'});
+  const print = await localPrint(db, input.id, {name: 'Loja', document: ''});
+  expect(print?.order.schedule).toEqual(schedule);
+  const outbox = await db.all<OutboxItem>('select * from outbox');
+  expect(outbox).toHaveLength(1);
+  expect(JSON.parse(outbox[0].body!)).toMatchObject({
+    id: input.id, payments, conditions: {paymentTermId: term.id}, offlineAt: late.toISOString(),
   });
 });
