@@ -142,6 +142,7 @@ public sealed class Database : IAsyncLifetime
             GRANT USAGE ON SCHEMA platform TO {name};
             GRANT SELECT, INSERT, UPDATE ON platform.account, platform.session TO {name};
             GRANT SELECT, INSERT ON platform.audit TO {name};
+            GRANT SELECT, INSERT ON saas.business_trial TO {name};
             GRANT SELECT, INSERT ON saas.refund_notice, saas.refund_dismissal TO {name};
             GRANT SELECT, INSERT ON saas.annual_seat_cycle, saas.seat_addon, saas.payment_refund, saas.refund_credit TO {name};
             GRANT EXECUTE ON FUNCTION saas.additional_seats(date) TO {name};
@@ -163,6 +164,33 @@ public sealed class Database : IAsyncLifetime
         cs.MaxPoolSize = 1;
         Connection = cs.ConnectionString;
         Source = NpgsqlDataSource.Create(cs.ConnectionString);
+    }
+
+    // Synthetic contract and clock fixtures in the disposable database only.
+    internal async Task ProvisionTestPlan(Guid tenant, int users)
+    {
+        var cs = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN"))
+            { Database = name, Pooling = false };
+        await using var owner = new NpgsqlConnection(cs.ConnectionString);
+        await owner.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "UPDATE saas.subscription SET plan_version_id=@plan, user_limit=@users WHERE tenant_id=@tenant", owner);
+        cmd.Parameters.AddWithValue("plan", Ids.New());
+        cmd.Parameters.AddWithValue("users", users);
+        cmd.Parameters.AddWithValue("tenant", tenant);
+        Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+    }
+
+    internal async Task ExpireTrial(Guid tenant)
+    {
+        var cs = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN"))
+            { Database = name, Pooling = false };
+        await using var owner = new NpgsqlConnection(cs.ConnectionString);
+        await owner.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "UPDATE saas.business_trial SET started_at=started_at-interval '360 hours', ends_at=ends_at-interval '360 hours' WHERE tenant_id=@tenant", owner);
+        cmd.Parameters.AddWithValue("tenant", tenant);
+        Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
     }
 
     public async Task CheckImmutable(Guid movementId)
@@ -348,7 +376,7 @@ public sealed class FoundationTests(Database db) : IClassFixture<Database>
             """);
         await using var rows = await cmd.ExecuteReaderAsync();
         Assert.True(await rows.ReadAsync());
-        Assert.Equal(22L, rows.GetInt64(0));
+        Assert.Equal(23L, rows.GetInt64(0));
         Assert.True(rows.GetBoolean(1));
     }
 }

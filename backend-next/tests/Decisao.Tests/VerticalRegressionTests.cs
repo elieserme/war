@@ -23,9 +23,10 @@ public sealed partial class IdentityTests
         return tenant;
     }
 
-    private async Task AddSiblingCompany(Guid actor,string document)
+    private async Task AddSiblingCompany(Guid actor,string document, int users = 2)
     {
         var tenant = await VerticalTenant(actor);
+        await db.ProvisionTestPlan(tenant, users);
         var scope = db.Scope(tenant) with { ActorId = actor };
         await db.Session.RunAsync(scope,(ctx,_) =>
         {

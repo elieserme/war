@@ -14,7 +14,15 @@ A [cobrança atual](../10-plataforma-e-cobranca.md) usa assinatura por empresa. 
 | `payment`, `webhook_event` | Conciliação com Mercado Pago e repetição segura de eventos |
 | `partner`, `partner_commission`, `coupon` | Indicações, comissões e descontos versionados |
 
-Começar com teste configurável de 14 dias. Upgrade imediato, downgrade programado para o próximo ciclo se o uso couber. A mensalidade do decisao.net pertence ao financeiro da plataforma.
+Upgrade imediato, downgrade programado para o próximo ciclo se o uso couber. A mensalidade do decisao.net pertence ao financeiro da plataforma.
+
+### Cadastro e avaliação opcional
+
+Pela D30, o cadastro cria a assinatura Essencial na mesma transação da empresa inicial. O proprietário ocupa a primeira das duas vagas e a Matriz ocupa a única loja. O plano é gratuito. A versão inicial é fixa e não altera contratos anteriores. A [tela de assinatura](../../frontend/src/pages/settings/business-trial.tsx) permite ao proprietário ativo solicitar a avaliação para o tenant. Abrir a página não inicia o período.
+
+A avaliação libera dez usuários e lojas ilimitadas durante 14 dias consecutivos a contar da confirmação, sem gerar fatura. A [migration](../../backend-next/src/Decisao.Infrastructure/Migrations/20261221005426_EssentialBusinessTrial.cs) cria `saas.business_trial` com chave primária e referência à assinatura por tenant. O registro imutável identifica o solicitante e os limites do intervalo, com início incluso e término exclusivo. A política força RLS por tenant e confere o ator na inclusão. A ativação é auditada, sem espelho offline. Chamadas repetidas ou concorrentes retornam o mesmo intervalo. Há uma avaliação por tenant.
+
+Na expiração, sem contratação, os limites do Essencial voltam a valer sem depender de um job. Usuários, reservas válidas, lojas existentes e respectivos dados são preservados. Bloquear somente aumentos de uso que excedam os limites. O [teste de integração](../../backend-next/tests/Decisao.Tests/BusinessTrialTests.cs) cobre o cadastro, a autorização, a última vaga, pedidos simultâneos, expiração e preservação de acessos.
 
 ## Vagas adicionais no plano anual
 

@@ -144,24 +144,8 @@ public sealed partial class IdentityTests
         using var owner = await Shop("451012340005");
         var me = await Call(owner, "me");
         var storeId = me.GetProperty("stores")[0].GetGuid();
-        var actor = Id(me.GetProperty("user"));
-        var other = Ids.New();
-        await using (var conn = await db.Source.OpenConnectionAsync())
-        {
-            await using var tx = await conn.BeginTransactionAsync();
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
-                SELECT set_config('app.actor_id', @actor::text, true);
-                SELECT set_config('app.tenant_id', tenant_id::text, true),
-                       set_config('app.company_id', company_id::text, true) FROM identity.company_user;
-                INSERT INTO organization.store (tenant_id,company_id,id,name)
-                    SELECT tenant_id,company_id,@id,'Filial' FROM identity.company_user;
-                """;
-            cmd.Parameters.AddWithValue("actor", actor);
-            cmd.Parameters.AddWithValue("id", other);
-            await cmd.ExecuteNonQueryAsync();
-            await tx.CommitAsync();
-        }
+        await Call(owner, "../billing/plan/trial", new {});
+        var other = await Create(owner, "stores", new { name = "Filial" });
         var productId = await Create(owner, "products", new { name = "Ferramenta", sku = "TL",
             unitId = await UnitId(owner), salePrice = 20, costPrice = 12, markupPercent = 30 });
         var packageId = (await Call(owner, "../products/lookup?code=tl")).GetProperty("packageId").GetGuid();

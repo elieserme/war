@@ -86,6 +86,7 @@ public sealed partial class IdentityTests
         using var existing = Client();
         using var pending = Client();
         var activeEmail = Email("renew-active");
+        await db.ProvisionTestPlan(tenant, 3);
         var reserved = Email("renew-reserved");
         await Call(owner, invite, new { email = activeEmail, roleIds }, 201);
         await Accept(existing, activeEmail);
@@ -93,9 +94,9 @@ public sealed partial class IdentityTests
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "America/Sao_Paulo"));
         var start = today.AddDays(-5);
         var previous = start.AddYears(-1);
+        await db.ProvisionTestPlan(tenant, 1);
         await db.Session.RunAsync(scope, async (ctx, ct) => {
             await ctx.Database.ExecuteSqlAsync($"SELECT set_config('app.actor_id', {actor.ToString()}, true)", ct);
-            ctx.Add(new Subscription(tenant, Ids.New(), 1));
             ctx.Add(new AnnualSeatCycle(tenant, payer, previous, start, 0.01m));
             ctx.Add(new SeatAddon(tenant, payer, Ids.New(), previous, start, start.AddDays(-1), 3, null));
             ctx.Add(new AnnualSeatCycle(tenant, payer, start, start.AddYears(1), 120m));
@@ -125,7 +126,7 @@ public sealed partial class IdentityTests
         Use(owner, signup);
         var actor = Id(signup.GetProperty("user"));
         var tenant = await VerticalTenant(actor);
-        await AddSiblingCompany(actor, sibling);
+        await AddSiblingCompany(actor, sibling, users: 1);
         var payer = await AnnualPayer(actor, document);
         var scope = new CompanyScope(tenant, payer, actor, Ids.New());
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "America/Sao_Paulo"));
@@ -133,7 +134,6 @@ public sealed partial class IdentityTests
         var renewal = start.AddYears(1);
         var price = renewal.DayNumber - start.DayNumber;
         await db.Session.RunAsync(scope, (ctx, _) => {
-            ctx.Add(new Subscription(tenant, Ids.New(), 1));
             ctx.Add(new AnnualSeatCycle(tenant, payer, start, renewal, price));
             return Task.FromResult(true);
         });

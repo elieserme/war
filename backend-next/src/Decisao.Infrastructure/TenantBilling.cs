@@ -4,6 +4,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Infrastructure;
 
+internal static class SignupPlan
+{
+    internal static readonly Guid Essential = Guid.Parse("019d7d26-dce5-7662-8ef6-d602096940a1");
+    internal const int Users = 2;
+    internal const int BusinessUsers = 10;
+    internal const int TrialDays = 14;
+}
+
+internal sealed record BusinessTrial(Guid TenantId, Guid RequestedBy, DateTime StartedAt, DateTime EndsAt) : ITenantRow;
+
 // Immutable subscription terms for the first cycle. Never populated from a client request.
 internal sealed record Subscription(Guid TenantId, Guid PlanVersionId, int UserLimit) : ITenantRow;
 internal sealed record SeatReservation(Guid TenantId, Guid SubjectId, DateTime ExpiresAt) : ITenantRow;
@@ -34,6 +44,14 @@ internal static class BillingModel
         plan.ToTable("subscription", "saas", t => t.HasCheckConstraint("ck_subscription_users", "user_limit > 0"));
         plan.HasKey(x => x.TenantId);
         plan.HasOne<Tenant>().WithOne().HasForeignKey<Subscription>(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+
+        var trial = model.Entity<BusinessTrial>();
+        trial.ToTable("business_trial", "saas", t => t.HasCheckConstraint("ck_trial_duration",
+            "ends_at = started_at + interval '336 hours'"));
+        trial.HasKey(x => x.TenantId);
+        trial.HasOne<Subscription>().WithOne().HasForeignKey<BusinessTrial>(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        foreach (var property in trial.Metadata.GetProperties())
+            property.SetColumnName(JsonNamingPolicy.SnakeCaseLower.ConvertName(property.Name));
 
         var seat = model.Entity<SeatReservation>();
         seat.ToTable("seat_reservation", "saas");
@@ -122,7 +140,10 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
             var seats = db.Set<SeatReservation>();
             var current = await seats.SingleOrDefaultAsync(x => x.SubjectId == subject, token);
             if (current != null && current.ExpiresAt >= expiresAt) return true;
-            var limit = await db.Set<Subscription>().Select(x => x.UserLimit).SingleAsync(token);
+            var plan = await db.Set<Subscription>().SingleAsync(token);
+            var limit = plan.PlanVersionId == SignupPlan.Essential &&
+                await db.Set<BusinessTrial>().AnyAsync(x => x.StartedAt <= now && now < x.EndsAt, token)
+                ? SignupPlan.BusinessUsers : plan.UserLimit;
             var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(now, "America/Sao_Paulo"));
             var additional = await db.Database.SqlQuery<long>(
                 $"SELECT saas.additional_seats({day}) AS \"Value\"").SingleAsync(token);

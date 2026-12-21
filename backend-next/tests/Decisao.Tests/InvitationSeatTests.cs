@@ -34,11 +34,6 @@ public sealed partial class IdentityTests
             await tx.CommitAsync();
             await conn.CloseAsync();
             scope = new CompanyScope(tenant,company,actor,Ids.New());
-            await db.Session.RunAsync(scope, (ctx,_) =>
-            {
-                ctx.Add(new Subscription(tenant,Ids.New(),2));
-                return Task.FromResult(true);
-            });
         }
         async Task<Guid> Role() => Id((await Call(owner,"../roles")).EnumerateArray().Single(x => Value(x,"code") == "seller"));
         const string path = "../users/invitations";

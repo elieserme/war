@@ -216,6 +216,7 @@ public sealed partial class IdentityTests
         using var c = await Shop("850012340008");
         var (warehouseId, productId) = await StockItem(c);
         var supplierId = await Supplier(c);
+        await Call(c, "../billing/plan/trial", new {});
         var storeId = await Create(c, "stores", new { name = "Filial" });
         var items = new[] { new { productId, quantity = 2, unitCost = 4 } };
         await Call(c, "../purchase-receipts", new { supplierId, items }, 422);

@@ -50,6 +50,10 @@ export function problemMessage(problem: Problem | null | undefined): string | nu
 
 /** Message for any error thrown by a request (ApiError, network, other). */
 export function errorMessage(error: unknown, fallback = 'Não foi possível concluir. Tente novamente.'): string {
+  if (error instanceof ApiError && error.code === 'store_limit_reached')
+    return 'O Essencial permite uma loja por assinatura. Consulte os planos em Configurações.';
+  if (error instanceof ApiError && error.code === 'user_limit_reached')
+    return 'Não há vagas disponíveis. Confira os usuários ativos e os convites pendentes.';
   if (error instanceof ApiError) return error.message;
   if (error instanceof TypeError) return 'Sem conexão com o servidor. Verifique a internet e tente novamente.';
   return fallback;

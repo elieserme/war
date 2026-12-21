@@ -43,6 +43,7 @@ internal sealed partial class AuthFlow
         var details = JsonSerializer.Serialize(new { c.Address, c.Email, c.Phone, c.StateRegistration,
             TaxRegime = regime, input.ReferralCode, link.TradeName });
         db.AddRange(user, new Tenant(tenant, link.TradeName[..Math.Min(150, link.TradeName.Length)]),
+            new Subscription(tenant, SignupPlan.Essential, SignupPlan.Users),
             company, store, new Warehouse(tenant, id, store.Id, "Principal"),
             new Registration(tenant, id, details), new TenantUser(user.Id, tenant, true), link);
         Commercial.SeedUnits();
