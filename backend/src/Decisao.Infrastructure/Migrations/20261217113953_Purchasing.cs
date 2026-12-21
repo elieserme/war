@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261217113953_Purchasing : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Links supplier orders and receipts to their stock sources.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.EnsureSchema(
@@ -358,6 +359,7 @@ public partial class _20261217113953_Purchasing : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Detaches purchase relationships before removing the purchasing tables.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropForeignKey(

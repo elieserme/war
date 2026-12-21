@@ -10,9 +10,11 @@ public sealed record CompanyScope(Guid TenantId, Guid CompanyId, Guid ActorId, G
 public sealed class AppDbContext : DbContext
 {
     internal CompanyScope Scope { get; private set; }
+    /// <summary>Creates a context with the supplied database options and execution scope.</summary>
     internal AppDbContext(DbContextOptions<AppDbContext> options, CompanyScope scope) : base(options)
         => Scope = scope;
 
+    /// <summary>Selects the scope used by subsequent scoped database operations.</summary>
     internal void SelectScope(CompanyScope scope) => Scope = scope;
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
@@ -20,9 +22,11 @@ public sealed class AppDbContext : DbContext
     public DbSet<Store> Stores => Set<Store>();
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
 
+    /// <summary>Installs the context's persistence configuration and interceptors.</summary>
     protected override void OnConfiguring(DbContextOptionsBuilder options) =>
         options.AddInterceptors(new ScopeAuditInterceptor());
 
+    /// <summary>Composes the entity mappings used by runtime queries and EF migrations.</summary>
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
@@ -71,6 +75,7 @@ public sealed class AppDbContext : DbContext
 
 public sealed class DesignFactory : IDesignTimeDbContextFactory<AppDbContext>
 {
+    /// <summary>Creates the design-time context used by EF tooling.</summary>
     public AppDbContext CreateDbContext(string[] args) =>
         new(new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(Environment.GetEnvironmentVariable("DECISAO_MIGRATIONS"))

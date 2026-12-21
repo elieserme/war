@@ -8,8 +8,10 @@ namespace Decisao.Infrastructure;
 
 internal static class FinanceModel
 {
+    /// <summary>Maps financial accounts, obligations and ledger records.</summary>
     internal static void Configure(ModelBuilder model)
     {
+        // Applies the common finance row scope and key conventions.
         EntityTypeBuilder<T> Row<T>(string name) where T : FinanceRow
         {
             var b = model.Entity<T>();
@@ -19,6 +21,7 @@ internal static class FinanceModel
             b.HasOne<Company>().WithMany().HasForeignKey(x => new { x.TenantId, x.CompanyId }).OnDelete(DeleteBehavior.Restrict);
             return b;
         }
+        // Constrains the related financial record to its parent scope.
         void Ref<T,U>(EntityTypeBuilder<T> b, string column) where T : class where U : class =>
             b.HasOne<U>().WithMany().HasForeignKey("TenantId", "CompanyId", column).OnDelete(DeleteBehavior.Restrict);
         var account = Row<FinanceAccount>("account");

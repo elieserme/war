@@ -10,6 +10,7 @@ internal static class PlatformRefunds
 {
     private sealed record Dismissal(string PaymentId, decimal CumulativeAmount, string Reason);
 
+    /// <summary>Maps platform review of unresolved refund notices.</summary>
     internal static void Map(WebApplication app)
     {
         var group = app.MapGroup("/v1/platform/tenants/{tenant:guid}/companies/{company:guid}/invoices/{invoice:guid}/refund-reviews")
@@ -20,6 +21,7 @@ internal static class PlatformRefunds
             Review(http, tenant, company, invoice, session, input));
     }
 
+    /// <summary>Records the operator's justified decision without changing unrelated payments.</summary>
     private static async Task<IResult> Review(HttpContext http, Guid tenant, Guid company, Guid invoice,
         CompanySession session, Dismissal? input)
     {

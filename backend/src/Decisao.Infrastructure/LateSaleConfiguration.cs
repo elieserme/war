@@ -10,6 +10,7 @@ internal sealed record LateSaleApproval(Guid TenantId, Guid CompanyId, Guid Id, 
 
 internal sealed class LateSaleConfiguration : IEntityTypeConfiguration<LateSaleApproval>
 {
+    /// <summary>Maps the late-sale decision to its original transaction and accounting scope.</summary>
     public void Configure(EntityTypeBuilder<LateSaleApproval> b)
     {
         b.ToTable("late_sale_approval", "ledger", t => t.HasCheckConstraint("ck_late_sale",

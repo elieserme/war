@@ -8,6 +8,7 @@ public sealed record PaymentDetail(Guid PaymentId,string? PixType = null,int? In
 // POS profile for payments confirmed externally by the operator.
 public sealed record RetailPayment(Guid Id,string Kind,decimal Amount,decimal Received,int Installments)
 {
+    /// <summary>Maps supported non-card credit arrangements to their fiscal payment code.</summary>
     internal static string? DeferredCode(string kind) => kind switch
     {
         "store_credit" => "05",
@@ -15,6 +16,7 @@ public sealed record RetailPayment(Guid Id,string Kind,decimal Amount,decimal Re
         _ => null
     };
 
+    /// <summary>Validates one tender and derives its fiscal payment fields.</summary>
     internal PaymentEntry Entry()
     {
         if (!Decisao.Domain.Ids.IsV7(Id) || Amount <= 0 || Received < Amount ||
@@ -33,6 +35,7 @@ public sealed record RetailPayment(Guid Id,string Kind,decimal Amount,decimal Re
         };
     }
 
+    /// <summary>Reconciles distinct terminal payments and cash change with the sale total.</summary>
     internal static Settlement Capture(RetailPayment[] lines,decimal total)
     {
         if (lines.Length is 0 or > 50 || lines.DistinctBy(x => x.Id).Count() != lines.Length ||
@@ -41,6 +44,7 @@ public sealed record RetailPayment(Guid Id,string Kind,decimal Amount,decimal Re
         return new(lines.Select(x => x.Entry()).ToArray(),lines.Sum(x => x.Received) - total);
     }
 
+    /// <summary>Returns only the electronic payment metadata required by the API.</summary>
     public static PaymentDetail[] Details(RetailPayment[] lines,decimal total)
     {
         var entries = Capture(lines,total).Entries;
@@ -55,6 +59,7 @@ internal sealed record Settlement(PaymentEntry[] Entries,decimal Change);
 
 internal sealed partial class NfeWriter
 {
+    /// <summary>Renders the saved settlement and supports earlier cash-only snapshots.</summary>
     private static XElement Payments(JsonElement extra,decimal total)
     {
         // Before settlement snapshots, admission allowed exactly one cash payment without change.

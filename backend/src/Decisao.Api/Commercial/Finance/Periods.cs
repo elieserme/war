@@ -9,15 +9,18 @@ internal sealed record PeriodInput(Guid Id, int ExpectedRevision, string? Reason
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Normalizes a posting date to its accounting month.</summary>
     private static DateOnly MonthStart(string month) =>
         DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
             ? date : throw Invalid("month");
 
+    /// <summary>Projects period status for the accounting calendar.</summary>
     private static object PeriodView(PeriodChange change) => new
     {
         change.Id, change.Month, change.Revision, change.Closed, change.Reason, change.ActorId, change.RecordedAt
     };
 
+    /// <summary>Reads the history of closing and reopening decisions.</summary>
     internal async Task<IResult> PeriodHistory(string month)
     {
         if (!allStores || !(can("ledger.close") || can("ledger.reopen"))) throw Problem(403, "forbidden");
@@ -27,6 +30,7 @@ internal sealed partial class CatalogService
         return Results.Ok(history.Select(PeriodView));
     }
 
+    /// <summary>Changes the period lock under the caller's accounting authority.</summary>
     internal async Task<IResult> ChangePeriod(string month, PeriodInput input, bool close)
     {
         Require(close ? "ledger.close" : "ledger.reopen");
@@ -46,6 +50,7 @@ internal sealed partial class CatalogService
             return Results.Ok(PeriodView(prior));
         }
         var last = await periods.Where(x => x.Month == first).OrderByDescending(x => x.Revision).FirstOrDefaultAsync(Ct);
+        // Reject stale decisions even if the period has since returned to the state seen by the operator.
         if ((last?.Revision ?? 0) != input.ExpectedRevision || (last?.Closed ?? false) == close)
             throw Problem(409, "period_conflict");
         var next = new PeriodChange(Tenant, Company, input.Id, first, input.ExpectedRevision + 1,

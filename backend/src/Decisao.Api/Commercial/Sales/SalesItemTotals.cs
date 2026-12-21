@@ -26,6 +26,7 @@ internal sealed partial class CatalogService
         new("grossMargin", "Margem bruta", "percent")
     ];
 
+    /// <summary>Describes available sales report fields for client selection.</summary>
     internal IResult ReportCatalog()
     {
         http.Response.Headers.CacheControl = "no-store";
@@ -45,6 +46,7 @@ internal sealed partial class CatalogService
         } });
     }
 
+    /// <summary>Computes sales item totals under the requested visibility and grouping rules.</summary>
     internal async Task<IResult> SalesItemTotals()
     {
         var sales = ReportSales();
@@ -118,6 +120,7 @@ internal sealed partial class CatalogService
         return Results.File(Encoding.UTF8.GetBytes($"{header}\r\n{values}\r\n"), "text/csv", "sales-item-totals.csv");
     }
 
+    /// <summary>Renders the selected totals and reporting range as a PDF.</summary>
     private static IResult TotalsPdf(List<(string Label, string? Value, string Pattern)> rows, string range)
     {
         using var document = new PdfDocumentBuilder();
@@ -140,6 +143,7 @@ internal sealed partial class CatalogService
         return Results.File(document.Build(), "application/pdf", "sales-item-totals.pdf");
     }
 
+    /// <summary>Writes the selected totals and their number formats to a spreadsheet.</summary>
     private static IResult TotalsWorkbook(List<(string Label, string? Value, string Pattern)> rows, string range)
     {
         using var workbook = new XLWorkbook();

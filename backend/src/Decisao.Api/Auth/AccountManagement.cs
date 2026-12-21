@@ -13,6 +13,7 @@ internal sealed record RecoveryRequest(string? Email);
 
 internal sealed partial class AuthFlow
 {
+    /// <summary>Updates the signed-in user's account details within the current identity scope.</summary>
     internal Task<IResult> Edit(EditAccount input)
     {
         if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 255) return Task.FromResult(Invalid("name"));
@@ -24,16 +25,19 @@ internal sealed partial class AuthFlow
         return Me();
     }
 
+    /// <summary>Queues account mail with its optional token so delivery can follow the transaction.</summary>
     private void Enqueue(string address, string template, string? token = null)
     {
         var body = JsonSerializer.Serialize(new MailMessageData(address, template, token));
         db.Add(new PendingMail { Payload = mail.Protector.Protect(body) });
     }
 
+    /// <summary>Checks password policy before a replacement credential is stored.</summary>
     private static bool ValidPassword(string? password, string email) =>
         password is { Length: >= 8 and <= 128 } && password.Any(char.IsDigit) &&
         password.Any(char.IsLetter) && !password.Trim().Equals(email, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Resolves the account's company context for an identity change.</summary>
     private async Task<bool> AccountScope(Account account)
     {
         user = account;
@@ -41,6 +45,7 @@ internal sealed partial class AuthFlow
         return await Select(choices.FirstOrDefault());
     }
 
+    /// <summary>Starts recovery without disclosing whether the address has an account.</summary>
     internal async Task<IResult> Recover(RecoveryRequest input)
     {
         var email = input.Email?.Trim().ToLowerInvariant();
@@ -55,6 +60,7 @@ internal sealed partial class AuthFlow
         return Results.Accepted();
     }
 
+    /// <summary>Consumes the recovery grant and invalidates sessions tied to the old password.</summary>
     internal async Task<IResult> Reset(PasswordRequest input)
     {
         if (input.Token is not { Length: 43 } token) return Invalid("token");
@@ -65,6 +71,7 @@ internal sealed partial class AuthFlow
         return await ReplacePassword(input.NewPassword, true);
     }
 
+    /// <summary>Verifies the current credential before changing the signed-in user's password.</summary>
     internal async Task<IResult> ChangePassword(PasswordRequest input)
     {
         if (string.IsNullOrEmpty(input.CurrentPassword) ||
@@ -73,6 +80,7 @@ internal sealed partial class AuthFlow
         return await ReplacePassword(input.NewPassword, false);
     }
 
+    /// <summary>Replaces the password hash and applies the session revocation policy.</summary>
     private async Task<IResult> ReplacePassword(string? password, bool reset)
     {
         if (!ValidPassword(password, user.Email)) return Invalid("newPassword");
@@ -86,6 +94,7 @@ internal sealed partial class AuthFlow
         return Results.NoContent();
     }
 
+    /// <summary>Lists the caller's sessions without exposing bearer credentials.</summary>
     internal async Task<IResult> ListSessions()
     {
         var active = await db.Set<LoginSession>().Where(x => x.UserId == user.Id && !x.Revoked &&
@@ -98,6 +107,7 @@ internal sealed partial class AuthFlow
                               l.StartedAt, l.LastUsedAt, expiresAt = l.Expires, l.UserAgent, l.Ip, current = l.Id == session.Id });
     }
 
+    /// <summary>Revokes a selected session belonging to the caller.</summary>
     internal async Task<IResult> EndSession(Guid id)
     {
         var active = await db.Set<LoginSession>().SingleOrDefaultAsync(x =>

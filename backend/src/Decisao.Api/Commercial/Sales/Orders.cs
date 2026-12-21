@@ -18,6 +18,7 @@ internal sealed record SoldLine(Guid Id, LineSnapshot Product, decimal Price, de
 
 internal sealed record StoredDue(Guid PaymentTermId, string Name, DateOnly DueDate, decimal Amount, decimal? Percent = null)
 {
+    /// <summary>Carries the reviewed term identity and date into a specific installment amount.</summary>
     public ScheduledDue Due(decimal amount) => new(PaymentTermId, Name, DueDate, amount);
 }
 
@@ -25,14 +26,18 @@ internal sealed record PaidLine(Guid Id, Tender Payment, string Name, string Kin
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Identifies repeated sale requests and detects changes to their payload.</summary>
     private static string SalesHash<T>(T input) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input)));
+    /// <summary>Builds the sale's display reference.</summary>
     private static string SaleCode(Sale d) => $"PV-{d.Number:D6}";
+    /// <summary>Queries sales within the current commercial scope.</summary>
     private IQueryable<Sale> Sales()
     {
         var all = can("sales.view_all");
         return Finance<Sale>().Where(x => stores.Any(s => s.Id == x.StoreId) && (all || x.SellerId == db.Scope.ActorId));
     }
 
+    /// <summary>Reconstructs the sale response and distinguishes proposed from applied installments.</summary>
     private object SaleView(Sale d)
     {
         var lines = Parse<SoldLine>(d.Lines);
@@ -72,6 +77,7 @@ internal sealed partial class CatalogService
         };
     }
 
+    /// <summary>Lists visible sales using the requested filters.</summary>
     internal async Task<IResult> SaleList(Guid? id = null, bool print = false)
     {
         Require("sales.read");
@@ -107,6 +113,7 @@ internal sealed partial class CatalogService
         return Results.Ok((await StockPage(q.OrderByDescending(x => x.Number))).Select(SaleView));
     }
 
+    /// <summary>Checks and calculates the discount applied to the sale.</summary>
     private static decimal SaleDiscount(decimal amount, decimal percent, decimal fixedAmount)
     {
         Number(percent, "discountPercent", 4);
@@ -115,6 +122,7 @@ internal sealed partial class CatalogService
         return percent == 0 ? fixedAmount : Cents(amount * percent / 100);
     }
 
+    /// <summary>Prices the lines and derives the proposed schedule from the current total.</summary>
     private async Task PriceSale(Sale d, SaleInput input, bool calculate)
     {
         if (input.Items is not { Length: > 0 and <= 500 } || input.Items.Any(x => x == null)) throw Invalid("items");
@@ -193,6 +201,7 @@ internal sealed partial class CatalogService
         if (!calculate && d.Total <= 0 && d.ServiceOrderId == null) throw Invalid("total");
     }
 
+    /// <summary>Persists a sale or recognizes a replay before applying its effects.</summary>
     internal async Task<IResult> SaveSale(SaleInput input, Guid? id = null, bool calculate = false)
     {
         Require(id == null ? "sales.create" : "sales.update");
@@ -218,6 +227,7 @@ internal sealed partial class CatalogService
         if (input.SellerId != null && input.SellerId != db.Scope.ActorId) throw Invalid("sellerId");
         if (input.Status is not ("draft" or "quote" or "confirmed" or "completed")) throw Invalid("status");
         if (input.Status == "completed" && !input.Complete) throw Invalid("complete");
+        // Resolve a lost response before checking current warehouse or pricing data. A replay returns the original sale.
         var hash = SalesHash(input);
         if (id == null && !calculate && input.Id.HasValue &&
             await Sales().SingleOrDefaultAsync(x => x.Id == input.Id, Ct) is { } prior)
@@ -253,6 +263,7 @@ internal sealed partial class CatalogService
         return id.HasValue ? Results.NoContent() : Results.Json(SaleView(d), statusCode: 201);
     }
 
+    /// <summary>Confirms the sale and reserves the required stock.</summary>
     private async Task ConfirmSale(Sale d)
     {
         if (d.ValidUntil < Today) throw Conflict("quote_expired");
@@ -261,6 +272,7 @@ internal sealed partial class CatalogService
         d.Status = "confirmed";
     }
 
+    /// <summary>Checks whether a national fiscal submission already exists.</summary>
     private Task<bool> HasNationalDispatch(Sale sale) => db.Set<LocalDocument>().AnyAsync(d =>
         d.TenantId == Tenant && d.CompanyId == Company && d.StoreId == sale.StoreId && d.SaleId == sale.Id &&
         d.Model == "nfse" && d.Status.StartsWith("nfse_") &&
@@ -268,13 +280,16 @@ internal sealed partial class CatalogService
             e.StoreId==sale.StoreId && e.DocumentId==d.Id && e.Revision==d.Revision && e.Action=="nfse_cancel_archive" &&
             e.Status=="nfse_cancelled" && e.Protocol==d.Protocol)),Ct);
 
+    /// <summary>Locates fiscal documents linked to the original sale.</summary>
     private IQueryable<LocalDocument> InvoiceDocuments(Sale sale) => db.Set<LocalDocument>().Where(d =>
         d.TenantId == Tenant && d.CompanyId == Company && d.StoreId == sale.StoreId && d.Model == "55" && d.SaleId == sale.Id);
 
+    /// <summary>Prevents reimbursement while invoice cancellation remains unresolved.</summary>
     private Task<bool> InvoiceCancellationBlocksRefund(Sale sale) => InvoiceDocuments(sale).AnyAsync(d =>
         db.Set<DocumentEvent>().Any(e => e.TenantId == Tenant && e.CompanyId == Company && e.StoreId == sale.StoreId &&
             e.DocumentId == d.Id && e.Revision == d.Revision && e.Action == "nfe_cancel" && e.Status != "rejected"),Ct);
 
+    /// <summary>Locates retail fiscal submissions linked to the sale.</summary>
     private IQueryable<FiscalDispatch> RetailDispatches(Sale sale) =>
         from job in db.Set<FiscalDispatch>()
         join doc in db.Set<LocalDocument>() on new { job.TenantId,job.CompanyId,job.StoreId,job.DocumentId }
@@ -283,6 +298,7 @@ internal sealed partial class CatalogService
             job.Authorizer == "SP65" && doc.SaleId == sale.Id
         select job;
 
+    /// <summary>Validates the current sale state before executing a transition.</summary>
     internal async Task<IResult> SaleStep(Guid id, string action, SaleAction? body)
     {
         Require(action switch { "complete" => "sales.complete", "cancel" => "sales.cancel", _ => "sales.update" });

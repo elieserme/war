@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261219213140_AnnualSeatProration : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Adds priced annual cycles and prorated seat purchases.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -122,6 +123,7 @@ public partial class _20261219213140_AnnualSeatProration : Migration
         ConfigureCapacity(migrationBuilder, true);
     }
 
+    /// <summary>Selects the pre- or post-migration capacity calculation for AnnualSeatProration.</summary>
     private static void ConfigureCapacity(MigrationBuilder migrationBuilder, bool enabled)
     {
         var extra = enabled ? " + saas.additional_seats((cutoff AT TIME ZONE 'America/Sao_Paulo')::date)" : "";
@@ -170,6 +172,7 @@ public partial class _20261219213140_AnnualSeatProration : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Restores earlier capacity calculation before removing annual seat data.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         ConfigureCapacity(migrationBuilder, false);

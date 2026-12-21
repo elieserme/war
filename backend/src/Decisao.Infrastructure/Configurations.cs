@@ -6,6 +6,7 @@ namespace Decisao.Infrastructure;
 
 internal sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
 {
+    /// <summary>Maps the tenant root and its identity constraints.</summary>
     public void Configure(EntityTypeBuilder<Tenant> b)
     {
         b.ToTable("tenant", "saas");
@@ -17,6 +18,7 @@ internal sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
 
 internal sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
 {
+    /// <summary>Maps companies within the tenant boundary.</summary>
     public void Configure(EntityTypeBuilder<Company> b)
     {
         b.ToTable("company", "organization", t => t.HasCheckConstraint(
@@ -33,6 +35,7 @@ internal sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
 
 internal sealed class StoreConfiguration : IEntityTypeConfiguration<Store>
 {
+    /// <summary>Maps establishments and their owning company.</summary>
     public void Configure(EntityTypeBuilder<Store> b)
     {
         b.ToTable("store", "organization");
@@ -48,6 +51,7 @@ internal sealed class StoreConfiguration : IEntityTypeConfiguration<Store>
 
 internal sealed class WarehouseConfiguration : IEntityTypeConfiguration<Warehouse>
 {
+    /// <summary>Maps warehouses to their establishment.</summary>
     public void Configure(EntityTypeBuilder<Warehouse> b)
     {
         b.ToTable("warehouse", "inventory");
@@ -64,6 +68,7 @@ internal sealed class WarehouseConfiguration : IEntityTypeConfiguration<Warehous
 
 internal sealed class RevisionConfiguration : IEntityTypeConfiguration<Revision>
 {
+    /// <summary>Maps the revision record used to order synchronized changes.</summary>
     public void Configure(EntityTypeBuilder<Revision> b)
     {
         b.ToTable("revision", "audit");

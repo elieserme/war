@@ -47,6 +47,7 @@ internal sealed record RefundDismissal(Guid TenantId, Guid CompanyId, Guid Invoi
 
 internal static class BillingModel
 {
+    /// <summary>Maps tenant subscriptions, capacity, invoices and payment evidence.</summary>
     internal static void Configure(ModelBuilder model)
     {
         var plan = model.Entity<Subscription>();
@@ -165,17 +166,22 @@ internal static class BillingModel
     }
 }
 
+/// <summary>Signals that provider evidence disagrees with the payment already recorded for this scope.</summary>
 internal sealed class PaymentConflict(string message) : InvalidOperationException(message);
 
+/// <summary>Coordinates capacity reservations and verified payment changes using a scoped session and a controllable clock.</summary>
 internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
 {
+    /// <summary>Selects cancellation decisions awaiting their effective date.</summary>
     internal static IQueryable<MonthlyCancellation> PendingCancellations(AppDbContext db) =>
         db.Set<MonthlyCancellation>().Where(c => !db.Set<MonthlyRestore>()
             .Any(r => r.OperationId == c.OperationId && r.Revision == c.Revision));
 
+    /// <summary>Serializes competing billing changes in the tenant scope.</summary>
     internal static Task Lock(AppDbContext db, CancellationToken ct) => db.Database.ExecuteSqlAsync(
         $"SELECT pg_advisory_xact_lock(hashtextextended({db.Scope.TenantId.ToString()}, 75))", ct);
 
+    /// <summary>Attempts to reserve capacity for the subject under the current license limit.</summary>
     internal Task<bool> ReserveAsync(CompanyScope scope, Guid subject, DateTime expiresAt, CancellationToken ct = default) =>
         session.RunAsync(scope, async (db, token) =>
         {
@@ -208,16 +214,19 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
             return true;
         }, ct);
 
+    /// <summary>Selects refund notices that still require reconciliation.</summary>
     internal static IQueryable<RefundNotice> PendingNotices(AppDbContext db) =>
         db.Set<RefundNotice>().Where(x => !db.Set<ApprovedPayment>().Any(p =>
             p.InvoiceId == x.InvoiceId && p.PaymentId == x.PaymentId) &&
             !db.Set<RefundDismissal>().Any(d => d.InvoiceId == x.InvoiceId && d.PaymentId == x.PaymentId &&
                 d.CumulativeAmount >= x.CumulativeAmount));
 
+    /// <summary>Applies a verified full refund to its invoice and associated capacity.</summary>
     internal Task<Guid?> ApplyFullRefundAsync(CompanyScope scope, Guid invoice, string eventId,
         string paymentId, decimal amount, CancellationToken ct = default) =>
         ApplyRefundAsync(scope, invoice, eventId, paymentId, amount, amount, ct);
 
+    /// <summary>Reconciles a provider refund against the recorded payment and retains unresolved evidence.</summary>
     internal Task<Guid?> ApplyRefundAsync(CompanyScope scope, Guid invoice, string eventId,
         string paymentId, decimal amount, decimal cumulative, CancellationToken ct = default) =>
         session.RunAsync(scope, async (db, token) =>
@@ -261,9 +270,11 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
             return payment.Id;
         }, ct);
 
+    /// <summary>Records the compensating credit for a previously approved payment.</summary>
     private void RecordCredit(AppDbContext db, ApprovedPayment payment, string eventId, decimal cumulative, decimal previous)
     {
         var now = clock.GetUtcNow().UtcDateTime;
+        // Provider totals are cumulative. Only the difference from previously recorded credit belongs to this event.
         db.Add(new RefundCredit(payment.TenantId, payment.CompanyId, payment.Id,
             cumulative, cumulative - previous, eventId, now));
         if (cumulative == payment.Amount)
@@ -271,6 +282,7 @@ internal sealed class TenantBilling(CompanySession session, TimeProvider clock)
     }
 
     // Only after provider verification. A payment is the settlement, never a mutable invoice flag.
+    /// <summary>Applies an approved provider payment once and reconciles related billing state.</summary>
     internal Task<Guid> ApplyApprovedAsync(CompanyScope scope, Guid invoice, string eventId,
         string paymentId, decimal amount, CancellationToken ct = default) =>
         session.RunAsync(scope, async (db, token) =>

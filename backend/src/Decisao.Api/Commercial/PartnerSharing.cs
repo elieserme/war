@@ -9,9 +9,11 @@ namespace Decisao.Api.Commercial;
 internal sealed partial class CatalogService
 {
     // Serialize enrollment with partner writes before resolving membership.
+    /// <summary>Serializes membership checks for cross-company partner changes.</summary>
     private Task LockMembership() => db.Database.ExecuteSqlAsync(
         $"SELECT pg_advisory_xact_lock(hashtextextended({Tenant.ToString()}, 74))", Ct);
 
+    /// <summary>Protects the partner catalog while its sharing policy changes.</summary>
     private async Task<Guid[]> LockPartnerCatalog()
     {
         await LockMembership();
@@ -22,6 +24,7 @@ internal sealed partial class CatalogService
         return members.Where(id => id != Company).ToArray();
     }
 
+    /// <summary>Checks the active partner sharing policy for this company.</summary>
     internal async Task<IResult> SharePartners(Guid peer)
     {
         await LockMembership();
@@ -43,6 +46,7 @@ internal sealed partial class CatalogService
 
     // A separate tracker keeps each revision and sync cursor in its own company.
     // Only server-resolved members may enter this scope. Failures roll back the outer transaction.
+    /// <summary>Runs partner work in the target company's database scope.</summary>
     private async Task InPartnerCompany(Guid peer, Func<AppDbContext, Task> write)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(db.Database.GetDbConnection()).Options;
@@ -54,6 +58,7 @@ internal sealed partial class CatalogService
         await db.Database.ExecuteSqlAsync($"SELECT set_config('app.company_id', {Company.ToString()}, true)", Ct);
     }
 
+    /// <summary>Propagates a partner change to participating companies.</summary>
     private async Task PublishPartner(AppDbContext target, Partner source, bool create)
     {
         var row = await target.Set<Partner>().SingleOrDefaultAsync(x => x.Id == source.Id, Ct);

@@ -8,19 +8,24 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Normalizes a required text field and enforces its length bound.</summary>
     private static string Text(string? value, string field = "name", int max = 255) =>
         string.IsNullOrWhiteSpace(value) || value.Trim().Length > max ? throw Invalid(field) : value.Trim();
+    /// <summary>Checks decimal precision before storing the supplied number.</summary>
     private static void Number(decimal? value, string field, int scale = 2)
     {
         if (value is decimal n && (n < 0 || n >= 100000000000000m || decimal.Round(n, scale) != n))
             throw Invalid(field);
     }
+    /// <summary>Validates a related catalog identifier in the current scope.</summary>
     private async Task Reference<T>(Guid? id, string field) where T : CatalogRow
     {
         if (id.HasValue && !await Rows<T>().AnyAsync(x => x.Id == id, Ct)) throw Invalid(field);
     }
+    /// <summary>Keeps the client's UUID v7 or allocates one for a new child row.</summary>
     private static Guid Child(Guid id) => id == Guid.Empty ? Ids.New() : Ids.IsV7(id) ? id : throw Invalid("id");
 
+    /// <summary>Checks the catalog row before the shared write path persists it.</summary>
     private async Task Validate(CatalogRow row, CatalogRow? old)
     {
         switch (row)
@@ -130,6 +135,7 @@ internal sealed partial class CatalogService
         }
     }
 
+    /// <summary>Validates partner identity and contact fields.</summary>
     private static void PartnerRules(Partner p)
     {
         p.Name = Text(p.Name);

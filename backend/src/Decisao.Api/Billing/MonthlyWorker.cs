@@ -1,5 +1,6 @@
 namespace Decisao.Api.Billing;
 
+/// <summary>Carries both failed payer and successful issuance counts so partial progress remains observable.</summary>
 internal sealed class MonthlyBatchException(int failed, int issued)
     : Exception($"Monthly billing failed for {failed} payer(s), issued {issued} invoice(s).")
 {
@@ -7,9 +8,11 @@ internal sealed class MonthlyBatchException(int failed, int issued)
     internal int Issued => issued;
 }
 
+/// <summary>Invokes the billing delegate on startup and waits one minute between passes.</summary>
 internal sealed class MonthlyWorker(Func<CancellationToken, Task<int>> run, ILogger<MonthlyWorker> log)
     : BackgroundService
 {
+    /// <summary>Schedules recurring billing passes until the host requests shutdown.</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -19,6 +22,7 @@ internal sealed class MonthlyWorker(Func<CancellationToken, Task<int>> run, ILog
         }
     }
 
+    /// <summary>Processes one pass over the currently eligible billing scopes.</summary>
     internal async Task Tick(CancellationToken ct)
     {
         try

@@ -8,6 +8,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Prepares the warehouse and product used for inventory checks.</summary>
     private static async Task<(Guid Warehouse, Guid Product)> StockItem(HttpClient c, string tracking = "none")
     {
         var w = Id((await Call(c, "../warehouses?isDefault=true"))[0]);
@@ -16,14 +17,17 @@ public sealed partial class IdentityTests
         return (w,p);
     }
 
+    /// <summary>Posts an inventory adjustment with controlled quantity and cost.</summary>
     private static Task<JsonElement> Adjust(HttpClient c, Guid warehouseId, Guid productId, decimal quantity,
         decimal? unitCost = null, int status = 201, object[]? lots = null) => Call(c, "../stock/adjustments",
         new { warehouseId, reason = quantity > 0 ? "initial" : "loss",
             items = new[] { new { productId, quantity = Math.Abs(quantity), unitCost, lots } } }, status);
 
+    /// <summary>Reads the persisted position for reconciliation.</summary>
     private static async Task<JsonElement> Balance(HttpClient c, Guid w, Guid p) =>
         Assert.Single((await Call(c, $"../stock/balances?warehouseId={w}&productId={p}")).EnumerateArray());
 
+    /// <summary>Rejects duplicate serials and stale loss decisions for stock in transit.</summary>
     [Fact]
     public async Task OpenInventorySerialTransitRejectsDuplicatesAndStaleLoss()
     {
@@ -87,6 +91,7 @@ public sealed partial class IdentityTests
         Assert.Equal("completed",Value(await Call(c,path),"status"));
     }
 
+    /// <summary>Checks that justified loss closes the remaining transfer without a destination receipt.</summary>
     [Fact]
     public async Task TransitLossClosesOnlyJustifiedRemainderWithoutCreditingDestination()
     {
@@ -112,6 +117,7 @@ public sealed partial class IdentityTests
         Assert.Equal("0.0000",Value(await Balance(c,fromWarehouseId,productId),"quantity"));
     }
 
+    /// <summary>Requires submission and approval of a blind count and permits recounts.</summary>
     [Fact]
     public async Task BlindCountRequiresSubmissionAndApprovalAndSupportsRecount()
     {
@@ -125,6 +131,7 @@ public sealed partial class IdentityTests
         Assert.Equal(JsonValueKind.Null,started.GetProperty("items")[0].GetProperty("expectedQuantity").ValueKind);
         var reason = new { notes = "Conferência física" };
         await Call(c,path+"/submit",reason,409);
+        // Exercises a count step for the current test document.
         async Task Count(int qty)
         {
             using var reply = await c.PutAsJsonAsync(path+"/items",new { items = new[] { new { productId,countedQuantity = qty } } });
@@ -144,6 +151,7 @@ public sealed partial class IdentityTests
         Assert.Equal("9.0000",Value(await Balance(c,warehouseId,productId),"quantity"));
     }
 
+    /// <summary>Checks lot balances after partial consumption and rejects changed retries.</summary>
     [Fact]
     public async Task PartialConsumptionPreservesRemainingLotsAndRejectsReplayChanges()
     {
@@ -167,6 +175,7 @@ public sealed partial class IdentityTests
         Assert.Equal("5.0000",Value(await Balance(c,warehouseId,productId),"available"));
     }
 
+    /// <summary>Reconciles weighted valuation, transfers, reversals and synchronization.</summary>
     [Fact]
     public async Task StockWeightedCostTransferReversalAndSync()
     {
@@ -206,6 +215,7 @@ public sealed partial class IdentityTests
         Assert.Equal("A-01", Value(await Balance(c,w,p), "location"));
     }
 
+    /// <summary>Exercises competing stock writes and the offline conflict path.</summary>
     [Fact]
     public async Task StockConcurrencyAndOfflineReview()
     {
@@ -231,12 +241,14 @@ public sealed partial class IdentityTests
         Assert.Equal("0.0000",Value(await Balance(c,warehouseId,productId),"quantity"));
     }
 
+    /// <summary>Checks that count and reservation processing preserve intervening movements.</summary>
     [Fact]
     public async Task StockReservationAndOpenCountPreserveSubsequentMovements()
     {
         using var c = await Shop("820012340003");
         var (warehouseId,productId) = await StockItem(c);
         await Adjust(c,warehouseId,productId,10,7);
+        // Creates the reservation used by the competing stock operations.
         async Task<Guid> Reserve(int quantity) => await Create(c,"stock/reservations",new { warehouseId,
             items = new[] { new { productId, quantity } } });
         var sale = await Reserve(4);
@@ -260,6 +272,7 @@ public sealed partial class IdentityTests
         await Call(c,$"../inventory-counts/{frozen}/cancel",new {});
     }
 
+    /// <summary>Verifies earliest-expiry allocation and serial-level tracking.</summary>
     [Fact]
     public async Task StockFefoAndIndividualSerials()
     {
@@ -282,6 +295,7 @@ public sealed partial class IdentityTests
         await Adjust(c,w,serial,-1,status:409,lots:pick);
     }
 
+    /// <summary>Checks partial receipt deduplication and warehouse isolation.</summary>
     [Fact]
     public async Task StockPartialReceiptsAreIdempotentAndScoped()
     {
@@ -325,6 +339,7 @@ public sealed partial class IdentityTests
         await Adjust(seller,fromWarehouseId,productId,1,status:403);
     }
 
+    /// <summary>Ensures an expired allocation blocks the entire stock operation.</summary>
     [Fact]
     public async Task StockExpirationBlocksVariantAndAtomicRollback()
     {

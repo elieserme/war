@@ -27,6 +27,7 @@ internal sealed record MatchInput(Guid? TransactionId);
 
 internal static class FinanceRoutes
 {
+    /// <summary>Maps accounts, settlements, statements and reconciliation operations.</summary>
     internal static void MapFinance(this RouteGroupBuilder api)
     {
         api.MapPost("/ledger/late-sales/approve", (AuthFlow f, LateSaleInput input) => f.Commercial.ApproveLateSale(input));
@@ -36,6 +37,7 @@ internal static class FinanceRoutes
             f.Commercial.ChangePeriod(month, input, true));
         api.MapPost("/ledger/periods/{month}/reopen", (AuthFlow f, string month, PeriodInput input) =>
             f.Commercial.ChangePeriod(month, input, false));
+        // Registers common finance catalog endpoints for one row type.
         void Register<T>(string name) where T : FinanceRow
         {
             var group = api.MapGroup("/" + name);

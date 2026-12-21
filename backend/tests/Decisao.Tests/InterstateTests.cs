@@ -13,6 +13,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Reconciles interstate invoice amounts against allocated costs and tax groups.</summary>
     [Theory]
     [InlineData("781002340001","taxpayer","1","500")]
     [InlineData("781002350001","exempt","2","103")]
@@ -46,9 +47,11 @@ public sealed partial class IdentityTests
             items = new[] { new { productId,quantity = 1 },new { productId = second,quantity = 1 } },
             payments = new[] { new { paymentMethodId,amount = 21.04m } } },201);
         var series = await Call(c,fiscal+"/series",new { model = 55,series = 1,environment = "homologation" },201);
+        // Builds the interstate tax policy for the test sale.
         async Task Rule(bool first,bool? other)
         {
             var scenario = new Scenario(regime,"SP","MG","sale",recipient,first ? "19059090" : "19059091",0,first ? null : "1234567",null);
+            // Creates a component with the selected situation code and rate.
             Component Group(string name,string cst,decimal rate = 0,string? classification = null) =>
                 new(name,cst,rate,0,true,classification,other);
             await Call(c,fiscal+"/tax/rules",new { scenario,validFrom = other == null ? "2020-01-01" : "2021-01-01",
@@ -83,7 +86,9 @@ public sealed partial class IdentityTests
         Assert.True(reply.IsSuccessStatusCode,await reply.Content.ReadAsStringAsync());
         var xml = XElement.Parse(await c.GetStringAsync(path+"/xml"));
         XNamespace ns = "http://www.portalfiscal.inf.br/nfe";
+        // Requires a single occurrence of the requested XML tag.
         string One(string tag) => xml.Descendants(ns+tag).Single().Value;
+        // Reads repeated fields for comparison across invoice items.
         string[] All(string tag) => xml.Descendants(ns+tag).Select(x => x.Value).ToArray();
         Assert.Equal("2",One("idDest"));
         Assert.Equal(indicator,One("indIEDest"));

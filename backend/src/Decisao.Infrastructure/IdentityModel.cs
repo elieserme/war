@@ -66,6 +66,7 @@ internal sealed class LoginSession
 
 internal static class IdentityModel
 {
+    /// <summary>Maps company accounts, memberships and authentication records.</summary>
     internal static void Configure(ModelBuilder m)
     {
         var user = m.Entity<Account>();

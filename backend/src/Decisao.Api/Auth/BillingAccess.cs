@@ -9,6 +9,7 @@ internal sealed record BillingAccess(string Status, DateTime? DueAt, DateTime? R
 {
     internal bool Blocked => Status == "read_only";
 
+    /// <summary>Classifies access at the supplied instant against the outstanding due date.</summary>
     internal static BillingAccess At(DateTime? due, DateTime now)
     {
         if (due == null || now < due) return new("current", null, null);
@@ -19,6 +20,7 @@ internal sealed record BillingAccess(string Status, DateTime? DueAt, DateTime? R
 
 internal sealed partial class AuthFlow
 {
+    /// <summary>Reads the billing state that governs access to this company.</summary>
     private async Task<BillingAccess> BillingState()
     {
         var due = await db.Database.SqlQuery<DateTime?>(
@@ -27,5 +29,6 @@ internal sealed partial class AuthFlow
             BillingAccess.At(due, await Billing.MonthlyBilling.Now(db, ct));
     }
 
+    /// <summary>Exposes the current access decision to the client.</summary>
     internal async Task<IResult> AccessStatus() => Results.Ok(await BillingState());
 }

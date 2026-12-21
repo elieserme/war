@@ -15,6 +15,7 @@ internal sealed record ReserveInput(Guid DocumentId);
 
 internal static class FiscalRoutes
 {
+    /// <summary>Maps issuer, numbering, document and tax operations.</summary>
     internal static void MapFiscal(this RouteGroupBuilder api)
     {
         var group = api.MapGroup("/fiscal/establishments/{storeId:guid}");
@@ -134,18 +135,23 @@ internal static class FiscalRoutes
     }
 }
 
+/// <summary>Binds fiscal requests to the authorized stores and the current request transaction.</summary>
 internal sealed partial class FiscalService(AppDbContext db, Company company, IQueryable<Store> stores,
     Func<string,bool> can, HttpContext http)
 {
     private CancellationToken Ct => http.RequestAborted;
     private Guid Tenant => company.TenantId;
     private Guid CompanyId => company.Id;
+    /// <summary>Preserves the fiscal error code in the HTTP problem.</summary>
     private static IResult Error(int status, string code) =>
         Results.Problem(statusCode:status, extensions:new Dictionary<string,object?> { ["code"] = code });
+    /// <summary>Reports that the requested fiscal resource is unavailable.</summary>
     private static IResult Missing() => Error(404,"fiscal_not_found");
+    /// <summary>Restricts fiscal queries to the selected establishment.</summary>
     private IQueryable<T> Rows<T>(Guid store) where T : EstablishmentRow =>
         db.Set<T>().Where(x => x.TenantId == Tenant && x.CompanyId == CompanyId && x.StoreId == store);
 
+    /// <summary>Checks establishment access and the required fiscal permission.</summary>
     private async Task<IResult?> Check(Guid store, string permission)
     {
         if (!can("fiscal." + permission)) return Error(403,"forbidden");
@@ -158,10 +164,13 @@ internal sealed partial class FiscalService(AppDbContext db, Company company, IQ
         return null;
     }
 
+    /// <summary>Projects issuer details without exposing signing material.</summary>
     private static object View(Issuer x) => new { x.StoreId, x.Cnpj, x.State, x.Municipality, x.Regime,
         x.StateRegistration, x.MunicipalRegistration, x.ServiceProvider, x.Revision };
+    /// <summary>Projects the series environment, terminal assignment and numbering position.</summary>
     private static object View(NumberSeries x) => new { x.Id, x.Environment, x.Model, x.Series, x.TerminalId, x.LastNumber };
 
+    /// <summary>Reads fiscal configuration for the current establishment.</summary>
     internal async Task<IResult> Profile(Guid store)
     {
         if (await Check(store,"read") is { } error) return error;
@@ -172,6 +181,7 @@ internal sealed partial class FiscalService(AppDbContext db, Company company, IQ
         return Results.Ok(new { issuer = View(issuer), certificate, series = series.Select(View).ToArray() });
     }
 
+    /// <summary>Validates issuer changes before updating the fiscal profile.</summary>
     internal async Task<IResult> Update(Guid store, ProfileInput input)
     {
         if (await Check(store,"manage") is { } error) return error;
@@ -200,6 +210,7 @@ internal sealed partial class FiscalService(AppDbContext db, Company company, IQ
         return Results.Ok(View(issuer));
     }
 
+    /// <summary>Creates a numbering series for the specified model and environment.</summary>
     internal async Task<IResult> AddSeries(Guid store, SeriesInput input)
     {
         if (await Check(store,"manage") is { } error) return error;
@@ -213,6 +224,7 @@ internal sealed partial class FiscalService(AppDbContext db, Company company, IQ
         return Results.Json(View(series),statusCode:201);
     }
 
+    /// <summary>Allocates a fiscal number under the series reservation rules.</summary>
     internal async Task<IResult> Reserve(Guid store, Guid id, ReserveInput input)
     {
         if (await Check(store,"issue") is { } error) return error;

@@ -12,6 +12,7 @@ internal sealed record ReportShare(Guid TenantId, Guid CompanyId, Guid OwnerId, 
 
 internal sealed class ReportShareConfiguration : IEntityTypeConfiguration<ReportShare>
 {
+    /// <summary>Maps report publications and their audience restrictions.</summary>
     public void Configure(EntityTypeBuilder<ReportShare> b)
     {
         b.ToTable("report_share", "reporting");

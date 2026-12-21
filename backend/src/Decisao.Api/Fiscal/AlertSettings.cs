@@ -9,6 +9,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Builds the expiry notification options for the store.</summary>
     internal async Task<IResult> ExpiryOptions(Guid store,string? term)
     {
         if (await Check(store,"read") is { } denied) return denied;
@@ -26,6 +27,7 @@ internal sealed partial class FiscalService
         return Results.Ok(new {products,categories});
     }
 
+    /// <summary>Reads or updates the store's fiscal alert preferences.</summary>
     internal async Task<IResult> AlertSettings(Guid store,FiscalPreferences? input=null)
     {
         if (await Check(store,"manage") is { } denied) return denied;
@@ -76,6 +78,7 @@ internal sealed partial class FiscalService
             timeZone="America/Sao_Paulo"});
     }
 
+    /// <summary>Resolves the destination for a fiscal notification.</summary>
     private FiscalTarget? AlertTarget(Guid store)
     {
         var config=http.RequestServices.GetRequiredService<IConfiguration>();

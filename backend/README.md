@@ -1,5 +1,7 @@
 # decisao.net • Fundação, identidade, catálogo, estoque, compras, financeiro, vendas, ordens de serviço e simulação tributária em .NET 11
 
+Consulte o [guia de manutenção](MANUTENCAO.md) para localizar regras e testes, seguir uma venda offline e investigar incidentes de acesso, cobrança ou emissão fiscal.
+
 Para conferir devoluções e reenvios em `/v1/sales-orders/{id}/returns`, consulte o [contrato de vendas](../docs/architecture/12-sales.md#devolução-em-dinheiro) e o [filtro por turno](../docs/architecture/13-finance.md#movimentos-por-turno).
 
 [Docker Compose, ambiente local e servidor de produção](../docs/architecture/26-deployment.md) · [Pendências](../docs/architecture/27-remaining-plan.md)

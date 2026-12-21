@@ -11,9 +11,11 @@ internal sealed partial class AuthFlow
 {
     private const decimal MonthlyPrice = 499m;
 
+    /// <summary>Finds the most recent monthly subscription for the billing scope.</summary>
     private Task<MonthlyContract?> LatestMonthly() => db.Set<MonthlyContract>()
         .OrderByDescending(x => x.ConfirmedAt).FirstOrDefaultAsync(ct);
 
+    /// <summary>Restores renewal before access expires without issuing a second invoice.</summary>
     internal async Task<IResult> RestoreMonthly(CancelMonthlyOrder order)
     {
         requestContext.Response.Headers.CacheControl = "no-store";
@@ -37,6 +39,7 @@ internal sealed partial class AuthFlow
         return Results.Ok(new { prior.OperationId, prior.Revision, prior.RestoredAt });
     }
 
+    /// <summary>Confirms the current monthly price while preserving remaining trial days.</summary>
     internal async Task<IResult> ConfirmMonthly(MonthlyOrder order)
     {
         requestContext.Response.Headers.CacheControl = "no-store";
@@ -74,6 +77,7 @@ internal sealed partial class AuthFlow
         return Results.Ok(new { contract.OperationId, contract.ConfirmedAt, contract.StartsAt, price = SeatMoney(contract.Price) });
     }
 
+    /// <summary>Stops renewal while retaining access through the applicable end date.</summary>
     internal async Task<IResult> CancelMonthly(CancelMonthlyOrder order)
     {
         requestContext.Response.Headers.CacheControl = "no-store";
@@ -98,6 +102,7 @@ internal sealed partial class AuthFlow
         return Results.Ok(new { prior.CancelledAt, prior.EndsAt });
     }
 
+    /// <summary>Routes plan changes through the payer's subscription state.</summary>
     internal async Task<IResult> SubscriptionPlan(bool start)
     {
         requestContext.Response.Headers.CacheControl = "no-store";

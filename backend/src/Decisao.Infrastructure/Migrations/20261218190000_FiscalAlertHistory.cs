@@ -5,6 +5,7 @@ namespace Decisao.Infrastructure.Migrations;
 
 public partial class _20261218190000_FiscalAlertHistory : Migration
 {
+    /// <summary>Records alert delivery history for retry and review.</summary>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(name:"alert_record",schema:"fiscal",
@@ -42,6 +43,7 @@ public partial class _20261218190000_FiscalAlertHistory : Migration
             """);
     }
 
+    /// <summary>Drops the history used to distinguish previous alert attempts.</summary>
     protected override void Down(MigrationBuilder migrationBuilder) =>
         migrationBuilder.DropTable(name:"alert_record",schema:"fiscal");
 }

@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261219193634_ApprovedLateSale : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Records approval for posting a delayed sale in an open period.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -80,6 +81,7 @@ public partial class _20261219193634_ApprovedLateSale : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes the link between delayed sales and accounting decisions.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

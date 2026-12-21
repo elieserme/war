@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261220125307_RefundCredits : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Tracks incremental credit against cumulative provider refunds.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -53,6 +54,7 @@ public partial class _20261220125307_RefundCredits : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Drops the history used to distinguish earlier credit from the latest refund.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

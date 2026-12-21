@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261219203726_PrivateReportVersions : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Preserves immutable report definitions for each author.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.EnsureSchema(
@@ -83,6 +84,7 @@ public partial class _20261219203726_PrivateReportVersions : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Drops saved private report versions.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

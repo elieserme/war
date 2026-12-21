@@ -18,9 +18,11 @@ internal sealed record StepInput(Guid Id, string Action, string? Reason = null);
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Projects a fiscal document for list and detail responses.</summary>
     private static object Summary(LocalDocument d) => new { d.Id, d.Model, d.SaleId, d.Status, d.Revision,
         d.Digest, d.Protocol, d.CreatedAt, simulation = true };
 
+    /// <summary>Lists fiscal documents visible in the establishment.</summary>
     internal async Task<IResult> Documents(Guid store, string? status)
     {
         if (await Check(store,"read") is { } error) return error;
@@ -30,6 +32,7 @@ internal sealed partial class FiscalService
         return Results.Ok(rows);
     }
 
+    /// <summary>Loads one scoped fiscal document for inspection.</summary>
     internal async Task<IResult> Document(Guid store, Guid id, bool xml = false)
     {
         if (await Check(store,"read") is { } error) return error;
@@ -45,11 +48,14 @@ internal sealed partial class FiscalService
         return Results.Ok(new { document = Summary(doc), snapshot = JsonSerializer.Deserialize<JsonElement>(doc.Snapshot), events });
     }
 
+    /// <summary>Serializes fiscal capture with changes to the commercial source.</summary>
     private Task CommercialLock() => db.Database.ExecuteSqlAsync(
         $"SELECT pg_advisory_xact_lock(hashtextextended({CompanyId.ToString()}, 73))",Ct);
+    /// <summary>Selects commercial records eligible for fiscal capture.</summary>
     private IQueryable<Sale> Sources(Guid store) => db.Set<Sale>().Where(x => x.TenantId == Tenant &&
         x.CompanyId == CompanyId && x.StoreId == store);
 
+    /// <summary>Captures the sale, tax inputs and numbering in one local transaction.</summary>
     internal async Task<IResult> RequestDocument(Guid store, DocumentInput input, OfflineNote? offline = null)
     {
         if (await Check(store,"issue") is { } error) return error;

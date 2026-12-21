@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
 const cwd = fileURLToPath(new URL('../', import.meta.url));
+// Generate independent credentials for disposable projects without reusing the operator’s environment.
 const hex = () => randomBytes(32).toString('hex');
 const id = randomBytes(8).readBigUInt64BE().toString();
 const signing = randomBytes(48).toString('base64');
@@ -12,6 +13,7 @@ const roles = ['decisao_api', 'decisao_billing', 'decisao_mail'];
 const sourcePort = 18741;
 const targetPort = 18742;
 
+// Keep each cluster in a distinct Compose project so the restore cannot read the source volume.
 function project(name, port) {
   const env = {
     ...process.env, COMPOSE_PROJECT_NAME: name, API_PORT: String(port),
@@ -22,6 +24,7 @@ function project(name, port) {
   };
   const passwords = roles.map(role => role.toUpperCase() + '_PASSWORD');
   for (const key of passwords) env[key] = hex();
+  // Pass project-specific settings to Compose and fail the rehearsal on an unsuccessful command.
   function dc(args, input, extra = {}) {
     const result = spawnSync('docker', ['compose', '--env-file', '.env.example', '-p', name,
       '-f', 'docker-compose.prod.yml', '-f', 'docker-compose.local.yml', ...args],
@@ -33,7 +36,9 @@ function project(name, port) {
     }
     return result.stdout;
   }
+  // Run PostgreSQL tools inside the database container with binary-safe standard input.
   const db = (args, input) => dc(['exec', '-T', 'db', ...args], input);
+  // Restore login identities separately because a database dump does not include cluster roles.
   function createRoles() {
     const sql = roles.map((role, i) =>
       '\\getenv password ' + passwords[i] + '\nCREATE ROLE ' + role +
@@ -41,6 +46,7 @@ function project(name, port) {
     dc(['exec', '-T', ...passwords.flatMap(key => ['-e', key]), 'db',
       'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'decisao'], sql + '\n');
   }
+  // Compare business counts, pending mail and effective privileges across the two clusters.
   function snapshot() {
     return db(['psql', '-X', '-U', 'postgres', '-d', 'decisao', '-Atc', `
       SELECT (SELECT count(*) FROM organization.company),
@@ -56,6 +62,7 @@ function project(name, port) {
 }
 
 // RFC 6238, six digits, 30-second period as used by the platform authenticator.
+// Recreate the synthetic operator’s authenticator code to test enrollment after recovery.
 function currentCode(secret) {
   const bits = [...secret].map(c => {
     const index = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c);

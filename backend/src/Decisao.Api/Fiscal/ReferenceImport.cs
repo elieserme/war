@@ -8,6 +8,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Shows reference data changes before publication.</summary>
     internal async Task<IResult> PreviewReferences(Guid store, string kind)
     {
         if (await Check(store,"read") is { } denied) return denied;

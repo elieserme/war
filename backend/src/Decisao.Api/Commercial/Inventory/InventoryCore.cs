@@ -11,8 +11,10 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Queries inventory rows inside the current company scope.</summary>
     private IQueryable<T> Stock<T>() where T : StockRow =>
         db.Set<T>().Where(x => x.TenantId == Tenant && x.CompanyId == Company);
+    /// <summary>Tracks a new inventory row with the current scope.</summary>
     private T Record<T>(T row) where T : StockRow
     {
         row.TenantId = Tenant;
@@ -20,32 +22,42 @@ internal sealed partial class CatalogService
         db.Add(row);
         return row;
     }
+    /// <summary>Limits warehouses to non-archived sites in accessible stores.</summary>
     private IQueryable<Warehouse> Sites() => db.Warehouses.Where(w => !w.Archived && stores.Any(s => s.Id == w.StoreId));
+    /// <summary>Resolves a warehouse and optionally requires it to be active.</summary>
     private async Task<Warehouse> SiteFor(Guid id, bool active = true)
     {
         var w = await Sites().SingleOrDefaultAsync(x => x.Id == id, Ct) ?? throw Missing();
         if (active && !w.Active) throw Problem(409, "warehouse_inactive");
         return w;
     }
+    /// <summary>Stores the operation snapshot as JSON.</summary>
     private static string Serialize<T>(T value) => JsonSerializer.Serialize(value);
+    /// <summary>Rehydrates an array from a persisted stock snapshot.</summary>
     private static T[] Parse<T>(string value) => JsonSerializer.Deserialize<T[]>(value)!;
+    /// <summary>Distinguishes an identical retry from a changed command using the same ID.</summary>
     private static string Fingerprint(Command cmd) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(cmd)));
+    /// <summary>Reports a stock state conflict with a stable error code.</summary>
     private static CatalogError Conflict(string code = "invalid_status") => Problem(409, code);
+    /// <summary>Enforces the item count bounds before processing a command.</summary>
     private static Item[] Items(Command cmd) => cmd.Items is { Length: > 0 and <= 500 } items &&
         items.All(x => x != null) ? items : throw Invalid("items");
 
+    /// <summary>Resolves an earlier operation without repeating its stock effects.</summary>
     private async Task<StockDocument?> Replay(string kind, Command cmd)
     {
         if (cmd.Id is not Guid id) return null;
         if (!Ids.IsV7(id)) throw Invalid("id");
         var doc = await Stock<StockDocument>().SingleOrDefaultAsync(x => x.Id == id, Ct);
         if (doc == null) return null;
+        // A command ID identifies one immutable request by one actor. Do not replay another operator’s result.
         if (doc.ActorId != db.Scope.ActorId || doc.Fingerprint != Fingerprint(cmd) ||
             doc.Kind != kind && !(kind == "manual" && doc.Kind == "review")) throw Conflict("operation_conflict");
         await SiteFor(doc.WarehouseId, false);
         if (doc.DestinationId.HasValue) await SiteFor(doc.DestinationId.Value, false);
         return doc;
     }
+    /// <summary>Constructs the stock document that owns the movements.</summary>
     private async Task<StockDocument> NewDoc(string kind, Command input, Guid warehouse, string status)
     {
         var number = await Stock<StockDocument>().Where(x => x.Kind == kind).MaxAsync(x => (long?)x.Number, Ct) ?? 0;
@@ -55,6 +67,7 @@ internal sealed partial class CatalogService
     }
 
     private sealed record Position(Product Product, Variant Variant, Warehouse Warehouse, StockBalance Balance, StockCost Cost);
+    /// <summary>Resolves the product, variant and warehouse balance together.</summary>
     private async Task<Position> PositionFor(Warehouse w, Guid productId, Guid? variantId)
     {
         var product = await Find<Product>(productId);
@@ -70,6 +83,7 @@ internal sealed partial class CatalogService
         return new Position(product, v, w, b, c);
     }
 
+    /// <summary>Converts the entered quantity into inventory units.</summary>
     private async Task<decimal> Units(Position p, Item item)
     {
         var qty = item.Quantity ?? throw Invalid("quantity");
@@ -85,6 +99,7 @@ internal sealed partial class CatalogService
         return qty;
     }
 
+    /// <summary>Checks the quantity against product precision and fraction rules.</summary>
     private async Task CheckQuantity(Position p, decimal qty)
     {
         Number(qty, "quantity", 4);
@@ -92,6 +107,7 @@ internal sealed partial class CatalogService
         if (qty <= 0 || decimal.Round(qty, scale) != qty) throw Invalid("quantity");
     }
 
+    /// <summary>Applies the movement to the position and records its stock history.</summary>
     private async Task<Movement> Move(Position p, decimal delta, decimal? inputCost, string reason,
         Guid source, string type, Batch[] lots, string? notes = null, Guid? reversal = null, bool internalTransfer = false)
     {
@@ -126,6 +142,7 @@ internal sealed partial class CatalogService
             ReversalOf = reversal, CreatedBy = db.Scope.ActorId, Notes = notes, Lots = Serialize(applied) });
     }
 
+    /// <summary>Projects a movement with the quantities needed to reconcile the balance.</summary>
     private object MovementView(Movement m) => new { m.Id, m.ProductId, m.VariantId, m.StoreId, m.Sku, m.Name,
         m.WarehouseId, m.WarehouseCode, direction = m.Delta > 0 ? "in" : "out", m.Reason, quantity = Qty(Math.Abs(m.Delta)),
         unitCost = Costs ? Qty(m.UnitCost) : null, totalCost = Costs ? Money(Math.Abs(m.Delta) * m.UnitCost) : null,
@@ -133,6 +150,7 @@ internal sealed partial class CatalogService
         m.SourceType, m.SourceId, m.ReversalOf, m.Notes, m.OccurredAt, m.CreatedBy,
         lots = Parse<Batch>(m.Lots).Select(BatchView) };
 
+    /// <summary>Coordinates a manual stock adjustment with replay protection.</summary>
     internal async Task<IResult> Adjust(Command cmd)
     {
         Require("stock.adjust");
@@ -164,6 +182,7 @@ internal sealed partial class CatalogService
         }
     }
 
+    /// <summary>Applies adjustment lines to the selected warehouse.</summary>
     private async Task<List<Movement>> AdjustLines(Command cmd, StockDocument doc, Warehouse w)
     {
         if (cmd.Reason is not ("initial" or "adjustment" or "loss" or "internal_use")) throw Invalid("reason");
@@ -194,6 +213,7 @@ internal sealed partial class CatalogService
         return result;
     }
 
+    /// <summary>Compensates a posted movement without deleting the original history.</summary>
     internal async Task<IResult> Reverse(Guid id)
     {
         Require("stock.adjust");

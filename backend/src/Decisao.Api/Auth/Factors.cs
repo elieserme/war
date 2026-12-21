@@ -9,11 +9,13 @@ internal sealed partial class AuthFlow
 {
     private IDataProtector Protector => protection.CreateProtector("decisao.totp.v1", user.Id.ToString());
 
+    /// <summary>Reports enrollment state without returning a factor secret.</summary>
     internal IResult Status() => Results.Ok(new
     {
         enabled = user.EnabledAt.HasValue, user.EnabledAt, recoveryCodesLeft = user.Recovery.Count
     });
 
+    /// <summary>Prepares authenticator enrollment before enabling the factor.</summary>
     internal IResult Setup()
     {
         if (user.EnabledAt.HasValue) return Error(409, "mfa_enabled");
@@ -24,6 +26,7 @@ internal sealed partial class AuthFlow
         return Results.Ok(new { secret, otpauthUrl = Totp.Url("decisao.net", user.Email, secret) });
     }
 
+    /// <summary>Validates the supplied factor and consumes a recovery code when used.</summary>
     private bool Consume(string? code, bool allowRecovery)
     {
         if (user.ProtectedSecret is null || string.IsNullOrWhiteSpace(code)) return false;
@@ -34,6 +37,7 @@ internal sealed partial class AuthFlow
         return true;
     }
 
+    /// <summary>Applies a factor change after checking the account credentials.</summary>
     internal async Task<IResult> ChangeFactor(string action, Factor input)
     {
         var enable = action == "enable";
@@ -56,6 +60,7 @@ internal sealed partial class AuthFlow
         return Results.Ok(new { recoveryCodes = codes.Codes });
     }
 
+    /// <summary>Checks the submitted second factor against this account.</summary>
     internal async Task<IResult> Verify(Factor input)
     {
         if (input.Challenge is not { Length: > 0 and <= 512 } challenge) return Denied();
@@ -84,6 +89,7 @@ internal sealed partial class AuthFlow
         return await Issue();
     }
 
+    /// <summary>Consumes the proof and clears challenge and failure state on success.</summary>
     private bool CompleteFactor(Factor input)
     {
         if (!Consume(input.Code, true)) return false;

@@ -8,9 +8,11 @@ internal sealed record RefundAllocation(Guid SaleItemId, decimal Quantity, decim
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Projects a recorded refund with its originating sale.</summary>
     private static object RefundView(SaleReturn r) => new { r.Id, r.SaleId, r.Reason, r.ActorId, r.CreatedAt,
         r.CashSessionId, amount = Money(r.Amount), items = Parse<RefundItem>(r.Lines) };
 
+    /// <summary>Lists visible sales returns and refund records.</summary>
     internal async Task<IResult> Refunds(Guid id)
     {
         Require("sales.read");
@@ -19,6 +21,7 @@ internal sealed partial class CatalogService
         return Results.Ok(list.Select(RefundView));
     }
 
+    /// <summary>Reconciles returned quantities and compensates the eligible financial amounts once.</summary>
     internal async Task<IResult> Refund(Guid id, RefundInput input)
     {
         Require("sales.cancel");
@@ -58,9 +61,11 @@ internal sealed partial class CatalogService
             if (item.Quantity == 0 || line.Returned + item.Quantity > line.Product.Quantity) throw Conflict("quantity_exceeds_sale");
             allocations.Add(new(item.SaleItemId,item.Quantity,line.Returned));
             var next = line with { Returned = line.Returned + item.Quantity };
+            // Subtract cumulative rounded totals. Rounding each partial return independently can lose or create a cent.
             ret.Amount += next.Refunded - line.Refunded;
             if (line.Stock)
             {
+                // The sale snapshot identifies the full lot allocation. A partial quantity alone cannot identify which lots came back.
                 if (line.Lots.Length > 0 && item.Quantity != line.Product.Quantity) throw Invalid("lots");
                 var p = await PositionFor(site, line.Product.ProductId, line.Product.VariantId);
                 await Move(p, item.Quantity * line.Product.Factor, line.Cost, "reversal", ret.Id, "sale_return",
@@ -84,6 +89,7 @@ internal sealed partial class CatalogService
         return Results.Json(RefundView(ret), statusCode: 201);
     }
 
+    /// <summary>Calculates commissions against sales and their settlement history.</summary>
     internal async Task<IResult> Commissions()
     {
         Require("reports.sales");

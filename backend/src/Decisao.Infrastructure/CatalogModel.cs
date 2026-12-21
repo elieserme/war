@@ -38,8 +38,10 @@ internal sealed class CatalogChange : ICompanyRow
 
 internal static class CatalogModel
 {
+    /// <summary>Maps catalog entities and their company-scoped relationships.</summary>
     internal static void Configure(ModelBuilder model)
     {
+        // Applies shared keys and scope conventions to a catalog table.
         EntityTypeBuilder<T> Row<T>(string table) where T : CatalogRow
         {
             var b = model.Entity<T>();
@@ -51,6 +53,7 @@ internal static class CatalogModel
                 .OnDelete(DeleteBehavior.Restrict);
             return b;
         }
+        // Defines a catalog relationship without crossing the parent scope.
         void Reference<T, TParent>(EntityTypeBuilder<T> child, string name)
             where T : CatalogRow where TParent : class =>
             child.HasOne<TParent>().WithMany().HasForeignKey("TenantId", "CompanyId", name)
@@ -153,6 +156,7 @@ internal static class CatalogModel
             }
     }
 
+    /// <summary>Stores the array in a JSON column.</summary>
     private static void Json<T>(PropertyBuilder<T[]> property) => property.HasColumnType("jsonb")
         .HasConversion(a => JsonSerializer.Serialize(a, JsonSerializerOptions.Default),
             s => JsonSerializer.Deserialize<T[]>(s, JsonSerializerOptions.Default)!)
@@ -162,6 +166,7 @@ internal static class CatalogModel
 
 internal static class Scales
 {
+    /// <summary>Selects decimal scale according to the catalog field.</summary>
     internal static int Digits(string field) => field is "CostPrice" or "AverageCost" or "MinStock" or "MaxStock"
         or "WeightKg" or "MarkupPercent" or "Factor" or "MinQuantity" or "DiscountPercent" or "Quantity" or "BaseQuantity" ? 4 : 2;
 }

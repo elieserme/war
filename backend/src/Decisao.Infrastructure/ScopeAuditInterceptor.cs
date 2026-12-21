@@ -16,6 +16,7 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
 {
     private bool saved;
 
+    /// <summary>Checks tracked writes against the active scope and prepares audit records.</summary>
     private void Prepare(AppDbContext db)
     {
         var s = db.Scope;
@@ -23,9 +24,11 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
             .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .ToArray();
         if (entries.Length == 0) return;
+        // A second write would split one operation across revisions. Collect all tracked changes before saving.
         if (saved || db.Database.CurrentTransaction is null || s.ActorId == Guid.Empty)
             throw new InvalidOperationException("Expected one audited write per transaction.");
 
+        // Platform operators have no tenant scope. Their writes require a separate audit event for the same actor.
         if (entries.Any(e => e.Entity is PlatformAccount or PlatformSession or PlatformAudit))
         {
             if (s.TenantId != Guid.Empty || s.CompanyId != Guid.Empty ||
@@ -170,15 +173,18 @@ internal sealed class ScopeAuditInterceptor : SaveChangesInterceptor
             s.CorrelationId, DateTime.UtcNow, JsonSerializer.Serialize(changes)));
     }
 
+    /// <summary>Tests whether the affected row belongs to the context's scope.</summary>
     private static bool InScope(ICompanyRow row, CompanyScope s) =>
         row.TenantId == s.TenantId && row.CompanyId == s.CompanyId;
 
+    /// <summary>Applies scope and audit preparation to synchronous EF saves.</summary>
     public override InterceptionResult<int> SavingChanges(DbContextEventData data, InterceptionResult<int> result)
     {
         Prepare((AppDbContext)data.Context!);
         return result;
     }
 
+    /// <summary>Applies the same scope and audit checks to asynchronous EF saves.</summary>
     public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
         DbContextEventData data, InterceptionResult<int> result, CancellationToken ct = default)
         => ValueTask.FromResult(SavingChanges(data, result));

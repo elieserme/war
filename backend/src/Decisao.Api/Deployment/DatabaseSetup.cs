@@ -6,6 +6,7 @@ namespace Decisao.Api.Deployment;
 
 internal static class DatabaseSetup
 {
+    /// <summary>Runs the dedicated database setup command separately from normal HTTP startup.</summary>
     internal static async Task Run()
     {
         var admin = Environment.GetEnvironmentVariable("DECISAO_MIGRATIONS");
@@ -18,6 +19,7 @@ internal static class DatabaseSetup
         await using var db = new DesignFactory().CreateDbContext([]);
         await db.Database.OpenConnectionAsync();
         var connection = (NpgsqlConnection)db.Database.GetDbConnection();
+        // Refuse an unrelated database before EF can create its own history table and make the target look initialized.
         await using (var guard = new NpgsqlCommand("""
             SELECT NOT EXISTS (SELECT FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema'))
                 OR (to_regclass('public."__EFMigrationsHistory"') IS NOT NULL
@@ -27,6 +29,7 @@ internal static class DatabaseSetup
                 throw new InvalidOperationException("Expected an empty database or a migrated Decisao database.");
 
         await db.Database.MigrateAsync();
+        // Migrations have already run. If login provisioning fails, investigate service roles before rerunning setup.
         await using (var tx = await connection.BeginTransactionAsync())
         {
             for (var i = 0; i < roles.Length; i++)

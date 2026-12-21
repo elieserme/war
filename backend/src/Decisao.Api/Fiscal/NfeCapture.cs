@@ -8,6 +8,7 @@ namespace Decisao.Api.Fiscal;
 
 internal static class NfeBuyer
 {
+    /// <summary>Captures buyer and delivery information compatible with the selected invoice model.</summary>
     internal static Buyer? Capture(DocumentInput input,Sale sale,string origin)
     {
         var layout = input.Nfe!;
@@ -37,6 +38,7 @@ internal static class NfeBuyer
 
 internal static class NfePayments
 {
+    /// <summary>Reconciles saved sale tenders with electronic details, change and any reviewed deferred balance.</summary>
     public static Settlement? Capture(PaidLine[] lines,PaymentDetail[] details,decimal total,decimal change,bool allowDeferred)
     {
         if (lines.Length is 0 or > 100 || details.Length > lines.Length || details.Any(d => d == null) ||

@@ -4,6 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 const children = [];
 let stopping = false;
+// Stop both local clients once, preserving the exit status that triggered shutdown.
 function stop(code) {
   if (stopping) return;
   stopping = true;

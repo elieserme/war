@@ -8,10 +8,12 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Determines the permission required for a stock document operation.</summary>
     private static string Permission(string kind) => kind switch
     {
         "transfer" => "stock.transfer", "count" => "stock.inventory", _ => "stock.adjust"
     };
+    /// <summary>Builds the stock document response for the current operator.</summary>
     private object DocumentView(StockDocument doc)
     {
         if (doc.Kind == "review")
@@ -39,10 +41,12 @@ internal sealed partial class CatalogService
                 difference = Qty(hide ? null : l.Counted - l.Expected), lots = l.Lots.Select(BatchView) }) };
     }
 
+    /// <summary>Restricts documents to warehouses the caller can access.</summary>
     private IQueryable<StockDocument> VisibleDocuments(string kind) => Stock<StockDocument>()
         .Where(x => x.Kind == kind && Sites().Any(w => w.Id == x.WarehouseId) &&
             (x.DestinationId == null || Sites().Any(w => w.Id == x.DestinationId)));
 
+    /// <summary>Lists stock documents after visibility and request filters.</summary>
     internal async Task<IResult> Documents(string kind, Guid? id = null)
     {
         Require(Permission(kind));
@@ -54,6 +58,7 @@ internal sealed partial class CatalogService
         return Results.Ok(page.Select(DocumentView));
     }
 
+    /// <summary>Validates and records a new stock operation with its replay identity.</summary>
     internal async Task<IResult> CreateDocument(string kind, Command input)
     {
         Require(Permission(kind));
@@ -110,6 +115,7 @@ internal sealed partial class CatalogService
         return Results.Json(DocumentView(doc), statusCode: 201);
     }
 
+    /// <summary>Consumes only the requested portion of a reservation.</summary>
     private async Task ConsumePart(StockDocument doc,Warehouse site,Command input)
     {
         if (input.Id == null) throw Invalid("id");
@@ -147,6 +153,7 @@ internal sealed partial class CatalogService
         }
     }
 
+    /// <summary>Returns held quantities to available stock.</summary>
     private async Task Release(StockDocument doc, Warehouse site, string status)
     {
         foreach (var line in Parse<Line>(doc.Lines))
@@ -168,6 +175,7 @@ internal sealed partial class CatalogService
     }
 
     // Materialize due releases in the read transaction so the feed and the reported balance agree.
+    /// <summary>Expires overdue reservations at visible warehouses before stock reads.</summary>
     internal async Task RefreshHolds()
     {
         if (!can("stock.read")) return;
@@ -179,6 +187,7 @@ internal sealed partial class CatalogService
         await db.SaveChangesAsync(Ct);
     }
 
+    /// <summary>Releases expired reservations before another operation uses the balance.</summary>
     private async Task Expire(Warehouse w)
     {
         var expired = await Stock<StockDocument>().Where(x => x.WarehouseId == w.Id && x.Status == "active" &&
@@ -186,6 +195,7 @@ internal sealed partial class CatalogService
         foreach (var doc in expired.Where(x => x.Status == "active")) await Release(doc, w, "expired");
     }
 
+    /// <summary>Checks and executes the requested stock document transition.</summary>
     internal async Task<IResult> Action(string kind, Guid id, string action, Command? input)
     {
         Require(Permission(kind));

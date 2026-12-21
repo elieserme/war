@@ -10,6 +10,7 @@ internal sealed record InvalidationInput(Guid Id,int Year,int First,int Last,str
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Identifies numbers unavailable for invalidation.</summary>
     private Task<bool> BlockedNumber(Guid store,NumberReservation ticket) =>
         Rows<NumberInvalidation>(store).AnyAsync(x => x.SeriesId == ticket.SeriesId &&
             x.First <= ticket.Number && x.Last >= ticket.Number,Ct);
@@ -17,6 +18,7 @@ internal sealed partial class FiscalService
     private sealed record Slot(int Number,Guid? DocumentId,int? Year,string Status,Guid? InvalidationId);
 
     // Scan bounded windows even when a terminal delivers a very large number out of order.
+    /// <summary>Loads the status of each number in the requested series interval.</summary>
     private async Task<Slot[]> Window(Guid store,NumberSeries series,int first,int last)
     {
         if (last < first) return [];
@@ -43,10 +45,12 @@ internal sealed partial class FiscalService
         return result.ToArray();
     }
 
+    /// <summary>Resolves the retail numbering series in the current store.</summary>
     private async Task<NumberSeries?> RetailSeries(Guid store,Guid id) =>
         await Rows<NumberSeries>(store).SingleOrDefaultAsync(x => x.Id == id && x.Model == 65 &&
             x.Environment == "homologation",Ct);
 
+    /// <summary>Lists numbering gaps while distinguishing outstanding terminal documents.</summary>
     internal async Task<IResult> Gaps(Guid store,Guid id,int after)
     {
         if (await Check(store,"read") is { } error) return error;
@@ -58,6 +62,7 @@ internal sealed partial class FiscalService
             next = last < series.LastNumber ? (int?)last : null });
     }
 
+    /// <summary>Checks the requested range before queuing a numbering invalidation.</summary>
     internal async Task<IResult> Invalidate(Guid store,Guid id,InvalidationInput input)
     {
         if (await Check(store,"manage") is { } error) return error;
@@ -93,6 +98,7 @@ internal sealed partial class FiscalService
         return Results.Json(new { row.Id,row.Status },statusCode:202);
     }
 
+    /// <summary>Returns the recorded state of the invalidation request.</summary>
     internal async Task<IResult> Invalidation(Guid store,Guid id,Guid requestId)
     {
         if (await Check(store,"read") is { } error) return error;

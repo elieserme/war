@@ -41,6 +41,7 @@ internal sealed record PlatformAudit(Guid Id, Guid AccountId, string Action, Dat
 
 internal static class PlatformIdentity
 {
+    /// <summary>Maps platform identities independently of tenant memberships.</summary>
     internal static void Configure(ModelBuilder model)
     {
         var account = model.Entity<PlatformAccount>();
@@ -75,6 +76,7 @@ internal static class PlatformIdentity
                 property.SetColumnName(JsonNamingPolicy.SnakeCaseLower.ConvertName(property.Name));
     }
 
+    /// <summary>Executes a platform identity operation in its database boundary.</summary>
     internal static async Task<T> Run<T>(NpgsqlDataSource source, Func<AppDbContext, Task<T>> action, CancellationToken ct)
     {
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
@@ -87,6 +89,7 @@ internal static class PlatformIdentity
         return result;
     }
 
+    /// <summary>Stores the platform action with its actor and audit context.</summary>
     internal static void Audit(AppDbContext db, PlatformAccount account, string action)
     {
         db.SelectScope(db.Scope with { ActorId = account.Id });

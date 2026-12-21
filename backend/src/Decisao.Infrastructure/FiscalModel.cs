@@ -10,6 +10,7 @@ internal static class FiscalModel
     private static string RouteConstraint => "(" + string.Join(" OR ",NfeJurisdiction.All.GroupBy(x => x.Authorizer).Select(group =>
         $"(authorizer = '{group.Key}' AND left(access_key,2) IN ({string.Join(",",group.Select(x => $"'{x.Code}'"))}))")) + ")";
 
+    /// <summary>Maps fiscal configuration and establishment-specific records.</summary>
     internal static void Configure(ModelBuilder model)
     {
         var log=model.Entity<AlertRecord>();

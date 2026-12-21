@@ -11,6 +11,7 @@ internal sealed record Acceptance(string? Name, string? Password);
 
 internal sealed partial class AuthFlow
 {
+    /// <summary>Projects invitation status and grants without exposing the raw token.</summary>
     private static object InvitationView(Invitation item) => new
     {
         item.Id, item.Email, item.Name, item.RoleIds, item.StoreIds,
@@ -18,6 +19,7 @@ internal sealed partial class AuthFlow
         item.ExpiresAt, item.CreatedAt, item.AcceptedAt
     };
 
+    /// <summary>Lists invitations in the current company's directory.</summary>
     internal async Task<IResult> Invitations()
     {
         if (!Can("users.invite") && !Can("users.read")) return Refused();
@@ -25,6 +27,7 @@ internal sealed partial class AuthFlow
         return Page(rows.Select(InvitationView));
     }
 
+    /// <summary>Queues delivery of the current invitation link.</summary>
     private IResult SendInvitation(Invitation item, int status)
     {
         var raw = Token();
@@ -34,6 +37,7 @@ internal sealed partial class AuthFlow
         return Results.Json(InvitationView(item), statusCode: status);
     }
 
+    /// <summary>Validates the proposed grants before issuing an invitation.</summary>
     internal async Task<IResult> Invite(InviteInput input)
     {
         if (!Can("users.invite")) return Refused();
@@ -62,6 +66,7 @@ internal sealed partial class AuthFlow
         return SendInvitation(item, 201);
     }
 
+    /// <summary>Closes an outstanding invitation and releases its seat reservation.</summary>
     internal async Task<IResult> CancelInvitation(Guid id)
     {
         if (!Can("users.invite")) return Refused();
@@ -73,6 +78,7 @@ internal sealed partial class AuthFlow
         return Results.NoContent();
     }
 
+    /// <summary>Reissues an invitation so the previous link cannot be reused.</summary>
     internal async Task<IResult> Resend(Guid id)
     {
         if (!Can("users.invite")) return Refused();
@@ -82,12 +88,14 @@ internal sealed partial class AuthFlow
         return SendInvitation(item, 200);
     }
 
+    /// <summary>Checks the link format before looking up the pending invitation by digest.</summary>
     private async Task<Invitation?> Pending(string token)
     {
         if (token.Length != 43) return null;
         return await PendingByHash(Hash(token));
     }
 
+    /// <summary>Resolves a pending link using only its stored token digest.</summary>
     private async Task<Invitation?> PendingByHash(string hash)
     {
         await db.Database.ExecuteSqlAsync($"SELECT set_config('app.invitation_hash', {hash}, true)", ct);
@@ -95,6 +103,7 @@ internal sealed partial class AuthFlow
             x.AcceptedAt == null && x.RevokedAt == null && x.ExpiresAt > DateTime.UtcNow, ct);
     }
 
+    /// <summary>Shows the invitation details needed before acceptance.</summary>
     internal async Task<IResult> Preview(string token)
     {
         var item = await Pending(token);
@@ -103,6 +112,7 @@ internal sealed partial class AuthFlow
         return Results.Ok(new { companyName = item.TradeName, item.Email, hasAccount, item.ExpiresAt });
     }
 
+    /// <summary>Checks the account associated with the current sign-in.</summary>
     private async Task<bool> SignedIn(Guid id)
     {
         var principal = requestContext.User;
@@ -112,6 +122,7 @@ internal sealed partial class AuthFlow
         return await Resume(db.Set<LoginSession>().Where(x => x.Id == sid && x.UserId == id));
     }
 
+    /// <summary>Validates the link and recipient before joining the company.</summary>
     internal async Task<IResult> Accept(string token, Acceptance? input)
     {
         var item = await Pending(token);
@@ -138,6 +149,7 @@ internal sealed partial class AuthFlow
 
     private IDataProtector InvitationChallenge => protection.CreateProtector("decisao.invitation-mfa.v1");
 
+    /// <summary>Converts the invitation into membership without charging a second seat.</summary>
     private async Task<IResult> JoinInvitation(Invitation item, bool newAccount, Factor? proof = null)
     {
         await LoadChoices();

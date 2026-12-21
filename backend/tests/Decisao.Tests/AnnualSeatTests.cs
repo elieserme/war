@@ -9,6 +9,7 @@ namespace Decisao.Tests;
 
 public sealed class AnnualSeatChargeTests
 {
+    /// <summary>Checks proration across real calendar boundaries and cent rounding after multiplication.</summary>
     [Fact]
     public void UsesActualCycleLengthAndRoundsOnlyTheExtendedTotal()
     {
@@ -30,6 +31,7 @@ public sealed class AnnualSeatChargeTests
         Assert.Equal(60m, normal.Total);
     }
 
+    /// <summary>Rejects activations outside the priced interval and invalid pricing terms.</summary>
     [Fact]
     public void RejectsOutsideCycleAndInvalidTerms()
     {
@@ -46,6 +48,7 @@ public sealed class AnnualSeatChargeTests
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Prepares a tenant with an annual payer for capacity tests.</summary>
     private async Task<Guid> AnnualPayer(Guid actor, string document)
     {
         Guid payer;
@@ -64,6 +67,7 @@ public sealed partial class IdentityTests
         return payer;
     }
 
+    /// <summary>Checks that expiration of extra seats blocks new occupancy without evicting existing users.</summary>
     [Fact]
     public async Task AnnualSeatRenewalPreservesAccessAndReservationsUntilNewPurchase()
     {
@@ -78,6 +82,7 @@ public sealed partial class IdentityTests
         const string invite = "../users/invitations";
         const string orders = "../billing/annual-seats";
         var roleIds = new[] { Id((await Call(owner, "../roles")).EnumerateArray().Single(r => Value(r, "code") == "seller")) };
+        // Completes acceptance for a reserved invitation.
         async Task Accept(HttpClient client, string email)
         {
             var token = await Link(email, "invite");
@@ -116,6 +121,7 @@ public sealed partial class IdentityTests
         await Call(owner, invite, extra, 201);
     }
 
+    /// <summary>Exercises purchase retries and consumption of tenant capacity by another company.</summary>
     [Fact]
     public async Task AnnualSeatOrderIsScopedIdempotentAndAvailableToSiblingInvitations()
     {
@@ -141,6 +147,7 @@ public sealed partial class IdentityTests
         const string history = orders + "/history";
         const string quote = orders + "/quote?quantity=1";
         const string invite = "../users/invitations";
+        // Loads grantable role IDs for the seat invitation.
         async Task<Guid[]> Roles() => [Id((await Call(owner, "../roles")).EnumerateArray().Single(r => Value(r, "code") == "seller"))];
         await Call(owner, invite, new { email = Email("limit-before"), roleIds = await Roles() }, 409);
         var preview = await Call(owner, quote);
@@ -251,6 +258,7 @@ public sealed partial class IdentityTests
 
         var reviewInvoice = firstRows.First(x => Value(x, "status") == "open").GetProperty("invoiceId").GetGuid();
         Assert.Null(await billing.ApplyFullRefundAsync(scope, reviewInvoice, "review", "review-pay", total));
+        // Checks the remaining capacity and expected review state together.
         async Task CheckReview(long capacity, string? pending)
         {
             var page = await Call(owner, history);

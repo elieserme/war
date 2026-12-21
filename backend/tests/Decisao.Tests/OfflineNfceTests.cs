@@ -19,6 +19,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Exercises out-of-order terminal transfer, recovery and financial effects through the API.</summary>
     [Theory]
     [InlineData("desktop","791044110001",null)]
     [InlineData("mobile","791044120001","12345678909")]
@@ -61,6 +62,7 @@ public sealed partial class IdentityTests
         {
             var file = Path.Combine(directory.FullName,"local.db");
             var pos = new OfflineRegister(file,profile);
+            // Builds a fresh sale using the test issuer's catalog snapshot.
             CashSale Sale() => new(Ids.New(),now,cpf,20,[template with { Price = 10,Quantity = 2 }]);
             var first = Sale();
             var count = deferred == "store_credit" ? 2 : 1;
@@ -76,11 +78,13 @@ public sealed partial class IdentityTests
             Assert.Equal(one,pos.Issue(first,ReturnStreet,offline,cert));
             Assert.Throws<InvalidOperationException>(() => pos.Issue(first with { Total = 1 },ReturnStreet,offline,cert));
             // Restart deserializes payment arrays. Compare archived values, not array references.
+            // Compares the complete archived payload across SQLite deserialization.
             static void SameNote(OfflineNote expected,OfflineNote actual) =>
                 Assert.True(JsonSerializer.Serialize(expected) == JsonSerializer.Serialize(actual),
                     "Archived NFC-e differs from the original.");
             Assert.Collection(pos.Pending(),item => SameNote(one,item),item => SameNote(two,item));
             var xml = XElement.Parse(one.SignedXml);
+            // Reads a single field from the contingency XML.
             string Field(string name) => xml.Descendants(xml.Name.Namespace+name).Single().Value;
             Assert.Equal("9",Field("tpEmis"));
             Assert.Equal(offline.Reason,Field("xJust"));

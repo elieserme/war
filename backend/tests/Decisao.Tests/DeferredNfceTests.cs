@@ -7,6 +7,7 @@ namespace Decisao.Tests;
 
 public class DeferredNfceTests
 {
+    /// <summary>Checks that terminal and server agree on the deferred payment and reject mismatched metadata.</summary>
     [Theory]
     [InlineData("store_credit","05",1)]
     [InlineData("bank_slip","15",2)]

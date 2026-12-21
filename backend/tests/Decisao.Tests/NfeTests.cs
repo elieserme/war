@@ -15,6 +15,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Checks the signed invoice layout using local homologation schemas.</summary>
     [Theory]
     [InlineData("55","791011110001",false)]
     [InlineData("65","791011120001",false)]
@@ -51,6 +52,7 @@ public sealed partial class IdentityTests
         if (mixed)
         {
             var financialAccountId = await AccountFor(c,storeId);
+            // Creates the payment method required by this tender scenario.
             Task<Guid> Method(string kind) => Create(c,"payment-methods",new { name = kind,kind,financialAccountId,maxInstallments = 3 });
             var pixMethod = await Method("pix");
             payments = [
@@ -111,6 +113,7 @@ public sealed partial class IdentityTests
         var xml = new XmlDocument { PreserveWhitespace = true,XmlResolver = null };
         xml.LoadXml(await c.GetStringAsync(path+"/xml"));
         const string ns = "http://www.portalfiscal.inf.br/nfe";
+        // Reads one invoice field from the generated XML.
         XmlElement Field(string name) => (XmlElement)xml.GetElementsByTagName(name,ns)[0]!;
         Assert.Equal("NFe",xml.DocumentElement!.LocalName);
         Assert.Equal("4.00",Field("infNFe").GetAttribute("versao"));
@@ -120,6 +123,7 @@ public sealed partial class IdentityTests
         Assert.Equal("20.00",Field("vNF").InnerText);
         if (mixed)
         {
+            // Reads repeated payment fields in document order.
             string[] Values(string tag) => xml.GetElementsByTagName(tag,ns).Cast<XmlElement>().Select(x => x.InnerText).ToArray();
             Assert.Equal(new[] { "01","20","17","03","04" },Values("tPag"));
             Assert.Equal(new[] { "0","0","0","1","0" },Values("indPag"));
@@ -143,6 +147,7 @@ public sealed partial class IdentityTests
         }
         else Assert.Equal("12345678909",Field("CPF").InnerText);
         using var cert = X509CertificateLoader.LoadPkcs12(pfx,password,X509KeyStorageFlags.EphemeralKeySet);
+        // Checks the document evidence returned by the test issuer.
         bool Verify()
         {
             var signed = new SignedXml(xml);

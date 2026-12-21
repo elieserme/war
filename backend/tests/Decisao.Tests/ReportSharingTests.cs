@@ -7,6 +7,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Checks tenant publication authority and preserves each reader's store and cost restrictions.</summary>
     [Fact]
     public async Task ReportSharingRequiresAllCompaniesForTenantAndKeepsReaderPermissions()
     {

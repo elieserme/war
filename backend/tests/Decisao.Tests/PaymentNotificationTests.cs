@@ -16,11 +16,13 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Supplies controlled payment provider responses to the notification and reconciliation tests.</summary>
     private sealed class SimulatedPayments(int paymentId = 31415926) : HttpMessageHandler
     {
         internal int Requests;
         internal object? Result;
 
+        /// <summary>Simulates provider lookups without making external requests.</summary>
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Assert.Equal(HttpMethod.Get, request.Method);
@@ -32,6 +34,7 @@ public sealed partial class IdentityTests
         }
     }
 
+    /// <summary>Prepares a controlled payment provider environment.</summary>
     private WebApplicationFactory<Program> PaymentSandbox(CompanyScope payer, SimulatedPayments provider, string secret) =>
         app.WithWebHostBuilder(builder => builder
             .UseEnvironment("Development")
@@ -46,6 +49,7 @@ public sealed partial class IdentityTests
             .ConfigureServices(s => s.AddHttpClient("mercado-pago-sandbox")
                 .ConfigurePrimaryHttpMessageHandler(() => provider)));
 
+    /// <summary>Checks that reconciliation restores access only for the configured payer.</summary>
     [Fact]
     public async Task PaymentNotificationRecheckReleasesMonthlyHoldOnlyForConfiguredPayer()
     {
@@ -79,6 +83,7 @@ public sealed partial class IdentityTests
         Assert.Equal(1, provider.Requests);
     }
 
+    /// <summary>Requires provider confirmation and applies repeated notifications once.</summary>
     [Fact]
     public async Task PaymentNotificationVerifiesProviderBeforeApplyingOnce()
     {
@@ -97,6 +102,7 @@ public sealed partial class IdentityTests
         var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         using var sandbox = PaymentSandbox(payer, provider, secret);
         using var client = sandbox.CreateClient();
+        // Sends a controlled notification with optional delay or invalid input.
         async Task<HttpStatusCode> Notify(string requestId, int delay = 0, bool bad = false, bool duplicate = false)
         {
             var ts = DateTimeOffset.UtcNow.AddMinutes(delay).ToUnixTimeSeconds();
@@ -138,8 +144,10 @@ public sealed partial class IdentityTests
         Assert.Equal(HttpStatusCode.Conflict, await Notify("one"));
         provider.Result = approved with { external_reference = $"dn1:{db.SecondTenantId:N}:{payer.CompanyId:N}:{invoice:N}" };
         Assert.Equal(HttpStatusCode.Conflict, await Notify("one"));
+        // Counts stored provider approvals in the payer scope.
         Task<int> Count() => db.Session.RunAsync(payer, (ctx, ct) => ctx.Set<ApprovedPayment>().CountAsync(ct));
         Assert.Equal(0, await Count());
+        // Executes a reconciliation pass against the test provider.
         async Task<PaymentNotification.ReconciliationResult> Check()
         {
             await using var scope = sandbox.Services.CreateAsyncScope();
@@ -187,6 +195,7 @@ public sealed partial class IdentityTests
         Assert.Equal(HttpStatusCode.OK, await Notify("p3"));
         provider.Result = approved with { transaction_amount_refunded = 5m };
         Assert.Equal(HttpStatusCode.OK, await Notify("stale"));
+        // Reads recorded refund credits for duplicate detection.
         Task<decimal[]> Credits() => db.Session.RunAsync(payer, (ctx, ct) => ctx.Set<RefundCredit>()
             .OrderBy(x => x.CumulativeAmount).Select(x => x.Amount).ToArrayAsync(ct));
         Assert.Equal(new[] { 2.25m, 8m, 9.75m }, await Credits());

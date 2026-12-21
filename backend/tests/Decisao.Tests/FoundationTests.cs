@@ -11,6 +11,7 @@ namespace Decisao.Tests;
 
 public sealed class IdTests
 {
+    /// <summary>Checks local UUID ordering when multiple IDs share a timestamp.</summary>
     [Fact]
     public void GeneratesMonotonicV7()
     {
@@ -38,8 +39,10 @@ public sealed class Database : IAsyncLifetime
     public Guid UpgradeCompany { get; } = Ids.New();
     public Guid TenantId { get; } = Ids.New();
     public Guid SecondTenantId { get; } = Ids.New();
+    /// <summary>Builds an isolated company context under the supplied tenant.</summary>
     public CompanyScope Scope(Guid tenant) => new(tenant, Ids.New(), Ids.New(), Ids.New());
 
+    /// <summary>Prepares the disposable PostgreSQL test database and scoped access.</summary>
     public async Task InitializeAsync()
     {
         var config = Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN")
@@ -201,6 +204,7 @@ public sealed class Database : IAsyncLifetime
     }
 
     // Synthetic contract and clock fixtures in the disposable database only.
+    /// <summary>Seeds billing terms needed by the integration fixture.</summary>
     internal async Task ProvisionTestPlan(Guid tenant, int users)
     {
         var cs = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN"))
@@ -215,6 +219,7 @@ public sealed class Database : IAsyncLifetime
         Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
     }
 
+    /// <summary>Moves the monthly billing state to a controlled overdue boundary.</summary>
     internal async Task AgeMonthly(Guid tenant)
     {
         var cs = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN"))
@@ -232,6 +237,7 @@ public sealed class Database : IAsyncLifetime
         Assert.Equal(2, await cmd.ExecuteNonQueryAsync());
     }
 
+    /// <summary>Advances the fixture beyond a cancelled subscription's access window.</summary>
     internal async Task AdvanceCancelledPlan(Guid tenant)
     {
         var cs = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN"))
@@ -247,6 +253,7 @@ public sealed class Database : IAsyncLifetime
         Assert.Equal(3, await cmd.ExecuteNonQueryAsync());
     }
 
+    /// <summary>Moves the trial end into the past for access tests.</summary>
     internal async Task ExpireTrial(Guid tenant, bool contracted = false)
     {
         var cs = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN"))
@@ -260,6 +267,7 @@ public sealed class Database : IAsyncLifetime
         Assert.Equal(contracted ? 2 : 1, await cmd.ExecuteNonQueryAsync());
     }
 
+    /// <summary>Probes the database guard against changes to historical rows.</summary>
     public async Task CheckImmutable(Guid movementId)
     {
         var cs = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN"))
@@ -273,12 +281,14 @@ public sealed class Database : IAsyncLifetime
         Assert.Equal("P0001", failure.SqlState);
     }
 
+    /// <summary>Runs setup SQL against the isolated fixture database.</summary>
     private static async Task Execute(NpgsqlConnection conn, string sql)
     {
         await using var cmd = new NpgsqlCommand(sql, conn);
         await cmd.ExecuteNonQueryAsync();
     }
 
+    /// <summary>Releases database resources and removes the disposable fixture.</summary>
     public async Task DisposeAsync()
     {
         if (Source != null) await Source.DisposeAsync();
@@ -292,8 +302,10 @@ public sealed class Database : IAsyncLifetime
     }
 }
 
+/// <summary>Exercises persistence boundaries against an isolated PostgreSQL fixture.</summary>
 public sealed class FoundationTests(Database db) : IClassFixture<Database>
 {
+    /// <summary>Creates baseline rows used by isolation and audit checks.</summary>
     private Task<Guid> Seed(CompanyScope s, string document) =>
         db.Session.RunAsync(s, (ctx, _) =>
         {
@@ -304,6 +316,7 @@ public sealed class FoundationTests(Database db) : IClassFixture<Database>
             return Task.FromResult(store.Id);
         });
 
+    /// <summary>Checks row isolation through EF, direct SQL and pooled connection reuse.</summary>
     [Fact]
     public async Task RestrictsQueriesIncludingRawSqlAndReusedConnections()
     {
@@ -330,6 +343,7 @@ public sealed class FoundationTests(Database db) : IClassFixture<Database>
         Assert.Equal(0L, await cmd.ExecuteScalarAsync());
     }
 
+    /// <summary>Verifies that business writes and their revision commit or roll back together.</summary>
     [Fact]
     public async Task WritesOneRevisionPerCommitAndRollsBackBoth()
     {
@@ -358,6 +372,7 @@ public sealed class FoundationTests(Database db) : IClassFixture<Database>
         });
     }
 
+    /// <summary>Checks both application and database rejection of cross-company writes.</summary>
     [Fact]
     public async Task RejectsForeignCompanyAtInterceptorAndAtDatabase()
     {
@@ -384,6 +399,7 @@ public sealed class FoundationTests(Database db) : IClassFixture<Database>
         Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, ((PostgresException)fk.InnerException!).SqlState);
     }
 
+    /// <summary>Checks denial when the database session has no scope.</summary>
     [Fact]
     public async Task MissingScopeCannotReadOrWrite()
     {
@@ -409,6 +425,7 @@ public sealed class FoundationTests(Database db) : IClassFixture<Database>
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, denied.SqlState);
     }
 
+    /// <summary>Checks that warehouse migration publishes each pre-existing record once.</summary>
     [Fact]
     public async Task ExistingWarehousesAreUpgradedAndPublishedOnce()
     {
@@ -433,6 +450,7 @@ public sealed class FoundationTests(Database db) : IClassFixture<Database>
         });
     }
 
+    /// <summary>Checks row security enforcement across the foundation tables.</summary>
     [Fact]
     public async Task AllFoundationTablesEnforceRls()
     {

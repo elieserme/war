@@ -67,6 +67,7 @@ public static class Totp
         return null;
     }
 
+    /// <summary>Encodes authenticator key bytes for manual entry.</summary>
     private static string Base32(byte[] data)
     {
         var text = new StringBuilder();
@@ -88,6 +89,7 @@ public static class Totp
         return text.ToString();
     }
 
+    /// <summary>Decodes the authenticator's Base32 key for verification.</summary>
     private static byte[] FromBase32(string text)
     {
         var output = new List<byte>(text.Length * 5 / 8);
@@ -116,6 +118,7 @@ public static class Totp
     /// <summary>Go's url.QueryEscape: a space is +</summary>
     private static string QueryEscape(string s) => Escape(s, _ => false, space: "+");
 
+    /// <summary>Escapes provisioning values for the authenticator URI.</summary>
     private static string Escape(string s, Func<char, bool> keep, string space)
     {
         var text = new StringBuilder();
@@ -150,6 +153,7 @@ public static class RecoveryCodes
     private const string Chars = "abcdefghjkmnpqrstuvwxyz23456789";
     private const int Length = 10;
 
+    /// <summary>Returns recovery codes for one-time display alongside their storage hashes.</summary>
     public static (List<string> Codes, List<string> Hashes) New()
     {
         var (codes, hashes) = (new List<string>(), new List<string>());
@@ -170,6 +174,7 @@ public static class RecoveryCodes
         return (codes, hashes);
     }
 
+    /// <summary>Canonicalizes recovery code input before comparison.</summary>
     private static string Normalize(string code) => code.Trim().Replace("-", "").Replace(" ", "").ToLowerInvariant();
 
     /// <summary>

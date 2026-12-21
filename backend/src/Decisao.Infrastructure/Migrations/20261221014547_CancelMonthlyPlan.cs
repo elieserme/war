@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261221014547_CancelMonthlyPlan : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Tracks the end of renewal separately from the end of access.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -55,6 +56,7 @@ public partial class _20261221014547_CancelMonthlyPlan : Migration
         ConfigureSeats(migrationBuilder, true);
     }
 
+    /// <summary>Installs the seat policy for either side of the CancelMonthlyPlan migration.</summary>
     private static void ConfigureSeats(MigrationBuilder migrationBuilder, bool enabled)
     {
         var pending = enabled ? """
@@ -144,6 +146,7 @@ public partial class _20261221014547_CancelMonthlyPlan : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Restores the earlier capacity rules and removes cancellation decisions.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         ConfigureSeats(migrationBuilder, false);

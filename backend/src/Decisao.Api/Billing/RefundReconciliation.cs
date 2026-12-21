@@ -10,6 +10,7 @@ internal static partial class PaymentNotification
     internal sealed record ReconciliationResult(int Checked, int Confirmed, int Unavailable);
     private sealed record Payer(Guid Tenant, Guid Company);
 
+    /// <summary>Registers background reconciliation for pending payment notices.</summary>
     private static void RegisterReconciliation(WebApplicationBuilder builder, IConfiguration config)
     {
         if (!config.GetValue<bool>("Reconciliation:Enabled")) return;
@@ -21,9 +22,11 @@ internal static partial class PaymentNotification
         builder.Services.AddHostedService<ReconciliationWorker>();
     }
 
+    /// <summary>Revisits deferred refund notices independently of the incoming provider request.</summary>
     private sealed class ReconciliationWorker(IServiceScopeFactory scopes, ILogger<ReconciliationWorker> log)
         : BackgroundService
     {
+        /// <summary>Runs reconciliation passes until shutdown.</summary>
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             var offset = 0;
@@ -50,6 +53,7 @@ internal static partial class PaymentNotification
 
     private const int BatchSize = 25;
 
+    /// <summary>Rechecks unresolved notices against their original payments.</summary>
     internal static async Task<ReconciliationResult> Reconcile(IServiceProvider services, int offset, CancellationToken ct)
     {
         var payer = services.GetRequiredService<Payer>();

@@ -7,15 +7,18 @@ namespace Decisao.Api.Billing;
 
 internal static class MonthlyBilling
 {
+    /// <summary>Supplies the reference instant for this billing run.</summary>
     internal static Task<DateTime> Now(AppDbContext db, CancellationToken ct) =>
         db.Database.SqlQuery<DateTime>($"SELECT clock_timestamp() AS \"Value\"").SingleAsync(ct);
 
+    /// <summary>Computes a cycle boundary from the subscription calendar.</summary>
     internal static DateTime Boundary(DateTime anchor, int number)
     {
         var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
         return TimeZoneInfo.ConvertTimeToUtc(TimeZoneInfo.ConvertTimeFromUtc(anchor, zone).AddMonths(number), zone);
     }
 
+    /// <summary>Determines when the subscription stops granting access.</summary>
     internal static DateTime AccessEnd(DateTime anchor, DateTime now)
     {
         if (now < anchor) return anchor;
@@ -24,6 +27,7 @@ internal static class MonthlyBilling
         return Boundary(anchor, number);
     }
 
+    /// <summary>Creates the invoice for a due monthly cycle.</summary>
     internal static bool Issue(AppDbContext db, MonthlyContract contract, int number, DateTime now)
     {
         var start = Boundary(contract.StartsAt, number);
@@ -35,6 +39,7 @@ internal static class MonthlyBilling
         return true;
     }
 
+    /// <summary>Processes due subscription changes within a billing scope.</summary>
     internal static async Task<int> Run(NpgsqlDataSource source, Guid actor, CancellationToken cancellation = default)
     {
         var session = new CompanySession(source);
@@ -65,6 +70,7 @@ internal static class MonthlyBilling
             }, token), cancellation);
     }
 
+    /// <summary>Visits eligible company scopes and counts completed billing work.</summary>
     internal static async Task<int> RunScopes(IEnumerable<CompanyScope> scopes,
         Func<CompanyScope, CancellationToken, Task<int>> process, CancellationToken cancellation)
     {

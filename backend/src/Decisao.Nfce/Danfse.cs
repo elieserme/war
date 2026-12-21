@@ -12,8 +12,11 @@ public static class Danfse
     private static readonly CultureInfo Br=CultureInfo.GetCultureInfo("pt-BR");
     private static readonly Encoding Western=CodePagesEncodingProvider.Instance.GetEncoding(1252,
         EncoderFallback.ExceptionFallback,DecoderFallback.ExceptionFallback)!;
+    /// <summary>Finds the requested child in the service invoice XML.</summary>
     private static XElement Child(XElement e,string name) => e.Element(N+name) ?? throw new InvalidDataException();
+    /// <summary>Extracts a service invoice value for display.</summary>
     private static string Field(XElement e,string name) => Child(e,name).Value;
+    /// <summary>Formats a service invoice amount for printing.</summary>
     private static string Amount(XElement e,string name,bool required=false)
     {
         if (e.Element(N+name)==null && !required) return "-";
@@ -22,6 +25,7 @@ public static class Danfse
         return "R$ "+value.ToString("N2",Br);
     }
 
+    /// <summary>Renders the service invoice auxiliary document.</summary>
     public static byte[] Render(string xml,string key,string status,string? related=null)
     {
         var info=Child(XElement.Parse(xml),"infNFSe");
@@ -38,20 +42,25 @@ public static class Danfse
         var issued=DateTimeOffset.Parse(Field(info,"dhProc"),CultureInfo.InvariantCulture);
         var page=new StringBuilder();
         const string ink="0.05 0.13 0.21", muted="0.25 0.33 0.4", red="1 0 0";
+        // Draws a bounded area of the service invoice layout.
         void Box(int x,int y,int w,int h,string color) =>
             page.Append(FormattableString.Invariant($"{color} rg {x} {842-y-h} {w} {h} re f\n"));
+        // Places text in the current print region.
         void Text(int x,int y,string value,int size=10,string font="F1",string color=ink)
         {
             // Hex strings keep all XML text separate from PDF operators.
             var text=Convert.ToHexString(Western.GetBytes(value.Normalize()));
             page.Append(FormattableString.Invariant($"{color} rg BT /{font} {size} Tf {x} {842-y} Td <{text}> Tj ET\n"));
         }
+        // Renders a field caption with its value.
         void Label(int x,int y,string value) => Text(x,y,value,8,"F2",muted);
+        // Starts a labeled group of service invoice fields.
         void Section(int y,string title)
         {
             Box(30,y,535,21,"0.91 0.94 0.96");
             Text(38,y+14,title,9,"F2");
         }
+        // Fits multiline content into the printable area.
         void Lines(int y,string text,int max)
         {
             var clean=string.Join(" ",text.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries)).Normalize();

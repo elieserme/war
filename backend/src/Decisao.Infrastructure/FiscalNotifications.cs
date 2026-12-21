@@ -37,10 +37,12 @@ public sealed record FiscalNotice(Guid TenantId,Guid CompanyId,Guid StoreId,stri
         ["mail_repeated"]=(false,"Falhas repetidas de e-mail fiscal")
     };
 
+    /// <summary>Determines the certificate condition for the alert.</summary>
     internal static string? Certificate(DateTime now,DateTime? from,DateTime? until) =>
         until==null ? "certificate_missing" : from>now || until<=now ? "certificate_invalid" :
         until<=now.AddDays(30) ? "certificate_expiring" : null;
 
+    /// <summary>Builds the alert content from the selected findings.</summary>
     public MailMessage Compose(string from,string recipient,IEnumerable<FiscalTarget> targets)
     {
         var target=targets.SingleOrDefault(t=>t.TenantId==TenantId && t.CompanyId==CompanyId && t.StoreId==StoreId);
@@ -61,6 +63,7 @@ public sealed record FiscalNotice(Guid TenantId,Guid CompanyId,Guid StoreId,stri
     }
 
     // The outbox primary key survives payload cleanup. Reference checks follow the São Paulo calendar. Other rules retain UTC keys.
+    /// <summary>Derives a stable daily identity to prevent repeated notifications.</summary>
     internal Guid DailyId(string? additionalRecipient=null)
     {
         var date=Kind==StockExpiry.Kind || ReferenceAlerts.IsCategory(Kind)
@@ -79,8 +82,10 @@ public sealed record FiscalNotice(Guid TenantId,Guid CompanyId,Guid StoreId,stri
     }
 }
 
+/// <summary>Uses the supplied clock and scoped sessions to select, prepare and track fiscal notices.</summary>
 public sealed class FiscalNotifications(CompanySession session,TimeProvider clock)
 {
+    /// <summary>Prepares eligible notifications from the current fiscal state.</summary>
     public Task<MailMessage?> Prepare(FiscalTarget target,Guid worker,FiscalNotice notice,string recipient,string from,CancellationToken ct)
     {
         if (!target.Valid || target.TenantId!=notice.TenantId || target.CompanyId!=notice.CompanyId ||
@@ -113,6 +118,7 @@ public sealed class FiscalNotifications(CompanySession session,TimeProvider cloc
         },ct);
     }
 
+    /// <summary>Checks one alert target and schedules the resulting notifications.</summary>
     public Task<int> Scan(FiscalTarget target,Guid worker,Func<string,string> protect,CancellationToken ct)
     {
         if (!target.Valid || worker==Guid.Empty) throw new ArgumentException("Invalid fiscal notification configuration.");

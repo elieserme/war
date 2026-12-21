@@ -10,6 +10,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261217110535_CommercialCatalog : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Adds company-scoped product, pricing and partner data.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.EnsureSchema(
@@ -720,6 +721,7 @@ public partial class _20261217110535_CommercialCatalog : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Drops catalog data and the relationships between catalog entries.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

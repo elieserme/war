@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261217235154_FiscalReturns : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Links return documents to their commercial sources.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.AddColumn<string>(
@@ -106,6 +107,7 @@ public partial class _20261217235154_FiscalReturns : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Drops fiscal return records and their original source links.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(
