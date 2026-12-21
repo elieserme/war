@@ -24,6 +24,10 @@ A avaliação libera dez usuários e lojas ilimitadas durante 14 dias consecutiv
 
 Na expiração, sem contratação, os limites do Essencial voltam a valer sem depender de um job. Usuários, reservas válidas, lojas existentes e respectivos dados são preservados. Bloquear somente aumentos de uso que excedam os limites. O [teste de integração](../../backend-next/tests/Decisao.Tests/BusinessTrialTests.cs) cobre o cadastro, a autorização, a última vaga, pedidos simultâneos, expiração e preservação de acessos.
 
+### Consumo da assinatura
+
+O proprietário consulta o total do tenant. A contagem de vagas usa as mesmas chaves de identidade da D17. Um convite pendente para um usuário já contabilizado não aumenta a ocupação e o aceite de uma reserva transfere uma vaga para a contagem de ativos. O [agregado de lojas](../../backend-next/src/Decisao.Infrastructure/Migrations/20261221010217_TenantStoreUsage.cs) usa o contexto do tenant sem aceitar identificador externo. A tela mostra quando a ocupação excede o plano e preserva os totais reais, mesmo acima da franquia.
+
 ## Vagas adicionais no plano anual
 
 Pela [D22](DECISIONS.md), a contratação exige propriedade ativa em todas as empresas do tenant e uma sessão na empresa pagadora. A [tela de assinatura](../../frontend/src/pages/settings/annual-seats.tsx) apresenta a simulação antes da confirmação. A data de ativação é o dia da confirmação no horário de São Paulo. O dia da renovação pertence ao ciclo seguinte.

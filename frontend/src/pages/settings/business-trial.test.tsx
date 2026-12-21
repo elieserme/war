@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { BusinessTrial } from './business-trial';
 
 const essential = {
+  usage: { activeUsers: 1, reservedSeats: 0, stores: 1 },
   plan: 'essencial',
   trialStatus: 'available',
   maxUsers: 2,
@@ -28,22 +29,22 @@ function render() {
 }
 it('requires confirmation and does not start or extend a trial on page load', async () => {
   const get = vi.spyOn(api, 'get').mockResolvedValue(essential);
-  const post = vi
-    .spyOn(api, 'post')
-    .mockResolvedValue({
-      ...essential,
-      plan: 'empresarial',
-      maxUsers: 10,
-      maxStores: null,
-      trialStatus: 'active',
-      trialEndsAt: '2026-12-25T01:00:00Z',
-    });
+  const post = vi.spyOn(api, 'post').mockResolvedValue({
+    ...essential,
+    plan: 'empresarial',
+    maxUsers: 10,
+    maxStores: null,
+    trialStatus: 'active',
+    trialEndsAt: '2026-12-25T01:00:00Z',
+  });
   const { root, host, client, click } = render();
   try {
     await vi.waitFor(() =>
       expect(host.textContent).toContain('Essencial gratuito'),
     );
     expect(host.textContent).toContain('2 usuários');
+    expect(host.textContent).toContain('Vagas livres · 1');
+    expect(host.textContent).toContain('Limite de lojas atingido');
     click('Avaliar Empresarial');
     await vi.waitFor(() => expect(host.textContent).toContain('Cancelar'));
     click('Cancelar');
@@ -66,6 +67,7 @@ it('requires confirmation and does not start or extend a trial on page load', as
     get.mockResolvedValue({
       ...essential,
       trialStatus: 'expired',
+      usage: { activeUsers: 2, reservedSeats: 3, stores: 2 },
       trialEndsAt: '2026-12-25T01:00:00Z',
     });
     await client.invalidateQueries();
@@ -73,6 +75,9 @@ it('requires confirmation and does not start or extend a trial on page load', as
       expect(host.textContent).toContain('A avaliação terminou'),
     );
     expect(host.querySelector('button')).toBeNull();
+    expect(host.textContent).toContain('Vagas ocupadas · 5 de 2');
+    expect(host.textContent).toContain('Acima do limite de vagas');
+    expect(host.textContent).toContain('Acima do limite de lojas');
   } finally {
     root.unmount();
     client.clear();

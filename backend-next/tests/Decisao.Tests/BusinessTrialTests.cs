@@ -24,6 +24,10 @@ public sealed partial class IdentityTests
         Assert.Equal("available", Value(initial, "trialStatus"));
         Assert.Equal(2, initial.GetProperty("maxUsers").GetInt32());
         Assert.Equal(1, initial.GetProperty("maxStores").GetInt32());
+        var firstUsage = initial.GetProperty("usage");
+        Assert.Equal(1, firstUsage.GetProperty("activeUsers").GetInt32());
+        Assert.Equal(0, firstUsage.GetProperty("reservedSeats").GetInt32());
+        Assert.Equal(1, firstUsage.GetProperty("stores").GetInt32());
         var store = new { name = "Second" };
         Assert.Equal("store_limit_reached", Value(await Call(owner, "../stores", store, 409), "code"));
         var roleIds = new[] { Id((await Call(owner, "../roles")).EnumerateArray().Single(r => Value(r, "code") == "seller")) };
@@ -34,6 +38,7 @@ public sealed partial class IdentityTests
         Use(member, await Call(member, "invitations/" + await Link(email, "invite") + "/accept",
             new { name = "Member", password = Password }));
         await Call(member, start, new {}, 403);
+        await Call(member, plan, status: 403);
         Assert.Equal("available", Value(await Call(owner, plan), "trialStatus"));
         var replies = await Task.WhenAll(Call(owner, start, new {}), Call(owner, start, new {}));
         var active = replies[0];
@@ -54,6 +59,10 @@ public sealed partial class IdentityTests
         var expired = await Call(owner, start, new {});
         Assert.Equal("expired", Value(expired, "trialStatus"));
         Assert.Equal("essencial", Value(expired, "plan"));
+        var over = expired.GetProperty("usage");
+        Assert.Equal(2, over.GetProperty("activeUsers").GetInt32());
+        Assert.Equal(8, over.GetProperty("reservedSeats").GetInt32());
+        Assert.Equal(2, over.GetProperty("stores").GetInt32());
         await Call(member, "me");
         Assert.Equal(2, (await Call(owner, "me")).GetProperty("stores").GetArrayLength());
         await Call(owner, "../stores", new { name = "Third" }, 409);
@@ -61,5 +70,12 @@ public sealed partial class IdentityTests
         using var reserved = Client();
         await Call(reserved, "invitations/" + await Link(Email("trial-reserved-0"), "invite") + "/accept",
             new { name = "Reserved", password = Password });
+        var transferred = (await Call(owner, plan)).GetProperty("usage");
+        Assert.Equal(3, transferred.GetProperty("activeUsers").GetInt32());
+        Assert.Equal(7, transferred.GetProperty("reservedSeats").GetInt32());
+        using var isolated = Client();
+        Use(isolated, await Call(isolated, "signup", Signup(Cnpj.WithDigits("861042370082")), 201));
+        var independent = (await Call(isolated, plan)).GetProperty("usage");
+        Assert.Equal(firstUsage.GetRawText(), independent.GetRawText());
     }
 }

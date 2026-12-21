@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { FormAlert } from '@/components/erp/form-alert';
 
 type Plan = {
+  usage?: { activeUsers: number; reservedSeats: number; stores: number };
   plan: 'essencial' | 'empresarial';
   maxUsers: number;
   maxStores: number | null;
@@ -53,6 +54,8 @@ export function BusinessTrial({
   const plan = current.data;
   if (!plan) return <Skeleton className="h-48 w-full" />;
   const active = plan.trialStatus === 'active';
+  const usage = plan.usage;
+  const seats = usage ? usage.activeUsers + usage.reservedSeats : 0;
   return (
     <Card>
       <CardHeader>
@@ -66,6 +69,46 @@ export function BusinessTrial({
           {plan.maxStores == null ? 'Lojas ilimitadas' : '1 loja'} por
           assinatura
         </p>
+        {usage && (
+          <section
+            aria-label="Consumo da assinatura"
+            className="grid gap-3 sm:grid-cols-2"
+          >
+            <div className="space-y-1 rounded-md border p-3">
+              <p className="font-medium">
+                Vagas ocupadas · {seats} de {plan.maxUsers}
+              </p>
+              <p className="text-muted-foreground">
+                Usuários ativos · {usage.activeUsers}
+              </p>
+              <p className="text-muted-foreground">
+                Vagas reservadas · {usage.reservedSeats}
+              </p>
+              <p>
+                {seats > plan.maxUsers
+                  ? 'Acima do limite de vagas'
+                  : seats === plan.maxUsers
+                    ? 'Sem vagas livres'
+                    : 'Vagas livres · ' + (plan.maxUsers - seats)}
+              </p>
+            </div>
+            <div className="space-y-1 rounded-md border p-3">
+              <p className="font-medium">
+                Lojas cadastradas · {usage.stores}
+                {plan.maxStores == null ? '' : ' de ' + plan.maxStores}
+              </p>
+              <p>
+                {plan.maxStores == null
+                  ? 'Sem limite de lojas'
+                  : usage.stores > plan.maxStores
+                    ? 'Acima do limite de lojas'
+                    : usage.stores === plan.maxStores
+                      ? 'Limite de lojas atingido'
+                      : 'Há espaço para outra loja'}
+              </p>
+            </div>
+          </section>
+        )}
         {plan.trialStatus === 'available' ? (
           <>
             <p>
