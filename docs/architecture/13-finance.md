@@ -1,5 +1,11 @@
 # Financeiro e caixa
 
+## Baixas em lote e estornos
+
+Em `POST /v1/financial-installments/settle-batch`, envie um UUIDv7 em `id`, `accountId`, `paymentDate` e de 1 a 100 itens distintos em `items`. Use parcelas da mesma natureza e da mesma loja da conta. Títulos sem loja usam contas sem loja. Em cada item informe `installmentId`, `amount` e, para conferir o saldo, `expectedRemaining`. O valor esperado é opcional para manter os pedidos existentes. O campo na raiz é exclusivo da baixa individual. Saldo divergente em parcela aberta rejeita o lote inteiro com `409 installment_changed`. Repita o mesmo corpo com a mesma chave se perder a resposta. A interface web oferece baixa individual. O lote está disponível na API.
+
+No extrato, `openingAdjustment` representa o saldo de abertura da conta se a abertura cair no intervalo. Some-o uma vez ao saldo anterior para acompanhar o acumulado. `reversedTransactionIds` lista os originais do intervalo que já foram estornados. O extrato mantém o lançamento e a contrapartida nas respectivas datas. A web gera uma chave por confirmação de `POST /v1/financial-transactions/{id}/reverse`. Se fechar a confirmação após falha, atualize o extrato antes de tentar novamente. Não estorne individualmente uma transferência, movimento de caixa ou venda vinculada.
+
 ## Baixa individual
 
 No título ou na lista de parcelas, escolha a conta, a data efetiva e o principal. O saldo é sugerido e pode ser reduzido para baixa parcial. Confira juros, multa e desconto. O valor movimentado é principal mais juros e multa menos desconto. A API não registra uma forma de pagamento separada nessa operação.

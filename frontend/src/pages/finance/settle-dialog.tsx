@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { FormAlert } from '@/components/erp/form-alert';
 
 export interface Settleable {
+  storeId?: string | null;
   id: string;
   kind: TitleKind;
   label: string;
@@ -25,6 +26,7 @@ export interface Settleable {
 
 export const settleableOf = (row: InstallmentView): Settleable => ({
   id: row.id,
+  storeId: row.storeId,
   kind: row.kind,
   label: `${row.titleCode} · ${row.installmentNumber}/${row.installmentsCount} · ${row.description}`,
   dueDate: row.dueDate,
@@ -62,6 +64,7 @@ export function SettleDialog({ target: current, onOpenChange }: { target: Settle
   const target = last.current;
   const queryClient = useQueryClient();
   const accounts = useAccounts();
+  const eligible = accounts.data?.filter((account) => account.active !== false && (account.storeId ?? null) === (target?.storeId ?? null));
 
   const [values, setValues] = useState({ accountId: '', paymentDate: today(), amount: '', interest: '', fine: '', discount: '' });
 
@@ -75,9 +78,9 @@ export function SettleDialog({ target: current, onOpenChange }: { target: Settle
     }
     if (!accounts.data || initialized.current === current.id) return;
     initialized.current = current.id;
-    const account = accounts.data.find((each) => each.kind === 'checking') ?? accounts.data[0];
+    const account = eligible?.find((each) => each.kind === 'checking') ?? eligible?.[0];
     setValues({ accountId: account?.id ?? '', paymentDate: today(), amount: moneyInput(current.remaining), interest: '', fine: '', discount: '' });
-  }, [current, accounts.data]);
+  }, [current, accounts.data, eligible]);
 
   const settle = useMutation({
     retry: false,
@@ -126,13 +129,14 @@ export function SettleDialog({ target: current, onOpenChange }: { target: Settle
                 <SelectValue placeholder="Escolha a conta" />
               </SelectTrigger>
               <SelectContent>
-                {(accounts.data ?? []).map((account) => (
+                {(eligible ?? []).map((account) => (
                   <SelectItem key={account.id} value={account.id}>
                     {account.name}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {eligible?.length === 0 && <p>Nenhuma conta ativa disponível para este título.</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="settle-date">Data</Label>
@@ -170,7 +174,7 @@ export function SettleDialog({ target: current, onOpenChange }: { target: Settle
           <Button disabled={settle.isPending} variant="outline" onClick={() => onOpenChange(false)}>
             Voltar
           </Button>
-          <Button disabled={!body || settle.isPending} onClick={() => {
+          <Button disabled={!body || settle.isPending || (!pending && !eligible?.some((account) => account.id === values.accountId))} onClick={() => {
             if (!body) return;
             const request = pending ?? { ...body, id: operationId() };
             setPending(request);

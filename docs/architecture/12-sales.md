@@ -1,5 +1,11 @@
 # Vendas, PDV, entregas e devoluções
 
+## Reedição de pedidos
+
+A web conserva depósito, data de emissão, ID da linha, variante, embalagem, comissão, lote e suas datas ao editar o pedido. A inclusão genérica do mesmo produto cria outra linha quando a anterior já especifica variante, embalagem ou lote. Ao trocar o código de um lote digitado, descarte o identificador da seleção antiga.
+
+Se houver desconto percentual, o valor monetário devolvido pela API é resultado do cálculo. Envie apenas o percentual. Quando o desconto for fixo, a tela oferece removê-lo antes de digitar um percentual. O salvamento por `PUT /v1/sales-orders/{id}` retorna 204. Use o ID da rota para reabrir o pedido e consultar os valores gravados. Consulte os [testes do editor](../../frontend/src/pages/sales/sales-model.test.ts).
+
 ## Entrada de pedidos
 
 Os editores de pedidos [web](../../frontend/src/pages/sales/sale-draft.ts) e [mobile](../../mobile/src/shared/sale.ts) validam os itens e o corpo inicial com [SalesOrderInput](../../frontend/src/api/sales-order.ts). A CI compara as definições nos dois clientes. Use strings decimais, preserve os identificadores e os lotes das filas existentes. O contrato é de entrada e não substitui a leitura dos pedidos.

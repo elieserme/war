@@ -136,6 +136,25 @@ describe('the draft of a sale', () => {
   });
 });
 
+it('preserves selected packs, fixed discounts, commission and lot identity on edit', () => {
+  const line = {
+    id: 'line', productId: 'p', variantId: 'v', packageId: 'pack', sku: 'P-2', quantity: '2.0000', unitPrice: '20.00',
+    discountPercent: '0.0000', discountAmount: '3.00', commissionPercent: '2.5000',
+    lots: [{ lotId: 'lot', code: 'L1', batchCode: 'B1', quantity: '2.0000', expirationDate: '2030-01-01' }],
+  };
+  const draft = orderToDraft({
+    warehouseId: 'site', issueDate: '2026-01-10', items: [line, { ...line, id: 'second', discountPercent: '5.0000', discountAmount: '2.00' }],
+  } as unknown as SalesOrder);
+  expect(addProduct(draft.items, product('p', '20.00'))).toHaveLength(3);
+  const body = draftToBody(draft, { storeId: 'store', channel: 'counter' });
+  expect(body).toMatchObject({ warehouseId: 'site', issueDate: '2026-01-10' });
+  expect(body.items[0]).toMatchObject({
+    variantId: 'v', packageId: 'pack', discountAmount: '3.00', commissionPercent: '2.5000',
+    lots: [{ lotId: 'lot', code: 'L1', batchCode: 'B1', quantity: '2', expirationDate: '2030-01-01' }],
+  });
+  expect(body.items[1]).not.toHaveProperty('discountAmount');
+});
+
 describe('WhatsApp', () => {
   const data = {
     company: { name: 'Loja X Ltda' },

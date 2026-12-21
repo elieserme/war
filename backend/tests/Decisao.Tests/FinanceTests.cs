@@ -132,6 +132,8 @@ public sealed partial class IdentityTests
         var key = new { id = Ids.New() };
         Assert.Equal(Id(await Call(c, reverse, key)), Id(await Call(c, reverse, key)));
         await Call(c, reverse, new {}, 409);
+        var statement = await Call(c, $"../financial-accounts/{accountId}/statement?dateFrom={paymentDate:yyyy-MM-dd}");
+        Assert.Equal(Id(tx), statement.GetProperty("reversedTransactionIds")[0].GetGuid());
         Assert.Equal("700.00", await Current(c, accountId));
         var read = await Call(c, "../financial-titles/" + Id(title));
         Assert.Equal("partial", Value(read, "status"));
@@ -157,8 +159,14 @@ public sealed partial class IdentityTests
         await Call(c, batch, new { accountId, items = new[] { new { installmentId = a, amount = 500 },
             new { installmentId = b, amount = 101 } } }, 422);
         Assert.Equal("2000.00", await Current(c, accountId));
-        await Call(c, batch, new { accountId, items = new object[] {
-            new { installmentId = a, interest = 30, fine = 20, discount = 10 }, new { installmentId = b, fee = 2 } } });
+        var request = new { id = Ids.New(), accountId, items = new object[] {
+            new { installmentId = a, interest = 30, fine = 20, discount = 10, expectedRemaining = "1000.00" },
+            new { installmentId = b, fee = 2, expectedRemaining = "100.00" } } };
+        await Call(c, batch, request with { items = new object[] { request.items[0],
+            new { installmentId = b, fee = 2, expectedRemaining = "101.00" } } }, 409);
+        Assert.Equal("2000.00", await Current(c, accountId));
+        await Call(c, batch, request);
+        await Call(c, batch, request);
         Assert.Equal("858.00", await Current(c, accountId));
         Assert.Equal("-1142.00", Value(await Call(c, "../reports/dre"), "result"));
         var statement = await Call(c, $"../financial-accounts/{accountId}/statement");

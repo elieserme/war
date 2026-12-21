@@ -68,6 +68,36 @@ if (process.argv[4] === 'nfce') {
     const sale = await api.post('/sales-orders/calculate', {channel: 'counter', storeId: me.stores[0],
       items: [{productId: item.id, quantity: '1', unitPrice: '14.90'}]});
     assert.equal(sale.total, '14.90');
+    const draft = await api.post('/sales-orders', {storeId: sale.storeId, warehouseId: sale.warehouseId,
+      items: [{productId: item.id, quantity: '1', unitPrice: '14.90', discountAmount: '0.50'}]});
+    const line = draft.items[0];
+    const draftPath = '/sales-orders/' + draft.id;
+    assert.equal(await api.put(draftPath, {storeId: draft.storeId, warehouseId: draft.warehouseId,
+      issueDate: draft.issueDate, items: [{id: line.id, productId: line.productId, variantId: line.variantId,
+        packageId: line.packageId, quantity: '2', unitPrice: line.unitPrice, discountAmount: line.discountAmount}]}), undefined);
+    const updated = await api.get(draftPath);
+    assert.equal(updated.total, '29.30');
+    for (const key of ['id', 'variantId', 'packageId', 'discountAmount']) {
+      assert.ok(line[key]);
+      assert.equal(updated.items[0][key], line[key]);
+    }
+    const companyBank = await api.post('/financial-accounts', {name: 'Empresa', kind: 'checking'});
+    const batch = {id: '01990be2-3260-77b4-805a-144d9ffe7390', accountId: companyBank.id,
+      items: [{installmentId: title.installments[0].id, amount: '10.00', expectedRemaining: '25.00'}]};
+    await assert.rejects(api.post('/financial-installments/settle-batch', {...batch, accountId: account.id}),
+      error => error.status === 422 && !!error.problem.errors.accountId);
+    await api.post('/financial-installments/settle-batch', batch);
+    await api.post('/financial-installments/settle-batch', batch);
+    const statementPath = '/financial-accounts/' + companyBank.id + '/statement';
+    const paid = await api.get(statementPath);
+    assert.equal(paid.closingBalance, '10.00');
+    const original = paid.transactions[0].id;
+    const reversal = {id: '01990be2-3260-77b4-805a-144d9ffe7391'};
+    const undo = '/financial-transactions/' + original + '/reverse';
+    assert.equal((await api.post(undo, reversal)).id, (await api.post(undo, reversal)).id);
+    const reversed = await api.get(statementPath);
+    assert.deepEqual(reversed.reversedTransactionIds, [original]);
+    assert.equal(reversed.closingBalance, '0.00');
     const supplier = await api.post('/partners', {name: 'Fornecedor', personType: 'company', isSupplier: true});
     const order = await api.post('/purchase-orders', {supplierId: supplier.id, storeId: me.stores[0],
       items: [{productId: item.id, quantity: '2.0000', unitCost: '4.2200'}]});

@@ -108,7 +108,7 @@ internal sealed partial class CatalogService
             if (!replay)
             {
                 if (t.Status is not ("open" or "partial") || p.Remaining <= 0) throw Conflict("invalid_status");
-                if (input.ExpectedRemaining is decimal expected && expected != p.Remaining)
+                if ((single.HasValue ? input.ExpectedRemaining : item.ExpectedRemaining) is decimal expected && expected != p.Remaining)
                     throw Conflict("installment_changed");
                 var amount = item.Amount ?? p.Remaining;
                 Number(amount, "amount");

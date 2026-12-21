@@ -121,7 +121,7 @@ export function SaleFormPage() {
   const save = useMutation({
     mutationFn: ({ status, payments }: { status?: 'draft' | 'quote'; payments?: SalesPayment[] }) => {
       const body = { ...draftToBody(safeDraft, { storeId: storeId!, channel }), approvalToken: aboveLimit ? approval.token : undefined };
-      if (id) return api.put<SalesOrder>(`/sales-orders/${id}`, body);
+      if (id) return api.put<void>(`/sales-orders/${id}`, body).then(() => order!);
       return api.post<SalesOrder>('/sales-orders', payments ? { ...body, payments, complete: true } : { ...body, status });
     },
     onSuccess: (saved, { payments }) => {
@@ -199,7 +199,7 @@ export function SaleFormPage() {
             </CardHeader>
             <CardContent className="grid gap-4 md:grid-cols-2">
               <Field label="Cliente">
-                <CustomerPicker value={draft.customer} onChange={(customer) => set('customer', customer)} />
+                <CustomerPicker value={draft.customer} onChange={(customer) => setDraft({ ...draft, customer, anonymousCustomer: undefined })} />
               </Field>
               {!id && stores.length > 1 && (
                 <Field label="Loja">
@@ -264,7 +264,10 @@ export function SaleFormPage() {
                           <Input className="h-8 text-end" inputMode="decimal" aria-label="Preço" value={item.unitPrice} onChange={(event) => setItem(item.key, { unitPrice: event.target.value })} />
                         </TableCell>
                         <TableCell>
-                          <Input className="h-8 text-end" inputMode="decimal" aria-label="Desconto do item (%)" placeholder="0" value={item.discountPercent} onChange={(event) => setItem(item.key, { discountPercent: event.target.value })} />
+                          {item.discountAmount && <Button type="button" variant="outline" size="sm" onClick={() => setItem(item.key, { discountAmount: undefined })}>
+                            Remover desconto de {formatMoney(item.discountAmount)}
+                          </Button>}
+                          <Input disabled={!!item.discountAmount} className="h-8 text-end" inputMode="decimal" aria-label="Desconto do item (%)" placeholder="0" value={item.discountPercent} onChange={(event) => setItem(item.key, { discountPercent: event.target.value })} />
                         </TableCell>
                         <TableCell className="text-end font-medium text-foreground">{formatMoney(server?.items[index]?.total ?? fromCents(local.items[index]?.total ?? 0))}</TableCell>
                         <TableCell>
