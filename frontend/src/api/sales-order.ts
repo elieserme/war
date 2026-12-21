@@ -22,6 +22,7 @@ export interface SalesItem {
 }
 
 export interface SalesOrderInput {
+  conditions?: { paymentTermId: string | null; deliveryDate: string | null };
   id?: string;
   storeId: string;
   channel?: 'mobile' | 'desktop' | 'counter' | 'web' | 'pos' | 'phone' | 'online' | 'field';

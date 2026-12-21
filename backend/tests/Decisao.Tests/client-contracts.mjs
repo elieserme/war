@@ -68,7 +68,9 @@ if (process.argv[4] === 'nfce') {
     const sale = await api.post('/sales-orders/calculate', {channel: 'counter', storeId: me.stores[0],
       items: [{productId: item.id, quantity: '1', unitPrice: '14.90'}]});
     assert.equal(sale.total, '14.90');
-    const draft = await api.post('/sales-orders', {storeId: sale.storeId, warehouseId: sale.warehouseId,
+    const term = await api.post('/payment-terms', {name: '30 dias', installments: [{days: 30, percent: 100}]});
+    const conditions = {paymentTermId: term.id, deliveryDate: '2099-12-31'};
+    const draft = await api.post('/sales-orders', {storeId: sale.storeId, warehouseId: sale.warehouseId, conditions,
       items: [{productId: item.id, quantity: '1', unitPrice: '14.90', discountAmount: '0.50'}]});
     const line = draft.items[0];
     const draftPath = '/sales-orders/' + draft.id;
@@ -77,6 +79,15 @@ if (process.argv[4] === 'nfce') {
         packageId: line.packageId, quantity: '2', unitPrice: line.unitPrice, discountAmount: line.discountAmount}]}), undefined);
     const updated = await api.get(draftPath);
     assert.equal(updated.total, '29.30');
+    assert.deepEqual(updated.conditions, conditions);
+    const edit = {storeId: draft.storeId, warehouseId: draft.warehouseId, issueDate: draft.issueDate,
+      items: [{id: line.id, productId: item.id, quantity: '2', unitPrice: line.unitPrice}]};
+    await assert.rejects(api.put(draftPath, {...edit, conditions: {...conditions, deliveryDate: '2000-01-01'}}),
+      error => error.status === 422);
+    assert.deepEqual((await api.get(draftPath)).conditions, conditions);
+    await api.put(draftPath, {...edit, conditions: {paymentTermId: null, deliveryDate: null}});
+    assert.equal((await api.get(draftPath)).conditions.paymentTermId ?? null, null);
+    assert.equal((await api.get(draftPath)).conditions.deliveryDate ?? null, null);
     for (const key of ['id', 'variantId', 'packageId', 'discountAmount']) {
       assert.ok(line[key]);
       assert.equal(updated.items[0][key], line[key]);
@@ -91,6 +102,10 @@ if (process.argv[4] === 'nfce') {
     const statementPath = '/financial-accounts/' + companyBank.id + '/statement';
     const paid = await api.get(statementPath);
     assert.equal(paid.closingBalance, '10.00');
+    const parts = '/financial-installments';
+    assert.equal((await api.get(parts, {titleId: title.id, status: ['open', 'partial']}))[0].remaining, '15.00');
+    assert.equal((await api.get(parts, {titleId: title.id, status: 'open'})).length, 0);
+    await assert.rejects(api.get(parts, {status: 'invalid'}), error => error.status === 400);
     const original = paid.transactions[0].id;
     const reversal = {id: '01990be2-3260-77b4-805a-144d9ffe7391'};
     const undo = '/financial-transactions/' + original + '/reverse';

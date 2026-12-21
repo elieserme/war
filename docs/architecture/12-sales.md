@@ -10,7 +10,13 @@ Se houver desconto percentual, o valor monetário devolvido pela API é resultad
 
 Os editores de pedidos [web](../../frontend/src/pages/sales/sale-draft.ts) e [mobile](../../mobile/src/shared/sale.ts) validam os itens e o corpo inicial com [SalesOrderInput](../../frontend/src/api/sales-order.ts). A CI compara as definições nos dois clientes. Use strings decimais, preserve os identificadores e os lotes das filas existentes. O contrato é de entrada e não substitui a leitura dos pedidos.
 
-Enquanto não houver persistência no pedido, a web omite `paymentTermId` e `deliveryDate`. Não confunda a validade do orçamento com a data de entrega. Os pagamentos da conclusão continuam usando os meios efetivamente recebidos.
+## Condições comerciais do pedido
+
+A web permite escolher a condição cadastrada com `payment_terms.read` e informar uma previsão de entrega igual ou posterior à emissão. A condição é uma referência comercial. Confira os vencimentos, os meios e as parcelas na conclusão. A previsão não agenda a expedição nem altera a validade do orçamento.
+
+A API recebe e devolve `conditions` com `paymentTermId` e `deliveryDate` em AAAA-MM-DD. Omitir o objeto em uma atualização mantém ambos. Quando presente, ele substitui o par inteiro. Envie os dois valores nulos para limpar. O campo ausente permanece fora da impressão digital das operações offline existentes. Novas escolhas exigem condição ativa da mesma empresa.
+
+A [migration Code First](../../backend/src/Decisao.Infrastructure/Migrations/20261221154118_SaleConditions.cs) acrescenta duas colunas opcionais em `sales.sale`. O índice e a chave estrangeira incluem tenant, empresa e identificador da condição, com exclusão restrita. Permanecem o escopo e as políticas da venda. Pedidos anteriores começam com ambos os valores nulos.
 
 ## Devolução em dinheiro
 

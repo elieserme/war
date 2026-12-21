@@ -30,6 +30,7 @@ internal static class SalesModel
         sale.HasOne<Warehouse>().WithMany().HasForeignKey("TenantId","CompanyId","StoreId","WarehouseId")
             .HasPrincipalKey(x => new { x.TenantId, x.CompanyId, x.StoreId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         Ref<Sale, Partner>("CustomerId");
+        Ref<Sale, PaymentTerm>("PaymentTermId");
         Ref<Sale, CashSession>("CashSessionId");
         sale.HasIndex(x => new { x.TenantId, x.CompanyId, x.ProvisionalCode, x.StoreId })
             .HasFilter("provisional_code IS NOT NULL");

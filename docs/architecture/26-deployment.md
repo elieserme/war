@@ -1,5 +1,12 @@
 # Operação do backend .NET 11
 
+## Implantação da D46
+
+1. Faça o backup e verifique a restauração conforme este guia. Use o Compose da revisão com a [migration SaleConditions](../../backend/src/Decisao.Infrastructure/Migrations/20261221154118_SaleConditions.cs). Aguarde a saída 0 de `migrate` e a saúde da API antes do uso das novas telas. A API anterior pode ignorar as condições comerciais e o filtro de situação.
+2. Em homologação, abra um pedido anterior à migration. Confira os campos vazios, salve uma condição ativa e uma previsão de entrega e releia o pedido. Teste a remoção dos dois campos, a rejeição de uma data anterior à emissão e a ausência de cobrança ao salvar um rascunho.
+3. Na web, use parcelas fictícias abertas e parciais em páginas diferentes. Confira o bloqueio de outra loja, a conta e o total. Faça o [teste de concorrência e repetição](#homologação-de-reedição-e-estorno) para recebimentos e pagamentos. Confira o extrato sem movimentar contas reais.
+4. Se precisar voltar à versão anterior, suspenda a edição dos campos novos e preserve as colunas e os dados. Não execute o método de remoção da migration sobre pedidos com condições salvas.
+
 ## Homologação de reedição e estorno
 
 1. Valide a API da D45 antes de liberar os clientes. Use uma loja de teste e um pedido com embalagem, lote, desconto fixo e comissão. Edite as observações, salve e reabra. Compare depósito, data, SKU, embalagem, lote, validade, desconto, comissão e total. Adicione o produto genérico e confirme que a linha original ficou intacta.

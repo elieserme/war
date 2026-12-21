@@ -160,7 +160,14 @@ internal sealed partial class CatalogService
     {
         var titles = TitleQuery(Filter("titleId"));
         var parts = Finance<Installment>();
-        var q = from p in DueQuery() join t in titles on p.TitleId equals t.Id
+        var due = DueQuery();
+        var statuses = http.Request.Query["status"].SelectMany(s => (s ?? "").Split(',')).Distinct().ToArray();
+        if (statuses.Any(s => s is not ("open" or "partial" or "paid" or "credited" or "cancelled")))
+            throw Problem(400, "bad_request");
+        if (statuses.Length > 0)
+            due = due.Where(p => statuses.Contains(p.Cancelled ? "cancelled" : p.Credited > 0 ? "credited" :
+                p.Amount == p.Paid + p.Credited ? "paid" : p.Paid > 0 ? "partial" : "open"));
+        var q = from p in due join t in titles on p.TitleId equals t.Id
                 orderby p.DueDate, p.Id select new { p, t, count = parts.Count(x => x.TitleId == p.TitleId) };
         return Results.Ok((await StockPage(q)).Select(x => PartView(x.p, x.t, x.count)));
     }

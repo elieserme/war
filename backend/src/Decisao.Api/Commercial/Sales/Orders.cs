@@ -36,6 +36,7 @@ internal sealed partial class CatalogService
         {
             d.Id, d.Number, code = SaleCode(d), d.Channel, d.Status, d.StoreId, d.WarehouseId, d.SellerId,
             d.ServiceOrderId, d.CustomerId, d.CustomerName, d.CustomerDocument, d.CashSessionId, d.IssueDate, d.ValidUntil, d.OfflineAt,
+            conditions = new SaleConditions(d.PaymentTermId, d.DeliveryDate),
             d.Notes, d.InternalNotes, d.ConfirmedAt, d.CompletedAt, d.CancelledAt, d.CancelReason, d.ApprovedDiscountBy,
             subtotal = Money(d.Subtotal), discountAmount = Money(d.DiscountAmount), discountPercent = Qty(d.DiscountPercent),
             generalDiscountAmount = Money(d.GeneralDiscountAmount), freightAmount = Money(d.FreightAmount),
@@ -119,6 +120,14 @@ internal sealed partial class CatalogService
         d.OfflineAt = input.OfflineAt?.UtcDateTime;
         d.IssueDate = d.OfflineAt is DateTime whenSold ? DateOnly.FromDateTime(
             TimeZoneInfo.ConvertTimeBySystemTimeZoneId(whenSold, "America/Sao_Paulo")) : input.IssueDate ?? Today;
+        if (input.Conditions is { } conditions)
+        {
+            if (conditions.PaymentTermId is Guid term && term != d.PaymentTermId && !(await Find<PaymentTerm>(term)).Active)
+                throw Invalid("paymentTermId");
+            d.PaymentTermId = conditions.PaymentTermId;
+            d.DeliveryDate = conditions.DeliveryDate;
+        }
+        if (d.DeliveryDate < d.IssueDate) throw Invalid("deliveryDate");
         Number(d.FreightAmount = input.FreightAmount, "freightAmount");
         Number(d.OtherAmount = input.OtherAmount, "otherAmount");
         var lines = new List<SoldLine>();

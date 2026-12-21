@@ -10,7 +10,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import { invalidateAfter } from '@/api/invalidate';
-import { CHANNELS, EDITABLE, SALES_STATUS, type SalesOrder, type SalesPayment, usePaymentMethods } from '@/api/sales';
+import { CHANNELS, EDITABLE, SALES_STATUS, type SalesOrder, type SalesPayment, usePaymentMethods, usePaymentTerms } from '@/api/sales';
 import { useAuth } from '@/auth/auth-context';
 import { formatDate, formatDateTime, formatMoney, formatQuantity, toNumber } from '@/shared/format';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -107,6 +107,7 @@ export function SalePage() {
   const queryClient = useQueryClient();
   const users = useUserNames();
   const methods = usePaymentMethods();
+  const terms = usePaymentTerms(can('payment_terms.read'));
   const [paying, setPaying] = useState(false);
   const key = ['sales-orders', company?.id, id];
 
@@ -389,6 +390,8 @@ export function SalePage() {
                 <Info label="Vendedor">{order.sellerId && users.get(order.sellerId)}</Info>
                 <Info label="Canal">{CHANNELS[order.channel]}</Info>
                 <Info label="Emissão">{formatDate(order.issueDate)}</Info>
+                {order.conditions?.paymentTermId && <Info label="Condição de pagamento">{terms.data?.find((term) => term.id === order.conditions?.paymentTermId)?.name ?? 'Condição salva'}</Info>}
+                {order.conditions?.deliveryDate && <Info label="Previsão de entrega">{formatDate(order.conditions.deliveryDate)}</Info>}
                 {order.validUntil && <Info label="Validade">{formatDate(order.validUntil)}</Info>}
               </dl>
               <dl>

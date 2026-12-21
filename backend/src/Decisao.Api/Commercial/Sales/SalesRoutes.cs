@@ -10,7 +10,10 @@ internal sealed record SaleInput(Guid StoreId, SaleItem[] Items, Guid? Id = null
     Tender[]? Payments = null, bool Complete = false, Guid? PriceListId = null,
     // Preserve the serialized fingerprint of pending operations from earlier clients.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? ProvisionalCode = null);
+    string? ProvisionalCode = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    SaleConditions? Conditions = null);
+internal sealed record SaleConditions(Guid? PaymentTermId = null, DateOnly? DeliveryDate = null);
 internal sealed record SaleItem(Guid ProductId, decimal Quantity, Guid? Id = null, Guid? VariantId = null,
     Guid? PackageId = null, decimal? UnitPrice = null, decimal DiscountPercent = 0, decimal DiscountAmount = 0,
     decimal CommissionPercent = 0, Batch[]? Lots = null, string? Notes = null);
