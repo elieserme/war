@@ -38,7 +38,7 @@ internal sealed partial class FiscalConfigurationService
                 using var certificate = X509CertificateLoader.LoadPkcs12(bytes,form["password"][0],
                     X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
                 using var key = certificate.GetRSAPrivateKey();
-                var now = DateTime.UtcNow;
+                var now = UtcNow;
                 var start = certificate.NotBefore.ToUniversalTime();
                 var end = certificate.NotAfter.ToUniversalTime();
                 if (key is null || key.KeySize < 2048 || start > now || end <= now ||

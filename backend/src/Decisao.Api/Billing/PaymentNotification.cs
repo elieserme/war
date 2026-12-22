@@ -34,7 +34,6 @@ internal static partial class PaymentNotification
             !Guid.TryParse(config["ActorId"], out var actor) || actor == Guid.Empty)
             throw new InvalidOperationException("Invalid sandbox billing configuration.");
         builder.Services.AddSingleton(new Options(secret, token, collector, actor));
-        builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddHttpClient(Client, client => {
             client.BaseAddress = new Uri("https://api.mercadopago.com/");
             client.Timeout = TimeSpan.FromSeconds(8);

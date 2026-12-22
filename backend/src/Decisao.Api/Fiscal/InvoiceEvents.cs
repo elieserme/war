@@ -73,7 +73,7 @@ internal sealed partial class FiscalDocumentsService
         if (last?.Status is "pending" or "lookup" or "review") return Error(409,"event_unresolved");
         var sequence = cancel ? 1 : 1 + await history.CountAsync(e => e.Action == "nfe_correct" && e.Status == "accepted",Ct);
         if (sequence > 20) return Error(409,"correction_limit");
-        var now = DateTimeOffset.UtcNow;
+        var now = UtcInstant;
         if (!DateTimeOffset.TryParseExact(info.Element(info.Name.Namespace+"dhRecbto")?.Value,"yyyy-MM-dd'T'HH:mm:sszzz",
             CultureInfo.InvariantCulture,DateTimeStyles.None,out var authorized) || now < authorized ||
             cancel && now >= authorized.AddHours(24)) return Error(409,"cancellation_window_unavailable");

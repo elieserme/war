@@ -76,7 +76,7 @@ internal sealed partial class FiscalSefinService
         catch (Exception ex) when (ex is InvalidDataException or FormatException or System.Xml.XmlException or ArgumentException)
         { return Error(409,"danfse_unavailable"); }
         var message=new MailMessageData(input.Recipient,"restricted_nfse",null,
-            new FiscalMail(input.Key,archive.Xml,pdf,DateTime.UtcNow));
+            new FiscalMail(input.Key,archive.Xml,pdf,UtcNow));
         var protector=http.RequestServices.GetRequiredService<MailProtection>().Protector;
         var job=new PendingMail { Payload=protector.Protect(JsonSerializer.Serialize(message)) };
         db.Add(job);

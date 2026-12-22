@@ -78,7 +78,7 @@ internal sealed partial class AuthFlow
         var updated = link with { Roles = codes, Active = active, AllStores = stores.Length == 0,
             JobTitle = input.JobTitle, DefaultStoreId = input.DefaultStoreId,
             CommissionPercent = input.CommissionPercent ?? 0,
-            InvalidBefore = active ? link.InvalidBefore : DateTime.UtcNow };
+            InvalidBefore = active ? link.InvalidBefore : UtcNow };
         db.Entry(link).CurrentValues.SetValues(updated);
         var account = await db.Set<Account>().SingleAsync(x => x.Id == id, ct);
         return Results.Ok(Member(updated, account, stores));

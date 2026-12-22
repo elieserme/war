@@ -58,7 +58,7 @@ internal sealed partial class FiscalMonitoringService
             var before=policy;
             policy=input with {Revision=policy.Revision+1};
             db.Add(new AlertRecord {TenantId=Tenant,CompanyId=CompanyId,StoreId=store,Id=Ids.New(),
-                ActorId=db.Scope.ActorId,CreatedAt=DateTime.UtcNow,Kind="settings",
+                ActorId=db.Scope.ActorId,CreatedAt=UtcNow,Kind="settings",
                 Settings=JsonSerializer.Serialize(new {before,after=policy},JsonSerializerOptions.Web)});
             property.CurrentValue=JsonSerializer.Serialize(policy);
         }

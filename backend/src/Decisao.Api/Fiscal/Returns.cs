@@ -68,7 +68,7 @@ internal sealed partial class FiscalDocumentsService
             if (source == null) return Missing();
             if (source.Buyer.State != issuer.State && input.FreightMode == 9) return Error(422,"invalid_return_transport");
             if (series.Reserve() is not int number) return Error(409,"series_exhausted");
-            var now = DateTime.UtcNow;
+            var now = UtcNow;
             var issueDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now,Regions.Zone(issuer.State,issuer.Municipality)));
             var nfe = new { company.LegalName,source.Buyer,layout = source.Layout with { FreightMode = input.FreightMode },
                 numericCode = RandomNumberGenerator.GetInt32(10000000,100000000).ToString(System.Globalization.CultureInfo.InvariantCulture) };

@@ -64,7 +64,7 @@ internal sealed partial class FiscalSefinService(FiscalContext context) : Fiscal
         // CommercialLock serializes this check across the company's stores.
         if (await db.Set<DocumentEvent>().AnyAsync(e => e.TenantId == Tenant && e.CompanyId == CompanyId &&
             e.Action == "sign_dps" && e.Reason == dpsId,Ct)) return Error(409,"dps_number_used");
-        var now = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Regions.Zone(state,origin));
+        var now = TimeZoneInfo.ConvertTime(UtcInstant,Regions.Zone(state,origin));
         var inv = CultureInfo.InvariantCulture;
         XNamespace ns = "http://www.sped.fazenda.gov.br/nfse";
         // Creates an element in the declaration's XML namespace.

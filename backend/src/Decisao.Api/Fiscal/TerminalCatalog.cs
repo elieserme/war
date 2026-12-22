@@ -18,7 +18,7 @@ internal sealed partial class FiscalDocumentsService
         if (ids.Length is 0 or > 250) return Error(422,"invalid_products");
         var issuer = await Rows<Issuer>(store).SingleOrDefaultAsync(Ct);
         if (issuer?.State != "SP") return Error(422,"invalid_offline_issuer");
-        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow,Regions.Zone("SP",issuer.Municipality)));
+        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(UtcNow,Regions.Zone("SP",issuer.Municipality)));
         // Limits catalog input to active records for this scope.
         IQueryable<T> Active<T>() where T : CatalogRow => db.Set<T>().Where(x =>
             x.TenantId == Tenant && x.CompanyId == CompanyId && !x.Deleted);

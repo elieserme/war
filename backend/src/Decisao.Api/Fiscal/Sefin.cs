@@ -89,7 +89,7 @@ internal sealed partial class FiscalSefinService
             var root=new XElement(ns+"pedRegEvento",new XAttribute("versao","1.02"),
                 new XElement(ns+"infPedReg",new XAttribute("Id",requestId),
                     new XElement(ns+"tpAmb",2),new XElement(ns+"verAplic","Decisao_1.0"),
-                    new XElement(ns+"dhEvento",DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-3))
+                    new XElement(ns+"dhEvento",UtcInstant.ToOffset(TimeSpan.FromHours(-3))
                         .ToString("yyyy-MM-ddTHH:mm:sszzz",System.Globalization.CultureInfo.InvariantCulture)),
                     new XElement(ns+"CNPJAutor",key.Substring(9,14)),new XElement(ns+"chNFSe",key),
                     new XElement(ns+"e101101",new XElement(ns+"xDesc","Cancelamento de NFS-e"),

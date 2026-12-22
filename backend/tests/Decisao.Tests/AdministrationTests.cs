@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -11,6 +13,23 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    [Fact]
+    public async Task PasswordResetExpiresExactlyAtThirtyMinutes()
+    {
+        var clock = new DispatchClock { Time = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) };
+        using var configured = app.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<TimeProvider>(clock)));
+        using var c = configured.CreateClient();
+        c.BaseAddress = new Uri("http://localhost/v1/auth/");
+        var doc = Cnpj.WithDigits("880001230077");
+        var email = Email(doc);
+        await Call(c, "signup", Signup(doc), 201);
+        await Call(c, "recover-password", new { email }, 202);
+        var token = await Link(email, "reset");
+        clock.Time = clock.Time.AddMinutes(30);
+        await Call(c, "reset-password", new { token, newPassword = "Reset123456" }, 422);
+        await Call(c, "signin", new { email, password = Password });
+    }
+
     [Fact]
     public void BusinessConflictsDoNotInvalidateTheSession()
     {

@@ -95,7 +95,8 @@ internal abstract class FiscalDocumentOperations(FiscalContext context) : Fiscal
     protected async Task<IResult?> WithCertificate(Guid store,string cnpj,Func<X509Certificate2,RSA,IResult?> sign)
     {
         var credential = await Rows<SigningCredential>(store).SingleOrDefaultAsync(Ct);
-        if (credential == null || credential.ValidFrom > DateTime.UtcNow || credential.ValidUntil <= DateTime.UtcNow)
+        var checkedAt = UtcNow;
+        if (credential == null || credential.ValidFrom > checkedAt || credential.ValidUntil <= checkedAt)
             return Error(409,"certificate_required");
         var keys = http.RequestServices.GetKeyedService<IDataProtectionProvider>("fiscal");
         if (keys == null) return Error(503,"fiscal_keyring_unavailable");
