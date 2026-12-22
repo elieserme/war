@@ -68,18 +68,39 @@ internal sealed partial class InventoryService(CommercialContext context) : Comm
     internal sealed record Position(Product Product, Variant Variant, Warehouse Warehouse, StockBalance Balance, StockCost Cost);
     /// <summary>Resolves the product, variant and warehouse balance together.</summary>
     internal async Task<Position> PositionFor(Warehouse w, Guid productId, Guid? variantId)
+        => (await Positions(w, [(productId, variantId)]))(productId, variantId);
+
+    internal delegate Position ResolvePosition(Guid productId, Guid? variantId);
+
+    /// <summary>Keep a single tracked balance and cost for repeated movements in this operation.</summary>
+    internal async Task<ResolvePosition> Positions(Warehouse w, IEnumerable<(Guid Product, Guid? Variant)> keys)
     {
-        var product = await Find<Product>(productId);
-        if (!product.ControlsStock || product.Kind != "product") throw Invalid("productId");
-        var v = await Rows<Variant>().SingleOrDefaultAsync(x => x.ProductId == productId &&
-            (variantId == null ? x.IsDefault : x.Id == variantId), Ct) ?? throw Invalid("variantId");
-        var b = db.Set<StockBalance>().Local.SingleOrDefault(x => x.WarehouseId == w.Id && x.VariantId == v.Id)
-            ?? await Stock<StockBalance>().SingleOrDefaultAsync(x => x.WarehouseId == w.Id && x.VariantId == v.Id, Ct)
-            ?? Record(new StockBalance { VariantId = v.Id, ProductId = productId, StoreId = w.StoreId, WarehouseId = w.Id });
-        var c = db.Set<StockCost>().Local.SingleOrDefault(x => x.StoreId == w.StoreId && x.VariantId == v.Id)
-            ?? await Stock<StockCost>().SingleOrDefaultAsync(x => x.StoreId == w.StoreId && x.VariantId == v.Id, Ct)
-            ?? Record(new StockCost { VariantId = v.Id, StoreId = w.StoreId });
-        return new Position(product, v, w, b, c);
+        var requested = keys.Distinct().ToArray();
+        var products = await LoadRows<Product>(requested.Select(x => x.Product));
+        var defaults = requested.Where(x => x.Variant == null).Select(x => x.Product).ToArray();
+        var ids = requested.Select(x => x.Variant).OfType<Guid>().ToArray();
+        var variants = await Rows<Variant>().Where(x => ids.Contains(x.Id) ||
+            (x.IsDefault && defaults.Contains(x.ProductId))).ToDictionaryAsync(x => x.Id, Ct);
+        var byProduct = variants.Values.Where(x => x.IsDefault).ToDictionary(x => x.ProductId);
+        var variantIds = variants.Keys.ToArray();
+        await Stock<StockBalance>().Where(x => x.WarehouseId == w.Id && variantIds.Contains(x.VariantId)).LoadAsync(Ct);
+        await Stock<StockCost>().Where(x => x.StoreId == w.StoreId && variantIds.Contains(x.VariantId)).LoadAsync(Ct);
+        // Include positions created by a previous step of this transaction, before SaveChanges.
+        var balances = db.Set<StockBalance>().Local.Where(x => x.WarehouseId == w.Id).ToDictionary(x => x.VariantId);
+        var costs = db.Set<StockCost>().Local.Where(x => x.StoreId == w.StoreId).ToDictionary(x => x.VariantId);
+        return (productId, variantId) =>
+        {
+            var product = products.GetValueOrDefault(productId) ?? throw Missing();
+            if (!product.ControlsStock || product.Kind != "product") throw Invalid("productId");
+            var v = variantId is Guid id ? variants.GetValueOrDefault(id) : byProduct.GetValueOrDefault(productId);
+            if (v == null || v.ProductId != productId) throw Invalid("variantId");
+            if (!balances.TryGetValue(v.Id, out var balance))
+                balances[v.Id] = balance = Record(new StockBalance
+                    { VariantId = v.Id, ProductId = productId, StoreId = w.StoreId, WarehouseId = w.Id });
+            if (!costs.TryGetValue(v.Id, out var cost))
+                costs[v.Id] = cost = Record(new StockCost { VariantId = v.Id, StoreId = w.StoreId });
+            return new Position(product, v, w, balance, cost);
+        };
     }
 
     /// <summary>Converts the entered quantity into inventory units.</summary>
@@ -186,9 +207,11 @@ internal sealed partial class InventoryService(CommercialContext context) : Comm
     {
         if (cmd.Reason is not ("initial" or "adjustment" or "loss" or "internal_use")) throw Invalid("reason");
         var result = new List<Movement>();
-        foreach (var item in Items(cmd))
+        var items = Items(cmd);
+        var position = await Positions(w, items.Select(x => (x.ProductId, x.VariantId)));
+        foreach (var item in items)
         {
-            var p = await PositionFor(w, item.ProductId, item.VariantId);
+            var p = position(item.ProductId, item.VariantId);
             var direction = cmd.Reason switch { "initial" => "in", "adjustment" => item.Direction, _ => "out" };
             if (item.Direction != null && item.Direction != direction) throw Invalid("direction");
             decimal delta;

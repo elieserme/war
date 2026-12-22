@@ -124,7 +124,14 @@ internal sealed partial class InventoryService
                         (batch == null || l.BatchCode == batch) && (code == null || l.Code == code)
                     orderby l.Code, l.Id
                     select new { l, b, w, s, v, p };
-        var rows = await query.ToListAsync(Ct);
+        if (id == null)
+        {
+            var page = await QueryPageAsync(query.Select(x => new { x.l.Code, x.l.Id }).Distinct()
+                .OrderBy(x => x.Code).ThenBy(x => x.Id));
+            var ids = page.Select(x => x.Id).ToArray();
+            query = query.Where(x => ids.Contains(x.l.Id));
+        }
+        var rows = await query.AsNoTracking().ToListAsync(Ct);
         var list = rows.GroupBy(x => x.l.Id).Select(g =>
         {
             var x = g.First();
@@ -135,10 +142,12 @@ internal sealed partial class InventoryService
                 balances = g.Select(y => new { y.b.WarehouseId, warehouseCode = y.w.Code, warehouseName = y.w.Name,
                     y.w.StoreId, storeName = y.s.Name, quantity = Qty(y.b.Quantity) }) };
         }).ToArray();
-        if (id == null) return PageItems(list);
+        if (id == null) return Results.Ok(list);
         var lot = list.SingleOrDefault() ?? throw Missing();
         if (!trace) return Results.Ok(lot);
-        var history = await VisibleMovements().Where(x => x.VariantId == lot.VariantId)
+        var filter = Serialize(new[] { new { LotId = lot.Id } });
+        var history = await VisibleMovements().AsNoTracking().Where(x => x.VariantId == lot.VariantId &&
+            EF.Functions.JsonContains(x.Lots, filter))
             .OrderByDescending(x => x.OccurredAt).ToListAsync(Ct);
         var events = from m in history
                      from part in Parse<Batch>(m.Lots) where part.LotId == id

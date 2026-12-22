@@ -14,11 +14,16 @@ internal sealed partial class SalesService
         if (!site.AllowSale && action is "hold" or "sell") throw Conflict("warehouse_inactive");
         await inventoryService.Expire(site);
         var lines = Parse<SoldLine>(d.Lines);
+        var stock = lines.Where(x => x.Stock).Select(x => x.Product).ToArray();
+        var position = stock.Length == 0 ? null :
+            await inventoryService.Positions(site, stock.Select(x => (x.ProductId, (Guid?)x.VariantId)));
+        var packages = stock.Length == 0 || action is "undo" or "release" ? null :
+            await LoadRows<Package>(stock.Select(x => x.PackageId));
         for (int i = 0; i < lines.Length; i++)
         {
             var x = lines[i];
             if (!x.Stock) continue;
-            var p = await inventoryService.PositionFor(site, x.Product.ProductId, x.Product.VariantId);
+            var p = position!(x.Product.ProductId, x.Product.VariantId);
             var qty = x.Product.BaseQuantity;
             var lots = x.Lots;
             if (action == "release" || action == "sell" && d.Status == "confirmed")
@@ -28,7 +33,8 @@ internal sealed partial class SalesService
                 if (p.Balance.Reserved < 0) throw Conflict("reservation_missing");
                 if (action == "release") continue;
             }
-            if (action != "undo" && (!p.Product.Active || !p.Variant.Active || !(await Find<Package>(x.Product.PackageId)).Sale))
+            if (action != "undo" && (!p.Product.Active || !p.Variant.Active ||
+                !(packages!.GetValueOrDefault(x.Product.PackageId) ?? throw Missing()).Sale))
                 throw Conflict("inactive");
             if (action == "hold")
             {

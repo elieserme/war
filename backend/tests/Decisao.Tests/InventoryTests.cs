@@ -287,6 +287,9 @@ public sealed partial class IdentityTests
         Assert.Equal("4.0000",Value(batches[0],"quantity"));
         var lotId = Value(batches[0],"lotId");
         Assert.Equal(2,(await Call(c,"../stock/lots/" + lotId + "/trace")).GetProperty("events").GetArrayLength());
+        var page = await Call(c, $"../stock/lots?productId={p}&page=1&size=1");
+        Assert.Equal(1, page.GetArrayLength());
+        Assert.Equal("B", Value(page[0], "code"));
         var (_, serial) = await StockItem(c,"serial");
         object[] pick = [new { code = "S1", quantity = 1 }];
         await Adjust(c,w,serial,1,5,lots:pick);
