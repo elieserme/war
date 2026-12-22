@@ -94,7 +94,7 @@ public static class MembershipReader
 
         var cmdStatus = new NpgsqlBatchCommand("""
             select m.status = 'active' and c.status = 'active' and u.blocked_at is null,
-                   coalesce((select s.status = 'read_only' from public.subscription s where s.company_uuid = m.company_uuid and s.company_id = c.id), false),
+                   coalesce((select s.status = 'read_only' from public.subscription s where s.tenant_id = m.tenant_id), false),
                    m.tenant_id, m.user_id,
                    $3::uuid is null or exists (
                        select 1 from public.refresh_token t

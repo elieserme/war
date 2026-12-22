@@ -228,7 +228,7 @@ public static class PlatformTenantsUsersEndpoints
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             await using var sel = new NpgsqlCommand(
-                "select partner_id from subscription where company_id = $1 for update",
+                "select partner_id from subscription where tenant_id = public.core_tenant($1) for update",
                 conn, tx);
             sel.Parameters.AddWithValue(id);
 
@@ -256,7 +256,7 @@ public static class PlatformTenantsUsersEndpoints
                 await using var upd = new NpgsqlCommand("""
                     update subscription
                     set partner_id = $1, partner_since = $2, updated_at = $3
-                    where company_id = $4
+                    where tenant_id = public.core_tenant($4)
                     """, conn, tx);
                 upd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)partnerId ?? DBNull.Value });
                 upd.Parameters.AddWithValue(partnerId.HasValue ? (object)now : DBNull.Value);
@@ -312,7 +312,7 @@ public static class PlatformTenantsUsersEndpoints
             await using var upd = new NpgsqlCommand("""
                 update subscription
                 set discount_percent = $1, discount_until = $2, updated_at = $3
-                where company_id = $4
+                where tenant_id = public.core_tenant($4)
                 """, conn, tx);
             upd.Parameters.AddWithValue((object?)newPercent ?? DBNull.Value);
             upd.Parameters.AddWithValue((object?)newUntil ?? DBNull.Value);
@@ -366,7 +366,7 @@ public static class PlatformTenantsUsersEndpoints
             await using var upd = new NpgsqlCommand("""
                 update subscription
                 set plan_id = $1, next_plan_id = null, updated_at = $2
-                where company_id = $3
+                where tenant_id = public.core_tenant($3)
                 """, conn, tx);
             upd.Parameters.AddWithValue(planId.Value);
             upd.Parameters.AddWithValue(now);
@@ -402,7 +402,7 @@ public static class PlatformTenantsUsersEndpoints
         {
             var now = DateTimeOffset.UtcNow;
             await using var sel = new NpgsqlCommand(
-                "select status, period_end from subscription where company_id = $1 for update",
+                "select status, period_end from subscription where tenant_id = public.core_tenant($1) for update",
                 conn, tx);
             sel.Parameters.AddWithValue(id);
 
@@ -422,7 +422,7 @@ public static class PlatformTenantsUsersEndpoints
             await PlatformBillingLogic.VoidOpenInvoicesAsync(conn, tx, id, now, tok);
 
             await using var upd = new NpgsqlCommand(
-                "update subscription set trial_ends_at = $1, updated_at = $2 where company_id = $3",
+                "update subscription set trial_ends_at = $1, updated_at = $2 where tenant_id = public.core_tenant($3)",
                 conn, tx);
             upd.Parameters.AddWithValue(trialEndsAt.Value);
             upd.Parameters.AddWithValue(now);
@@ -791,7 +791,7 @@ public static class PlatformTenantsUsersEndpoints
         string companyId,
         CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("select plan_id from subscription where company_id = $1 for update", conn, tx);
+        await using var cmd = new NpgsqlCommand("select plan_id from subscription where tenant_id = public.core_tenant($1) for update", conn, tx);
         cmd.Parameters.AddWithValue(companyId);
         var result = await cmd.ExecuteScalarAsync(ct);
         if (result is not Guid planId)
@@ -827,7 +827,7 @@ public static class PlatformTenantsUsersEndpoints
                    p.name, s.status, s.trial_ends_at,
                    pp.id, pp.name, s.partner_since
             from company c
-            left join subscription s on s.company_id = c.id
+            left join subscription s on s.tenant_id = c.tenant_id
             left join plan p on p.id = s.plan_id
             left join platform_partner pp on pp.id = s.partner_id
             where c.id = $1

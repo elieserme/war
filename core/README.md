@@ -33,6 +33,16 @@ Ao atualizar uma instalação, aplique as migrations antes da API e conceda à c
 
 Após alterar o modelo, execute `dotnet ef migrations add NomeDaMudanca --project src/Decisao.Core.Migrations`. Revise a migration, incluindo extensões, índices funcionais, funções, restrições diferidas e sementes. Esses objetos PostgreSQL complementam o modelo relacional. Teste a aplicação repetida em banco novo. A migration inicial não converte bases históricas.
 
+## Várias empresas na mesma assinatura
+
+O primeiro cadastro em `POST /v1/auth/signup` cria o contratante e a empresa titular. Para incluir outra empresa, autentique-se como proprietário da titular e envie `POST /v1/companies` com o mesmo objeto usado em `company` no cadastro inicial. Os campos obrigatórios são `cnpj`, `legalName` e `tradeName`. O servidor obtém o tenant pelo vínculo autenticado. A operação cria a matriz da nova empresa, o depósito, os cadastros iniciais, as sequências e o vínculo do proprietário. Um CNPJ já cadastrado exige tratamento separado e não é transferido entre tenants.
+
+A resposta 201 contém `tenantId`, `cnpj`, `tradeName` e `roles`. A empresa ativa continua a mesma. Consulte `GET /v1/auth/me` para recarregar os vínculos e envie o CNPJ retornado em `{"tenantId":"..."}` para `POST /v1/auth/switch-tenant`. A troca emite outra sessão e revoga a anterior. Cada empresa controla os convites e as permissões de sua equipe. Cursores de outro usuário, empresa ou perfil resultam em `410 sync_reset`. Após atualizar o Core, os clientes offline recarregam o espelho e mantêm a fila de operações.
+
+A assinatura é única por tenant. Cada empresa requer ao menos uma vaga de loja na criação. Lojas ativas, documentos fiscais e usuários consomem os limites do grupo. O mesmo e-mail ativo ou convidado ocupa uma única vaga. A titular mantém faturas, créditos e gestão do plano pelo cliente. A administração da plataforma consulta o plano e o consumo do grupo a partir de qualquer empresa vinculada. O modo somente leitura se propaga às empresas.
+
+Em atualizações com conta de execução separada, conceda `SELECT, INSERT` em `public.tenant` e execução das funções novas. No Compose local, reaplique `docker/local-access.sql` após as migrations.
+
 ## Verificação
 
 Os testes usam Testcontainers ou `TEST_DATABASE_ADMIN_URL` de uma instância descartável com permissão para criar bancos e papéis. A fixture aplica as migrations duas vezes antes de subir a API. O teste HTTP completo precisa de `SMOKE_API_URL`, RustFS e Mailpit. A especificação v1 local permanece congelada para compatibilidade com os consumidores até a geração nativa do OpenAPI.

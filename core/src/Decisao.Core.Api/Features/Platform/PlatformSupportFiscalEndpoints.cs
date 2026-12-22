@@ -1656,7 +1656,7 @@ public static partial class PlatformSupportFiscalEndpoints
                        count(*) filter (where s.status = 'read_only'),
                        count(*) filter (where s.status = 'canceled')
                 from company c
-                left join subscription s on s.company_id = c.id
+                left join subscription s on s.tenant_id = c.tenant_id
                 """, conn))
             {
                 await using var r = await cmd.ExecuteReaderAsync(tok);

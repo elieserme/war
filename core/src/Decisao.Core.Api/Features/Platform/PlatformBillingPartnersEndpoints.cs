@@ -1338,7 +1338,7 @@ internal static class PlatformBillingLogic
             select plan_id, next_plan_id, status, trial_ends_at, period_start, period_end,
                    last_paid_at, discount_percent, discount_until, created_at
             from subscription
-            where company_id = $1
+            where tenant_id = public.core_tenant($1)
             """, conn))
         {
             cmd.Parameters.AddWithValue(companyId);
@@ -1365,11 +1365,10 @@ internal static class PlatformBillingLogic
         var monthStart = PlatformShared.SaoPauloMonthStart(PlatformShared.SaoPauloLocal(now).Year, PlatformShared.SaoPauloLocal(now).Month);
         await using (var uCmd = new NpgsqlCommand("""
             select
-                (select count(*) from membership where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and status = 'active')
-                + (select count(*) from invitation where company_id = $1 and status = 'pending' and expires_at > $2),
-                (select count(*) from active_store where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and deleted_at is null),
-                (select count(*) from fiscal_document where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and created_at >= $3)
-                + (select count(*) from fiscal_event where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and created_at >= $3),
+                public.core_used_seats(public.core_tenant($1), $2),
+                (select count(*) from active_store where tenant_id = public.core_tenant($1) and deleted_at is null),
+                (select count(*) from fiscal_document where tenant_id = public.core_tenant($1) and created_at >= $3)
+                + (select count(*) from fiscal_event where tenant_id = public.core_tenant($1) and created_at >= $3),
                 (select coalesce(sum(amount), 0) from company_credit where company_id = $1)
             """, conn))
         {

@@ -8,7 +8,7 @@ O Core em `core/` usa .NET 11 e cria seu próprio banco com EF Core. O CI faz ch
 
 | Área | Evidência | O que falta |
 |---|---|---|
-| Estrutura e dados | Migrations independentes, escopo transacional, auditoria por linha e recuperação lógica dos 24 recursos CRUD, com sincronização de lojas e depósitos. | O mapeamento atual associa um tenant a uma empresa. A separação de múltiplas empresas por tenant ainda exige evolução do modelo. |
+| Estrutura e dados | Migrations independentes, escopo transacional, auditoria por linha e recuperação lógica dos 24 recursos CRUD, com sincronização de lojas e depósitos. | As migrations CompanyScope e TenantSubscription separam empresas com assinatura única. Catálogos são independentes. Compartilhamento opcional de catálogos permanece para outra etapa. |
 | Contratos e operação | #229, #230, #231, #233, #234, #235 e #237. Relatórios, controle de acesso, assinatura, cobrança, suporte, OpenAPI em memória e envio de e-mail com retentativas. | Revalidar integrações externas em ambientes dedicados. Uma interrupção entre a aceitação pelo SMTP e o commit pode repetir a mensagem. |
 | Documentos | #238 e #239. Typst verificado por arquitetura e NFS-e municipal isolada no worker com autenticação. | Confirmar provedores municipais e padrão nacional com Unimake.DFe. Provar conciliação e contingência por estabelecimento. |
 | Admin | A recuperação de MFA troca o autenticador somente depois de verificar o novo código. O login mais recente invalida o desafio anterior. | Operadores que ativaram MFA antes da migration não receberam códigos. Exigem o fluxo administrativo de redefinição e novo cadastro do autenticador. |

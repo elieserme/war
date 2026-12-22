@@ -2664,7 +2664,7 @@ internal static class AuthParitySupport
             select p.name, p.max_users
             from public.subscription s
             join public.plan p on p.id = s.plan_id
-            where s.tenant_id = public.core_tenant($1) and s.company_uuid = public.core_company($1) and s.company_id = $1
+            where s.tenant_id = public.core_tenant($1)
             for update of s
             """))
         {
@@ -2681,8 +2681,7 @@ internal static class AuthParitySupport
 
         long usersCount;
         await using (var countCmd = tx.CreateCommand("""
-            select (select count(*) from membership m where m.tenant_id = public.core_tenant($1) and m.company_uuid = public.core_company($1) and m.status = 'active')
-                 + (select count(*) from public.invitation i where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1) and i.company_id = $1 and i.status = 'pending' and i.expires_at > $2)
+            select public.core_used_seats(public.core_tenant($1), $2)
             """))
         {
             countCmd.Parameters.AddWithValue(companyId);

@@ -16,7 +16,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222183540_CompanyScope";
+    public override string LastMigrationId => "20261222184136_TenantSubscription";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -6139,6 +6139,9 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.HasIndex(new[] { "status" }, "ix_subscription_status");
 
                 b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_subscription_tenant_company");
+
+                b.HasIndex(new[] { "tenant_id" }, "uq_subscription_tenant")
+                    .IsUnique();
 
                 b.ToTable("subscription", t =>
                     {

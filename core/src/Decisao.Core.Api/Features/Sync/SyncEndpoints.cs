@@ -345,6 +345,7 @@ public static class SyncFeed
     public static string ScopeOf(CallerContext caller, IReadOnlyList<Guid> stores, bool mobile)
     {
         var sb = new StringBuilder(mobile ? "mobile|" : string.Empty);
+        sb.Append(caller.TenantId).Append('|').Append(caller.CompanyUuid).Append('|').Append(caller.UserId).Append('|');
         sb.Append(string.Join(",", stores.Select(s => s.ToString()).Order(StringComparer.Ordinal))).Append('|');
         foreach (var e in Entities.Where(e => caller.Can(e.Permission)))
             sb.Append(e.Name).Append(',');
