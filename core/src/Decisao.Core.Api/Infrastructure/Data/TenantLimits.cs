@@ -1,11 +1,10 @@
 using Decisao.Core.Api.Infrastructure.Http;
-using Decisao.Core.Api.Infrastructure.Security;
 
 namespace Decisao.Core.Api.Infrastructure.Data;
 
 internal static class TenantLimits
 {
-    public static async Task RequireStoreAsync(DbWriteTx tx, ITenantContext caller, CancellationToken ct)
+    public static async Task RequireStoreAsync(DbWriteTx tx, Guid tenantId, CancellationToken ct)
     {
         int? limit;
         await using (var plan = tx.CreateCommand("""
@@ -14,7 +13,7 @@ internal static class TenantLimits
             where s.tenant_id = $1 for update of s
             """))
         {
-            plan.Parameters.AddWithValue(caller.TenantId);
+            plan.Parameters.AddWithValue(tenantId);
             await using var reader = await plan.ExecuteReaderAsync(ct);
             if (!await reader.ReadAsync(ct))
                 throw ProblemException.Conflict("subscription_required", "Assinatura não encontrada.");
@@ -25,7 +24,7 @@ internal static class TenantLimits
 
         if (limit is null) return;
         await using var stores = tx.CreateCommand("select count(*) from active_store where tenant_id = $1");
-        stores.Parameters.AddWithValue(caller.TenantId);
+        stores.Parameters.AddWithValue(tenantId);
         if (await stores.ExecuteScalarAsync(ct) is long count && count >= limit)
             throw ProblemException.Conflict("plan_limit", "O plano atingiu o limite de lojas.");
     }

@@ -391,7 +391,7 @@ public static class RegistersEndpoints
         public async Task ValidateAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CrudRecord? existing, CancellationToken ct)
         {
             if (existing is null)
-                await TenantLimits.RequireStoreAsync(tx, caller, ct);
+                await TenantLimits.RequireStoreAsync(tx, caller.TenantId, ct);
 
             if (!record.ProvidedFields.Contains("isHeadquarters") && existing is not null)
                 record.Set("isHeadquarters", existing.Get("isHeadquarters"));

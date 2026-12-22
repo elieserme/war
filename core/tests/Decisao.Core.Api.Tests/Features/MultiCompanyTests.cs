@@ -86,4 +86,30 @@ public sealed class MultiCompanyTests(ApiFixture fixture)
         await Api.Exec("update subscription set status = 'read_only' where company_id = $1", owner.CompanyId);
         (await Api.Post("/v1/colors", new { name = "Green", rgb = "#0f0" }, active)).Expect(402);
     }
+
+    [Fact]
+    public async Task OperatorCanAddOnlyToTheBillingCompanyAndOwnerCanManageItsNames()
+    {
+        var owner = await Api.SignUp("Principal");
+        var other = await Api.SignUp("Fora");
+        var member = await Api.Member(owner, "seller");
+        var (op, _, _, _) = await Api.Operator();
+        var path = $"/v1/platform/companies/{owner.CompanyId}/group";
+        var id = Values.Cnpj();
+        (await Api.Post(path, Company(id), owner)).Expect(401);
+        (await Api.Post(path, Company(id), op)).Expect(201);
+        var group = (await Api.Get(path, op)).Expect(200);
+        Assert.Equal([owner.CompanyId, id], group["companies"].All("id"));
+        Assert.DoesNotContain(other.CompanyId, group.ToJsonString());
+        (await Api.Post($"/v1/platform/companies/{id}/group", Company(Values.Cnpj()), op)).Expect(409);
+        Assert.Equal([owner.CompanyId], (await Api.Get("/v1/companies", member)).Expect(200)["companies"].All("id"));
+        Assert.Equal("true", (await Api.Get("/v1/companies", owner)).Expect(200).S("canCreate"));
+        var active = await Switch(owner, id);
+        var names = new { legalName = "Nova Ltda", tradeName = "Nova" };
+        (await Api.Patch("/v1/companies/current/names", names, member)).Expect(403);
+        (await Api.Patch("/v1/companies/current/names", names, active)).Expect(204);
+        var updated = (await Api.Get("/v1/companies", active)).Expect(200);
+        Assert.Equal("false", updated.S("canCreate"));
+        Assert.Equal(["Principal", "Nova"], updated["companies"].All("tradeName"));
+    }
 }

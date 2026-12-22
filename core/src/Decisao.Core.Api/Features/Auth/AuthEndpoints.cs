@@ -36,6 +36,7 @@ public static partial class AuthEndpoints
         group.MapGet("/sessions", ListSessionsAsync).WithSummary("List active sessions of authenticated user");
         group.MapDelete("/sessions/{familyId:guid}", EndSessionAsync).WithSummary("Revoke a specific session family");
 
+        MapCompanyGroup(routes);
         routes.MapPost("/v1/companies", AddCompanyAsync).WithTags("Company")
             .WithSummary("Create a company in the billing owner's tenant")
             .Produces<TenantMembershipSummary>(201).ProducesProblem(403).ProducesProblem(409);

@@ -23,7 +23,7 @@ internal static class CatalogRecovery
     {
         var id = record.Id!.Value;
         if (!deleted && record.Spec.Table == "store")
-            await TenantLimits.RequireStoreAsync(tx, caller, ct);
+            await TenantLimits.RequireStoreAsync(tx, caller.TenantId, ct);
         var warehouses = record.Spec.Table == "store"
             ? await WarehouseIdsAsync(tx, caller, id, ct)
             : [];

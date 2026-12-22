@@ -14,15 +14,7 @@ public static partial class AuthEndpoints
         if (!caller.Access.Owner)
             throw ProblemException.Forbidden("forbidden", "Somente o proprietário pode cadastrar empresas.");
 
-        var cnpj = DocumentValidator.NormalizeCnpj(req.Cnpj ?? string.Empty);
-        var regime = string.IsNullOrWhiteSpace(req.TaxRegime) ? "simples_nacional" : req.TaxRegime.Trim();
-        if (!DocumentValidator.IsValidCnpj(cnpj)) throw ProblemException.Invalid("cnpj", "CNPJ inválido.");
-        if (string.IsNullOrWhiteSpace(req.LegalName)) throw ProblemException.Invalid("legalName", "Informe a razão social.");
-        if (string.IsNullOrWhiteSpace(req.TradeName)) throw ProblemException.Invalid("tradeName", "Informe o nome fantasia.");
-        if (!ValidTaxRegimes.Contains(regime)) throw ProblemException.Invalid("taxRegime", "Regime tributário inválido.");
-        if (!string.IsNullOrWhiteSpace(req.Email) && !DocumentValidator.IsValidEmail(req.Email))
-            throw ProblemException.Invalid("email", "E-mail inválido.");
-
+        var (cnpj, regime) = ValidateCompany(req);
         var target = Guid.CreateVersion7();
         await using var tx = await db.BeginWriteAsync(cnpj, caller.UserId, ct);
         await using (var scope = tx.CreateCommand("""
@@ -46,11 +38,25 @@ public static partial class AuthEndpoints
                 throw ProblemException.Forbidden("forbidden", "Cadastre a empresa pela conta proprietária da assinatura.");
         }
 
-        await TenantLimits.RequireStoreAsync(tx, caller, ct);
+        await TenantLimits.RequireStoreAsync(tx, caller.TenantId, ct);
         await InsertCompanyAsync(tx, req, cnpj, regime, caller.TenantId, target, ct);
         await SeedOwnerAsync(tx, cnpj, caller.UserId, ct);
         await tx.CommitAsync(ct);
         return TypedResults.Created((string?)null, new TenantMembershipSummary(cnpj, cnpj, req.TradeName.Trim(), [PermissionCatalog.OwnerRole]));
+    }
+
+    private static (string Cnpj, string Regime) ValidateCompany(SignupCompanyDto req)
+    {
+        var cnpj = DocumentValidator.NormalizeCnpj(req.Cnpj ?? string.Empty);
+        var regime = string.IsNullOrWhiteSpace(req.TaxRegime) ? "simples_nacional" : req.TaxRegime.Trim();
+        if (!DocumentValidator.IsValidCnpj(cnpj)) throw ProblemException.Invalid("cnpj", "CNPJ inválido.");
+        if (string.IsNullOrWhiteSpace(req.LegalName)) throw ProblemException.Invalid("legalName", "Informe a razão social.");
+        if (string.IsNullOrWhiteSpace(req.TradeName)) throw ProblemException.Invalid("tradeName", "Informe o nome fantasia.");
+        if (!ValidTaxRegimes.Contains(regime)) throw ProblemException.Invalid("taxRegime", "Regime tributário inválido.");
+        if (!string.IsNullOrWhiteSpace(req.Email) && !DocumentValidator.IsValidEmail(req.Email))
+            throw ProblemException.Invalid("email", "E-mail inválido.");
+
+        return (cnpj, regime);
     }
 
     private static async Task InsertCompanyAsync(DbWriteTx tx, SignupCompanyDto company, string cnpj,
