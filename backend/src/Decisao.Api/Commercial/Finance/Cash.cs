@@ -216,7 +216,7 @@ internal sealed partial class CatalogService
         if (Filter("accountId") is Guid bank) q = q.Where(x => x.AccountId == bank);
         if (Filter("installmentId") is Guid part) q = q.Where(x => x.InstallmentId == part);
         if (Query("kind") is string kind) q = q.Where(x => x.Kind == kind);
-        return Results.Ok((await StockPage(q.OrderByDescending(e => e.Date).ThenByDescending(e => e.Id))).Select(EntryView));
+        return Results.Ok((await QueryPageAsync(q.OrderByDescending(e => e.Date).ThenByDescending(e => e.Id))).Select(EntryView));
     }
 
     /// <summary>Pairs outgoing and incoming entries by operation ID for the transfer list.</summary>
@@ -229,6 +229,6 @@ internal sealed partial class CatalogService
                 orderby a.Id descending
                 select new { id = a.OperationId, fromAccountId = a.AccountId, toAccountId = b.AccountId,
                     transferDate = a.Date, a.Description, amount = Money(b.Delta), reversed = entries.Any(x => x.ReversalOf == a.Id) };
-        return Results.Ok(await StockPage(q));
+        return Results.Ok(await QueryPageAsync(q));
     }
 }

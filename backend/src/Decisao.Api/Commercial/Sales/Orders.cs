@@ -110,7 +110,7 @@ internal sealed partial class CatalogService
         if (Query("status") is string status) q = q.Where(x => x.Status == status);
         if (FinanceDate("dateFrom") is DateOnly start) q = q.Where(x => x.IssueDate >= start);
         if (FinanceDate("dateTo") is DateOnly end) q = q.Where(x => x.IssueDate <= end);
-        return Results.Ok((await StockPage(q.OrderByDescending(x => x.Number))).Select(SaleView));
+        return Results.Ok((await QueryPageAsync(q.OrderByDescending(x => x.Number))).Select(SaleView));
     }
 
     /// <summary>Checks and calculates the discount applied to the sale.</summary>

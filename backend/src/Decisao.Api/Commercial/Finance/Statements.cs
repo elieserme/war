@@ -108,7 +108,7 @@ internal sealed partial class CatalogService
         var accounts = Accounts();
         var q = Finance<BankLine>().Where(x => accounts.Any(a => a.Id == x.AccountId));
         if (Filter("accountId") is Guid id) q = q.Where(x => x.AccountId == id);
-        return Results.Ok((await StockPage(q.OrderBy(x => x.Date).ThenBy(x => x.Id))).Select(LineView));
+        return Results.Ok((await QueryPageAsync(q.OrderBy(x => x.Date).ThenBy(x => x.Id))).Select(LineView));
     }
 
     /// <summary>Links an imported bank line to its corresponding ledger entry.</summary>

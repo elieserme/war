@@ -56,7 +56,7 @@ internal sealed partial class CatalogService
         }
         if (Filter("storeId") is Guid store) q = q.Where(x => x.StoreId == store);
         if (Query("status") is string status) q = q.Where(x => x.Status == status);
-        return Results.Ok((await StockPage(q.OrderByDescending(x => x.Id))).Select(x => RegisterView(x)));
+        return Results.Ok((await QueryPageAsync(q.OrderByDescending(x => x.Id))).Select(x => RegisterView(x)));
     }
 
     /// <summary>Opens a register with its initial cash balance.</summary>

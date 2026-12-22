@@ -100,7 +100,7 @@ internal sealed partial class CatalogService
         }
         if (Query("status") is string state) q = state == "active" ? q.Where(w => w.Status != "delivered" &&
             w.Status != "cancelled") : q.Where(w => w.Status == state);
-        return Results.Ok((await StockPage(q.OrderByDescending(w => w.Number))).Select(w => WorkView(w)));
+        return Results.Ok((await QueryPageAsync(q.OrderByDescending(w => w.Number))).Select(w => WorkView(w)));
     }
 
     /// <summary>Retrieves equipment records for service history lookup.</summary>
@@ -113,7 +113,7 @@ internal sealed partial class CatalogService
         if (Filter("customerId") is Guid customer) q = q.Where(x => x.CustomerId == customer);
         if (Query("serialNumber") is string serial) q = q.Where(x => x.SerialNumber == serial.ToUpperInvariant());
         if (Query("licensePlate") is string plate) q = q.Where(x => x.LicensePlate == plate.ToUpperInvariant().Replace("-",""));
-        return Results.Ok(await StockPage(q.OrderBy(x => x.Id)));
+        return Results.Ok(await QueryPageAsync(q.OrderBy(x => x.Id)));
     }
 
     /// <summary>Selects service estimates for review.</summary>
@@ -141,7 +141,7 @@ internal sealed partial class CatalogService
         var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
         var first = TimeZoneInfo.ConvertTimeToUtc(start.ToDateTime(TimeOnly.MinValue),zone);
         var last = TimeZoneInfo.ConvertTimeToUtc(end.ToDateTime(TimeOnly.MaxValue),zone);
-        var docs = await StockPage(q.Where(w => w.DeliveredAt >= first && w.DeliveredAt <= last).OrderBy(w => w.Number));
+        var docs = await QueryPageAsync(q.Where(w => w.DeliveredAt >= first && w.DeliveredAt <= last).OrderBy(w => w.Number));
         var ids = docs.Select(w => w.Id).ToArray();
         var paid = await (from t in Obligations() join i in Finance<Installment>() on t.Id equals i.TitleId
                           where t.ServiceOrderId != null && ids.Contains(t.ServiceOrderId.Value)

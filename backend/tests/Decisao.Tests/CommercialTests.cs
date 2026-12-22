@@ -26,6 +26,34 @@ public sealed partial class IdentityTests
     private static async Task<Guid> UnitId(HttpClient c, string code = "UN") =>
         Id(Assert.Single((await Call(c, "../units?code=" + code)).EnumerateArray()));
 
+    [Fact]
+    public async Task ProductPriceFiltersAndPagingPreserveListContract()
+    {
+        using var c = await Shop("451012340098");
+        var unitId = await UnitId(c);
+        var product = new { unitId, sku = "A", name = "Alpha", salePrice = "10.50" };
+        var first = await Create(c, "products", product);
+        var second = await Create(c, "products", product with { sku = "B", name = "Beta", salePrice = "11.00" });
+        await Create(c, "products", product with { sku = "C", name = "Gamma", salePrice = "12.00" });
+
+        const string path = "../products?salePrice:gte=10.50&salePrice:lt=12.00&sort=salePrice";
+        using var page = await c.GetAsync(path + "&page=1&size=1");
+        page.EnsureSuccessStatusCode();
+        Assert.Equal("2", Assert.Single(page.Headers.GetValues("X-Total-Count")));
+        var item = Assert.Single((await page.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray());
+        Assert.Equal(second, Id(item));
+        Assert.Equal("11.00", Value(item, "salePrice"));
+        Assert.Equal(first, Id(Assert.Single((await Call(c, path + "&page=-1&size=0")).EnumerateArray())));
+        Assert.Empty((await Call(c, path + "&page=2&size=1")).EnumerateArray());
+
+        foreach (var filter in new[] { "salePrice:gte=10,50", "salePrice:lt=1,000" })
+        {
+            var error = await Call(c, "../products?" + filter, status: 422);
+            Assert.Equal("validation_error", Value(error, "code"));
+            Assert.True(error.GetProperty("errors").TryGetProperty("salePrice", out _));
+        }
+    }
+
     /// <summary>Checks package price conversion and stability of previously captured sales data.</summary>
     [Fact]
     public async Task ProductPackagePricingAndSnapshot()
@@ -135,7 +163,10 @@ public sealed partial class IdentityTests
             Assert.Equal("sync_reset",Value(await Call(a,path+"&since="+invalid,status:410),"code"));
         await Call(b, path + "&since=" + cursor, status: 410);
         await Call(a, "../sync/changes?since=" + cursor, status: 410);
-        Assert.Empty((await Call(a, path + "&since=" + cursor)).GetProperty("changes").EnumerateArray());
+        var empty = await Call(a, path + "&since=" + cursor);
+        Assert.Empty(empty.GetProperty("changes").EnumerateArray());
+        Assert.False(empty.GetProperty("more").GetBoolean());
+        Assert.Equal(cursor, Value(empty, "cursor"));
         Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync("../products/" + body.id)).StatusCode);
         var deletes = (await Call(a, path + "&since=" + cursor)).GetProperty("changes");
         Assert.Contains(deletes.EnumerateArray(), r => Value(r, "entity") == "product" && Value(r, "op") == "delete");

@@ -9,27 +9,6 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
-    /// <summary>Reads inventory pagination limits from the request.</summary>
-    private (int Skip, int Size) Paging()
-    {
-        var size = int.TryParse(Query("size"), out var n) ? Math.Clamp(n, 1, 1000) : 50;
-        var page = int.TryParse(Query("page"), out var p) ? Math.Clamp(p, 0, 1000000) : 0;
-        return (size * page, size);
-    }
-    /// <summary>Builds a page of inventory results for the client.</summary>
-    private IResult PageStock<T>(T[] items)
-    {
-        var (skip, size) = Paging();
-        http.Response.Headers["X-Total-Count"] = items.Length.ToString(CultureInfo.InvariantCulture);
-        return Results.Ok(items.Skip(skip).Take(size));
-    }
-    /// <summary>Applies paging before materializing the inventory query.</summary>
-    private async Task<T[]> StockPage<T>(IQueryable<T> query)
-    {
-        var (skip, size) = Paging();
-        http.Response.Headers["X-Total-Count"] = (await query.CountAsync(Ct)).ToString(CultureInfo.InvariantCulture);
-        return await query.Skip(skip).Take(size).ToArrayAsync(Ct);
-    }
     /// <summary>Creates a store in the current company.</summary>
     internal async Task<IResult> AddStore(NewStore input)
     {
@@ -52,7 +31,7 @@ internal sealed partial class CatalogService
         if (Filter("storeId") is Guid store) query = query.Where(x => x.StoreId == store);
         if (bool.TryParse(Query("isDefault"), out var primary)) query = query.Where(x => x.IsDefault == primary);
         if (bool.TryParse(Query("active"), out var active)) query = query.Where(x => x.Active == active);
-        return Results.Ok((await StockPage(query.OrderBy(x => x.Name).ThenBy(x => x.Id))).Select(Site));
+        return Results.Ok((await QueryPageAsync(query.OrderBy(x => x.Name).ThenBy(x => x.Id))).Select(Site));
     }
 
     /// <summary>Checks for stock or outstanding activity that prevents warehouse changes.</summary>
@@ -141,7 +120,7 @@ internal sealed partial class CatalogService
                         (store == null || w.StoreId == store) && (variant == null || v.Id == variant)
                     orderby p.Name, b.Id
                     select new { b, w, v.Sku, p.Name, p.MinStock, cost.Average };
-        var page = await StockPage(query);
+        var page = await QueryPageAsync(query);
         return Results.Ok(page.Select(x => new { x.b.Id, x.b.ProductId, x.b.VariantId, x.Sku, x.Name,
             x.b.WarehouseId, x.b.StoreId, warehouseCode = x.w.Code, warehouseName = x.w.Name, x.b.Location,
             quantity = Qty(x.b.Quantity), reserved = Qty(x.b.Reserved), blocked = Qty(x.b.Blocked),
@@ -173,7 +152,7 @@ internal sealed partial class CatalogService
                 DateTimeStyles.AdjustToUniversal, out var date)) throw Problem(400, "bad_request");
             query = key == "dateFrom" ? query.Where(x => x.OccurredAt >= date) : query.Where(x => x.OccurredAt <= date);
         }
-        var page = await StockPage(query.OrderByDescending(x => x.OccurredAt).ThenByDescending(x => x.Id));
+        var page = await QueryPageAsync(query.OrderByDescending(x => x.OccurredAt).ThenByDescending(x => x.Id));
         return Results.Ok(page.Select(MovementView));
     }
 }
