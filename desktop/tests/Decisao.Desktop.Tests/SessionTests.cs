@@ -49,6 +49,21 @@ public class SessionTests : IDisposable
     Session NewSession() => new(settings, new PlainSealer(), fake);
 
     [Fact]
+    public async Task RefreshCompaniesPreservesCurrentDatabaseAndTokens()
+    {
+        using var session = NewSession();
+        await session.SignInAsync("ana@x.com", "certa");
+        var file = session.DbFile;
+        var me = Auth("", "", session.CompanyId);
+        me["company"]!["tradeName"] = "Nova";
+        fake.On("GET /auth/me", me);
+        await session.RefreshCompaniesAsync();
+        Assert.Equal("Nova", session.CompanyName);
+        Assert.Equal(file, session.DbFile);
+        Assert.Equal("r1", session.Api.Tokens.Refresh);
+    }
+
+    [Fact]
     public async Task SignInKeepsTheSessionAndTheStoresOfTheBond()
     {
         using var session = NewSession();

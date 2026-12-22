@@ -128,6 +128,17 @@ public sealed class Session : IDisposable
     public IReadOnlyList<CompanyInfo> Companies =>
         auth.Array("companies")?.Select(c => new CompanyInfo(c.Str("tenantId"), c.Str("tradeName"))).ToArray() ?? [];
 
+    public async Task RefreshCompaniesAsync(CancellationToken ct = default)
+    {
+        var id = CompanyId;
+        var me = await Api.GetAsync("/auth/me", ct).ConfigureAwait(false);
+        if (auth is null || id != CompanyId || me?["company"]?["id"]?.GetValue<string>() != id) return;
+        auth["company"] = me["company"]?.DeepClone();
+        auth["companies"] = me["companies"]?.DeepClone();
+        using var db = OpenDb();
+        db.SetMeta("auth", auth.ToJsonString());
+    }
+
     public async Task SwitchCompanyAsync(string tenantId, CancellationToken ct = default)
     {
         if (tenantId == CompanyId)

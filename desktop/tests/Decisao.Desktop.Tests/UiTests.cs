@@ -397,6 +397,7 @@ public class ViewTests
             (2, () => Find<ProductsView>(window)),
             (3, () => Find<QueueView>(window)),
             (4, () => Find<SettingsView>(window)),
+            (5, () => Find<CompaniesView>(window)),
         })
         {
             shell.Selected = shell.Nav[index];

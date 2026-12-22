@@ -5,7 +5,7 @@
              x:Class="Decisao.Desktop.Views.ShellView"
              x:DataType="vm:ShellViewModel">
   <!-- The shell (docs/12 §5.1): the menu on the left, the page, and the bar of the sync at the bottom. -->
-  <DockPanel>
+  <DockPanel IsEnabled="{Binding !Switching}">
     <Border DockPanel.Dock="Left" Width="232" Background="{DynamicResource Brand.Card}"
             BorderBrush="{DynamicResource Brand.Border}" BorderThickness="0,0,1,0">
       <DockPanel Margin="12">
