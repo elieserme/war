@@ -12,6 +12,12 @@ internal abstract partial class CommercialService
     protected IQueryable<T> Rows<T>() where T : CatalogRow =>
         db.Set<T>().Where(x => x.TenantId == Tenant && x.CompanyId == Company && !x.Deleted);
 
+    protected Task<Dictionary<Guid, T>> LoadRows<T>(IEnumerable<Guid> keys) where T : CatalogRow
+    {
+        var ids = keys.Distinct().ToArray();
+        return Rows<T>().Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, Ct);
+    }
+
     /// <summary>Filters prices according to the caller's access.</summary>
     protected IQueryable<Price> VisiblePrices() => Rows<Price>()
         .Where(p => p.StoreId == null || stores.Any(s => s.Id == p.StoreId));
