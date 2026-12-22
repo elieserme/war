@@ -2,9 +2,17 @@
 
 Plano para a revisão `f4ea2bb` de `elieserme/war`. As regras locais estão em [AGENTS.md](AGENTS.md). A entrega começa em banco vazio e mantém os quatro clientes atuais. O corte em produção e a importação de dados históricos exigem planos próprios.
 
-## Situação da primeira entrega
+## Estado da migração
 
-O Core está em `core/` com projetos .NET 11. O console EF Core cria o banco vazio antes do host. A geração nativa de OpenAPI, a adoção completa de ITenantContext, a auditoria, a recuperação e a validação dos quatro clientes continuam no plano. As seções de diagnóstico abaixo registram a revisão anterior.
+O Core em `core/` usa .NET 11 e cria seu próprio banco com EF Core. O CI faz checkout apenas desta pasta, aplica as migrations em PostgreSQL 18 durante os testes e publica a API nativa em Linux ARM64 e x64. Os diagnósticos abaixo partem da revisão histórica `f4ea2bb`.
+
+| Área | Evidência | O que falta |
+|---|---|---|
+| Estrutura e dados | #225, #226, #228 e #236. Migrations independentes, contexto autenticado, auditoria e restauração de marcas e cores. | Revisar cada consulta multi-tenant e concluir a separação entre empresa e tenant. Estender exclusão lógica e restauração às demais entidades. |
+| Contratos e operação | #229, #230, #231, #233, #234, #235 e #237. Relatórios, controle de acesso, assinatura, cobrança, suporte, OpenAPI em memória e envio de e-mail com retentativas. | Revalidar integrações externas em ambientes dedicados. Uma interrupção entre a aceitação pelo SMTP e o commit pode repetir a mensagem. |
+| Documentos | #238 e #239. Typst verificado por arquitetura e NFS-e municipal isolada no worker com autenticação. | Confirmar provedores municipais e padrão nacional com Unimake.DFe. Provar conciliação e contingência por estabelecimento. |
+| Admin | A recuperação de MFA troca o autenticador somente depois de verificar o novo código. O login mais recente invalida o desafio anterior. | Operadores que ativaram MFA antes da migration não receberam códigos. Exigem o fluxo administrativo de redefinição e novo cadastro do autenticador. |
+| Clientes | Os testes unitários dos clientes não substituem as jornadas da etapa 6. | Validar os dois modos de interface, sincronização e PDV offline contra a mesma versão nativa. |
 
 ## Decisão de escopo
 
@@ -72,7 +80,7 @@ A falha de limpeza da coleção `api` precisa de diagnóstico separado. Registra
 | Cliente e evidência | Validação contra o executável nativo |
 |---|---|
 | Frontend — `src/api/client.ts`, `src/api/identity.ts`, `src/pages/fiscal/`, `e2e/` | Proxy /api/v1 e acesso direto /v1, refresh, MFA, empresa, CRUD, compras, estoque, venda, caixa, devolução, relatórios e suporte. Cobrir VITE_FISCAL_NEXT ligado e desligado. Executar typecheck, Vitest, build e Playwright. |
-| Admin — `src/api.ts`, `src/pages/Login.tsx` | Testar VITE_PLATFORM_NEXT nos dois modos, /v1/platform, desafio, TOTP, recuperação, rotação, concorrência de 401, bloqueios, auditoria, parceiros e cobrança. A rota POST /v1/platform/auth/recover usada pelo admin não foi localizada no Core. Rodar type-check, build e jornada de navegador. |
+| Admin — `src/api.ts`, `src/pages/Login.tsx` | Testar VITE_PLATFORM_NEXT nos dois modos, /v1/platform, desafio, TOTP, recuperação, rotação, concorrência de 401, bloqueios, auditoria, parceiros e cobrança. Testar POST /v1/platform/auth/recover, descarte do desafio e revogação de sessões. Rodar type-check, build e jornada de navegador. |
 | Mobile — `src/sync/engine.ts`, `events.ts`, `signed.ts` | Typecheck, Jest e execução com SQLite. Registrar dispositivo, sincronizar com profile=mobile, since, limit e deviceId, persistir página e cursor atomicamente, reconectar SSE, repetir fila offline e reconciliar NFC-e. |
 | Desktop — `Decisao.Desktop.Core/Sync/SyncEngine.cs`, `Sales/SignedNfce.cs` | Compilar e testar a solução e executar PDV offline com SQLite, caixa, série, contingência, descarte e reconciliação. Preservar a referência existente do desktop a `backend/src/Decisao.Nfce` durante a transição. Verificar que a API Core compila isolada. |
 
@@ -80,7 +88,7 @@ Os três clientes operacionais usam `/v1/fiscal/establishments/{storeId}` em flu
 
 ### 7. Critérios para liberar uma versão candidata
 
-- [ ] O Core isolado gera e aplica migrations próprias em PostgreSQL 18 vazio e reaplica sem alterações. Não há dependência da árvore Go em código, testes, imagem ou CI.
+- [x] O Core isolado gera e aplica migrations próprias em PostgreSQL 18 vazio e reaplica sem alterações. Não há dependência da árvore Go em código, testes, imagem ou CI.
 - [ ] Duas execuções completas em bancos novos passam sem falhas, testes ignorados ou erro de limpeza. Ao substituir testes legados, registrar o teste equivalente e a razão. Preservar a cobertura das 268 verificações e do smoke.
 - [ ] Publicação e execução nativas nas duas arquiteturas sem avisos IL2xxx/IL3xxx nem supressões para ocultá-los. Confirmar saúde, banco, RustFS, upload, PDF e e-mail no Mailpit.
 - [ ] Os quatro clientes passam nas jornadas contra a mesma versão do Core. Validar fluxos fiscais simulados e registrar à parte o resultado de homologação. Não transmitir documentos reais nesta etapa.
