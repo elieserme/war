@@ -31,6 +31,8 @@ dotnet ef migrations has-pending-model-changes --project src/Decisao.Infrastruct
 
 A suíte verifica UUID v7, contexto ausente, A/B/A e duas empresas no mesmo contratante, SQL direto, filtros desativados, FKs compostas, auditoria, rollback e políticas nas oito tabelas. Aplica as migrations duas vezes e compara o modelo ao snapshot.
 
+Os testes de volume rodam na suíte normal. Para repeti-los isoladamente no banco descartável configurado acima, use `dotnet test tests/Decisao.Tests -c Release --no-build --filter "FullyQualifiedName~QueryBudget|FullyQualifiedName~SalePricing" --logger "console;verbosity=normal"`. As linhas `BUDGET` mostram os comandos do EF Core para precificação com até 500 itens, ajuste com 500 movimentos, entrada e saída de 1.000 séries e paginação de lotes. A contagem considera apenas o banco da fixture e exclui os lotes de escrita de `SaveChanges`. Ao investigar uma regressão, compare a requisição de uma linha com a de maior volume e procure consultas executadas dentro de laços.
+
 ## Subir os hosts em desenvolvimento
 
 Crie um banco vazio isolado. Configure `DECISAO_MIGRATIONS` para a conta de migração apenas na etapa EF. Para revisar o SQL antes de aplicá-lo, execute a primeira linha. A segunda aplica a migration no banco escolhido.
