@@ -92,10 +92,15 @@ public sealed class MultiCompanyTests(ApiFixture fixture)
         var (op, _, _, _) = await Api.Operator();
         var plan = await Api.Plan(op, "Duas", "100.00", 2, 2);
         (await Api.Post($"/v1/platform/companies/{owner.CompanyId}/subscription/plan", new { planId = plan }, op)).Expect(200);
+        var groupPath = $"/v1/platform/companies/{owner.CompanyId}/group";
+        Assert.Equal("true", (await Api.Get(groupPath, op)).Expect(200).S("canCreate"));
+        Assert.Equal("true", (await Api.Get("/v1/companies", owner)).Expect(200).S("canCreate"));
         var results = await Task.WhenAll(Enumerable.Range(0, 2)
             .Select(_ => Api.Post("/v1/companies", Company(Values.Cnpj()), owner)));
         var sibling = results.Single(r => r.Status == 201).Expect(201).S("tenantId");
         results.Single(r => r.Status == 409).Problem(409, "plan_limit");
+        Assert.Equal("false", (await Api.Get(groupPath, op)).Expect(200).S("canCreate"));
+        Assert.Equal("false", (await Api.Get("/v1/companies", owner)).Expect(200).S("canCreate"));
         var detail = (await Api.Get("/v1/platform/companies/" + sibling, op)).Expect(200);
         Assert.Equal(sibling, detail.S("id"));
         Assert.Equal("2", detail.S("subscription.usage.stores"));
