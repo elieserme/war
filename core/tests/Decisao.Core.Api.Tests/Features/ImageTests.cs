@@ -37,7 +37,7 @@ public sealed class ImageTests(ApiFixture fixture)
         (await Api.Put("/v1/companies/current/logo", Uploads.Image("l.png"), owner)).Expect(200);
         var pdf = await Api.Get("/v1/reports/price-list?format=pdf", owner);
         Assert.Equal(200, pdf.Status);
-        Assert.Contains("/Subtype /Image", System.Text.Encoding.Latin1.GetString(pdf.Bytes));
+        Assert.Matches(@"/Subtype\s*/Image\b", System.Text.Encoding.Latin1.GetString(pdf.Bytes));
     }
 
     [Fact]

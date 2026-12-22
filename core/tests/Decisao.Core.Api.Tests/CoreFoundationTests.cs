@@ -318,7 +318,7 @@ public sealed class CoreFoundationTests
         Assert.Equal(0xBB, bytes[1]);
         Assert.Equal(0xBF, bytes[2]);
         var text = System.Text.Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
-        Assert.Contains("PV-000001;\"Loja; \"\"A\"\"\";150.00", text);
+        Assert.Contains("PV-000001;\"Loja; \"\"A\"\"\";150,00", text);
     }
 
     [Fact]
