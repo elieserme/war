@@ -102,6 +102,7 @@ internal static class PlatformShared
         if (!string.Equals(state.Status, "active", StringComparison.Ordinal))
             throw ProblemException.Forbidden("account_blocked", "Esta conta está bloqueada.");
 
+        ctx.Items["Decisao.PlatformActor"] = claims.UserId;
         return new PlatformCaller(
             claims.UserId,
             state.Email,

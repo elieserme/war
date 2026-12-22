@@ -42,6 +42,6 @@ internal static class CatalogRecovery
         }
 
         await tx.AuditAsync(record.Spec.Entity, id, deleted ? AuditRevType.Delete : AuditRevType.Create,
-            GenericCrudEngine.BuildSnapshotJson(record), ct, restored: !deleted);
+            GenericCrudEngine.BuildSnapshotJson(record), ct);
     }
 }

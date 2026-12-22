@@ -984,7 +984,7 @@ public static class GenericCrudEngine
             var beforeJson = BuildSnapshotJson(existing);
             var afterJson = BuildSnapshotJson(record);
             if (!string.Equals(beforeJson, afterJson, StringComparison.Ordinal))
-                await tx.AuditAsync(spec.Entity, id, AuditRevType.Update, afterJson, ct, beforeJson);
+                await tx.AuditAsync(spec.Entity, id, AuditRevType.Update, afterJson, ct);
         }
         catch (PostgresException pg) when (pg.SqlState.StartsWith("23", StringComparison.Ordinal))
         {

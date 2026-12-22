@@ -53,10 +53,12 @@ public sealed class DbSession
 {
     public NpgsqlDataSource DataSource { get; }
     private readonly TenantWriteSlots _writeSlots;
+    private readonly IHttpContextAccessor _http;
 
-    public DbSession(NpgsqlDataSource dataSource, AppSettings settings)
+    public DbSession(NpgsqlDataSource dataSource, AppSettings settings, IHttpContextAccessor http)
     {
         DataSource = dataSource;
+        _http = http;
         _writeSlots = new TenantWriteSlots(settings.TenantWriteMaxConcurrent, settings.DatabaseAcquisitionTimeout);
     }
 
@@ -86,6 +88,19 @@ public sealed class DbSession
         {
             await using var conn = await DataSource.OpenConnectionAsync(ct);
             await using var tx = await conn.BeginTransactionAsync(ct);
+            var items = _http.HttpContext?.Items;
+            var caller = items?[CallerContext.HttpItemKey] as ITenantContext;
+            var actor = caller?.UserId ?? items?["Decisao.PlatformActor"] as Guid?;
+            if (actor is Guid id)
+            {
+                await using var bind = new NpgsqlCommand("""
+                    select set_config('core.actor_id', $1::uuid::text, true),
+                           set_config('core.tenant_id', coalesce($2::uuid::text, ''), true)
+                    """, conn, tx);
+                bind.Parameters.AddWithValue(id);
+                bind.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)caller?.TenantId ?? DBNull.Value);
+                await bind.ExecuteNonQueryAsync(ct);
+            }
             var result = await action(conn, tx, ct);
             await tx.CommitAsync(ct);
             return result;
@@ -250,30 +265,15 @@ public sealed class DbWriteTx : IAsyncDisposable
         return _revisionId.Value;
     }
 
-    public async Task AuditAsync(string entityType, Guid entityId, AuditRevType revType, string jsonSnapshot, CancellationToken ct, string? before = null, bool restored = false)
+    public async Task AuditAsync(string entityType, Guid entityId, AuditRevType revType, string jsonSnapshot, CancellationToken ct)
     {
         if (!Auditing || string.IsNullOrEmpty(TenantId))
             return;
 
         var revId = await EnsureRevisionAsync(ct);
         await using var cmd = CreateCommand("""
-            with logged as (
-                insert into public.audit_logs
-                    (tenant_id, user_id, entity_name, entity_id, action, old_values, new_values, created_at)
-                select tenant_id, user_id, $3, $4::uuid::text,
-                       $9,
-                       case $5::smallint when 2 then $6::jsonb when 1 then coalesce($7::jsonb, (
-                           select a.data from public.audit_record a
-                           where a.tenant_id = r.tenant_id and a.entity_type = $3 and a.entity_id = $4
-                           order by a.revision_id desc limit 1
-                       )) end,
-                       case when $5::smallint <> 2 then $6::jsonb end, $8
-                from public.audit_revision r
-                where r.tenant_id = public.core_tenant($1) and r.id = $2
-                returning tenant_id
-            )
             insert into public.audit_record (tenant_id, revision_id, entity_type, entity_id, rev_type, data)
-            select tenant_id, $2, $3, $4, $5, $6 from logged
+            values (public.core_tenant($1), $2, $3, $4, $5, $6)
             on conflict (tenant_id, revision_id, entity_type, entity_id) do update
               set data = excluded.data,
                   rev_type = case
@@ -287,14 +287,6 @@ public sealed class DbWriteTx : IAsyncDisposable
         cmd.Parameters.AddWithValue(entityId);
         cmd.Parameters.AddWithValue((short)revType);
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = jsonSnapshot });
-        cmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, (object?)before ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(Now);
-        cmd.Parameters.AddWithValue(restored ? "restore" : revType switch
-        {
-            AuditRevType.Create => "create",
-            AuditRevType.Update => "update",
-            _ => "delete"
-        });
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
