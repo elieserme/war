@@ -13,16 +13,13 @@ using Decisao.Core.Api.Infrastructure.Serialization;
 using Decisao.Core.Api.Infrastructure.Storage;
 using Npgsql;
 using NpgsqlTypes;
-using PdfSharp;
-using PdfSharp.Drawing;
-using PdfSharp.Pdf;
 
 namespace Decisao.Core.Api.Features.Fiscal;
 
 /// <summary>
 /// Full Fiscal parity endpoints matching backend/src/Decisao.Api/Features/Fiscal/
 /// while keeping 100% local Native AOT execution via OpenAC.Net.NFSe,
-/// FiscalWorkerClient (Unimake.DFe), and PdfDocumentRenderer (PDFsharp 6.x).
+/// FiscalWorkerClient (Unimake.DFe), and PdfDocumentRenderer.
 /// </summary>
 public static partial class FiscalParityEndpoints
 {
@@ -59,7 +56,7 @@ public static partial class FiscalParityEndpoints
             .WithSummary("Send an authorized fiscal document by e-mail via IMailer / email_outbox");
 
         docs.MapGet("/{id:guid}/pdf", GetDocumentPdfUrlAsync)
-            .WithSummary("Get presigned URL for fiscal document PDF (rendering locally via PDFsharp when needed)");
+            .WithSummary("Get presigned URL for fiscal document PDF (rendering locally via Typst when needed)");
 
         docs.MapGet("/{id:guid}/xml", GetDocumentXmlUrlAsync)
             .WithSummary("Get presigned URL for fiscal document XML");
@@ -692,14 +689,14 @@ public static partial class FiscalParityEndpoints
                 }, ct);
 
                 var pdfBytes = doc.Kind == "nfse"
-                    ? PdfDocumentRenderer.RenderSimpleDanfse(new DanfsePreviewRequest(
+                    ? await PdfDocumentRenderer.RenderSimpleDanfseAsync(new DanfsePreviewRequest(
                         Number: doc.Number ?? "0",
                         ProviderName: emitterName,
                         ProviderCnpj: caller.CompanyId,
                         CustomerName: doc.CustomerName ?? "Tomador",
                         ServiceDescription: $"Referente ao documento {doc.SourceCode}",
-                        Amount: doc.Amount))
-                    : PdfDocumentRenderer.RenderSimpleDanfe(
+                        Amount: doc.Amount), ct)
+                    : await PdfDocumentRenderer.RenderSimpleDanfeAsync(
                         doc.Kind,
                         doc.Series ?? "1",
                         doc.Number ?? "0",
@@ -710,7 +707,7 @@ public static partial class FiscalParityEndpoints
                         caller.CompanyId,
                         doc.CustomerName ?? "Consumidor",
                         doc.Amount,
-                        doc.SourceCode);
+                        doc.SourceCode, ct);
 
                 path = $"tenants/{caller.CompanyId}/fiscal/{doc.Kind}/{doc.Id}.pdf";
                 await storage.PutAsync(path, pdfBytes, "application/pdf", "private, max-age=86400", ct);
@@ -1648,7 +1645,7 @@ public static partial class FiscalParityEndpoints
                     return (await cmd.ExecuteScalarAsync(token) as string) ?? caller.CompanyId;
                 }, ct);
 
-                var pdfBytes = RenderEventPdf(ev, companyName, caller.CompanyId);
+                var pdfBytes = await RenderEventPdfAsync(ev, companyName, caller.CompanyId, ct);
                 path = $"tenants/{caller.CompanyId}/fiscal/event/{ev.Id}.pdf";
                 await storage.PutAsync(path, pdfBytes, "application/pdf", "private, max-age=86400", ct);
 
@@ -2359,64 +2356,18 @@ public static partial class FiscalParityEndpoints
         }
     }
 
-    private static byte[] RenderEventPdf(FiscalEventRow ev, string companyName, string cnpj)
+    private static Task<byte[]> RenderEventPdfAsync(FiscalEventRow ev, string companyName, string cnpj, CancellationToken ct)
     {
-        PdfDocumentRenderer.EnsureFontResolver();
-
-        using var document = new PdfDocument();
-        var title = ev.Kind == "correction"
+        var correction = ev.Kind == "correction";
+        var title = correction
             ? $"Carta de Correção Eletrônica (CC-e) #{ev.Sequence}"
             : $"Inutilização de Numeração ({(ev.Model == ModelNfce ? "NFC-e" : "NF-e")})";
-        document.Info.Title = title;
-        document.Info.Creator = "decisao.net Core AOT";
-
-        var page = document.AddPage();
-        page.Size = PageSize.A4;
-
-        using var gfx = XGraphics.FromPdfPage(page);
-        var titleFont = new XFont("Sans", 15, XFontStyleEx.Bold);
-        var headerFont = new XFont("Sans", 11, XFontStyleEx.Bold);
-        var bodyFont = new XFont("Sans", 10, XFontStyleEx.Regular);
-
-        double y = 40;
-        gfx.DrawString(title, titleFont, XBrushes.Black, new XPoint(40, y));
-        y += 26;
-        gfx.DrawLine(XPens.Black, 40, y, page.Width.Point - 40, y);
-        y += 22;
-
-        if (!string.Equals(ev.Environment, "producao", StringComparison.OrdinalIgnoreCase))
-        {
-            gfx.DrawString("EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO - SEM VALOR FISCAL", headerFont, XBrushes.DarkRed, new XPoint(40, y));
-            y += 22;
-        }
-
-        gfx.DrawString($"Emitente: {companyName} (CNPJ: {cnpj})", bodyFont, XBrushes.Black, new XPoint(40, y));
-        y += 18;
-        gfx.DrawString($"Status: {ev.Status.ToUpperInvariant()}   Protocolo: {ev.Protocol ?? "-"}", headerFont, XBrushes.Black, new XPoint(40, y));
-        y += 20;
-
-        if (ev.Kind == "correction")
-        {
-            gfx.DrawString($"Documento: {ev.DocumentId}   Sequência: {ev.Sequence}", bodyFont, XBrushes.Black, new XPoint(40, y));
-            y += 22;
-            gfx.DrawString("Texto da Correção:", headerFont, XBrushes.Black, new XPoint(40, y));
-        }
-        else
-        {
-            gfx.DrawString($"Modelo: {ev.Model}   Série: {ev.Series}   Faixa: {ev.NumberStart} a {ev.NumberEnd}   Ano: {ev.Year}",
-                bodyFont, XBrushes.Black, new XPoint(40, y));
-            y += 22;
-            gfx.DrawString("Justificativa:", headerFont, XBrushes.Black, new XPoint(40, y));
-        }
-
-        y += 18;
-        gfx.DrawString(ev.Text, bodyFont, XBrushes.Black, new XPoint(40, y));
-        y += 26;
-        gfx.DrawString($"Registrado em: {ev.CreatedAt.ToOffset(SaoPauloOffset):dd/MM/yyyy HH:mm:ss}", bodyFont, XBrushes.Black, new XPoint(40, y));
-
-        using var ms = new MemoryStream();
-        document.Save(ms, false);
-        return ms.ToArray();
+        return PdfDocumentRenderer.RenderAsync(new FiscalSheet(title, PdfDocumentRenderer.Warning(ev.Environment),
+            [$"Emitente: {companyName} (CNPJ: {cnpj})", $"Status: {ev.Status.ToUpperInvariant()}   Protocolo: {ev.Protocol ?? "-"}",
+             correction ? $"Documento: {ev.DocumentId}   Sequência: {ev.Sequence}"
+                : $"Modelo: {ev.Model}   Série: {ev.Series}   Faixa: {ev.NumberStart} a {ev.NumberEnd}   Ano: {ev.Year}",
+             correction ? "Texto da Correção:" : "Justificativa:", ev.Text],
+            $"Registrado em: {ev.CreatedAt.ToOffset(SaoPauloOffset):dd/MM/yyyy HH:mm:ss}"), ct);
     }
 
     private static JsonArray NormalizeMessages(string json)

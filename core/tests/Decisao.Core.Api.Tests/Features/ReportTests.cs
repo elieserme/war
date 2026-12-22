@@ -90,7 +90,26 @@ public sealed class ReportTests(ApiFixture fixture)
     }
 
     [Fact]
-    public void EachReportRendersWithRowsAndWithout()
+    public async Task LongReportsRepeatHeadersAndTreatMarkupAsText()
+    {
+        var rows = Enumerable.Range(1, 160).Select(i =>
+            new Dictionary<string, string?> { ["name"] = $"Peça {i} #panic(1)", ["value"] = "12.50" }).ToArray();
+        var data = new ReportDataResponse("items", "Estoque", DateTimeOffset.UtcNow.ToString("O"),
+            [new("name", "Descrição", "text"), new("value", "Preço", "money")],
+            rows, new Dictionary<string, string> { ["value"] = "2000.00" }, [], []);
+        using var output = new MemoryStream();
+        await TabularReport.WriteAsync(output, data, false, new PdfCompanyHeader("Loja A", ""), default);
+        using var pdf = PdfDocument.Open(output.ToArray());
+        Assert.True(pdf.NumberOfPages > 1);
+        foreach (var page in pdf.GetPages())
+            Assert.Contains("Descrição", ContentOrderTextExtractor.GetText(page));
+        var text = PdfText(output.ToArray());
+        Assert.Contains("Peça 160 #panic(1)", text);
+        Assert.Contains("R$ 2.000,00", text);
+    }
+
+    [Fact]
+    public async Task EachReportRendersWithRowsAndWithout()
     {
         var header = new PdfCompanyHeader("Loja Exemplo", "12345678000195", null, "Maria Souza");
         foreach (var entry in ReportsEndpoints.Catalog)
@@ -126,7 +145,9 @@ public sealed class ReportTests(ApiFixture fixture)
                     new Dictionary<string, string>(),
                     ["Período: 01/07/2026 a 30/09/2026"],
                     rSet.Length > 0 ? ["Nota de exemplo"] : []);
-                var pdf = PdfDocumentRenderer.RenderTabularReport(data, entry.Orientation == "landscape", header);
+                using var output = new MemoryStream();
+                await TabularReport.WriteAsync(output, data, entry.Orientation == "landscape", header, default);
+                var pdf = output.ToArray();
                 Assert.StartsWith("%PDF-", Encoding.ASCII.GetString(pdf, 0, 5));
                 Assert.Contains("%%EOF", Encoding.ASCII.GetString(pdf, pdf.Length - 16, 16));
             }

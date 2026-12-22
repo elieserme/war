@@ -18,8 +18,6 @@ using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
 using Decisao.Core.Api.Infrastructure.Storage;
 using Npgsql;
-using PdfSharp.Drawing;
-using PdfSharp.Pdf;
 
 namespace Decisao.Core.Api.Features.Purchases;
 
@@ -132,12 +130,11 @@ public sealed record NfeKeyLookupResponse(
     [property: JsonPropertyName("message")] string Message);
 
 /// <summary>
-/// Parity endpoints for PurchaseOrders and PurchaseReceipts: PDF purchase order rendering (PDFsharp 6.x),
+/// Parity endpoints for PurchaseOrders and PurchaseReceipts: PDF purchase order rendering,
 /// zero-reflection XDocument NF-e XML parser, NF-e draft receipt import, and 44-digit NF-e access key lookup.
 /// </summary>
 public static partial class PurchasesParityEndpoints
 {
-    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
     private static readonly HashSet<string> ValidBrazilianStates = new(StringComparer.Ordinal)
     {
@@ -157,7 +154,7 @@ public static partial class PurchasesParityEndpoints
     {
         routes.MapGet("/v1/purchase-orders/{id:guid}/print", PrintPurchaseOrderPdfAsync)
             .WithTags("PurchaseOrders")
-            .WithSummary("Render purchase order as PDF via PDFsharp 6.x");
+            .WithSummary("Get data for printing the purchase order");
 
         routes.MapPost("/v1/purchase-receipts/parse-nfe-xml", ParseNfeXmlAsync)
             .WithTags("PurchaseReceipts")
@@ -217,188 +214,6 @@ public static partial class PurchasesParityEndpoints
         return Results.Text(payload.ToJsonString(), "application/json");
     }
 
-    private static byte[] RenderPurchaseOrderPdf(PurchaseOrderPdfContext ctx)
-    {
-        PdfDocumentRenderer.EnsureFontResolver();
-
-        using var document = new PdfDocument();
-        var order = ctx.Order;
-        var code = order.GetString("code") ?? "-";
-        var status = order.GetString("status") ?? "draft";
-        var docTitle = $"PEDIDO DE COMPRA {code}";
-
-        document.Info.Title = docTitle;
-        document.Info.Creator = "decisao.net Core AOT";
-
-        var titleFont = new XFont("Sans", 14, XFontStyleEx.Bold);
-        var sectionFont = new XFont("Sans", 10, XFontStyleEx.Bold);
-        var boldFont = new XFont("Sans", 8.5, XFontStyleEx.Bold);
-        var bodyFont = new XFont("Sans", 8.5, XFontStyleEx.Regular);
-        var smallFont = new XFont("Sans", 7.5, XFontStyleEx.Regular);
-
-        const double margin = 36;
-        const double lineH = 14;
-
-        var page = document.AddPage();
-        page.Size = PdfSharp.PageSize.A4;
-        var gfx = XGraphics.FromPdfPage(page);
-        double pageWidth = page.Width.Point;
-        double usableW = pageWidth - (margin * 2);
-        double y = margin;
-
-        void EnsureSpace(double needed)
-        {
-            if (y + needed <= page.Height.Point - margin) return;
-            gfx.Dispose();
-            page = document.AddPage();
-            page.Size = PdfSharp.PageSize.A4;
-            gfx = XGraphics.FromPdfPage(page);
-            y = margin;
-        }
-
-        // Header
-        gfx.DrawString(ctx.CompanyName, titleFont, XBrushes.Black, new XPoint(margin, y + 12));
-        gfx.DrawString(docTitle, titleFont, XBrushes.Black, new XRect(margin, y, usableW, 16), XStringFormats.TopRight);
-        y += 18;
-
-        var headerSub = $"CNPJ: {FormatDoc(ctx.CompanyDoc)}" + (ctx.StoreName is not null ? $"  |  Loja: {ctx.StoreName}" : "");
-        gfx.DrawString(headerSub, smallFont, XBrushes.DarkSlateGray, new XPoint(margin, y + 9));
-        gfx.DrawString($"Situação: {TranslatePurchaseStatus(status)}", boldFont, XBrushes.Black, new XRect(margin, y, usableW, 12), XStringFormats.TopRight);
-        y += 12;
-
-        if (!string.IsNullOrWhiteSpace(ctx.CompanyAddress))
-        {
-            gfx.DrawString(Truncate(ctx.CompanyAddress, 95), smallFont, XBrushes.DarkSlateGray, new XPoint(margin, y + 9));
-            y += 11;
-        }
-        var compContact = string.Join("  |  ", new[] { ctx.CompanyPhone, ctx.CompanyEmail }.Where(s => !string.IsNullOrWhiteSpace(s)));
-        if (!string.IsNullOrWhiteSpace(compContact))
-        {
-            gfx.DrawString(Truncate(compContact, 90), smallFont, XBrushes.DarkSlateGray, new XPoint(margin, y + 9));
-            y += 11;
-        }
-
-        y += 4;
-        gfx.DrawLine(XPens.Black, margin, y, pageWidth - margin, y);
-        y += 10;
-
-        // Order dates & term
-        var issueDate = order.Get("issueDate") is DateOnly d ? d.ToString("dd/MM/yyyy", PtBr) : "-";
-        var expectedDate = order.Get("expectedDate") is DateOnly ed ? ed.ToString("dd/MM/yyyy", PtBr) : "-";
-        gfx.DrawString($"Emissão: {issueDate}", bodyFont, XBrushes.Black, new XPoint(margin, y + 10));
-        gfx.DrawString($"Previsão de entrega: {expectedDate}", bodyFont, XBrushes.Black, new XPoint(margin + 140, y + 10));
-        if (!string.IsNullOrWhiteSpace(ctx.PaymentTermName))
-            gfx.DrawString($"Condição: {Truncate(ctx.PaymentTermName, 32)}", bodyFont, XBrushes.Black, new XRect(margin, y, usableW, 12), XStringFormats.TopRight);
-        y += 16;
-
-        // Supplier block
-        gfx.DrawString("Fornecedor", sectionFont, XBrushes.Black, new XPoint(margin, y + 10));
-        y += 14;
-        gfx.DrawString(Truncate(ctx.SupplierName, 65), boldFont, XBrushes.Black, new XPoint(margin, y + 10));
-        gfx.DrawString($"CPF/CNPJ: {FormatDoc(ctx.SupplierDoc)}", bodyFont, XBrushes.Black, new XRect(margin, y, usableW, 12), XStringFormats.TopRight);
-        y += 13;
-
-        if (!string.IsNullOrWhiteSpace(ctx.SupplierAddress))
-        {
-            gfx.DrawString(Truncate(ctx.SupplierAddress, 95), smallFont, XBrushes.DarkSlateGray, new XPoint(margin, y + 9));
-            y += 11;
-        }
-        var supContact = string.Join("  |  ", new[] { ctx.SupplierPhone, ctx.SupplierEmail }.Where(s => !string.IsNullOrWhiteSpace(s)));
-        if (!string.IsNullOrWhiteSpace(supContact))
-        {
-            gfx.DrawString(Truncate(supContact, 90), smallFont, XBrushes.DarkSlateGray, new XPoint(margin, y + 9));
-            y += 12;
-        }
-
-        y += 6;
-        void DrawItemsHeader()
-        {
-            gfx.DrawRectangle(XBrushes.LightGray, margin, y, usableW, 16);
-            gfx.DrawString("#", boldFont, XBrushes.Black, new XPoint(margin + 3, y + 11));
-            gfx.DrawString("SKU / Ref.", boldFont, XBrushes.Black, new XPoint(margin + 22, y + 11));
-            gfx.DrawString("Descrição", boldFont, XBrushes.Black, new XPoint(margin + 92, y + 11));
-            gfx.DrawString("Qtd", boldFont, XBrushes.Black, new XRect(margin + 292, y + 2, 52, 12), XStringFormats.TopRight);
-            gfx.DrawString("Custo Unit.", boldFont, XBrushes.Black, new XRect(margin + 348, y + 2, 62, 12), XStringFormats.TopRight);
-            gfx.DrawString("Desc.", boldFont, XBrushes.Black, new XRect(margin + 413, y + 2, 48, 12), XStringFormats.TopRight);
-            gfx.DrawString("Total", boldFont, XBrushes.Black, new XRect(margin + 464, y + 2, usableW - 467, 12), XStringFormats.TopRight);
-            y += 18;
-        }
-
-        DrawItemsHeader();
-
-        var itemSpec = PurchasesEndpoints.OrderSpec.Children[0];
-        foreach (var item in order.Children[0])
-        {
-            if (y + lineH > page.Height.Point - margin - 20)
-            {
-                EnsureSpace(40);
-                DrawItemsHeader();
-            }
-
-            var line = item.Get(itemSpec, "line")?.ToString() ?? "";
-            var pid = (Guid)item.Get(itemSpec, "productId")!;
-            var (sku, unit) = ctx.ProductMeta.TryGetValue(pid, out var pm) ? pm : ("-", "UN");
-            var supSku = item.Get(itemSpec, "supplierSku") as string;
-            var codeCol = Truncate(string.IsNullOrWhiteSpace(supSku) ? sku : supSku, 13);
-            var desc = Truncate(item.Get(itemSpec, "description") as string ?? "", 37);
-            var qty = (decimal)(item.Get(itemSpec, "quantity") ?? 0m);
-            var cost = (decimal)(item.Get(itemSpec, "unitCost") ?? 0m);
-            var disc = (decimal)(item.Get(itemSpec, "discountAmount") ?? 0m);
-            var lineTot = (decimal)(item.Get(itemSpec, "total") ?? 0m);
-
-            gfx.DrawString(line, bodyFont, XBrushes.Black, new XPoint(margin + 3, y + 10));
-            gfx.DrawString(codeCol, smallFont, XBrushes.Black, new XPoint(margin + 22, y + 10));
-            gfx.DrawString(desc, bodyFont, XBrushes.Black, new XPoint(margin + 92, y + 10));
-            gfx.DrawString($"{qty.ToString("0.####", PtBr)} {unit}", bodyFont, XBrushes.Black, new XRect(margin + 292, y + 1, 52, 12), XStringFormats.TopRight);
-            gfx.DrawString(cost.ToString("N4", PtBr), bodyFont, XBrushes.Black, new XRect(margin + 348, y + 1, 62, 12), XStringFormats.TopRight);
-            gfx.DrawString(disc.ToString("N2", PtBr), bodyFont, XBrushes.Black, new XRect(margin + 413, y + 1, 48, 12), XStringFormats.TopRight);
-            gfx.DrawString(lineTot.ToString("N2", PtBr), bodyFont, XBrushes.Black, new XRect(margin + 464, y + 1, usableW - 467, 12), XStringFormats.TopRight);
-            y += lineH;
-        }
-
-        // Totals
-        EnsureSpace(95);
-        y += 4;
-        gfx.DrawLine(XPens.Gray, margin, y, pageWidth - margin, y);
-        y += 8;
-
-        void DrawTotalRow(string label, decimal amount, bool emphasize = false)
-        {
-            var f = emphasize ? sectionFont : bodyFont;
-            gfx.DrawString(label, f, XBrushes.Black, new XRect(margin + 300, y, 120, 14), XStringFormats.TopRight);
-            gfx.DrawString(amount.ToString("C", PtBr), f, XBrushes.Black, new XRect(margin + 425, y, usableW - 428, 14), XStringFormats.TopRight);
-            y += emphasize ? 16 : 13;
-        }
-
-        DrawTotalRow("Subtotal:", order.GetDecimal("subtotal"));
-        var discTotal = order.GetDecimal("discountAmount");
-        if (discTotal > 0m) DrawTotalRow("Descontos:", -discTotal);
-        var freight = order.GetDecimal("freightAmount");
-        if (freight > 0m) DrawTotalRow("Frete:", freight);
-        var other = order.GetDecimal("otherCosts");
-        if (other > 0m) DrawTotalRow("Outros custos:", other);
-        DrawTotalRow("TOTAL:", order.GetDecimal("total"), emphasize: true);
-
-        var notes = order.GetString("notes");
-        if (!string.IsNullOrWhiteSpace(notes))
-        {
-            EnsureSpace(36);
-            y += 8;
-            gfx.DrawString("Observações:", boldFont, XBrushes.Black, new XPoint(margin, y + 10));
-            y += 13;
-            foreach (var wrapped in WrapText(notes, 95))
-            {
-                EnsureSpace(14);
-                gfx.DrawString(wrapped, smallFont, XBrushes.Black, new XPoint(margin, y + 9));
-                y += 11;
-            }
-        }
-
-        gfx.Dispose();
-        using var ms = new MemoryStream();
-        document.Save(ms, false);
-        return ms.ToArray();
-    }
 
     // ---- 2. POST /v1/purchase-receipts/parse-nfe-xml
 
@@ -1310,60 +1125,6 @@ public static partial class PurchasesParityEndpoints
         _ => "BR"
     };
 
-    private static string TranslatePurchaseStatus(string status) => status switch
-    {
-        "draft" => "Rascunho",
-        "sent" => "Enviado",
-        "partially_received" => "Recebido parcialmente",
-        "received" => "Recebido",
-        "cancelled" => "Cancelado",
-        _ => status
-    };
-
-    private static string FormatDoc(string? doc)
-    {
-        if (string.IsNullOrWhiteSpace(doc)) return "-";
-        var d = doc.Trim();
-        if (d.Length == 14) return $"{d[..2]}.{d[2..5]}.{d[5..8]}/{d[8..12]}-{d[12..]}";
-        if (d.Length == 11) return $"{d[..3]}.{d[3..6]}.{d[6..9]}-{d[9..]}";
-        return d;
-    }
-
-    private static string? FormatAddress(string? street, string? number, string? district, string? city, string? state, string? zip)
-    {
-        var parts = new List<string>(5);
-        if (!string.IsNullOrWhiteSpace(street))
-            parts.Add(string.IsNullOrWhiteSpace(number) ? street.Trim() : $"{street.Trim()}, {number.Trim()}");
-        if (!string.IsNullOrWhiteSpace(district)) parts.Add(district.Trim());
-        if (!string.IsNullOrWhiteSpace(city))
-            parts.Add(string.IsNullOrWhiteSpace(state) ? city.Trim() : $"{city.Trim()}/{state.Trim()}");
-        if (!string.IsNullOrWhiteSpace(zip)) parts.Add($"CEP {zip.Trim()}");
-        return parts.Count > 0 ? string.Join(" - ", parts) : null;
-    }
-
-    private static string Truncate(string s, int max) =>
-        s.Length <= max ? s : s[..(max - 1)] + "…";
-
-    private static IEnumerable<string> WrapText(string text, int maxChars)
-    {
-        foreach (var paragraph in text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
-        {
-            if (paragraph.Length <= maxChars)
-            {
-                yield return paragraph;
-                continue;
-            }
-            var line = string.Empty;
-            foreach (var word in paragraph.Split(' '))
-            {
-                if (line.Length == 0) line = word;
-                else if (line.Length + 1 + word.Length <= maxChars) line += " " + word;
-                else { yield return line; line = word; }
-            }
-            if (line.Length > 0) yield return line;
-        }
-    }
-
     private sealed record ParsedNfeLot(string Number, string Quantity, string Manufacturing, string Expiration);
 
     private sealed record ParsedNfeDet(
@@ -1433,20 +1194,4 @@ public static partial class PurchasesParityEndpoints
             return (Round(freight, 2), Round(Math.Max(other, 0m), 2));
         }
     }
-
-    private sealed record PurchaseOrderPdfContext(
-        CrudRecord Order,
-        string CompanyName,
-        string CompanyDoc,
-        string? CompanyPhone,
-        string? CompanyEmail,
-        string? CompanyAddress,
-        string? StoreName,
-        string SupplierName,
-        string SupplierDoc,
-        string? SupplierPhone,
-        string? SupplierEmail,
-        string? SupplierAddress,
-        string? PaymentTermName,
-        Dictionary<Guid, (string Sku, string Unit)> ProductMeta);
 }

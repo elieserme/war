@@ -283,7 +283,7 @@ public static class FiscalEndpoints
     private static async Task<IResult> PreviewDanfsePdfAsync(HttpContext ctx, DanfsePreviewRequest req, CancellationToken ct)
     {
         await AuthHelpers.AuthenticateAndRequireAsync(ctx, "fiscal.read", ct);
-        var pdfBytes = PdfDocumentRenderer.RenderSimpleDanfse(req);
+        var pdfBytes = await PdfDocumentRenderer.RenderSimpleDanfseAsync(req, ct);
         return Results.File(pdfBytes, "application/pdf", $"danfse-{req.Number}.pdf");
     }
 

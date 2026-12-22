@@ -1585,13 +1585,13 @@ public static partial class PlatformSupportFiscalEndpoints
         {
             if (kind == "pdf")
             {
-                var pdfBytes = PdfDocumentRenderer.RenderSimpleDanfse(new DanfsePreviewRequest(
+                var pdfBytes = await PdfDocumentRenderer.RenderSimpleDanfseAsync(new DanfsePreviewRequest(
                     Number: doc.Number ?? doc.InvoiceNumber.ToString(CultureInfo.InvariantCulture),
                     ProviderName: doc.ProviderName,
                     ProviderCnpj: doc.ProviderCnpj,
                     CustomerName: doc.CustomerName,
                     ServiceDescription: $"Fatura {doc.InvoiceNumber} — {PlatformFiscalLogic.DefaultDescription}",
-                    Amount: doc.Amount));
+                    Amount: doc.Amount), ct);
 
                 path = $"platform/fiscal/{doc.DocKind}/{doc.Id}.pdf";
                 await storage.PutAsync(path, pdfBytes, "application/pdf", "private, max-age=86400", ct);

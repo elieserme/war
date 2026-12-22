@@ -381,9 +381,9 @@ public sealed class CoreFoundationTests
     }
 
     [Fact]
-    public void PdfDocumentRenderer_RenderSimpleDanfe_ProducesValidPdfHeader()
+    public async Task PdfDocumentRenderer_RenderSimpleDanfe_ProducesValidPdfHeader()
     {
-        var pdf = PdfDocumentRenderer.RenderSimpleDanfe(
+        var pdf = await PdfDocumentRenderer.RenderSimpleDanfeAsync(
             kind: "nfe",
             series: "1",
             number: "42",
@@ -394,7 +394,7 @@ public sealed class CoreFoundationTests
             emitterCnpj: "11222333000181",
             customerName: "Cliente Teste",
             amount: 199.90m,
-            sourceCode: "PV-000042");
+            sourceCode: "PV-000042", ct: default);
 
         Assert.True(pdf.Length > 500);
         Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(pdf, 0, 5));

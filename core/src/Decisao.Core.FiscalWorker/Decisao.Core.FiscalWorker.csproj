@@ -8,7 +8,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="PDFsharp" Version="6.2.4" />
     <PackageReference Include="Unimake.DFe" Version="20261214.1700.25" />
   </ItemGroup>
 

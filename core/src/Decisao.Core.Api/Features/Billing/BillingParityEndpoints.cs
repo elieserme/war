@@ -340,13 +340,13 @@ public static partial class BillingParityEndpoints
                     return ("decisao.net", "00000000000000", "Licença de uso do software decisao.net (SaaS)");
                 }, ct);
 
-                var pdfBytes = PdfDocumentRenderer.RenderSimpleDanfse(new DanfsePreviewRequest(
+                var pdfBytes = await PdfDocumentRenderer.RenderSimpleDanfseAsync(new DanfsePreviewRequest(
                     Number: doc.Number ?? doc.InvoiceNumber.ToString(CultureInfo.InvariantCulture),
                     ProviderName: providerName,
                     ProviderCnpj: providerCnpj,
                     CustomerName: doc.CustomerName ?? caller.CompanyId,
                     ServiceDescription: $"{description} — Fatura {doc.InvoiceNumber}",
-                    Amount: doc.Amount));
+                    Amount: doc.Amount), ct);
 
                 path = $"platform/fiscal/nfse/{doc.Id}.pdf";
                 await storage.PutAsync(path, pdfBytes, "application/pdf", "private, max-age=86400", ct);

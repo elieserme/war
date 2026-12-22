@@ -170,16 +170,16 @@ public static class FiscalDocumentsEndpoints
         }
 
         byte[] pdf = row.Kind == "nfse"
-            ? PdfDocumentRenderer.RenderSimpleDanfse(new DanfsePreviewRequest(
+            ? await PdfDocumentRenderer.RenderSimpleDanfseAsync(new DanfsePreviewRequest(
                 Number: row.Number,
                 ProviderName: row.EmitterName,
                 ProviderCnpj: row.EmitterCnpj,
                 CustomerName: row.CustomerName,
                 ServiceDescription: $"Referente ao documento {row.SourceCode}",
-                Amount: row.Amount))
-            : PdfDocumentRenderer.RenderSimpleDanfe(
+                Amount: row.Amount), ct)
+            : await PdfDocumentRenderer.RenderSimpleDanfeAsync(
                 row.Kind, row.Series, row.Number, row.AccessKey, row.Environment, row.Status,
-                row.EmitterName, row.EmitterCnpj, row.CustomerName, row.Amount, row.SourceCode);
+                row.EmitterName, row.EmitterCnpj, row.CustomerName, row.Amount, row.SourceCode, ct);
 
         return Results.File(pdf, "application/pdf", $"{row.Kind}-{row.Number}.pdf");
     }
@@ -242,7 +242,7 @@ public static class FiscalDocumentsEndpoints
         var xmlPath = $"tenants/{caller.CompanyId}/fiscal/{kind}/{docId}.xml";
         await storage.PutAsync(xmlPath, Encoding.UTF8.GetBytes(xmlToStore), "application/xml", "private, max-age=31536000", ct);
 
-        var pdfBytes = PdfDocumentRenderer.RenderSimpleDanfe(
+        var pdfBytes = await PdfDocumentRenderer.RenderSimpleDanfeAsync(
             kind,
             prep.BuildContext.Series.ToString(CultureInfo.InvariantCulture),
             prep.BuildContext.Number.ToString(CultureInfo.InvariantCulture),
@@ -253,7 +253,7 @@ public static class FiscalDocumentsEndpoints
             prep.BuildContext.EmitterCnpj,
             prep.BuildContext.CustomerName ?? "Consumidor",
             prep.BuildContext.TotalAmount,
-            prep.SaleCode);
+            prep.SaleCode, ct);
         var pdfPath = $"tenants/{caller.CompanyId}/fiscal/{kind}/{docId}.pdf";
         await storage.PutAsync(pdfPath, pdfBytes, "application/pdf", "private, max-age=31536000", ct);
 
@@ -402,13 +402,13 @@ public static class FiscalDocumentsEndpoints
             await storage.PutAsync(xmlPath, Encoding.UTF8.GetBytes(emission.Xml), "application/xml", "private, max-age=31536000", ct);
         }
 
-        var pdfBytes = PdfDocumentRenderer.RenderSimpleDanfse(new DanfsePreviewRequest(
+        var pdfBytes = await PdfDocumentRenderer.RenderSimpleDanfseAsync(new DanfsePreviewRequest(
             Number: emission.Number ?? rpsNumber.ToString(CultureInfo.InvariantCulture),
             ProviderName: data.EmitterLegalName,
             ProviderCnpj: caller.CompanyId,
             CustomerName: data.CustomerName,
             ServiceDescription: serviceDesc,
-            Amount: amount));
+            Amount: amount), ct);
         var pdfPath = $"tenants/{caller.CompanyId}/fiscal/nfse/{docId}.pdf";
         await storage.PutAsync(pdfPath, pdfBytes, "application/pdf", "private, max-age=31536000", ct);
 
