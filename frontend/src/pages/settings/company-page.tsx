@@ -28,6 +28,7 @@ import { useConfirm } from '@/components/erp/confirm-dialog';
 import { FormSection, SelectField, TextField } from '@/components/erp/fields';
 import { FormAlert } from '@/components/erp/form-alert';
 import { CompanyRules } from './company-rules';
+import { CompanyGroup } from './company-group';
 import { useCepLookup } from '@/components/erp/address-fields';
 
 export interface Company {
@@ -254,6 +255,7 @@ function CompanyForm({ company }: { company: Company }) {
       api.put<Company>('/companies/current', companyBody(values)),
     onSuccess: async (saved) => {
       queryClient.setQueryData(['company', company.id], saved);
+      void queryClient.invalidateQueries({ queryKey: ['company-group'] });
       form.reset(companyValues(saved));
       await reload();
       toast.success('Dados da empresa salvos.');
@@ -264,6 +266,7 @@ function CompanyForm({ company }: { company: Company }) {
   const disabled = !editable;
   return (
     <Form {...form}>
+      <CompanyGroup id={company.id} dirty={form.formState.isDirty} />
       <form
         onSubmit={form.handleSubmit(
           (values) => (setError(null), save.mutate(values)),
