@@ -64,6 +64,21 @@ public sealed class BillingTests(ApiFixture fixture)
         Assert.Equal("Grande", (await Api.Get("/v1/platform/companies?q=" + o.CompanyId, op)).Expect(200).S("0.plan"));
     }
 
+    [Fact]
+    public async Task OnlyOneStoreCanTakeTheLastSlot()
+    {
+        var (op, _, _, _) = await Api.Operator();
+        var planId = await Api.Plan(op, "Duas lojas", "50.00", null, 2);
+        var owner = await Api.SignUp("Loja concorrente");
+        (await Api.Post($"/v1/platform/companies/{owner.CompanyId}/subscription/plan", new { planId }, op)).Expect(200);
+        var results = await Task.WhenAll(
+            Api.Post("/v1/stores", new { name = "Filial A" }, owner),
+            Api.Post("/v1/stores", new { name = "Filial B" }, owner));
+        results.Single(r => r.Status == 409).Problem(409, "plan_limit");
+        results.Single(r => r.Status == 201).Expect(201);
+        Assert.Equal("2", (await Api.Get("/v1/billing/subscription", owner)).Expect(200).S("usage.stores"));
+    }
+
     /// <summary>A company read only sees and changes its plan, but writes nothing else; a trial extended gives the writes back</summary>
     [Fact]
     public async Task AReadOnlyCompanyOnlyReads()
@@ -393,6 +408,14 @@ public sealed class InvoiceTests(ApiFixture fixture)
         (await Api.Post("/v1/platform/invoices/" + invoices.S("0.id") + "/mark-paid", new { note = "Boleto" }, op)).Expect(200);
         await Api.Cycle(o.CompanyId, future.AddHours(1));
         (await Api.Post(trial, new { trialEndsAt = Rfc3339(future.AddHours(48)) }, op)).Problem(409, "not_trialing");
+    }
+
+    [Fact]
+    public async Task TheWebhookNeedsASigningSecret()
+    {
+        await using var api = await fixture.Start("MERCADOPAGO_ACCESS_TOKEN", "test-only",
+            "MERCADOPAGO_API_URL", "http://127.0.0.1:1", "MERCADOPAGO_WEBHOOK_SECRET", "");
+        (await FakeMercadoPago.Notify(api, "1", "1", "x")).Problem(503, "billing_unavailable");
     }
 
     /// <summary>Without the token of Mercado Pago, its webhook is off too</summary>

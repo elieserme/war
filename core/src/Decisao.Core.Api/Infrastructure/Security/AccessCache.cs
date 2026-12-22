@@ -57,7 +57,7 @@ public sealed record CallerContext(
                       permission != "billing.manage";
 
         if (Access.ReadOnly && isWrite)
-            throw ProblemException.Forbidden("subscription_read_only", "A assinatura da empresa está em modo somente leitura.");
+            throw new ProblemException(402, "subscription_read_only", "Pagamento necessário", "A assinatura da empresa está em modo somente leitura.");
     }
 
     public bool HasStoreRestriction => !Access.Owner && Access.StoreIds.Length > 0;

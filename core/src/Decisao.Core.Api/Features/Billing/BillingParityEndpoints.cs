@@ -390,6 +390,8 @@ public static partial class BillingParityEndpoints
         CancellationToken ct)
     {
         var logger = loggerFactory.CreateLogger("Decisao.Core.Billing.Webhook");
+        if (string.IsNullOrWhiteSpace(settings.MercadoPagoAccessToken) || string.IsNullOrWhiteSpace(settings.MercadoPagoWebhookSecret))
+            throw BillingUnavailable();
 
         string raw;
         using (var reader = new StreamReader(ctx.Request.Body, Encoding.UTF8))
@@ -432,15 +434,9 @@ public static partial class BillingParityEndpoints
         var requestId = ctx.Request.Headers["x-request-id"].ToString();
         var signature = ctx.Request.Headers["x-signature"].ToString();
 
-        // Verify HMAC-SHA256 x-signature when MERCADOPAGO_WEBHOOK_SECRET is configured
-        if (!string.IsNullOrEmpty(settings.MercadoPagoWebhookSecret))
-        {
-            if (!IsWebhookSignatureValid(settings.MercadoPagoWebhookSecret, signature, requestId, dataId))
-            {
-                throw new ProblemException(401, "invalid_signature", "Assinatura inválida",
-                    "A assinatura da notificação não confere.");
-            }
-        }
+        if (!IsWebhookSignatureValid(settings.MercadoPagoWebhookSecret, signature, requestId, dataId))
+            throw new ProblemException(401, "invalid_signature", "Assinatura inválida",
+                "A assinatura da notificação não confere.");
 
         if (topic == "payment" && dataId.Length > 0 && (dataId.Length > 30 || !dataId.All(char.IsAsciiDigit)))
             throw ProblemException.BadRequest("Identificador de pagamento inválido.");
@@ -497,19 +493,10 @@ public static partial class BillingParityEndpoints
             {
                 note = "ignored";
             }
-            else if (!string.IsNullOrEmpty(settings.MercadoPagoAccessToken))
+            else
             {
                 var payment = await MpGetPaymentAsync(settings, dataId, ct);
                 note = await SyncPaymentAsync(db, settings, accesses, logger, payment, ct);
-            }
-            else
-            {
-                // Fallback when MercadoPagoAccessToken is not configured (e.g. offline/sandbox webhook delivery)
-                var inlinePayment = TryParseInlineWebhookPayment(body, dataEl, dataId);
-                if (inlinePayment is not null)
-                    note = await SyncPaymentAsync(db, settings, accesses, logger, inlinePayment, ct);
-                else
-                    note = "mercadopago_unconfigured";
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1451,50 +1438,6 @@ public static partial class BillingParityEndpoints
             TicketUrl: FieldText(txData, "ticket_url"));
     }
 
-    private static MpPayment? TryParseInlineWebhookPayment(JsonElement body, JsonElement dataEl, string dataId)
-    {
-        static string Field(JsonElement el, string name) =>
-            el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v)
-                ? v.ValueKind switch
-                {
-                    JsonValueKind.String => v.GetString() ?? string.Empty,
-                    JsonValueKind.Number => v.GetRawText(),
-                    _ => string.Empty
-                }
-                : string.Empty;
-
-        var extRef = Field(dataEl, "external_reference");
-        if (extRef.Length == 0) extRef = Field(body, "external_reference");
-        var status = Field(dataEl, "status");
-        if (status.Length == 0) status = Field(body, "status");
-
-        if (extRef.Length == 0 || status.Length == 0)
-            return null;
-
-        var amtRaw = Field(dataEl, "transaction_amount");
-        if (amtRaw.Length == 0) amtRaw = Field(body, "transaction_amount");
-        var amount = decimal.TryParse(amtRaw, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0m;
-
-        var methodId = Field(dataEl, "payment_method_id");
-        if (methodId.Length == 0) methodId = Field(body, "payment_method_id");
-        var typeId = Field(dataEl, "payment_type_id");
-        if (typeId.Length == 0) typeId = Field(body, "payment_type_id");
-
-        return new MpPayment(
-            Id: dataId,
-            Status: status,
-            StatusDetail: Field(dataEl, "status_detail"),
-            ExternalReference: extRef,
-            TransactionAmount: amount,
-            PaymentTypeId: typeId,
-            PaymentMethodId: methodId,
-            DateApproved: DateTimeOffset.UtcNow,
-            DateOfExpiration: null,
-            QrCode: string.Empty,
-            QrCodeBase64: string.Empty,
-            TicketUrl: string.Empty);
-    }
-
     internal static bool IsWebhookSignatureValid(string secret, string signature, string requestId, string dataId)
     {
         if (string.IsNullOrEmpty(secret) || string.IsNullOrEmpty(signature))
@@ -1771,7 +1714,7 @@ public static partial class BillingParityEndpoints
         ["sortOrder"] = p.SortOrder
     };
 
-    private static async Task<JsonObject> BuildSubscriptionViewAsync(
+    internal static async Task<JsonObject> BuildSubscriptionViewAsync(
         NpgsqlConnection conn,
         string companyId,
         DateTimeOffset now,
@@ -2051,7 +1994,7 @@ public static partial class BillingParityEndpoints
             select
                 (select count(*) from membership where tenant_id = public.core_tenant($1) and status = 'active')
                 + (select count(*) from invitation where company_id = $1 and status = 'pending' and expires_at > $2),
-                (select count(*) from store where tenant_id = public.core_tenant($1))
+                (select count(*) from store where tenant_id = public.core_tenant($1) and deleted_at is null)
             """, conn, tx);
         cmd.Parameters.AddWithValue(companyId);
         cmd.Parameters.AddWithValue(now);

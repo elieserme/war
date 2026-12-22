@@ -20,7 +20,8 @@ public sealed record BillingPlanResponse(
     [property: JsonPropertyName("active")] bool Active,
     [property: JsonPropertyName("public")] bool Public,
     [property: JsonPropertyName("isDefault")] bool IsDefault,
-    [property: JsonPropertyName("sortOrder")] int SortOrder);
+    [property: JsonPropertyName("sortOrder")] int SortOrder,
+    [property: JsonPropertyName("companies"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Companies = null);
 
 public sealed record BillingUsageSummary(
     [property: JsonPropertyName("users")] long Users,
@@ -97,74 +98,9 @@ public static class BillingEndpoints
     private static async Task<IResult> GetSubscriptionAsync(HttpContext ctx, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
-        var sub = await db.ReadGlobalAsync(async (conn, token) =>
-        {
-            await using var cmd = new NpgsqlCommand("""
-                select s.created_at, s.status, s.trial_ends_at, s.period_start, s.period_end,
-                       s.last_paid_at, s.discount_percent, s.discount_until,
-                       p.id, p.code, p.name, p.description, p.price, p.max_users, p.max_stores,
-                       p.max_fiscal_documents, p.active, p.public, p.is_default, p.sort_order
-                from subscription s
-                join plan p on p.id = s.plan_id
-                where s.company_id = $1
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-
-            BillingSubscriptionResponse? result = null;
-            await using (var r = await cmd.ExecuteReaderAsync(token))
-            {
-                if (await r.ReadAsync(token))
-                {
-                    var plan = new BillingPlanResponse(
-                        r.GetGuid(8).ToString(),
-                        r.GetString(9),
-                        r.GetString(10),
-                        r.IsDBNull(11) ? null : r.GetString(11),
-                        r.GetDecimal(12),
-                        r.IsDBNull(13) ? null : r.GetInt32(13),
-                        r.IsDBNull(14) ? null : r.GetInt32(14),
-                        r.IsDBNull(15) ? null : r.GetInt32(15),
-                        r.GetBoolean(16),
-                        r.GetBoolean(17),
-                        r.GetBoolean(18),
-                        r.GetInt32(19));
-
-                    result = new BillingSubscriptionResponse(
-                        CreatedAt: FormatInstant(r.GetFieldValue<DateTimeOffset>(0)),
-                        ReadOnly: r.GetString(1) == "read_only",
-                        Status: r.GetString(1),
-                        Plan: plan,
-                        TrialEndsAt: r.IsDBNull(2) ? null : FormatInstant(r.GetFieldValue<DateTimeOffset>(2)),
-                        PeriodStart: r.IsDBNull(3) ? null : FormatInstant(r.GetFieldValue<DateTimeOffset>(3)),
-                        PeriodEnd: r.IsDBNull(4) ? null : FormatInstant(r.GetFieldValue<DateTimeOffset>(4)),
-                        LastPaidAt: r.IsDBNull(5) ? null : FormatInstant(r.GetFieldValue<DateTimeOffset>(5)),
-                        DiscountPercent: r.IsDBNull(6) ? null : r.GetDecimal(6),
-                        DiscountUntil: r.IsDBNull(7) ? null : FormatInstant(r.GetFieldValue<DateTimeOffset>(7)),
-                        Usage: new BillingUsageSummary(0, 0, 0));
-                }
-            }
-
-            if (result is null)
-                throw ProblemException.NotFound("Assinatura");
-
-            // Usage counters for the company
-            await using var usageCmd = new NpgsqlCommand("""
-                select
-                    (select count(*) from membership where tenant_id = public.core_tenant($1) and status = 'active' and deleted_at is null)
-                    + (select count(*) from invitation where company_id = $1 and status = 'pending' and expires_at > now()),
-                    (select count(*) from store where tenant_id = public.core_tenant($1) and deleted_at is null),
-                    (select count(*) from fiscal_document where tenant_id = public.core_tenant($1) and deleted_at is null and created_at >= date_trunc('month', now()))
-                """, conn);
-            usageCmd.Parameters.AddWithValue(caller.CompanyId);
-            await using var ur = await usageCmd.ExecuteReaderAsync(token);
-            await ur.ReadAsync(token);
-            return result with
-            {
-                Usage = new BillingUsageSummary(ur.GetInt64(0), ur.GetInt64(1), ur.GetInt64(2))
-            };
-        }, ct);
-
-        return Results.Json(sub, AppJsonContext.Default.BillingSubscriptionResponse);
+        var sub = await db.ReadAsync(caller.CompanyId, (conn, token) =>
+            BillingParityEndpoints.BuildSubscriptionViewAsync(conn, caller.CompanyId, DateTimeOffset.UtcNow, token), ct);
+        return Results.Json(sub, AppJsonContext.Default.JsonObject);
     }
 
     private static async Task<IResult> ListInvoicesAsync(HttpContext ctx, DbSession db, CancellationToken ct)

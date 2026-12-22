@@ -354,18 +354,58 @@ public static class PlatformEndpoints
         {
             await using var cmd = new NpgsqlCommand("""
                 select id, code, name, description, price, max_users, max_stores, max_fiscal_documents,
-                       active, public, is_default, sort_order
+                       active, public, is_default, sort_order, (select count(*) from subscription s where s.plan_id = plan.id)
                 from plan
                 order by sort_order asc, price asc
                 """, conn);
             var list = new List<BillingPlanResponse>();
             await using var r = await cmd.ExecuteReaderAsync(token);
             while (await r.ReadAsync(token))
-                list.Add(BillingEndpoints.ReadPlan(r));
+                list.Add(BillingEndpoints.ReadPlan(r) with { Companies = r.GetInt64(12) });
             return list.ToArray();
         }, ct);
 
         return Results.Json(plans, AppJsonContext.Default.BillingPlanResponseArray);
+    }
+
+    private static async Task ValidatePlanAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid id,
+        UpsertPlanRequest req, CancellationToken ct)
+    {
+        var code = req.Code?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(code) || code.Length > 50 || code.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_')))
+            throw ProblemException.Invalid("code", "Código de plano inválido.");
+        if (string.IsNullOrWhiteSpace(req.Name) || req.Name.Trim().Length > 100)
+            throw ProblemException.Invalid("name", "Informe o nome do plano.");
+        if (req.Price is < 0 or > 9999999 || decimal.Round(req.Price, 2) != req.Price)
+            throw ProblemException.Invalid("price", "Preço inválido.");
+        if (req.MaxUsers is < 1) throw ProblemException.Invalid("maxUsers", "Informe um limite positivo.");
+        if (req.MaxStores is < 1) throw ProblemException.Invalid("maxStores", "Informe um limite positivo.");
+        if (req.MaxFiscalDocuments is < 1) throw ProblemException.Invalid("maxFiscalDocuments", "Informe um limite positivo.");
+        if (req.IsDefault && (!req.Active || !req.Public))
+            throw ProblemException.Invalid("isDefault", "O plano padrão precisa estar ativo e público.");
+
+        // Serializa trocas de plano padrão sem bloquear consultas ao catálogo.
+        await using var catalog = new NpgsqlCommand("lock table public.plan in share row exclusive mode", conn, tx);
+        await catalog.ExecuteNonQueryAsync(ct);
+        await using var check = new NpgsqlCommand("""
+            select exists(select 1 from public.plan where code = $1 and id <> $2),
+                   exists(select 1 from public.plan where id = $2 and is_default)
+            """, conn, tx);
+        check.Parameters.AddWithValue(code);
+        check.Parameters.AddWithValue(id);
+        await using (var row = await check.ExecuteReaderAsync(ct))
+        {
+            await row.ReadAsync(ct);
+            if (row.GetBoolean(0)) throw ProblemException.Conflict("duplicate", "Código de plano já cadastrado.");
+            if (row.GetBoolean(1) && !req.IsDefault)
+                throw ProblemException.Invalid("isDefault", "Defina outro plano como padrão primeiro.");
+        }
+        if (!req.IsDefault) return;
+        await using var reset = new NpgsqlCommand("""
+            update public.plan set is_default = false, updated_at = now() where is_default and id <> $1
+            """, conn, tx);
+        reset.Parameters.AddWithValue(id);
+        await reset.ExecuteNonQueryAsync(ct);
     }
 
     private static async Task<IResult> CreatePlanAsync(
@@ -379,6 +419,7 @@ public static class PlatformEndpoints
 
         var plan = await db.WriteGlobalAsync(async (conn, tx, token) =>
         {
+            await ValidatePlanAsync(conn, tx, id, req, token);
             var now = DateTimeOffset.UtcNow;
             await using var cmd = new NpgsqlCommand("""
                 insert into plan (
@@ -426,6 +467,7 @@ public static class PlatformEndpoints
         var operatorId = await RequirePlatformOperatorAsync(ctx, db, ct);
         var plan = await db.WriteGlobalAsync(async (conn, tx, token) =>
         {
+            await ValidatePlanAsync(conn, tx, id, req, token);
             var now = DateTimeOffset.UtcNow;
             await using var cmd = new NpgsqlCommand("""
                 update plan

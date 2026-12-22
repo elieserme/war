@@ -1373,7 +1373,7 @@ internal static class PlatformBillingLogic
             select
                 (select count(*) from membership where tenant_id = public.core_tenant($1) and status = 'active')
                 + (select count(*) from invitation where company_id = $1 and status = 'pending' and expires_at > $2),
-                (select count(*) from store where tenant_id = public.core_tenant($1)),
+                (select count(*) from store where tenant_id = public.core_tenant($1) and deleted_at is null),
                 (select count(*) from fiscal_document where tenant_id = public.core_tenant($1) and created_at >= $3)
                 + (select count(*) from fiscal_event where tenant_id = public.core_tenant($1) and created_at >= $3),
                 (select coalesce(sum(amount), 0) from company_credit where company_id = $1)
