@@ -41,9 +41,8 @@ services:
       dockerfile: Dockerfile.worker
     environment:
       FISCAL_WORKER_PORT: 8085
-      FISCAL_WORKER_SECRET: dev-worker-secret
-    ports:
-      - "127.0.0.1:8085:8085"
+      FISCAL_WORKER_LISTEN_ANY: "true"
+      FISCAL_WORKER_SECRET: ${FISCAL_WORKER_SECRET:-dev-worker-secret}
 
   mailpit:
     image: axllent/mailpit:v1.20.0
@@ -68,7 +67,7 @@ services:
     environment:
       DATABASE_URL: postgres://core_app:core_local@database:5432/decisao
       FISCAL_WORKER_URL: http://fiscal-worker:8085
-      FISCAL_WORKER_SECRET: dev-worker-secret
+      FISCAL_WORKER_SECRET: ${FISCAL_WORKER_SECRET:-dev-worker-secret}
       MAIL_MOCK: "false"
       SMTP_HOST: mailpit
       SMTP_PORT: 1025

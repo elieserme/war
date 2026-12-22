@@ -1,3 +1,4 @@
+extern alias FiscalWorker;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -191,10 +192,9 @@ public sealed class CoreFoundationTests
     [Fact]
     public void LocalNfseService_LooksUpMunicipalitiesLocally()
     {
-        var svc = new LocalNfseService(new AppSettings(), NullLogger<LocalNfseService>.Instance);
-        var sp = svc.LookupCity("3550308"); // São Paulo
-        Assert.True(sp.Supported);
-        Assert.True(sp.NationalPatternSupported);
+        var sp = FiscalWorker::Decisao.Core.FiscalWorker.Services.MunicipalNfse.City(new(3550308));
+        Assert.True(sp.Count > 0);
+        Assert.Equal("SP", sp.State);
         Assert.NotNull(sp.Provider);
     }
 

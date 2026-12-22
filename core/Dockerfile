@@ -7,6 +7,7 @@ RUN apt-get update \
 
 WORKDIR /src
 COPY Directory.Build.props global.json ./
+COPY src/Municipal.cs src/
 COPY src/Decisao.Core.Api/ src/Decisao.Core.Api/
 
 WORKDIR /src/src/Decisao.Core.Api

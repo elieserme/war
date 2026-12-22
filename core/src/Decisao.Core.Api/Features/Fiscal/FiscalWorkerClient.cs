@@ -1,3 +1,4 @@
+using Decisao.Core.Municipal;
 using System.Diagnostics;
 using System.Net.Http.Json;
 using Decisao.Core.Api.Infrastructure.Configuration;
@@ -7,11 +8,7 @@ using Decisao.Core.Api.Infrastructure.Serialization;
 
 namespace Decisao.Core.Api.Features.Fiscal;
 
-/// <summary>
-/// Resilient HTTP client (Polly v8 via Microsoft.Extensions.Http.Resilience) talking to the
-/// local isolated JIT worker (Decisao.Core.FiscalWorker + Unimake.DFe) for NF-e / NFC-e operations.
-/// Health pings use a dedicated fast no-retry HttpClient with a short 5s cache so /health never blocks.
-/// </summary>
+// Repetir um POST após timeout pode emitir o mesmo documento duas vezes.
 public sealed class FiscalWorkerClient
 {
     public const string HealthClientName = "FiscalWorkerHealth";
@@ -41,7 +38,7 @@ public sealed class FiscalWorkerClient
 
     public async Task<bool> PingAsync(CancellationToken ct = default)
     {
-        if (string.IsNullOrEmpty(_settings.FiscalWorkerUrl))
+        if (string.IsNullOrEmpty(_settings.FiscalWorkerUrl) || string.IsNullOrWhiteSpace(_settings.FiscalWorkerSecret))
             return false;
 
         var lastTs = Volatile.Read(ref _lastPingTimestamp);
@@ -123,6 +120,14 @@ public sealed class FiscalWorkerClient
             "Inutilizar",
             ct);
 
+    public Task<MunicipalCity> CityAsync(int ibge, CancellationToken ct) =>
+        PostJsonAsync("/internal/nfse/city", new CityQuery(ibge), AppJsonContext.Default.CityQuery,
+            AppJsonContext.Default.MunicipalCity, "City", ct);
+
+    public Task<MunicipalResult> MunicipalAsync(MunicipalRequest request, CancellationToken ct) =>
+        PostJsonAsync("/internal/nfse/execute", request, AppJsonContext.Default.MunicipalRequest,
+            AppJsonContext.Default.MunicipalResult, request.Action, ct);
+
     private async Task<TResp> PostJsonAsync<TReq, TResp>(
         string path,
         TReq payload,
@@ -131,6 +136,9 @@ public sealed class FiscalWorkerClient
         string operation,
         CancellationToken ct)
     {
+        if (string.IsNullOrEmpty(_settings.FiscalWorkerUrl) || string.IsNullOrWhiteSpace(_settings.FiscalWorkerSecret))
+            throw ProblemException.Unavailable("fiscal_worker_unavailable", "Worker fiscal indisponível",
+                "Configure o endereço e o segredo do worker fiscal.");
         try
         {
             using var req = CreateRequest(HttpMethod.Post, path);
@@ -142,7 +150,7 @@ public sealed class FiscalWorkerClient
                 throw ProblemException.Unavailable(
                     "fiscal_worker_error",
                     "Falha no worker fiscal local",
-                    $"O worker local de NF-e/NFC-e respondeu HTTP {(int)resp.StatusCode} em {operation}.");
+                    $"O worker local fiscal respondeu HTTP {(int)resp.StatusCode} em {operation}.");
             }
 
             var result = await resp.Content.ReadFromJsonAsync(respTypeInfo, ct);
@@ -152,13 +160,13 @@ public sealed class FiscalWorkerClient
         {
             throw;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             ApiLog.FiscalWorkerFailed(_logger, ex, operation);
             throw ProblemException.Unavailable(
                 "fiscal_worker_unavailable",
                 "Worker fiscal local indisponível",
-                "Não foi possível conectar ao Decisao.Core.FiscalWorker para operação de NF-e/NFC-e.");
+                "Não foi possível conectar ao Decisao.Core.FiscalWorker para operação fiscal.");
         }
     }
 

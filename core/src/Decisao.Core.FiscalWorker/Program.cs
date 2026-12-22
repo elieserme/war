@@ -1,3 +1,4 @@
+using Decisao.Core.Municipal;
 using Decisao.Core.FiscalWorker.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -7,27 +8,27 @@ var sharedSecret = (Environment.GetEnvironmentVariable("FISCAL_WORKER_SECRET") ?
 
 builder.WebHost.ConfigureKestrel(options =>
 {
-    options.ListenLocalhost(port);
+    if (Environment.GetEnvironmentVariable("FISCAL_WORKER_LISTEN_ANY") == "true")
+        options.ListenAnyIP(port);
+    else
+        options.ListenLocalhost(port);
 });
 
 builder.Services.AddSingleton<UnimakeNfeService>();
 
 var app = builder.Build();
 
-// Local internal secret guard (when configured)
-if (!string.IsNullOrEmpty(sharedSecret))
+app.Use(async (ctx, next) =>
 {
-    app.Use(async (ctx, next) =>
+    if (string.IsNullOrWhiteSpace(sharedSecret) ||
+        !ctx.Request.Headers.TryGetValue("X-Fiscal-Worker-Secret", out var provided) ||
+        provided.Count != 1 || !string.Equals(provided[0], sharedSecret, StringComparison.Ordinal))
     {
-        if (!ctx.Request.Headers.TryGetValue("X-Fiscal-Worker-Secret", out var provided) ||
-            !string.Equals(provided.FirstOrDefault(), sharedSecret, StringComparison.Ordinal))
-        {
-            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return;
-        }
-        await next(ctx);
-    });
-}
+        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
+    }
+    await next(ctx);
+});
 
 var internalGroup = app.MapGroup("/internal");
 
@@ -48,5 +49,8 @@ internalGroup.MapPost("/nfe/cce", (CceNfeRequest req, UnimakeNfeService service)
 
 internalGroup.MapPost("/nfe/inutilizar", (InutilizarNfeRequest req, UnimakeNfeService service) =>
     Results.Ok(service.Inutilizar(req)));
+
+internalGroup.MapPost("/nfse/city", (CityQuery req) => Results.Ok(MunicipalNfse.City(req)));
+internalGroup.MapPost("/nfse/execute", MunicipalNfse.SendAsync);
 
 app.Run();

@@ -51,7 +51,7 @@ A lista abaixo registra o escopo do porte original. O plano acompanha os testes 
   - [x] Auth (`/v1/auth/signup`, `signin`, `refresh`, `signout`, `me`, `change-password`, `switch-tenant`, `sessions`, `/v1/companies/current`) + Seeder + Catálogo de 173 permissões
   - [x] Users (`/v1/users`, `/v1/roles`, `/v1/permissions` via `Dapper.AOT`)
   - [x] Cadastros Base (`/v1/colors`, `/v1/units`, `/v1/brands` + modelos, `/v1/stores`, `/v1/warehouses`, `/v1/product-categories` + `/tree`, `/v1/payment-methods`, `/v1/payment-terms`, `/v1/cost-centers`, `/v1/financial-categories`, `/v1/financial-accounts`)
-  - [x] Camada Fiscal Local (`/v1/fiscal/status`, `settings`, `certificate`, `cities/{ibge}`, `danfse/preview` com Typst) + `OpenAC.Net.NFSe` / `OpenAC.Net.NFSe.Nacional` + `Decisao.Core.FiscalWorker` (`Unimake.DFe` + Polly v8)
+  - [x] Camada Fiscal Local (`/v1/fiscal/status`, `settings`, `certificate`, `cities/{ibge}`, `danfse/preview` com Typst) + `Decisao.Core.FiscalWorker` JIT com `Unimake.DFe` e adaptador municipal `OpenAC.Net.NFSe`
 - [x] **Fase 2 — Cadastros Avançados, Storage & Estoque**
   - [x] Storage AOT zero-reflexão (`MemoryFileStorage` + `S3SigV4FileStorage` AWS SigV4 puro BCL) e `ImageService` (PNG/JPEG/WebP)
   - [x] Parceiros (`/v1/partners` CRUD + endereços/contatos + `/lookup` + `/{id}/summary`)
@@ -72,7 +72,7 @@ A lista abaixo registra o escopo do porte original. O plano acompanha os testes 
   - [x] Utilitários: `/v1/utils/cep/{cep}`, `/v1/utils/cnpj/{cnpj}`, `/v1/utils/ibge/cities`, `/v1/utils/banks` (Polly v8 + cache) e `/v1/enums`
 - [x] **Fase 5 — Fiscal Completo, Sync, Suporte, Billing, Plataforma & Jobs**
   - [x] Worker Fiscal Local (`Decisao.Core.FiscalWorker` + `Unimake.DFe`): `/internal/nfe/status`, `/internal/nfe/emit` (NF-e 55 / NFC-e 65), `/internal/nfe/cancel` (110111), `/internal/nfe/cce` (110110), `/internal/nfe/inutilizar`
-  - [x] Documentos & Eventos Fiscais: `/v1/fiscal/documents` (lista, detalhe, `/xml`, `/pdf` DANFE/DANFSe Typst), `/v1/sales-orders/{id}/nfe`, `/v1/sales-orders/{id}/nfce`, `/v1/service-orders/{id}/nfse` (`OpenAC.Net.NFSe` local), `/cancel`, `/cce`, `/v1/fiscal/inutilizacoes`, `/v1/fiscal/events`, cofre de certificado A1 selado (AES-256-GCM) em `IFileStorage`
+  - [x] Documentos & Eventos Fiscais: `/v1/fiscal/documents` (lista, detalhe, `/xml`, `/pdf` DANFE/DANFSe Typst), `/v1/sales-orders/{id}/nfe`, `/v1/sales-orders/{id}/nfce`, `/v1/service-orders/{id}/nfse` (worker JIT), `/cancel`, `/cce`, `/v1/fiscal/inutilizacoes`, `/v1/fiscal/events`, cofre de certificado A1 selado (AES-256-GCM) em `IFileStorage`
   - [x] Sync & Dispositivos: `/v1/sync/bootstrap`, `/v1/sync/changes`, `/v1/sync/events` (SSE tempo real com `SyncEventHub` + heartbeat), `/v1/sync/devices`
   - [x] Suporte, Contato, Billing & Plataforma: `/v1/support/tickets` + mensagens/fechamento, `/v1/contact` público, `/v1/billing/plans`, `/v1/billing/subscription`, `/v1/billing/invoices`, `/v1/platform/auth/signin`, `/v1/platform/companies` (`suspend`/`activate`), `/v1/platform/plans`
   - [x] Background Jobs (`ApiBackgroundJobs`): `PeriodicTimer` + PostgreSQL `pg_try_advisory_lock` (expiração de orçamentos, limpeza de tokens/sessões expirados, monitoramento de vencimento de certificados A1)
@@ -97,3 +97,9 @@ export PATH="$HOME/.local/bin:$PATH"
 ```
 
 O template versionado `src/Decisao.Core.Api/Templates/report.typ` recebe JSON e logotipo em um diretório temporário privado. O template fiscal.typ gera as prévias fiscais. Os endpoints de impressão de pedidos e ordens de serviço preservam o JSON usado pelos clientes.
+
+## Validação fiscal isolada
+
+Configure o mesmo segredo aleatório em `FISCAL_WORKER_SECRET` nos dois processos. A API usa `FISCAL_WORKER_URL` (padrão `http://127.0.0.1:8085`). O worker exige autenticação inclusive em `/internal/health`. Use `FISCAL_WORKER_LISTEN_ANY=true` apenas na rede privada de contêineres. O Compose de desenvolvimento não publica a porta do worker. Use certificados de teste e um transporte protegido fora do host local.
+
+O worker usa Unimake.DFe para NF-e e NFC-e. Mantém temporariamente OpenAC.Net.NFSe para municípios até validar os provedores equivalentes e o padrão nacional em homologação. A consulta do catálogo por IBGE não comprova homologação. O cliente HTTP não repete emissões automaticamente. Após perda da resposta, confira o RPS na prefeitura antes de decidir sobre reenvio.
