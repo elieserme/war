@@ -6,8 +6,10 @@ namespace Decisao.Tests;
 
 public sealed class AuthorizationRouteTests
 {
+    /// <summary>Builds a synthetic model 55 key for the selected jurisdiction.</summary>
     private static string Key(string code) => code + new string('0',18) + "55" + new string('0',12) + "1" + new string('0',9);
 
+    /// <summary>Ensures an unsupported route cannot silently select another authorizer.</summary>
     [Fact]
     public void NoFallbackForUnknownStateModelOrContingency()
     {
@@ -18,6 +20,7 @@ public sealed class AuthorizationRouteTests
             Assert.Throws<InvalidDataException>(() => SefazXml.Request(FiscalAction.Status,key,""));
     }
 
+    /// <summary>Checks that protocol queries retain the correct service URL and SOAP namespace.</summary>
     [Theory]
     [InlineData("13","/services2/services/NfeConsulta4")]
     [InlineData("51","/nfews/v2/services/NfeConsulta4")]
@@ -33,6 +36,7 @@ public sealed class AuthorizationRouteTests
         Assert.Contains("NFeConsultaProtocolo4/nfeConsultaNF",request.Content!.Headers.ContentType!.ToString());
     }
 
+    /// <summary>Rejects another state's status even when the endpoint is shared.</summary>
     [Fact]
     public void StatusFromAnotherStateOnSameVirtualAuthorizerIsRejected()
     {

@@ -6,6 +6,7 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Selects sales eligible for the report under the reader's permissions.</summary>
     private IQueryable<Decisao.Domain.Commercial.Sale> ReportSales()
     {
         Require("reports.sales");
@@ -19,6 +20,7 @@ internal sealed partial class CatalogService
         return sales;
     }
 
+    /// <summary>Ranks sold products using historical package data and accounting for returns.</summary>
     internal async Task<IResult> ProductRanking()
     {
         var sales = ReportSales();

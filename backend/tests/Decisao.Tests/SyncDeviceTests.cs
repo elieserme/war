@@ -7,6 +7,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Verifies persistent device numbers, company isolation and revocation.</summary>
     [Fact]
     public async Task SyncDeviceNumbersAreStableScopedAndRevocable()
     {

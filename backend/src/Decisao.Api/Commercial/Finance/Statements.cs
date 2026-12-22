@@ -7,6 +7,7 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Validates the date range used by account statements.</summary>
     private (DateOnly From, DateOnly To) Period()
     {
         var start = FinanceDate("dateFrom") ?? new DateOnly(Today.Year, Today.Month, 1);
@@ -15,6 +16,7 @@ internal sealed partial class CatalogService
         return (start, end);
     }
 
+    /// <summary>Returns the selected account's postings and balances for the period.</summary>
     internal async Task<IResult> Statement(Guid id)
     {
         Require("financial_accounts.read");
@@ -25,7 +27,9 @@ internal sealed partial class CatalogService
         var opening = (bank.OpeningDate <= from ? bank.OpeningBalance : 0) + await q.Where(x => x.Date < from).SumAsync(x => x.Delta, Ct);
         var added = bank.OpeningDate > from && bank.OpeningDate <= to ? bank.OpeningBalance : 0;
         var lines = await q.Where(x => x.Date >= from && x.Date <= to).OrderBy(x => x.Date).ThenBy(x => x.Id).ToListAsync(Ct);
-        return Results.Ok(new { accountId = id, openingBalance = Money(opening),
+        var reversedTransactionIds = await q.Where(x => x.Date >= from && x.Date <= to &&
+            q.Any(r => r.ReversalOf == x.Id)).Select(x => x.Id).ToArrayAsync(Ct);
+        return Results.Ok(new { accountId = id, bank.Name, reversedTransactionIds, openingBalance = Money(opening),
             credits = Money(lines.Sum(x => Math.Max(0, x.Delta))), debits = Money(lines.Sum(x => Math.Max(0, -x.Delta))),
             openingAdjustment = Money(added), closingBalance = Money(opening + added + lines.Sum(x => x.Delta)), transactions = lines.Select(EntryView) });
     }
@@ -35,6 +39,7 @@ internal sealed partial class CatalogService
         @"<\s*(STMTTRN|FITID|TRNAMT|DTPOSTED|ACCTID|CURDEF|BANKID|STMTRS|CCSTMTRS)\s*>\s*([^<]*)",
         RegexOptions.NonBacktracking | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2));
 
+    /// <summary>Reads OFX transactions and uses bank identifiers to recognize repeated imports.</summary>
     internal async Task<IResult> ImportOfx(ImportInput input)
     {
         Require("financial_transactions.create");
@@ -46,6 +51,7 @@ internal sealed partial class CatalogService
         var lines = new Dictionary<string,BankLine>();
         int statements = 0, duplicates = 0;
         bool started = false;
+        // Closes the current OFX transaction before reading the next one.
         void Finish()
         {
             if (!started) return;
@@ -93,7 +99,9 @@ internal sealed partial class CatalogService
         return Results.Ok(new { imported = lines.Count, duplicates });
     }
 
+    /// <summary>Includes the matched cash entry alongside the bank transaction.</summary>
     private static object LineView(BankLine b) => new { b.Id, b.AccountId, b.FitId, b.Date, amount = Money(b.Amount), transactionId = b.EntryId };
+    /// <summary>Lists imported lines for bank reconciliation.</summary>
     internal async Task<IResult> BankLines()
     {
         Require("financial_transactions.read");
@@ -103,6 +111,7 @@ internal sealed partial class CatalogService
         return Results.Ok((await StockPage(q.OrderBy(x => x.Date).ThenBy(x => x.Id))).Select(LineView));
     }
 
+    /// <summary>Links an imported bank line to its corresponding ledger entry.</summary>
     internal async Task<IResult> MatchBank(Guid id, MatchInput input)
     {
         Require("financial_transactions.create");

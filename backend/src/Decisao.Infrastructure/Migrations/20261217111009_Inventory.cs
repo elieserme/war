@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261217111009_Inventory : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Introduces warehouse balances, stock movements and inventory documents.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropIndex(
@@ -466,6 +467,7 @@ public partial class _20261217111009_Inventory : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes inventory enforcement and stock history.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("DROP TRIGGER movement_append_only ON inventory.movement; DROP FUNCTION inventory.immutable_movement();");

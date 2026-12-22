@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261217170019_TaxDetermination : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Adds versioned tax rules and saved assessments.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.EnsureSchema(
@@ -112,6 +113,7 @@ public partial class _20261217170019_TaxDetermination : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Drops the fiscal calculation history and its supporting rule versions.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

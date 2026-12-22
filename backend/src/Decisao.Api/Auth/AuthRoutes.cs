@@ -19,6 +19,7 @@ internal sealed record Factor(string? Code, string? Challenge = null);
 
 internal static class AuthRoutes
 {
+    /// <summary>Registers identity dependencies required by the HTTP handlers.</summary>
     internal static void Register(WebApplicationBuilder builder)
     {
         var key = Convert.FromBase64String(builder.Configuration["Auth:SigningKey"]
@@ -63,6 +64,7 @@ internal static class AuthRoutes
         });
     }
 
+    /// <summary>Maps account and company-session endpoints to the identity flow.</summary>
     internal static void MapIdentityRoutes(this WebApplication app)
     {
         var api = app.MapGroup("/v1").AddEndpointFilter(async (context, next) =>
@@ -82,6 +84,7 @@ internal static class AuthRoutes
         login.MapPost("/reset-password", (PasswordRequest request, AuthFlow flow) => flow.Reset(request));
         login.MapGet("/invitations/{token}", (string token, AuthFlow flow) => flow.Preview(token));
         login.MapPost("/invitations/{token}/accept", (string token, Acceptance? request, AuthFlow flow) => flow.Accept(token, request));
+        // Account recovery and session management remain accessible while commercial writes are on billing hold.
         var secure = group.MapGroup("").RequireAuthorization().WithMetadata(new AllowedDuringBillingHold());
         secure.MapPost("/change-password", (PasswordRequest request, AuthFlow flow) => flow.ChangePassword(request))
             .RequireRateLimiting("login");

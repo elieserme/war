@@ -21,6 +21,7 @@ internal sealed partial class CatalogService
         ["barcode"] = "products", ["price_list"] = "products", ["price"] = "products"
     };
 
+    /// <summary>Reads the next visible synchronization changes from the supplied cursor.</summary>
     internal async Task<IResult> Changes()
     {
         Require("products.read");
@@ -37,6 +38,7 @@ internal sealed partial class CatalogService
         if (can("cash_sessions.open") || can("cash_sessions.read_all")) entities.Add("cash_session");
         entities.Sort(StringComparer.Ordinal);
         var allowed = await stores.OrderBy(x => x.Id).Select(x => x.Id).ToArrayAsync(Ct);
+        // Bind the cursor to the current visibility rules. A client with different grants needs a new mirror.
         var scopeText = $"catalog-v3|{can("service_orders.view_all")}|{can("sales.view_all")}|{can("cash_sessions.read_all")}|{Tenant}|{Company}|{db.Scope.ActorId}|{profile}|{Costs}|{string.Join(',', entities)}|{string.Join(',', allowed)}";
         var scope = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(scopeText)));
         var protector = protection.CreateProtector("decisao.catalog.cursor.v1", scope);
@@ -96,6 +98,7 @@ internal sealed partial class CatalogService
                 changes.Add(new { entity = row.Entity, op = "upsert", id = row.RecordId, data });
             }
         }
+        // Advance past examined rows even when projection hides them, or a filtered page may repeat indefinitely.
         var end = rows.Count == 0 ? start : rows[^1].Position;
         // Product costs in the offline mirror are supplied per variation and store by stock_balance.
         var cursor = end == start && !string.IsNullOrEmpty(since) ? since :

@@ -8,16 +8,21 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Queries work orders under the current commercial scope.</summary>
     private IQueryable<WorkOrder> Jobs()
     {
         var all = can("service_orders.view_all");
         return Finance<WorkOrder>().Where(x => stores.Any(s => s.Id == x.StoreId) &&
             (all || x.AttendantId == db.Scope.ActorId || x.TechnicianId == db.Scope.ActorId));
     }
+    /// <summary>Resolves one accessible work order by ID.</summary>
     private async Task<WorkOrder> Job(Guid id) =>
         await Jobs().SingleOrDefaultAsync(x => x.Id == id, Ct) ?? throw Missing();
+    /// <summary>Restores the saved work order details for further processing.</summary>
     private static WorkDetails Details(WorkOrder w) => JsonSerializer.Deserialize<WorkDetails>(w.Details)!;
+    /// <summary>Builds the human-readable service order reference.</summary>
     private static string JobCode(WorkOrder w) => $"OS-{w.Number:D6}";
+    /// <summary>Resolves the technician responsible for the work.</summary>
     private async Task<CompanyUser> Technician(Guid id, Guid store)
     {
         // Open the company directory only for this membership lookup.
@@ -38,6 +43,7 @@ internal sealed partial class CatalogService
         }
     }
 
+    /// <summary>Validates intake checklist answers against the expected questions.</summary>
     private async Task<AnswerCopy[]> Answers(Answer[]? input, bool offline)
     {
         input ??= [];
@@ -71,6 +77,7 @@ internal sealed partial class CatalogService
         return result.ToArray();
     }
 
+    /// <summary>Associates received equipment with its service history.</summary>
     private async Task<Equipment[]> Identify(WorkOrder w, Equipment[] equipment)
     {
         if (equipment.Length > 50 || equipment.Any(x => x == null)) throw Invalid("equipments");
@@ -96,12 +103,14 @@ internal sealed partial class CatalogService
         return result.ToArray();
     }
 
+    /// <summary>Converts work order charges into sale input for shared pricing and billing.</summary>
     private static Sale AsSale(WorkOrder w) => new()
     {
         Id = w.Id, ServiceOrderId = w.Id, WarehouseId = w.WarehouseId, StoreId = w.StoreId,
         CustomerId = w.CustomerId, IssueDate = Today, Lines = w.Lines, Status = w.StockReserved ? "confirmed" : "draft"
     };
 
+    /// <summary>Prices parts and services for the current estimate.</summary>
     private async Task<WorkDetails> PriceJob(WorkOrder w, WorkDetails details, WorkItem[] items)
     {
         if (items.Length > 500 || items.Any(x => x == null)) throw Invalid("items");
@@ -140,6 +149,7 @@ internal sealed partial class CatalogService
         return details with { Info = info.ToArray() };
     }
 
+    /// <summary>Persists the intake or revised estimate with offline replay checks.</summary>
     internal async Task<IResult> SaveWork(WorkInput input, Guid? id = null)
     {
         Require(id.HasValue ? "service_orders.update" : "service_orders.create");

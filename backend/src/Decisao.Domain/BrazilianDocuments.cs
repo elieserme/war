@@ -12,6 +12,7 @@ public static partial class Cnpj
         "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
     ];
 
+    /// <summary>Checks the expected shape of the tenant's company identifier.</summary>
     [GeneratedRegex("^[0-9A-Z]{12}[0-9]{2}$")]
     private static partial Regex TenantShape();
 
@@ -36,6 +37,7 @@ public static partial class Cnpj
         return b.ToString();
     }
 
+    /// <summary>Extracts digits before validating a formatted document.</summary>
     public static string OnlyDigits(string value)
     {
         var b = new StringBuilder(value.Length);
@@ -49,8 +51,10 @@ public static partial class Cnpj
         return b.ToString();
     }
 
+    /// <summary>Rejects repeated-digit placeholders during document validation.</summary>
     private static bool AllSame(string text) => text.All(c => c == text[0]);
 
+    /// <summary>Validates the normalized CNPJ and its check digits.</summary>
     public static bool IsValid(string cnpj)
     {
         if (cnpj.Length != 14 || AllSame(cnpj))
@@ -69,6 +73,7 @@ public static partial class Cnpj
         return Digit(cnpj, 12) == cnpj[12] - '0' && Digit(cnpj, 13) == cnpj[13] - '0';
     }
 
+    /// <summary>Computes the next CNPJ check digit from the supplied prefix.</summary>
     private static int Digit(string cnpj, int length)
     {
         int sum = 0, weight = length - 7;
@@ -92,12 +97,14 @@ public static partial class Cnpj
         return value;
     }
 
+    /// <summary>Checks CPF length, repeated digits and check digits.</summary>
     public static bool IsValidCpf(string cpf)
     {
         if (cpf.Length != 11 || AllSame(cpf) || cpf.Any(c => c is < '0' or > '9'))
         {
             return false;
         }
+        // Computes a CPF check digit for the specified prefix length.
         int Check(int length)
         {
             var sum = 0;
@@ -111,6 +118,7 @@ public static partial class Cnpj
         return Check(9) == cpf[9] - '0' && Check(10) == cpf[10] - '0';
     }
 
+    /// <summary>Validates a trade item number against its check digit.</summary>
     public static bool IsValidGtin(string gtin)
     {
         var n = gtin.Length;
@@ -127,7 +135,9 @@ public static partial class Cnpj
         return (10 - sum % 10) % 10 == gtin[n - 1] - '0';
     }
 
+    /// <summary>Checks the state abbreviation against supported Brazilian jurisdictions.</summary>
     public static bool IsValidState(string state) => States.Contains(state);
 
+    /// <summary>Checks the postal code format independently of address lookup.</summary>
     public static bool IsValidZipCode(string zip) => zip.Length == 8 && zip.All(c => c is >= '0' and <= '9');
 }

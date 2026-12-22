@@ -15,9 +15,11 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Locates the mobile contract runner alongside the backend test sources.</summary>
     private static string FiscalScript([CallerFilePath] string file = "") =>
         Path.Combine(Path.GetDirectoryName(file)!, "client-contracts.mjs");
 
+    /// <summary>Runs the mobile fiscal queue against Kestrel with synthetic credentials and lost responses.</summary>
     [Fact]
     public async Task MobileFiscalContract()
     {

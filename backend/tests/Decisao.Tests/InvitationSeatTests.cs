@@ -9,6 +9,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Races invitations in sibling companies and checks that cancellation frees the seat.</summary>
     [Fact]
     public async Task LastInvitationSeatIsSharedAcrossCompaniesAndReleasedOnCancellation()
     {
@@ -35,6 +36,7 @@ public sealed partial class IdentityTests
             await conn.CloseAsync();
             scope = new CompanyScope(tenant,company,actor,Ids.New());
         }
+        // Resolves a grantable role in the selected company.
         async Task<Guid> Role() => Id((await Call(owner,"../roles")).EnumerateArray().Single(x => Value(x,"code") == "seller"));
         const string path = "../users/invitations";
         var roleIds = new[] { await Role() };

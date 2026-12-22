@@ -5,6 +5,7 @@ const { API_PORT, COMPOSE_PROJECT_NAME, PLATFORM_ADMIN_EMAIL, PLATFORM_ADMIN_PAS
 assert.match(COMPOSE_PROJECT_NAME, /^war-verify-[0-9]+$/);
 assert.match(API_PORT, /^\d{4,5}$/);
 const base = 'http://127.0.0.1:' + API_PORT;
+// Reject redirects and unexpected status codes so a proxy fallback cannot pass as a healthy API.
 async function request(path, status, headers = {}, data) {
   const response = await fetch(base + path, {
     method: data ? 'POST' : 'GET', redirect: 'error',
@@ -21,10 +22,12 @@ for (const origin of ['http://localhost:5174', 'http://localhost:5173', 'https:/
 const setup = await request('/v1/platform/auth/signin', 200, {}, {
   email: PLATFORM_ADMIN_EMAIL, password: PLATFORM_ADMIN_PASSWORD,
 });
-assert.equal((await setup.json()).step, 'setup');
+export const enrollment = await setup.json();
+assert.equal(enrollment.step, 'setup');
 const signup = await request('/v1/auth/signup', 201, {}, {
   company: { cnpj: '11222333000181', legalName: 'Demo', tradeName: 'Demo', taxRegime: 'mei' },
   user: { name: 'Demo', email: 'demo@example.invalid', password: randomUUID() + 'Aa1!', acceptTerms: true },
 });
-await request('/v1/auth/me', 200, { Authorization: 'Bearer ' + (await signup.json()).accessToken });
+export const session = { Authorization: 'Bearer ' + (await signup.json()).accessToken };
+await request('/v1/auth/me', 200, session);
 console.log('Origins, platform MFA setup and tenant session verified.');

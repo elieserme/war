@@ -12,6 +12,7 @@ internal sealed record FiscalMailInput(Guid Id,string Key,string Recipient);
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Returns the restricted test mailbox only when explicitly enabled and valid.</summary>
     private string? TestMailbox()
     {
         var config=http.RequestServices.GetRequiredService<IConfiguration>();
@@ -19,6 +20,7 @@ internal sealed partial class FiscalService
         return config.GetValue<bool>("Mail:EnableRestrictedNfse") && FiscalMail.ValidAddress(address) ? address : null;
     }
 
+    /// <summary>Lists mail history or requests delivery to the restricted recipient for this invoice.</summary>
     internal async Task<IResult> FiscalMailHistory(Guid store,Guid id,FiscalMailInput? input=null)
     {
         if (await Check(store,input==null?"read":"manage") is { } denied) return denied;

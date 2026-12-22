@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261218152258_NfceInvalidation : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Tracks attempts to invalidate unused retail number intervals.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -73,6 +74,7 @@ public partial class _20261218152258_NfceInvalidation : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes numbering invalidation requests and their evidence.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

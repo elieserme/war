@@ -9,9 +9,11 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Returns an unresolved assessment with the blocking code and field.</summary>
     private static IResult Pending(Assessment a, string code, string field) =>
         Results.Json(new { code, field, a.Id, a.ProductId },statusCode:422);
 
+    /// <summary>Captures the calculation inputs and selected rule for later inspection.</summary>
     internal async Task<IResult> History(Guid store, Guid id)
     {
         if (await Check(store,"read") is { } error) return error;
@@ -19,6 +21,7 @@ internal sealed partial class FiscalService
         return item == null ? Missing() : Results.Content(item.Snapshot,"application/json");
     }
 
+    /// <summary>Evaluates an assessment and optionally stores its result.</summary>
     internal async Task<IResult> Calculate(Guid store, Assessment a, bool save)
     {
         if (await Check(store,save ? "issue" : "read") is { } error) return error;
@@ -31,6 +34,7 @@ internal sealed partial class FiscalService
         return Results.Content(snapshot,"application/json",statusCode:save ? 201 : 200);
     }
 
+    /// <summary>Compares the same tax context across two dates.</summary>
     internal async Task<IResult> CompareTax(Guid store, Assessment a, DateOnly compareTo)
     {
         if (await Check(store,"read") is { } error) return error;
@@ -41,6 +45,7 @@ internal sealed partial class FiscalService
         return failure ?? Results.Content(snapshot,"application/json");
     }
 
+    /// <summary>Builds the before and after view of the tax result.</summary>
     private static string Comparison(Assessment a, DateOnly target, RuleVersion first, RuleVersion second,
         Breakdown[] before, Breakdown[] after)
     {
@@ -49,6 +54,7 @@ internal sealed partial class FiscalService
             beforeRule = Describe(first), afterRule = Describe(second), changes },Wire);
     }
 
+    /// <summary>Identifies changes to individual taxes between results.</summary>
     private static object ComponentChanges(Breakdown[] before, Breakdown[] after)
     {
         var left = before.ToDictionary(x => x.Tax);
@@ -65,6 +71,7 @@ internal sealed partial class FiscalService
         });
     }
 
+    /// <summary>Resolves the effective rule and computes the assessment.</summary>
     private async Task<(string? Snapshot, IResult? Failure)> Compute(Guid store, Assessment a, bool save = true,
         DateOnly? compareTo = null)
     {
@@ -96,6 +103,7 @@ internal sealed partial class FiscalService
             (service ? item.ServiceCode : item.Ncm)!,service ? null : item.Origin,service ? null : item.Cest,a.Municipality);
         var key = JsonSerializer.Serialize(scenario,Wire);
         // Resolve the latest start first. An expired successor must never reactivate its predecessor.
+        // Selects the most recent eligible rule revisions as of the requested day.
         IQueryable<RuleVersion> Latest(DateOnly day) => Rows<RuleVersion>(store)
             .Where(x => x.Selector == key && x.ValidFrom <= day)
             .OrderByDescending(x => x.ValidFrom).Take(1);

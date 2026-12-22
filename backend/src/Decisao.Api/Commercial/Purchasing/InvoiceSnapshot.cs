@@ -11,11 +11,14 @@ internal sealed partial class CatalogService
 {
     // Keep only the fields understood by the local return writer. An incomplete import
     // can still be received commercially, but must never supply invented tax defaults.
+    /// <summary>Captures supplier invoice data for later review independently of the source file.</summary>
     private static string? CaptureInvoice(XElement info,XElement emit,XElement[] details,string recipient)
     {
         XNamespace ns = "http://www.portalfiscal.inf.br/nfe";
+        // Locates a child within the expected invoice namespace.
         XElement? Child(XElement? parent,string name) =>
             parent?.Elements(ns+name).Take(2).ToArray() is [var one] ? one : null;
+        // Reads a field from the captured invoice structure.
         string Field(XElement? parent,string name) => Child(parent,name)?.Value.Trim() ?? "";
         var ide = Child(info,"ide");
         var address = Child(emit,"enderEmit");

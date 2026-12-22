@@ -10,6 +10,7 @@ internal sealed partial class PlatformAuth
 {
     private sealed record NewOperator(string Name, string Email, string Password);
 
+    /// <summary>Maps the endpoints for administering platform operators.</summary>
     private static void MapOperators(WebApplication app)
     {
         var group = app.MapGroup("/v1/platform/accounts").RequireAuthorization(Scheme)
@@ -27,6 +28,7 @@ internal sealed partial class PlatformAuth
             auth.SetOperatorActive(id, true, http, ct));
     }
 
+    /// <summary>Lists platform accounts separately from tenant memberships.</summary>
     private Task<IResult> Operators(CancellationToken ct) => PlatformIdentity.Run<IResult>(source, async db =>
     {
         var rows = await db.Set<PlatformAccount>().AsNoTracking().OrderBy(x => x.Name).ThenBy(x => x.Id)
@@ -35,8 +37,10 @@ internal sealed partial class PlatformAuth
         return Results.Ok(rows);
     }, ct);
 
+    /// <summary>Extracts the platform actor identifier from the authenticated principal.</summary>
     private static Guid OperatorId(HttpContext http) => ((PlatformAccount)http.Items[typeof(PlatformAccount)]!).Id;
 
+    /// <summary>Rechecks the operator's active session before a privileged write.</summary>
     private static async Task<bool> StillSignedIn(AppDbContext db, Guid id, HttpContext http, CancellationToken ct)
     {
         var hash = Hash(http.Request.Headers.Authorization.ToString()[7..]);
@@ -45,12 +49,14 @@ internal sealed partial class PlatformAuth
             x.AccessHash == hash && x.AccessExpiresAt > now && x.ExpiresAt > now, ct);
     }
 
+    /// <summary>Records both the acting and affected platform operators in the audit trail.</summary>
     private static void RecordOperatorAction(AppDbContext db, Guid actor, Guid target, string action)
     {
         db.SelectScope(db.Scope with { ActorId = target });
         db.Add(new PlatformAudit(Ids.New(), target, action, DateTime.UtcNow, actor));
     }
 
+    /// <summary>Creates a platform operator with independent sign-in credentials.</summary>
     private async Task<IResult> CreateOperator(NewOperator input, HttpContext http, CancellationToken ct)
     {
         var email = input.Email?.Trim().ToLowerInvariant();
@@ -80,6 +86,7 @@ internal sealed partial class PlatformAuth
         }
     }
 
+    /// <summary>Changes operator availability and prevents self-lockout.</summary>
     private Task<IResult> SetOperatorActive(Guid id, bool active, HttpContext http, CancellationToken ct) =>
         PlatformIdentity.Run<IResult>(source, async db =>
         {

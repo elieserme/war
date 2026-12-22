@@ -193,6 +193,7 @@ export function TitlePage() {
                               setSettling({
                                 id: installment.id!,
                                 kind: title.kind,
+                                storeId: title.storeId,
                                 label: `${title.code} · ${installment.installmentNumber}/${installment.installmentsCount}`,
                                 dueDate: installment.dueDate,
                                 remaining: remaining.toFixed(2),

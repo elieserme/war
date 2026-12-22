@@ -8,23 +8,27 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Queries cash entries within the current finance scope.</summary>
     private IQueryable<CashEntry> Entries()
     {
         var accounts = Accounts();
         return Finance<CashEntry>().Where(e => accounts.Any(a => a.Id == e.AccountId));
     }
 
+    /// <summary>Projects the posted entry with its source and settlement amounts.</summary>
     private static object EntryView(CashEntry e) => new
     {
-        e.Id, e.OperationId, e.AccountId, e.InstallmentId, e.CategoryId, e.CostCenterId, e.Kind, e.Description,
-        e.ReversalOf, transactionDate = e.Date, direction = e.Delta > 0 ? "credit" : "debit",
+        e.Id, e.OperationId, e.AccountId, e.PaymentMethodId, e.PaymentMethodName, e.InstallmentId, e.CategoryId, e.CostCenterId, e.Kind, e.Description,
+        e.SaleId, e.CashSessionId, e.ReversalOf, transactionDate = e.Date, direction = e.Delta > 0 ? "credit" : "debit",
         amount = Money(Math.Abs(e.Delta)), principal = Money(e.Principal), interest = Money(e.Interest),
         fine = Money(e.Fine), discount = Money(e.Discount), fee = Money(e.Fee)
     };
 
+    /// <summary>Recomputes financial status after a payment or reversal.</summary>
     private static void UpdateStatus(FinanceTitle title, Installment[] parts) =>
         title.Status = parts.All(p => p.Remaining == 0) ? "paid" : parts.Any(p => p.Paid > 0) ? "partial" : "open";
 
+    /// <summary>Loads the installment that will receive the posting.</summary>
     private async Task<(FinanceTitle Title, Installment[] Parts, Installment Part)> LoadDue(Guid id)
     {
         var docs = Obligations();
@@ -34,6 +38,7 @@ internal sealed partial class CatalogService
         return (title, parts, parts.Single(x => x.Id == id));
     }
 
+    /// <summary>Records the accounting effect of a cash entry.</summary>
     private void Journal(CashEntry e, Guid? store, bool income, bool reverse = false)
     {
         var sign = (income ? 1 : -1) * (reverse ? -1 : 1);
@@ -46,19 +51,31 @@ internal sealed partial class CatalogService
         Pair(e.Id, store, e.Date, e.Kind, "fee", account, (reverse ? -1 : 1) * e.Fee);
     }
 
+    /// <summary>Applies a cash posting to the account and linked obligation.</summary>
     internal async Task<IResult> PostCash(string kind, CashInput input, Guid? single = null)
     {
         Require(kind switch { "settlement" => "financial_titles.settle", "transfer" => "financial_transfers.create",
             _ => "financial_transactions.create" });
         await Lock();
+        if (!single.HasValue && input.ExpectedRemaining != null) throw Invalid("expectedRemaining");
         var operation = Child(input.Id ?? Guid.Empty);
         var hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { kind, input, single })));
         var previous = await Finance<CashEntry>().Where(x => x.OperationId == operation).OrderBy(x => x.Id).ToListAsync(Ct);
         if (previous.Any(x => x.ActorId != db.Scope.ActorId || x.Fingerprint != hash)) throw Conflict("operation_conflict");
         var replay = previous.Count > 0;
+        PaymentMethod? method = null;
+        if (!replay && input.PaymentMethodId is Guid methodId)
+        {
+            if (kind != "settlement") throw Invalid("paymentMethodId");
+            Require("payment_methods.read");
+            method = await Find<PaymentMethod>(methodId);
+            if (!method.Active || method.FinancialAccountId is Guid fixedBank && fixedBank != input.AccountId)
+                throw Invalid("paymentMethodId");
+        }
         var bank = await Bank(kind == "transfer" ? input.FromAccountId : input.AccountId, !replay);
         var date = (kind == "transfer" ? input.TransferDate : input.PaymentDate ?? input.TransactionDate) ?? Today;
         if (date < bank.OpeningDate || date > Today) throw Invalid("transactionDate");
+        // Creates a signed account movement under the current cash operation ID.
         CashEntry Entry(Guid account, decimal delta, string description) => Book(new CashEntry
         {
             ActorId = db.Scope.ActorId, OperationId = operation, AccountId = account, Kind = kind, Date = date,
@@ -107,6 +124,8 @@ internal sealed partial class CatalogService
             if (!replay)
             {
                 if (t.Status is not ("open" or "partial") || p.Remaining <= 0) throw Conflict("invalid_status");
+                if ((single.HasValue ? input.ExpectedRemaining : item.ExpectedRemaining) is decimal expected && expected != p.Remaining)
+                    throw Conflict("installment_changed");
                 var amount = item.Amount ?? p.Remaining;
                 Number(amount, "amount");
                 Number(item.Interest, "interest");
@@ -120,6 +139,8 @@ internal sealed partial class CatalogService
                 if (net == 0) throw Invalid("net");
                 var e = Entry(bank.Id, income ? net : -net, t.Description);
                 e.InstallmentId = p.Id;
+                e.PaymentMethodId = method?.Id;
+                e.PaymentMethodName = method?.Name;
                 e.CategoryId = t.CategoryId;
                 e.CostCenterId = t.CostCenterId;
                 e.Principal = amount;
@@ -136,6 +157,7 @@ internal sealed partial class CatalogService
         return Results.Ok(single.HasValue ? result.Single() : result);
     }
 
+    /// <summary>Posts the inverse effect while retaining the original cash entry.</summary>
     internal async Task<IResult> ReverseCash(Guid id, FinanceAction? body, bool transfer = false)
     {
         Require(transfer ? "financial_transfers.delete" : "financial_transactions.reverse");
@@ -170,7 +192,7 @@ internal sealed partial class CatalogService
                 UpdateStatus(title, parts);
             }
             reversal = Book(new CashEntry { AccountId = e.AccountId, Kind = "reversal", OperationId = operation,
-                ActorId = db.Scope.ActorId, ReversalOf = e.Id, Delta = -e.Delta, Principal = e.Principal,
+                ActorId = db.Scope.ActorId, ReversalOf = e.Id, PaymentMethodId = e.PaymentMethodId, PaymentMethodName = e.PaymentMethodName, Delta = -e.Delta, Principal = e.Principal,
                 Interest = e.Interest, Fine = e.Fine, Discount = e.Discount, Fee = e.Fee, InstallmentId = e.InstallmentId,
                 CategoryId = e.CategoryId, CostCenterId = e.CostCenterId, Description = body?.Reason ?? "Estorno",
                 Date = Today, Fingerprint = "reversal" });
@@ -181,16 +203,23 @@ internal sealed partial class CatalogService
         return transfer ? Results.NoContent() : Results.Ok(EntryView(reversal!));
     }
 
+    /// <summary>Lists account postings under the requested filters.</summary>
     internal async Task<IResult> Transactions()
     {
         Require("financial_transactions.read");
         var q = Entries();
+        if (Filter("cashSessionId") is Guid sessionId)
+        {
+            if (!await Registers().AnyAsync(s => s.Id == sessionId, Ct)) throw Missing();
+            q = q.Where(x => x.CashSessionId == sessionId);
+        }
         if (Filter("accountId") is Guid bank) q = q.Where(x => x.AccountId == bank);
         if (Filter("installmentId") is Guid part) q = q.Where(x => x.InstallmentId == part);
         if (Query("kind") is string kind) q = q.Where(x => x.Kind == kind);
         return Results.Ok((await StockPage(q.OrderByDescending(e => e.Date).ThenByDescending(e => e.Id))).Select(EntryView));
     }
 
+    /// <summary>Pairs outgoing and incoming entries by operation ID for the transfer list.</summary>
     internal async Task<IResult> Transfers()
     {
         Require("financial_transfers.read");

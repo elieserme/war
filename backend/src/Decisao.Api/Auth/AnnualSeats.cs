@@ -10,11 +10,14 @@ internal sealed record AnnualSeatOrder(Guid OperationId, int Quantity, DateOnly 
 
 internal sealed partial class AuthFlow
 {
+    /// <summary>Checks ownership across the tenant from the paying company before billing changes.</summary>
     private async Task<bool> CanManageBilling() => Owner && await db.Database.SqlQuery<bool>(
         $"SELECT reporting.owns_all_companies({user.Id}) AS \"Value\"").SingleAsync(ct);
 
+    /// <summary>Formats a seat charge as a decimal string for the billing contract.</summary>
     private static string SeatMoney(decimal value) => value.ToString("F2", CultureInfo.InvariantCulture);
 
+    /// <summary>Lists refund notices that still need a billing decision.</summary>
     internal async Task<IResult> RefundReviews()
     {
         requestContext.Response.Headers.CacheControl = "no-store";
@@ -28,6 +31,7 @@ internal sealed partial class AuthFlow
             reviewReference = $"{membership.TenantId:D}/{membership.CompanyId:D}/{x.InvoiceId:D}" }));
     }
 
+    /// <summary>Reads annual capacity changes and their invoice history.</summary>
     internal async Task<IResult> AnnualSeatHistory(Guid? after)
     {
         requestContext.Response.Headers.CacheControl = "no-store";
@@ -88,6 +92,7 @@ internal sealed partial class AuthFlow
         return Results.Ok(new { items, next = rows.Count > size ? rows[size - 1].OperationId : (Guid?)null });
     }
 
+    /// <summary>Handles the annual seat quote or confirmation under the payer's authority.</summary>
     internal async Task<IResult> AnnualSeats(int quantity, AnnualSeatOrder? order = null)
     {
         requestContext.Response.Headers.CacheControl = "no-store";
@@ -110,6 +115,7 @@ internal sealed partial class AuthFlow
         }
         catch (ArgumentOutOfRangeException) { return Error(422, "invalid_seat_order"); }
 
+        // Returns the capacity and price used for this decision with any resulting invoice.
         IResult View(Guid? invoiceId) => Results.Ok(new {
             operationId = order?.OperationId, invoiceId, charge.Quantity, charge.CycleStart, charge.RenewalDate,
             charge.ActivationDate, charge.CycleDays, charge.RemainingDays,

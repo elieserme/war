@@ -8,12 +8,15 @@ namespace Decisao.Nfce;
 // Print from the locally archived XML. Never re-query a mutable product or regenerate the QR payload.
 public static class ContingencyDanfe
 {
+    /// <summary>Maps the fiscal tender code to the receipt label.</summary>
     public static string PaymentName(string code) => code switch
     {
+        "05" => "Crediário", "15" => "Boleto",
         "01" => "Dinheiro", "03" => "Crédito", "04" => "Débito", "17" or "20" => "Pix",
         _ => "Pagamento"
     };
 
+    /// <summary>Renders the contingency DANFE from the archived signed document.</summary>
     public static string Html(OfflineNote note)
     {
         XNamespace ns = "http://www.portalfiscal.inf.br/nfe";
@@ -25,7 +28,9 @@ public static class ContingencyDanfe
         var extra = xml.Element(ns+"infNFeSupl")!;
         var key = info.Attribute("Id")!.Value[3..];
         var qr = extra.Element(ns+"qrCode")!.Value;
+        // Escapes document text before inserting it into HTML.
         static string H(string value) => WebUtility.HtmlEncode(value);
+        // Reads the named field from the fiscal XML.
         string Field(XElement node,string name) => H(node.Element(ns+name)!.Value);
         if (Field(ide,"mod") != "65" || Field(ide,"tpAmb") != "2" || Field(ide,"tpEmis") != "9" ||
             !qr.StartsWith(Regions.Homologation("SP").Qr+"?p="+key+"|3|2|",StringComparison.Ordinal))

@@ -8,6 +8,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Checks the first paid cycle starts once at the confirmed boundary.</summary>
     [Theory]
     [InlineData(false, "861042370083", false)]
     [InlineData(true, "861042370084", false)]
@@ -73,6 +74,7 @@ public sealed partial class IdentityTests
         Assert.Equal(2, (await Call(owner, plan)).GetProperty("usage").GetProperty("reservedSeats").GetInt32());
     }
 
+    /// <summary>Checks the exclusive access cutoff after cancellation.</summary>
     [Fact]
     public void MonthlyCancellationUsesExclusiveBoundary()
     {
@@ -82,6 +84,7 @@ public sealed partial class IdentityTests
         Assert.Equal(start.AddDays(59), MonthlyBilling.AccessEnd(start, start.AddDays(28)));
     }
 
+    /// <summary>Prevents late billing work from generating a cancelled renewal.</summary>
     [Theory]
     [InlineData(true, "861042370086")]
     [InlineData(false, "861042370087")]
@@ -146,6 +149,7 @@ public sealed partial class IdentityTests
         await Call(owner, plan + "/trial", new {}, 409);
     }
 
+    /// <summary>Binds restoration to its cancellation and prevents a second charge.</summary>
     [Theory]
     [InlineData(false, "861042370088")]
     [InlineData(true, "861042370089")]
@@ -185,6 +189,7 @@ public sealed partial class IdentityTests
         Assert.Equal(trial ? 0 : 1, await db.Session.RunAsync(scope, (ctx, ct) => ctx.Set<BillingInvoice>().CountAsync(ct)));
     }
 
+    /// <summary>Checks month-end billing against the original local calendar day.</summary>
     [Fact]
     public void MonthlyBoundariesKeepOriginalLocalDay()
     {

@@ -26,6 +26,7 @@ internal sealed record BinInput(string? Location);
 
 internal static class InventoryRoutes
 {
+    /// <summary>Maps stock queries and document commands to the inventory service.</summary>
     public static void MapInventory(this RouteGroupBuilder api)
     {
         api.MapPost("/stores", (AuthFlow f, NewStore body) => f.Commercial.AddStore(body));

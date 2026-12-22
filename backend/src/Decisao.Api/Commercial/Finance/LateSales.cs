@@ -10,6 +10,7 @@ internal sealed record LateSaleInput(Guid Id, Guid SellerId, SaleInput Sale, Dat
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Checks whether the proposed posting date falls in a closed period.</summary>
     private Task<bool> IsClosed(DateOnly date)
     {
         var month = new DateOnly(date.Year,date.Month,1);
@@ -17,12 +18,14 @@ internal sealed partial class CatalogService
             .OrderByDescending(x => x.Revision).Select(x => x.Closed).FirstOrDefaultAsync(Ct);
     }
 
+    /// <summary>Projects the accounting decision for a delayed offline sale.</summary>
     private static object ApprovalView(LateSaleApproval a) => new
     {
         a.Id, a.SaleId, a.StoreId, a.SellerId, a.ReviewerId, a.OriginalDate, a.PostingDate,
         amount = Money(a.Amount), a.Reason, a.Revision, a.ApprovedAt, a.CashAccountId
     };
 
+    /// <summary>Lists late sales and their accounting decisions.</summary>
     internal async Task<IResult> LateSaleHistory(Guid saleId)
     {
         Require("ledger.adjust");
@@ -32,6 +35,7 @@ internal sealed partial class CatalogService
         return Results.Ok(rows.Select(ApprovalView));
     }
 
+    /// <summary>Records permission to post a separate adjustment in an open period.</summary>
     internal async Task<IResult> ApproveLateSale(LateSaleInput input)
     {
         Require("ledger.adjust");
@@ -72,6 +76,7 @@ internal sealed partial class CatalogService
         return Results.Ok(ApprovalView(approval));
     }
 
+    /// <summary>Resolves the posting adjustment without moving the original sale date.</summary>
     private async Task<LateSaleApproval?> SaleAdjustment(Sale sale)
     {
         if (sale.ServiceOrderId != null) return null;

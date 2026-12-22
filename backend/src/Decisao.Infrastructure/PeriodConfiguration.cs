@@ -9,6 +9,7 @@ internal sealed record PeriodChange(Guid TenantId, Guid CompanyId, Guid Id, Date
 
 internal sealed class PeriodConfiguration : IEntityTypeConfiguration<PeriodChange>
 {
+    /// <summary>Maps period closure records and their accounting scope.</summary>
     public void Configure(EntityTypeBuilder<PeriodChange> b)
     {
         b.ToTable("period", "ledger", t => t.HasCheckConstraint("ck_period",

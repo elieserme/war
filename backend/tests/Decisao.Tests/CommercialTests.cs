@@ -9,6 +9,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Creates an authenticated company for commercial API tests.</summary>
     private async Task<HttpClient> Shop(string number)
     {
         var c = Client();
@@ -16,12 +17,16 @@ public sealed partial class IdentityTests
         return c;
     }
 
+    /// <summary>Extracts the UUID returned by a resource endpoint.</summary>
     private static Guid Id(JsonElement item) => item.GetProperty("id").GetGuid();
+    /// <summary>Creates a resource through the API and returns its assigned identifier.</summary>
     private static async Task<Guid> Create(HttpClient c, string path, object body) =>
         Id(await Call(c, "../" + path, body, 201));
+    /// <summary>Looks up the unit used by product fixtures.</summary>
     private static async Task<Guid> UnitId(HttpClient c, string code = "UN") =>
         Id(Assert.Single((await Call(c, "../units?code=" + code)).EnumerateArray()));
 
+    /// <summary>Checks package price conversion and stability of previously captured sales data.</summary>
     [Fact]
     public async Task ProductPackagePricingAndSnapshot()
     {
@@ -62,6 +67,7 @@ public sealed partial class IdentityTests
         await Call(c, "../prices/quote", quote with { storeId = Ids.New() }, 404);
     }
 
+    /// <summary>Exercises catalog relationships across products, services and partners.</summary>
     [Fact]
     public async Task CategoryBrandGridServiceAndCustomer()
     {
@@ -98,6 +104,7 @@ public sealed partial class IdentityTests
         await Call(c, "../partners", new { personType = "individual", name = "X", document = "11111111111" }, 422);
     }
 
+    /// <summary>Checks replay, scope isolation and propagation of deletion markers.</summary>
     [Fact]
     public async Task SyncRetryIsolationAndTombstone()
     {
@@ -138,6 +145,7 @@ public sealed partial class IdentityTests
         Assert.Equal(0L, await check.ExecuteScalarAsync());
     }
 
+    /// <summary>Checks store-specific prices and removal of cost visibility after grant changes.</summary>
     [Fact]
     public async Task StorePricesCostRedactionAndPermissionReset()
     {
@@ -181,6 +189,7 @@ public sealed partial class IdentityTests
         await Call(seller, "../sync/changes?since=" + Value(page, "cursor"), status: 410);
     }
 
+    /// <summary>Races identical requests and expects one variant and one synchronization change.</summary>
     [Fact]
     public async Task SimultaneousReplayCreatesOneVariantAndOneChange()
     {

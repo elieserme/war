@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261217124256_Finance : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Adds accounts, titles, installments and journal entries.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.EnsureSchema(
@@ -609,6 +610,7 @@ public partial class _20261217124256_Finance : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes financial relationships and the associated posting history.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropForeignKey(

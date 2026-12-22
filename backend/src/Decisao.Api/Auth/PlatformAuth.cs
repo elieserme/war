@@ -15,9 +15,11 @@ using Npgsql;
 
 namespace Decisao.Api.Auth;
 
+/// <summary>Authenticates platform requests without borrowing an ERP membership or its company scope.</summary>
 internal sealed class PlatformBearer(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger,
     UrlEncoder encoder, NpgsqlDataSource source) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
+    /// <summary>Resolves platform credentials independently of company sign-in.</summary>
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var header = Request.Headers.Authorization.ToString();
@@ -38,6 +40,7 @@ internal sealed class PlatformBearer(IOptionsMonitor<AuthenticationSchemeOptions
     }
 }
 
+/// <summary>Owns the independent platform sign-in, MFA and session lifecycle used by administrators.</summary>
 internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvider provider)
 {
     internal const string Scheme = "platform-admin";
@@ -50,9 +53,12 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
     private sealed record ResetInput(string Email, string Reason);
     private sealed record PasswordInput(string CurrentPassword, string NewPassword);
     private sealed record RefreshInput(string RefreshToken);
+    /// <summary>Generates a new opaque platform credential.</summary>
     private static string Token() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+    /// <summary>Computes the stored lookup digest for a platform credential.</summary>
     internal static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
+    /// <summary>Registers the platform authentication scheme and its dependencies.</summary>
     internal static void Register(WebApplicationBuilder builder)
     {
         builder.Services.AddScoped<PlatformAuth>();
@@ -61,6 +67,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
             p => p.AddAuthenticationSchemes(Scheme).RequireAuthenticatedUser());
     }
 
+    /// <summary>Maps platform sign-in and credential lifecycle endpoints.</summary>
     internal static void Map(WebApplication app)
     {
         app.MapGet("/v1/platform/audit", PlatformAuditQuery.Read).RequireAuthorization(Scheme);
@@ -88,6 +95,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
             .RequireAuthorization(Scheme);
     }
 
+    /// <summary>Bootstraps the platform operator through the provisioning entry point.</summary>
     internal static Task Provision(NpgsqlDataSource source)
     {
         var email = Environment.GetEnvironmentVariable("PLATFORM_ADMIN_EMAIL");
@@ -100,6 +108,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
         return Create(source, email, name, password);
     }
 
+    /// <summary>Creates the initial platform account using the supplied database source.</summary>
     internal static Task Create(NpgsqlDataSource source, string email, string name, string password) =>
         PlatformIdentity.Run(source, db =>
         {
@@ -110,13 +119,16 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
             return Task.FromResult(true);
         }, default);
 
+    /// <summary>Returns operator identity without password or factor material.</summary>
     private static object Profile(PlatformAccount account) => new {
         account.Id, account.Email, account.Name, role = "operator", status = account.Active ? "active" : "blocked", partnerId = (Guid?)null,
         mfaEnabled = account.LastStep >= 0, account.LastLoginAt, account.CreatedAt
     };
 
+    /// <summary>Rejects an invalid platform credential without disclosing account details.</summary>
     private static IResult Denied() => Results.Problem(statusCode: 401, detail: "Credenciais inválidas ou expiradas.");
 
+    /// <summary>Records a failed platform authentication attempt.</summary>
     private static IResult Failure(AppDbContext db, PlatformAccount account)
     {
         if (++account.Failures >= 5)
@@ -129,6 +141,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
         return Denied();
     }
 
+    /// <summary>Checks the operator password before requesting the second factor.</summary>
     private Task<IResult> SignIn(Login input, CancellationToken ct) => PlatformIdentity.Run<IResult>(source, async db =>
     {
         if (string.IsNullOrWhiteSpace(input.Email) || string.IsNullOrEmpty(input.Password) || input.Password.Length > 256)
@@ -144,6 +157,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
         return Challenge(account, account.LastStep < 0 && !account.RecoveryRequired);
     }, ct);
 
+    /// <summary>Issues a platform challenge and prepares a protected secret when enrollment is required.</summary>
     private IResult Challenge(PlatformAccount account, bool setup)
     {
         var secret = setup ? Totp.NewSecret() : null;
@@ -156,12 +170,14 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
             otpauthUrl = secret == null ? null : Totp.Url("decisao.net admin", account.Email, secret) });
     }
 
+    /// <summary>Invalidates outstanding sessions for this platform account.</summary>
     private static async Task RevokeSessions(AppDbContext db, Guid account, CancellationToken ct)
     {
         foreach (var session in await db.Set<PlatformSession>().Where(x => x.AccountId == account && !x.Revoked).ToListAsync(ct))
             session.Revoked = true;
     }
 
+    /// <summary>Consumes a recovery code, revokes prior sessions and requires fresh authenticator enrollment.</summary>
     private Task<IResult> Recover(VerifyInput input, CancellationToken ct) => PlatformIdentity.Run<IResult>(source, async db =>
     {
         if (input.Challenge?.Length != 64) return Denied();
@@ -180,6 +196,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
         return Challenge(account, true);
     }, ct);
 
+    /// <summary>Allows a different authorized operator to reset the target's second factor with a recorded reason.</summary>
     private Task<IResult> Reset(ResetInput input, HttpContext http, CancellationToken ct) => PlatformIdentity.Run<IResult>(source, async db =>
     {
         if (string.IsNullOrWhiteSpace(input.Email) || string.IsNullOrWhiteSpace(input.Reason) ||
@@ -187,6 +204,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
         var actor = (PlatformAccount)http.Items[typeof(PlatformAccount)]!;
         var email = input.Email.Trim().ToLowerInvariant();
         if (email == actor.Email) return Results.Forbid(authenticationSchemes: [Scheme]);
+        // Lock both accounts in a consistent order so concurrent resets do not take the same locks in opposite order.
         var accounts = await db.Set<PlatformAccount>().FromSql(
             $"SELECT * FROM platform.account WHERE id = {actor.Id} OR email = {email} ORDER BY id FOR UPDATE").ToListAsync(ct);
         var access = Hash(http.Request.Headers.Authorization.ToString()[7..]);
@@ -208,6 +226,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
         return Results.NoContent();
     }, ct);
 
+    /// <summary>Changes the password while preserving only the authorized session.</summary>
     private Task<IResult> ChangePassword(PasswordInput input, HttpContext http, CancellationToken ct) =>
         PlatformIdentity.Run<IResult>(source, async db =>
         {
@@ -242,6 +261,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
             return Results.NoContent();
         }, ct);
 
+    /// <summary>Checks the operator's challenge and authenticator response before issuing a platform session.</summary>
     private Task<IResult> Verify(VerifyInput input, CancellationToken ct) => PlatformIdentity.Run<IResult>(source, async db =>
     {
         if (input.Challenge?.Length != 64) return Denied();
@@ -271,6 +291,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
         return Issue(db, account, Ids.New(), now.AddHours(8), recoveryCodes);
     }, ct);
 
+    /// <summary>Issues credentials bound to a platform session.</summary>
     private static IResult Issue(AppDbContext db, PlatformAccount account, Guid family, DateTime expires,
         List<string>? recoveryCodes = null)
     {
@@ -282,6 +303,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
         return Results.Ok(new { accessToken, refreshToken, account = Profile(account), recoveryCodes });
     }
 
+    /// <summary>Rotates a platform refresh grant or revokes it on logout.</summary>
     private Task<IResult> Rotate(RefreshInput input, bool logout, CancellationToken ct) =>
         PlatformIdentity.Run<IResult>(source, async db =>
         {

@@ -18,6 +18,7 @@ const values = {
     ADMIN_ORIGIN: '',
   } : {}),
 };
+// Replace only known template keys so new deployment options keep their documented defaults.
 const content = template.replace(/^([A-Z_]+)=.*$/gm, (line, key) =>
   Object.hasOwn(values, key) ? key + '=' + values[key] : line);
 writeFileSync(new URL('../.env.' + mode, import.meta.url), content, { mode: 0o600, flag: 'wx' });

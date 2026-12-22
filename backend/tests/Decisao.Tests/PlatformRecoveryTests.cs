@@ -12,6 +12,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Requires another operator for reset and rejects recovery replay.</summary>
     [Fact]
     public async Task PlatformRecoveryIsSingleUseAndRequiresAnotherOperatorForReset()
     {
@@ -21,12 +22,14 @@ public sealed partial class IdentityTests
         var email = Email(Ids.New().ToString("N"));
         var password = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
         await PlatformAuth.Create(db.Source, email, "Target", password);
+        // Starts a platform session for recovery testing.
         async Task<JsonElement> Login()
         {
             var response = await client.PostAsJsonAsync(path + "signin", new { email, password });
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadFromJsonAsync<JsonElement>();
         }
+        // Completes authenticator setup for the test operator.
         async Task<JsonElement> Enroll(JsonElement setup)
         {
             Assert.Equal("setup", Value(setup, "step"));

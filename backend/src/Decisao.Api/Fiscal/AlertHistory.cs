@@ -9,8 +9,10 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Checks whether the actor may review fiscal delivery failures.</summary>
     private bool CanReviewAlerts() => can("fiscal.manage") && can("fiscal.read") && can("sales.read") && can("sales.view_all");
 
+    /// <summary>Lists alert attempts for the selected establishment.</summary>
     internal async Task<IResult> AlertHistory(Guid store,Guid? before,string? filter)
     {
         if (await Check(store,"read") is { } denied) return denied;
@@ -41,6 +43,7 @@ internal sealed partial class FiscalService
         return Results.Ok(new {items,next=page.Count>50?(Guid?)page[49].Id:null});
     }
 
+    /// <summary>Requests another attempt for an eligible failed alert.</summary>
     internal async Task<IResult> RetryAlert(Guid store,Guid id,RecheckInput input)
     {
         if (await Check(store,"manage") is { } denied) return denied;

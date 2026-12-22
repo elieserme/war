@@ -124,5 +124,11 @@ test('the receipt escapes what it prints and says it is not fiscal', () => {
   expect(html).toContain('Não é documento fiscal');
   expect(html).toContain('CNPJ 11.222.333/0001-81');
   expect(html).toContain('Troco');
+  data.order.schedule = [{paymentTermId: 'term', name: '<Prazo>', amount: '29.90', dueDate: '2027-01-15'}];
+  expect(receiptHtml(data)).not.toContain('Parcelamento confirmado');
+  data.order.scheduleApplied = true;
+  expect(receiptHtml(data)).toContain('&lt;Prazo&gt;');
+  expect(receiptHtml(data)).toContain('15/01/2027');
+  expect(receiptHtml(data)).toContain('29,90');
   expect(html).toContain('Horário: Seg a sáb, 8h às 18h');
 });

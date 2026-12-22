@@ -9,6 +9,7 @@ namespace Decisao.Api.Fiscal;
 internal sealed partial class FiscalService
 {
     // Standalone desktop terminals can have a series without a mobile sync registration.
+    /// <summary>Rejects submissions from a terminal outside its active registration.</summary>
     private async Task<IResult?> CheckRegisteredTerminal(Guid terminal)
     {
         var device = await db.Set<SyncDevice>().SingleOrDefaultAsync(x =>
@@ -18,6 +19,7 @@ internal sealed partial class FiscalService
         return device.RevokedAt == null ? null : Error(401,"device_revoked");
     }
 
+    /// <summary>Builds the terminal profile from its assigned series and issuer revision.</summary>
     internal async Task<IResult> OfflineProfileFor(Guid store,Guid id)
     {
         if (await Check(store,"read") is { } error) return error;
@@ -36,6 +38,7 @@ internal sealed partial class FiscalService
             company.LegalName,issuer.Regime,issuer.StateRegistration,issuer.Municipality,issuer.Revision,cert.Fingerprint));
     }
 
+    /// <summary>Checks a signed contingency submission against the original sale and terminal.</summary>
     internal Task<IResult> AcceptOffline(Guid store,OfflineNote note)
     {
         if (!can("sales.offline")) return Task.FromResult(Error(403,"forbidden"));
@@ -50,6 +53,7 @@ internal sealed partial class FiscalService
             SeriesId:note.SeriesId,Nfe:new Layout(note.IssuerAddress,Payments:note.Payments)),note);
     }
 
+    /// <summary>Archives the terminal's signed XML for replay and later submission.</summary>
     private async Task<IResult?> ArchiveOffline(LocalDocument doc,OfflineNote note,string cnpj)
     {
         var credential = await Rows<SigningCredential>(doc.StoreId).SingleOrDefaultAsync(Ct);

@@ -11,9 +11,11 @@ public sealed record ComplianceDay(DateOnly Day,string State,string Regime,bool 
 public sealed record ComplianceHistory(ComplianceDay[] Days,Guid[] CriticalIds)
 {
     public const string Column = "ComplianceHistory";
+    /// <summary>Restores the compliance history from its persisted representation.</summary>
     public static ComplianceHistory Read(string? json) =>
         json == null ? new([],[]) : JsonSerializer.Deserialize<ComplianceHistory>(json)!;
 
+    /// <summary>Captures the evidence used to explain a compliance result.</summary>
     public static Task<bool> Capture(CompanySession session,ReferenceTarget target,Guid worker,
         DateTimeOffset now,CancellationToken ct)
     {

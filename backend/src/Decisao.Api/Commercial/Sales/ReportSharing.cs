@@ -7,9 +7,11 @@ internal sealed record ShareInput(Guid Id, Guid ReportId, int Revision, string A
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Requires ownership across the tenant before cross-company publication.</summary>
     private Task<bool> TenantPublisher() => db.Database.SqlQuery<bool>(
         $"SELECT reporting.owns_all_companies({db.Scope.ActorId}) AS \"Value\"").SingleAsync(Ct);
 
+    /// <summary>Shares a report definition without transferring the author's data permissions.</summary>
     internal async Task<IResult> PublishReport(ShareInput input)
     {
         Require("reports.sales");
@@ -40,6 +42,7 @@ internal sealed partial class CatalogService
         return Results.NoContent();
     }
 
+    /// <summary>Withdraws access to a published report definition.</summary>
     internal async Task<IResult> RevokeReport(Guid id)
     {
         Require("reports.sales");
@@ -53,6 +56,7 @@ internal sealed partial class CatalogService
     private sealed record SharedSales(Guid Id, int Revision, string Name, string[] Columns, string GroupBy,
         DateOnly DateFrom, DateOnly DateTo, Guid? StoreId, DateTime PublishedAt, bool TenantWide);
 
+    /// <summary>Lists definitions shared with the current reader.</summary>
     internal async Task<IResult> SharedReports()
     {
         Require("reports.sales");

@@ -23,7 +23,7 @@ import {salePrint} from '../api/sales';
 import {useTheme, useTranslation} from '../hooks';
 import {sharePdf} from '../lib/sharePdf';
 import type {AppStackParams} from '../navigation/types';
-import {formatMoney, toNumber} from '../shared/format';
+import {formatDate, formatMoney, toNumber} from '../shared/format';
 import {saleReceiptHtml} from '../shared/receipt';
 import type {SalesPrint} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
@@ -92,6 +92,9 @@ export default function SaleDone() {
             <Text h2 bold primary marginVertical={sizes.s + 2}>
               {formatMoney(order.total)}
             </Text>
+            {order.scheduleApplied && order.schedule?.map((part, i) => (
+              <Text key={i} size={14}>{i + 1}ª · {formatDate(part.dueDate)} · {formatMoney(part.amount)}</Text>
+            ))}
             {provisional ? (
               <Text size={12} gray center marginBottom={sizes.s}>
                 {t('saleDone.provisional')}

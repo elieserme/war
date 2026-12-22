@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure;
 
 public interface IInvalidationTransport
 {
+    /// <summary>Submits a numbering invalidation through the configured transport.</summary>
     Task<string> Invalidate(DispatchScope scope,NumberInvalidation row,SigningCredential credential,CancellationToken ct);
 }
 
@@ -16,6 +17,7 @@ public static partial class SefazXml
 {
     private const string InvalidationService = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeInutilizacao4";
 
+    /// <summary>Wraps the signed number range in the authorizer request.</summary>
     public static HttpRequestMessage InvalidationRequest(string xml)
     {
         var body = $"""<Envelope xmlns="{Soap}"><Body><nfeDadosMsg xmlns="{InvalidationService}">{xml}</nfeDadosMsg></Body></Envelope>""";
@@ -24,8 +26,10 @@ public static partial class SefazXml
         return new(HttpMethod.Post,"https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeInutilizacao4.asmx") { Content = content };
     }
 
+    /// <summary>Checks the authority's answer against the requested numbering range.</summary>
     public static SefazReply InvalidationReply(string response,NumberInvalidation row)
     {
+        // Requires exactly one matching invalidation response element.
         static XElement One(XElement parent,XName name) =>
             parent.Elements(name).Take(2).ToArray() is [var node] ? node : throw new InvalidDataException();
         var root = Read(response);
@@ -33,6 +37,7 @@ public static partial class SefazXml
         var wrapper = One(One(root,Soap+"Body"),XName.Get("nfeResultMsg",InvalidationService));
         var result = One(wrapper,N+"retInutNFe");
         var info = One(result,N+"infInut");
+        // Reads the requested field from the invalidation response.
         string Field(string name) => One(info,N+name).Value;
         var code = Field("cStat");
         if ((string?)result.Attribute("versao") != "4.00" || Field("tpAmb") != "2" ||
@@ -40,6 +45,7 @@ public static partial class SefazXml
             throw new InvalidDataException();
         var reply = result.ToString(SaveOptions.DisableFormatting);
         if (code != "102") return new(code,null,reply);
+        // Checks that the reply belongs to this issuer and number interval.
         bool Matches(string name,int value) => int.TryParse(Field(name),NumberStyles.None,
             CultureInfo.InvariantCulture,out var number) && number == value;
         var protocol = Field("nProt");
@@ -55,6 +61,7 @@ public static partial class SefazXml
 
 public sealed partial class FiscalQueue
 {
+    /// <summary>Processes one outstanding invalidation while preserving its original range.</summary>
     private async Task<bool> InvalidateOne(DispatchScope scope,CompanyScope actor,
         IInvalidationTransport invalidator,CancellationToken ct)
     {

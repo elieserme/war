@@ -5,6 +5,7 @@ namespace Decisao.Nfce;
 
 internal sealed partial class NfeWriter
 {
+    /// <summary>Builds the item tax elements from the captured assessment.</summary>
     private static XElement Taxes(JsonElement tax,RetainedTax? retained,Reform reform)
     {
         var components = tax.GetProperty("components").EnumerateArray().ToDictionary(x => Text(x,"tax"));
@@ -12,6 +13,7 @@ internal sealed partial class NfeWriter
             !components.ContainsKey("pis") || !components.ContainsKey("cofins") ||
             new[] { icms,components["pis"],components["cofins"] }.Any(c => Amount(c,"rate") != 0 ||
                 Amount(c,"deduction") != 0 || Amount(c,"amount") != 0)) throw new Unsupported("tax_components");
+        // Builds a contribution group for an individual tax component.
         XElement Contribution(string name)
         {
             var code = Text(components[name.ToLowerInvariant()],"code");
@@ -31,6 +33,7 @@ internal sealed partial class NfeWriter
         return E("imposto",E("ICMS",group),Contribution("PIS"),Contribution("COFINS"),reform.Item(components));
     }
 
+    /// <summary>Appends the captured product lines and their taxes to the invoice.</summary>
     private static void AddItems(XElement info,JsonElement snapshot,bool retail,Layout layout,bool interstate)
     {
         var returning = snapshot.TryGetProperty("referenceKey",out var reference);

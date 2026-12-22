@@ -14,6 +14,7 @@ internal sealed partial class CatalogService
         private decimal net, cost;
         private int count;
 
+        /// <summary>Accumulates revenue and expense without averaging line margins.</summary>
         public void Add(decimal revenue, decimal expense)
         {
             net += revenue;
@@ -21,6 +22,7 @@ internal sealed partial class CatalogService
             count++;
         }
 
+        /// <summary>Derives aggregate measures and hides profit when cost access is absent.</summary>
         public ItemTotals Calculate(bool profit) => new(count, Money(net),
             count == 0 ? null : Money(Cents(net / count)), profit ? Money(net - cost) : null,
             profit && net != 0 ? Qty(100 * (net - cost) / net) : null);
@@ -28,6 +30,7 @@ internal sealed partial class CatalogService
 
     private sealed record SalesPeriod(string Period, ItemTotals Totals);
 
+    /// <summary>Associates each sales measure with its label, value and format.</summary>
     private static Dictionary<string, (string Label, string? Value, string Pattern)> SalesFields(ItemTotals result) =>
         new()
         {
@@ -38,12 +41,14 @@ internal sealed partial class CatalogService
             ["grossMargin"] = ("Margem bruta (%)", result.GrossMargin, "0.0000")
         };
 
+    /// <summary>Projects only the requested report columns.</summary>
     private static Dictionary<string, object?> SalesProjection(ItemTotals totals, string[] columns)
     {
         var fields = SalesFields(totals);
         return columns.ToDictionary(key => key, key => key == "saleCount" ? (object?)totals.SaleCount : fields[key].Value);
     }
 
+    /// <summary>Renders period groups and the overall total in the requested format.</summary>
     private IResult PeriodReport(string format, string[] columns, List<SalesPeriod> groups, ItemTotals total)
     {
         if (format == "json") return Results.Ok(new {

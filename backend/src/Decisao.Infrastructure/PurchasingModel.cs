@@ -8,8 +8,10 @@ namespace Decisao.Infrastructure;
 
 internal static class PurchasingModel
 {
+    /// <summary>Maps purchase orders, receipts and supplier documents.</summary>
     internal static void Configure(ModelBuilder model)
     {
+        // Applies the shared purchasing keys and scope conventions.
         EntityTypeBuilder<T> Row<T>(string name) where T : PurchaseRow
         {
             var b = model.Entity<T>();
@@ -18,6 +20,7 @@ internal static class PurchasingModel
             b.Property(x => x.Id).ValueGeneratedNever();
             return b;
         }
+        // Constrains purchasing relationships to their owning scope.
         void Ref<T,U>(EntityTypeBuilder<T> child, string column) where T : PurchaseRow where U : class =>
             child.HasOne<U>().WithMany().HasForeignKey("TenantId", "CompanyId", column).OnDelete(DeleteBehavior.Restrict);
 

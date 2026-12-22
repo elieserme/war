@@ -11,6 +11,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Checks that a password change retains only the current session and requires fresh MFA.</summary>
     [Fact]
     public async Task PlatformPasswordChangeKeepsOnlyCurrentSessionAndRequiresFreshChallenge()
     {
@@ -23,6 +24,7 @@ public sealed partial class IdentityTests
         await PlatformAuth.Create(db.Source, email, "Operator", currentPassword);
         var body = new { currentPassword, newPassword };
         Assert.Equal(HttpStatusCode.Unauthorized, (await active.PutAsJsonAsync(root + "password", body)).StatusCode);
+        // Obtains a platform challenge using the specified password.
         async Task<JsonElement> Challenge(string password)
         {
             var response = await active.PostAsJsonAsync(root + "signin", new { email, password });
@@ -31,6 +33,7 @@ public sealed partial class IdentityTests
         }
         var initial = await Challenge(currentPassword);
         var secret = Value(initial, "secret");
+        // Completes the platform challenge at the selected authenticator time step.
         async Task<JsonElement> Enter(HttpClient client, JsonElement input, long step)
         {
             var result = await client.PostAsJsonAsync(root + "verify", new {

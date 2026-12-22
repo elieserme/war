@@ -7,6 +7,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Checks alert thresholds and stable notification identity within a day.</summary>
     [Fact]
     public void FiscalNoticeThresholdsAndDailyIdentity()
     {
@@ -25,12 +26,14 @@ public sealed partial class IdentityTests
         Assert.NotEqual(alert.DailyId(),(alert with {StoreId=Ids.New()}).DailyId());
     }
 
+    /// <summary>Exercises notification selection and delivery for a fiscal target.</summary>
     private async Task VerifyNotifications(DispatchScope scope)
     {
         var clock=new DispatchClock();
         var sender=new FiscalNotifications(db.Session,clock);
         var target=new FiscalTarget(scope.TenantId,scope.CompanyId,scope.StoreId,"manager@example.invalid","critical");
         var keys=TestKeys.CreateProtector(MailMessageData.Purpose);
+        // Runs the sender against a target using isolated test keys.
         Task<int> Scan(FiscalTarget t)=>sender.Scan(t,scope.WorkerId,text=>keys.Protect(text),default);
         Assert.Equal(0,await Scan(target with {CompanyId=Ids.New()}));
         Assert.Equal(0,await Scan(target with {StoreId=Ids.New()}));

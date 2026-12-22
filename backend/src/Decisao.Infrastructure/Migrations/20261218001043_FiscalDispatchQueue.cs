@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261218001043_FiscalDispatchQueue : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Persists dispatch attempts so external submissions can resume after interruption.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -74,6 +75,7 @@ public partial class _20261218001043_FiscalDispatchQueue : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Drops dispatch state, including unresolved submissions.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

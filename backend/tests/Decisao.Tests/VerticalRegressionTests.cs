@@ -7,6 +7,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Creates the tenant boundary for the cross-module test.</summary>
     private async Task<Guid> VerticalTenant(Guid actor)
     {
         await using var conn = await db.Source.OpenConnectionAsync();
@@ -23,6 +24,7 @@ public sealed partial class IdentityTests
         return tenant;
     }
 
+    /// <summary>Adds a company under the existing tenant for isolation checks.</summary>
     private async Task AddSiblingCompany(Guid actor,string document, int? users = 2)
     {
         var tenant = await VerticalTenant(actor);
@@ -54,6 +56,7 @@ public sealed partial class IdentityTests
         await tx.CommitAsync();
     }
 
+    /// <summary>Prevents sharing from overwriting independent partner catalogs.</summary>
     [Fact]
     public async Task PartnerSharingRejectsExistingCatalogAndKeepsBothIndependent()
     {
@@ -73,6 +76,7 @@ public sealed partial class IdentityTests
         await Call(c,"../partners/"+second,status:404);
     }
 
+    /// <summary>Exercises supplier XML, package conversion and offline replay across three companies.</summary>
     [Fact]
     public async Task VerticalXmlBoxesOfflineReplayAndThreeCompanyIsolation()
     {
@@ -143,6 +147,7 @@ public sealed partial class IdentityTests
             new { operation = "sale",destination = "SP",recipient = "consumer" });
         Assert.Equal(60m,preview.GetProperty("items")[0].GetProperty("tax").GetProperty("gross").GetDecimal());
 
+        // Checks that another company cannot observe the operation.
         async Task Isolated(HttpClient client)
         {
             await Call(client,"../sales-orders/"+sale.id,status:404);

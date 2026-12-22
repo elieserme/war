@@ -107,10 +107,8 @@ describe('the draft of a sale', () => {
       generalDiscountAmount: '0',
       freightAmount: '12.50',
       otherAmount: '0',
-      paymentTermId: null,
       sellerId: null,
       validUntil: null,
-      deliveryDate: null,
       notes: 'entregar à tarde',
       internalNotes: null,
     });
@@ -126,10 +124,8 @@ describe('the draft of a sale', () => {
       generalDiscountAmount: '5.00',
       freightAmount: '0.00',
       otherAmount: '0.00',
-      paymentTermId: null,
       sellerId: 'u1',
       validUntil: '2026-11-17',
-      deliveryDate: null,
       notes: null,
       internalNotes: null,
     } as unknown as SalesOrder;
@@ -138,6 +134,35 @@ describe('the draft of a sale', () => {
     expect(draft).toMatchObject({ discountMode: 'amount', discount: '5,00', freight: '', sellerId: 'u1', validUntil: '2026-11-17' });
     expect(draftToBody(draft, { storeId: 's', channel: 'counter' }).items[0]).toMatchObject({ id: 'i1', quantity: '2', unitPrice: '25.52' });
   });
+});
+
+it('preserves selected packs, fixed discounts, commission and lot identity on edit', () => {
+  const line = {
+    id: 'line', productId: 'p', variantId: 'v', packageId: 'pack', sku: 'P-2', quantity: '2.0000', unitPrice: '20.00',
+    discountPercent: '0.0000', discountAmount: '3.00', commissionPercent: '2.5000',
+    lots: [{ lotId: 'lot', code: 'L1', batchCode: 'B1', quantity: '2.0000', expirationDate: '2030-01-01' }],
+  };
+  const draft = orderToDraft({
+    warehouseId: 'site', issueDate: '2026-01-10', items: [line, { ...line, id: 'second', discountPercent: '5.0000', discountAmount: '2.00' }],
+  } as unknown as SalesOrder);
+  expect(addProduct(draft.items, product('p', '20.00'))).toHaveLength(3);
+  const body = draftToBody(draft, { storeId: 'store', channel: 'counter' });
+  expect(body).toMatchObject({ warehouseId: 'site', issueDate: '2026-01-10' });
+  expect(body.items[0]).toMatchObject({
+    variantId: 'v', packageId: 'pack', discountAmount: '3.00', commissionPercent: '2.5000',
+    lots: [{ lotId: 'lot', code: 'L1', batchCode: 'B1', quantity: '2', expirationDate: '2030-01-01' }],
+  });
+  expect(body.items[1]).not.toHaveProperty('discountAmount');
+});
+
+it('keeps saved sale conditions and allows clearing both explicitly', () => {
+  const conditions = { paymentTermId: 'term', deliveryDate: '2027-01-01' };
+  const draft = orderToDraft({ items: [], conditions } as unknown as SalesOrder);
+  const options = { storeId: 's', channel: 'counter' as const };
+  expect(draftToBody(draft, options).conditions).toEqual(conditions);
+  expect(draftToBody({ ...draft, paymentTermId: '', deliveryDate: '' }, options).conditions)
+    .toEqual({ paymentTermId: null, deliveryDate: null });
+  expect(draftToBody(emptyDraft(), options)).not.toHaveProperty('conditions');
 });
 
 describe('WhatsApp', () => {

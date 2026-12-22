@@ -14,6 +14,7 @@ namespace Decisao.Api.Auth;
 
 internal sealed partial class AuthFlow
 {
+    /// <summary>Creates the initial account and company membership for sign-up.</summary>
     internal async Task<IResult> Register(SignUpRequest input)
     {
         var u = input.User;
@@ -48,9 +49,10 @@ internal sealed partial class AuthFlow
             new Registration(tenant, id, details), new TenantUser(user.Id, tenant, true), link);
         Commercial.SeedUnits();
         Enqueue(user.Email, "welcome");
-        return Issue(201);
+        return await Issue(201, initialStores: [store.Id]);
     }
 
+    /// <summary>Authenticates the password and determines whether a challenge is required.</summary>
     internal async Task<IResult> Login(SignIn input)
     {
         var email = input.Email?.Trim().ToLowerInvariant();
@@ -69,14 +71,15 @@ internal sealed partial class AuthFlow
         {
             user.Failures = 0;
             user.LockedUntil = null;
-            return Issue();
+            return await Issue();
         }
         return Challenge();
     }
 
-    private IResult Challenge()
+    /// <summary>Issues a five-minute challenge bound to the selected company or invitation.</summary>
+    private IResult Challenge(string? invitation = null)
     {
-        var challenge = Token();
+        var challenge = invitation ?? Token();
         user.ChallengeHash = Hash(challenge);
         user.ChallengeCompany = company.Id;
         user.ChallengeExpires = DateTime.UtcNow.AddMinutes(5);
@@ -84,6 +87,7 @@ internal sealed partial class AuthFlow
     }
 
     // Failed sign-ins have no selected company. Update only the global lockout counter.
+    /// <summary>Records a failed attempt for authentication throttling.</summary>
     private async Task<IResult> Failed(string error = "invalid_credentials")
     {
         var until = DateTime.UtcNow.AddMinutes(15);
@@ -93,7 +97,8 @@ internal sealed partial class AuthFlow
         return Error(401, error);
     }
 
-    private IResult Issue(int status = 200, Guid? family = null)
+    /// <summary>Issues the access and refresh credentials for this session.</summary>
+    private async Task<IResult> Issue(int status = 200, Guid? family = null, Guid[]? initialStores = null)
     {
         var refresh = Token();
         var now = DateTime.UtcNow;
@@ -118,9 +123,10 @@ internal sealed partial class AuthFlow
             }
         });
         return Results.Json(new AuthResponse(jwt, expires, refresh, login.Expires, User, Company,
-            membership.Roles, Permissions, Companies), statusCode: status);
+            membership.Roles, Permissions, Companies, initialStores ?? await StoreIds()), statusCode: status);
     }
 
+    /// <summary>Rotates refresh credentials after rechecking the session.</summary>
     internal async Task<IResult> Renew(Refresh input)
     {
         if (string.IsNullOrWhiteSpace(input.RefreshToken)) return Invalid("refreshToken");
@@ -150,9 +156,10 @@ internal sealed partial class AuthFlow
         if (!await Resume(db.Set<LoginSession>().Where(x => x.Id == current.Id)))
             return Error(401, "token_invalid");
         current.Revoked = true;
-        return Issue(family: current.FamilyId);
+        return await Issue(family: current.FamilyId);
     }
 
+    /// <summary>Ends other sessions while preserving the specified session.</summary>
     private async Task RevokeOthers(bool all = false)
     {
         var keep = all ? Guid.Empty : session.Id;
@@ -163,6 +170,7 @@ internal sealed partial class AuthFlow
         user.ChallengeExpires = null;
     }
 
+    /// <summary>Revokes the current session so its refresh grant cannot be reused.</summary>
     internal async Task<IResult> Logout(SignOut? input)
     {
         if (input?.AllDevices == true) await RevokeOthers();

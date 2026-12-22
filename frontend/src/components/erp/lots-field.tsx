@@ -147,7 +147,7 @@ function EntryLots({ lines, onChange }: { lines: LotLine[]; onChange: (lines: Lo
           {lines.map((line, index) => (
             <TableRow key={index}>
               <TableCell>
-                <Input className="h-8" aria-label="Lote" value={line.code} onChange={(event) => set(index, { code: event.target.value })} autoFocus={index === lines.length - 1} />
+                <Input className="h-8" aria-label="Lote" value={line.code} onChange={(event) => set(index, { code: event.target.value, lotId: undefined })} autoFocus={index === lines.length - 1} />
               </TableCell>
               <TableCell>
                 <Input className="h-8 text-end" inputMode="decimal" aria-label="Quantidade do lote" value={line.quantity} onChange={(event) => set(index, { quantity: event.target.value })} />
@@ -182,7 +182,7 @@ function ExitLots({ productId, warehouseId, serial, lines, onChange }: { product
   const known = new Set(stock.map((lot) => lot.code));
   const set = (lotCode: string, quantity: string) => {
     const without = lines.filter((line) => line.code !== lotCode);
-    onChange(quantity ? [...without, { ...emptyLot(), code: lotCode, quantity }] : without);
+    onChange(quantity ? [...without, { ...(lines.find((line) => line.code === lotCode) ?? emptyLot()), code: lotCode, quantity }] : without);
   };
   const add = () => {
     const typed = code.trim();

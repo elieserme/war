@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 
 internal sealed record FiscalAlertSettings(Guid WorkerId,FiscalTarget[] Targets)
 {
+    /// <summary>Reads the worker configuration for fiscal notifications.</summary>
     internal static FiscalAlertSettings Read(IConfiguration config)
     {
         var section=config.GetSection("FiscalAlerts");
@@ -23,9 +24,11 @@ internal sealed record FiscalAlertSettings(Guid WorkerId,FiscalTarget[] Targets)
     }
 }
 
+/// <summary>Scans the configured alert targets without depending on an interactive user session.</summary>
 internal sealed class FiscalAlertWorker(FiscalAlertSettings settings,IServiceScopeFactory scopes,
     IConfiguration config,ILogger<FiscalAlertWorker> log) : BackgroundService
 {
+    /// <summary>Runs fiscal alert scans until host shutdown.</summary>
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         var path=config["Mail:KeyDirectory"] ?? throw new InvalidOperationException("Missing Mail:KeyDirectory");

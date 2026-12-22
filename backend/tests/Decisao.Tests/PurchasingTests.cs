@@ -9,11 +9,14 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Creates a supplier for the purchase workflow.</summary>
     private static Task<Guid> Supplier(HttpClient c, string? document = null) =>
         Create(c, "partners", new { name = "Origem", personType = "company", isSupplier = true, document });
 
+    /// <summary>Selects the first line of a purchase response.</summary>
     private static JsonElement FirstLine(JsonElement d) => d.GetProperty("items")[0];
 
+    /// <summary>Checks remaining quantities across partial receipts and reversals.</summary>
     [Fact]
     public async Task PurchasePartialReceiptsRecheckPendingAndReverse()
     {
@@ -27,6 +30,7 @@ public sealed partial class IdentityTests
         var path = "../purchase-orders/" + purchaseOrderId;
         await Call(c, path + "/send", new {});
         var purchaseOrderItemId = Id(FirstLine(order));
+        // Creates a draft receipt with the requested quantity.
         async Task<string> Draft(int quantity) => "../purchase-receipts/" + await Create(c, "purchase-receipts",
             new { supplierId, warehouseId, purchaseOrderId, items = new[] { new { purchaseOrderItemId, productId, quantity, unitCost = 10 } } });
         var a = await Draft(40);
@@ -54,6 +58,7 @@ public sealed partial class IdentityTests
         Assert.Empty((await Call(other, "../financial-titles")).EnumerateArray());
     }
 
+    /// <summary>Reconciles package conversion, cent allocation, price approval and returns.</summary>
     [Fact]
     public async Task PurchaseConvertsBoxesAllocatesCentsApprovesAndReturns()
     {
@@ -95,6 +100,7 @@ public sealed partial class IdentityTests
         Assert.Equal(id, (await Call(c, "../purchase-returns"))[0].GetProperty("receiptId").GetGuid());
     }
 
+    /// <summary>Checks that a title failure also rolls back the preceding stock changes.</summary>
     [Fact]
     public async Task PurchaseRollbackAfterStockBeforeTitle()
     {
@@ -114,6 +120,7 @@ public sealed partial class IdentityTests
         Assert.Equal("2.0000", Value(await Balance(c, warehouseId, productId), "averageCost"));
     }
 
+    /// <summary>Requires recipient validation and explicit confirmation before invoice matching.</summary>
     [Fact]
     public async Task PurchaseXmlMatchesOnlyAfterConfirmationAndChecksRecipient()
     {
@@ -194,12 +201,14 @@ public sealed partial class IdentityTests
         Assert.Equal(0L, await hidden.ExecuteScalarAsync());
     }
 
+    /// <summary>Checks allocation of one received line to multiple orders and cancellation of both.</summary>
     [Fact]
     public async Task PurchaseSplitsOneLineAcrossOrdersAndCancelsBoth()
     {
         using var c = await Shop("850012340007");
         var (warehouseId, productId) = await StockItem(c);
         var supplierId = await Supplier(c);
+        // Creates an order for the split receipt scenario.
         async Task<object> Order(int quantity)
         {
             var orderId = await Create(c, "purchase-orders", new { supplierId, warehouseId,
@@ -220,6 +229,7 @@ public sealed partial class IdentityTests
         Assert.Equal(2, (await Call(c, "../purchase-orders?status=sent")).GetArrayLength());
     }
 
+    /// <summary>Checks store resolution and protects historical receipts against unsafe reversal.</summary>
     [Fact]
     public async Task PurchaseRequiresUnambiguousStorePreservesHistoryAndBlocksUnsafeReversal()
     {

@@ -12,6 +12,7 @@ internal sealed record CancelInput(Guid Id,string Reason,bool GoodsNotDispatched
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Requests cancellation of an authorized retail document without voiding the sale.</summary>
     internal async Task<IResult> CancelRetail(Guid store,Guid id,CancelInput input)
     {
         if (await Check(store,"manage") is { } error) return error;
@@ -54,6 +55,7 @@ internal sealed partial class FiscalService
         return Results.Json(new { input.Id,documentId = id },statusCode:202);
     }
 
+    /// <summary>Reads the state of a fiscal cancellation request.</summary>
     internal async Task<IResult> Cancellation(Guid store,Guid id)
     {
         if (await Check(store,"read") is { } error) return error;

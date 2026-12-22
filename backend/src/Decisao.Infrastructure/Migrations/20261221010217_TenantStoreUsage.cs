@@ -8,6 +8,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261221010217_TenantStoreUsage : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Provides tenant-wide store usage for licensing decisions.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("""
@@ -22,6 +23,7 @@ public partial class _20261221010217_TenantStoreUsage : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes the tenant store usage function.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("DROP FUNCTION saas.tenant_store_count();");

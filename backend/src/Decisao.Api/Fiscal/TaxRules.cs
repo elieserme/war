@@ -14,11 +14,14 @@ internal sealed record Assessment(Guid Id, DateOnly Competence, string Operation
 internal sealed partial class FiscalService
 {
     private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web);
+    /// <summary>Requires the exact number of ASCII digits for a fiscal code.</summary>
     private static bool Digits(string? s, int count) => s?.Length == count && s.All(char.IsAsciiDigit);
+    /// <summary>Checks the supported operation, regime and jurisdiction combination.</summary>
     private static bool ValidContext(string operation,string destination,string recipient,string? municipality) =>
         Cnpj.States.Contains(destination) && (recipient is "consumer" or "taxpayer" || operation == "sale" && recipient == "exempt") &&
         (operation == "sale" && municipality == null || operation == "service" && Digits(municipality,7));
 
+    /// <summary>Checks a tax component's code and rate constraints.</summary>
     private static bool ValidComponent(Component c, bool service)
     {
         if (c == null || c.Rate is < 0 or > 100 || c.Reduction is < 0 or > 100 ||
@@ -37,6 +40,7 @@ internal sealed partial class FiscalService
         };
     }
 
+    /// <summary>Validates the complete rule before publication.</summary>
     private static bool ValidRule(TaxPolicy input, Issuer issuer)
     {
         var s = input.Scenario;
@@ -58,9 +62,11 @@ internal sealed partial class FiscalService
             input.Components.Select(c => c.Tax).Distinct().Count() == input.Components.Length;
     }
 
+    /// <summary>Builds a human-readable description of the fiscal rule.</summary>
     private static object Describe(RuleVersion r) => new { r.Id, r.Version,
         policy = JsonSerializer.Deserialize<TaxPolicy>(r.Policy,Wire) };
 
+    /// <summary>Publishes a versioned rule for the selected establishment.</summary>
     internal async Task<IResult> Publish(Guid store, TaxPolicy input, int? expectedVersion = null)
     {
         if (await Check(store,"manage") is { } error) return error;
@@ -81,6 +87,7 @@ internal sealed partial class FiscalService
         return Results.Json(Describe(rule),statusCode:201);
     }
 
+    /// <summary>Lists the fiscal rules available in this establishment.</summary>
     internal async Task<IResult> Rules(Guid store)
     {
         if (await Check(store,"read") is { } error) return error;

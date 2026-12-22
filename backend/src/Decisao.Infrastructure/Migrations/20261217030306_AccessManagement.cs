@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261217030306_AccessManagement : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Adds role grants, invitations and access management rules.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.AddColumn<bool>(
@@ -241,6 +242,7 @@ public partial class _20261217030306_AccessManagement : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes the access rules and directory records introduced with delegated access.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("""

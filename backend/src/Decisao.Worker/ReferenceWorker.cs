@@ -6,9 +6,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+/// <summary>Schedules fiscal reference checks independently of the sales and issuance request paths.</summary>
 internal sealed class ReferenceWorker(IConfiguration config, IServiceScopeFactory scopes,
     ILogger<ReferenceWorker> log) : BackgroundService
 {
+    /// <summary>Periodically checks fiscal reference sources until the host stops.</summary>
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         var section = config.GetSection("ReferenceMonitor");
