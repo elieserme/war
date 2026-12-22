@@ -458,9 +458,14 @@ public static partial class PlatformSupportFiscalEndpoints
     private static async Task<IResult> ListTicketsAsync(HttpContext ctx, DbSession db, CancellationToken ct)
     {
         await PlatformShared.RequireOperatorAsync(ctx, db, ct);
+        return await QueryTicketsAsync(ctx, db, null, ct);
+    }
+
+    private static async Task<IResult> QueryTicketsAsync(HttpContext ctx, DbSession db, CallerContext? caller, CancellationToken ct)
+    {
         var page = PageRequest.Parse(ctx.Request.Query);
         var status = ctx.Request.Query["status"].ToString().Trim();
-        var companyId = ctx.Request.Query["companyId"].ToString().Trim().ToUpperInvariant();
+        var companyId = caller?.CompanyId ?? ctx.Request.Query["companyId"].ToString().Trim().ToUpperInvariant();
         var category = ctx.Request.Query["category"].ToString().Trim();
         var q = ctx.Request.Query["q"].ToString().Trim();
 
@@ -468,6 +473,11 @@ public static partial class PlatformSupportFiscalEndpoints
         {
             var where = new List<string>();
             var args = new List<object>();
+            if (caller is not null && (!caller.Can("support.manage") || ctx.Request.Query["mine"] == "true"))
+            {
+                args.Add(caller.UserId);
+                where.Add($"t.user_id = ${args.Count}");
+            }
             if (!string.IsNullOrEmpty(status))
             {
                 if (status == "open")
@@ -821,7 +831,11 @@ public static partial class PlatformSupportFiscalEndpoints
         var contentType = ctx.Request.ContentType ?? string.Empty;
         if (!contentType.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase))
         {
-            var json = await PlatformShared.ReadJsonObjectAsync(ctx, ct);
+            var json = await PlatformShared.ReadJsonObjectAsync(ctx, ct, allowEmpty: true);
+            if (json.Count == 0) throw ProblemException.Invalid("request", "Informe o chamado.");
+            foreach (var field in new[] { "subject", "category", "body", "message" })
+                if (json[field] is { } value && value.GetValueKind() != JsonValueKind.String)
+                    throw ProblemException.BadRequest("Campo de texto inválido.");
             companyId = (PlatformShared.GetString(json, "companyId") ?? string.Empty).Trim().ToUpperInvariant();
             if (!PlatformShared.TryGetGuid(json, "userId", out userId))
                 throw ProblemException.Invalid("userId", "deve ser um UUID");
@@ -918,12 +932,12 @@ public static partial class PlatformSupportFiscalEndpoints
         foreach (var f in files)
         {
             if (f.Data.Length == 0)
-                throw ProblemException.Invalid("files", "Arquivo vazio.");
+                throw ProblemException.Invalid($"files[{files.IndexOf(f)}]", "Arquivo vazio.");
             totalBytes += f.Data.Length;
             if (totalBytes > MaxFilesBytes)
                 throw ProblemException.Invalid("files", "Os arquivos passam do limite de 10 MB.");
             if (DetectAttachmentMime(f.Data) is null)
-                throw ProblemException.Invalid("files", "Envie apenas imagens (JPEG, PNG, GIF, WebP) ou PDF.");
+                throw ProblemException.UnsupportedMediaType();
         }
 
         try
@@ -932,10 +946,10 @@ public static partial class PlatformSupportFiscalEndpoints
             {
                 var fileId = Guid.CreateVersion7();
                 var mime = DetectAttachmentMime(f.Data)!;
-                var safeName = UnsafeFileNameRegex().Replace(Path.GetFileName(f.Name), "_");
+                var safeName = Path.GetFileName(f.Name.Replace('\\', '/')).Trim();
                 if (string.IsNullOrWhiteSpace(safeName)) safeName = "anexo";
                 if (safeName.Length > 200) safeName = safeName[^200..];
-                var key = $"{companyId}/support/{ticketId}/{fileId}_{safeName}";
+                var key = $"{companyId}/support/{ticketId}/{fileId}_{UnsafeFileNameRegex().Replace(safeName, "_")}";
                 await storage.PutAsync(key, f.Data, mime, "private, max-age=86400", ct);
                 stored.Add(new StoredTicketFile(fileId, safeName, mime, key, f.Data.Length));
             }
@@ -996,6 +1010,7 @@ public static partial class PlatformSupportFiscalEndpoints
             await cmd.ExecuteNonQueryAsync(ct);
         }
 
+        var position = 0;
         foreach (var f in files)
         {
             await using var aCmd = new NpgsqlCommand("""
@@ -1008,7 +1023,7 @@ public static partial class PlatformSupportFiscalEndpoints
             aCmd.Parameters.AddWithValue(f.ContentType);
             aCmd.Parameters.AddWithValue(f.Size);
             aCmd.Parameters.AddWithValue(f.Key);
-            aCmd.Parameters.AddWithValue(now);
+            aCmd.Parameters.AddWithValue(now.AddTicks(10 * position++));
             await aCmd.ExecuteNonQueryAsync(ct);
         }
     }
@@ -1072,7 +1087,7 @@ public static partial class PlatformSupportFiscalEndpoints
         IFileStorage storage,
         AppSettings settings,
         Guid id,
-        CancellationToken ct)
+        CancellationToken ct, CallerContext? caller = null)
     {
         JsonObject? view = null;
         await using (var cmd = new NpgsqlCommand("""
@@ -1084,10 +1099,13 @@ public static partial class PlatformSupportFiscalEndpoints
             from support_ticket t
             join company c on c.id = t.company_id
             left join custom_user u on u.id = t.user_id
-            where t.id = $1
+            where t.id = $1 and ($2::text is null or t.company_id = $2)
+                and ($3::uuid is null or t.user_id = $3)
             """, conn))
         {
             cmd.Parameters.AddWithValue(id);
+            cmd.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)caller?.CompanyId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, caller is null || caller.Can("support.manage") ? DBNull.Value : (object)caller.UserId);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             if (await r.ReadAsync(ct))
                 view = ReadTicketSummary(r);
