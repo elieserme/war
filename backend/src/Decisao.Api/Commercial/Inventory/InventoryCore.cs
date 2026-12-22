@@ -65,7 +65,7 @@ internal sealed partial class InventoryService(CommercialContext context) : Comm
             Reference = input.Reference, Notes = input.Notes });
     }
 
-    internal sealed record Position(Product Product, Variant Variant, Warehouse Warehouse, StockBalance Balance, StockCost Cost);
+    internal sealed record Position(Product Product, Variant Variant, Warehouse Warehouse, StockBalance Balance, StockCost Cost, int Scale);
     /// <summary>Resolves the product, variant and warehouse balance together.</summary>
     internal async Task<Position> PositionFor(Warehouse w, Guid productId, Guid? variantId)
         => (await Positions(w, [(productId, variantId)]))(productId, variantId);
@@ -77,6 +77,8 @@ internal sealed partial class InventoryService(CommercialContext context) : Comm
     {
         var requested = keys.Distinct().ToArray();
         var products = await LoadRows<Product>(requested.Select(x => x.Product));
+        var fractional = products.Values.Where(x => x.AllowFraction).Select(x => x.UnitId).Distinct().ToArray();
+        Dictionary<Guid, Unit> units = fractional.Length == 0 ? [] : await LoadRows<Unit>(fractional);
         var defaults = requested.Where(x => x.Variant == null).Select(x => x.Product).ToArray();
         var ids = requested.Select(x => x.Variant).OfType<Guid>().ToArray();
         var variants = await Rows<Variant>().Where(x => ids.Contains(x.Id) ||
@@ -99,7 +101,8 @@ internal sealed partial class InventoryService(CommercialContext context) : Comm
                     { VariantId = v.Id, ProductId = productId, StoreId = w.StoreId, WarehouseId = w.Id });
             if (!costs.TryGetValue(v.Id, out var cost))
                 costs[v.Id] = cost = Record(new StockCost { VariantId = v.Id, StoreId = w.StoreId });
-            return new Position(product, v, w, balance, cost);
+            var scale = product.AllowFraction ? (units.GetValueOrDefault(product.UnitId) ?? throw Missing()).Decimals : 0;
+            return new Position(product, v, w, balance, cost, scale);
         };
     }
 
@@ -115,23 +118,22 @@ internal sealed partial class InventoryService(CommercialContext context) : Comm
                 throw Invalid("packageId");
             qty *= package.Factor;
         }
-        await CheckQuantity(p, qty);
+        CheckQuantity(p, qty);
         return qty;
     }
 
     /// <summary>Checks the quantity against product precision and fraction rules.</summary>
-    private async Task CheckQuantity(Position p, decimal qty)
+    private static void CheckQuantity(Position p, decimal qty)
     {
         Number(qty, "quantity", 4);
-        var scale = p.Product.AllowFraction ? (await Find<Unit>(p.Product.UnitId)).Decimals : 0;
-        if (qty <= 0 || decimal.Round(qty, scale) != qty) throw Invalid("quantity");
+        if (qty <= 0 || decimal.Round(qty, p.Scale) != qty) throw Invalid("quantity");
     }
 
     /// <summary>Applies the movement to the position and records its stock history.</summary>
     internal async Task<Movement> Move(Position p, decimal delta, decimal? inputCost, string reason,
         Guid source, string type, Batch[] lots, string? notes = null, Guid? reversal = null, bool internalTransfer = false)
     {
-        await CheckQuantity(p, Math.Abs(delta));
+        CheckQuantity(p, Math.Abs(delta));
         await EnsureUnlocked(p, source);
         var newBalance = p.Balance.Quantity + delta;
         if (newBalance >= 100000000000000m) throw Invalid("quantity");

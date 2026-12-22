@@ -27,6 +27,19 @@ public sealed partial class IdentityTests
     private static async Task<JsonElement> Balance(HttpClient c, Guid w, Guid p) =>
         Assert.Single((await Call(c, $"../stock/balances?warehouseId={w}&productId={p}")).EnumerateArray());
 
+    [Fact]
+    public async Task StockSerialsShareTrackedBalancesAcrossLines()
+    {
+        using var c = await Shop("820012360088");
+        var (warehouseId, productId) = await StockItem(c, "serial");
+        await Adjust(c, warehouseId, productId, 2, lots: [new { code = "A" }, new { code = "B" }]);
+        var item = new { productId, quantity = 1, lots = new[] { new { code = " a " } } };
+        await Call(c, "../stock/adjustments", new { warehouseId, reason = "loss", items = new[] { item, item } }, 409);
+        Assert.Equal("2.0000", Value(await Balance(c, warehouseId, productId), "quantity"));
+        await Adjust(c, warehouseId, productId, -2, lots: [new { code = "a" }, new { code = "b" }]);
+        Assert.Equal("0.0000", Value(await Balance(c, warehouseId, productId), "quantity"));
+    }
+
     /// <summary>Rejects duplicate serials and stale loss decisions for stock in transit.</summary>
     [Fact]
     public async Task OpenInventorySerialTransitRejectsDuplicatesAndStaleLoss()
