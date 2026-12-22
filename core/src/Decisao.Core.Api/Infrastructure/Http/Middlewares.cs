@@ -119,6 +119,11 @@ public static partial class HttpPipelineExtensions
                         await WriteProblemAsync(context, mapped, requestId);
                 }
             }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+            {
+                if (!context.Response.HasStarted)
+                    context.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
+            }
             catch (DbConflictException)
             {
                 if (!context.Response.HasStarted)
