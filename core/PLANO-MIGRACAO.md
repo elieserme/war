@@ -8,7 +8,7 @@ O Core em `core/` usa .NET 11 e cria seu próprio banco com EF Core. O CI faz ch
 
 | Área | Evidência | O que falta |
 |---|---|---|
-| Estrutura e dados | #225, #226, #228 e #236. Migrations independentes, contexto autenticado, auditoria e restauração de marcas e cores. | Revisar cada consulta multi-tenant e concluir a separação entre empresa e tenant. Estender exclusão lógica e restauração às demais entidades. |
+| Estrutura e dados | Migrations independentes, escopo transacional, auditoria por linha e recuperação lógica dos 24 recursos CRUD, com sincronização de lojas e depósitos. | O mapeamento atual associa um tenant a uma empresa. A separação de múltiplas empresas por tenant ainda exige evolução do modelo. |
 | Contratos e operação | #229, #230, #231, #233, #234, #235 e #237. Relatórios, controle de acesso, assinatura, cobrança, suporte, OpenAPI em memória e envio de e-mail com retentativas. | Revalidar integrações externas em ambientes dedicados. Uma interrupção entre a aceitação pelo SMTP e o commit pode repetir a mensagem. |
 | Documentos | #238 e #239. Typst verificado por arquitetura e NFS-e municipal isolada no worker com autenticação. | Confirmar provedores municipais e padrão nacional com Unimake.DFe. Provar conciliação e contingência por estabelecimento. |
 | Admin | A recuperação de MFA troca o autenticador somente depois de verificar o novo código. O login mais recente invalida o desafio anterior. | Operadores que ativaram MFA antes da migration não receberam códigos. Exigem o fluxo administrativo de redefinição e novo cadastro do autenticador. |
@@ -53,7 +53,7 @@ Na main examinada, `archive/core/` é o Core .NET 10. A raiz ainda não contém 
 4. Executar escrita, `audit_logs` com valores anteriores e novos, registro de sincronização e outbox na mesma NpgsqlTransaction. Garantir rollback conjunto, exclusão lógica, restauração e propagação de exclusões. Usar estornos para fatos efetivados. Prever idempotência por operação offline e por evento recebido.
 5. Testar PostgreSQL vazio, segunda execução sem mudanças, ausência de alterações pendentes no modelo, inicialização sem permissão DDL e recuperação após falha. Rodar consultas reais contra o banco migrado.
 
-**Aceite** — cadastrar uma empresa e um usuário, criar e restaurar um cadastro, validar auditoria e sincronização, provar isolamento e obter 200 em `GET /v1/billing/subscription`. Em `BillingEndpoints.cs`, a consulta atual usa `store.active` inexistente, SQLSTATE 42703. Definir a regra de contagem de lojas no modelo e testar seus limites.
+**Aceite** — cadastrar uma empresa e um usuário, criar e restaurar um cadastro, validar auditoria e sincronização, provar isolamento e obter 200 em `GET /v1/billing/subscription`. Contar apenas lojas sem exclusão lógica na assinatura.
 
 ### 4. Corrigir por fluxo de negócio
 

@@ -248,6 +248,13 @@ public sealed class DbWriteTx : IAsyncDisposable
         return (number, code);
     }
 
+    internal void StartWarehouseRevision()
+    {
+        // The sync cursor advances by revision, including pages with a single deletion.
+        _revisionId = null;
+        _touchedEntities.Add("warehouse");
+    }
+
     public async Task<long> EnsureRevisionAsync(CancellationToken ct)
     {
         if (_revisionId.HasValue)

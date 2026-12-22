@@ -121,7 +121,7 @@ public sealed class ApiBackgroundJobs : BackgroundService
     private static async Task<int> ExpireQuotesAsync(NpgsqlConnection conn, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand("""
-            update sales_order o
+            update active_sales_order o
             set status = 'expired', updated_at = now(), updated_by = null
             from public.company c
             where o.tenant_id = c.tenant_id and c.status = 'active' and c.deleted_at is null

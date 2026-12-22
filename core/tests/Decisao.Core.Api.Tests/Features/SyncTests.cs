@@ -92,6 +92,23 @@ public sealed class SyncTests(ApiFixture fixture)
     private static JsonNode Data(List<JsonNode> list, string id) => list.Last(c => c.S("id") == id)["data"]!;
 
     [Fact]
+    public async Task StoreAndWarehouseSurviveSingleItemSyncPages()
+    {
+        var owner = await Api.SignUp("Loja");
+        var id = await Api.Create(owner, "/v1/stores", new { name = "Filial" });
+        var warehouse = (await Api.Get("/v1/warehouses?storeId=" + id, owner)).Expect(200)[0].S("id");
+        var (_, cursor) = await FetchChanges(owner, "", 100);
+        (await Api.Delete("/v1/stores/" + id, owner)).Expect(204);
+        var (removed, next) = await FetchChanges(owner, cursor, 1);
+        Assert.Equal("delete", Of(removed, "warehouse")[warehouse]);
+        Assert.Equal("delete", Of(removed, "store")[id]);
+        (await Api.Post($"/v1/stores/{id}/restore", new RawJson("null"), owner)).Expect(200);
+        var (recovered, _) = await FetchChanges(owner, next, 1);
+        Assert.Equal("upsert", Of(recovered, "warehouse")[warehouse]);
+        Assert.Equal("upsert", Of(recovered, "store")[id]);
+    }
+
+    [Fact]
     public async Task TheSyncLoadsEverythingThenWhatChanged()
     {
         var o = await Api.SignUp("Loja A");

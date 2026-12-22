@@ -205,7 +205,7 @@ public sealed class StockBalanceSyncEntity() : SyncEntity("stock_balance", "stoc
         {
             if (s.Stores.Length > 0)
             {
-                qb.Push(" and exists (select 1 from warehouse w where w.tenant_id = t.tenant_id and w.id = t.warehouse_id and w.store_id = any(")
+                qb.Push(" and exists (select 1 from active_warehouse w where w.tenant_id = t.tenant_id and w.id = t.warehouse_id and w.store_id = any(")
                   .Bind(s.Stores).Push("))");
             }
         }, after, horizon, take, ct);
@@ -217,7 +217,7 @@ public sealed class StockBalanceSyncEntity() : SyncEntity("stock_balance", "stoc
         await using var cmd = new NpgsqlCommand("""
             select b.id, b.product_id, b.warehouse_id, w.store_id, b.quantity, b.reserved_quantity, b.average_cost, b.last_movement_at
             from stock_balance b
-            join warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id
+            join active_warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id
             where b.tenant_id = public.core_tenant($1) and b.id = any($2)
             """, s.Connection, s.Transaction);
         cmd.Parameters.AddWithValue(s.Caller.CompanyId);

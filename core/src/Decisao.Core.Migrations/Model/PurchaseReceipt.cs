@@ -42,7 +42,7 @@ internal static partial class Schema
         table.HasIndex(new[] { "tenant_id", "payment_term_id" }, "ix_purchase_receipt_tenant_id_payment_term_id");
         table.HasIndex(new[] { "tenant_id", "supplier_id" }, "ix_purchase_receipt_tenant_id_supplier_id");
         table.HasIndex(new[] { "tenant_id", "warehouse_id" }, "ix_purchase_receipt_tenant_id_warehouse_id");
-        table.HasIndex(new[] { "tenant_id", "invoice_key" }, "uq_purchase_receipt_invoice_key").IsUnique().HasFilter("invoice_key is not null and status <> 'cancelled'");
+        table.HasIndex(new[] { "tenant_id", "invoice_key" }, "uq_purchase_receipt_invoice_key").IsUnique().HasFilter("invoice_key is not null and status <> 'cancelled' AND deleted_at IS NULL");
         table.HasIndex(new[] { "tenant_id", "number" }, "uq_purchase_receipt_number").IsUnique();
     }
 }

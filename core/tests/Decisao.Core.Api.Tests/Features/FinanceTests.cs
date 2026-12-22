@@ -164,6 +164,12 @@ public sealed class FinanceTests(ApiFixture fixture)
         (await Api.Delete("/v1/financial-transfers/" + transfer, o)).Expect(204);
         Assert.Equal("849.50", await Balance(o, bank));
         Assert.Equal("1000.00", await Balance(o, other));
+        (await Action($"/v1/financial-transfers/{transfer}/restore", o)).Expect(200);
+        Assert.Equal("800.00", await Balance(o, bank));
+        Assert.Equal("1049.50", await Balance(o, other));
+        (await Api.Delete("/v1/financial-transfers/" + transfer, o)).Expect(204);
+        Assert.Equal("849.50", await Balance(o, bank));
+        Assert.Equal("1000.00", await Balance(o, other));
         var transfers = (await Api.Get($"/v1/financial-transactions?accountId={bank}&kind=transfer", o)).Expect(200);
         (await Action($"/v1/financial-transactions/{transfers[0].S("id")}/reverse", o)).Problem(409, "not_reversible");
         // With entries, the opening balance no longer changes; other fields do

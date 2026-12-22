@@ -32,7 +32,7 @@ internal static partial class Schema
         table.Property<string?>("street").HasColumnType("character varying(255)");
         table.Property<string?>("zip_code").HasColumnType("character varying(8)");
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "name" }, "uq_store_name").IsUnique();
-        table.HasIndex(new[] { "tenant_id" }, "uq_store_headquarters").IsUnique().HasFilter("is_headquarters");
+        table.HasIndex(new[] { "tenant_id", "name" }, "uq_store_name").IsUnique().HasFilter("deleted_at IS NULL");
+        table.HasIndex(new[] { "tenant_id" }, "uq_store_headquarters").IsUnique().HasFilter("is_headquarters AND deleted_at IS NULL");
     }
 }

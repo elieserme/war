@@ -275,7 +275,7 @@ public static class RegistersEndpoints
         var records = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             await using var cmd = new NpgsqlCommand(
-                "select id, parent_id, name, slug, description, image_path, sort_order, active from product_category where tenant_id = public.core_tenant($1) order by sort_order, name, id",
+                "select id, parent_id, name, slug, description, image_path, sort_order, active from active_product_category where tenant_id = public.core_tenant($1) order by sort_order, name, id",
                 conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
             return await GenericCrudEngine.ReadRecordsAsync(cmd, ProductCategorySpec, token);
@@ -401,7 +401,7 @@ public static class RegistersEndpoints
                 if (await plan.ExecuteScalarAsync(ct) is int limit)
                 {
                     await using var stores = tx.CreateCommand("""
-                        select count(*) from store where tenant_id = $1 and deleted_at is null
+                        select count(*) from active_store where tenant_id = $1 and deleted_at is null
                         """);
                     stores.Parameters.AddWithValue(caller.TenantId);
                     if (await stores.ExecuteScalarAsync(ct) is long count && count >= limit)
@@ -423,7 +423,7 @@ public static class RegistersEndpoints
             if (record.GetBool("isHeadquarters"))
             {
                 record.Id ??= Guid.CreateVersion7();
-                await using var cmd = tx.CreateCommand("update store set is_headquarters = false where tenant_id = public.core_tenant($1) and is_headquarters and id <> $2");
+                await using var cmd = tx.CreateCommand("update active_store set is_headquarters = false where tenant_id = public.core_tenant($1) and is_headquarters and id <> $2");
                 cmd.Parameters.AddWithValue(tx.TenantId);
                 cmd.Parameters.AddWithValue(record.Id.Value);
                 await cmd.ExecuteNonQueryAsync(ct);
@@ -432,14 +432,14 @@ public static class RegistersEndpoints
 
         public async Task AfterCreateAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct)
         {
-            await using var existsCmd = tx.CreateCommand("select exists (select 1 from warehouse where tenant_id = public.core_tenant($1) and store_id = $2)");
+            await using var existsCmd = tx.CreateCommand("select exists (select 1 from active_warehouse where tenant_id = public.core_tenant($1) and store_id = $2)");
             existsCmd.Parameters.AddWithValue(tx.TenantId);
             existsCmd.Parameters.AddWithValue(record.Id!.Value);
             if ((bool)(await existsCmd.ExecuteScalarAsync(ct))!)
                 return;
 
             var usedCodes = new HashSet<string>(StringComparer.Ordinal);
-            await using (var codesCmd = tx.CreateCommand("select code from warehouse where tenant_id = public.core_tenant($1)"))
+            await using (var codesCmd = tx.CreateCommand("select code from active_warehouse where tenant_id = public.core_tenant($1)"))
             {
                 codesCmd.Parameters.AddWithValue(tx.TenantId);
                 await using var r = await codesCmd.ExecuteReaderAsync(ct);
@@ -458,21 +458,6 @@ public static class RegistersEndpoints
             wh.Set("allowSale", true);
             wh.Set("active", true);
             await GenericCrudEngine.InsertRecordAsync(tx, wh, ct);
-        }
-
-        public async Task BeforeDeleteAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct)
-        {
-            try
-            {
-                await using var cmd = tx.CreateCommand("delete from warehouse where tenant_id = public.core_tenant($1) and store_id = $2");
-                cmd.Parameters.AddWithValue(tx.TenantId);
-                cmd.Parameters.AddWithValue(record.Id!.Value);
-                await cmd.ExecuteNonQueryAsync(ct);
-            }
-            catch (PostgresException pg) when (pg.SqlState.StartsWith("23", StringComparison.Ordinal))
-            {
-                throw new DbConflictException();
-            }
         }
 
         public void Present(CallerContext caller, CrudRecord record, JsonObject view, IServiceProvider services)
@@ -510,7 +495,7 @@ public static class RegistersEndpoints
             if (record.GetBool("isDefault"))
             {
                 var self = record.Id ?? Guid.Empty;
-                await using var cmd = tx.CreateCommand("update warehouse set is_default = false, updated_at = $1, updated_by = $2 where tenant_id = public.core_tenant($3) and store_id = $4 and is_default and id <> $5");
+                await using var cmd = tx.CreateCommand("update active_warehouse set is_default = false, updated_at = $1, updated_by = $2 where tenant_id = public.core_tenant($3) and store_id = $4 and is_default and id <> $5");
                 cmd.Parameters.AddWithValue(tx.Now);
                 cmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
                 cmd.Parameters.AddWithValue(tx.TenantId);
@@ -651,7 +636,7 @@ public static class RegistersEndpoints
                 if (depth > MaxDepth)
                     throw ProblemException.Invalid("parentId", $"Máximo de {MaxDepth} níveis.");
 
-                await using var cmd = tx.CreateCommand("select parent_id from product_category where tenant_id = public.core_tenant($1) and id = $2");
+                await using var cmd = tx.CreateCommand("select parent_id from active_product_category where tenant_id = public.core_tenant($1) and id = $2");
                 cmd.Parameters.AddWithValue(tx.TenantId);
                 cmd.Parameters.AddWithValue(cursor.Value);
                 var val = await cmd.ExecuteScalarAsync(ct);
@@ -702,7 +687,7 @@ public static class RegistersEndpoints
                 {
                     if (cursor.Value == record.Id.Value)
                         throw ProblemException.Invalid("parentId", "A categoria não pode ficar abaixo dela mesma.");
-                    await using var pCmd = tx.CreateCommand("select parent_id from financial_category where tenant_id = public.core_tenant($1) and id = $2");
+                    await using var pCmd = tx.CreateCommand("select parent_id from active_financial_category where tenant_id = public.core_tenant($1) and id = $2");
                     pCmd.Parameters.AddWithValue(tx.TenantId);
                     pCmd.Parameters.AddWithValue(cursor.Value);
                     var val = await pCmd.ExecuteScalarAsync(ct);

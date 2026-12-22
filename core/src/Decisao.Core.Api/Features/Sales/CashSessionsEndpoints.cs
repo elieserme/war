@@ -199,7 +199,7 @@ public static class CashSessionsEndpoints
                     throw ProblemException.Conflict("cash_session_open", "Já existe um caixa aberto para este operador nesta loja.");
             }
 
-            await using (var acc = tx.CreateCommand("select kind from financial_account where tenant_id = public.core_tenant($1) and id = $2 and active"))
+            await using (var acc = tx.CreateCommand("select kind from active_financial_account where tenant_id = public.core_tenant($1) and id = $2 and active"))
             {
                 acc.Parameters.AddWithValue(caller.CompanyId);
                 acc.Parameters.AddWithValue(req.FinancialAccountId.Value);
@@ -426,9 +426,9 @@ public static class CashSessionsEndpoints
 
         await using (var salesCmd = new NpgsqlCommand("""
             select pm.id, pm.name, pm.kind, coalesce(sum(p.amount), 0)
-            from sales_order_payment p
-            join sales_order o on o.tenant_id = p.tenant_id and o.id = p.sales_order_id
-            join payment_method pm on pm.tenant_id = p.tenant_id and pm.id = p.payment_method_id
+            from active_sales_order_payment p
+            join active_sales_order o on o.tenant_id = p.tenant_id and o.id = p.sales_order_id
+            join active_payment_method pm on pm.tenant_id = p.tenant_id and pm.id = p.payment_method_id
             where p.tenant_id = public.core_tenant($1) and o.cash_session_id = $2 and o.status = 'completed'
             group by pm.id, pm.name, pm.kind
             order by pm.kind, pm.name

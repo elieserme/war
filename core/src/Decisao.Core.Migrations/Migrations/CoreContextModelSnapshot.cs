@@ -16,7 +16,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222180145_TransactionalAudit";
+    public override string LastMigrationId => "20261222180557_LogicalRecovery";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -322,7 +322,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.HasIndex(new[] { "tenant_id", "brand_id" }, "ix_brand_model_brand_id");
 
                 b.HasIndex(new[] { "tenant_id", "name", "brand_id" }, "uq_brand_model_name_brand_id")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("deleted_at IS NULL");
 
                 b.ToTable("brand_model");
             });
@@ -806,7 +807,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasName("pk_contract_template");
 
                 b.HasIndex(new[] { "tenant_id", "kind" }, "uq_contract_template_kind")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("deleted_at IS NULL");
 
                 b.ToTable("contract_template", t =>
                     {
@@ -2093,7 +2095,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.HasIndex(new[] { "tenant_id", "product_id" }, "ix_inventory_count_item_tenant_id_product_id");
 
                 b.HasIndex(new[] { "tenant_id", "inventory_count_id", "product_id" }, "uq_inventory_count_item_count_product")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("deleted_at IS NULL");
 
                 b.ToTable("inventory_count_item");
             });
@@ -2566,7 +2569,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.HasIndex(new[] { "tenant_id", "default_payment_term_id" }, "ix_partner_tenant_id_default_payment_term_id");
 
                 b.HasIndex(new[] { "tenant_id", "document" }, "uq_partner_document")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("deleted_at IS NULL");
 
                 b.ToTable("partner", t =>
                     {
@@ -3750,10 +3754,12 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.HasIndex(new[] { "tenant_id", "unit_id" }, "ix_product_tenant_id_unit_id");
 
                 b.HasIndex(new[] { "tenant_id", "barcode" }, "uq_product_barcode")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("deleted_at IS NULL");
 
                 b.HasIndex(new[] { "tenant_id", "sku" }, "uq_product_sku")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("deleted_at IS NULL");
 
                 b.ToTable("product", t =>
                     {
@@ -3819,7 +3825,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.HasIndex(new[] { "tenant_id", "parent_id" }, "ix_product_category_parent_id");
 
                 b.HasIndex(new[] { "tenant_id", "slug" }, "uq_product_category_slug")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("deleted_at IS NULL");
 
                 b.ToTable("product_category");
             });
@@ -4133,7 +4140,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex(new[] { "tenant_id", "invoice_key" }, "uq_purchase_receipt_invoice_key")
                     .IsUnique()
-                    .HasFilter("invoice_key is not null and status <> 'cancelled'");
+                    .HasFilter("invoice_key is not null and status <> 'cancelled' AND deleted_at IS NULL");
 
                 b.HasIndex(new[] { "tenant_id", "number" }, "uq_purchase_receipt_number")
                     .IsUnique();
@@ -4326,7 +4333,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasName("pk_role");
 
                 b.HasIndex(new[] { "tenant_id", "code" }, "uq_role_code")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("deleted_at IS NULL");
 
                 b.ToTable("role");
             });
@@ -5667,10 +5675,11 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex(new[] { "tenant_id" }, "uq_store_headquarters")
                     .IsUnique()
-                    .HasFilter("is_headquarters");
+                    .HasFilter("is_headquarters AND deleted_at IS NULL");
 
                 b.HasIndex(new[] { "tenant_id", "name" }, "uq_store_name")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("deleted_at IS NULL");
 
                 b.ToTable("store");
             });
@@ -6022,7 +6031,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasName("pk_unit");
 
                 b.HasIndex(new[] { "tenant_id", "code" }, "uq_unit_code")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("deleted_at IS NULL");
 
                 b.ToTable("unit", t =>
                     {
@@ -6155,11 +6165,12 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasName("pk_warehouse");
 
                 b.HasIndex(new[] { "tenant_id", "code" }, "uq_warehouse_code")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("deleted_at IS NULL");
 
                 b.HasIndex(new[] { "tenant_id", "store_id" }, "uq_warehouse_default")
                     .IsUnique()
-                    .HasFilter("is_default");
+                    .HasFilter("is_default AND deleted_at IS NULL");
 
                 b.ToTable("warehouse");
             });

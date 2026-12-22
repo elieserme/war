@@ -130,7 +130,7 @@ public static class PartnersEndpoints
         var record = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             var cols = "id, " + string.Join(", ", PartnerSpec.Fields.Select(f => f.SqlColumn));
-            await using var cmd = new NpgsqlCommand($"select {cols} from partner where tenant_id = public.core_tenant($1) and document = $2 limit 1", conn);
+            await using var cmd = new NpgsqlCommand($"select {cols} from active_partner where tenant_id = public.core_tenant($1) and document = $2 limit 1", conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
             cmd.Parameters.AddWithValue(doc);
             var rows = await GenericCrudEngine.ReadRecordsAsync(cmd, PartnerSpec, token);
@@ -158,7 +158,7 @@ public static class PartnersEndpoints
 
             if (caller.Can("sales.read"))
             {
-                var qb = new SqlQueryBuilder("select coalesce(sum(total), 0), count(*), max(completed_at) from sales_order where tenant_id = ")
+                var qb = new SqlQueryBuilder("select coalesce(sum(total), 0), count(*), max(completed_at) from active_sales_order where tenant_id = ")
                     .BindTenant(caller).Push(" and customer_id = ").Bind(id).Push(" and status = 'completed'");
                 if (!caller.Can("sales.view_all"))
                     qb.Push(" and seller_id = ").Bind(caller.UserId);
@@ -177,7 +177,7 @@ public static class PartnersEndpoints
 
             if (caller.Can("purchase_receipts.read"))
             {
-                var qb = new SqlQueryBuilder("select coalesce(sum(total), 0), count(*) from purchase_receipt where tenant_id = ")
+                var qb = new SqlQueryBuilder("select coalesce(sum(total), 0), count(*) from active_purchase_receipt where tenant_id = ")
                     .BindTenant(caller).Push(" and supplier_id = ").Bind(id).Push(" and status = 'confirmed'");
                 if (caller.HasStoreRestriction)
                     qb.Push(" and store_id = any(").Bind(caller.Access.StoreIds).Push(")");
@@ -197,8 +197,8 @@ public static class PartnersEndpoints
                     select coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable'), 0),
                            coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable' and i.due_date < $2), 0),
                            coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'payable'), 0)
-                    from financial_installment i
-                    join financial_title t on t.tenant_id = i.tenant_id and t.id = i.title_id
+                    from active_financial_installment i
+                    join active_financial_title t on t.tenant_id = i.tenant_id and t.id = i.title_id
                     where i.tenant_id = public.core_tenant($3) and t.partner_id = $1 and i.status in ('open', 'partial')
                     """, conn);
                 cmd.Parameters.AddWithValue(id);
@@ -215,7 +215,7 @@ public static class PartnersEndpoints
 
             if (caller.Can("service_orders.read"))
             {
-                var qb = new SqlQueryBuilder("select count(*) from service_order where tenant_id = ")
+                var qb = new SqlQueryBuilder("select count(*) from active_service_order where tenant_id = ")
                     .BindTenant(caller).Push(" and customer_id = ").Bind(id).Push(" and status not in ('delivered', 'cancelled')");
                 if (!caller.Can("service_orders.view_all"))
                     qb.Push(" and (technician_id = ").Bind(caller.UserId).Push(" or attendant_id = ").Bind(caller.UserId).Push(")");

@@ -471,6 +471,10 @@ public sealed class ServiceOrderTests(ApiFixture fixture)
         Assert.Equal(client, (await Api.Post(path, Uploads.Form(pdfBytes, "laudo.pdf", "application/pdf", "id", client), o)).Expect(200).S("id"));
         Assert.Equal(2, (await Api.Get(path, o)).Expect(200).AsArray().Count);
         (await Api.Post(path, Uploads.Form(pdfBytes, "laudo.pdf", "application/pdf", "id", "nada"), o)).Problem(400, "bad_request");
+        (await Api.Delete($"{path}/{client}", o)).Expect(204);
+        (await Api.Post(path, Uploads.Form(pdfBytes, "laudo.pdf", "application/pdf", "id", client), o)).Expect(409);
+        Assert.True(await Api.Scalar<bool>("select deleted_at is not null from attachment where tenant_id = public.core_tenant($1) and id = $2",
+            o.CompanyId, Guid.Parse(client)));
         // A cancelled order takes no more files
         (await Api.Post($"/v1/service-orders/{id}/cancel", new { reason = "Desistiu" }, o)).Expect(200);
         (await Api.Post(path, Uploads.Form(Uploads.Png(), "x.png", "image/png"), o)).Problem(409, "invalid_status");

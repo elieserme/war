@@ -90,11 +90,11 @@ public static class ProductsEndpoints
 
     public static void PushSubcategoriesSql(SqlQueryBuilder qb, string tenantId, Guid categoryId)
     {
-        qb.Push("(with recursive tree (id) as (select id from product_category where tenant_id = ")
+        qb.Push("(with recursive tree (id) as (select id from active_product_category where tenant_id = ")
           .BindTenant(tenantId)
           .Push(" and id = ")
           .Bind(categoryId)
-          .Push(" union select c.id from product_category c join tree t on c.parent_id = t.id where c.tenant_id = ")
+          .Push(" union select c.id from active_product_category c join tree t on c.parent_id = t.id where c.tenant_id = ")
           .BindTenant(tenantId)
           .Push(") select id from tree)");
     }
@@ -131,7 +131,7 @@ public static class ProductsEndpoints
 
         routes.MapDelete("/v1/products/{id:guid}/images/{imageId:guid}", DeleteGalleryImageAsync)
             .WithTags("Products")
-            .WithSummary("Remove image from product gallery");
+            .WithSummary("Remove image from active_product gallery");
 
         routes.MapCrudResource("/v1/products", ProductSpec, "Products");
     }
@@ -147,7 +147,7 @@ public static class ProductsEndpoints
         {
             var cols = "id, " + string.Join(", ", ProductSpec.Fields.Select(f => f.SqlColumn));
             await using var cmd = new NpgsqlCommand(
-                $"select {cols} from product where tenant_id = public.core_tenant($1) and (barcode = $2 or upper(sku) = upper($2)) order by (barcode = $2) desc limit 1",
+                $"select {cols} from active_product where tenant_id = public.core_tenant($1) and (barcode = $2 or upper(sku) = upper($2)) order by (barcode = $2) desc limit 1",
                 conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
             cmd.Parameters.AddWithValue(code);
@@ -176,7 +176,7 @@ public static class ProductsEndpoints
 
         await using var tx = await db.BeginWriteAsync(caller, ct);
         var cols = "id, " + string.Join(", ", ProductSpec.Fields.Select(f => f.SqlColumn));
-        var qb = new SqlQueryBuilder($"select {cols} from product where tenant_id = ").BindTenant(caller);
+        var qb = new SqlQueryBuilder($"select {cols} from active_product where tenant_id = ").BindTenant(caller);
         if (byIds)
             qb.Push(" and id = any(").Bind(req.ProductIds!).Push(")");
         else
@@ -272,7 +272,7 @@ public static class ProductsEndpoints
         if (!await GenericCrudEngine.ExistsAsync(tx.Connection, tx.Transaction, caller.CompanyId, ProductSpec, id, ct))
             throw ProblemException.NotFound();
 
-        await using (var maxCmd = tx.CreateCommand("select coalesce(max(sort_order) + 1, 0) from product_image where tenant_id = public.core_tenant($1) and product_id = $2"))
+        await using (var maxCmd = tx.CreateCommand("select coalesce(max(sort_order) + 1, 0) from active_product_image where tenant_id = public.core_tenant($1) and product_id = $2"))
         {
             maxCmd.Parameters.AddWithValue(caller.CompanyId);
             maxCmd.Parameters.AddWithValue(id);
@@ -310,7 +310,7 @@ public static class ProductsEndpoints
             throw ProblemException.NotFound();
 
         var existingIds = new List<Guid>();
-        await using (var sel = tx.CreateCommand("select id from product_image where tenant_id = public.core_tenant($1) and product_id = $2 order by id for update"))
+        await using (var sel = tx.CreateCommand("select id from active_product_image where tenant_id = public.core_tenant($1) and product_id = $2 order by id for update"))
         {
             sel.Parameters.AddWithValue(caller.CompanyId);
             sel.Parameters.AddWithValue(id);
@@ -325,7 +325,7 @@ public static class ProductsEndpoints
 
         for (var i = 0; i < req.ImageIds.Length; i++)
         {
-            await using var upd = tx.CreateCommand("update product_image set sort_order = $1, updated_at = $2, updated_by = $3 where tenant_id = public.core_tenant($4) and id = $5");
+            await using var upd = tx.CreateCommand("update active_product_image set sort_order = $1, updated_at = $2, updated_by = $3 where tenant_id = public.core_tenant($4) and id = $5");
             upd.Parameters.AddWithValue(i);
             upd.Parameters.AddWithValue(tx.Now);
             upd.Parameters.AddWithValue(caller.UserId);
@@ -342,7 +342,7 @@ public static class ProductsEndpoints
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, ProductSpec.ActionPermission("update"), ct);
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var del = tx.CreateCommand("delete from product_image where tenant_id = public.core_tenant($1) and product_id = $2 and id = $3");
+        await using var del = tx.CreateCommand("update active_product_image set deleted_at = now(), updated_at = now() where deleted_at is null and tenant_id = public.core_tenant($1) and product_id = $2 and id = $3");
         del.Parameters.AddWithValue(caller.CompanyId);
         del.Parameters.AddWithValue(id);
         del.Parameters.AddWithValue(imageId);
@@ -361,7 +361,7 @@ public static class ProductsEndpoints
 
             await using var cmd = new NpgsqlCommand("""
                 select id, product_id, path, alt_text, sort_order
-                from product_image
+                from active_product_image
                 where tenant_id = public.core_tenant($1) and product_id = $2
                 order by sort_order, id
                 """, conn);
@@ -452,7 +452,7 @@ public static class ProductsEndpoints
 
         public async Task BeforeDeleteAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct)
         {
-            await using var cmd = tx.CreateCommand("delete from product_image where tenant_id = public.core_tenant($1) and product_id = $2");
+            await using var cmd = tx.CreateCommand("update active_product_image set deleted_at = now(), updated_at = now() where deleted_at is null and tenant_id = public.core_tenant($1) and product_id = $2");
             cmd.Parameters.AddWithValue(tx.TenantId);
             cmd.Parameters.AddWithValue(record.Id!.Value);
             await cmd.ExecuteNonQueryAsync(ct);
@@ -482,7 +482,7 @@ public static class ProductsEndpoints
 
                 where.Push(" and controls_stock and coalesce((select sum(b.quantity) from stock_balance b where b.tenant_id = product.tenant_id and b.product_id = product.id");
                 if (storeId.HasValue)
-                    where.Push(" and b.warehouse_id in (select w.id from warehouse w where w.tenant_id = product.tenant_id and w.store_id = ").Bind(storeId.Value).Push(")");
+                    where.Push(" and b.warehouse_id in (select w.id from active_warehouse w where w.tenant_id = product.tenant_id and w.store_id = ").Bind(storeId.Value).Push(")");
                 where.Push("), 0) < min_stock");
             }
         }

@@ -1985,7 +1985,7 @@ public static partial class BillingParityEndpoints
             select
                 (select count(*) from membership where tenant_id = public.core_tenant($1) and status = 'active')
                 + (select count(*) from invitation where tenant_id = public.core_tenant($1) and company_id = $1 and status = 'pending' and expires_at > $2),
-                (select count(*) from store where tenant_id = public.core_tenant($1) and deleted_at is null)
+                (select count(*) from active_store where tenant_id = public.core_tenant($1) and deleted_at is null)
             """, conn, tx);
         cmd.Parameters.AddWithValue(companyId);
         cmd.Parameters.AddWithValue(now);

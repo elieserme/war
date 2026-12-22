@@ -20,6 +20,6 @@ internal static partial class Schema
         table.HasKey("tenant_id", "id").HasName("pk_brand_model");
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
         table.HasIndex(new[] { "tenant_id", "brand_id" }, "ix_brand_model_brand_id");
-        table.HasIndex(new[] { "tenant_id", "name", "brand_id" }, "uq_brand_model_name_brand_id").IsUnique();
+        table.HasIndex(new[] { "tenant_id", "name", "brand_id" }, "uq_brand_model_name_brand_id").IsUnique().HasFilter("deleted_at IS NULL");
     }
 }

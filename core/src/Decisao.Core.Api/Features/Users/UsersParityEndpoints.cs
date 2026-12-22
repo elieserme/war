@@ -884,7 +884,7 @@ public static class UsersParityEndpoints
         var found = new List<RoleWithPermissions>(distinct.Length);
         await using var cmd = new NpgsqlCommand("""
             select id, code, name, permission_codes
-            from role
+            from active_role
             where tenant_id = public.core_tenant($1) and id = any($2)
             order by code
             """, conn, tx);
@@ -950,7 +950,7 @@ public static class UsersParityEndpoints
         var found = new List<Guid>(distinctIds.Length);
         await using var cmd = new NpgsqlCommand("""
             select id
-            from store
+            from active_store
             where tenant_id = public.core_tenant($1) and id = any($2)
             order by id
             """, conn, tx);
@@ -975,7 +975,7 @@ public static class UsersParityEndpoints
               and m.status = 'active'
               and exists (
                   select 1 from membership_role mr
-                  join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
+                  join active_role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
                   where mr.tenant_id = m.tenant_id and mr.membership_id = m.id and r.code = $2
               )
             """, conn, tx);
@@ -1060,7 +1060,7 @@ public static class UsersParityEndpoints
         await using (var rCmd = new NpgsqlCommand("""
             select r.id, r.code, r.name
             from membership_role mr
-            join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
+            join active_role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
             where mr.tenant_id = public.core_tenant($1) and mr.membership_id = $2
             order by r.code
             """, conn, tx))
@@ -1158,7 +1158,7 @@ public static class UsersParityEndpoints
             await using (var rCmd = new NpgsqlCommand("""
                 select r.id, r.code, r.name
                 from membership_role mr
-                join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
+                join active_role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
                 where mr.tenant_id = public.core_tenant($1) and mr.membership_id = $2
                 order by r.code
                 """, conn))

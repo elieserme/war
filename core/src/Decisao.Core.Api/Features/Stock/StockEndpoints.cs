@@ -490,16 +490,16 @@ public static class StockEndpoints
                        coalesce(sp.document, cs.document, so.customer_document, oc.document)
                 from stock_movement_lot ml
                 join stock_movement m on m.tenant_id = ml.tenant_id and m.id = ml.movement_id
-                join warehouse w on w.tenant_id = m.tenant_id and w.id = m.warehouse_id
-                join store s on s.tenant_id = w.tenant_id and s.id = w.store_id
-                left join purchase_receipt pr on m.source_type = 'purchase_receipt' and pr.tenant_id = m.tenant_id and pr.id = m.source_id
-                left join partner sp on sp.tenant_id = pr.tenant_id and sp.id = pr.supplier_id
-                left join sales_order so on m.source_type = 'sales_order' and so.tenant_id = m.tenant_id and so.id = m.source_id
-                left join partner cs on cs.tenant_id = so.tenant_id and cs.id = so.customer_id
-                left join service_order os on m.source_type = 'service_order' and os.tenant_id = m.tenant_id and os.id = m.source_id
-                left join partner oc on oc.tenant_id = os.tenant_id and oc.id = os.customer_id
-                left join stock_transfer st on m.source_type = 'stock_transfer' and st.tenant_id = m.tenant_id and st.id = m.source_id
-                left join inventory_count ic on m.source_type = 'inventory_count' and ic.tenant_id = m.tenant_id and ic.id = m.source_id
+                join active_warehouse w on w.tenant_id = m.tenant_id and w.id = m.warehouse_id
+                join active_store s on s.tenant_id = w.tenant_id and s.id = w.store_id
+                left join active_purchase_receipt pr on m.source_type = 'purchase_receipt' and pr.tenant_id = m.tenant_id and pr.id = m.source_id
+                left join active_partner sp on sp.tenant_id = pr.tenant_id and sp.id = pr.supplier_id
+                left join active_sales_order so on m.source_type = 'sales_order' and so.tenant_id = m.tenant_id and so.id = m.source_id
+                left join active_partner cs on cs.tenant_id = so.tenant_id and cs.id = so.customer_id
+                left join active_service_order os on m.source_type = 'service_order' and os.tenant_id = m.tenant_id and os.id = m.source_id
+                left join active_partner oc on oc.tenant_id = os.tenant_id and oc.id = os.customer_id
+                left join active_stock_transfer st on m.source_type = 'stock_transfer' and st.tenant_id = m.tenant_id and st.id = m.source_id
+                left join active_inventory_count ic on m.source_type = 'inventory_count' and ic.tenant_id = m.tenant_id and ic.id = m.source_id
                 where ml.tenant_id = public.core_tenant($1) and ml.lot_id = $2
                 order by m.occurred_at, m.id
                 """, conn);
@@ -555,7 +555,7 @@ public static class StockEndpoints
         PageRequest? paging,
         CancellationToken ct)
     {
-        const string fromSql = " from stock_lot l join product p on p.tenant_id = l.tenant_id and p.id = l.product_id";
+        const string fromSql = " from stock_lot l join active_product p on p.tenant_id = l.tenant_id and p.id = l.product_id";
         return await db.ReadAsync(tenantId, async (conn, token) =>
         {
             var where = new SqlQueryBuilder(" where l.tenant_id = ").BindTenant(tenantId);
@@ -577,7 +577,7 @@ public static class StockEndpoints
                 where.Push(" and l.id = any(").Bind(ids).Push(")");
             if (inStock || warehouseId.HasValue || storeId.HasValue)
             {
-                where.Push(" and exists (select 1 from stock_lot_balance lb join warehouse w on w.tenant_id = lb.tenant_id and w.id = lb.warehouse_id where lb.tenant_id = l.tenant_id and lb.lot_id = l.id");
+                where.Push(" and exists (select 1 from stock_lot_balance lb join active_warehouse w on w.tenant_id = lb.tenant_id and w.id = lb.warehouse_id where lb.tenant_id = l.tenant_id and lb.lot_id = l.id");
                 if (warehouseId.HasValue) where.Push(" and lb.warehouse_id = ").Bind(warehouseId.Value);
                 if (storeId.HasValue) where.Push(" and w.store_id = ").Bind(storeId.Value);
                 where.Push(inStock ? " and lb.quantity > 0)" : " and lb.quantity <> 0)");
@@ -617,8 +617,8 @@ public static class StockEndpoints
                 await using var bCmd = new NpgsqlCommand("""
                     select lb.lot_id, lb.warehouse_id, w.code, w.name, w.store_id, s.name, lb.quantity
                     from stock_lot_balance lb
-                    join warehouse w on w.tenant_id = lb.tenant_id and w.id = lb.warehouse_id
-                    join store s on s.tenant_id = w.tenant_id and s.id = w.store_id
+                    join active_warehouse w on w.tenant_id = lb.tenant_id and w.id = lb.warehouse_id
+                    join active_store s on s.tenant_id = w.tenant_id and s.id = w.store_id
                     where lb.tenant_id = public.core_tenant($1) and lb.lot_id = any($2) and lb.quantity <> 0
                     order by lb.lot_id, w.code, lb.id
                     """, conn);
@@ -693,8 +693,8 @@ public static class StockEndpoints
     {
         const string fromSql = """
             from stock_balance b
-            join product p on p.tenant_id = b.tenant_id and p.id = b.product_id
-            join warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id
+            join active_product p on p.tenant_id = b.tenant_id and p.id = b.product_id
+            join active_warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id
             """;
 
         return await db.ReadAsync(caller.CompanyId, async (conn, token) =>
@@ -801,8 +801,8 @@ public static class StockEndpoints
                        m.quantity, m.unit_cost, m.total_cost, m.balance_after, m.average_cost_after,
                        m.source_type, m.source_id, m.reversal_of, m.notes, m.occurred_at, m.created_by
                 from stock_movement m
-                join product p on p.tenant_id = m.tenant_id and p.id = m.product_id
-                join warehouse w on w.tenant_id = m.tenant_id and w.id = m.warehouse_id
+                join active_product p on p.tenant_id = m.tenant_id and p.id = m.product_id
+                join active_warehouse w on w.tenant_id = m.tenant_id and w.id = m.warehouse_id
                 {where.Sql}
                 order by m.occurred_at desc, m.id desc
                 {limitClause}

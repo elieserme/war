@@ -50,7 +50,7 @@ public static class FinanceLedgerService
 
     public static async Task<Guid?> FindSystemCategoryAsync(DbWriteTx tx, string code, CancellationToken ct)
     {
-        await using var cmd = tx.CreateCommand("select id from financial_category where tenant_id = public.core_tenant($1) and code = $2 order by id limit 1");
+        await using var cmd = tx.CreateCommand("select id from active_financial_category where tenant_id = public.core_tenant($1) and code = $2 order by id limit 1");
         cmd.Parameters.AddWithValue(tx.TenantId);
         cmd.Parameters.AddWithValue(code);
         var res = await cmd.ExecuteScalarAsync(ct);
@@ -63,7 +63,7 @@ public static class FinanceLedgerService
         if (amount <= 0m)
             throw ProblemException.Invalid("amount", "O valor do lançamento deve ser maior que zero.");
 
-        await using var lockCmd = tx.CreateCommand("select current_balance from financial_account where tenant_id = public.core_tenant($1) and id = $2 for update");
+        await using var lockCmd = tx.CreateCommand("select current_balance from active_financial_account where tenant_id = public.core_tenant($1) and id = $2 for update");
         lockCmd.Parameters.AddWithValue(tx.TenantId);
         lockCmd.Parameters.AddWithValue(entry.AccountId);
         var currentObj = await lockCmd.ExecuteScalarAsync(ct);
@@ -112,7 +112,7 @@ public static class FinanceLedgerService
         batch.BatchCommands.Add(ins);
 
         var upd = new NpgsqlBatchCommand("""
-            update financial_account
+            update active_financial_account
             set current_balance = $1, updated_at = $2, updated_by = $3
             where tenant_id = public.core_tenant($4) and id = $5
             """);
@@ -193,7 +193,7 @@ public static class FinanceLedgerService
         var ids = new List<Guid>();
         await using (var sel = tx.CreateCommand("""
             select id, status, paid_amount
-            from financial_title
+            from active_financial_title
             where tenant_id = public.core_tenant($1) and source_type = $2 and source_id = $3 and status <> 'cancelled'
             order by id for update
             """))
@@ -215,7 +215,7 @@ public static class FinanceLedgerService
 
         await using var batch = new NpgsqlBatch(tx.Connection, tx.Transaction);
         var updTitles = new NpgsqlBatchCommand("""
-            update financial_title
+            update active_financial_title
             set status = 'cancelled', cancelled_at = $1, cancel_reason = $2, updated_at = $1, updated_by = $3
             where tenant_id = public.core_tenant($4) and id = any($5)
             """);
@@ -227,7 +227,7 @@ public static class FinanceLedgerService
         batch.BatchCommands.Add(updTitles);
 
         var updInst = new NpgsqlBatchCommand("""
-            update financial_installment
+            update active_financial_installment
             set status = 'cancelled', updated_at = $1, updated_by = $2
             where tenant_id = public.core_tenant($3) and title_id = any($4)
             """);
@@ -251,7 +251,7 @@ public static class FinanceLedgerService
         if (paymentTermId is null)
             return [(baseDate.AddDays(30), total, null)];
 
-        await using var cmd = tx.CreateCommand("select installments::text from payment_term where tenant_id = public.core_tenant($1) and id = $2");
+        await using var cmd = tx.CreateCommand("select installments::text from active_payment_term where tenant_id = public.core_tenant($1) and id = $2");
         cmd.Parameters.AddWithValue(tx.TenantId);
         cmd.Parameters.AddWithValue(paymentTermId.Value);
         var json = await cmd.ExecuteScalarAsync(ct) as string;
