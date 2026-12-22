@@ -13,13 +13,23 @@ internal sealed partial class InventoryService
     /// <summary>Extracts the physical count scope independently of blind-count mode.</summary>
     private static string? CountScope(StockDocument doc) => BlindCount(doc) ? doc.Scope![6..] : doc.Scope;
 
-    /// <summary>Blocks movements that would invalidate another active count.</summary>
+    private sealed record Freeze(string? Scope, Guid? Category, HashSet<Guid> Variants);
+    private readonly Dictionary<(Guid Warehouse, Guid Source), Freeze[]> freezes = [];
+
+    /// <summary>Read and decode frozen counts once per source document under the stock lock.</summary>
     private async Task EnsureUnlocked(Position position, Guid source)
     {
-        var locks = await Stock<StockDocument>().Where(d => d.WarehouseId == position.Warehouse.Id &&
-            d.Id != source && d.Kind == "count" && (d.Status == "counting" || d.Status == "pending_approval") && d.Freeze).ToListAsync(Ct);
-        if (locks.Any(d => CountScope(d) == "full" || CountScope(d) == "category" && d.CategoryId == position.Product.CategoryId ||
-            Parse<Line>(d.Lines).Any(l => l.VariantId == position.Variant.Id))) throw Conflict("inventory_locked");
+        var key = (position.Warehouse.Id, source);
+        if (!freezes.TryGetValue(key, out var locks))
+        {
+            var rows = await Stock<StockDocument>().Where(d => d.WarehouseId == position.Warehouse.Id &&
+                d.Id != source && d.Kind == "count" && (d.Status == "counting" || d.Status == "pending_approval") &&
+                d.Freeze).ToListAsync(Ct);
+            freezes[key] = locks = rows.Select(d => new Freeze(CountScope(d), d.CategoryId,
+                Parse<Line>(d.Lines).Select(l => l.VariantId).ToHashSet())).ToArray();
+        }
+        if (locks.Any(d => d.Scope == "full" || d.Scope == "category" && d.Category == position.Product.CategoryId ||
+            d.Variants.Contains(position.Variant.Id))) throw Conflict("inventory_locked");
     }
 
     /// <summary>Applies a stock count transition and reconciles differences at posting.</summary>
@@ -49,7 +59,7 @@ internal sealed partial class InventoryService
             {
                 if (item.CountedQuantity is not decimal qty) throw Invalid("countedQuantity");
                 var pos = await PositionFor(w, item.ProductId, item.VariantId);
-                if (qty != 0) await CheckQuantity(pos, qty);
+                if (qty != 0) CheckQuantity(pos, qty);
                 var index = lines.FindIndex(x => x.VariantId == pos.Variant.Id);
                 if (index < 0) throw Invalid("productId");
                 lines[index] = lines[index] with { Counted = qty, CountedAt = UtcNow, CountedBy = db.Scope.ActorId,

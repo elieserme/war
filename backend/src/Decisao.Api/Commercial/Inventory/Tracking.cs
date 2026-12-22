@@ -26,7 +26,8 @@ internal sealed partial class InventoryService
         var today = Today;
         var warehouse = p.Warehouse.Id;
         var variant = p.Variant.Id;
-        if (input.Length == 0 && !incoming && !serial && !release)
+        var automatic = input.Length == 0 && !incoming && !serial && !release;
+        if (automatic)
         {
             var picks = new List<Batch>();
             var left = amount;
@@ -49,6 +50,26 @@ internal sealed partial class InventoryService
             input = picks.ToArray();
         }
         if (input.Length == 0 || input.Length > 1000 || input.Any(x => x == null)) throw Invalid("lots");
+        // FEFO already tracked the selected rows. For explicit picks fetch all codes and
+        // balances together, including other warehouses when checking serial uniqueness.
+        var codes = input.Select(x => x.Code?.Trim().ToUpperInvariant()).ToHashSet();
+        if (!automatic)
+        {
+            var requested = codes.ToArray();
+            await Stock<Lot>().Where(x => x.VariantId == variant && requested.Contains(x.Code)).LoadAsync(Ct);
+        }
+        var lots = db.Set<Lot>().Local.Where(x => x.VariantId == variant && codes.Contains(x.Code))
+            .ToDictionary(x => x.Code);
+        var ids = lots.Values.Select(x => x.Id).ToHashSet();
+        if (!automatic && ids.Count > 0)
+        {
+            var keys = ids.ToArray();
+            await Stock<LotBalance>().Where(x => keys.Contains(x.LotId) &&
+                (incoming && serial || x.WarehouseId == warehouse)).LoadAsync(Ct);
+        }
+        var tracked = db.Set<LotBalance>().Local.Where(x => ids.Contains(x.LotId)).ToArray();
+        var balances = tracked.Where(x => x.WarehouseId == warehouse).ToDictionary(x => x.LotId);
+        var occupied = tracked.Where(x => x.Quantity > 0).Select(x => x.LotId).ToHashSet();
         var result = new List<Batch>();
         var used = new HashSet<string>();
         foreach (var pick in input)
@@ -58,9 +79,8 @@ internal sealed partial class InventoryService
             if (!serial && batchCode != null) throw Invalid("lots.batchCode");
             if (!used.Add(code) || serial && pick.Quantity != 1 || pick.ExpirationDate < pick.ManufacturingDate)
                 throw Invalid("lots");
-            await CheckQuantity(p, pick.Quantity);
-            var lot = db.Set<Lot>().Local.SingleOrDefault(x => x.VariantId == variant && x.Code == code)
-                ?? await Stock<Lot>().SingleOrDefaultAsync(x => x.VariantId == variant && x.Code == code, Ct);
+            CheckQuantity(p, pick.Quantity);
+            var lot = lots.GetValueOrDefault(code);
             if (lot == null)
             {
                 if (!incoming) throw Conflict("lot_not_found");
@@ -75,14 +95,9 @@ internal sealed partial class InventoryService
                 throw Conflict("lot_mismatch");
             if (!release && lot.ExpirationDate < today && reason is not ("loss" or "reversal" or "transfer_in"))
                 throw Conflict("expired_lot");
-            var balance = db.Set<LotBalance>().Local.SingleOrDefault(x => x.WarehouseId == warehouse && x.LotId == lot.Id)
-                ?? await Stock<LotBalance>().SingleOrDefaultAsync(x => x.WarehouseId == warehouse && x.LotId == lot.Id, Ct)
+            if (incoming && serial && occupied.Contains(lot.Id)) throw Conflict("duplicate_serial");
+            var balance = balances.GetValueOrDefault(lot.Id)
                 ?? Record(new LotBalance { WarehouseId = warehouse, LotId = lot.Id });
-            if (incoming && serial)
-            {
-                await Stock<LotBalance>().Where(x => x.LotId == lot.Id).LoadAsync(Ct);
-                if (db.Set<LotBalance>().Local.Any(x => x.LotId == lot.Id && x.Quantity > 0)) throw Conflict("duplicate_serial");
-            }
             if (release) balance.Reserved -= pick.Quantity;
             else if (action == "hold") balance.Reserved += pick.Quantity;
             else balance.Quantity += incoming ? pick.Quantity : -pick.Quantity;
