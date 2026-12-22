@@ -147,6 +147,16 @@ public sealed partial class IdentityTests
         Assert.Equal(free ? 1 : 2, await db.Session.RunAsync(scope, (ctx, ct) => ctx.Set<BillingInvoice>().CountAsync(ct)));
         await Call(owner, "../stores", new { name = "Third" }, 201);
         await Call(owner, plan + "/trial", new {}, 409);
+
+        await db.AgeMonthly(tenant, next.operationId);
+        await Task.WhenAll(MonthlyBilling.Run(db.Source, actor), MonthlyBilling.Run(db.Source, actor));
+        var periods = await db.Session.RunAsync(scope, (ctx, ct) =>
+            ctx.Set<MonthlyPeriod>().OrderBy(x => x.Number).ToArrayAsync(ct));
+        Assert.Equal(free ? 0 : 1, periods.Count(x => x.OperationId == operationId));
+        var renewed = periods.Where(x => x.OperationId == next.operationId).ToArray();
+        Assert.Equal(new[] { 0, 1 }, renewed.Select(x => x.Number));
+        Assert.Equal(renewed[0].EndsAt, renewed[1].StartsAt);
+        Assert.NotEqual(renewed[0].InvoiceId, renewed[1].InvoiceId);
     }
 
     /// <summary>Binds restoration to its cancellation and prevents a second charge.</summary>
