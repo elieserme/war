@@ -89,7 +89,7 @@ public static class FinanceLedgerService
             """);
         ins.Parameters.AddWithValue(tx.TenantId);
         ins.Parameters.AddWithValue(id);
-        ins.Parameters.AddWithValue(tx.Now);
+        ins.Parameters.AddWithValue(DateTimeOffset.UtcNow);
         ins.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
         ins.Parameters.AddWithValue(entry.AccountId);
         ins.Parameters.AddWithValue(entry.Direction);

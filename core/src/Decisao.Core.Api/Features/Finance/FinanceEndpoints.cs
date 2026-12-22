@@ -272,7 +272,7 @@ public static class FinanceEndpoints
                 select {TransactionSelectCols}
                 from financial_transaction
                 where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and account_id = $2 and transaction_date >= $3 and transaction_date <= $4
-                order by transaction_date, id
+                order by transaction_date, created_at, id
                 """, conn))
             {
                 tCmd.Parameters.AddWithValue(caller.CompanyId);
