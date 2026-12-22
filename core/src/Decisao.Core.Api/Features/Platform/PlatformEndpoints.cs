@@ -33,8 +33,10 @@ public sealed record PlatformCompanyItem(
     [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("blockedReason")] string? BlockedReason,
     [property: JsonPropertyName("subscriptionStatus")] string? SubscriptionStatus,
-    [property: JsonPropertyName("planCode")] string? PlanCode,
-    [property: JsonPropertyName("planName")] string? PlanName,
+    [property: JsonPropertyName("cnpj")] string Cnpj,
+    [property: JsonPropertyName("members")] long Members,
+    [property: JsonPropertyName("owners")] string? Owners,
+    [property: JsonPropertyName("plan")] string? Plan,
     [property: JsonPropertyName("lastAccessAt")] string? LastAccessAt,
     [property: JsonPropertyName("createdAt")] string? CreatedAt);
 
@@ -56,7 +58,6 @@ public sealed record UpsertPlanRequest(
 
 public static class PlatformEndpoints
 {
-    private const string PlatformTenantMarker = "__platform__";
 
     public static void MapPlatformEndpoints(this IEndpointRouteBuilder routes)
     {
@@ -247,7 +248,11 @@ public static class PlatformEndpoints
 
             await using var cmd = new NpgsqlCommand($"""
                 select c.id, c.legal_name, c.trade_name, c.status, c.blocked_reason,
-                       s.status, p.code, p.name, c.last_access_at, c.created_at
+                       s.status, p.name, c.last_access_at, c.created_at,
+                       (select count(*) from user_company uc where uc.company_id = c.id and uc.status = 'active'),
+                       (select string_agg(u.email, ', ' order by u.email)
+                        from user_company uc join custom_user u on u.id = uc.user_id
+                        where uc.company_id = c.id and uc.status = 'active' and 'owner' = any(uc.roles))
                 from company c
                 left join subscription s on s.company_id = c.id
                 left join plan p on p.id = s.plan_id
@@ -268,10 +273,12 @@ public static class PlatformEndpoints
                     Status: r.GetString(3),
                     BlockedReason: r.IsDBNull(4) ? null : r.GetString(4),
                     SubscriptionStatus: r.IsDBNull(5) ? null : r.GetString(5),
-                    PlanCode: r.IsDBNull(6) ? null : r.GetString(6),
-                    PlanName: r.IsDBNull(7) ? null : r.GetString(7),
-                    LastAccessAt: r.IsDBNull(8) ? null : FormatInstant(r.GetFieldValue<DateTimeOffset>(8)),
-                    CreatedAt: r.IsDBNull(9) ? null : FormatInstant(r.GetFieldValue<DateTimeOffset>(9))));
+                    Cnpj: r.GetString(0),
+                    Members: r.GetInt64(9),
+                    Owners: r.IsDBNull(10) ? null : r.GetString(10),
+                    Plan: r.IsDBNull(6) ? null : r.GetString(6),
+                    LastAccessAt: r.IsDBNull(7) ? null : FormatInstant(r.GetFieldValue<DateTimeOffset>(7)),
+                    CreatedAt: r.IsDBNull(8) ? null : FormatInstant(r.GetFieldValue<DateTimeOffset>(8))));
             }
             return (list.ToArray(), totalCount);
         }, ct);
@@ -461,34 +468,7 @@ public static class PlatformEndpoints
     }
 
     private static async Task<Guid> RequirePlatformOperatorAsync(HttpContext ctx, DbSession db, CancellationToken ct)
-    {
-        var auth = ctx.Request.Headers.Authorization.ToString();
-        if (!auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-            throw ProblemException.Unauthorized("missing_token", "Token de plataforma ausente.");
-
-        var token = auth[7..].Trim();
-        var jwt = ctx.RequestServices.GetRequiredService<JwtService>();
-        var (claims, _) = jwt.Validate(token);
-        if (claims is null || claims.CompanyId != PlatformTenantMarker)
-            throw ProblemException.Unauthorized("invalid_token", "Token de plataforma inválido.");
-
-        var isActiveOperator = await db.ReadGlobalAsync(async (conn, tok) =>
-        {
-            await using var cmd = new NpgsqlCommand(
-                "select role, status from platform_account where id = $1",
-                conn);
-            cmd.Parameters.AddWithValue(claims.UserId);
-            await using var r = await cmd.ExecuteReaderAsync(tok);
-            if (!await r.ReadAsync(tok))
-                return false;
-            return r.GetString(0) == "operator" && r.GetString(1) == "active";
-        }, ct);
-
-        if (!isActiveOperator)
-            throw ProblemException.Forbidden("platform_operator_required", "Acesso restrito a operadores da plataforma.");
-
-        return claims.UserId;
-    }
+        => (await PlatformShared.RequireOperatorAsync(ctx, db, ct)).AccountId;
 
     private static async Task WriteAuditAsync(
         NpgsqlConnection conn,
@@ -510,7 +490,7 @@ public static class PlatformEndpoints
         cmd.Parameters.AddWithValue(action);
         cmd.Parameters.AddWithValue(targetType);
         cmd.Parameters.AddWithValue(targetId);
-        cmd.Parameters.AddWithValue((object?)ctx.Connection.RemoteIpAddress?.ToString() ?? DBNull.Value);
+        cmd.Parameters.AddWithValue((object?)ClientAddress.Read(ctx) ?? DBNull.Value);
         cmd.Parameters.AddWithValue(now);
         await cmd.ExecuteNonQueryAsync(ct);
     }

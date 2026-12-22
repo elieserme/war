@@ -93,6 +93,7 @@ public sealed class UserRow
     public string? LastTenantId { get; init; }
     public int FailedLoginCount { get; init; }
     public DateTimeOffset? LockedUntil { get; init; }
+    public bool Blocked { get; init; }
     public bool MfaEnabled { get; init; }
 }
 
@@ -195,6 +196,7 @@ public static partial class AuthMapper
         MapUser(row) with { AvatarUrl = avatarUrl, AvatarThumbUrl = avatarThumbUrl };
 
     [MapperIgnoreSource(nameof(UserRow.PasswordHash))]
+    [MapperIgnoreSource(nameof(UserRow.Blocked))]
     [MapperIgnoreSource(nameof(UserRow.AvatarPath))]
     [MapperIgnoreSource(nameof(UserRow.LastTenantId))]
     [MapperIgnoreSource(nameof(UserRow.FailedLoginCount))]

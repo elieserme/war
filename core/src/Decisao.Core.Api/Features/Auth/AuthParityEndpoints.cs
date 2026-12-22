@@ -1657,7 +1657,7 @@ public static class AuthParityEndpoints
     }
 
     private static string? ExtractClientIp(HttpContext ctx) =>
-        ctx.Request.Headers["CF-Connecting-IP"].FirstOrDefault() ?? ctx.Connection.RemoteIpAddress?.ToString();
+        ClientAddress.Read(ctx);
 
     // -------------------------------------------------------------------------
     // TOTP & Recovery Code Helpers

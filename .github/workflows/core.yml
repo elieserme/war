@@ -32,6 +32,6 @@ jobs:
       - name: Test empty database, repeat migrations and sign up
         run: |
           dotnet test tests/Decisao.Core.Api.Tests -c Release --no-build \
-            --filter 'FullyQualifiedName~DatabaseTests|FullyQualifiedName~Migrations_MatchTheCoreModel|FullyQualifiedName~ASignupStartsATrial|FullyQualifiedName~TenantAuditTests|FullyQualifiedName~SyncTests|FullyQualifiedName~CatalogTests|FullyQualifiedName~CatalogRecoveryTests|FullyQualifiedName~ReportTests|FullyQualifiedName~Reports_RenderCsv|FullyQualifiedName~TheCountTheHistory|FullyQualifiedName~TheReportsCarryTheLogo|FullyQualifiedName~NfeImportTests'
+            --filter 'FullyQualifiedName~DatabaseTests|FullyQualifiedName~Migrations_MatchTheCoreModel|FullyQualifiedName~ASignupStartsATrial|FullyQualifiedName~TenantAuditTests|FullyQualifiedName~SyncTests|FullyQualifiedName~CatalogTests|FullyQualifiedName~CatalogRecoveryTests|FullyQualifiedName~ReportTests|FullyQualifiedName~Reports_RenderCsv|FullyQualifiedName~TheCountTheHistory|FullyQualifiedName~TheReportsCarryTheLogo|FullyQualifiedName~NfeImportTests|FullyQualifiedName~PlatformTests|FullyQualifiedName~AuthTests'
       - run: docker compose config --quiet
       - run: dotnet publish src/Decisao.Core.Api -c Release -r linux-x64

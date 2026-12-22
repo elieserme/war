@@ -398,7 +398,7 @@ internal static class PlatformShared
 
     public static string? ClientIp(HttpContext ctx)
     {
-        var ip = ctx.Connection.RemoteIpAddress?.ToString();
+        var ip = ClientAddress.Read(ctx);
         return string.IsNullOrEmpty(ip) ? null : ip;
     }
 
@@ -633,9 +633,7 @@ public static class PlatformAuthAccountsEndpoints
         errors.ThrowIfAny();
 
         var (claims, errCode) = jwt.Validate(challenge!.Trim());
-        if (claims is null ||
-            (!string.Equals(claims.CompanyId, PlatformShared.PlatformChallengeMarker, StringComparison.Ordinal) &&
-             !string.Equals(claims.CompanyId, PlatformShared.PlatformTenantMarker, StringComparison.Ordinal)))
+        if (claims is null || claims.CompanyId != PlatformShared.PlatformChallengeMarker)
         {
             throw ProblemException.Unauthorized(errCode ?? "token_invalid", "O tempo para o código acabou. Entre de novo.");
         }
