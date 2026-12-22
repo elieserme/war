@@ -30,8 +30,7 @@ internal abstract partial class CommercialService(CommercialContext context)
     protected bool Costs => can("products.view_cost");
 
     /// <summary>Builds a commercial error response with a stable client code.</summary>
-    protected static CatalogError Problem(int status, string code) => new(Results.Problem(statusCode: status,
-        extensions: new Dictionary<string, object?> { ["code"] = code }));
+    protected static CatalogError Problem(int status, string code) => new(ApiProblem.Create(status, code));
 
     /// <summary>Identifies a field that failed commercial validation.</summary>
     protected static CatalogError Invalid(string field) => new(Results.ValidationProblem(

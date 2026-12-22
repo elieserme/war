@@ -98,7 +98,7 @@ internal sealed partial class SalesService(CommercialContext context,
             if (code.StartsWith("PV-", StringComparison.Ordinal))
             {
                 if (!long.TryParse(code.AsSpan(3), out var number) || number <= 0 || code != $"PV-{number:D6}")
-                    return Results.Ok(Array.Empty<object>());
+                    return PageItems(Array.Empty<object>());
                 q = q.Where(x => x.Number == number);
             }
             else q = q.Where(x => x.ProvisionalCode == code);

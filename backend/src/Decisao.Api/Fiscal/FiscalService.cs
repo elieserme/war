@@ -143,8 +143,7 @@ internal sealed partial class FiscalService(AppDbContext db, Company company, IQ
     private Guid Tenant => company.TenantId;
     private Guid CompanyId => company.Id;
     /// <summary>Preserves the fiscal error code in the HTTP problem.</summary>
-    private static IResult Error(int status, string code) =>
-        Results.Problem(statusCode:status, extensions:new Dictionary<string,object?> { ["code"] = code });
+    private static IResult Error(int status, string code) => ApiProblem.Create(status, code);
     /// <summary>Reports that the requested fiscal resource is unavailable.</summary>
     private static IResult Missing() => Error(404,"fiscal_not_found");
     /// <summary>Restricts fiscal queries to the selected establishment.</summary>

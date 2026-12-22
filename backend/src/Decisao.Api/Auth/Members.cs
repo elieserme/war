@@ -24,15 +24,18 @@ internal sealed partial class AuthFlow
     {
         if (!Can("users.read")) return Refused();
         await DirectoryAccess();
-        var members = await (from link in Scoped<CompanyUser>()
-                             join account in db.Set<Account>() on link.UserId equals account.Id
-                             where id == null || link.UserId == id
-                             orderby account.Name
-                             select new { link, account }).ToListAsync(ct);
-        var stores = await Scoped<StoreUser>().Where(x => !x.Disabled).ToArrayAsync(ct);
-        var results = members.Select(x => Member(x.link, x.account,
-            stores.Where(s => s.UserId == x.link.UserId).Select(s => s.StoreId).ToArray()));
-        return id == null ? Page(results) : results.FirstOrDefault() is { } item ? Results.Ok(item) : Missing();
+        var query = from link in Scoped<CompanyUser>()
+                    join account in db.Set<Account>() on link.UserId equals account.Id
+                    where id == null || link.UserId == id
+                    select new { link, account };
+        var members = id == null
+            ? await DirectoryRows(query.OrderBy(x => x.account.Name).ThenBy(x => x.link.UserId))
+            : await query.ToArrayAsync(ct);
+        var ids = members.Select(x => x.link.UserId).ToArray();
+        var stores = (await Scoped<StoreUser>().Where(x => !x.Disabled && ids.Contains(x.UserId))
+            .Select(x => new { x.UserId, x.StoreId }).ToArrayAsync(ct)).ToLookup(x => x.UserId, x => x.StoreId);
+        var results = members.Select(x => Member(x.link, x.account, stores[x.link.UserId].ToArray()));
+        return id == null ? Results.Ok(results) : results.FirstOrDefault() is { } item ? Results.Ok(item) : Missing();
     }
 
     /// <summary>Verifies that proposed roles and stores can be granted by this actor.</summary>

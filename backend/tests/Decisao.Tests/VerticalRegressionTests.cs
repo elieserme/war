@@ -132,6 +132,9 @@ public sealed partial class IdentityTests
         await Call(c,"../sales-orders",sale with { provisionalCode = "PV-000001" },422);
         foreach (var code in new[] { "M014-000031", "PV-000001" })
             Assert.Equal(sale.id,Id(Assert.Single((await Call(c,"../sales-orders?code="+code)).EnumerateArray())));
+        using var invalidCode = await c.GetAsync("../sales-orders?code=PV-invalid");
+        invalidCode.EnsureSuccessStatusCode();
+        Assert.Equal("0", Assert.Single(invalidCode.Headers.GetValues("X-Total-Count")));
         Assert.Empty((await Call(c,"../sales-orders?code=M014-000032")).EnumerateArray());
         Assert.Equal("21.0000",Value(await Balance(c,warehouseId,productId),"quantity"));
         Assert.Equal("110.00",await Current(c,cash));

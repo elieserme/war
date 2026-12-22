@@ -47,8 +47,7 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
     /// <summary>Derives the lookup value stored instead of the raw credential.</summary>
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     /// <summary>Preserves the machine-readable identity error code in the HTTP problem.</summary>
-    private static IResult Error(int status, string code) => Results.Problem(statusCode: status,
-        extensions: new Dictionary<string, object?> { ["code"] = code });
+    private static IResult Error(int status, string code) => ApiProblem.Create(status, code);
     /// <summary>Identifies a rejected input field for the client.</summary>
     private static IResult Invalid(string field, string message = "Valor inválido.") =>
         Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] },
@@ -103,9 +102,11 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
         { return Error(409, "user_limit_reached"); }
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: "P7001" })
         { return Error(409, "period_closed"); }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: "40001" })
+        catch (Exception e) when (e.GetBaseException() is PostgresException
+            { SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected })
         { return Error(409, "retry_transaction"); }
-        catch (DbUpdateConcurrencyException) { return Error(401, "invalid_session"); }
+        catch (DbUpdateConcurrencyException e)
+        { return ConcurrencyError(e.Entries.Select(entry => entry.Entity)); }
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: "23505" } pg)
         {
             return Error(409, pg.ConstraintName switch
@@ -116,6 +117,10 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
             });
         }
     }
+
+    internal static IResult ConcurrencyError(IEnumerable<object> entries) =>
+        entries.Any(entity => entity is LoginSession or Account)
+            ? Error(401, "invalid_session") : Error(409, "retry_transaction");
 
     /// <summary>Binds subsequent database work to the signed-in user.</summary>
     private Task BindActor() => Actor(user.Id);

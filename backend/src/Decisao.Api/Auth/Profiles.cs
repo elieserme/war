@@ -63,11 +63,23 @@ internal sealed partial class AuthFlow
     private IResult Page<T>(IEnumerable<T> source)
     {
         var rows = source.ToArray();
+        var (skip, size) = DirectoryPage(rows.Length);
+        return Results.Ok(rows.Skip(skip).Take(size));
+    }
+
+    private async Task<T[]> DirectoryRows<T>(IOrderedQueryable<T> rows)
+    {
+        var (skip, size) = DirectoryPage(await rows.CountAsync(ct));
+        return await rows.Skip(skip).Take(size).ToArrayAsync(ct);
+    }
+
+    private (int Skip, int Size) DirectoryPage(int total)
+    {
         var query = requestContext.Request.Query;
         var page = int.TryParse(query["page"], out var p) ? Math.Clamp(p, 0, 1000000) : 0;
         var size = int.TryParse(query["size"], out var s) ? Math.Clamp(s, 1, 200) : 50;
-        requestContext.Response.Headers["X-Total-Count"] = rows.Length.ToString();
-        return Results.Ok(rows.Skip(page * size).Take(size));
+        requestContext.Response.Headers["X-Total-Count"] = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return (page * size, size);
     }
 
     /// <summary>Lists permission definitions available to role editors.</summary>

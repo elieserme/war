@@ -11,6 +11,15 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    [Fact]
+    public void BusinessConflictsDoNotInvalidateTheSession()
+    {
+        static int? Status(object entity) => ((Microsoft.AspNetCore.Http.IStatusCodeHttpResult)
+            Decisao.Api.Auth.AuthFlow.ConcurrencyError([entity])).StatusCode;
+        Assert.Equal(401, Status(new LoginSession { RefreshHash = "" }));
+        Assert.Equal(409, Status(new Invitation { Document = "", TradeName = "", Email = "", TokenHash = "" }));
+    }
+
     private static readonly IDataProtectionProvider TestKeys = new EphemeralDataProtectionProvider();
 
     /// <summary>Captures a simulated delivery instead of contacting an SMTP server.</summary>
@@ -123,6 +132,13 @@ public sealed partial class IdentityTests
         await Call(guest, "stores", status: 403);
         var id = Value(auth.GetProperty("user"), "id");
         await Call(outside, "../users/" + id, status: 404);
+        foreach (var (path, total) in new[] { ("../users", "2"), ("../users/invitations", "1") })
+        {
+            using var response = await owner.GetAsync(path + "?page=2&size=1");
+            response.EnsureSuccessStatusCode();
+            Assert.Equal(total, Assert.Single(response.Headers.GetValues("X-Total-Count")));
+            Assert.Empty((await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray());
+        }
         Assert.Equal(2, (await Call(owner, "../users")).GetArrayLength());
         foreach (var status in new[] { "suspended", "active" })
         {
