@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Decisao.Nfce/Decisao.Nfce.csproj" />
     <Project Path="src/Decisao.Desktop.Core/Decisao.Desktop.Core.csproj" />
     <Project Path="src/Decisao.Desktop/Decisao.Desktop.csproj" />
   </Folder>

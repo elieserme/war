@@ -1,6 +1,8 @@
 # Guia de manutenção do backend
 
-Se um caixa reenviou uma venda, comece pelo [roteiro de venda offline](#venda-offline). Para um erro de acesso, siga a [transação HTTP](#transação-http). Para instalar ou publicar, consulte o [manual de operação](../docs/architecture/26-deployment.md). O [README](README.md) detalha os contratos e as [decisões](../docs/architecture/DECISIONS.md) registram por que certas regras mudaram.
+> **API arquivada pela [D54](../../docs/architecture/DECISIONS.md).** Para desenvolvimento e preparação de produção, consulte o [Core](../../core/README.md). Os comandos abaixo descrevem a árvore anterior ao arquivamento.
+
+Se um caixa reenviou uma venda, comece pelo [roteiro de venda offline](#venda-offline). Para um erro de acesso, siga a [transação HTTP](#transação-http). Para instalar ou publicar, consulte o [manual de operação](../../docs/architecture/26-deployment.md). O [README](README.md) detalha os contratos e as [decisões](../../docs/architecture/DECISIONS.md) registram por que certas regras mudaram.
 
 ## Onde investigar
 
@@ -48,7 +50,7 @@ Os caminhos desta página partem de `backend/`. Procure pelo nome do método no 
 | Envio | [FiscalQueue.RunOne](src/Decisao.Infrastructure/FiscalQueue.cs) reserva o trabalho e depois verifica se a tentativa ainda é atual antes de gravar a resposta. Em caso de dúvida sobre envio, consulte o estado e o protocolo antes de reenviar. |
 | Cancelamento | Verifique [CancellationQueue](src/Decisao.Infrastructure/CancellationQueue.cs) e depois `VoidSale`. O cancelamento fiscal preserva o financeiro até a reversão comercial. O [teste de cancelamento](tests/Decisao.Tests/CancellationTests.cs) confere a separação. |
 
-Use os [cenários automatizados](../docs/architecture/22-testing.md) para reproduzir reenvios. A homologação da SEFAZ e o aceite físico têm [roteiros próprios](../docs/architecture/26-deployment.md#homologação-da-d51).
+Use os [cenários automatizados](../../docs/architecture/22-testing.md) para reproduzir reenvios. A homologação da SEFAZ e o aceite físico têm [roteiros próprios](../../docs/architecture/26-deployment.md#homologação-da-d51).
 
 ## Banco e processos
 
@@ -73,4 +75,4 @@ Para compilar a solução e verificar os comentários XML, execute em `backend/`
 dotnet build Decisao.slnx -c Release -p:GenerateDocumentationFile=true -p:NoWarn=1591
 ```
 
-O comando omite o aviso de membros públicos sem documentação, como propriedades geradas. Ele não mede a cobertura dos métodos. Para testar o comportamento, use o [roteiro de testes](../docs/architecture/22-testing.md) e o [script de verificação](verify.sh) com banco descartável. Nos contratos de clientes instale também as dependências mobile conforme o [workflow do backend](../.github/workflows/backend.yml).
+O comando omite o aviso de membros públicos sem documentação, como propriedades geradas. Ele não mede a cobertura dos métodos. Para testar o comportamento, use o [roteiro de testes](../../docs/architecture/22-testing.md) e o [script de verificação](verify.sh) com banco descartável. Nos contratos de clientes instale também as dependências mobile conforme o [workflow do backend](../workflows/backend-ef.yml).

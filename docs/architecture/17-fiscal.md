@@ -10,7 +10,7 @@ A API reconstrói o pagamento a partir da venda concluída. O terminal usa a mes
 
 ## Limite de implantação
 
-O motor Lazarus/ACBr foi usado apenas em testes internos. O motor C# é independente e dispensa adaptador de compatibilidade, execução paralela e migração de sequências antigas. A [fundação fiscal](../../backend/README.md#fundação-fiscal) opera em simulação local. Avaliar Unimake.DFe para modelos 55 e 65 e comparar OpenAC.Net.NFSe.Nacional com Unimake para a SEFIN Nacional. Priorizar emissão nacional para o público inicial. Verificar regras por competência, inclusive [emissões anteriores à transição](https://www.gov.br/nfse/pt-br/noticias/nfs-e-informa-diretrizes-sobre-a-obrigatoriedade-da-emissao-da-nfs-e-nacional-para-optantes-do-simples-nacional/).
+O motor Lazarus/ACBr foi usado apenas em testes internos. O motor C# é independente e dispensa adaptador de compatibilidade, execução paralela e migração de sequências antigas. A [fundação fiscal](../../archive/backend-ef/README.md#fundação-fiscal) opera em simulação local. Avaliar Unimake.DFe para modelos 55 e 65 e comparar OpenAC.Net.NFSe.Nacional com Unimake para a SEFIN Nacional. Priorizar emissão nacional para o público inicial. Verificar regras por competência, inclusive [emissões anteriores à transição](https://www.gov.br/nfse/pt-br/noticias/nfs-e-informa-diretrizes-sobre-a-obrigatoriedade-da-emissao-da-nfs-e-nacional-para-optantes-do-simples-nacional/).
 
 O [gerador experimental](../../core/src/Decisao.Core.Api/Features/Fiscal/LocalNfseService.cs) contém grupos e valores fixos. Substituir essas decisões pela [determinação tributária](16-tax.md). Manter separado o retrato comercial do retrato fiscal utilizado na emissão.
 

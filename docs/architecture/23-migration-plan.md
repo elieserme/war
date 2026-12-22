@@ -1,12 +1,14 @@
 # Plano de migração e reversão
 
+> **Referência histórica da API anterior.** Desde a [D54](DECISIONS.md), use o [guia do Core](../../core/README.md) e seu [plano de migração](../../core/PLANO-MIGRACAO.md). Os comandos e resultados abaixo pertencem à versão arquivada.
+
 **21/12/2026 • D37 e D38** — [Implantação e execução local](26-deployment.md) · [Plano atualizado por prioridade](27-remaining-plan.md). As revisões anteriores registram o contexto histórico.
 
 [Índice](00-overview.md) · [Decisões](DECISIONS.md) · [Próximo capítulo](DECISIONS.md)
 
 ## Revisão técnica de 19/12/2026
 
-O código em `backend` continua em banco separado. A tabela distingue o que já pode ser exercitado dos critérios para avançar. Consulte os [testes de aceite](22-testing.md) e os [comandos e limites por módulo](../../backend/README.md).
+O código em `backend` continua em banco separado. A tabela distingue o que já pode ser exercitado dos critérios para avançar. Consulte os [testes de aceite](22-testing.md) e os [comandos e limites por módulo](../../archive/backend-ef/README.md).
 
 | Frente | Implementação disponível | Evidência ainda necessária |
 |---|---|---|
@@ -24,7 +26,7 @@ A [PR #121](https://github.com/elieserme/war/pull/121) entregou a série por cri
 
 ## Prova vertical de regressão
 
-Ampliar a [prova integrada](../../backend/tests/Decisao.Tests/VerticalRegressionTests.cs) conforme a [matriz](24-acceptance.md). O cenário completo exige uma prova vertical com duas empresas no mesmo tenant e uma terceira em outro. Compartilhar pessoas entre as duas primeiras, separar produtos, importar 2 CX de 12 UN, vender 3 UN offline e reenviar. Esperar 21 UN, um único efeito financeiro e ambos os códigos pesquisáveis. Repetir consulta em empresa distinta e conferir o isolamento. Executar com emissor simulado antes da homologação externa.
+Ampliar a [prova integrada](../../archive/backend-ef/tests/Decisao.Tests/VerticalRegressionTests.cs) conforme a [matriz](24-acceptance.md). O cenário completo exige uma prova vertical com duas empresas no mesmo tenant e uma terceira em outro. Compartilhar pessoas entre as duas primeiras, separar produtos, importar 2 CX de 12 UN, vender 3 UN offline e reenviar. Esperar 21 UN, um único efeito financeiro e ambos os códigos pesquisáveis. Repetir consulta em empresa distinta e conferir o isolamento. Executar com emissor simulado antes da homologação externa.
 
 ## Sequência de implementação
 

@@ -16,7 +16,7 @@ O Core em `core/` usa .NET 11 e cria seu próprio banco com EF Core. O CI faz ch
 
 ## Decisão de escopo
 
-Na main examinada, `archive/core/` é o Core .NET 10. A raiz ainda não contém `core/`. A D37 em `docs/architecture/DECISIONS.md` mantém `backend/` como API ativa. A primeira entrega deve promover o Core para `core/` preservando o histórico e o AGENTS.md local, atualizar índices, decisões e CI e manter o backend atual disponível durante a validação. Se já houver uma cópia restaurada em outra árvore, comparar as duas antes de mover arquivos. Não sobrescrever trabalho local, trocar hosts ou reutilizar o banco atual.
+A [D54](../docs/architecture/DECISIONS.md) define `core/` como única API ativa e alvo de produção. A versão anterior está em [archive/backend-ef](../archive/backend-ef/). O arquivamento preserva a referência histórica. A troca de hosts, a migração dos dados e a conciliação das filas exigem validação própria.
 
 ## O que a inspeção confirmou
 
@@ -31,7 +31,7 @@ Na main examinada, `archive/core/` é o Core .NET 10. A raiz ainda não contém 
 ### 1. Preservar o comportamento verificável
 
 1. Registrar os 34 casos abaixo por nome e capturar as falhas de limpeza com log detalhado. Executar testes com bancos isolados, relógio controlado onde necessário e dados sintéticos. Separar falhas reais, lacunas de implementação e expectativas desatualizadas. Não mudar asserções para obter verde sem demonstrar o contrato do cliente.
-2. Extrair das chamadas efetivas dos quatro clientes uma matriz versionada com método, rota, parâmetros, DTOs, nulabilidade, datas, casas decimais, cabeçalhos, status, erros, permissão e cenário offline. Cobrir URLs compostas e ambos os valores das flags. Usar os testes em `backend/tests/Decisao.Tests/ClientContracts.cs` e `MobileFiscalContract.cs` como referência para chamar o Core por HTTP em Kestrel.
+2. Extrair das chamadas efetivas dos quatro clientes uma matriz versionada com método, rota, parâmetros, DTOs, nulabilidade, datas, casas decimais, cabeçalhos, status, erros, permissão e cenário offline. Cobrir URLs compostas e ambos os valores das flags. Usar os testes em `archive/backend-ef/tests/Decisao.Tests/ClientContracts.cs` e `MobileFiscalContract.cs` como referência para chamar o Core por HTTP em Kestrel.
 3. Fixar primeiro as jornadas de cadastro, login, seleção de empresa, venda, sincronização e recuperação de acesso. Conservar os testes dos clientes apontando para o Core sem depender de outro servidor.
 
 **Aceite** — cada falha tem um teste reproduzível ou um caso de intermitência identificado. Cada rota usada possui uma verificação atribuída a um cliente. Ausências ficam explícitas no CI.
@@ -82,9 +82,9 @@ A falha de limpeza da coleção `api` precisa de diagnóstico separado. Registra
 | Frontend — `src/api/client.ts`, `src/api/identity.ts`, `src/pages/fiscal/`, `e2e/` | Proxy /api/v1 e acesso direto /v1, refresh, MFA, empresa, CRUD, compras, estoque, venda, caixa, devolução, relatórios e suporte. Cobrir VITE_FISCAL_NEXT ligado e desligado. Executar typecheck, Vitest, build e Playwright. |
 | Admin — `src/api.ts`, `src/pages/Login.tsx` | Testar VITE_PLATFORM_NEXT nos dois modos, /v1/platform, desafio, TOTP, recuperação, rotação, concorrência de 401, bloqueios, auditoria, parceiros e cobrança. Testar POST /v1/platform/auth/recover, descarte do desafio e revogação de sessões. Rodar type-check, build e jornada de navegador. |
 | Mobile — `src/sync/engine.ts`, `events.ts`, `signed.ts` | Typecheck, Jest e execução com SQLite. Registrar dispositivo, sincronizar com profile=mobile, since, limit e deviceId, persistir página e cursor atomicamente, reconectar SSE, repetir fila offline e reconciliar NFC-e. |
-| Desktop — `Decisao.Desktop.Core/Sync/SyncEngine.cs`, `Sales/SignedNfce.cs` | Compilar e testar a solução e executar PDV offline com SQLite, caixa, série, contingência, descarte e reconciliação. Preservar a referência existente do desktop a `backend/src/Decisao.Nfce` durante a transição. Verificar que a API Core compila isolada. |
+| Desktop — `Decisao.Desktop.Core/Sync/SyncEngine.cs`, `Sales/SignedNfce.cs` | Compilar e testar a solução e executar PDV offline com SQLite, caixa, série, contingência, descarte e reconciliação. Validar o emissor offline em `desktop/src/Decisao.Nfce` sem compilar código arquivado. Verificar que a API Core compila isolada. |
 
-Os três clientes operacionais usam `/v1/fiscal/establishments/{storeId}` em fluxos atuais. O Core tem `nfce-stations`, mas não encontrei o grupo de estabelecimentos. Comparar com `backend/src/Decisao.Api/Fiscal/FiscalService.cs`, incluindo `series/{id}/offline-profile`, catálogo, contingências e despachos. Testar perda da resposta após commit, mudança de permissões, cursor expirado e reenvio sem duplicar estoque, caixa ou nota. Manter snapshots, filas e identificadores locais.
+Os três clientes operacionais usam `/v1/fiscal/establishments/{storeId}` em fluxos atuais. O Core tem `nfce-stations`, mas não encontrei o grupo de estabelecimentos. Comparar com `archive/backend-ef/src/Decisao.Api/Fiscal/FiscalRoutes.cs`, incluindo `series/{id}/offline-profile`, catálogo, contingências e despachos. Testar perda da resposta após commit, mudança de permissões, cursor expirado e reenvio sem duplicar estoque, caixa ou nota. Manter snapshots, filas e identificadores locais.
 
 ### 7. Critérios para liberar uma versão candidata
 

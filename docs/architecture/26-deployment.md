@@ -1,5 +1,7 @@
 # Operação do backend .NET 11
 
+> **Referência histórica da API anterior.** Desde a [D54](DECISIONS.md), use o [guia do Core](../../core/README.md) e seu [plano de migração](../../core/PLANO-MIGRACAO.md). Os comandos e resultados abaixo pertencem à versão arquivada.
+
 ## Homologação da D51
 
 1. Em testes, atualize primeiro a API e depois desktop e mobile. Não há nova migration. Sincronize condições, formas, catálogo e perfil fiscal SP do próprio terminal. Confira série central, série exclusiva de contingência, A1 de teste e permissões de venda offline, leitura das condições, leitura e emissão fiscal.
@@ -26,17 +28,17 @@
 1. Valide a D47 e a API da nova revisão antes de liberar os clientes. A D48 preserva os percentuais no campo de cronograma existente, sem migration adicional. Use dados fictícios e uma conta de teste sem integração bancária.
 2. Faça uma venda de R$ 100,00 com cliente, entrada Pix simulada de R$ 20,02 e saldo em crediário com limite de duas ou mais parcelas. Aplique a condição de 25% em 15 dias e 75% em 45 dias. Confira entrada única e saldo de R$ 79,98 no financeiro. Compare vencimentos e valores de R$ 20,00 e R$ 59,98 com o impresso.
 3. Repita no aplicativo conectado sem NFC-e automática. Simule perda da resposta e repita pela mesma tela. Confira um único pedido, uma saída de estoque, a entrada e duas parcelas abertas. Confira o PDF não fiscal. Com emissão automática, a condição fica indisponível. Sem conexão, siga a D50. Não altere nem descarte as filas existentes.
-4. Tente enviar o cronograma do total depois de incluir entrada. Exija `409 payment_schedule_changed` e nenhuma movimentação. Confira também a rejeição de duas linhas a prazo quando uma usa a condição. Veja os [testes integrados](../../backend/tests/Decisao.Tests/client-contracts.mjs).
+4. Tente enviar o cronograma do total depois de incluir entrada. Exija `409 payment_schedule_changed` e nenhuma movimentação. Confira também a rejeição de duas linhas a prazo quando uma usa a condição. Veja os [testes integrados](../../archive/backend-ef/tests/Decisao.Tests/client-contracts.mjs).
 
 ## Implantação da D47
 
-1. Verifique backup e restauração. Suba o Compose da revisão e confira a saída 0 de `migrate` e a saúde da API antes de usar as novas funções. A [migration Code First](../../backend/src/Decisao.Infrastructure/Migrations/20261221161513_SettlementMethodAndSaleSchedule.cs) adiciona o cronograma opcional em `sales.sale` e o identificador e nome opcionais em `finance.cash_entry`. O índice e a chave estrangeira restritiva usam tenant, empresa e forma de pagamento. Mantêm-se as políticas das tabelas. Em reversão, preserve as colunas e suspenda o uso das funções novas.
+1. Verifique backup e restauração. Suba o Compose da revisão e confira a saída 0 de `migrate` e a saúde da API antes de usar as novas funções. A [migration Code First](../../archive/backend-ef/src/Decisao.Infrastructure/Migrations/20261221161513_SettlementMethodAndSaleSchedule.cs) adiciona o cronograma opcional em `sales.sale` e o identificador e nome opcionais em `finance.cash_entry`. O índice e a chave estrangeira restritiva usam tenant, empresa e forma de pagamento. Mantêm-se as políticas das tabelas. Em reversão, preserve as colunas e suspenda o uso das funções novas.
 2. Em homologação, use uma venda fictícia de R$ 100,00 com cliente e uma condição de 25% em 15 dias e 75% em 45 dias. Confira a proposta no orçamento. Selecione crediário com limite de pelo menos duas parcelas, marque a condição e conclua. Confira R$ 25,00 e R$ 75,00 com vencimentos contados da emissão, no financeiro e nas impressões A4 e térmica. Repita sem marcar e confirme que a proposta não aparece como aplicada.
 3. Valide baixa individual e lote com forma vinculada à conta de teste. Troque a conta e confira que a seleção foi limpa. Repita uma baixa com a mesma chave, renomeie a forma e estorne o movimento. Confira o nome original no extrato e a ausência de débitos ou créditos duplicados. Use apenas dados simulados, sem cobrança real.
 
 ## Implantação da D46
 
-1. Faça o backup e verifique a restauração conforme este guia. Use o Compose da revisão com a [migration SaleConditions](../../backend/src/Decisao.Infrastructure/Migrations/20261221154118_SaleConditions.cs). Aguarde a saída 0 de `migrate` e a saúde da API antes do uso das novas telas. A API anterior pode ignorar as condições comerciais e o filtro de situação.
+1. Faça o backup e verifique a restauração conforme este guia. Use o Compose da revisão com a [migration SaleConditions](../../archive/backend-ef/src/Decisao.Infrastructure/Migrations/20261221154118_SaleConditions.cs). Aguarde a saída 0 de `migrate` e a saúde da API antes do uso das novas telas. A API anterior pode ignorar as condições comerciais e o filtro de situação.
 2. Em homologação, abra um pedido anterior à migration. Confira os campos vazios, salve uma condição ativa e uma previsão de entrega e releia o pedido. Teste a remoção dos dois campos, a rejeição de uma data anterior à emissão e a ausência de cobrança ao salvar um rascunho.
 3. Na web, use parcelas fictícias abertas e parciais em páginas diferentes. Confira o bloqueio de outra loja, a conta e o total. Faça o [teste de concorrência e repetição](#homologação-de-reedição-e-estorno) para recebimentos e pagamentos. Confira o extrato sem movimentar contas reais.
 4. Se precisar voltar à versão anterior, suspenda a edição dos campos novos e preserve as colunas e os dados. Não execute o método de remoção da migration sobre pedidos com condições salvas.
@@ -45,7 +47,7 @@
 
 1. Valide a API da D45 antes de liberar os clientes. Use uma loja de teste e um pedido com embalagem, lote, desconto fixo e comissão. Edite as observações, salve e reabra. Compare depósito, data, SKU, embalagem, lote, validade, desconto, comissão e total. Adicione o produto genérico e confirme que a linha original ficou intacta.
 2. Verifique que a conta de outra loja não aparece na baixa individual. Na API envie duas parcelas em lote com saldo desatualizado na segunda. Confira que nenhuma foi baixada. Atualize os saldos, use uma nova chave para confirmar e repita o pedido idêntico. Confira uma saída ou entrada por parcela.
-3. Estorne uma das baixas, recarregue o extrato e confira a reabertura da parcela e a ausência de outra ação de estorno no original. Compare saldo acumulado e final incluindo a abertura da conta. Consulte os [testes financeiros](../../backend/tests/Decisao.Tests/FinanceTests.cs) e o [fluxo integrado](../../backend/tests/Decisao.Tests/client-contracts.mjs).
+3. Estorne uma das baixas, recarregue o extrato e confira a reabertura da parcela e a ausência de outra ação de estorno no original. Compare saldo acumulado e final incluindo a abertura da conta. Consulte os [testes financeiros](../../archive/backend-ef/tests/Decisao.Tests/FinanceTests.cs) e o [fluxo integrado](../../archive/backend-ef/tests/Decisao.Tests/client-contracts.mjs).
 
 ## Homologação de baixas
 
@@ -53,7 +55,7 @@
 2. Abra a parcela em duas sessões. Na primeira registre R$ 400,00 com data de ontem. Simule a perda da resposta e use **Repetir baixa**. Confira no extrato uma única entrada com a data de ontem e saldo da parcela de R$ 600,00.
 3. Na segunda sessão tente baixar R$ 400,00 com o saldo original. Exija conflito e extrato inalterado. Reabra a parcela e confira o saldo. Repita com uma conta a pagar e verifique o sinal de saída. Não emita ordens bancárias reais.
 
-Os [testes de API](../../backend/tests/Decisao.Tests/FinanceTests.cs) e de [repetição na web](../../frontend/src/pages/finance/settle-dialog.test.tsx) cobrem a concorrência e o reenvio.
+Os [testes de API](../../archive/backend-ef/tests/Decisao.Tests/FinanceTests.cs) e de [repetição na web](../../frontend/src/pages/finance/settle-dialog.test.tsx) cobrem a concorrência e o reenvio.
 
 ## Homologação de devoluções
 
@@ -62,11 +64,11 @@ Os [testes de API](../../backend/tests/Decisao.Tests/FinanceTests.cs) e de [repe
 3. Devolva o item em dinheiro. Simule a perda da resposta e repita pela mesma tela. Verifique um comprovante, uma saída, uma reposição para item de estoque e saldo esperado de R$ 35,10. Não efetue pagamento real. Consulte outro turno da mesma conta e confira que a saída não aparece.
 4. Em outra venda, faça uma devolução parcial em paralelo e tente confirmar a proposta antiga. Exija rejeição sem nova saída. Registre revisão, resultado e divergências sem dados pessoais. Bloqueie a liberação em caso de divergência.
 
-O [teste integrado](../../backend/tests/Decisao.Tests/client-contracts.mjs) cobre o caminho mobile → web → caixa. A conferência física e a homologação fiscal permanecem separadas.
+O [teste integrado](../../archive/backend-ef/tests/Decisao.Tests/client-contracts.mjs) cobre o caminho mobile → web → caixa. A conferência física e a homologação fiscal permanecem separadas.
 
 [Decisões D37 e D38](DECISIONS.md) · [Pendências e critérios de corte](27-remaining-plan.md)
 
-O [Compose](../../backend/docker-compose.prod.yml) atende a um host Linux com Docker Engine 25+ e Compose v2.24+ ou mais recente, PostgreSQL 18 dedicado e proxy HTTPS no próprio host. Não há alta disponibilidade automática. Use um projeto por ambiente. O primeiro início cria um banco vazio. Não importe um dump do Go, do ASP.NET antigo, do Core ou do DFe. Não reutilize volumes ou credenciais desses sistemas.
+O [Compose](../../archive/backend-ef/docker-compose.prod.yml) atende a um host Linux com Docker Engine 25+ e Compose v2.24+ ou mais recente, PostgreSQL 18 dedicado e proxy HTTPS no próprio host. Não há alta disponibilidade automática. Use um projeto por ambiente. O primeiro início cria um banco vazio. Não importe um dump do Go, do ASP.NET antigo, do Core ou do DFe. Não reutilize volumes ou credenciais desses sistemas.
 
 ## Desenvolvimento com os três projetos
 
@@ -82,7 +84,7 @@ docker compose --env-file .env.local -f docker-compose.prod.yml -f docker-compos
 node deploy/clients.mjs
 ```
 
-Gere o arquivo só na primeira vez. Nas próximas inicializações repita o build se mudou o backend. O [overlay](../../backend/docker-compose.local.yml) usa a imagem local e mantém as restrições de produção. O lançador inicia os dois Vite em localhost com portas fixas, `VITE_API_URL=/api/v1`, `VITE_PLATFORM_NEXT=true` e proxy para a API. Se mudar API_PORT no arquivo, exporte o mesmo API_PORT no terminal do lançador. Não carregue o arquivo inteiro no shell do Vite.
+Gere o arquivo só na primeira vez. Nas próximas inicializações repita o build se mudou o backend. O [overlay](../../archive/backend-ef/docker-compose.local.yml) usa a imagem local e mantém as restrições de produção. O lançador inicia os dois Vite em localhost com portas fixas, `VITE_API_URL=/api/v1`, `VITE_PLATFORM_NEXT=true` e proxy para a API. Se mudar API_PORT no arquivo, exporte o mesmo API_PORT no terminal do lançador. Não carregue o arquivo inteiro no shell do Vite.
 
 - ERP em http://localhost:5174. Use o cadastro da empresa com dados fictícios.
 - Admin em http://localhost:5173. Provisione a conta de plataforma conforme abaixo. A conta de proprietário da empresa é distinta.
@@ -95,7 +97,7 @@ docker compose --env-file .env.local -f docker-compose.prod.yml -f docker-compos
 
 ## Homologação de cadastro, convite e MFA
 
-Use ambiente isolado, dados sintéticos e caixas de correio de teste. O [teste integrado](../../backend/tests/Decisao.Tests/client-contracts.mjs) registra outra empresa pela web e aceita o convite pelo mobile contra uma API local. A entrega da fila de e-mail é simulada. Para testar a entrega de verdade, configure o perfil mail com SMTP dedicado de homologação. Antes de trocar de versão, preserve o volume auth_keys, atualize a API e confira a prontidão. Peça aos operadores com desafios em curso que reiniciem o aceite pelo link mais recente. Nunca registre senha, QR, chave, link de convite, desafio, token ou código de recuperação nas evidências.
+Use ambiente isolado, dados sintéticos e caixas de correio de teste. O [teste integrado](../../archive/backend-ef/tests/Decisao.Tests/client-contracts.mjs) registra outra empresa pela web e aceita o convite pelo mobile contra uma API local. A entrega da fila de e-mail é simulada. Para testar a entrega de verdade, configure o perfil mail com SMTP dedicado de homologação. Antes de trocar de versão, preserve o volume auth_keys, atualize a API e confira a prontidão. Peça aos operadores com desafios em curso que reiniciem o aceite pelo link mais recente. Nunca registre senha, QR, chave, link de convite, desafio, token ou código de recuperação nas evidências.
 
 1. Cadastre duas empresas com proprietários distintos. Preencha manualmente CNPJ, razão social, endereço e CEP. Confira a loja inicial e os acessos do proprietário. Não use o preenchimento automático como critério de aceite.
 2. Habilite o segundo fator do segundo proprietário em sua conta do ERP. Confirme o código do aplicativo em até dez minutos e guarde os códigos de recuperação. Em uma segunda sessão, confira a entrada com um desses códigos e a rejeição da reutilização.
@@ -115,7 +117,7 @@ Para o corte da [D41](06-identity.md#lojas-da-sessão), disponibilize primeiro a
 
 ## Ensaio de recuperação isolada
 
-Para repetir o [teste T14 da CI](../../backend/deploy/recovery.mjs) na raiz do checkout, use Docker local com contêineres Linux e Node 24. Reserve as portas 18741, 18742, 5173 e 5174 e pare os Vite locais. Use um terminal sem credenciais de produção. O build atualiza a tag de desenvolvimento decisao-backend:local.
+Para repetir o [teste T14 da CI](../../archive/backend-ef/deploy/recovery.mjs) na raiz do checkout, use Docker local com contêineres Linux e Node 24. Reserve as portas 18741, 18742, 5173 e 5174 e pare os Vite locais. Use um terminal sem credenciais de produção. O build atualiza a tag de desenvolvimento decisao-backend:local.
 
 ```sh
 npm ci --prefix frontend
@@ -135,9 +137,9 @@ Em falha, não publique a imagem. Confira portas, memória do Docker, sincroniza
 
 ## Preparar uma versão no servidor
 
-1. Selecione um SHA aprovado da main. Em Actions → backend → Run workflow, escolha main e marque publish. Espere verify, compose e publish. A [rotina](../../.github/workflows/backend.yml) publica `ghcr.io/elieserme/war-backend:<SHA completo>` para linux/amd64 e linux/arm64. Não atualiza o servidor. Prefira fixar o digest do índice publicado. Para pacote privado faça `docker login ghcr.io` com uma conta de leitura de pacotes. Não grave tokens no repositório.
+1. Selecione um SHA aprovado da main. Em Actions → backend → Run workflow, escolha main e marque publish. Espere verify, compose e publish. A [rotina](../../archive/workflows/backend-ef.yml) publica `ghcr.io/elieserme/war-backend:<SHA completo>` para linux/amd64 e linux/arm64. Não atualiza o servidor. Prefira fixar o digest do índice publicado. Para pacote privado faça `docker login ghcr.io` com uma conta de leitura de pacotes. Não grave tokens no repositório.
 2. Por SSH, use uma conta restrita com acesso ao Docker. Reserve disco para banco, WAL, volumes de chaves e logs. Libere apenas HTTPS, HTTP se necessário para certificados e SSH administrativo restrito. Configure DNS e certificado do novo host de API antes de direcionar clientes. Copie o diretório backend da mesma revisão, incluindo arquivos ocultos versionados, ou faça checkout limpo do SHA. Entre em backend. Mantenha esse diretório e o nome do projeto estáveis.
-3. Gere o ambiente uma vez. Pode gerar em uma estação com Node 24 e transferir por canal seguro para o servidor sem Node. O [gerador](../../backend/deploy/init-env.mjs) recusa sobrescrita. Edite em local privado e proteja uma cópia fora do host.
+3. Gere o ambiente uma vez. Pode gerar em uma estação com Node 24 e transferir por canal seguro para o servidor sem Node. O [gerador](../../archive/backend-ef/deploy/init-env.mjs) recusa sobrescrita. Edite em local privado e proteja uma cópia fora do host.
 
 ```bash
 umask 077
@@ -146,7 +148,7 @@ chmod 600 .env.prod
 vi .env.prod
 ```
 
-### Configuração do [modelo](../../backend/.env.example)
+### Configuração do [modelo](../../archive/backend-ef/.env.example)
 
 | Variável | Preenchimento |
 |---|---|
@@ -177,7 +179,7 @@ dc logs --tail 30 migrate
 curl -fsS http://127.0.0.1:8080/health/ready
 ```
 
-Pare ao primeiro erro. Espere db e api saudáveis, migrate encerrado com código 0 e HTTP 200. O [migrador](../../backend/src/Decisao.Api/Deployment/DatabaseSetup.cs) aplica EF Code First e [permissões](../../backend/src/Decisao.Api/Deployment/roles.sql) antes da API e valida os três logins. O usuário postgres fica restrito ao banco e à tarefa de migração. Se houver falha, examine o log local, confira o banco, espaço e segredos, corrija e repita a subida. Não apague volumes. A API funciona sem os perfis opcionais.
+Pare ao primeiro erro. Espere db e api saudáveis, migrate encerrado com código 0 e HTTP 200. O [migrador](../../archive/backend-ef/src/Decisao.Api/Deployment/DatabaseSetup.cs) aplica EF Code First e [permissões](../../archive/backend-ef/src/Decisao.Api/Deployment/roles.sql) antes da API e valida os três logins. O usuário postgres fica restrito ao banco e à tarefa de migração. Se houver falha, examine o log local, confira o banco, espaço e segredos, corrija e repita a subida. Não apague volumes. A API funciona sem os perfis opcionais.
 
 ### Proxy e clientes publicados
 

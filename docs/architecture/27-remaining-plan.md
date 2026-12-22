@@ -2,7 +2,7 @@
 
 [Plano de transição](23-migration-plan.md) · [Evidências T01 a T14](24-acceptance.md) · [Operação](26-deployment.md)
 
-A API ativa em backend é o destino de produção. Arquivar código e preparar imagens não transfere dados, filas, contratos nem domínios. A aprovação de cada etapa exige registrar SHA, ambiente, comandos, resultado observado e responsável na matriz. Um teste simulado não encerra o aceite de loja.
+O plano abaixo foi elaborado para a versão arquivada pela D54. Para a linha ativa, siga o [plano de validação do Core](../../core/PLANO-MIGRACAO.md).
 
 ## P0 • Antes de qualquer piloto com dados reais
 
@@ -12,7 +12,7 @@ A API ativa em backend é o destino de produção. Arquivar código e preparar i
 
 ### Contratos de autenticação
 
-A [D41](06-identity.md#lojas-da-sessão) substitui os tipos de usuário, empresa, vínculo, tokens, perfil e desafio de MFA na [web](../../frontend/src/api/identity.ts) e no [mobile](../../mobile/src/api/identity.ts). A CI compara as duas definições. A resposta do ERP é testada em [IdentityTests](../../backend/tests/Decisao.Tests/IdentityTests.cs), [convites](../../backend/tests/Decisao.Tests/AdministrationTests.cs) e [clientes reais contra a API de teste](../../backend/tests/Decisao.Tests/ClientContracts.cs).
+A [D41](06-identity.md#lojas-da-sessão) substitui os tipos de usuário, empresa, vínculo, tokens, perfil e desafio de MFA na [web](../../frontend/src/api/identity.ts) e no [mobile](../../mobile/src/api/identity.ts). A CI compara as duas definições. A resposta do ERP é testada em [IdentityTests](../../archive/backend-ef/tests/Decisao.Tests/IdentityTests.cs), [convites](../../archive/backend-ef/tests/Decisao.Tests/AdministrationTests.cs) e [clientes reais contra a API de teste](../../archive/backend-ef/tests/Decisao.Tests/ClientContracts.cs).
 
 Para T02 e T10, use dois operadores na mesma empresa, um restrito a uma loja e outro com duas. Teste o login com e sem segundo fator, a seleção de outra empresa e a renovação. Remova o acesso à loja selecionada, reconecte e verifique que ela não reaparece ao reiniciar sem rede. No desktop, [SessionTests](../../desktop/tests/Decisao.Desktop.Tests/SessionTests.cs) cobre essa retomada com servidor simulado. Ainda falta o aceite em aparelhos reais.
 
@@ -20,7 +20,7 @@ A [D42](06-identity.md#cadastro-convites-e-segundo-fator) cobre o cadastro web, 
 
 ### Contratos de sessão e caixa
 
-D40 inicia a substituição dos tipos congelados. A [web](../../frontend/src/api/sessions.ts) e o [mobile](../../mobile/src/api/sessions.ts) mantêm os mesmos tipos em pacotes independentes. A CI compara os arquivos e executa [testes de sessão](../../backend/tests/Decisao.Tests/AdministrationTests.cs), [caixa](../../backend/tests/Decisao.Tests/SalesTests.cs) e [fluxo mobile](../../backend/tests/Decisao.Tests/mobile-fiscal.mjs). Ao alterar campos, atualize os dois contratos e os testes no mesmo commit. Ainda dependem da referência antiga outros recursos em api/types.ts, módulos de negócio e a lista de rotas exportáveis da web. Priorizar as rotas pendentes listadas acima.
+D40 inicia a substituição dos tipos congelados. A [web](../../frontend/src/api/sessions.ts) e o [mobile](../../mobile/src/api/sessions.ts) mantêm os mesmos tipos em pacotes independentes. A CI compara os arquivos e executa [testes de sessão](../../archive/backend-ef/tests/Decisao.Tests/AdministrationTests.cs), [caixa](../../archive/backend-ef/tests/Decisao.Tests/SalesTests.cs) e [fluxo mobile](../../archive/backend-ef/tests/Decisao.Tests/mobile-fiscal.mjs). Ao alterar campos, atualize os dois contratos e os testes no mesmo commit. Ainda dependem da referência antiga outros recursos em api/types.ts, módulos de negócio e a lista de rotas exportáveis da web. Priorizar as rotas pendentes listadas acima.
 
 - GET /v1/auth/sessions informa a família da sessão, empresa, datas, indicador da sessão atual e dados opcionais de IP e agente. Simular acesso em dois aparelhos, atualizar o token de um e encerrar essa família pelo outro. Verificar que a sessão revogada perdeu acesso.
 - GET /v1/cash-sessions/{id}/summary devolve methods por ID, tipo e nome da forma de pagamento, valores monetários em strings com duas casas e pendingDevices como lista. O esperado soma abertura, suprimentos e vendas em dinheiro e subtrai sangrias e devoluções. Cada aparelho informa sua própria fila na empresa. O aviso mostra apenas contagens positivas de aparelhos ativos do operador autenticado no próprio caixa aberto. Um caixa de outro operador ou já fechado recebe lista vazia.

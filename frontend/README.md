@@ -10,8 +10,7 @@ as mudanças locais são as variantes de status do `Badge` e do `Alert`.
 
 ## Rodar
 
-Com a API em `http://localhost:8080` (`../api`, ver o README de lá) e uma empresa de demonstração
-(`go run ./cmd/decisao seed-demo --password demo1234`):
+Inicie o [Core](../core/README.md) em `http://localhost:8080` e use uma empresa de teste em banco local.
 
 ```sh
 npm ci

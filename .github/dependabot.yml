@@ -3,11 +3,11 @@
 # as soon as they exist, apart from this schedule.
 version: 2
 updates:
-  - package-ecosystem: gomod
-    directory: /api
+  - package-ecosystem: nuget
+    directory: /core
     schedule: { interval: weekly }
     groups:
-      go: { patterns: ["*"] }
+      core: { patterns: ["*"], update-types: [minor, patch] }
 
   - package-ecosystem: npm
     directory: /frontend

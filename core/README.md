@@ -1,6 +1,6 @@
 # Core em ASP.NET Core 11 Native AOT
 
-Projeto em validação, com PostgreSQL 18 dedicado. Consulte as [regras](AGENTS.md) e o [plano de migração](PLANO-MIGRACAO.md). Execute os comandos a partir desta pasta. O build usa apenas os arquivos do Core e os pacotes NuGet.
+API ativa e alvo de produção conforme a [D54](../docs/architecture/DECISIONS.md), com PostgreSQL 18 dedicado. A validação para a entrada em produção continua em andamento. Consulte as [regras](AGENTS.md) e o [plano de migração](PLANO-MIGRACAO.md). Execute os comandos a partir desta pasta. O build usa apenas os arquivos do Core e os pacotes NuGet.
 
 ## Inicialização local
 
@@ -45,7 +45,7 @@ Em atualizações com conta de execução separada, conceda `SELECT, INSERT` em 
 
 ## Verificação
 
-Os testes usam Testcontainers ou `TEST_DATABASE_ADMIN_URL` de uma instância descartável com permissão para criar bancos e papéis. A fixture aplica as migrations duas vezes antes de subir a API. O teste HTTP completo precisa de `SMOKE_API_URL`, RustFS e Mailpit. A especificação v1 local permanece congelada para compatibilidade com os consumidores até a geração nativa do OpenAPI.
+Instale o [Typst no PATH](#relatórios-tabulares) para validar a geração de PDFs. Os testes usam Testcontainers ou `TEST_DATABASE_ADMIN_URL` de uma instância descartável com permissão para criar bancos e papéis. A fixture aplica as migrations duas vezes antes de subir a API. O teste HTTP completo precisa de `SMOKE_API_URL`, RustFS e Mailpit. A especificação v1 local permanece congelada para compatibilidade com os consumidores até a geração nativa do OpenAPI.
 
 ```bash
 dotnet test tests/Decisao.Core.Api.Tests -c Release --no-build

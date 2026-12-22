@@ -1,7 +1,7 @@
 # decisao.net — app mobile
 
 O app Expo (React Native) da decisao.net, para o balcão e o campo: consulta de estoque, venda
-rápida e ordens de serviço. A única API ativa é a [.NET 11](../backend/README.md).
+rápida e ordens de serviço. A única API ativa é a [Core .NET 11](../core/README.md).
 Configure `EXPO_PUBLIC_API_URL` com o endereço acessível pelo dispositivo e o sufixo `/v1`.
 Consulte a [execução local](../docs/architecture/26-deployment.md) e o [plano atual](../docs/architecture/27-remaining-plan.md).
 
@@ -51,13 +51,13 @@ Use uma instalação de testes dedicada e um development build com SQLCipher. Ap
 
 A venda, a baixa, a numeração, o XML e as duas operações de envio são gravados na mesma transação SQLite. Um erro de emissão local desfaz a transação. Quando a conexão cai depois da escolha da série central, o aplicativo repete os pedidos com os mesmos identificadores. A fila bloqueia o descarte do documento e da venda de origem. Resolva pendências antes de sair, trocar de empresa ou revogar o aparelho. A revogação remota mantém a política de apagar a base local. Nunca copie a base nem reutilize a série de outro terminal.
 
-Se a autorização ficar em revisão, toque em **Consultar situação** para ler o estado atual na API. Um gestor pode solicitar uma nova consulta pela chave na API de homologação, conforme o [roteiro de revisão](../backend/README.md#revisão-da-autorização-de-nfc-e-em-sp). A sincronização volta a acompanhar a nota sem criar outra venda. Uma rejeição exige análise na central fiscal.
+Se a autorização ficar em revisão, toque em **Consultar situação** para ler o estado atual na API. Um gestor pode solicitar uma nova consulta pela chave na API de homologação, conforme o [roteiro histórico de revisão](../archive/backend-ef/README.md#revisão-da-autorização-de-nfc-e-em-sp). A sincronização volta a acompanhar a nota sem criar outra venda. Uma rejeição exige análise na central fiscal.
 
 Na consulta de numeração da API, uma lacuna na série de um aparelho pode indicar uma nota ainda na fila. Sincronize o dispositivo e confira o recebimento antes de desativá-lo. A inutilização é restrita às séries centrais.
 
 O cancelamento da NFC-e é solicitado na API. Em uma nota autorizada, toque em **Consultar situação** com conexão para atualizar o estado antes da reimpressão. Assim que o aplicativo identifica o cancelamento em andamento ou confirmado, o comprovante local deixa de incluir o DANFE. Uma cópia desconectada pode manter o estado antigo até a próxima consulta.
 
-O perfil C# é opcional. Sem ele, permanecem os contratos anteriores. O emissor TypeScript cobre o subconjunto fiscal documentado no [backend](../backend/README.md#nfc-e-65-e-contingência-offline-em-são-paulo). A API reconstrói e valida o XML ao receber. A validação XSD completa não roda no telefone.
+O perfil C# é opcional. Sem ele, permanecem os contratos anteriores. O emissor TypeScript cobre o subconjunto fiscal documentado no [backend arquivado](../archive/backend-ef/README.md#nfc-e-65-e-contingência-offline-em-são-paulo). A API reconstrói e valida o XML ao receber. A validação XSD completa não roda no telefone.
 
 ### Testes
 

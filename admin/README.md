@@ -4,7 +4,7 @@
 
 Para a [D28](../docs/architecture/06-identity.md), compilar com `VITE_PLATFORM_NEXT=true` e `VITE_API_URL` apontando para a raiz `/v1` da nova API. Usar `npm ci` e `npm run build` na pasta `admin`. Essa compilação habilita o login de administradores e a revisão de reembolsos. A compilação padrão mantém o painel atual. Os dois modos usam espaços de sessão separados.
 
-Criar a conta pelo [procedimento de provisionamento](../backend/README.md) e confirmar o código do aplicativo autenticador no primeiro acesso. Para revisar uma divergência, colar a referência da tela de assinatura da pagadora. Conferir a fatura e os identificadores antes de encerrar o aviso com justificativa. O encerramento preserva créditos, pagamentos e vagas.
+Criar a conta com o [comando do Core](../core/src/Decisao.Core.Api/Cli/CliCommands.cs) `platform-operator --email <email> --name <nome>`, fornecendo a senha inicial pela variável de ambiente `PLATFORM_OPERATOR_PASSWORD`, e confirmar o código do aplicativo autenticador no primeiro acesso. Para revisar uma divergência, colar a referência da tela de assinatura da pagadora. Conferir a fatura e os identificadores antes de encerrar o aviso com justificativa. O encerramento preserva créditos, pagamentos e vagas.
 
 ### Operadores da plataforma
 
