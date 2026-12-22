@@ -39,7 +39,13 @@ public static partial class AuthEndpoints
         db.ReadGlobalAsync(async (conn, token) =>
         {
             await using var cmd = new NpgsqlCommand("""
-                select c.id, c.legal_name, c.trade_name, c.status, c.id = t.billing_company_id
+                select c.id, c.legal_name, c.trade_name, c.status, c.id = t.billing_company_id,
+                       case when c.id = t.billing_company_id then exists (
+                           select 1 from subscription s join plan p on p.id = s.plan_id
+                           where s.tenant_id = c.tenant_id and s.status not in ('read_only', 'canceled')
+                             and (p.max_stores is null or p.max_stores > (
+                                 select count(*) from active_store where tenant_id = s.tenant_id))
+                       ) else false end
                 from company c join tenant t on t.id = c.tenant_id
                 where c.tenant_id = public.core_tenant($1) and c.deleted_at is null
                   and ($2::uuid is null or (c.status = 'active' and exists (
@@ -50,11 +56,15 @@ public static partial class AuthEndpoints
             cmd.Parameters.AddWithValue(id);
             cmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)caller?.UserId ?? DBNull.Value);
             var items = new List<CompanyEntry>();
+            var hasCapacity = false;
             await using var reader = await cmd.ExecuteReaderAsync(token);
             while (await reader.ReadAsync(token))
+            {
+                if (reader.GetString(0) == id) hasCapacity = reader.GetBoolean(5);
                 items.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetBoolean(4)));
+            }
             var current = items.Find(x => x.Id == id) ?? throw ProblemException.NotFound();
-            var canCreate = current.Billing && current.Status == "active" &&
+            var canCreate = hasCapacity && current.Billing && current.Status == "active" &&
                 (caller is null || (caller.Access.Owner && !caller.Access.ReadOnly));
             return new CompanyGroup(canCreate, caller is not null && caller.Can("company.update") && !caller.Access.ReadOnly, [.. items]);
         }, ct);
