@@ -11,6 +11,7 @@ internal static partial class Schema
         table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<Guid>("receipt_id").HasColumnType("uuid").IsRequired();
+        table.Property<short>("position").HasColumnType("smallint").IsRequired();
         table.Property<Guid?>("purchase_order_item_id").HasColumnType("uuid");
         table.Property<Guid>("product_id").HasColumnType("uuid").IsRequired();
         table.Property<string>("description").HasColumnType("character varying(255)").IsRequired();
