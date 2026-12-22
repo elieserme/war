@@ -70,7 +70,7 @@ public static class BillingEndpoints
         group.MapGet("/subscription", GetSubscriptionAsync)
             .WithSummary("Get current company subscription, plan limits, and usage");
 
-        group.MapGet("/invoices", ListInvoicesAsync)
+        group.MapGet("/invoices", BillingParityEndpoints.ListInvoicesAsync)
             .WithSummary("List billing invoices for the current company");
     }
 
@@ -101,57 +101,6 @@ public static class BillingEndpoints
         var sub = await db.ReadAsync(caller.CompanyId, (conn, token) =>
             BillingParityEndpoints.BuildSubscriptionViewAsync(conn, caller.CompanyId, DateTimeOffset.UtcNow, token), ct);
         return Results.Json(sub, AppJsonContext.Default.JsonObject);
-    }
-
-    private static async Task<IResult> ListInvoicesAsync(HttpContext ctx, DbSession db, CancellationToken ct)
-    {
-        var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
-        var page = PageRequest.Parse(ctx.Request.Query);
-
-        var (items, total) = await db.ReadGlobalAsync(async (conn, token) =>
-        {
-            await using var cnt = new NpgsqlCommand("select count(*) from invoice where company_id = $1", conn);
-            cnt.Parameters.AddWithValue(caller.CompanyId);
-            var totalCount = (long)(await cnt.ExecuteScalarAsync(token) ?? 0L);
-
-            await using var cmd = new NpgsqlCommand("""
-                select id, number, plan_id, period_start, period_end, amount, discount, credit_applied,
-                       total, paid_amount, status, due_at, paid_at, payment_method, created_at
-                from invoice
-                where company_id = $1
-                order by period_start desc, number desc
-                limit $2 offset $3
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(page.Size);
-            cmd.Parameters.AddWithValue(page.Offset);
-
-            var list = new List<BillingInvoiceResponse>();
-            await using var r = await cmd.ExecuteReaderAsync(token);
-            while (await r.ReadAsync(token))
-            {
-                list.Add(new BillingInvoiceResponse(
-                    Id: r.GetGuid(0).ToString(),
-                    Number: r.GetInt64(1),
-                    PlanId: r.GetGuid(2).ToString(),
-                    PeriodStart: FormatInstant(r.GetFieldValue<DateTimeOffset>(3)),
-                    PeriodEnd: FormatInstant(r.GetFieldValue<DateTimeOffset>(4)),
-                    Amount: r.GetDecimal(5),
-                    Discount: r.GetDecimal(6),
-                    CreditApplied: r.GetDecimal(7),
-                    Total: r.GetDecimal(8),
-                    PaidAmount: r.IsDBNull(9) ? null : r.GetDecimal(9),
-                    Status: r.GetString(10),
-                    DueAt: FormatInstant(r.GetFieldValue<DateTimeOffset>(11)),
-                    PaidAt: r.IsDBNull(12) ? null : FormatInstant(r.GetFieldValue<DateTimeOffset>(12)),
-                    PaymentMethod: r.IsDBNull(13) ? null : r.GetString(13),
-                    CreatedAt: FormatInstant(r.GetFieldValue<DateTimeOffset>(14))));
-            }
-            return (list.ToArray(), totalCount);
-        }, ct);
-
-        PaginationHeaders.Apply(ctx, page, total);
-        return Results.Json(items, AppJsonContext.Default.BillingInvoiceResponseArray);
     }
 
     internal static BillingPlanResponse ReadPlan(NpgsqlDataReader r) => new(

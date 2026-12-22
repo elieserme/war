@@ -158,7 +158,8 @@ public sealed class InvoiceTests(ApiFixture fixture)
         var end = (await Api.Get("/v1/billing/subscription", o)).Expect(200).Instant("trialEndsAt");
         await Api.Cycle(o.CompanyId, DateTime.UtcNow);
         Assert.Empty((await Api.Get("/v1/billing/invoices", o)).Expect(200).AsArray());
-        await Api.Cycle(o.CompanyId, end.AddDays(-5).AddHours(1));
+        await Task.WhenAll(Api.Cycle(o.CompanyId, end.AddDays(-5).AddHours(1)),
+            Api.Cycle(o.CompanyId, end.AddDays(-5).AddHours(1)));
         var invoices = (await Api.Get("/v1/billing/invoices", o)).Expect(200);
         Assert.Single(invoices.AsArray());
         var inv = invoices.S("0.id");

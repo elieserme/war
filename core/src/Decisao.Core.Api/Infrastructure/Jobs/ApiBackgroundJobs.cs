@@ -1,3 +1,6 @@
+using Decisao.Core.Api.Features.Billing;
+using Decisao.Core.Api.Infrastructure.Configuration;
+using Decisao.Core.Api.Infrastructure.Security;
 using Decisao.Core.Api.Infrastructure.Logging;
 using Npgsql;
 
@@ -13,13 +16,18 @@ public sealed class ApiBackgroundJobs : BackgroundService
     public const long LockKeyTokenCleanup = 2002;
     public const long LockKeyCertificateMonitor = 2003;
 
+    private const long LockKeyBilling = 2004;
+    private readonly AppSettings _settings;
+    private readonly AccessCache _accesses;
     private readonly NpgsqlDataSource _dataSource;
     private readonly ILogger<ApiBackgroundJobs> _logger;
 
-    public ApiBackgroundJobs(NpgsqlDataSource dataSource, ILogger<ApiBackgroundJobs> logger)
+    public ApiBackgroundJobs(NpgsqlDataSource dataSource, ILogger<ApiBackgroundJobs> logger, AppSettings settings, AccessCache accesses)
     {
         _dataSource = dataSource;
         _logger = logger;
+        _settings = settings;
+        _accesses = accesses;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -37,11 +45,41 @@ public sealed class ApiBackgroundJobs : BackgroundService
         using var timer = new PeriodicTimer(TimeSpan.FromHours(1));
         do
         {
+            await RunWithAdvisoryLockAsync("InvoiceCycle", LockKeyBilling, InvoiceCycleAsync, stoppingToken);
             await RunWithAdvisoryLockAsync("ExpireQuotes", LockKeyQuoteExpiration, ExpireQuotesAsync, stoppingToken);
             await RunWithAdvisoryLockAsync("PurgeExpiredTokens", LockKeyTokenCleanup, PurgeExpiredTokensAsync, stoppingToken);
             await RunWithAdvisoryLockAsync("MonitorCertificates", LockKeyCertificateMonitor, MonitorCertificatesAsync, stoppingToken);
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+
+    private async Task<int> InvoiceCycleAsync(NpgsqlConnection conn, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var companies = new List<string>();
+        await using var due = new NpgsqlCommand("""
+            select company_id from subscription
+            where status <> 'canceled' and coalesce(period_end, trial_ends_at) <= $1
+            order by company_id
+            """, conn);
+        due.Parameters.AddWithValue(now.AddDays(_settings.BillingInvoiceDaysBefore));
+        await using (var rows = await due.ExecuteReaderAsync(ct))
+            while (await rows.ReadAsync(ct)) companies.Add(rows.GetString(0));
+
+        var completed = 0;
+        foreach (var company in companies)
+        {
+            try
+            {
+                await BillingParityEndpoints.RunInvoiceCycleAsync(conn, _settings, _accesses, company, now, ct);
+                completed++;
+            }
+            catch (PostgresException ex) when (!ct.IsCancellationRequested)
+            {
+                ApiLog.BackgroundJobFailed(_logger, ex, "InvoiceCycle");
+            }
+        }
+        return completed;
     }
 
     private async Task RunWithAdvisoryLockAsync(

@@ -224,6 +224,13 @@ public static class PlatformEndpoints
         {
             var where = new List<string>();
             var args = new List<object>();
+            if (ctx.Request.Query.TryGetValue("partnerId", out var rawPartner))
+            {
+                if (!Guid.TryParse(rawPartner.ToString(), out var partnerId))
+                    throw ProblemException.Invalid("partnerId", "Parceiro inválido.");
+                args.Add(partnerId);
+                where.Add($"exists (select 1 from subscription sub where sub.company_id = c.id and sub.partner_id = ${args.Count})");
+            }
             if (!string.IsNullOrEmpty(status))
             {
                 args.Add(status);
