@@ -143,6 +143,7 @@ public sealed record AuthResponse(
     [property: JsonPropertyName("company")] CompanySummaryResponse Company,
     [property: JsonPropertyName("roles")] string[] Roles,
     [property: JsonPropertyName("permissions")] string[] Permissions,
+    [property: JsonPropertyName("stores")] Guid[] Stores,
     [property: JsonPropertyName("companies")] TenantMembershipSummary[] Companies);
 
 public sealed record MeResponse(

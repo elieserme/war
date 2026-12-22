@@ -15,6 +15,26 @@ public sealed record MembershipAccess(
     Guid UserId = default,
     Guid CompanyUuid = default)
 {
+    public bool HasStoreRestriction => !Owner && StoreIds.Length > 0;
+
+    public async Task<Guid[]> SessionStoresAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("""
+            select id from active_store
+            where tenant_id = $1 and company_uuid = $2 and deleted_at is null
+              and ($3 or id = any($4))
+            order by id
+            """, conn, tx);
+        cmd.Parameters.AddWithValue(TenantId);
+        cmd.Parameters.AddWithValue(CompanyUuid);
+        cmd.Parameters.AddWithValue(!HasStoreRestriction);
+        cmd.Parameters.AddWithValue(StoreIds);
+        var stores = new List<Guid>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct)) stores.Add(reader.GetGuid(0));
+        return [.. stores];
+    }
+
     public string[] VisiblePermissions()
     {
         if (Owner) return ["*"];
@@ -63,7 +83,7 @@ public sealed record CallerContext(
             throw new ProblemException(402, "subscription_read_only", "Pagamento necessário", "A assinatura da empresa está em modo somente leitura.");
     }
 
-    public bool HasStoreRestriction => !Access.Owner && Access.StoreIds.Length > 0;
+    public bool HasStoreRestriction => Access.HasStoreRestriction;
 
     public void RequireStoreAccess(Guid? storeId)
     {
