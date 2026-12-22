@@ -27,7 +27,7 @@ export default function Settings() {
   const navigation = useNavigation<StackNavigationProp<AppStackParams>>();
   const {isDark, handleIsDark} = useData();
   const {t} = useTranslation();
-  const {companies, company, can} = useAuth();
+  const {company, can} = useAuth();
   const queryClient = useQueryClient();
   const nfce = useQuery({queryKey: ['nfce-auto'], queryFn: nfceAuto});
   const toggleNfce = async (on: boolean) => {
@@ -99,9 +99,7 @@ export default function Settings() {
       </Section>
 
       <Section icon={assets.profile} title={t('settings.account.title')} subtitle={t('settings.account.subtitle')}>
-        {companies.length > 1 ? (
-          <Row label={t('settings.account.company')} value={company?.tradeName} onPress={() => navigation.navigate('SelectCompany')} />
-        ) : null}
+        <Row label="Empresas" value={company?.tradeName} onPress={() => navigation.navigate('SelectCompany')} />
         {stores.length > 1 ? (
           <Row label={t('settings.account.store')} value={store?.name} onPress={() => navigation.navigate('SelectStore')} />
         ) : null}
