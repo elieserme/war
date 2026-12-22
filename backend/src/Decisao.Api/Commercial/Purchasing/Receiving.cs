@@ -86,7 +86,7 @@ internal sealed partial class PurchasingService
             case ("approve", "draft"): return await CopyPending(d);
             case ("send", "draft"):
                 d.Status = "sent";
-                d.SentAt = DateTime.UtcNow;
+                d.SentAt = UtcNow;
                 break;
             case ("receive", "sent" or "partially_received"): return await CopyPending(d);
             case ("confirm", "draft"): await PostReceipt(d); break;
@@ -101,7 +101,7 @@ internal sealed partial class PurchasingService
                 d.CancelReason = input?.Reason;
                 if (d.Status == "confirmed") await UndoReceipt(d, action == "return");
                 d.Status = action == "return" ? "returned" : "cancelled";
-                d.CancelledAt = DateTime.UtcNow;
+                d.CancelledAt = UtcNow;
                 break;
             default: throw Conflict();
         }
@@ -143,7 +143,7 @@ internal sealed partial class PurchasingService
         }
         d.Lines = Serialize(lines);
         d.Status = "confirmed";
-        d.ReceivedAt = DateTime.UtcNow;
+        d.ReceivedAt = UtcNow;
         if (!d.GeneratePayable || d.Total == 0) return;
         var term = d.PaymentTermId is Guid termId ? await Find<PaymentTerm>(termId) : null;
         if (term is { Active: false }) throw Invalid("paymentTermId");

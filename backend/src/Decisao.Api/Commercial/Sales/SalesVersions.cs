@@ -70,7 +70,7 @@ internal sealed partial class SalesReportService
         var last = await versions.Where(v => v.ReportId == input.ReportId).MaxAsync(v => (int?)v.Revision, Ct) ?? 0;
         if (last != input.ExpectedRevision) throw Conflict("report_revision_conflict");
         // Match PostgreSQL microseconds in both the first response and retries.
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         var version = new ReportVersion(Tenant, Company, owner, input.ReportId, last + 1, input.OperationId,
             name, columns, input.GroupBy, input.DateFrom, input.DateTo, input.StoreId,
             now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond)));

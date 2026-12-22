@@ -107,7 +107,7 @@ internal sealed partial class WorkOrderService(CommercialContext context,
     }
 
     /// <summary>Converts work order charges into sale input for shared pricing and billing.</summary>
-    private static Sale AsSale(WorkOrder w) => new()
+    private Sale AsSale(WorkOrder w) => new()
     {
         Id = w.Id, ServiceOrderId = w.Id, WarehouseId = w.WarehouseId, StoreId = w.StoreId,
         CustomerId = w.CustomerId, IssueDate = Today, Lines = w.Lines, Status = w.StockReserved ? "confirmed" : "draft"
@@ -180,7 +180,7 @@ internal sealed partial class WorkOrderService(CommercialContext context,
         var w = id.HasValue ? await Job(id.Value) : Book(new WorkOrder { Id = input.Id ?? Ids.New(),
             Number = 1 + (await Finance<WorkOrder>().MaxAsync(x => (long?)x.Number,Ct) ?? 0),
             StoreId = store.Id, WarehouseId = site.Id, AttendantId = db.Scope.ActorId, CustomerId = client.Id,
-            OfflineAt = input.OfflineAt?.UtcDateTime, OpenedAt = input.OfflineAt?.UtcDateTime ?? DateTime.UtcNow,
+            OfflineAt = input.OfflineAt?.UtcDateTime, OpenedAt = input.OfflineAt?.UtcDateTime ?? UtcNow,
             WarrantyOf = input.WarrantyOf, Fingerprint = hash });
         if (w.Status is not ("open" or "diagnosing") || w.StoreId != store.Id || w.CustomerId != client.Id ||
             w.WarehouseId != site.Id || input.AttendantId != null && input.AttendantId != w.AttendantId) throw Conflict();

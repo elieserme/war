@@ -65,10 +65,20 @@ internal sealed class MailWorker(IServiceScopeFactory scopes, MailQueue queue, F
 
         while (!ct.IsCancellationRequested)
         {
-            try { if (await queue.Dispatch(Deliver, ct)) continue; }
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                if (await queue.Dispatch(Deliver, ct))
+                {
+                    log.LogInformation("Processed mail job in {ElapsedMs} ms",
+                        System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                    continue;
+                }
+            }
             catch (Exception e) when (!ct.IsCancellationRequested)
             {
-                log.LogWarning("Mail dispatch failed ({Type})", e.GetType().Name);
+                log.LogWarning("Mail dispatch failed ({Type}) after {ElapsedMs} ms", e.GetType().Name,
+                    System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             }
             await Task.Delay(2000, ct);
         }

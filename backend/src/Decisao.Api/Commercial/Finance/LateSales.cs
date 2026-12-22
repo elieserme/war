@@ -55,7 +55,7 @@ internal sealed partial class FinanceService
         var previous = await approvals.SingleOrDefaultAsync(x => x.Id == input.Id,Ct);
         var approval = new LateSaleApproval(Tenant,Company,input.Id,id,sale.StoreId,input.SellerId,db.Scope.ActorId,
             date,input.PostingDate,input.Amount,SalesHash(sale),input.Reason.Trim(),input.ExpectedRevision + 1,
-            previous?.ApprovedAt ?? DateTime.UtcNow,input.CashAccountId);
+            previous?.ApprovedAt ?? UtcNow,input.CashAccountId);
         if (previous != null)
         {
             if (previous != approval) throw Conflict("operation_conflict");

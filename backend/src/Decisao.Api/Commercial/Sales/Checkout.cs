@@ -151,7 +151,7 @@ internal sealed partial class SalesService
         d.Payments = Serialize(paid);
         if (d.ServiceOrderId == null) await SaleStock(d, "sell", postingDate);
         d.Status = "completed";
-        d.CompletedAt = DateTime.UtcNow;
+        d.CompletedAt = UtcNow;
     }
 
     /// <summary>Compensates the sale's posted effects without erasing the original records.</summary>

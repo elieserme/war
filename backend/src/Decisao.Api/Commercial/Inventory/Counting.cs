@@ -41,7 +41,7 @@ internal sealed partial class InventoryService
                 .ToDictionaryAsync(b => b.VariantId, b => b.Quantity, Ct);
             lines = lines.Select(x => x with { Expected = expected.GetValueOrDefault(x.VariantId) }).ToList();
             doc.Status = "counting";
-            doc.StartedAt = DateTime.UtcNow;
+            doc.StartedAt = UtcNow;
         }
         else if (action == "items" && doc.Status == "counting" && input != null)
         {
@@ -52,7 +52,7 @@ internal sealed partial class InventoryService
                 if (qty != 0) await CheckQuantity(pos, qty);
                 var index = lines.FindIndex(x => x.VariantId == pos.Variant.Id);
                 if (index < 0) throw Invalid("productId");
-                lines[index] = lines[index] with { Counted = qty, CountedAt = DateTime.UtcNow, CountedBy = db.Scope.ActorId,
+                lines[index] = lines[index] with { Counted = qty, CountedAt = UtcNow, CountedBy = db.Scope.ActorId,
                     Lots = item.Lots ?? [] };
             }
         }
@@ -80,7 +80,7 @@ internal sealed partial class InventoryService
                 await Move(pos, delta, null, "inventory", doc.Id, "count", line.Lots, doc.Notes);
             }
             doc.Status = "closed";
-            doc.CompletedAt = DateTime.UtcNow;
+            doc.CompletedAt = UtcNow;
         }
         else throw Conflict();
         doc.Lines = Serialize(lines);

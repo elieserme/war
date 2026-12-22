@@ -28,7 +28,7 @@ internal sealed partial class InventoryService
                 }
                 lines[i] = line with { Lots = batches, UnitCost = sent.UnitCost, Received = local ? line.Quantity : 0 };
             }
-            doc.StartedAt = DateTime.UtcNow;
+            doc.StartedAt = UtcNow;
         }
         else if (action is ("receive" or "loss") && !local && doc.Status is ("in_transit" or "completed") && input != null)
         {
@@ -71,12 +71,12 @@ internal sealed partial class InventoryService
                 lines[index] = line with { Received = line.Received + qty };
             }
             record.Lines = Serialize(details);
-            record.CompletedAt = DateTime.UtcNow;
+            record.CompletedAt = UtcNow;
         }
         else throw Conflict();
         doc.Lines = Serialize(lines);
         doc.Status = lines.All(x => x.Received + x.Lost == x.Quantity) ? "completed" : "in_transit";
-        if (doc.Status == "completed") doc.CompletedAt = DateTime.UtcNow;
+        if (doc.Status == "completed") doc.CompletedAt = UtcNow;
     }
 
     /// <summary>Selects a quantity range from the original batch allocation for partial transfers.</summary>

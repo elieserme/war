@@ -12,10 +12,10 @@ internal sealed record Acceptance(string? Name, string? Password);
 internal sealed partial class AuthFlow
 {
     /// <summary>Projects invitation status and grants without exposing the raw token.</summary>
-    private static object InvitationView(Invitation item) => new
+    private object InvitationView(Invitation item) => new
     {
         item.Id, item.Email, item.Name, item.RoleIds, item.StoreIds,
-        status = item.RevokedAt != null ? "revoked" : item.AcceptedAt != null ? "accepted" : item.ExpiresAt <= DateTime.UtcNow ? "expired" : "pending",
+        status = item.RevokedAt != null ? "revoked" : item.AcceptedAt != null ? "accepted" : item.ExpiresAt <= clock.GetUtcNow().UtcDateTime ? "expired" : "pending",
         item.ExpiresAt, item.CreatedAt, item.AcceptedAt
     };
 
@@ -32,7 +32,7 @@ internal sealed partial class AuthFlow
     {
         var raw = Token();
         item.TokenHash = Hash(raw);
-        item.ExpiresAt = DateTime.UtcNow.AddDays(7);
+        item.ExpiresAt = clock.GetUtcNow().UtcDateTime.AddDays(7);
         Enqueue(item.Email, "invite", raw);
         return Results.Json(InvitationView(item), statusCode: status);
     }
@@ -57,8 +57,8 @@ internal sealed partial class AuthFlow
                 TradeName = membership.TradeName, TenantId = company.TenantId, CompanyId = company.Id };
             db.Add(item);
         }
-        else if (item.AcceptedAt != null || item.RevokedAt == null && item.ExpiresAt > DateTime.UtcNow) return Error(409, "duplicate");
-        item.CreatedAt = DateTime.UtcNow;
+        else if (item.AcceptedAt != null || item.RevokedAt == null && item.ExpiresAt > clock.GetUtcNow().UtcDateTime) return Error(409, "duplicate");
+        item.CreatedAt = clock.GetUtcNow().UtcDateTime;
         item.RevokedAt = null;
         item.Name = input.Name;
         item.RoleIds = input.RoleIds!;
@@ -74,7 +74,7 @@ internal sealed partial class AuthFlow
         if (item == null) return Missing();
         if (item.AcceptedAt.HasValue) return Error(409, "conflict");
         if (await ValidateGrant(item.RoleIds, item.StoreIds) is { } error) return error;
-        item.RevokedAt = DateTime.UtcNow;
+        item.RevokedAt = clock.GetUtcNow().UtcDateTime;
         return Results.NoContent();
     }
 
@@ -100,7 +100,7 @@ internal sealed partial class AuthFlow
     {
         await db.Database.ExecuteSqlAsync($"SELECT set_config('app.invitation_hash', {hash}, true)", ct);
         return await db.Set<Invitation>().SingleOrDefaultAsync(x => x.TokenHash == hash &&
-            x.AcceptedAt == null && x.RevokedAt == null && x.ExpiresAt > DateTime.UtcNow, ct);
+            x.AcceptedAt == null && x.RevokedAt == null && x.ExpiresAt > clock.GetUtcNow().UtcDateTime, ct);
     }
 
     /// <summary>Shows the invitation details needed before acceptance.</summary>
@@ -138,7 +138,7 @@ internal sealed partial class AuthFlow
         else
         {
             user = existing;
-            if (existing.LockedUntil > DateTime.UtcNow) return Error(401, "account_locked");
+            if (existing.LockedUntil > clock.GetUtcNow().UtcDateTime) return Error(401, "account_locked");
             if (!await SignedIn(existing.Id) && (input?.Password == null ||
                 passwords.VerifyHashedPassword(existing, existing.PasswordHash, input.Password) == PasswordVerificationResult.Failed))
                 return await Failed();
@@ -161,7 +161,7 @@ internal sealed partial class AuthFlow
         await LockDirectory(link.CompanyId);
         // Resend or cancellation may have won the lock since the initial token lookup.
         if (!await db.Set<Invitation>().AnyAsync(x => x.Id == item.Id && x.TokenHash == item.TokenHash &&
-            x.AcceptedAt == null && x.RevokedAt == null && x.ExpiresAt > DateTime.UtcNow, ct)) return Missing();
+            x.AcceptedAt == null && x.RevokedAt == null && x.ExpiresAt > clock.GetUtcNow().UtcDateTime, ct)) return Missing();
         if (!await Select(link)) return Missing();
         if ((await BillingState()).Blocked) return Error(423, "billing_read_only");
         if (await Scoped<CompanyUser>().AnyAsync(x => x.UserId == user.Id, ct)) return Error(409, "duplicate");
@@ -179,7 +179,7 @@ internal sealed partial class AuthFlow
         if (tenant == null) db.Add(new TenantUser(user.Id, item.TenantId, true));
         db.Add(membership);
         foreach (var store in item.StoreIds) db.Add(new StoreUser(user.Id, item.TenantId, item.CompanyId, store));
-        item.AcceptedAt = DateTime.UtcNow;
+        item.AcceptedAt = clock.GetUtcNow().UtcDateTime;
         // Restricted store links are validated above but not yet committed to the database.
         return await Issue(initialStores:
             membership.AllStores ? null : item.StoreIds.Order().ToArray());

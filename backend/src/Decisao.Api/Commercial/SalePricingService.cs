@@ -21,7 +21,7 @@ internal sealed class SalePricingService(CommercialContext context) : Commercial
     internal async Task<PriceItem> PreparePricing(Guid storeId, SaleItem[] items, Guid? listId, string? barcodeCode = null)
     {
         if (!await stores.AnyAsync(s => s.Id == storeId, Ct)) throw Missing();
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         var implicitItems = items.Where(x => x.PackageId == null).ToArray();
         var defaults = implicitItems.Where(x => x.VariantId == null).Select(x => x.ProductId).Distinct().ToArray();
         var requested = implicitItems.Select(x => x.VariantId).OfType<Guid>().Distinct().ToArray();

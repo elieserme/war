@@ -170,6 +170,30 @@ public sealed partial class IdentityTests
         Assert.Equal(0L, await check.ExecuteScalarAsync());
     }
 
+    [Fact]
+    public async Task MailClaimReleasesLockAndRejectsStaleCompletion()
+    {
+        await Deliver();
+        using var c = Client();
+        await Call(c, "signup", Signup(Cnpj.WithDigits("550001230009")), 201);
+        var queue = new MailQueue(db.Source);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => queue.Dispatch(async (payload, ct) =>
+        {
+            Assert.False(await queue.Dispatch((_, _) => Task.CompletedTask, ct));
+            // Simulate lease expiry while the original delivery is in flight.
+            await using var expire = db.Source.CreateCommand("""
+                UPDATE identity.mail_outbox SET next_attempt = now()
+                WHERE sent_at IS NULL AND payload = @payload AND next_attempt > now()
+                """);
+            expire.CommandTimeout = 3;
+            expire.Parameters.AddWithValue("payload", payload);
+            Assert.Equal(1, await expire.ExecuteNonQueryAsync(ct));
+            Assert.True(await queue.Dispatch((_, _) => Task.CompletedTask, ct));
+        }, default));
+        Assert.Equal("Mail lease lost.", error.Message);
+        Assert.Empty(await Deliver());
+    }
+
     /// <summary>Requires both MFA completion and the latest invitation before activating access.</summary>
     [Fact]
     public async Task MembershipWaitsForMfaAndRequiresTheCurrentInvitation()

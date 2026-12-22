@@ -36,53 +36,56 @@ public sealed class SuppressedFiscalAlert : Exception;
 /// <summary>Coordinates pending mail delivery and retry state independently of the original HTTP transaction.</summary>
 public sealed class MailQueue(NpgsqlDataSource source)
 {
+    private sealed record Claim(Guid Id, string Payload, DateTime Lease);
+
+    // Commit the claim before contacting SMTP. A stopped worker leaves a recoverable job.
+    private async Task<Claim?> ClaimNext(CancellationToken ct)
+    {
+        await using var cmd = source.CreateCommand("""
+            WITH candidate AS (
+                SELECT id FROM identity.mail_outbox
+                WHERE sent_at IS NULL AND attempts < 6 AND next_attempt <= now()
+                ORDER BY next_attempt, id LIMIT 1 FOR UPDATE SKIP LOCKED
+            )
+            UPDATE identity.mail_outbox m SET next_attempt = now() + interval '1 minute'
+            FROM candidate WHERE m.id = candidate.id
+            RETURNING m.id, m.payload, m.next_attempt
+            """);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? new(reader.GetGuid(0), reader.GetString(1), reader.GetDateTime(2)) : null;
+    }
+
     /// <summary>Delivers an eligible queued message and records success or retry state.</summary>
     public async Task<bool> Dispatch(Func<string, CancellationToken, Task> send, CancellationToken ct)
     {
-        await using var conn = await source.OpenConnectionAsync(ct);
-        await using var tx = await conn.BeginTransactionAsync(ct);
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT id, payload FROM identity.mail_outbox
-            WHERE sent_at IS NULL AND attempts < 6 AND next_attempt <= now()
-            ORDER BY next_attempt LIMIT 1 FOR UPDATE SKIP LOCKED
-            """;
-        await using var reader = await cmd.ExecuteReaderAsync(ct);
-        if (!await reader.ReadAsync(ct)) return false;
-        var id = reader.GetGuid(0);
-        var payload = reader.GetString(1);
-        await reader.CloseAsync();
+        var job = await ClaimNext(ct);
+        if (job == null) return false;
         Exception? failure = null;
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(20));
-            await send(payload, timeout.Token);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested && ex is OutsideAlertWindow or SuppressedFiscalAlert)
-        {
-            // A suppressed alert must never look like an SMTP acceptance.
-            cmd.CommandText=ex is SuppressedFiscalAlert
-                ? "UPDATE identity.mail_outbox SET next_attempt='infinity', payload='' WHERE id=@id"
-                : "UPDATE identity.mail_outbox SET next_attempt=now()+interval '1 minute' WHERE id=@id";
-            cmd.Parameters.AddWithValue("id",id);
-            await cmd.ExecuteNonQueryAsync(ct);
-            await tx.CommitAsync(ct);
-            return true;
+            await send(job.Payload, timeout.Token);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested) { failure = ex; }
-        // Clear the protected payload on success. A failed send must retain it until a later attempt can deliver it.
-        cmd.CommandText = failure is null
-            ? "UPDATE identity.mail_outbox SET sent_at = now(), payload = '' WHERE id = @id"
-            : """
-              UPDATE identity.mail_outbox SET attempts = attempts + 1,
-                  next_attempt = now() + interval '15 seconds' * power(2, attempts)
-              WHERE id = @id
-              """;
-        cmd.Parameters.AddWithValue("id", id);
-        await cmd.ExecuteNonQueryAsync(ct);
-        await tx.CommitAsync(ct);
-        if (failure is not null) throw new InvalidOperationException($"Mail delivery failed for job {id}.");
+
+        // A later claim changes next_attempt, fencing off stale completions. Suppression is not delivery.
+        const string owned = " WHERE id = @id AND sent_at IS NULL AND next_attempt = @lease";
+        await using var cmd = source.CreateCommand(failure switch
+        {
+            null => "UPDATE identity.mail_outbox SET sent_at = now(), payload = ''" + owned,
+            SuppressedFiscalAlert => "UPDATE identity.mail_outbox SET next_attempt = 'infinity', payload = ''" + owned,
+            OutsideAlertWindow => "UPDATE identity.mail_outbox SET next_attempt = now() + interval '1 minute'" + owned,
+            _ => """
+                UPDATE identity.mail_outbox SET attempts = attempts + 1,
+                    next_attempt = now() + interval '15 seconds' * power(2, attempts)
+                """ + owned
+        });
+        cmd.Parameters.AddWithValue("id", job.Id);
+        cmd.Parameters.AddWithValue("lease", job.Lease);
+        if (await cmd.ExecuteNonQueryAsync(ct) == 0) throw new InvalidOperationException("Mail lease lost.");
+        if (failure is not (null or OutsideAlertWindow or SuppressedFiscalAlert))
+            throw new InvalidOperationException($"Mail delivery failed for job {job.Id}.");
         return true;
     }
 }

@@ -20,7 +20,7 @@ internal sealed partial class WorkOrderService
     {
         var history = Parse<WorkEvent>(w.History);
         var step = new WorkEvent(body?.Id ?? Ids.New(),db.Scope.ActorId,previous,next,body?.Notes ?? body?.Reason,
-            DateTime.UtcNow,w.Revision,quote ? Serialize(new { w.Total, Lines = Parse<SoldLine>(w.Lines),
+            UtcNow,w.Revision,quote ? Serialize(new { w.Total, Lines = Parse<SoldLine>(w.Lines),
                 Details = Details(w) }) : null,fingerprint,decision,body?.ApprovedByName,body?.Channel);
         w.Status = next;
         w.History = Serialize(history.Append(step));
@@ -80,13 +80,13 @@ internal sealed partial class WorkOrderService
                 }
                 w.PaymentTermId = termId;
                 sale.Status = "completed";
-                sale.CompletedAt = DateTime.UtcNow;
+                sale.CompletedAt = UtcNow;
             }
             w.Payments = sale.Payments;
             w.Details = Serialize(details with { SalesOrderId = sale.Id });
         }
         else if (body.Payments is { Length: > 0 }) throw Invalid("payments");
-        w.DeliveredAt = DateTime.UtcNow;
+        w.DeliveredAt = UtcNow;
     }
 
     /// <summary>Checks the permitted transition before updating the work order.</summary>
@@ -163,7 +163,7 @@ internal sealed partial class WorkOrderService
                 if (next == "in_progress")
                 {
                     if (!w.StockReserved) await Parts(w,"hold");
-                    w.StartedAt ??= DateTime.UtcNow;
+                    w.StartedAt ??= UtcNow;
                 }
                 break;
             case "approval":
@@ -178,7 +178,7 @@ internal sealed partial class WorkOrderService
                     next = "approved";
                 }
                 decision = body.Approved.Value ? "approved" : "rejected";
-                details = details with { ApprovalStatus = decision, ApprovedAt = DateTime.UtcNow,
+                details = details with { ApprovalStatus = decision, ApprovedAt = UtcNow,
                     ApprovedByName = body.ApprovedByName, ApprovalChannel = body.Channel };
                 break;
             case "complete":
@@ -188,7 +188,7 @@ internal sealed partial class WorkOrderService
                 details = details with { Solution = body.Solution ?? details.Solution, Diagnosis = body.Diagnosis ?? details.Diagnosis,
                     WarrantyDays = body.WarrantyDays ?? details.WarrantyDays };
                 await Parts(w,"sell");
-                w.CompletedAt = DateTime.UtcNow;
+                w.CompletedAt = UtcNow;
                 w.WarrantyUntil = details.WarrantyDays == 0 ? null : Today.AddDays(details.WarrantyDays);
                 next = "completed";
                 break;
@@ -202,7 +202,7 @@ internal sealed partial class WorkOrderService
                 details = details with { CancelReason = Text(body.Reason ?? body.Notes,"reason") };
                 if (w.StockReserved) await Parts(w,"release");
                 if (previous == "completed") await Parts(w,"undo");
-                w.CancelledAt = DateTime.UtcNow;
+                w.CancelledAt = UtcNow;
                 next = "cancelled";
                 break;
             default: throw Invalid("action");

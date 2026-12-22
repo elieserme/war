@@ -14,7 +14,13 @@ internal sealed class CatalogError(IResult result) : Exception
 }
 
 internal sealed record CommercialContext(AppDbContext Db, HttpContext Http, Func<string, bool> Can,
-    IQueryable<Store> Stores, bool AllStores, IDataProtectionProvider Protection);
+    IQueryable<Store> Stores, bool AllStores, IDataProtectionProvider Protection, TimeProvider Clock)
+{
+    private static readonly TimeZoneInfo BusinessZone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
+    internal static DateOnly BusinessDate(TimeProvider clock) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), BusinessZone).DateTime);
+}
 
 internal abstract partial class CommercialService(CommercialContext context)
 {
@@ -84,7 +90,8 @@ internal abstract partial class CommercialService(CommercialContext context)
     /// <summary>Rehydrates an array from a persisted snapshot.</summary>
     protected static T[] Parse<T>(string value) => JsonSerializer.Deserialize<T[]>(value)!;
 
-    protected static DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "America/Sao_Paulo"));
+    protected DateTime UtcNow => context.Clock.GetUtcNow().UtcDateTime;
+    protected DateOnly Today => CommercialContext.BusinessDate(context.Clock);
 
     /// <summary>Identifies repeated sale requests and detects changes to their payload.</summary>
     protected static string SalesHash<T>(T input) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input)));
