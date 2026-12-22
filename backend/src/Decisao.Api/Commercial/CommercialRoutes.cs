@@ -9,10 +9,10 @@ internal static class CommercialRoutes
     internal static void MapCommercial(this RouteGroupBuilder api)
     {
         // Installs the common operations for one catalog resource.
-        void Resource<T>(string route, string permission) where T : CatalogRow
+        void Resource<T>(string route, string permission, Func<CatalogService, Task<IResult>> list) where T : CatalogRow
         {
             var group = api.MapGroup("/" + route);
-            group.MapGet("", (AuthFlow f) => f.Commercial.Catalog.List<T>(permission));
+            group.MapGet("", (AuthFlow f) => f.Commercial.Catalog.List(permission, list));
             group.MapGet("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Catalog.Get<T>(id, permission));
             group.MapPost("", (AuthFlow f, T body) => f.Commercial.Catalog.Write(body, null, permission));
             group.MapPut("/{id:guid}", (AuthFlow f, Guid id, T body) => f.Commercial.Catalog.Write(body, id, permission));
@@ -23,27 +23,27 @@ internal static class CommercialRoutes
         api.MapFinance();
         api.MapSales();
         api.MapWorkOrders();
-        Resource<ServiceOrderQuestion>("service-order-questions", "service_order_questions");
-        Resource<ContractTemplate>("contract-templates", "contract_templates");
-        Resource<PaymentMethod>("payment-methods", "payment_methods");
-        Resource<PaymentTerm>("payment-terms", "payment_terms");
-        Resource<Unit>("units", "units");
-        Resource<Category>("product-categories", "categories");
-        Resource<Brand>("brands", "brands");
-        Resource<Color>("colors", "colors");
-        Resource<Size>("sizes", "products");
-        Resource<Product>("products", "products");
-        Resource<Variant>("variants", "products");
-        Resource<Package>("packages", "products");
-        Resource<Barcode>("barcodes", "products");
-        Resource<PriceList>("price-lists", "products");
-        Resource<Price>("prices", "products");
+        Resource<ServiceOrderQuestion>("service-order-questions", "service_order_questions", c => c.ServiceOrderQuestions());
+        Resource<ContractTemplate>("contract-templates", "contract_templates", c => c.ContractTemplates());
+        Resource<PaymentMethod>("payment-methods", "payment_methods", c => c.PaymentMethods());
+        Resource<PaymentTerm>("payment-terms", "payment_terms", c => c.PaymentTerms());
+        Resource<Unit>("units", "units", c => c.Units());
+        Resource<Category>("product-categories", "categories", c => c.Categories());
+        Resource<Brand>("brands", "brands", c => c.Brands());
+        Resource<Color>("colors", "colors", c => c.Colors());
+        Resource<Size>("sizes", "products", c => c.Sizes());
+        Resource<Product>("products", "products", c => c.Products());
+        Resource<Variant>("variants", "products", c => c.Variants());
+        Resource<Package>("packages", "products", c => c.Packages());
+        Resource<Barcode>("barcodes", "products", c => c.Barcodes());
+        Resource<PriceList>("price-lists", "products", c => c.PriceLists());
+        Resource<Price>("prices", "products", c => c.Prices());
         api.MapPost("/partners/share/{document}", (AuthFlow f, string document) => f.SharePartners(document));
-        Resource<Partner>("partners", "partners");
+        Resource<Partner>("partners", "partners", c => c.Partners());
         api.MapGet("/product-categories/tree", (AuthFlow f) => f.Commercial.Catalog.CategoryTree());
         api.MapGet("/products/lookup", (AuthFlow f, string? code) => f.Commercial.Catalog.Lookup(code));
         api.MapPost("/products/{id:guid}/grid", (AuthFlow f, Guid id, GridInput input) => f.Commercial.Catalog.Grid(id, input));
-        api.MapPost("/prices/quote", (AuthFlow f, QuoteInput input) => f.Commercial.Catalog.Quote(input)).WithMetadata(new AllowedDuringBillingHold());
+        api.MapPost("/prices/quote", (AuthFlow f, QuoteInput input) => f.Commercial.Pricing.Quote(input)).WithMetadata(new AllowedDuringBillingHold());
         api.MapGet("/sync/devices", (AuthFlow f) => f.Commercial.Sync.ListDevices());
         api.MapGet("/sync/devices/{id:guid}", (Guid id, AuthFlow f) => f.Commercial.Sync.Device(id, false));
         api.MapDelete("/sync/devices/{id:guid}", (Guid id, AuthFlow f) => f.Commercial.Sync.Device(id, true));

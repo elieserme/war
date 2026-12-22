@@ -7,7 +7,7 @@ using static Decisao.Infrastructure.StockWire;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class SalesService
+internal sealed partial class SalesReportService
 {
     private sealed record SalesAggregate(DateOnly Period, int Count, decimal Net, decimal Cost, bool MissingCost);
 
@@ -88,7 +88,7 @@ internal sealed partial class SalesService
         using var document = new PdfDocumentBuilder();
         var bold = document.AddStandard14Font(Standard14Font.HelveticaBold);
         var normal = document.AddStandard14Font(Standard14Font.Helvetica);
-        var (start, end) = financeService.Period();
+        var (start, end) = Period();
         int number = 0;
         foreach (var chunk in rows.Chunk(19))
         {

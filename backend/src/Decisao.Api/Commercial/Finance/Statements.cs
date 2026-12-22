@@ -7,15 +7,6 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class FinanceService
 {
-    /// <summary>Validates the date range used by account statements.</summary>
-    internal (DateOnly From, DateOnly To) Period()
-    {
-        var start = FinanceDate("dateFrom") ?? new DateOnly(Today.Year, Today.Month, 1);
-        var end = FinanceDate("dateTo") ?? start.AddDays(DateTime.DaysInMonth(start.Year, start.Month) - start.Day);
-        if (start > end) throw Invalid("dateFrom");
-        return (start, end);
-    }
-
     /// <summary>Returns the selected account's postings and balances for the period.</summary>
     internal async Task<IResult> Statement(Guid id)
     {

@@ -5,7 +5,7 @@ namespace Decisao.Api.Commercial;
 
 internal sealed record ShareInput(Guid Id, Guid ReportId, int Revision, string Audience);
 
-internal sealed partial class SalesService
+internal sealed partial class SalesReportService
 {
     /// <summary>Requires ownership across the tenant before cross-company publication.</summary>
     private Task<bool> TenantPublisher() => db.Database.SqlQuery<bool>(

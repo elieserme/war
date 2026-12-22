@@ -4,7 +4,7 @@ using NpgsqlTypes;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class SalesService
+internal sealed partial class SalesReportService(CommercialContext context) : CommercialService(context)
 {
     // SoldLine stores Net and Refunded after the sale's discounts and rounding. Never reprice from today's catalog.
     private const string ReportLines = """
@@ -30,7 +30,7 @@ internal sealed partial class SalesService
     private ReportScope ReportFilters()
     {
         Require("reports.sales");
-        var (start, end) = financeService.Period();
+        var (start, end) = Period();
         return new(start, end, Filter("storeId"), Filter("sellerId"));
     }
 
@@ -42,7 +42,7 @@ internal sealed partial class SalesService
         return [
             new NpgsqlParameter("tenant", Tenant), new NpgsqlParameter("company", Company),
             new NpgsqlParameter("stores", ids),
-            new NpgsqlParameter("allSellers", can("sales.view_all")), new NpgsqlParameter("actor", db.Scope.ActorId),
+            new NpgsqlParameter("allSellers", AllSellers), new NpgsqlParameter("actor", db.Scope.ActorId),
             new NpgsqlParameter("seller", NpgsqlDbType.Uuid) { Value = (object?)scope.Seller ?? DBNull.Value },
             new NpgsqlParameter("start", scope.Start), new NpgsqlParameter("endDate", scope.End)
         ];

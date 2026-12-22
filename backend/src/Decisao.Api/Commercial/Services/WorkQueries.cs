@@ -136,7 +136,7 @@ internal sealed partial class WorkOrderService
     {
         Require("service_orders.view_all");
         Require("reports.financial");
-        var (start,end) = financeService.Period();
+        var (start,end) = Period();
         var q = Jobs().Where(w => w.Status == "delivered" && w.DeliveredAt != null);
         var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
         var first = TimeZoneInfo.ConvertTimeToUtc(start.ToDateTime(TimeOnly.MinValue),zone);
