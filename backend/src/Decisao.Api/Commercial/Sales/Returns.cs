@@ -97,7 +97,7 @@ internal sealed partial class CatalogService
         var q = Sales().Where(x => x.ServiceOrderId == null && x.Status == "completed" && x.IssueDate >= start && x.IssueDate <= end);
         if (Filter("sellerId") is Guid seller) q = q.Where(x => x.SellerId == seller);
         if (Filter("storeId") is Guid store) q = q.Where(x => x.StoreId == store);
-        var docs = await StockPage(q.OrderByDescending(x => x.Number));
+        var docs = await QueryPageAsync(q.OrderByDescending(x => x.Number));
         var ids = docs.Select(x => x.Id).ToArray();
         var paid = await (from t in Obligations() join i in Finance<Installment>() on t.Id equals i.TitleId
                           where t.SaleId != null && ids.Contains(t.SaleId.Value)

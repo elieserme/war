@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using Decisao.Domain.Commercial;
 using Decisao.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -68,12 +69,16 @@ internal sealed partial class CatalogService
             .OrderBy(x => x.Position).Take(limit + 1).ToListAsync(Ct);
         var more = rows.Count > limit;
         if (more) rows.RemoveAt(limit);
-        var workIds = rows.Where(x => x.Entity == "service_order").Select(x => x.RecordId).ToArray();
-        var jobRows = await jobs.Where(w => workIds.Contains(w.Id)).ToDictionaryAsync(w => w.Id,Ct);
-        var saleIds = rows.Where(x => x.Entity == "sales_order").Select(x => x.RecordId).ToArray();
-        var shiftIds = rows.Where(x => x.Entity == "cash_session").Select(x => x.RecordId).ToArray();
-        var saleRows = await orders.Where(d => saleIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, Ct);
-        var shiftRows = await sessions.Where(d => shiftIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, Ct);
+        async Task<Dictionary<Guid, T>> LoadChanges<T>(string entity, IQueryable<T> query) where T : FinanceRow
+        {
+            var ids = rows.Where(x => x.Entity == entity).Select(x => x.RecordId).ToArray();
+            if (ids.Length == 0) return [];
+            return await query.AsNoTracking().Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, Ct);
+        }
+
+        var jobRows = await LoadChanges("service_order", jobs);
+        var saleRows = await LoadChanges("sales_order", orders);
+        var shiftRows = await LoadChanges("cash_session", sessions);
         var changes = new List<object>();
         foreach (var row in rows)
         {

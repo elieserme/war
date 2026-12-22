@@ -162,7 +162,7 @@ internal sealed partial class CatalogService
         var due = DueQuery();
         var q = TitleQuery(id).Where(t => due.Any(p => p.TitleId == t.Id));
         if (Query("status") is string status) q = q.Where(x => x.Status == status);
-        var docs = id == null ? await StockPage(q.OrderByDescending(t => t.Number)) : await q.ToArrayAsync(Ct);
+        var docs = id == null ? await QueryPageAsync(q.OrderByDescending(t => t.Number)) : await q.ToArrayAsync(Ct);
         var ids = docs.Select(x => x.Id).ToArray();
         var parts = (await Finance<Installment>().Where(x => ids.Contains(x.TitleId)).ToListAsync(Ct)).ToLookup(x => x.TitleId);
         var result = docs.Select(t => TitleView(t, parts[t.Id].ToArray()));
@@ -183,6 +183,6 @@ internal sealed partial class CatalogService
                 p.Amount == p.Paid + p.Credited ? "paid" : p.Paid > 0 ? "partial" : "open"));
         var q = from p in due join t in titles on p.TitleId equals t.Id
                 orderby p.DueDate, p.Id select new { p, t, count = parts.Count(x => x.TitleId == p.TitleId) };
-        return Results.Ok((await StockPage(q)).Select(x => PartView(x.p, x.t, x.count)));
+        return Results.Ok((await QueryPageAsync(q)).Select(x => PartView(x.p, x.t, x.count)));
     }
 }

@@ -68,7 +68,7 @@ internal sealed partial class CatalogService
         if (Query("kind") is string kind && typeof(T) != typeof(CostCenter))
             q = q.Where(x => EF.Property<string>(x, "Kind") == kind);
         if (bool.TryParse(Query("active"), out var active)) q = q.Where(x => EF.Property<bool>(x, "Active") == active);
-        var rows = id == null ? await StockPage(q.OrderBy(x => x.Id)) : await q.ToArrayAsync(Ct);
+        var rows = id == null ? await QueryPageAsync(q.OrderBy(x => x.Id)) : await q.ToArrayAsync(Ct);
         object[] result = rows;
         if (typeof(T) == typeof(FinanceAccount))
         {

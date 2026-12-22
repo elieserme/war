@@ -54,7 +54,7 @@ internal sealed partial class CatalogService
         if (id.HasValue) return Results.Ok(DocumentView(await query.SingleOrDefaultAsync(x => x.Id == id, Ct) ?? throw Missing()));
         if (Query("status") is string status) query = query.Where(x => x.Status == status);
         if (Filter("warehouseId") is Guid site) query = query.Where(x => x.WarehouseId == site || x.DestinationId == site);
-        var page = await StockPage(query.OrderByDescending(x => x.Number));
+        var page = await QueryPageAsync(query.OrderByDescending(x => x.Number));
         return Results.Ok(page.Select(DocumentView));
     }
 

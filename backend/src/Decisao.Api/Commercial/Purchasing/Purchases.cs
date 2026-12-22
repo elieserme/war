@@ -77,7 +77,7 @@ internal sealed partial class CatalogService
             q = q.Where(x => x.OriginId == order || links.Any(y => y.ReceiptId == x.Id && y.OrderId == order));
         }
         if (Query("status") is string status) q = q.Where(x => x.Status == status);
-        return Results.Ok((await StockPage(q.OrderByDescending(x => x.Number))).Select(PurchaseView));
+        return Results.Ok((await QueryPageAsync(q.OrderByDescending(x => x.Number))).Select(PurchaseView));
     }
 
     /// <summary>Rounds a purchase amount to monetary precision.</summary>

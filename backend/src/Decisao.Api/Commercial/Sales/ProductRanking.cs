@@ -1,4 +1,3 @@
-using System.Globalization;
 using static Decisao.Infrastructure.StockWire;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,7 +23,6 @@ internal sealed partial class CatalogService
     internal async Task<IResult> ProductRanking()
     {
         var sales = ReportSales();
-        var (skip, size) = Paging();
         // Aggregate all eligible lines before paging. Display the most recent sold name.
         var totals = new Dictionary<Guid, (string Name, decimal Units, decimal Amount)>();
         await foreach (var json in sales.OrderBy(x => x.Number).Select(x => x.Lines)
@@ -41,7 +39,7 @@ internal sealed partial class CatalogService
             }
         }
 
-        http.Response.Headers["X-Total-Count"] = totals.Count.ToString(CultureInfo.InvariantCulture);
+        var (skip, size) = Paging(totals.Count);
         return Results.Ok(totals.OrderByDescending(x => x.Value.Units).ThenBy(x => x.Key)
             .Skip(skip).Take(size).Select(x => new
             {

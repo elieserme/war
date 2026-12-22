@@ -13,6 +13,14 @@ internal sealed partial class CatalogService
     private Guid? Filter(string key) => Query(key) is not string raw ? null :
         Guid.TryParse(raw, out var id) ? id : throw Problem(400, "bad_request");
 
+    private decimal? SalePriceFilter(string key)
+    {
+        if (Query(key) is not string raw) return null;
+        const NumberStyles styles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+        return decimal.TryParse(raw, styles, CultureInfo.InvariantCulture, out var value)
+            ? value : throw Invalid("salePrice");
+    }
+
     private sealed record CategoryNode(Category Data, CategoryNode[] Children);
 
     /// <summary>Organizes catalog categories by parent.</summary>
@@ -50,16 +58,8 @@ internal sealed partial class CatalogService
                 foreach (var node in children[parent]) if (ids.Add(node.Id)) queue.Enqueue(node.Id);
             rows = rows.Where(x => x.CategoryId.HasValue && ids.Contains(x.CategoryId.Value));
         }
-        if (Query("salePrice:gte") is string min)
-        {
-            if (!decimal.TryParse(min, NumberStyles.Number, CultureInfo.InvariantCulture, out var value)) throw Invalid("salePrice");
-            rows = rows.Where(x => x.SalePrice >= value);
-        }
-        if (Query("salePrice:lt") is string max)
-        {
-            if (!decimal.TryParse(max, NumberStyles.Number, CultureInfo.InvariantCulture, out var value)) throw Invalid("salePrice");
-            rows = rows.Where(x => x.SalePrice < value);
-        }
+        if (SalePriceFilter("salePrice:gte") is decimal min) rows = rows.Where(x => x.SalePrice >= min);
+        if (SalePriceFilter("salePrice:lt") is decimal max) rows = rows.Where(x => x.SalePrice < max);
         if (!Costs && http.Request.Query.Any(p => new[] { "costPrice", "averageCost", "markupPercent" }
             .Any(k => p.Key.StartsWith(k, StringComparison.OrdinalIgnoreCase) ||
                 p.Key == "sort" && p.Value.ToString().Contains(k, StringComparison.OrdinalIgnoreCase))))
@@ -71,7 +71,7 @@ internal sealed partial class CatalogService
     internal async Task<IResult> List<T>(string permission) where T : CatalogRow
     {
         Require(permission + ".read");
-        IQueryable<T> query = Visible<T>().AsNoTracking();
+        IQueryable<T> query = Visible<T>();
         if (typeof(T) == typeof(Product)) query = (IQueryable<T>)await Products();
         if ((typeof(T) == typeof(PaymentMethod) || typeof(T) == typeof(ContractTemplate)) && Query("kind") is string methodKind)
             query = query.Where(x => EF.Property<string>(x, "Kind") == methodKind);
@@ -100,15 +100,13 @@ internal sealed partial class CatalogService
             query = query.Where(x => EF.Property<string>(x, "Code") == code.ToUpperInvariant());
         if (typeof(T).GetProperty("Active") != null && bool.TryParse(Query("active"), out var active))
             query = query.Where(x => EF.Property<bool>(x, "Active") == active);
-        var page = int.TryParse(Query("page"), out var n) ? Math.Clamp(n, 0, 1000000) : 0;
-        var size = int.TryParse(Query("size"), out var s) ? Math.Clamp(s, 1, 1000) : 50;
-        http.Response.Headers["X-Total-Count"] = (await query.CountAsync(Ct)).ToString(CultureInfo.InvariantCulture);
+        query = query.AsNoTracking();
         var ordered = Query("sort") == "salePrice" && typeof(T) == typeof(Product)
             ? query.OrderBy(x => EF.Property<decimal>(x, "SalePrice")).ThenBy(x => x.Id)
             : typeof(T).GetProperty("Name") != null
                 ? query.OrderBy(x => EF.Property<string>(x, "Name")).ThenBy(x => x.Id)
                 : query.OrderBy(x => x.Id);
-        var results = await ordered.Skip(page * size).Take(size).ToArrayAsync(Ct);
+        var results = await QueryPageAsync(ordered);
         var views = results.Select(x => CatalogWire.Render(x, Costs)).ToArray();
         if (typeof(T) == typeof(Product)) await ProjectCosts(views);
         return Results.Ok(views);

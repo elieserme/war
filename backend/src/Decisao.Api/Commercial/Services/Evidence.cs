@@ -76,7 +76,7 @@ internal sealed partial class CatalogService
             return Results.File(row.Content,row.MediaType,"evidence-" + row.Id);
         }
         if (conflicts) Require("service_orders.audit");
-        var rows = await StockPage(q.Where(x => x.Kind.StartsWith("conflict") == conflicts).OrderBy(x => x.CreatedAt)
+        var rows = await QueryPageAsync(q.Where(x => x.Kind.StartsWith("conflict") == conflicts).OrderBy(x => x.CreatedAt)
             .Select(x => new WorkEvidence { Id = x.Id, WorkOrderId = x.WorkOrderId, CreatedAt = x.CreatedAt,
                 Revision = x.Revision, Kind = x.Kind, MediaType = x.MediaType }));
         return Results.Ok(rows.Select(EvidenceView));

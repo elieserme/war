@@ -136,7 +136,7 @@ internal sealed partial class CatalogService
                 balances = g.Select(y => new { y.b.WarehouseId, warehouseCode = y.w.Code, warehouseName = y.w.Name,
                     y.w.StoreId, storeName = y.s.Name, quantity = Qty(y.b.Quantity) }) };
         }).ToArray();
-        if (id == null) return PageStock(list);
+        if (id == null) return PageItems(list);
         var lot = list.SingleOrDefault() ?? throw Missing();
         if (!trace) return Results.Ok(lot);
         var history = await VisibleMovements().Where(x => x.VariantId == lot.VariantId)

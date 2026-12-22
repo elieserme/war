@@ -161,6 +161,8 @@ Veja [catálogo e embalagens](../docs/architecture/08-catalog.md), [preços](../
 
 Os recursos abaixo usam GET e POST na coleção, GET, PUT e DELETE por `/{id}`. PUT substitui os campos editáveis. A remoção é lógica, mantém chaves reservadas e recusa dependências. As listas retornam um array, com `page` a partir de zero, `size` até 1000 e `X-Total-Count`. Valores decimais usam ponto e escala fixa em texto.
 
+Em `GET /v1/products?salePrice:gte=10.50&salePrice:lt=12.00`, o limite inferior é inclusivo e o superior é exclusivo. Use ponto decimal e omita separadores de milhares. Valores com vírgula retornam HTTP 422 com o código `validation_error` no campo `salePrice`.
+
 | Caminho relativo a `/v1` | Escopo e regras |
 | --- | --- |
 | `units`, `brands`, `colors`, `sizes` | Unidade com 0 a 4 casas, marca com modelos, cor e tamanho. |
