@@ -130,7 +130,7 @@ public static class PartnersEndpoints
         var record = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             var cols = "id, " + string.Join(", ", PartnerSpec.Fields.Select(f => f.SqlColumn));
-            await using var cmd = new NpgsqlCommand($"select {cols} from active_partner where tenant_id = public.core_tenant($1) and document = $2 limit 1", conn);
+            await using var cmd = new NpgsqlCommand($"select {cols} from active_partner where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and document = $2 limit 1", conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
             cmd.Parameters.AddWithValue(doc);
             var rows = await GenericCrudEngine.ReadRecordsAsync(cmd, PartnerSpec, token);
@@ -198,8 +198,8 @@ public static class PartnersEndpoints
                            coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable' and i.due_date < $2), 0),
                            coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'payable'), 0)
                     from active_financial_installment i
-                    join active_financial_title t on t.tenant_id = i.tenant_id and t.id = i.title_id
-                    where i.tenant_id = public.core_tenant($3) and t.partner_id = $1 and i.status in ('open', 'partial')
+                    join active_financial_title t on t.company_uuid = i.company_uuid and t.id = i.title_id
+                    where i.tenant_id = public.core_tenant($3) and i.company_uuid = public.core_company($3) and t.partner_id = $1 and i.status in ('open', 'partial')
                     """, conn);
                 cmd.Parameters.AddWithValue(id);
                 cmd.Parameters.AddWithValue(DateOnly.FromDateTime(DateTime.UtcNow));

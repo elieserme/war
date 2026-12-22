@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("service_order_answer");
         table.ToTable("service_order_answer");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<Guid>("service_order_id").HasColumnType("uuid").IsRequired();
         table.Property<short>("line").HasColumnType("smallint").IsRequired();
@@ -20,10 +20,15 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_service_order_answer");
+        table.HasKey("company_uuid", "id").HasName("pk_service_order_answer");
         table.ToTable(t => t.HasCheckConstraint("ck_service_order_answer_answer_type", "(answer_type in ('text', 'yes_no', 'choice'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "question_id" }, "ix_service_order_answer_question_id");
-        table.HasIndex(new[] { "tenant_id", "service_order_id" }, "ix_service_order_answer_service_order_id");
+        table.HasIndex(new[] { "company_uuid", "question_id" }, "ix_service_order_answer_question_id");
+        table.HasIndex(new[] { "company_uuid", "service_order_id" }, "ix_service_order_answer_service_order_id");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_service_order_answer_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_service_order_answer_tenant_company");
     }
 }

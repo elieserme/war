@@ -47,10 +47,14 @@ public sealed class SqlQueryBuilder
         return this;
     }
 
-    public SqlQueryBuilder BindTenant(Decisao.Core.Api.Infrastructure.Security.ITenantContext tenant) => Bind(tenant.TenantId);
+    public SqlQueryBuilder BindTenant(Decisao.Core.Api.Infrastructure.Security.ITenantContext tenant, string prefix = "") =>
+        Bind(tenant.TenantId).Push($" and {prefix}company_uuid = ").Bind(tenant.CompanyUuid);
 
-    public SqlQueryBuilder BindTenant(string companyId) =>
-        Push("public.core_tenant(").Bind(companyId).Push(")");
+    public SqlQueryBuilder BindTenant(string companyId, string prefix = "")
+    {
+        Push("public.core_tenant(").Bind(companyId);
+        return Push($") and {prefix}company_uuid = public.core_company(${_parameters.Count})");
+    }
 
     public SqlQueryBuilder Bind(object? value)
     {

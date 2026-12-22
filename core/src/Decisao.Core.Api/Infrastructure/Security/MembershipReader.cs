@@ -12,7 +12,8 @@ public sealed record MembershipAccess(
     HashSet<string> Permissions,
     Guid[] StoreIds,
     Guid TenantId = default,
-    Guid UserId = default)
+    Guid UserId = default,
+    Guid CompanyUuid = default)
 {
     public string[] VisiblePermissions()
     {
@@ -27,6 +28,7 @@ public interface ITenantContext
 {
     string CompanyId { get; }
     Guid TenantId { get; }
+    Guid CompanyUuid { get; }
     Guid UserId { get; }
 }
 
@@ -39,6 +41,7 @@ public sealed record CallerContext(
     MembershipAccess Access) : ITenantContext
 {
     public Guid TenantId => Access.TenantId;
+    public Guid CompanyUuid => Access.CompanyUuid;
     public const string HttpItemKey = "Decisao.Caller";
 
     public bool Can(string permission) => Access.Owner || Access.Permissions.Contains(permission);
@@ -82,7 +85,7 @@ public static class MembershipReader
         var active = false;
         var readOnly = false;
         var found = false;
-        Guid tenantId = default, userId = default;
+        Guid tenantId = default, userId = default, companyUuid = default;
         var roles = new List<string>();
         var perms = new HashSet<string>(StringComparer.Ordinal);
         var stores = new List<Guid>();
@@ -91,15 +94,15 @@ public static class MembershipReader
 
         var cmdStatus = new NpgsqlBatchCommand("""
             select m.status = 'active' and c.status = 'active' and u.blocked_at is null,
-                   coalesce((select s.status = 'read_only' from public.subscription s where s.tenant_id = m.tenant_id and s.company_id = c.id), false),
+                   coalesce((select s.status = 'read_only' from public.subscription s where s.company_uuid = m.company_uuid and s.company_id = c.id), false),
                    m.tenant_id, m.user_id,
                    $3::uuid is null or exists (
                        select 1 from public.refresh_token t
-                       where t.tenant_id = m.tenant_id and t.family_id = $3 and t.user_id = m.user_id and t.company_id = c.id
+                       where t.company_uuid = m.company_uuid and t.family_id = $3 and t.user_id = m.user_id and t.company_id = c.id
                          and t.revoked_at is null and t.expires_at > now()
-                   )
+                   ), m.company_uuid
             from membership m, public.company c, public.custom_user u
-            where m.tenant_id = public.core_tenant($2) and m.id = $1 and m.deleted_at is null and c.tenant_id = m.tenant_id and u.id = m.user_id
+            where m.tenant_id = public.core_tenant($2) and m.company_uuid = public.core_company($2) and m.id = $1 and m.deleted_at is null and c.company_uuid = m.company_uuid and u.id = m.user_id
             """);
         cmdStatus.Parameters.AddWithValue(membershipId);
         cmdStatus.Parameters.AddWithValue(companyId);
@@ -109,8 +112,8 @@ public static class MembershipReader
         var cmdRoles = new NpgsqlBatchCommand("""
             select r.code
             from membership_role mr
-            join active_role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
-            where mr.tenant_id = public.core_tenant($2) and mr.membership_id = $1 and mr.deleted_at is null and r.deleted_at is null
+            join active_role r on r.company_uuid = mr.company_uuid and r.id = mr.role_id
+            where mr.tenant_id = public.core_tenant($2) and mr.company_uuid = public.core_company($2) and mr.membership_id = $1 and mr.deleted_at is null and r.deleted_at is null
             order by r.code
             """);
         cmdRoles.Parameters.AddWithValue(membershipId);
@@ -120,8 +123,8 @@ public static class MembershipReader
         var cmdPerms = new NpgsqlBatchCommand("""
             select distinct unnest(r.permission_codes)
             from membership_role mr
-            join active_role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
-            where mr.tenant_id = public.core_tenant($2) and mr.membership_id = $1 and mr.deleted_at is null and r.deleted_at is null
+            join active_role r on r.company_uuid = mr.company_uuid and r.id = mr.role_id
+            where mr.tenant_id = public.core_tenant($2) and mr.company_uuid = public.core_company($2) and mr.membership_id = $1 and mr.deleted_at is null and r.deleted_at is null
             """);
         cmdPerms.Parameters.AddWithValue(membershipId);
         cmdPerms.Parameters.AddWithValue(companyId);
@@ -130,7 +133,7 @@ public static class MembershipReader
         var cmdStores = new NpgsqlBatchCommand("""
             select store_id
             from membership_store
-            where tenant_id = public.core_tenant($2) and membership_id = $1 and deleted_at is null
+            where tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and membership_id = $1 and deleted_at is null
             order by store_id
             """);
         cmdStores.Parameters.AddWithValue(membershipId);
@@ -148,6 +151,7 @@ public static class MembershipReader
                 readOnly = reader.GetBoolean(1);
                 tenantId = reader.GetGuid(2);
                 userId = reader.GetGuid(3);
+                companyUuid = reader.GetGuid(5);
             }
 
             await reader.NextResultAsync(ct);
@@ -167,7 +171,7 @@ public static class MembershipReader
             return new MembershipAccess(false, false, false, [], [], []);
 
         var isOwner = roles.Contains("owner", StringComparer.Ordinal);
-        return new MembershipAccess(active, isOwner, readOnly, [.. roles], perms, [.. stores], tenantId, userId);
+        return new MembershipAccess(active, isOwner, readOnly, [.. roles], perms, [.. stores], tenantId, userId, companyUuid);
     }
 }
 

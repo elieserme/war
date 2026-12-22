@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("financial_title");
         table.ToTable("financial_title");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<long>("number").HasColumnType("bigint").IsRequired();
         table.Property<string>("code").HasColumnType("character varying(30)").IsRequired();
@@ -33,16 +33,21 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_financial_title");
+        table.HasKey("company_uuid", "id").HasName("pk_financial_title");
         table.ToTable(t => t.HasCheckConstraint("ck_financial_title_kind", "(kind in ('receivable', 'payable'))"));
         table.ToTable(t => t.HasCheckConstraint("ck_financial_title_status", "(status in ('open', 'partial', 'paid', 'cancelled'))"));
         table.Property<string?>("recurrence").HasColumnType("jsonb");
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "partner_id" }, "ix_financial_title_partner_id");
-        table.HasIndex(new[] { "tenant_id", "source_type", "source_id" }, "ix_financial_title_source");
-        table.HasIndex(new[] { "tenant_id", "category_id" }, "ix_financial_title_tenant_id_category_id");
-        table.HasIndex(new[] { "tenant_id", "cost_center_id" }, "ix_financial_title_tenant_id_cost_center_id");
-        table.HasIndex(new[] { "tenant_id", "store_id" }, "ix_financial_title_tenant_id_store_id");
-        table.HasIndex(new[] { "tenant_id", "number" }, "uq_financial_title_number").IsUnique();
+        table.HasIndex(new[] { "company_uuid", "partner_id" }, "ix_financial_title_partner_id");
+        table.HasIndex(new[] { "company_uuid", "source_type", "source_id" }, "ix_financial_title_source");
+        table.HasIndex(new[] { "company_uuid", "category_id" }, "ix_financial_title_tenant_id_category_id");
+        table.HasIndex(new[] { "company_uuid", "cost_center_id" }, "ix_financial_title_tenant_id_cost_center_id");
+        table.HasIndex(new[] { "company_uuid", "store_id" }, "ix_financial_title_tenant_id_store_id");
+        table.HasIndex(new[] { "company_uuid", "number" }, "uq_financial_title_number").IsUnique();
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_financial_title_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_financial_title_tenant_company");
     }
 }

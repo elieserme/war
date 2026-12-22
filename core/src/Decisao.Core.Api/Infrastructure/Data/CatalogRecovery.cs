@@ -11,9 +11,9 @@ internal static class CatalogRecovery
         Guid id, CancellationToken ct)
     {
         await using var command = tx.CreateCommand($"""
-            select deleted_at is not null from {spec.Table} where tenant_id = $1 and id = $2 for update
+            select deleted_at is not null from {spec.Table} where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 for update
             """);
-        command.Parameters.AddWithValue(caller.TenantId);
+        command.Parameters.AddWithValue(caller.CompanyId);
         command.Parameters.AddWithValue(id);
         return await command.ExecuteScalarAsync(ct) is true;
     }
@@ -32,9 +32,9 @@ internal static class CatalogRecovery
         await using var command = tx.CreateCommand($"""
             update {record.Spec.Table}
             set deleted_at = {next}, updated_by = $3, updated_at = now()
-            where tenant_id = $1 and id = $2 and deleted_at {expected}
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 and deleted_at {expected}
             """);
-        command.Parameters.AddWithValue(caller.TenantId);
+        command.Parameters.AddWithValue(caller.CompanyId);
         command.Parameters.AddWithValue(id);
         command.Parameters.AddWithValue(caller.UserId);
         try
@@ -57,11 +57,11 @@ internal static class CatalogRecovery
     {
         await using var command = tx.CreateCommand("""
             select w.id from warehouse w
-            join store s on s.tenant_id = w.tenant_id and s.id = w.store_id
-            where w.tenant_id = $1 and w.store_id = $2 and w.deleted_at is not distinct from s.deleted_at
+            join store s on s.company_uuid = w.company_uuid and s.id = w.store_id
+            where w.tenant_id = public.core_tenant($1) and w.company_uuid = public.core_company($1) and w.store_id = $2 and w.deleted_at is not distinct from s.deleted_at
             order by w.id for update of w
             """);
-        command.Parameters.AddWithValue(caller.TenantId);
+        command.Parameters.AddWithValue(caller.CompanyId);
         command.Parameters.AddWithValue(id);
         await using var reader = await command.ExecuteReaderAsync(ct);
         var ids = new List<Guid>();

@@ -42,9 +42,13 @@ internal static partial class Schema
         table.Property<string?>("municipal_registration").HasColumnType("character varying(50)");
         table.Property<string>("settings").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("('{}')");
         table.Property<string?>("website").HasColumnType("character varying(255)");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().HasDefaultValueSql("uuidv7()");
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired().HasDefaultValueSql("uuidv7()");
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasAlternateKey("tenant_id");
+        table.HasAlternateKey("company_uuid").HasName("AK_company_tenant_id");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasAlternateKey("tenant_id", "company_uuid").HasName("ak_company_scope");
+        table.HasOne("tenant", null).WithMany().HasForeignKey("tenant_id")
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_company_tenant");
         table.HasIndex(new[] { "last_access_at" }, "ix_company_last_access_at");
     }
 }

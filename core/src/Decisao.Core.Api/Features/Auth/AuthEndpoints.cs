@@ -178,8 +178,8 @@ public static class AuthEndpoints
 
             var membershipId = Guid.CreateVersion7();
             await using (var mCmd = tx.CreateCommand("""
-                insert into membership (tenant_id, id, created_at, created_by, updated_at, updated_by, user_id, status, is_owner, joined_at)
-                values (public.core_tenant($1), $2, $3, null, $3, null, $4, 'active', true, $3)
+                insert into membership (company_uuid, id, created_at, created_by, updated_at, updated_by, user_id, status, is_owner, joined_at)
+                values (public.core_company($1), $2, $3, null, $3, null, $4, 'active', true, $3)
                 """))
             {
                 mCmd.Parameters.AddWithValue(cnpj);
@@ -189,7 +189,7 @@ public static class AuthEndpoints
                 await mCmd.ExecuteNonQueryAsync(ct);
             }
 
-            await using (var mrCmd = tx.CreateCommand("insert into membership_role (tenant_id, membership_id, role_id) values (public.core_tenant($1), $2, $3)"))
+            await using (var mrCmd = tx.CreateCommand("insert into membership_role (company_uuid, membership_id, role_id) values (public.core_company($1), $2, $3)"))
             {
                 mrCmd.Parameters.AddWithValue(cnpj);
                 mrCmd.Parameters.AddWithValue(membershipId);
@@ -842,7 +842,7 @@ public static class AuthEndpoints
             ?? throw ProblemException.Unauthorized("unauthorized", "Usuário não encontrado.");
 
         Guid membershipId;
-        await using (var mCmd = tx.CreateCommand("select membership_id from public.user_company where user_id = $1 and tenant_id = public.core_tenant($2) and company_id = $2 and status = 'active'"))
+        await using (var mCmd = tx.CreateCommand("select membership_id from public.user_company where user_id = $1 and tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and company_id = $2 and status = 'active'"))
         {
             mCmd.Parameters.AddWithValue(userId);
             mCmd.Parameters.AddWithValue(companyId);

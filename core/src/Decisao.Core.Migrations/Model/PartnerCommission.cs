@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("partner_commission");
         table.ToTable("partner_commission");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<Guid>("partner_id").HasColumnType("uuid").IsRequired();
         table.Property<string>("company_id").HasColumnType("character varying(14)").IsRequired();
@@ -25,6 +25,11 @@ internal static partial class Schema
         table.HasIndex(new[] { "partner_id", "payout_id" }, "ix_partner_commission_partner_id");
         table.HasIndex(new[] { "payout_id" }, "ix_partner_commission_payout_id");
         table.HasIndex(new[] { "invoice_id" }, "uq_partner_commission_invoice").IsUnique().HasFilter("amount > 0");
-        table.HasIndex(new[] { "tenant_id", "company_id" }, "ix_partner_commission_scope");
+        table.HasIndex(new[] { "company_uuid", "company_id" }, "ix_partner_commission_scope");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_partner_commission_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_partner_commission_tenant_company");
     }
 }

@@ -54,7 +54,7 @@ public static class UsersParityEndpoints
             await using var cmd = new NpgsqlCommand("""
                 select id, email, name, role_ids, store_ids, status, expires_at, created_at, accepted_at
                 from public.invitation
-                where tenant_id = public.core_tenant($1) and company_id = $1
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1
                 order by created_at desc, id desc
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
@@ -122,7 +122,7 @@ public static class UsersParityEndpoints
                 select exists (
                     select 1 from public.user_company c
                     join public.custom_user u on u.id = c.user_id
-                    where c.tenant_id = public.core_tenant($1) and c.company_id = $1 and u.email = $2
+                    where c.tenant_id = public.core_tenant($1) and c.company_uuid = public.core_company($1) and c.company_id = $1 and u.email = $2
                 )
                 """))
             {
@@ -137,7 +137,7 @@ public static class UsersParityEndpoints
             await using (var pCmd = tx.CreateCommand("""
                 select exists (
                     select 1 from public.invitation
-                    where tenant_id = public.core_tenant($1) and company_id = $1 and email = $2 and status = 'pending' and expires_at > $3
+                    where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and email = $2 and status = 'pending' and expires_at > $3
                 )
                 """))
             {
@@ -153,7 +153,7 @@ public static class UsersParityEndpoints
             await using (var expCmd = tx.CreateCommand("""
                 update public.invitation
                 set status = 'expired'
-                where tenant_id = public.core_tenant($1) and company_id = $1 and email = $2 and status = 'pending'
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and email = $2 and status = 'pending'
                 """))
             {
                 expCmd.Parameters.AddWithValue(tenantId);
@@ -358,7 +358,7 @@ public static class UsersParityEndpoints
                     commission_percent = $4,
                     updated_at = $5,
                     updated_by = $6
-                where tenant_id = public.core_tenant($7) and id = $8
+                where tenant_id = public.core_tenant($7) and company_uuid = public.core_company($7) and id = $8
                 """))
             {
                 upd.Parameters.AddWithValue(newStatus);
@@ -376,7 +376,7 @@ public static class UsersParityEndpoints
             var newStoreIds = stores.Distinct().ToArray();
 
             await using (var delRoles = tx.CreateCommand(
-                "delete from membership_role where tenant_id = public.core_tenant($1) and membership_id = $2 and role_id <> all($3)"))
+                "delete from membership_role where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and membership_id = $2 and role_id <> all($3)"))
             {
                 delRoles.Parameters.AddWithValue(tenantId);
                 delRoles.Parameters.AddWithValue(id);
@@ -387,8 +387,8 @@ public static class UsersParityEndpoints
             if (newRoleIds.Length > 0)
             {
                 await using var insRoles = tx.CreateCommand("""
-                    insert into membership_role (tenant_id, membership_id, role_id)
-                    select public.core_tenant($1), $2, unnest($3::uuid[])
+                    insert into membership_role (company_uuid, membership_id, role_id)
+                    select public.core_company($1), $2, unnest($3::uuid[])
                     on conflict do nothing
                     """);
                 insRoles.Parameters.AddWithValue(tenantId);
@@ -398,7 +398,7 @@ public static class UsersParityEndpoints
             }
 
             await using (var delStores = tx.CreateCommand(
-                "delete from membership_store where tenant_id = public.core_tenant($1) and membership_id = $2 and store_id <> all($3)"))
+                "delete from membership_store where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and membership_id = $2 and store_id <> all($3)"))
             {
                 delStores.Parameters.AddWithValue(tenantId);
                 delStores.Parameters.AddWithValue(id);
@@ -409,8 +409,8 @@ public static class UsersParityEndpoints
             if (newStoreIds.Length > 0)
             {
                 await using var insStores = tx.CreateCommand("""
-                    insert into membership_store (tenant_id, membership_id, store_id)
-                    select public.core_tenant($1), $2, unnest($3::uuid[])
+                    insert into membership_store (company_uuid, membership_id, store_id)
+                    select public.core_company($1), $2, unnest($3::uuid[])
                     on conflict do nothing
                     """);
                 insStores.Parameters.AddWithValue(tenantId);
@@ -447,7 +447,7 @@ public static class UsersParityEndpoints
                 await using var rev = tx.CreateCommand("""
                     update public.refresh_token
                     set revoked_at = $1
-                    where user_id = $2 and tenant_id = public.core_tenant($3) and company_id = $3 and revoked_at is null
+                    where user_id = $2 and tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3) and company_id = $3 and revoked_at is null
                     """);
                 rev.Parameters.AddWithValue(tx.Now);
                 rev.Parameters.AddWithValue(member.UserId);
@@ -479,8 +479,8 @@ public static class UsersParityEndpoints
             await using var cmd = new NpgsqlCommand("""
                 select ar.revision_id, ar.rev_type, rev."timestamp", rev.user_id, ar.data
                 from public.audit_record ar
-                join public.audit_revision rev on rev.tenant_id = ar.tenant_id and rev.id = ar.revision_id
-                where ar.tenant_id = public.core_tenant($1) and ar.entity_type = 'Membership' and ar.entity_id = $2
+                join public.audit_revision rev on rev.company_uuid = ar.company_uuid and rev.id = ar.revision_id
+                where ar.tenant_id = public.core_tenant($1) and ar.company_uuid = public.core_company($1) and ar.entity_type = 'Membership' and ar.entity_id = $2
                 order by ar.revision_id asc
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
@@ -511,7 +511,7 @@ public static class UsersParityEndpoints
             }
             if (arr.Count == 0)
             {
-                await using var existsCmd = new NpgsqlCommand("select exists (select 1 from membership where tenant_id = public.core_tenant($1) and id = $2)", conn);
+                await using var existsCmd = new NpgsqlCommand("select exists (select 1 from membership where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2)", conn);
                 existsCmd.Parameters.AddWithValue(caller.CompanyId);
                 existsCmd.Parameters.AddWithValue(id);
                 if (!(bool)(await existsCmd.ExecuteScalarAsync(ct2))!)
@@ -587,11 +587,11 @@ public static class UsersParityEndpoints
             }
 
             await using (var rev = tx.CreateCommand(
-                "update public.refresh_token set revoked_at = $1 where tenant_id = $3 and user_id = $2 and revoked_at is null"))
+                "update public.refresh_token set revoked_at = $1 where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3) and user_id = $2 and revoked_at is null"))
             {
                 rev.Parameters.AddWithValue(tx.Now);
                 rev.Parameters.AddWithValue(member.UserId);
-                rev.Parameters.AddWithValue(caller.TenantId);
+                rev.Parameters.AddWithValue(caller.CompanyId);
                 await rev.ExecuteNonQueryAsync(ct);
             }
 
@@ -734,13 +734,13 @@ public static class UsersParityEndpoints
                 await using (var rev = tx.CreateCommand("""
                     update public.refresh_token
                     set revoked_at = $1
-                    where tenant_id = $4 and user_id = $2 and revoked_at is null and family_id is distinct from $3
+                    where tenant_id = public.core_tenant($4) and company_uuid = public.core_company($4) and user_id = $2 and revoked_at is null and family_id is distinct from $3
                     """))
                 {
                     rev.Parameters.AddWithValue(tx.Now);
                     rev.Parameters.AddWithValue(member.UserId);
                     rev.Parameters.AddWithValue(keepFamilyId.HasValue ? (object)keepFamilyId.Value : DBNull.Value);
-                    rev.Parameters.AddWithValue(caller.TenantId);
+                    rev.Parameters.AddWithValue(caller.CompanyId);
                     await rev.ExecuteNonQueryAsync(ct);
                 }
             }
@@ -835,7 +835,7 @@ public static class UsersParityEndpoints
         await using var cmd = tx.CreateCommand("""
             select id, email, name, role_ids, store_ids, status, expires_at, created_at, accepted_at
             from public.invitation
-            where tenant_id = public.core_tenant($1) and company_id = $1 and id = $2
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and id = $2
             for update
             """);
         cmd.Parameters.AddWithValue(companyId);
@@ -885,7 +885,7 @@ public static class UsersParityEndpoints
         await using var cmd = new NpgsqlCommand("""
             select id, code, name, permission_codes
             from active_role
-            where tenant_id = public.core_tenant($1) and id = any($2)
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2)
             order by code
             """, conn, tx);
         cmd.Parameters.AddWithValue(tenantId);
@@ -951,7 +951,7 @@ public static class UsersParityEndpoints
         await using var cmd = new NpgsqlCommand("""
             select id
             from active_store
-            where tenant_id = public.core_tenant($1) and id = any($2)
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2)
             order by id
             """, conn, tx);
         cmd.Parameters.AddWithValue(tenantId);
@@ -971,12 +971,12 @@ public static class UsersParityEndpoints
         await using var cmd = new NpgsqlCommand("""
             select count(*)
             from membership m
-            where m.tenant_id = public.core_tenant($1)
+            where m.tenant_id = public.core_tenant($1) and m.company_uuid = public.core_company($1)
               and m.status = 'active'
               and exists (
                   select 1 from membership_role mr
-                  join active_role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
-                  where mr.tenant_id = m.tenant_id and mr.membership_id = m.id and r.code = $2
+                  join active_role r on r.company_uuid = mr.company_uuid and r.id = mr.role_id
+                  where mr.company_uuid = m.company_uuid and mr.membership_id = m.id and r.code = $2
               )
             """, conn, tx);
         cmd.Parameters.AddWithValue(tenantId);
@@ -1038,7 +1038,7 @@ public static class UsersParityEndpoints
         await using (var cmd = new NpgsqlCommand("""
             select user_id, status, is_owner, job_title, commission_percent, default_store_id, joined_at
             from membership
-            where tenant_id = public.core_tenant($1) and id = $2
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
             for update
             """, conn, tx))
         {
@@ -1060,8 +1060,8 @@ public static class UsersParityEndpoints
         await using (var rCmd = new NpgsqlCommand("""
             select r.id, r.code, r.name
             from membership_role mr
-            join active_role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
-            where mr.tenant_id = public.core_tenant($1) and mr.membership_id = $2
+            join active_role r on r.company_uuid = mr.company_uuid and r.id = mr.role_id
+            where mr.tenant_id = public.core_tenant($1) and mr.company_uuid = public.core_company($1) and mr.membership_id = $2
             order by r.code
             """, conn, tx))
         {
@@ -1076,7 +1076,7 @@ public static class UsersParityEndpoints
         await using (var sCmd = new NpgsqlCommand("""
             select store_id
             from membership_store
-            where tenant_id = public.core_tenant($1) and membership_id = $2
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and membership_id = $2
             order by store_id
             """, conn, tx))
         {
@@ -1108,7 +1108,7 @@ public static class UsersParityEndpoints
                        u.name, u.email, (u.totp_enabled_at is not null)::boolean, (u.social_login_disabled_at is null)::boolean
                 from membership m
                 left join public.custom_user u on u.id = m.user_id
-                where m.tenant_id = public.core_tenant($1) and m.id = $2
+                where m.tenant_id = public.core_tenant($1) and m.company_uuid = public.core_company($1) and m.id = $2
                 """, conn))
             {
                 cmd.Parameters.AddWithValue(tenantId);
@@ -1158,8 +1158,8 @@ public static class UsersParityEndpoints
             await using (var rCmd = new NpgsqlCommand("""
                 select r.id, r.code, r.name
                 from membership_role mr
-                join active_role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
-                where mr.tenant_id = public.core_tenant($1) and mr.membership_id = $2
+                join active_role r on r.company_uuid = mr.company_uuid and r.id = mr.role_id
+                where mr.tenant_id = public.core_tenant($1) and mr.company_uuid = public.core_company($1) and mr.membership_id = $2
                 order by r.code
                 """, conn))
             {
@@ -1181,7 +1181,7 @@ public static class UsersParityEndpoints
             await using (var sCmd = new NpgsqlCommand("""
                 select store_id
                 from membership_store
-                where tenant_id = public.core_tenant($1) and membership_id = $2
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and membership_id = $2
                 order by store_id
                 """, conn))
             {

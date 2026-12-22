@@ -95,9 +95,11 @@ public sealed class DbSession
             {
                 await using var bind = new NpgsqlCommand("""
                     select set_config('core.actor_id', $1::uuid::text, true),
-                           set_config('core.tenant_id', coalesce($2::uuid::text, ''), true)
+                           set_config('core.company_uuid', coalesce($2::uuid::text, ''), true),
+                           set_config('core.tenant_id', coalesce($3::uuid::text, ''), true)
                     """, conn, tx);
                 bind.Parameters.AddWithValue(id);
+                bind.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)caller?.CompanyUuid ?? DBNull.Value);
                 bind.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)caller?.TenantId ?? DBNull.Value);
                 await bind.ExecuteNonQueryAsync(ct);
             }
@@ -137,12 +139,12 @@ public sealed class DbSession
 
     public Task<DbWriteTx> BeginWriteAsync(ITenantContext caller, CancellationToken ct = default)
     {
-        if (caller.TenantId == Guid.Empty || caller.UserId == Guid.Empty || string.IsNullOrWhiteSpace(caller.CompanyId))
+        if (caller.TenantId == Guid.Empty || caller.CompanyUuid == Guid.Empty || caller.UserId == Guid.Empty || string.IsNullOrWhiteSpace(caller.CompanyId))
             throw ProblemException.Forbidden("membership_inactive", "Vínculo inválido.");
-        return BeginWriteAsync(caller.CompanyId, caller.UserId, ct, caller.TenantId);
+        return BeginWriteAsync(caller.CompanyId, caller.UserId, ct, caller.CompanyUuid, caller.TenantId);
     }
 
-    public async Task<DbWriteTx> BeginWriteAsync(string tenantId, Guid actorId, CancellationToken ct = default, Guid? scope = null)
+    public async Task<DbWriteTx> BeginWriteAsync(string tenantId, Guid actorId, CancellationToken ct = default, Guid? scope = null, Guid? tenant = null)
     {
         IDisposable? slot = null;
         if (!string.IsNullOrEmpty(tenantId))
@@ -157,18 +159,20 @@ public sealed class DbSession
             if (scope.HasValue || actorId != Guid.Empty)
             {
                 await using var bind = new NpgsqlCommand("""
-                    select set_config('core.tenant_id', coalesce($1::uuid::text, ''), true),
-                           set_config('core.actor_id', $2::uuid::text, true)
+                    select set_config('core.company_uuid', coalesce($1::uuid::text, ''), true),
+                           set_config('core.actor_id', $2::uuid::text, true),
+                           set_config('core.tenant_id', coalesce($4::uuid::text, ''), true)
                     where $1 is null or exists (
                         select 1 from public.company c
-                        join public.membership m on m.tenant_id = c.tenant_id
-                        where c.tenant_id = $1 and c.id = $3 and c.status = 'active' and c.deleted_at is null
+                        join public.membership m on m.company_uuid = c.company_uuid
+                        where c.tenant_id = $4 and c.company_uuid = $1 and c.id = $3 and c.status = 'active' and c.deleted_at is null
                           and m.user_id = $2 and m.status = 'active' and m.deleted_at is null
                     )
                     """, conn, tx);
                 bind.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)scope ?? DBNull.Value);
                 bind.Parameters.AddWithValue(actorId);
                 bind.Parameters.AddWithValue(tenantId);
+                bind.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)tenant ?? DBNull.Value);
                 if (await bind.ExecuteScalarAsync(ct) is null)
                     throw ProblemException.Forbidden("membership_inactive", "Vínculo inválido.");
             }
@@ -232,7 +236,7 @@ public sealed class DbWriteTx : IAsyncDisposable
         await using var cmd = CreateCommand("""
             update document_sequence
             set next_value = next_value + 1
-            where tenant_id = public.core_tenant($1) and key = $2
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and key = $2
             returning next_value - 1, prefix, padding
             """);
         cmd.Parameters.AddWithValue(TenantId);
@@ -261,8 +265,8 @@ public sealed class DbWriteTx : IAsyncDisposable
             return _revisionId.Value;
 
         await using var cmd = CreateCommand("""
-            insert into public.audit_revision (tenant_id, "timestamp", user_id)
-            values (public.core_tenant($1), $2, $3)
+            insert into public.audit_revision (company_uuid, "timestamp", user_id)
+            values (public.core_company($1), $2, $3)
             returning id
             """);
         cmd.Parameters.AddWithValue(TenantId);
@@ -279,9 +283,9 @@ public sealed class DbWriteTx : IAsyncDisposable
 
         var revId = await EnsureRevisionAsync(ct);
         await using var cmd = CreateCommand("""
-            insert into public.audit_record (tenant_id, revision_id, entity_type, entity_id, rev_type, data)
-            values (public.core_tenant($1), $2, $3, $4, $5, $6)
-            on conflict (tenant_id, revision_id, entity_type, entity_id) do update
+            insert into public.audit_record (company_uuid, revision_id, entity_type, entity_id, rev_type, data)
+            values (public.core_company($1), $2, $3, $4, $5, $6)
+            on conflict (company_uuid, revision_id, entity_type, entity_id) do update
               set data = excluded.data,
                   rev_type = case
                     when audit_record.rev_type = 0 and excluded.rev_type = 1 then 0

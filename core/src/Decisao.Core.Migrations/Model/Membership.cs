@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("membership");
         table.ToTable("membership");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<Guid>("user_id").HasColumnType("uuid").IsRequired();
         table.Property<string>("status").HasColumnType("character varying(20)").IsRequired();
@@ -21,10 +21,15 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_membership");
+        table.HasKey("company_uuid", "id").HasName("pk_membership");
         table.ToTable(t => t.HasCheckConstraint("ck_membership_status", "(status in ('active', 'suspended'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "default_store_id" }, "ix_membership_tenant_id_default_store_id");
-        table.HasIndex(new[] { "tenant_id", "user_id" }, "uq_membership_user_id").IsUnique();
+        table.HasIndex(new[] { "company_uuid", "default_store_id" }, "ix_membership_tenant_id_default_store_id");
+        table.HasIndex(new[] { "company_uuid", "user_id" }, "uq_membership_user_id").IsUnique();
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_membership_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_membership_tenant_company");
     }
 }

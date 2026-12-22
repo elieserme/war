@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("financial_category");
         table.ToTable("financial_category");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<Guid?>("parent_id").HasColumnType("uuid");
         table.Property<string?>("code").HasColumnType("character varying(50)");
@@ -21,10 +21,15 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_financial_category");
+        table.HasKey("company_uuid", "id").HasName("pk_financial_category");
         table.ToTable(t => t.HasCheckConstraint("ck_financial_category_dre_group", "(dre_group in ('gross_revenue', 'deductions', 'cogs', 'operating_expenses', 'financial_income', 'financial_expenses', 'other'))"));
         table.ToTable(t => t.HasCheckConstraint("ck_financial_category_kind", "(kind in ('income', 'expense'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "parent_id" }, "ix_financial_category_parent_id");
+        table.HasIndex(new[] { "company_uuid", "parent_id" }, "ix_financial_category_parent_id");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_financial_category_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_financial_category_tenant_company");
     }
 }

@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("purchase_order");
         table.ToTable("purchase_order");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<long>("number").HasColumnType("bigint").IsRequired();
         table.Property<string>("code").HasColumnType("character varying(30)").IsRequired();
@@ -33,13 +33,18 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_purchase_order");
+        table.HasKey("company_uuid", "id").HasName("pk_purchase_order");
         table.ToTable(t => t.HasCheckConstraint("ck_purchase_order_status", "(status in ('draft', 'sent', 'partially_received', 'received', 'cancelled'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "supplier_id" }, "ix_purchase_order_supplier_id");
-        table.HasIndex(new[] { "tenant_id", "payment_term_id" }, "ix_purchase_order_tenant_id_payment_term_id");
-        table.HasIndex(new[] { "tenant_id", "store_id" }, "ix_purchase_order_tenant_id_store_id");
-        table.HasIndex(new[] { "tenant_id", "warehouse_id" }, "ix_purchase_order_tenant_id_warehouse_id");
-        table.HasIndex(new[] { "tenant_id", "number" }, "uq_purchase_order_number").IsUnique();
+        table.HasIndex(new[] { "company_uuid", "supplier_id" }, "ix_purchase_order_supplier_id");
+        table.HasIndex(new[] { "company_uuid", "payment_term_id" }, "ix_purchase_order_tenant_id_payment_term_id");
+        table.HasIndex(new[] { "company_uuid", "store_id" }, "ix_purchase_order_tenant_id_store_id");
+        table.HasIndex(new[] { "company_uuid", "warehouse_id" }, "ix_purchase_order_tenant_id_warehouse_id");
+        table.HasIndex(new[] { "company_uuid", "number" }, "uq_purchase_order_number").IsUnique();
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_purchase_order_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_purchase_order_tenant_company");
     }
 }

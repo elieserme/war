@@ -222,7 +222,7 @@ public static partial class ServiceOrdersEndpoints
                     qb.Push(" and o.store_id = any(").Bind(caller.Access.StoreIds).Push(")");
             }
 
-            var countsQ = new SqlQueryBuilder("select o.status, count(*) from active_service_order o where o.tenant_id = ").BindTenant(caller);
+            var countsQ = new SqlQueryBuilder("select o.status, count(*) from active_service_order o where o.tenant_id = ").BindTenant(caller, "o.");
             ApplyScope(countsQ);
             countsQ.Push(" group by o.status");
 
@@ -240,9 +240,9 @@ public static partial class ServiceOrdersEndpoints
                            o.technician_id, o.promised_at, o.status, o.total, o.number,
                            row_number() over (partition by o.status order by o.promised_at is null, o.promised_at, o.number) as position
                     from active_service_order o
-                    left join active_partner p on p.tenant_id = o.tenant_id and p.id = o.customer_id
+                    left join active_partner p on p.company_uuid = o.company_uuid and p.id = o.customer_id
                     where o.tenant_id = 
-                """).BindTenant(caller);
+                """).BindTenant(caller, "o.");
             ApplyScope(cardsQ);
             cardsQ.Push(") ranked where position <= 50 order by promised_at is null, promised_at, number");
 
@@ -495,7 +495,7 @@ public static partial class ServiceOrdersEndpoints
                 }
                 else
                 {
-                    await using var cCmd = tx.CreateCommand("select average_cost from active_product where tenant_id = public.core_tenant($1) and id = $2");
+                    await using var cCmd = tx.CreateCommand("select average_cost from active_product where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2");
                     cCmd.Parameters.AddWithValue(caller.CompanyId);
                     cCmd.Parameters.AddWithValue(unappliedParts[i].Line.ProductId);
                     unitCost = await cCmd.ExecuteScalarAsync(ct) is decimal d ? d : 0m;
@@ -614,7 +614,7 @@ public static partial class ServiceOrdersEndpoints
                 await using (var csCmd = tx.CreateCommand("""
                     select id, financial_account_id
                     from cash_session
-                    where tenant_id = public.core_tenant($1) and store_id = $2 and operator_id = $3 and status = 'open'
+                    where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and store_id = $2 and operator_id = $3 and status = 'open'
                     order by opened_at desc limit 1
                     """))
                 {
@@ -642,7 +642,7 @@ public static partial class ServiceOrdersEndpoints
                     await using (var pmCmd = tx.CreateCommand("""
                         select name, kind, financial_account_id, fee_percent, days_to_settle, max_installments,
                                generates_receivable, allows_change, active
-                        from active_payment_method where tenant_id = public.core_tenant($1) and id = $2
+                        from active_payment_method where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
                         """))
                     {
                         pmCmd.Parameters.AddWithValue(caller.CompanyId);
@@ -676,10 +676,10 @@ public static partial class ServiceOrdersEndpoints
                     // Persist service_order_payment row
                     await using (var ins = tx.CreateCommand("""
                         insert into service_order_payment (
-                            tenant_id, id, service_order_id, created_at, created_by,
+                            company_uuid, id, service_order_id, created_at, created_by,
                             payment_method_id, amount, installments, received_amount,
                             authorization_code, card_brand, pix_txid, first_due_date, notes)
-                        values (public.core_tenant($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                        values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                         """))
                     {
                         ins.Parameters.AddWithValue(caller.CompanyId);
@@ -739,7 +739,7 @@ public static partial class ServiceOrdersEndpoints
                             Installments: [(due, p.Amount, p.PaymentMethodId)]), ct);
 
                         Guid? instId;
-                        await using (var iCmd = tx.CreateCommand("select id from active_financial_installment where tenant_id = public.core_tenant($1) and title_id = $2 limit 1"))
+                        await using (var iCmd = tx.CreateCommand("select id from active_financial_installment where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and title_id = $2 limit 1"))
                         {
                             iCmd.Parameters.AddWithValue(caller.CompanyId);
                             iCmd.Parameters.AddWithValue(titleId);
@@ -752,7 +752,7 @@ public static partial class ServiceOrdersEndpoints
                             await using var updInst = tx.CreateCommand("""
                                 update active_financial_installment
                                 set status = 'paid', paid_amount = amount, paid_at = $1, fee_amount = $2, updated_at = $3, updated_by = $4
-                                where tenant_id = public.core_tenant($5) and id = $6
+                                where tenant_id = public.core_tenant($5) and company_uuid = public.core_company($5) and id = $6
                                 """);
                             updInst.Parameters.AddWithValue(today);
                             updInst.Parameters.AddWithValue(feeAmt);
@@ -765,7 +765,7 @@ public static partial class ServiceOrdersEndpoints
                             await using var updTitle = tx.CreateCommand("""
                                 update active_financial_title
                                 set status = 'paid', paid_amount = total_amount, updated_at = $1, updated_by = $2
-                                where tenant_id = public.core_tenant($3) and id = $4
+                                where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3) and id = $4
                                 """);
                             updTitle.Parameters.AddWithValue(tx.Now);
                             updTitle.Parameters.AddWithValue(caller.UserId);
@@ -902,7 +902,7 @@ public static partial class ServiceOrdersEndpoints
 
     private static async Task RequireActiveMemberAsync(DbWriteTx tx, Guid userId, string field, CancellationToken ct)
     {
-        await using var cmd = tx.CreateCommand("select exists (select 1 from membership where tenant_id = public.core_tenant($1) and user_id = $2 and status = 'active')");
+        await using var cmd = tx.CreateCommand("select exists (select 1 from membership where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and user_id = $2 and status = 'active')");
         cmd.Parameters.AddWithValue(tx.TenantId);
         cmd.Parameters.AddWithValue(userId);
         if ((bool)(await cmd.ExecuteScalarAsync(ct))! is false)
@@ -914,8 +914,8 @@ public static partial class ServiceOrdersEndpoints
         var cleanNotes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
         await using var cmd = tx.CreateCommand("""
             insert into service_order_status_history (
-                tenant_id, id, created_at, created_by, service_order_id, from_status, to_status, notes, changed_at)
-            values (public.core_tenant($1), $2, $3, $4, $5, $6, $7, $8, $3)
+                company_uuid, id, created_at, created_by, service_order_id, from_status, to_status, notes, changed_at)
+            values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $3)
             """);
         cmd.Parameters.AddWithValue(tx.TenantId);
         cmd.Parameters.AddWithValue(Guid.CreateVersion7());
@@ -1134,7 +1134,7 @@ public static partial class ServiceOrdersEndpoints
             var customerId = record.GetGuid("customerId");
             if (customerId.HasValue)
             {
-                await using var cCmd = tx.CreateCommand("select name, active from active_partner where tenant_id = public.core_tenant($1) and id = $2");
+                await using var cCmd = tx.CreateCommand("select name, active from active_partner where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2");
                 cCmd.Parameters.AddWithValue(tx.TenantId);
                 cCmd.Parameters.AddWithValue(customerId.Value);
                 await using var r = await cCmd.ExecuteReaderAsync(ct);
@@ -1157,7 +1157,7 @@ public static partial class ServiceOrdersEndpoints
             var whId = record.GetGuid("warehouseId");
             if (whId is null)
             {
-                await using var defCmd = tx.CreateCommand("select id from active_warehouse where tenant_id = public.core_tenant($1) and store_id = $2 and is_default order by id limit 1");
+                await using var defCmd = tx.CreateCommand("select id from active_warehouse where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and store_id = $2 and is_default order by id limit 1");
                 defCmd.Parameters.AddWithValue(tx.TenantId);
                 defCmd.Parameters.AddWithValue(storeId);
                 if (await defCmd.ExecuteScalarAsync(ct) is not Guid defWh)
@@ -1194,7 +1194,7 @@ public static partial class ServiceOrdersEndpoints
                 bool active;
                 string? svcCode;
 
-                await using (var pCmd = tx.CreateCommand("select name, kind, sale_price, active, service_code from active_product where tenant_id = public.core_tenant($1) and id = $2"))
+                await using (var pCmd = tx.CreateCommand("select name, kind, sale_price, active, service_code from active_product where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2"))
                 {
                     pCmd.Parameters.AddWithValue(tx.TenantId);
                     pCmd.Parameters.AddWithValue(pid);
@@ -1300,7 +1300,7 @@ public static partial class ServiceOrdersEndpoints
             await using (var qCmd = tx.CreateCommand("""
                 select id, question, answer_type, options, required, active
                 from active_service_order_question
-                where tenant_id = public.core_tenant($1)
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)
                 order by position, id
                 """))
             {
@@ -1494,8 +1494,8 @@ public static partial class ServiceOrdersEndpoints
                      .Push("public.search_text(code::text) like public.search_text(").Bind(pattern).Push(")")
                      .Push(" or public.search_text(contact_name::text) like public.search_text(").Bind(pattern).Push(")")
                      .Push(" or public.search_text(reported_issue::text) like public.search_text(").Bind(pattern).Push(")")
-                     .Push(" or customer_id in (select id from active_partner where tenant_id = service_order.tenant_id and public.search_text(name::text) like public.search_text(").Bind(pattern).Push("))")
-                     .Push(" or exists (select 1 from active_service_order_equipment e where e.tenant_id = service_order.tenant_id and e.service_order_id = service_order.id and (")
+                     .Push(" or customer_id in (select id from active_partner where company_uuid = service_order.company_uuid and public.search_text(name::text) like public.search_text(").Bind(pattern).Push("))")
+                     .Push(" or exists (select 1 from active_service_order_equipment e where e.company_uuid = service_order.company_uuid and e.service_order_id = service_order.id and (")
                      .Push("public.search_text(e.serial_number::text) like public.search_text(").Bind(pattern).Push(")")
                      .Push(" or public.search_text(e.imei::text) like public.search_text(").Bind(pattern).Push(")")
                      .Push(" or public.search_text(e.model::text) like public.search_text(").Bind(pattern).Push(")")
@@ -1516,7 +1516,7 @@ public static partial class ServiceOrdersEndpoints
             await using (var hCmd = new NpgsqlCommand("""
                 select id, created_at, created_by, service_order_id, from_status, to_status, notes, changed_at
                 from active_service_order_status_history
-                where tenant_id = public.core_tenant($1) and service_order_id = any($2)
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and service_order_id = any($2)
                 order by service_order_id, changed_at, id
                 """, conn, tx))
             {
@@ -1546,8 +1546,8 @@ public static partial class ServiceOrdersEndpoints
                        p.amount, p.installments, p.received_amount, p.authorization_code,
                        p.card_brand, p.pix_txid, p.first_due_date, p.notes
                 from active_service_order_payment p
-                join active_payment_method m on m.tenant_id = p.tenant_id and m.id = p.payment_method_id
-                where p.tenant_id = public.core_tenant($1) and p.service_order_id = any($2)
+                join active_payment_method m on m.company_uuid = p.company_uuid and m.id = p.payment_method_id
+                where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.service_order_id = any($2)
                 order by p.service_order_id, p.id
                 """, conn, tx))
             {

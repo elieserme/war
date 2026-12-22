@@ -131,7 +131,7 @@ public static partial class ServiceOrdersParityEndpoints
             await using var cmd = new NpgsqlCommand("""
                 select id, kind, file_name, mime_type, size_bytes, description, path, thumb_path, created_at, created_by
                 from active_attachment
-                where tenant_id = public.core_tenant($1) and entity_type = $2 and entity_id = $3
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and entity_type = $2 and entity_id = $3
                 order by created_at asc nulls last, id asc
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
@@ -283,7 +283,7 @@ public static partial class ServiceOrdersParityEndpoints
                 throw GenericCrudEngine.InvalidDocumentStatus("cancelled", "anexar");
 
             await using (var countCmd = tx.CreateCommand(
-                "select count(*) from active_attachment where tenant_id = public.core_tenant($1) and entity_type = $2 and entity_id = $3"))
+                "select count(*) from active_attachment where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and entity_type = $2 and entity_id = $3"))
             {
                 countCmd.Parameters.AddWithValue(caller.CompanyId);
                 countCmd.Parameters.AddWithValue(AttachmentEntityType);
@@ -295,10 +295,10 @@ public static partial class ServiceOrdersParityEndpoints
 
             await using (var ins = tx.CreateCommand("""
                 insert into attachment (
-                    tenant_id, id, entity_type, entity_id, kind, path, thumb_path,
+                    company_uuid, id, entity_type, entity_id, kind, path, thumb_path,
                     file_name, mime_type, size_bytes, checksum_sha256, description,
                     created_at, created_by, updated_at, updated_by)
-                values (public.core_tenant($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $13, $14)
+                values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $13, $14)
                 """))
             {
                 ins.Parameters.AddWithValue(caller.CompanyId);
@@ -367,9 +367,9 @@ public static partial class ServiceOrdersParityEndpoints
         await EnsureOrderAccessAsync(tx.Connection, tx.Transaction, caller, id, ct, forUpdate: true);
         await using var del = tx.CreateCommand("""
             update active_attachment set deleted_at = now(), updated_at = now(), updated_by = $5
-            where tenant_id = $1 and entity_type = $2 and entity_id = $3 and id = $4 and deleted_at is null
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and entity_type = $2 and entity_id = $3 and id = $4 and deleted_at is null
             """);
-        del.Parameters.AddWithValue(caller.TenantId);
+        del.Parameters.AddWithValue(caller.CompanyId);
         del.Parameters.AddWithValue(AttachmentEntityType);
         del.Parameters.AddWithValue(id);
         del.Parameters.AddWithValue(attachmentId);
@@ -547,7 +547,7 @@ public static partial class ServiceOrdersParityEndpoints
                        coalesce(fs.nfe_cfop_internal, '5102'), coalesce(fs.nfe_cfop_interstate, '6102'),
                        fs.nfe_additional_info
                 from company c
-                left join fiscal_settings fs on fs.tenant_id = c.tenant_id
+                left join fiscal_settings fs on fs.company_uuid = c.company_uuid
                 where c.id = $1
                 for update of c
                 """))
@@ -592,11 +592,11 @@ public static partial class ServiceOrdersParityEndpoints
                 select so.code, so.status, so.store_id, so.technician_id, so.attendant_id,
                        so.customer_notes, p.name, p.document,
                        (select a.state from active_partner_address a
-                        where a.tenant_id = p.tenant_id and a.partner_id = p.id
+                        where a.company_uuid = p.company_uuid and a.partner_id = p.id
                         order by a.is_default desc, a.id limit 1)
                 from active_service_order so
-                join active_partner p on p.tenant_id = so.tenant_id and p.id = so.customer_id
-                where so.tenant_id = public.core_tenant($1) and so.id = $2
+                join active_partner p on p.company_uuid = so.company_uuid and p.id = so.customer_id
+                where so.tenant_id = public.core_tenant($1) and so.company_uuid = public.core_company($1) and so.id = $2
                 """))
             {
                 soCmd.Parameters.AddWithValue(caller.CompanyId);
@@ -629,9 +629,9 @@ public static partial class ServiceOrdersParityEndpoints
                        soi.quantity, soi.unit_price, soi.discount_amount, soi.total,
                        coalesce(p.origin, 0), p.cst_csosn
                 from active_service_order_item soi
-                join active_product p on p.tenant_id = soi.tenant_id and p.id = soi.product_id
-                left join active_unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
-                where soi.tenant_id = public.core_tenant($1) and soi.service_order_id = $2 and soi.kind = 'product'
+                join active_product p on p.company_uuid = soi.company_uuid and p.id = soi.product_id
+                left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
+                where soi.tenant_id = public.core_tenant($1) and soi.company_uuid = public.core_company($1) and soi.service_order_id = $2 and soi.kind = 'product'
                 order by soi.line, soi.id
                 """))
             {
@@ -660,9 +660,9 @@ public static partial class ServiceOrdersParityEndpoints
 
             var seqCol = production ? "nfe_next_number_producao" : "nfe_next_number_homologacao";
             await using (var bumpCmd = prepTx.CreateCommand($"""
-                insert into fiscal_settings (tenant_id, {seqCol}, created_at, created_by, updated_at, updated_by)
-                values (public.core_tenant($1), $2, $3, $4, $3, $4)
-                on conflict (tenant_id) do update set {seqCol} = excluded.{seqCol}, updated_at = $3, updated_by = $4
+                insert into fiscal_settings (company_uuid, {seqCol}, created_at, created_by, updated_at, updated_by)
+                values (public.core_company($1), $2, $3, $4, $3, $4)
+                on conflict (company_uuid) do update set {seqCol} = excluded.{seqCol}, updated_at = $3, updated_by = $4
                 """))
             {
                 bumpCmd.Parameters.AddWithValue(caller.CompanyId);
@@ -746,10 +746,10 @@ public static partial class ServiceOrdersParityEndpoints
             issuedAt = tx.Now;
             await using var insertCmd = tx.CreateCommand("""
                 insert into fiscal_document (
-                    tenant_id, id, kind, environment, source_type, source_id, source_code, status,
+                    company_uuid, id, kind, environment, source_type, source_id, source_code, status,
                     series, number, access_key, verification_code, customer_name, amount, request, messages,
                     issued_at, authorized_at, xml_path, pdf_path, created_at, created_by, updated_at, updated_by)
-                values (public.core_tenant($1), $2, 'nfe', $3, 'service_order', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb,
+                values (public.core_company($1), $2, 'nfe', $3, 'service_order', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb,
                         $15, $16, $17, $18, $15, $19, $15, $19)
                 """);
             insertCmd.Parameters.AddWithValue(caller.CompanyId);
@@ -835,11 +835,11 @@ public static partial class ServiceOrdersParityEndpoints
                     left join lateral (
                         select street, number, complement, district, city, state
                         from active_partner_address
-                        where tenant_id = p.tenant_id and partner_id = p.id
+                        where company_uuid = p.company_uuid and partner_id = p.id
                         order by is_default desc, (kind = 'main') desc, id
                         limit 1
                     ) a on true
-                    where p.tenant_id = public.core_tenant($1) and p.id = $2
+                    where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.id = $2
                     """, conn);
                 cmd.Parameters.AddWithValue(caller.CompanyId);
                 cmd.Parameters.AddWithValue(custId.Value);
@@ -1046,7 +1046,7 @@ public static partial class ServiceOrdersParityEndpoints
         CancellationToken ct,
         bool forUpdate = false)
     {
-        var sql = "select status, store_id, technician_id, attendant_id from active_service_order where tenant_id = public.core_tenant($1) and id = $2"
+        var sql = "select status, store_id, technician_id, attendant_id from active_service_order where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2"
             + (forUpdate ? " for update" : string.Empty);
         await using var cmd = new NpgsqlCommand(sql, conn, tx);
         cmd.Parameters.AddWithValue(caller.CompanyId);
@@ -1097,7 +1097,7 @@ public static partial class ServiceOrdersParityEndpoints
         await using var cmd = new NpgsqlCommand("""
             select id, kind, file_name, mime_type, size_bytes, description, path, thumb_path, created_at, created_by
             from active_attachment
-            where tenant_id = public.core_tenant($1) and entity_type = $2 and entity_id = $3 and id = $4
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and entity_type = $2 and entity_id = $3 and id = $4
             """, conn, tx);
         cmd.Parameters.AddWithValue(tenantId);
         cmd.Parameters.AddWithValue(AttachmentEntityType);

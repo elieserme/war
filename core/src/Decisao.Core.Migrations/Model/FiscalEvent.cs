@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("fiscal_event");
         table.ToTable("fiscal_event");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<string>("kind").HasColumnType("character varying(15)").IsRequired();
         table.Property<string>("environment").HasColumnType("character varying(20)").IsRequired();
@@ -30,7 +30,7 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_fiscal_event");
+        table.HasKey("company_uuid", "id").HasName("pk_fiscal_event");
         table.ToTable(t => t.HasCheckConstraint("ck_fiscal_event_correction", "(((kind)::text <> 'correction'::text) OR ((document_id IS NOT NULL) AND (sequence >= 1) AND (sequence <= 20)))"));
         table.ToTable(t => t.HasCheckConstraint("ck_fiscal_event_environment", "((environment)::text = ANY (ARRAY['homologacao'::text, 'producao'::text]))"));
         table.ToTable(t => t.HasCheckConstraint("ck_fiscal_event_inutilization", "(((kind)::text <> 'inutilization'::text) OR ((series IS NOT NULL) AND (year IS NOT NULL) AND (number_start >= 1) AND (number_end >= number_start)))"));
@@ -39,9 +39,14 @@ internal static partial class Schema
         table.Property<short>("model").HasColumnType("smallint").IsRequired().HasDefaultValueSql("55");
         table.ToTable(t => t.HasCheckConstraint("ck_fiscal_event_model", "(model = ANY (ARRAY[55, 65]))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "created_at" }, "ix_fiscal_event_created_at");
-        table.HasIndex(new[] { "tenant_id", "document_id", "created_at" }, "ix_fiscal_event_document_id");
-        table.HasIndex(new[] { "tenant_id", "kind", "created_at" }, "ix_fiscal_event_kind");
+        table.HasIndex(new[] { "company_uuid", "created_at" }, "ix_fiscal_event_created_at");
+        table.HasIndex(new[] { "company_uuid", "document_id", "created_at" }, "ix_fiscal_event_document_id");
+        table.HasIndex(new[] { "company_uuid", "kind", "created_at" }, "ix_fiscal_event_kind");
         table.HasIndex(new[] { "next_check_at" }, "ix_fiscal_event_next_check_at").HasFilter("(status)::text = 'pending'::text");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_fiscal_event_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_fiscal_event_tenant_company");
     }
 }

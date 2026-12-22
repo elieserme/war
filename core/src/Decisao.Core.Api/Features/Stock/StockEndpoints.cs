@@ -387,7 +387,7 @@ public static class StockEndpoints
             await using (var sel = tx.CreateCommand("""
                 select product_id, warehouse_id, direction, reason, quantity, unit_cost, source_type, source_id
                 from stock_movement
-                where tenant_id = public.core_tenant($1) and id = $2
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
                 for update
                 """))
             {
@@ -410,7 +410,7 @@ public static class StockEndpoints
             if (sourceType != "manual" || reason == "reversal")
                 throw ProblemException.Conflict("not_reversible", "Só movimentos manuais podem ser estornados aqui; os de documentos saem com o documento.");
 
-            await using (var check = tx.CreateCommand("select exists (select 1 from stock_movement where tenant_id = public.core_tenant($1) and reversal_of = $2)"))
+            await using (var check = tx.CreateCommand("select exists (select 1 from stock_movement where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and reversal_of = $2)"))
             {
                 check.Parameters.AddWithValue(caller.CompanyId);
                 check.Parameters.AddWithValue(id);
@@ -489,18 +489,18 @@ public static class StockEndpoints
                        coalesce(sp.name, cs.name, so.customer_name, oc.name),
                        coalesce(sp.document, cs.document, so.customer_document, oc.document)
                 from stock_movement_lot ml
-                join stock_movement m on m.tenant_id = ml.tenant_id and m.id = ml.movement_id
-                join active_warehouse w on w.tenant_id = m.tenant_id and w.id = m.warehouse_id
-                join active_store s on s.tenant_id = w.tenant_id and s.id = w.store_id
-                left join active_purchase_receipt pr on m.source_type = 'purchase_receipt' and pr.tenant_id = m.tenant_id and pr.id = m.source_id
-                left join active_partner sp on sp.tenant_id = pr.tenant_id and sp.id = pr.supplier_id
-                left join active_sales_order so on m.source_type = 'sales_order' and so.tenant_id = m.tenant_id and so.id = m.source_id
-                left join active_partner cs on cs.tenant_id = so.tenant_id and cs.id = so.customer_id
-                left join active_service_order os on m.source_type = 'service_order' and os.tenant_id = m.tenant_id and os.id = m.source_id
-                left join active_partner oc on oc.tenant_id = os.tenant_id and oc.id = os.customer_id
-                left join active_stock_transfer st on m.source_type = 'stock_transfer' and st.tenant_id = m.tenant_id and st.id = m.source_id
-                left join active_inventory_count ic on m.source_type = 'inventory_count' and ic.tenant_id = m.tenant_id and ic.id = m.source_id
-                where ml.tenant_id = public.core_tenant($1) and ml.lot_id = $2
+                join stock_movement m on m.company_uuid = ml.company_uuid and m.id = ml.movement_id
+                join active_warehouse w on w.company_uuid = m.company_uuid and w.id = m.warehouse_id
+                join active_store s on s.company_uuid = w.company_uuid and s.id = w.store_id
+                left join active_purchase_receipt pr on m.source_type = 'purchase_receipt' and pr.company_uuid = m.company_uuid and pr.id = m.source_id
+                left join active_partner sp on sp.company_uuid = pr.company_uuid and sp.id = pr.supplier_id
+                left join active_sales_order so on m.source_type = 'sales_order' and so.company_uuid = m.company_uuid and so.id = m.source_id
+                left join active_partner cs on cs.company_uuid = so.company_uuid and cs.id = so.customer_id
+                left join active_service_order os on m.source_type = 'service_order' and os.company_uuid = m.company_uuid and os.id = m.source_id
+                left join active_partner oc on oc.company_uuid = os.company_uuid and oc.id = os.customer_id
+                left join active_stock_transfer st on m.source_type = 'stock_transfer' and st.company_uuid = m.company_uuid and st.id = m.source_id
+                left join active_inventory_count ic on m.source_type = 'inventory_count' and ic.company_uuid = m.company_uuid and ic.id = m.source_id
+                where ml.tenant_id = public.core_tenant($1) and ml.company_uuid = public.core_company($1) and ml.lot_id = $2
                 order by m.occurred_at, m.id
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
@@ -555,10 +555,10 @@ public static class StockEndpoints
         PageRequest? paging,
         CancellationToken ct)
     {
-        const string fromSql = " from stock_lot l join active_product p on p.tenant_id = l.tenant_id and p.id = l.product_id";
+        const string fromSql = " from stock_lot l join active_product p on p.company_uuid = l.company_uuid and p.id = l.product_id";
         return await db.ReadAsync(tenantId, async (conn, token) =>
         {
-            var where = new SqlQueryBuilder(" where l.tenant_id = ").BindTenant(tenantId);
+            var where = new SqlQueryBuilder(" where l.tenant_id = ").BindTenant(tenantId, "l.");
             if (productId.HasValue) where.Push(" and l.product_id = ").Bind(productId.Value);
             if (kind.Length > 0) where.Push(" and l.kind = ").Bind(kind);
             if (code.Length > 0) where.Push(" and l.code = ").Bind(code);
@@ -577,7 +577,7 @@ public static class StockEndpoints
                 where.Push(" and l.id = any(").Bind(ids).Push(")");
             if (inStock || warehouseId.HasValue || storeId.HasValue)
             {
-                where.Push(" and exists (select 1 from stock_lot_balance lb join active_warehouse w on w.tenant_id = lb.tenant_id and w.id = lb.warehouse_id where lb.tenant_id = l.tenant_id and lb.lot_id = l.id");
+                where.Push(" and exists (select 1 from stock_lot_balance lb join active_warehouse w on w.company_uuid = lb.company_uuid and w.id = lb.warehouse_id where lb.company_uuid = l.company_uuid and lb.lot_id = l.id");
                 if (warehouseId.HasValue) where.Push(" and lb.warehouse_id = ").Bind(warehouseId.Value);
                 if (storeId.HasValue) where.Push(" and w.store_id = ").Bind(storeId.Value);
                 where.Push(inStock ? " and lb.quantity > 0)" : " and lb.quantity <> 0)");
@@ -617,9 +617,9 @@ public static class StockEndpoints
                 await using var bCmd = new NpgsqlCommand("""
                     select lb.lot_id, lb.warehouse_id, w.code, w.name, w.store_id, s.name, lb.quantity
                     from stock_lot_balance lb
-                    join active_warehouse w on w.tenant_id = lb.tenant_id and w.id = lb.warehouse_id
-                    join active_store s on s.tenant_id = w.tenant_id and s.id = w.store_id
-                    where lb.tenant_id = public.core_tenant($1) and lb.lot_id = any($2) and lb.quantity <> 0
+                    join active_warehouse w on w.company_uuid = lb.company_uuid and w.id = lb.warehouse_id
+                    join active_store s on s.company_uuid = w.company_uuid and s.id = w.store_id
+                    where lb.tenant_id = public.core_tenant($1) and lb.company_uuid = public.core_company($1) and lb.lot_id = any($2) and lb.quantity <> 0
                     order by lb.lot_id, w.code, lb.id
                     """, conn);
                 bCmd.Parameters.AddWithValue(tenantId);
@@ -693,13 +693,13 @@ public static class StockEndpoints
     {
         const string fromSql = """
             from stock_balance b
-            join active_product p on p.tenant_id = b.tenant_id and p.id = b.product_id
-            join active_warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id
+            join active_product p on p.company_uuid = b.company_uuid and p.id = b.product_id
+            join active_warehouse w on w.company_uuid = b.company_uuid and w.id = b.warehouse_id
             """;
 
         return await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            var where = new SqlQueryBuilder(" where b.tenant_id = ").BindTenant(caller);
+            var where = new SqlQueryBuilder(" where b.tenant_id = ").BindTenant(caller, "b.");
             if (warehouseId.HasValue) where.Push(" and b.warehouse_id = ").Bind(warehouseId.Value);
             if (storeId.HasValue) where.Push(" and w.store_id = ").Bind(storeId.Value);
             if (caller.HasStoreRestriction) where.Push(" and w.store_id = any(").Bind(caller.Access.StoreIds).Push(")");
@@ -780,7 +780,7 @@ public static class StockEndpoints
     {
         return await db.ReadAsync(tenantId, async (conn, token) =>
         {
-            var where = new SqlQueryBuilder(" where m.tenant_id = ").BindTenant(tenantId);
+            var where = new SqlQueryBuilder(" where m.tenant_id = ").BindTenant(tenantId, "m.");
             if (productId.HasValue) where.Push(" and m.product_id = ").Bind(productId.Value);
             if (warehouseId.HasValue) where.Push(" and m.warehouse_id = ").Bind(warehouseId.Value);
             if (sourceId.HasValue) where.Push(" and m.source_id = ").Bind(sourceId.Value);
@@ -801,8 +801,8 @@ public static class StockEndpoints
                        m.quantity, m.unit_cost, m.total_cost, m.balance_after, m.average_cost_after,
                        m.source_type, m.source_id, m.reversal_of, m.notes, m.occurred_at, m.created_by
                 from stock_movement m
-                join active_product p on p.tenant_id = m.tenant_id and p.id = m.product_id
-                join active_warehouse w on w.tenant_id = m.tenant_id and w.id = m.warehouse_id
+                join active_product p on p.company_uuid = m.company_uuid and p.id = m.product_id
+                join active_warehouse w on w.company_uuid = m.company_uuid and w.id = m.warehouse_id
                 {where.Sql}
                 order by m.occurred_at desc, m.id desc
                 {limitClause}
@@ -856,8 +856,8 @@ public static class StockEndpoints
         await using var cmd = new NpgsqlCommand("""
             select ml.movement_id, ml.lot_id, l.code, ml.quantity
             from stock_movement_lot ml
-            join stock_lot l on l.tenant_id = ml.tenant_id and l.id = ml.lot_id
-            where ml.tenant_id = public.core_tenant($1) and ml.movement_id = any($2)
+            join stock_lot l on l.company_uuid = ml.company_uuid and l.id = ml.lot_id
+            where ml.tenant_id = public.core_tenant($1) and ml.company_uuid = public.core_company($1) and ml.movement_id = any($2)
             order by ml.movement_id, l.code
             """, conn);
         cmd.Parameters.AddWithValue(tenantId);

@@ -9,7 +9,7 @@ internal static partial class Schema
         var table = model.Entity("fiscal_document");
         table.ToTable("fiscal_document");
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<string>("source_type").HasColumnType("character varying(20)").IsRequired();
         table.Property<Guid>("source_id").HasColumnType("uuid").IsRequired();
         table.Property<string>("source_code").HasColumnType("character varying(30)").IsRequired();
@@ -38,7 +38,7 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_fiscal_document");
+        table.HasKey("company_uuid", "id").HasName("pk_fiscal_document");
         table.ToTable(t => t.HasCheckConstraint("ck_fiscal_document_environment", "((environment)::text = ANY (ARRAY['homologacao'::text, 'producao'::text]))"));
         table.ToTable(t => t.HasCheckConstraint("ck_fiscal_document_source_type", "((source_type)::text = ANY (ARRAY['service_order'::text, 'sales_order'::text]))"));
         table.ToTable(t => t.HasCheckConstraint("ck_fiscal_document_status", "((status)::text = ANY (ARRAY['pending'::text, 'authorized'::text, 'rejected'::text, 'error'::text, 'cancelling'::text, 'cancelled'::text, 'denied'::text]))"));
@@ -47,9 +47,14 @@ internal static partial class Schema
         table.ToTable(t => t.HasCheckConstraint("ck_fiscal_document_kind", "((kind)::text = ANY (ARRAY['nfe'::text, 'nfce'::text, 'nfse'::text]))"));
         table.Property<string?>("contingency").HasColumnType("jsonb");
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "created_at" }, "ix_fiscal_document_created_at");
+        table.HasIndex(new[] { "company_uuid", "created_at" }, "ix_fiscal_document_created_at");
         table.HasIndex(new[] { "next_check_at" }, "ix_fiscal_document_next_check_at").HasFilter("(status)::text = ANY (ARRAY['pending'::text, 'cancelling'::text])");
-        table.HasIndex(new[] { "tenant_id", "source_type", "source_id", "kind" }, "uq_fiscal_document_source").IsUnique().HasFilter("(status)::text = ANY (ARRAY['pending'::text, 'authorized'::text, 'cancelling'::text])");
-        table.HasIndex(new[] { "tenant_id", "kind", "environment", "series", "number" }, "uq_fiscal_document_number").IsUnique().HasFilter("((kind)::text = ANY (ARRAY['nfe'::text, 'nfce'::text])) AND ((status)::text <> ALL (ARRAY['rejected'::text, 'error'::text]))");
+        table.HasIndex(new[] { "company_uuid", "source_type", "source_id", "kind" }, "uq_fiscal_document_source").IsUnique().HasFilter("(status)::text = ANY (ARRAY['pending'::text, 'authorized'::text, 'cancelling'::text])");
+        table.HasIndex(new[] { "company_uuid", "kind", "environment", "series", "number" }, "uq_fiscal_document_number").IsUnique().HasFilter("((kind)::text = ANY (ARRAY['nfe'::text, 'nfce'::text])) AND ((status)::text <> ALL (ARRAY['rejected'::text, 'error'::text]))");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_fiscal_document_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_fiscal_document_tenant_company");
     }
 }

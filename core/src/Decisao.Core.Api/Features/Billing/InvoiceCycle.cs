@@ -56,7 +56,7 @@ public static partial class BillingParityEndpoints
 
         await using var notices = new NpgsqlCommand($"""
             select {InvoiceSelectColumns}, due_soon_sent_at, overdue_sent_at, read_only_sent_at
-            from invoice where tenant_id = public.core_tenant($1) and company_id = $1 and status = 'open' and due_at <= $2 for update
+            from invoice where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and status = 'open' and due_at <= $2 for update
             """, conn, tx);
         notices.Parameters.AddWithValue(companyId);
         notices.Parameters.AddWithValue(now.AddDays(1));
@@ -81,7 +81,7 @@ public static partial class BillingParityEndpoints
         {
             await EnqueueInvoiceNotificationAsync(conn, tx, settings, invoice, invoice.Total, now, ct, template);
             await using var mark = new NpgsqlCommand(
-                $"update invoice set {column} = $1 where tenant_id = public.core_tenant($2) and company_id = $2 and id = $3", conn, tx);
+                $"update invoice set {column} = $1 where tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and company_id = $2 and id = $3", conn, tx);
             mark.Parameters.AddWithValue(now);
             mark.Parameters.AddWithValue(companyId);
             mark.Parameters.AddWithValue(invoice.Id);
@@ -97,14 +97,14 @@ public static partial class BillingParityEndpoints
 
         var (items, total) = await db.ReadGlobalAsync(async (conn, token) =>
         {
-            await using var cnt = new NpgsqlCommand("select count(*) from invoice where tenant_id = public.core_tenant($1) and company_id = $1 and status <> 'void'", conn);
+            await using var cnt = new NpgsqlCommand("select count(*) from invoice where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and status <> 'void'", conn);
             cnt.Parameters.AddWithValue(caller.CompanyId);
             var totalCount = (long)(await cnt.ExecuteScalarAsync(token) ?? 0L);
 
             await using var cmd = new NpgsqlCommand($"""
                 select {InvoiceSelectColumns}, (select name from plan where id = i.plan_id)
                 from invoice i
-                where tenant_id = public.core_tenant($1) and company_id = $1 and status <> 'void'
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and status <> 'void'
                 order by period_start desc, number desc
                 limit $2 offset $3
                 """, conn);

@@ -120,7 +120,7 @@ public abstract class SyncEntity(string name, string permission)
         CancellationToken ct)
     {
         var qb = new SqlQueryBuilder($"select t.updated_at, t.id from {table} t where t.tenant_id = ")
-            .BindTenant(s.Caller);
+            .BindTenant(s.Caller, "t.");
         qb.Push(" and t.deleted_at is null");
         appendWhere(qb);
         qb.Push(" and t.updated_at <= ").Bind(new DateTimeOffset(DateTime.SpecifyKind(horizon, DateTimeKind.Utc)));
@@ -149,7 +149,7 @@ public abstract class SyncEntity(string name, string permission)
         CancellationToken ct)
     {
         if (ids.Count == 0) return [];
-        await using var cmd = new NpgsqlCommand($"select id from {table} where tenant_id = public.core_tenant($1) and id = any($2) and deleted_at is null", s.Connection, s.Transaction);
+        await using var cmd = new NpgsqlCommand($"select id from {table} where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2) and deleted_at is null", s.Connection, s.Transaction);
         cmd.Parameters.AddWithValue(s.Caller.CompanyId);
         cmd.Parameters.AddWithValue(ids.ToArray());
         var list = new List<Guid>();
@@ -179,7 +179,7 @@ public sealed class ResourceSyncEntity(
     {
         if (ids.Count == 0) return [];
         var cols = "id, " + string.Join(", ", spec.Fields.Select(f => f.SqlColumn));
-        await using var cmd = new NpgsqlCommand($"select {cols} from {spec.Table} where tenant_id = public.core_tenant($1) and id = any($2) and deleted_at is null", s.Connection, s.Transaction);
+        await using var cmd = new NpgsqlCommand($"select {cols} from {spec.Table} where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2) and deleted_at is null", s.Connection, s.Transaction);
         cmd.Parameters.AddWithValue(s.Caller.CompanyId);
         cmd.Parameters.AddWithValue(ids.ToArray());
 
@@ -205,7 +205,7 @@ public sealed class StockBalanceSyncEntity() : SyncEntity("stock_balance", "stoc
         {
             if (s.Stores.Length > 0)
             {
-                qb.Push(" and exists (select 1 from active_warehouse w where w.tenant_id = t.tenant_id and w.id = t.warehouse_id and w.store_id = any(")
+                qb.Push(" and exists (select 1 from active_warehouse w where w.company_uuid = t.company_uuid and w.id = t.warehouse_id and w.store_id = any(")
                   .Bind(s.Stores).Push("))");
             }
         }, after, horizon, take, ct);
@@ -217,8 +217,8 @@ public sealed class StockBalanceSyncEntity() : SyncEntity("stock_balance", "stoc
         await using var cmd = new NpgsqlCommand("""
             select b.id, b.product_id, b.warehouse_id, w.store_id, b.quantity, b.reserved_quantity, b.average_cost, b.last_movement_at
             from stock_balance b
-            join active_warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id
-            where b.tenant_id = public.core_tenant($1) and b.id = any($2)
+            join active_warehouse w on w.company_uuid = b.company_uuid and w.id = b.warehouse_id
+            where b.tenant_id = public.core_tenant($1) and b.company_uuid = public.core_company($1) and b.id = any($2)
             """, s.Connection, s.Transaction);
         cmd.Parameters.AddWithValue(s.Caller.CompanyId);
         cmd.Parameters.AddWithValue(ids.ToArray());
@@ -270,7 +270,7 @@ public sealed class CashSessionSyncEntity() : SyncEntity("cash_session", "cash_s
             select id, store_id, financial_account_id, operator_id, status, opened_at, opening_amount,
                    closed_at, closing_amount_declared, closing_amount_expected, difference, closing_summary::text, notes, late_cash
             from cash_session
-            where tenant_id = public.core_tenant($1) and id = any($2)
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2)
             """, s.Connection, s.Transaction);
         cmd.Parameters.AddWithValue(s.Caller.CompanyId);
         cmd.Parameters.AddWithValue(ids.ToArray());
@@ -418,7 +418,7 @@ public static class SyncEndpoints
             throw ProblemException.Invalid("deviceId", "Informe um id válido.");
 
         await using var cmd = new NpgsqlCommand(
-            "select user_id, revoked_at from sync_device where tenant_id = public.core_tenant($1) and id = $2", conn, tx);
+            "select user_id, revoked_at from sync_device where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn, tx);
         cmd.Parameters.AddWithValue(caller.CompanyId);
         cmd.Parameters.AddWithValue(deviceId);
         await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -516,8 +516,8 @@ public static class SyncEndpoints
                     await using var delCmd = new NpgsqlCommand($"""
                         select r.revision_id, r.entity_type, r.entity_id, v."timestamp"
                         from audit_record r
-                        join audit_revision v on v.tenant_id = r.tenant_id and v.id = r.revision_id
-                        where r.tenant_id = public.core_tenant($1) and r.rev_type = 2 and r.revision_id > $2 and r.entity_type = any($3)
+                        join audit_revision v on v.company_uuid = r.company_uuid and v.id = r.revision_id
+                        where r.tenant_id = public.core_tenant($1) and r.company_uuid = public.core_company($1) and r.rev_type = 2 and r.revision_id > $2 and r.entity_type = any($3)
                         order by r.revision_id
                         limit {remaining + 1}
                         """, conn, tx);
@@ -729,7 +729,7 @@ public static class SyncEndpoints
         await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             await using (var lockCmd = tx.CreateCommand(
-                "select user_id, number, push_token, revoked_at, created_at from sync_device where tenant_id = public.core_tenant($1) and id = $2 for update"))
+                "select user_id, number, push_token, revoked_at, created_at from sync_device where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 for update"))
             {
                 lockCmd.Parameters.AddWithValue(caller.CompanyId);
                 lockCmd.Parameters.AddWithValue(deviceId);
@@ -746,7 +746,7 @@ public static class SyncEndpoints
                     }
 
                     int nextNum;
-                    await using (var numCmd = tx.CreateCommand("select coalesce(max(number), 0) + 1 from sync_device where tenant_id = public.core_tenant($1)"))
+                    await using (var numCmd = tx.CreateCommand("select coalesce(max(number), 0) + 1 from sync_device where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)"))
                     {
                         numCmd.Parameters.AddWithValue(caller.CompanyId);
                         nextNum = Convert.ToInt32(await numCmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
@@ -755,8 +755,8 @@ public static class SyncEndpoints
                     var initialPush = string.IsNullOrEmpty(pushToken) ? null : pushToken;
                     await using var ins = tx.CreateCommand("""
                         insert into sync_device (
-                            tenant_id, id, user_id, number, platform, name, app_version, push_token, pending, last_seen_at, created_at)
-                        values (public.core_tenant($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
+                            company_uuid, id, user_id, number, platform, name, app_version, push_token, pending, last_seen_at, created_at)
+                        values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
                         """);
                     ins.Parameters.AddWithValue(caller.CompanyId);
                     ins.Parameters.AddWithValue(deviceId);
@@ -795,7 +795,7 @@ public static class SyncEndpoints
                     await using var upd = tx.CreateCommand("""
                         update sync_device
                         set platform = $1, name = $2, app_version = $3, push_token = $4, pending = $5, last_seen_at = $6
-                        where tenant_id = public.core_tenant($7) and id = $8
+                        where tenant_id = public.core_tenant($7) and company_uuid = public.core_company($7) and id = $8
                         """);
                     upd.Parameters.AddWithValue(platform!);
                     upd.Parameters.AddWithValue((object?)name ?? DBNull.Value);
@@ -842,7 +842,7 @@ public static class SyncEndpoints
             await using var cmd = new NpgsqlCommand("""
                 select id, user_id, number, platform, name, app_version, push_token, pending, last_seen_at, revoked_at, created_at
                 from sync_device
-                where tenant_id = public.core_tenant($1) and user_id = $2
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and user_id = $2
                 order by number
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
@@ -867,7 +867,7 @@ public static class SyncEndpoints
             await using var cmd = new NpgsqlCommand("""
                 select id, user_id, number, platform, name, app_version, push_token, pending, last_seen_at, revoked_at, created_at
                 from sync_device
-                where tenant_id = public.core_tenant($1) and id = $2
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
             cmd.Parameters.AddWithValue(deviceId);
@@ -889,7 +889,7 @@ public static class SyncEndpoints
         await using var tx = await db.BeginWriteAsync(caller, ct);
         Guid ownerId;
         bool alreadyRevoked;
-        await using (var sel = tx.CreateCommand("select user_id, revoked_at from sync_device where tenant_id = public.core_tenant($1) and id = $2 for update"))
+        await using (var sel = tx.CreateCommand("select user_id, revoked_at from sync_device where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 for update"))
         {
             sel.Parameters.AddWithValue(caller.CompanyId);
             sel.Parameters.AddWithValue(deviceId);
@@ -909,7 +909,7 @@ public static class SyncEndpoints
         if (!alreadyRevoked)
         {
             await using var upd = tx.CreateCommand(
-                "update sync_device set revoked_at = $1, push_token = null where tenant_id = public.core_tenant($2) and id = $3");
+                "update sync_device set revoked_at = $1, push_token = null where tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and id = $3");
             upd.Parameters.AddWithValue(tx.Now);
             upd.Parameters.AddWithValue(caller.CompanyId);
             upd.Parameters.AddWithValue(deviceId);

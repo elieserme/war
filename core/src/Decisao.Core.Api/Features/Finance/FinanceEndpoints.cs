@@ -195,8 +195,8 @@ public static class FinanceEndpoints
 
     private const string InstallmentFromSql = """
         from active_financial_installment i
-        join active_financial_title t on t.tenant_id = i.tenant_id and t.id = i.title_id
-        left join active_partner p on p.tenant_id = t.tenant_id and p.id = t.partner_id
+        join active_financial_title t on t.company_uuid = i.company_uuid and t.id = i.title_id
+        left join active_partner p on p.company_uuid = t.company_uuid and p.id = t.partner_id
         """;
 
     private static DateOnly TodayLocal() => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3));
@@ -243,7 +243,7 @@ public static class FinanceEndpoints
         {
             string accountName;
             decimal initialOpening;
-            await using (var aCmd = new NpgsqlCommand("select name, opening_balance from active_financial_account where tenant_id = public.core_tenant($1) and id = $2", conn))
+            await using (var aCmd = new NpgsqlCommand("select name, opening_balance from active_financial_account where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn))
             {
                 aCmd.Parameters.AddWithValue(caller.CompanyId);
                 aCmd.Parameters.AddWithValue(id);
@@ -257,7 +257,7 @@ public static class FinanceEndpoints
             await using (var bCmd = new NpgsqlCommand("""
                 select coalesce(sum(case when direction = 'credit' then amount else -amount end), 0)
                 from financial_transaction
-                where tenant_id = public.core_tenant($1) and account_id = $2 and transaction_date < $3
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and account_id = $2 and transaction_date < $3
                 """, conn))
             {
                 bCmd.Parameters.AddWithValue(caller.CompanyId);
@@ -271,7 +271,7 @@ public static class FinanceEndpoints
             await using (var tCmd = new NpgsqlCommand($"""
                 select {TransactionSelectCols}
                 from financial_transaction
-                where tenant_id = public.core_tenant($1) and account_id = $2 and transaction_date >= $3 and transaction_date <= $4
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and account_id = $2 and transaction_date >= $3 and transaction_date <= $4
                 order by transaction_date, id
                 """, conn))
             {
@@ -307,7 +307,7 @@ public static class FinanceEndpoints
         var records = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             var cols = "id, " + string.Join(", ", RegistersEndpoints.FinancialCategorySpec.Fields.Select(f => f.SqlColumn));
-            await using var cmd = new NpgsqlCommand($"select {cols} from active_financial_category where tenant_id = public.core_tenant($1) order by code, name, id", conn);
+            await using var cmd = new NpgsqlCommand($"select {cols} from active_financial_category where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) order by code, name, id", conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
             return await GenericCrudEngine.ReadRecordsAsync(cmd, RegistersEndpoints.FinancialCategorySpec, token);
         }, ct);
@@ -397,7 +397,7 @@ public static class FinanceEndpoints
         var today = TodayLocal();
         var (items, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            var where = new SqlQueryBuilder(" where i.tenant_id = ").BindTenant(caller);
+            var where = new SqlQueryBuilder(" where i.tenant_id = ").BindTenant(caller, "i.");
             if (!string.IsNullOrEmpty(kind)) where.Push(" and t.kind = ").Bind(kind);
             if (!string.IsNullOrEmpty(status)) where.Push(" and i.status = ").Bind(status);
             if (!string.IsNullOrEmpty(sourceType)) where.Push(" and t.source_type = ").Bind(sourceType);
@@ -445,7 +445,7 @@ public static class FinanceEndpoints
             await using var cmd = new NpgsqlCommand($"""
                 select {InstallmentSelectCols}
                 {InstallmentFromSql}
-                where i.tenant_id = public.core_tenant($1) and i.id = $2
+                where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1) and i.id = $2
                 """, conn);
             cmd.Parameters.AddWithValue(tenantId);
             cmd.Parameters.AddWithValue(id);
@@ -558,7 +558,7 @@ public static class FinanceEndpoints
             await using var cmd = new NpgsqlCommand($"""
                 select {InstallmentSelectCols}
                 {InstallmentFromSql}
-                where i.tenant_id = public.core_tenant($1) and i.id = any($2)
+                where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1) and i.id = any($2)
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
             cmd.Parameters.AddWithValue(settledIds.ToArray());
@@ -613,8 +613,8 @@ public static class FinanceEndpoints
             select i.title_id, t.kind, t.code, t.description, t.category_id, t.cost_center_id, t.partner_id,
                    t.status, i.amount, i.paid_amount, i.status, i.installment_number, i.installments_count
             from active_financial_installment i
-            join active_financial_title t on t.tenant_id = i.tenant_id and t.id = i.title_id
-            where i.tenant_id = public.core_tenant($1) and i.id = $2
+            join active_financial_title t on t.company_uuid = i.company_uuid and t.id = i.title_id
+            where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1) and i.id = $2
             for update
             """))
         {
@@ -693,7 +693,7 @@ public static class FinanceEndpoints
             set paid_amount = $1, interest_amount = interest_amount + $2, fine_amount = fine_amount + $3,
                 discount_amount = discount_amount + $4, fee_amount = fee_amount + $5, status = $6,
                 paid_at = $7, payment_method_id = coalesce($8, payment_method_id), updated_at = $9, updated_by = $10
-            where tenant_id = public.core_tenant($11) and id = $12
+            where tenant_id = public.core_tenant($11) and company_uuid = public.core_company($11) and id = $12
             """))
         {
             updInst.Parameters.AddWithValue(nextPaid);
@@ -731,9 +731,9 @@ public static class FinanceEndpoints
                 select coalesce(sum(paid_amount), 0) as paid,
                        bool_and(status = 'paid') as all_paid
                 from active_financial_installment
-                where tenant_id = public.core_tenant($3) and title_id = $4
+                where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3) and title_id = $4
             ) sub
-            where t.tenant_id = public.core_tenant($3) and t.id = $4
+            where t.tenant_id = public.core_tenant($3) and t.company_uuid = public.core_company($3) and t.id = $4
             """);
         updTitle.Parameters.AddWithValue(tx.Now);
         updTitle.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
@@ -845,7 +845,7 @@ public static class FinanceEndpoints
                 select account_id, direction, amount, description, kind, category_id, cost_center_id, partner_id,
                        installment_id, transfer_id, cash_session_id, principal_amount, interest_amount, fine_amount,
                        discount_amount, reversed_at
-                from financial_transaction where tenant_id = public.core_tenant($1) and id = $2 for update
+                from financial_transaction where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 for update
                 """))
             {
                 sel.Parameters.AddWithValue(caller.CompanyId);
@@ -891,7 +891,7 @@ public static class FinanceEndpoints
                 CashSessionId: cashSessionId,
                 ReversalOf: id), ct);
 
-            await using (var mark = tx.CreateCommand("update financial_transaction set reversed_at = $1 where tenant_id = public.core_tenant($2) and id = $3"))
+            await using (var mark = tx.CreateCommand("update financial_transaction set reversed_at = $1 where tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and id = $3"))
             {
                 mark.Parameters.AddWithValue(tx.Now);
                 mark.Parameters.AddWithValue(caller.CompanyId);
@@ -902,7 +902,7 @@ public static class FinanceEndpoints
             if (kind == "settlement" && installmentId.HasValue)
             {
                 Guid? titleId = null;
-                await using (var tidCmd = tx.CreateCommand("select title_id from active_financial_installment where tenant_id = public.core_tenant($1) and id = $2 for update"))
+                await using (var tidCmd = tx.CreateCommand("select title_id from active_financial_installment where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 for update"))
                 {
                     tidCmd.Parameters.AddWithValue(caller.CompanyId);
                     tidCmd.Parameters.AddWithValue(installmentId.Value);
@@ -925,7 +925,7 @@ public static class FinanceEndpoints
                             end,
                             paid_at = case when greatest(paid_amount - $1, 0) = 0 then null else paid_at end,
                             updated_at = $5, updated_by = $6
-                        where tenant_id = public.core_tenant($7) and id = $8
+                        where tenant_id = public.core_tenant($7) and company_uuid = public.core_company($7) and id = $8
                         """))
                     {
                         updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(principal ?? 0m));
@@ -959,7 +959,7 @@ public static class FinanceEndpoints
     private static async Task<FinancialTransactionResponse?> FindTransactionAsync(DbSession db, string tenantId, Guid id, CancellationToken ct) =>
         await db.ReadAsync(tenantId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand($"select {TransactionSelectCols} from financial_transaction where tenant_id = public.core_tenant($1) and id = $2", conn);
+            await using var cmd = new NpgsqlCommand($"select {TransactionSelectCols} from financial_transaction where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn);
             cmd.Parameters.AddWithValue(tenantId);
             cmd.Parameters.AddWithValue(id);
             await using var r = await cmd.ExecuteReaderAsync(token);
@@ -1023,7 +1023,7 @@ public static class FinanceEndpoints
 
     private static async Task RequireCategoryKindAsync(DbWriteTx tx, Guid categoryId, string expectedKind, string field, CancellationToken ct)
     {
-        await using var cmd = tx.CreateCommand("select kind from active_financial_category where tenant_id = public.core_tenant($1) and id = $2");
+        await using var cmd = tx.CreateCommand("select kind from active_financial_category where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2");
         cmd.Parameters.AddWithValue(tx.TenantId);
         cmd.Parameters.AddWithValue(categoryId);
         var kind = await cmd.ExecuteScalarAsync(ct) as string;
@@ -1270,7 +1270,7 @@ public static class FinanceEndpoints
 
             if (dueFrom.HasValue || dueTo.HasValue || overdue)
             {
-                where.Push(" and exists (select 1 from active_financial_installment fi where fi.tenant_id = financial_title.tenant_id and fi.title_id = financial_title.id");
+                where.Push(" and exists (select 1 from active_financial_installment fi where fi.company_uuid = financial_title.company_uuid and fi.title_id = financial_title.id");
                 if (dueFrom.HasValue) where.Push(" and fi.due_date >= ").Bind(dueFrom.Value);
                 if (dueTo.HasValue) where.Push(" and fi.due_date <= ").Bind(dueTo.Value);
                 if (overdue) where.Push(" and fi.status in ('open', 'partial') and fi.due_date < ").Bind(TodayLocal());
@@ -1356,7 +1356,7 @@ public static class FinanceEndpoints
             await using (var cmd = tx.CreateCommand("""
                 select id, account_id, direction, amount, description
                 from financial_transaction
-                where tenant_id = public.core_tenant($1) and transfer_id = $2 and reversed_at is null and reversal_of is null
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and transfer_id = $2 and reversed_at is null and reversal_of is null
                 order by id for update
                 """))
             {
@@ -1380,7 +1380,7 @@ public static class FinanceEndpoints
                     TransferId: record.Id,
                     ReversalOf: t.Id), ct);
 
-                await using var mark = tx.CreateCommand("update financial_transaction set reversed_at = $1 where tenant_id = public.core_tenant($2) and id = $3");
+                await using var mark = tx.CreateCommand("update financial_transaction set reversed_at = $1 where tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and id = $3");
                 mark.Parameters.AddWithValue(tx.Now);
                 mark.Parameters.AddWithValue(tx.TenantId);
                 mark.Parameters.AddWithValue(t.Id);

@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("attachment");
         table.ToTable("attachment");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<string>("entity_type").HasColumnType("character varying(40)").IsRequired();
         table.Property<Guid>("entity_id").HasColumnType("uuid").IsRequired();
@@ -24,9 +24,14 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_attachment");
+        table.HasKey("company_uuid", "id").HasName("pk_attachment");
         table.ToTable(t => t.HasCheckConstraint("ck_attachment_kind", "(kind in ('document', 'photo', 'other'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "entity_type", "entity_id" }, "ix_attachment_entity");
+        table.HasIndex(new[] { "company_uuid", "entity_type", "entity_id" }, "ix_attachment_entity");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_attachment_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_attachment_tenant_company");
     }
 }

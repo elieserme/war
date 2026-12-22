@@ -124,7 +124,7 @@ public sealed class ApiBackgroundJobs : BackgroundService
             update active_sales_order o
             set status = 'expired', updated_at = now(), updated_by = null
             from public.company c
-            where o.tenant_id = c.tenant_id and c.status = 'active' and c.deleted_at is null
+            where o.company_uuid = c.company_uuid and c.status = 'active' and c.deleted_at is null
               and o.deleted_at is null and o.status = 'quote'
               and valid_until is not null
               and valid_until < (now() at time zone 'America/Sao_Paulo')::date
@@ -153,10 +153,10 @@ public sealed class ApiBackgroundJobs : BackgroundService
     private async Task<int> MonitorCertificatesAsync(NpgsqlConnection conn, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand("""
-            select f.tenant_id::text,
+            select f.company_uuid::text,
                    greatest(0, extract(day from (certificate_valid_until - now()))::int) as days_left
             from fiscal_settings f, public.company c
-            where f.tenant_id = c.tenant_id and c.deleted_at is null and c.status = 'active'
+            where f.company_uuid = c.company_uuid and c.deleted_at is null and c.status = 'active'
               and f.deleted_at is null and certificate_valid_until is not null
               and certificate_valid_until <= now() + interval '30 days'
             """, conn);

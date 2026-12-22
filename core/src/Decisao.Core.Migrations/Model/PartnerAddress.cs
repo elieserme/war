@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("partner_address");
         table.ToTable("partner_address");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<Guid>("partner_id").HasColumnType("uuid").IsRequired();
         table.Property<string>("kind").HasColumnType("character varying(20)").IsRequired();
@@ -26,9 +26,14 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_partner_address");
+        table.HasKey("company_uuid", "id").HasName("pk_partner_address");
         table.ToTable(t => t.HasCheckConstraint("ck_partner_address_kind", "(kind in ('main', 'billing', 'shipping', 'other'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "partner_id" }, "ix_partner_address_partner_id");
+        table.HasIndex(new[] { "company_uuid", "partner_id" }, "ix_partner_address_partner_id");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_partner_address_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_partner_address_tenant_company");
     }
 }

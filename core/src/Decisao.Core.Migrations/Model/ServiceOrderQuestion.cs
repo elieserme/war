@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("service_order_question");
         table.ToTable("service_order_question");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<string>("question").HasColumnType("character varying(500)").IsRequired();
         table.Property<string>("answer_type").HasColumnType("character varying(10)").IsRequired().HasDefaultValueSql("'text'");
@@ -20,9 +20,14 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_service_order_question");
+        table.HasKey("company_uuid", "id").HasName("pk_service_order_question");
         table.ToTable(t => t.HasCheckConstraint("ck_service_order_question_answer_type", "(answer_type in ('text', 'yes_no', 'choice'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "position" }, "ix_service_order_question_position");
+        table.HasIndex(new[] { "company_uuid", "position" }, "ix_service_order_question_position");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_service_order_question_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_service_order_question_tenant_company");
     }
 }

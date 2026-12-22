@@ -125,14 +125,14 @@ public static class DashboardEndpoints
                 var topQb = BuildSalesWhere("""
                     select i.product_id, p.sku, p.name, sum(i.quantity), sum(i.total)
                     from active_sales_order_item i
-                    join active_sales_order o on o.tenant_id = i.tenant_id and o.id = i.sales_order_id
-                    join active_product p on p.tenant_id = i.tenant_id and p.id = i.product_id
+                    join active_sales_order o on o.company_uuid = i.company_uuid and o.id = i.sales_order_id
+                    join active_product p on p.company_uuid = i.company_uuid and p.id = i.product_id
                     """, caller, from, to, storeId);
                 topQb.Push(" group by i.product_id, p.sku, p.name order by sum(i.total) desc limit 10");
                 batch.BatchCommands.Add(topQb.BuildBatchCommand());
 
                 var revQb = new SqlQueryBuilder("select count(*) from active_sales_order o where o.tenant_id = ")
-                    .BindTenant(caller).Push(" and o.stock_review = true and o.status <> 'cancelled'");
+                    .BindTenant(caller, "o.").Push(" and o.stock_review = true and o.status <> 'cancelled'");
                 if (storeId.HasValue) revQb.Push(" and o.store_id = ").Bind(storeId.Value);
                 else if (caller.HasStoreRestriction) revQb.Push(" and o.store_id = any(").Bind(caller.Access.StoreIds).Push(")");
                 if (!caller.Can("sales.view_all")) revQb.Push(" and o.seller_id = ").Bind(caller.UserId);
@@ -159,8 +159,8 @@ public static class DashboardEndpoints
                            coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'payable' and i.due_date = $2), 0),
                            coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'payable' and i.due_date < $2), 0)
                     from active_financial_installment i
-                    join active_financial_title t on t.tenant_id = i.tenant_id and t.id = i.title_id
-                    where i.tenant_id = public.core_tenant($1) and i.status in ('open', 'partial')
+                    join active_financial_title t on t.company_uuid = i.company_uuid and t.id = i.title_id
+                    where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1) and i.status in ('open', 'partial')
                     """);
                 fCmd.Parameters.AddWithValue(caller.CompanyId);
                 fCmd.Parameters.AddWithValue(today);
@@ -172,7 +172,7 @@ public static class DashboardEndpoints
                 var bCmd = new NpgsqlBatchCommand("""
                     select id, name, kind, current_balance
                     from active_financial_account
-                    where tenant_id = public.core_tenant($1) and active
+                    where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and active
                     order by name, id
                     """);
                 bCmd.Parameters.AddWithValue(caller.CompanyId);
@@ -184,10 +184,10 @@ public static class DashboardEndpoints
                 var qb = new SqlQueryBuilder("""
                     select count(*) from active_product p
                     where p.tenant_id = 
-                    """).BindTenant(caller)
-                    .Push(" and p.active and p.controls_stock and p.min_stock > 0 and coalesce((select sum(b.quantity) from stock_balance b where b.tenant_id = p.tenant_id and b.product_id = p.id");
+                    """).BindTenant(caller, "p.")
+                    .Push(" and p.active and p.controls_stock and p.min_stock > 0 and coalesce((select sum(b.quantity) from stock_balance b where b.company_uuid = p.company_uuid and b.product_id = p.id");
                 if (storeId.HasValue)
-                    qb.Push(" and b.warehouse_id in (select w.id from active_warehouse w where w.tenant_id = p.tenant_id and w.store_id = ").Bind(storeId.Value).Push(")");
+                    qb.Push(" and b.warehouse_id in (select w.id from active_warehouse w where w.company_uuid = p.company_uuid and w.store_id = ").Bind(storeId.Value).Push(")");
                 qb.Push("), 0) < p.min_stock");
                 batch.BatchCommands.Add(qb.BuildBatchCommand());
             }
@@ -357,7 +357,7 @@ public static class DashboardEndpoints
     {
         var startUtc = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3)).ToUniversalTime();
         var endUtc = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3)).ToUniversalTime();
-        var qb = new SqlQueryBuilder(selectFrom + " where o.tenant_id = ").BindTenant(caller)
+        var qb = new SqlQueryBuilder(selectFrom + " where o.tenant_id = ").BindTenant(caller, "o.")
             .Push(" and o.status = 'completed' and o.completed_at >= ").Bind(startUtc)
             .Push(" and o.completed_at < ").Bind(endUtc);
 

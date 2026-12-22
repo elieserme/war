@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("product");
         table.ToTable("product");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<string>("kind").HasColumnType("character varying(20)").IsRequired();
         table.Property<string>("sku").HasColumnType("character varying(60)").IsRequired();
@@ -48,19 +48,24 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_product");
+        table.HasKey("company_uuid", "id").HasName("pk_product");
         table.ToTable(t => t.HasCheckConstraint("ck_product_kind", "(kind in ('product', 'service'))"));
         table.ToTable(t => t.HasCheckConstraint("ck_product_origin", "(origin between 0 and 8)"));
         table.ToTable(t => t.HasCheckConstraint("ck_product_warranty_days", "(warranty_days >= 0)"));
         table.Property<string>("tracking").HasColumnType("character varying(10)").IsRequired().HasDefaultValueSql("'none'");
         table.ToTable(t => t.HasCheckConstraint("ck_product_tracking", "(tracking in ('none', 'serial', 'lot'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "category_id" }, "ix_product_category_id");
-        table.HasIndex(new[] { "tenant_id", "name" }, "ix_product_name");
-        table.HasIndex(new[] { "tenant_id", "brand_id" }, "ix_product_tenant_id_brand_id");
-        table.HasIndex(new[] { "tenant_id", "unit_id" }, "ix_product_tenant_id_unit_id");
-        table.HasIndex(new[] { "tenant_id", "barcode" }, "uq_product_barcode").IsUnique().HasFilter("deleted_at IS NULL");
-        table.HasIndex(new[] { "tenant_id", "sku" }, "uq_product_sku").IsUnique().HasFilter("deleted_at IS NULL");
-        table.HasIndex(new[] { "tenant_id", "updated_at", "id" }, "ix_product_sync");
+        table.HasIndex(new[] { "company_uuid", "category_id" }, "ix_product_category_id");
+        table.HasIndex(new[] { "company_uuid", "name" }, "ix_product_name");
+        table.HasIndex(new[] { "company_uuid", "brand_id" }, "ix_product_tenant_id_brand_id");
+        table.HasIndex(new[] { "company_uuid", "unit_id" }, "ix_product_tenant_id_unit_id");
+        table.HasIndex(new[] { "company_uuid", "barcode" }, "uq_product_barcode").IsUnique().HasFilter("deleted_at IS NULL");
+        table.HasIndex(new[] { "company_uuid", "sku" }, "uq_product_sku").IsUnique().HasFilter("deleted_at IS NULL");
+        table.HasIndex(new[] { "company_uuid", "updated_at", "id" }, "ix_product_sync");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_product_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_product_tenant_company");
     }
 }

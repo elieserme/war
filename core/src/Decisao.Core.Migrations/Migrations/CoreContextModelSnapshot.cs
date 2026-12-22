@@ -16,7 +16,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222180557_LogicalRecovery";
+    public override string LastMigrationId => "20261222183540_CompanyScope";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -57,7 +57,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("attachment", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -107,6 +107,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<int>("size_bytes")
                     .HasColumnType("integer");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<string>("thumb_path")
                     .HasColumnType("character varying(500)");
 
@@ -116,10 +120,12 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_attachment");
 
-                b.HasIndex(new[] { "tenant_id", "entity_type", "entity_id" }, "ix_attachment_entity");
+                b.HasIndex(new[] { "company_uuid", "entity_type", "entity_id" }, "ix_attachment_entity");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_attachment_tenant_company");
 
                 b.ToTable("attachment", t =>
                     {
@@ -129,7 +135,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("audit_logs", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -160,20 +166,26 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("old_values")
                     .HasColumnType("jsonb");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<Guid?>("user_id")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_audit_logs");
 
-                b.HasIndex(new[] { "tenant_id", "entity_name", "entity_id", "created_at" }, "ix_audit_logs_entity");
+                b.HasIndex(new[] { "company_uuid", "entity_name", "entity_id", "created_at" }, "ix_audit_logs_entity");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_audit_logs_tenant_company");
 
                 b.ToTable("audit_logs");
             });
 
         modelBuilder.Entity("audit_record", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<long>("revision_id")
@@ -195,17 +207,23 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<short>("rev_type")
                     .HasColumnType("smallint");
 
-                b.HasKey("tenant_id", "revision_id", "entity_type", "entity_id")
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.HasKey("company_uuid", "revision_id", "entity_type", "entity_id")
                     .HasName("pk_audit_record");
 
-                b.HasIndex(new[] { "tenant_id", "entity_type", "entity_id", "revision_id" }, "ix_audit_record_entity");
+                b.HasIndex(new[] { "company_uuid", "entity_type", "entity_id", "revision_id" }, "ix_audit_record_entity");
 
-                b.HasIndex(new[] { "tenant_id", "entity_type", "rev_type" }, "ix_audit_record_rev_type");
+                b.HasIndex(new[] { "company_uuid", "entity_type", "rev_type" }, "ix_audit_record_rev_type");
 
-                b.HasIndex(new[] { "tenant_id", "revision_id" }, "ix_audit_record_sync_delete")
+                b.HasIndex(new[] { "company_uuid", "revision_id" }, "ix_audit_record_sync_delete")
                     .HasFilter("rev_type = 2");
 
-                b.HasIndex(new[] { "tenant_id", "entity_type", "revision_id" }, "ix_audit_record_trash")
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_audit_record_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "entity_type", "revision_id" }, "ix_audit_record_trash")
                     .IsDescending(false, false, true)
                     .HasFilter("rev_type = 2");
 
@@ -217,7 +235,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("audit_revision", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 var id = b.Property<long>("id")
@@ -229,23 +247,29 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("deleted_at")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<long>("timestamp")
                     .HasColumnType("bigint");
 
                 b.Property<Guid?>("user_id")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_audit_revision");
 
-                b.HasIndex(new[] { "tenant_id", "user_id" }, "ix_audit_revision_user_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_audit_revision_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "user_id" }, "ix_audit_revision_user_id");
 
                 b.ToTable("audit_revision");
             });
 
         modelBuilder.Entity("brand", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -264,16 +288,22 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(255)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_brand");
 
-                b.HasIndex(new[] { "tenant_id", "name" }, "uq_brand_name")
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_brand_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "name" }, "uq_brand_name")
                     .IsUnique()
                     .HasFilter("deleted_at IS NULL");
 
@@ -282,7 +312,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("brand_model", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -310,18 +340,24 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(position);
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_brand_model");
 
-                b.HasIndex(new[] { "tenant_id", "brand_id" }, "ix_brand_model_brand_id");
+                b.HasIndex(new[] { "company_uuid", "brand_id" }, "ix_brand_model_brand_id");
 
-                b.HasIndex(new[] { "tenant_id", "name", "brand_id" }, "uq_brand_model_name_brand_id")
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_brand_model_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "name", "brand_id" }, "uq_brand_model_name_brand_id")
                     .IsUnique()
                     .HasFilter("deleted_at IS NULL");
 
@@ -330,7 +366,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("cash_session", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -387,24 +423,30 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("store_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_cash_session");
 
-                b.HasIndex(new[] { "tenant_id", "operator_id", "status" }, "ix_cash_session_operator_id_status");
+                b.HasIndex(new[] { "company_uuid", "operator_id", "status" }, "ix_cash_session_operator_id_status");
 
-                b.HasIndex(new[] { "tenant_id", "updated_at", "id" }, "ix_cash_session_sync");
+                b.HasIndex(new[] { "company_uuid", "updated_at", "id" }, "ix_cash_session_sync");
 
-                b.HasIndex(new[] { "tenant_id", "financial_account_id" }, "ix_cash_session_tenant_id_financial_account_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_cash_session_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "store_id" }, "ix_cash_session_tenant_id_store_id");
+                b.HasIndex(new[] { "company_uuid", "financial_account_id" }, "ix_cash_session_tenant_id_financial_account_id");
 
-                b.HasIndex(new[] { "tenant_id", "operator_id", "store_id" }, "uq_cash_session_open")
+                b.HasIndex(new[] { "company_uuid", "store_id" }, "ix_cash_session_tenant_id_store_id");
+
+                b.HasIndex(new[] { "company_uuid", "operator_id", "store_id" }, "uq_cash_session_open")
                     .IsUnique()
                     .HasFilter("status = 'open'");
 
@@ -416,7 +458,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("color", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -438,16 +480,22 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("rgb")
                     .HasColumnType("character varying(9)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_color");
 
-                b.HasIndex(new[] { "tenant_id", "name" }, "uq_color_name")
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_color_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "name" }, "uq_color_name")
                     .IsUnique()
                     .HasFilter("deleted_at IS NULL");
 
@@ -473,6 +521,11 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("cnae")
                     .HasColumnType("character varying(7)");
+
+                b.Property<Guid>("company_uuid")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasDefaultValueSql("uuidv7()");
 
                 b.Property<string>("complement")
                     .HasColumnType("character varying(255)");
@@ -546,8 +599,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid>("tenant_id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid")
-                    .HasDefaultValueSql("uuidv7()");
+                    .HasColumnType("uuid");
 
                 b.Property<string>("terms_version")
                     .HasColumnType("character varying(20)");
@@ -570,6 +622,12 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("id")
                     .HasName("pk_company");
+
+                b.HasAlternateKey("company_uuid")
+                    .HasName("AK_company_tenant_id");
+
+                b.HasAlternateKey("tenant_id", "company_uuid")
+                    .HasName("ak_company_scope");
 
                 b.HasIndex(new[] { "last_access_at" }, "ix_company_last_access_at");
 
@@ -596,6 +654,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(14)");
 
+                b.Property<Guid>("company_uuid")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset>("created_at")
                     .HasColumnType("timestamp with time zone");
 
@@ -618,7 +680,9 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex(new[] { "invoice_id" }, "ix_company_credit_invoice_id");
 
-                b.HasIndex(new[] { "tenant_id", "company_id" }, "ix_company_credit_scope");
+                b.HasIndex(new[] { "company_uuid", "company_id" }, "ix_company_credit_scope");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_company_credit_tenant_company");
 
                 b.ToTable("company_credit", t =>
                     {
@@ -770,7 +834,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("contract_template", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -797,16 +861,22 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(255)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_contract_template");
 
-                b.HasIndex(new[] { "tenant_id", "kind" }, "uq_contract_template_kind")
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_contract_template_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "kind" }, "uq_contract_template_kind")
                     .IsUnique()
                     .HasFilter("deleted_at IS NULL");
 
@@ -818,7 +888,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("cost_center", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -843,14 +913,20 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(255)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_cost_center");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_cost_center_tenant_company");
 
                 b.ToTable("cost_center");
             });
@@ -961,7 +1037,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("document_sequence", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<string>("key")
@@ -980,8 +1056,14 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(10)");
 
-                b.HasKey("tenant_id", "key")
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.HasKey("company_uuid", "key")
                     .HasName("pk_document_sequence");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_document_sequence_tenant_company");
 
                 b.ToTable("document_sequence");
             });
@@ -1039,7 +1121,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("financial_account", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -1097,16 +1179,22 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("store_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_financial_account");
 
-                b.HasIndex(new[] { "tenant_id", "store_id" }, "ix_financial_account_tenant_id_store_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_financial_account_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "store_id" }, "ix_financial_account_tenant_id_store_id");
 
                 b.ToTable("financial_account", t =>
                     {
@@ -1116,7 +1204,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("financial_category", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -1154,16 +1242,22 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("parent_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_financial_category");
 
-                b.HasIndex(new[] { "tenant_id", "parent_id" }, "ix_financial_category_parent_id");
+                b.HasIndex(new[] { "company_uuid", "parent_id" }, "ix_financial_category_parent_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_financial_category_tenant_company");
 
                 b.ToTable("financial_category", t =>
                     {
@@ -1175,7 +1269,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("financial_installment", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -1233,6 +1327,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(10)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<Guid>("title_id")
                     .HasColumnType("uuid");
 
@@ -1242,14 +1340,16 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_financial_installment");
 
-                b.HasIndex(new[] { "tenant_id", "status", "due_date" }, "ix_financial_installment_status_due_date");
+                b.HasIndex(new[] { "company_uuid", "status", "due_date" }, "ix_financial_installment_status_due_date");
 
-                b.HasIndex(new[] { "tenant_id", "payment_method_id" }, "ix_financial_installment_tenant_id_payment_method_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_financial_installment_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "title_id" }, "ix_financial_installment_title_id");
+                b.HasIndex(new[] { "company_uuid", "payment_method_id" }, "ix_financial_installment_tenant_id_payment_method_id");
+
+                b.HasIndex(new[] { "company_uuid", "title_id" }, "ix_financial_installment_title_id");
 
                 b.ToTable("financial_installment", t =>
                     {
@@ -1259,7 +1359,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("financial_title", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -1336,6 +1436,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("store_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<decimal>("total_amount")
                     .HasColumnType("numeric(15,2)");
 
@@ -1345,20 +1449,22 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_financial_title");
 
-                b.HasIndex(new[] { "tenant_id", "partner_id" }, "ix_financial_title_partner_id");
+                b.HasIndex(new[] { "company_uuid", "partner_id" }, "ix_financial_title_partner_id");
 
-                b.HasIndex(new[] { "tenant_id", "source_type", "source_id" }, "ix_financial_title_source");
+                b.HasIndex(new[] { "company_uuid", "source_type", "source_id" }, "ix_financial_title_source");
 
-                b.HasIndex(new[] { "tenant_id", "category_id" }, "ix_financial_title_tenant_id_category_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_financial_title_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "cost_center_id" }, "ix_financial_title_tenant_id_cost_center_id");
+                b.HasIndex(new[] { "company_uuid", "category_id" }, "ix_financial_title_tenant_id_category_id");
 
-                b.HasIndex(new[] { "tenant_id", "store_id" }, "ix_financial_title_tenant_id_store_id");
+                b.HasIndex(new[] { "company_uuid", "cost_center_id" }, "ix_financial_title_tenant_id_cost_center_id");
 
-                b.HasIndex(new[] { "tenant_id", "number" }, "uq_financial_title_number")
+                b.HasIndex(new[] { "company_uuid", "store_id" }, "ix_financial_title_tenant_id_store_id");
+
+                b.HasIndex(new[] { "company_uuid", "number" }, "uq_financial_title_number")
                     .IsUnique();
 
                 b.ToTable("financial_title", t =>
@@ -1371,7 +1477,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("financial_transaction", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -1443,34 +1549,40 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("reversed_at")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateOnly>("transaction_date")
                     .HasColumnType("date");
 
                 b.Property<Guid?>("transfer_id")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_financial_transaction");
 
-                b.HasIndex(new[] { "tenant_id", "account_id", "transaction_date" }, "ix_financial_transaction_account_id_date")
+                b.HasIndex(new[] { "company_uuid", "account_id", "transaction_date" }, "ix_financial_transaction_account_id_date")
                     .IsDescending(false, false, true);
 
-                b.HasIndex(new[] { "tenant_id", "cash_session_id" }, "ix_financial_transaction_cash_session_id");
+                b.HasIndex(new[] { "company_uuid", "cash_session_id" }, "ix_financial_transaction_cash_session_id");
 
-                b.HasIndex(new[] { "tenant_id", "transaction_date", "id" }, "ix_financial_transaction_date")
+                b.HasIndex(new[] { "company_uuid", "transaction_date", "id" }, "ix_financial_transaction_date")
                     .IsDescending(false, true, true);
 
-                b.HasIndex(new[] { "tenant_id", "installment_id" }, "ix_financial_transaction_installment_id");
+                b.HasIndex(new[] { "company_uuid", "installment_id" }, "ix_financial_transaction_installment_id");
 
-                b.HasIndex(new[] { "tenant_id", "category_id" }, "ix_financial_transaction_tenant_id_category_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_financial_transaction_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "cost_center_id" }, "ix_financial_transaction_tenant_id_cost_center_id");
+                b.HasIndex(new[] { "company_uuid", "category_id" }, "ix_financial_transaction_tenant_id_category_id");
 
-                b.HasIndex(new[] { "tenant_id", "partner_id" }, "ix_financial_transaction_tenant_id_partner_id");
+                b.HasIndex(new[] { "company_uuid", "cost_center_id" }, "ix_financial_transaction_tenant_id_cost_center_id");
 
-                b.HasIndex(new[] { "tenant_id", "reversal_of" }, "ix_financial_transaction_tenant_id_reversal_of");
+                b.HasIndex(new[] { "company_uuid", "partner_id" }, "ix_financial_transaction_tenant_id_partner_id");
 
-                b.HasIndex(new[] { "tenant_id", "transfer_id" }, "ix_financial_transaction_transfer_id");
+                b.HasIndex(new[] { "company_uuid", "reversal_of" }, "ix_financial_transaction_tenant_id_reversal_of");
+
+                b.HasIndex(new[] { "company_uuid", "transfer_id" }, "ix_financial_transaction_transfer_id");
 
                 b.ToTable("financial_transaction", t =>
                     {
@@ -1482,7 +1594,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("financial_transfer", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -1506,6 +1618,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("from_account_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<Guid>("to_account_id")
                     .HasColumnType("uuid");
 
@@ -1518,12 +1634,14 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_financial_transfer");
 
-                b.HasIndex(new[] { "tenant_id", "from_account_id" }, "ix_financial_transfer_tenant_id_from_account_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_financial_transfer_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "to_account_id" }, "ix_financial_transfer_tenant_id_to_account_id");
+                b.HasIndex(new[] { "company_uuid", "from_account_id" }, "ix_financial_transfer_tenant_id_from_account_id");
+
+                b.HasIndex(new[] { "company_uuid", "to_account_id" }, "ix_financial_transfer_tenant_id_to_account_id");
 
                 b.ToTable("financial_transfer", t =>
                     {
@@ -1533,7 +1651,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("fiscal_document", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -1634,6 +1752,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(12)")
                     .HasDefaultValueSql("'pending'");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
@@ -1646,19 +1768,21 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("xml_path")
                     .HasColumnType("character varying(255)");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_fiscal_document");
 
-                b.HasIndex(new[] { "tenant_id", "created_at" }, "ix_fiscal_document_created_at");
+                b.HasIndex(new[] { "company_uuid", "created_at" }, "ix_fiscal_document_created_at");
 
                 b.HasIndex(new[] { "next_check_at" }, "ix_fiscal_document_next_check_at")
                     .HasFilter("(status)::text = ANY (ARRAY['pending'::text, 'cancelling'::text])");
 
-                b.HasIndex(new[] { "tenant_id", "kind", "environment", "series", "number" }, "uq_fiscal_document_number")
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_fiscal_document_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "kind", "environment", "series", "number" }, "uq_fiscal_document_number")
                     .IsUnique()
                     .HasFilter("((kind)::text = ANY (ARRAY['nfe'::text, 'nfce'::text])) AND ((status)::text <> ALL (ARRAY['rejected'::text, 'error'::text]))");
 
-                b.HasIndex(new[] { "tenant_id", "source_type", "source_id", "kind" }, "uq_fiscal_document_source")
+                b.HasIndex(new[] { "company_uuid", "source_type", "source_id", "kind" }, "uq_fiscal_document_source")
                     .IsUnique()
                     .HasFilter("(status)::text = ANY (ARRAY['pending'::text, 'authorized'::text, 'cancelling'::text])");
 
@@ -1676,7 +1800,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("fiscal_event", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -1743,6 +1867,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(12)")
                     .HasDefaultValueSql("'pending'");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<string>("text")
                     .IsRequired()
                     .HasColumnType("character varying(1000)");
@@ -1759,17 +1887,19 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<short?>("year")
                     .HasColumnType("smallint");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_fiscal_event");
 
-                b.HasIndex(new[] { "tenant_id", "created_at" }, "ix_fiscal_event_created_at");
+                b.HasIndex(new[] { "company_uuid", "created_at" }, "ix_fiscal_event_created_at");
 
-                b.HasIndex(new[] { "tenant_id", "document_id", "created_at" }, "ix_fiscal_event_document_id");
+                b.HasIndex(new[] { "company_uuid", "document_id", "created_at" }, "ix_fiscal_event_document_id");
 
-                b.HasIndex(new[] { "tenant_id", "kind", "created_at" }, "ix_fiscal_event_kind");
+                b.HasIndex(new[] { "company_uuid", "kind", "created_at" }, "ix_fiscal_event_kind");
 
                 b.HasIndex(new[] { "next_check_at" }, "ix_fiscal_event_next_check_at")
                     .HasFilter("(status)::text = 'pending'::text");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_fiscal_event_tenant_company");
 
                 b.ToTable("fiscal_event", t =>
                     {
@@ -1789,7 +1919,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("fiscal_settings", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset?>("acbr_synced_at")
@@ -1956,14 +2086,20 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasColumnType("smallint")
                     .HasDefaultValueSql("0");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id")
+                b.HasKey("company_uuid")
                     .HasName("pk_fiscal_settings");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_fiscal_settings_tenant_company");
 
                 b.ToTable("fiscal_settings", t =>
                     {
@@ -1977,7 +2113,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("inventory_count", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -2019,6 +2155,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(20)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
@@ -2028,14 +2168,16 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("warehouse_id")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_inventory_count");
 
-                b.HasIndex(new[] { "tenant_id", "category_id" }, "ix_inventory_count_tenant_id_category_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_inventory_count_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "warehouse_id" }, "ix_inventory_count_tenant_id_warehouse_id");
+                b.HasIndex(new[] { "company_uuid", "category_id" }, "ix_inventory_count_tenant_id_category_id");
 
-                b.HasIndex(new[] { "tenant_id", "number" }, "uq_inventory_count_number")
+                b.HasIndex(new[] { "company_uuid", "warehouse_id" }, "ix_inventory_count_tenant_id_warehouse_id");
+
+                b.HasIndex(new[] { "company_uuid", "number" }, "uq_inventory_count_number")
                     .IsUnique();
 
                 b.ToTable("inventory_count", t =>
@@ -2048,7 +2190,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("inventory_count_item", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -2081,20 +2223,26 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("product_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_inventory_count_item");
 
-                b.HasIndex(new[] { "tenant_id", "inventory_count_id" }, "ix_inventory_count_item_inventory_count_id");
+                b.HasIndex(new[] { "company_uuid", "inventory_count_id" }, "ix_inventory_count_item_inventory_count_id");
 
-                b.HasIndex(new[] { "tenant_id", "product_id" }, "ix_inventory_count_item_tenant_id_product_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_inventory_count_item_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "inventory_count_id", "product_id" }, "uq_inventory_count_item_count_product")
+                b.HasIndex(new[] { "company_uuid", "product_id" }, "ix_inventory_count_item_tenant_id_product_id");
+
+                b.HasIndex(new[] { "company_uuid", "inventory_count_id", "product_id" }, "uq_inventory_count_item_count_product")
                     .IsUnique()
                     .HasFilter("deleted_at IS NULL");
 
@@ -2115,6 +2263,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("company_id")
                     .IsRequired()
                     .HasColumnType("character varying(14)");
+
+                b.Property<Guid>("company_uuid")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset>("created_at")
                     .HasColumnType("timestamp with time zone");
@@ -2155,7 +2307,9 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.HasKey("id")
                     .HasName("pk_invitation");
 
-                b.HasIndex(new[] { "tenant_id", "company_id" }, "ix_invitation_scope");
+                b.HasIndex(new[] { "company_uuid", "company_id" }, "ix_invitation_scope");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_invitation_tenant_company");
 
                 b.HasIndex(new[] { "company_id", "email" }, "uq_invitation_pending")
                     .IsUnique()
@@ -2185,6 +2339,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("company_name")
                     .IsRequired()
                     .HasColumnType("character varying(255)");
+
+                b.Property<Guid>("company_uuid")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset>("created_at")
                     .HasColumnType("timestamp with time zone");
@@ -2266,9 +2424,11 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex(new[] { "plan_id" }, "ix_invoice_plan_id");
 
-                b.HasIndex(new[] { "tenant_id", "company_id" }, "ix_invoice_scope");
+                b.HasIndex(new[] { "company_uuid", "company_id" }, "ix_invoice_scope");
 
                 b.HasIndex(new[] { "status", "due_at" }, "ix_invoice_status");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_invoice_tenant_company");
 
                 b.HasIndex(new[] { "number" }, "uq_invoice_number")
                     .IsUnique();
@@ -2296,6 +2456,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<decimal>("amount")
                     .HasColumnType("numeric(12,2)");
 
+                b.Property<Guid>("company_uuid")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset>("created_at")
                     .HasColumnType("timestamp with time zone");
 
@@ -2320,7 +2484,9 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex(new[] { "invoice_id" }, "ix_invoice_refund_invoice_id");
 
-                b.HasIndex(new[] { "tenant_id", "invoice_id" }, "ix_invoice_refund_scope");
+                b.HasIndex(new[] { "company_uuid", "invoice_id" }, "ix_invoice_refund_scope");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_invoice_refund_tenant_company");
 
                 b.ToTable("invoice_refund", t =>
                     {
@@ -2330,7 +2496,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("membership", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -2366,6 +2532,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(20)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
@@ -2375,12 +2545,14 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("user_id")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_membership");
 
-                b.HasIndex(new[] { "tenant_id", "default_store_id" }, "ix_membership_tenant_id_default_store_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_membership_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "user_id" }, "uq_membership_user_id")
+                b.HasIndex(new[] { "company_uuid", "default_store_id" }, "ix_membership_tenant_id_default_store_id");
+
+                b.HasIndex(new[] { "company_uuid", "user_id" }, "uq_membership_user_id")
                     .IsUnique();
 
                 b.ToTable("membership", t =>
@@ -2391,7 +2563,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("membership_role", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("membership_id")
@@ -2403,17 +2575,23 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("deleted_at")
                     .HasColumnType("timestamp with time zone");
 
-                b.HasKey("tenant_id", "membership_id", "role_id")
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.HasKey("company_uuid", "membership_id", "role_id")
                     .HasName("pk_membership_role");
 
-                b.HasIndex(new[] { "tenant_id", "role_id" }, "ix_membership_role_role_id");
+                b.HasIndex(new[] { "company_uuid", "role_id" }, "ix_membership_role_role_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_membership_role_tenant_company");
 
                 b.ToTable("membership_role");
             });
 
         modelBuilder.Entity("membership_store", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("membership_id")
@@ -2425,17 +2603,23 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("deleted_at")
                     .HasColumnType("timestamp with time zone");
 
-                b.HasKey("tenant_id", "membership_id", "store_id")
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.HasKey("company_uuid", "membership_id", "store_id")
                     .HasName("pk_membership_store");
 
-                b.HasIndex(new[] { "tenant_id", "store_id" }, "ix_membership_store_store_id");
+                b.HasIndex(new[] { "company_uuid", "store_id" }, "ix_membership_store_store_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_membership_store_tenant_company");
 
                 b.ToTable("membership_store");
             });
 
         modelBuilder.Entity("nfce_station", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -2460,10 +2644,16 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<short>("series")
                     .HasColumnType("smallint");
 
-                b.HasKey("tenant_id", "id")
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_nfce_station");
 
-                b.HasIndex(new[] { "tenant_id", "series" }, "uq_nfce_station_series")
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_nfce_station_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "series" }, "uq_nfce_station_series")
                     .IsUnique();
 
                 b.ToTable("nfce_station", t =>
@@ -2474,7 +2664,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("partner", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -2547,6 +2737,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text[]");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<string>("trade_name")
                     .HasColumnType("character varying(255)");
 
@@ -2559,16 +2753,18 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("whatsapp")
                     .HasColumnType("character varying(20)");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_partner");
 
-                b.HasIndex(new[] { "tenant_id", "name" }, "ix_partner_name");
+                b.HasIndex(new[] { "company_uuid", "name" }, "ix_partner_name");
 
-                b.HasIndex(new[] { "tenant_id", "updated_at", "id" }, "ix_partner_sync");
+                b.HasIndex(new[] { "company_uuid", "updated_at", "id" }, "ix_partner_sync");
 
-                b.HasIndex(new[] { "tenant_id", "default_payment_term_id" }, "ix_partner_tenant_id_default_payment_term_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_partner_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "document" }, "uq_partner_document")
+                b.HasIndex(new[] { "company_uuid", "default_payment_term_id" }, "ix_partner_tenant_id_default_payment_term_id");
+
+                b.HasIndex(new[] { "company_uuid", "document" }, "uq_partner_document")
                     .IsUnique()
                     .HasFilter("deleted_at IS NULL");
 
@@ -2584,7 +2780,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("partner_address", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -2637,6 +2833,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(255)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
@@ -2646,10 +2846,12 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("zip_code")
                     .HasColumnType("character varying(8)");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_partner_address");
 
-                b.HasIndex(new[] { "tenant_id", "partner_id" }, "ix_partner_address_partner_id");
+                b.HasIndex(new[] { "company_uuid", "partner_id" }, "ix_partner_address_partner_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_partner_address_tenant_company");
 
                 b.ToTable("partner_address", t =>
                     {
@@ -2675,6 +2877,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("company_name")
                     .IsRequired()
                     .HasColumnType("character varying(255)");
+
+                b.Property<Guid>("company_uuid")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset>("created_at")
                     .HasColumnType("timestamp with time zone");
@@ -2704,7 +2910,9 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex(new[] { "payout_id" }, "ix_partner_commission_payout_id");
 
-                b.HasIndex(new[] { "tenant_id", "company_id" }, "ix_partner_commission_scope");
+                b.HasIndex(new[] { "company_uuid", "company_id" }, "ix_partner_commission_scope");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_partner_commission_tenant_company");
 
                 b.HasIndex(new[] { "invoice_id" }, "uq_partner_commission_invoice")
                     .IsUnique()
@@ -2718,7 +2926,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("partner_contact", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -2752,16 +2960,22 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("role")
                     .HasColumnType("character varying(255)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_partner_contact");
 
-                b.HasIndex(new[] { "tenant_id", "partner_id" }, "ix_partner_contact_partner_id");
+                b.HasIndex(new[] { "company_uuid", "partner_id" }, "ix_partner_contact_partner_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_partner_contact_tenant_company");
 
                 b.ToTable("partner_contact");
             });
@@ -2885,7 +3099,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("payment_method", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -2935,16 +3149,22 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<int>("sort_order")
                     .HasColumnType("integer");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_payment_method");
 
-                b.HasIndex(new[] { "tenant_id", "financial_account_id" }, "ix_payment_method_tenant_id_financial_account_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_payment_method_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "financial_account_id" }, "ix_payment_method_tenant_id_financial_account_id");
 
                 b.ToTable("payment_method", t =>
                     {
@@ -2954,7 +3174,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("payment_term", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -2980,14 +3200,20 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(255)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_payment_term");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_payment_term_tenant_company");
 
                 b.ToTable("payment_term");
             });
@@ -3607,7 +3833,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("product", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -3716,6 +3942,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text[]");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<string>("tracking")
                     .IsRequired()
                     .ValueGeneratedOnAdd()
@@ -3740,24 +3970,26 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<decimal?>("width_cm")
                     .HasColumnType("numeric(10,2)");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_product");
 
-                b.HasIndex(new[] { "tenant_id", "category_id" }, "ix_product_category_id");
+                b.HasIndex(new[] { "company_uuid", "category_id" }, "ix_product_category_id");
 
-                b.HasIndex(new[] { "tenant_id", "name" }, "ix_product_name");
+                b.HasIndex(new[] { "company_uuid", "name" }, "ix_product_name");
 
-                b.HasIndex(new[] { "tenant_id", "updated_at", "id" }, "ix_product_sync");
+                b.HasIndex(new[] { "company_uuid", "updated_at", "id" }, "ix_product_sync");
 
-                b.HasIndex(new[] { "tenant_id", "brand_id" }, "ix_product_tenant_id_brand_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_product_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "unit_id" }, "ix_product_tenant_id_unit_id");
+                b.HasIndex(new[] { "company_uuid", "brand_id" }, "ix_product_tenant_id_brand_id");
 
-                b.HasIndex(new[] { "tenant_id", "barcode" }, "uq_product_barcode")
+                b.HasIndex(new[] { "company_uuid", "unit_id" }, "ix_product_tenant_id_unit_id");
+
+                b.HasIndex(new[] { "company_uuid", "barcode" }, "uq_product_barcode")
                     .IsUnique()
                     .HasFilter("deleted_at IS NULL");
 
-                b.HasIndex(new[] { "tenant_id", "sku" }, "uq_product_sku")
+                b.HasIndex(new[] { "company_uuid", "sku" }, "uq_product_sku")
                     .IsUnique()
                     .HasFilter("deleted_at IS NULL");
 
@@ -3775,7 +4007,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("product_category", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -3813,18 +4045,24 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<int>("sort_order")
                     .HasColumnType("integer");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_product_category");
 
-                b.HasIndex(new[] { "tenant_id", "parent_id" }, "ix_product_category_parent_id");
+                b.HasIndex(new[] { "company_uuid", "parent_id" }, "ix_product_category_parent_id");
 
-                b.HasIndex(new[] { "tenant_id", "slug" }, "uq_product_category_slug")
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_product_category_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "slug" }, "uq_product_category_slug")
                     .IsUnique()
                     .HasFilter("deleted_at IS NULL");
 
@@ -3833,7 +4071,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("product_image", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -3860,23 +4098,29 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<int>("sort_order")
                     .HasColumnType("integer");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_product_image");
 
-                b.HasIndex(new[] { "tenant_id", "product_id" }, "ix_product_image_product_id");
+                b.HasIndex(new[] { "company_uuid", "product_id" }, "ix_product_image_product_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_product_image_tenant_company");
 
                 b.ToTable("product_image");
             });
 
         modelBuilder.Entity("purchase_order", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -3944,6 +4188,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("supplier_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<decimal>("total")
                     .HasColumnType("numeric(15,2)");
 
@@ -3956,18 +4204,20 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("warehouse_id")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_purchase_order");
 
-                b.HasIndex(new[] { "tenant_id", "supplier_id" }, "ix_purchase_order_supplier_id");
+                b.HasIndex(new[] { "company_uuid", "supplier_id" }, "ix_purchase_order_supplier_id");
 
-                b.HasIndex(new[] { "tenant_id", "payment_term_id" }, "ix_purchase_order_tenant_id_payment_term_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_purchase_order_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "store_id" }, "ix_purchase_order_tenant_id_store_id");
+                b.HasIndex(new[] { "company_uuid", "payment_term_id" }, "ix_purchase_order_tenant_id_payment_term_id");
 
-                b.HasIndex(new[] { "tenant_id", "warehouse_id" }, "ix_purchase_order_tenant_id_warehouse_id");
+                b.HasIndex(new[] { "company_uuid", "store_id" }, "ix_purchase_order_tenant_id_store_id");
 
-                b.HasIndex(new[] { "tenant_id", "number" }, "uq_purchase_order_number")
+                b.HasIndex(new[] { "company_uuid", "warehouse_id" }, "ix_purchase_order_tenant_id_warehouse_id");
+
+                b.HasIndex(new[] { "company_uuid", "number" }, "uq_purchase_order_number")
                     .IsUnique();
 
                 b.ToTable("purchase_order", t =>
@@ -3978,7 +4228,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("purchase_order_item", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -4018,6 +4268,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("supplier_sku")
                     .HasColumnType("character varying(60)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<decimal>("total")
                     .HasColumnType("numeric(15,2)");
 
@@ -4030,19 +4284,21 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_purchase_order_item");
 
-                b.HasIndex(new[] { "tenant_id", "purchase_order_id" }, "ix_purchase_order_item_purchase_order_id");
+                b.HasIndex(new[] { "company_uuid", "purchase_order_id" }, "ix_purchase_order_item_purchase_order_id");
 
-                b.HasIndex(new[] { "tenant_id", "product_id" }, "ix_purchase_order_item_tenant_id_product_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_purchase_order_item_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "product_id" }, "ix_purchase_order_item_tenant_id_product_id");
 
                 b.ToTable("purchase_order_item");
             });
 
         modelBuilder.Entity("purchase_receipt", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -4113,6 +4369,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("supplier_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<decimal>("total")
                     .HasColumnType("numeric(15,2)");
 
@@ -4125,24 +4385,26 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("warehouse_id")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_purchase_receipt");
 
-                b.HasIndex(new[] { "tenant_id", "purchase_order_id" }, "ix_purchase_receipt_purchase_order_id");
+                b.HasIndex(new[] { "company_uuid", "purchase_order_id" }, "ix_purchase_receipt_purchase_order_id");
 
-                b.HasIndex(new[] { "tenant_id", "financial_category_id" }, "ix_purchase_receipt_tenant_id_financial_category_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_purchase_receipt_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "payment_term_id" }, "ix_purchase_receipt_tenant_id_payment_term_id");
+                b.HasIndex(new[] { "company_uuid", "financial_category_id" }, "ix_purchase_receipt_tenant_id_financial_category_id");
 
-                b.HasIndex(new[] { "tenant_id", "supplier_id" }, "ix_purchase_receipt_tenant_id_supplier_id");
+                b.HasIndex(new[] { "company_uuid", "payment_term_id" }, "ix_purchase_receipt_tenant_id_payment_term_id");
 
-                b.HasIndex(new[] { "tenant_id", "warehouse_id" }, "ix_purchase_receipt_tenant_id_warehouse_id");
+                b.HasIndex(new[] { "company_uuid", "supplier_id" }, "ix_purchase_receipt_tenant_id_supplier_id");
 
-                b.HasIndex(new[] { "tenant_id", "invoice_key" }, "uq_purchase_receipt_invoice_key")
+                b.HasIndex(new[] { "company_uuid", "warehouse_id" }, "ix_purchase_receipt_tenant_id_warehouse_id");
+
+                b.HasIndex(new[] { "company_uuid", "invoice_key" }, "uq_purchase_receipt_invoice_key")
                     .IsUnique()
                     .HasFilter("invoice_key is not null and status <> 'cancelled' AND deleted_at IS NULL");
 
-                b.HasIndex(new[] { "tenant_id", "number" }, "uq_purchase_receipt_number")
+                b.HasIndex(new[] { "company_uuid", "number" }, "uq_purchase_receipt_number")
                     .IsUnique();
 
                 b.ToTable("purchase_receipt", t =>
@@ -4153,7 +4415,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("purchase_receipt_item", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -4202,6 +4464,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("receipt_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<decimal>("total")
                     .HasColumnType("numeric(15,2)");
 
@@ -4217,14 +4483,16 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_purchase_receipt_item");
 
-                b.HasIndex(new[] { "tenant_id", "receipt_id" }, "ix_purchase_receipt_item_receipt_id");
+                b.HasIndex(new[] { "company_uuid", "receipt_id" }, "ix_purchase_receipt_item_receipt_id");
 
-                b.HasIndex(new[] { "tenant_id", "product_id" }, "ix_purchase_receipt_item_tenant_id_product_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_purchase_receipt_item_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "purchase_order_item_id" }, "ix_purchase_receipt_item_tenant_id_purchase_order_item_id");
+                b.HasIndex(new[] { "company_uuid", "product_id" }, "ix_purchase_receipt_item_tenant_id_product_id");
+
+                b.HasIndex(new[] { "company_uuid", "purchase_order_item_id" }, "ix_purchase_receipt_item_tenant_id_purchase_order_item_id");
 
                 b.ToTable("purchase_receipt_item");
             });
@@ -4237,6 +4505,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("company_id")
                     .IsRequired()
                     .HasColumnType("character varying(14)");
+
+                b.Property<Guid>("company_uuid")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset>("created_at")
                     .HasColumnType("timestamp with time zone");
@@ -4277,7 +4549,9 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex(new[] { "family_id" }, "ix_refresh_token_family_id");
 
-                b.HasIndex(new[] { "tenant_id", "company_id" }, "ix_refresh_token_scope");
+                b.HasIndex(new[] { "company_uuid", "company_id" }, "ix_refresh_token_scope");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_refresh_token_tenant_company");
 
                 b.HasIndex(new[] { "user_id" }, "ix_refresh_token_user_id")
                     .HasFilter("revoked_at is null");
@@ -4290,7 +4564,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("role", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -4323,16 +4597,22 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text[]");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_role");
 
-                b.HasIndex(new[] { "tenant_id", "code" }, "uq_role_code")
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_role_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "code" }, "uq_role_code")
                     .IsUnique()
                     .HasFilter("deleted_at IS NULL");
 
@@ -4341,7 +4621,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("sales_order", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -4462,6 +4742,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<decimal>("subtotal")
                     .HasColumnType("numeric(15,2)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<decimal>("total")
                     .HasColumnType("numeric(15,2)");
 
@@ -4480,36 +4764,38 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("warehouse_id")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_sales_order");
 
-                b.HasIndex(new[] { "tenant_id", "cash_session_id" }, "ix_sales_order_cash_session_id");
+                b.HasIndex(new[] { "company_uuid", "cash_session_id" }, "ix_sales_order_cash_session_id");
 
-                b.HasIndex(new[] { "tenant_id", "completed_at" }, "ix_sales_order_completed_at")
+                b.HasIndex(new[] { "company_uuid", "completed_at" }, "ix_sales_order_completed_at")
                     .HasFilter("status = 'completed'");
 
-                b.HasIndex(new[] { "tenant_id", "customer_id" }, "ix_sales_order_customer_id");
+                b.HasIndex(new[] { "company_uuid", "customer_id" }, "ix_sales_order_customer_id");
 
-                b.HasIndex(new[] { "tenant_id", "issue_date" }, "ix_sales_order_issue_date")
+                b.HasIndex(new[] { "company_uuid", "issue_date" }, "ix_sales_order_issue_date")
                     .IsDescending(false, true);
 
-                b.HasIndex(new[] { "tenant_id", "valid_until" }, "ix_sales_order_quote_valid_until")
+                b.HasIndex(new[] { "company_uuid", "valid_until" }, "ix_sales_order_quote_valid_until")
                     .HasFilter("status = 'quote'");
 
-                b.HasIndex(new[] { "tenant_id", "seller_id" }, "ix_sales_order_seller_id");
+                b.HasIndex(new[] { "company_uuid", "seller_id" }, "ix_sales_order_seller_id");
 
-                b.HasIndex(new[] { "tenant_id", "status" }, "ix_sales_order_status");
+                b.HasIndex(new[] { "company_uuid", "status" }, "ix_sales_order_status");
 
-                b.HasIndex(new[] { "tenant_id", "store_id" }, "ix_sales_order_stock_review")
+                b.HasIndex(new[] { "company_uuid", "store_id" }, "ix_sales_order_stock_review")
                     .HasFilter("stock_review");
 
-                b.HasIndex(new[] { "tenant_id", "updated_at", "id" }, "ix_sales_order_sync");
+                b.HasIndex(new[] { "company_uuid", "updated_at", "id" }, "ix_sales_order_sync");
 
-                b.HasIndex(new[] { "tenant_id", "payment_term_id" }, "ix_sales_order_tenant_id_payment_term_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_sales_order_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "warehouse_id" }, "ix_sales_order_tenant_id_warehouse_id");
+                b.HasIndex(new[] { "company_uuid", "payment_term_id" }, "ix_sales_order_tenant_id_payment_term_id");
 
-                b.HasIndex(new[] { "tenant_id", "number" }, "uq_sales_order_number")
+                b.HasIndex(new[] { "company_uuid", "warehouse_id" }, "ix_sales_order_tenant_id_warehouse_id");
+
+                b.HasIndex(new[] { "company_uuid", "number" }, "uq_sales_order_number")
                     .IsUnique();
 
                 b.ToTable("sales_order", t =>
@@ -4522,7 +4808,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("sales_order_item", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -4574,6 +4860,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("sales_order_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<decimal>("total")
                     .HasColumnType("numeric(15,2)");
 
@@ -4592,19 +4882,21 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_sales_order_item");
 
-                b.HasIndex(new[] { "tenant_id", "product_id" }, "ix_sales_order_item_product_id");
+                b.HasIndex(new[] { "company_uuid", "product_id" }, "ix_sales_order_item_product_id");
 
-                b.HasIndex(new[] { "tenant_id", "sales_order_id" }, "ix_sales_order_item_sales_order_id");
+                b.HasIndex(new[] { "company_uuid", "sales_order_id" }, "ix_sales_order_item_sales_order_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_sales_order_item_tenant_company");
 
                 b.ToTable("sales_order_item");
             });
 
         modelBuilder.Entity("sales_order_payment", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -4649,25 +4941,31 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("sales_order_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_sales_order_payment");
 
-                b.HasIndex(new[] { "tenant_id", "sales_order_id" }, "ix_sales_order_payment_sales_order_id");
+                b.HasIndex(new[] { "company_uuid", "sales_order_id" }, "ix_sales_order_payment_sales_order_id");
 
-                b.HasIndex(new[] { "tenant_id", "payment_method_id" }, "ix_sales_order_payment_tenant_id_payment_method_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_sales_order_payment_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "payment_method_id" }, "ix_sales_order_payment_tenant_id_payment_method_id");
 
                 b.ToTable("sales_order_payment");
             });
 
         modelBuilder.Entity("service_order", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -4804,6 +5102,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("technician_signature_path")
                     .HasColumnType("character varying(255)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<decimal>("total")
                     .HasColumnType("numeric(15,2)");
 
@@ -4822,28 +5124,30 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<DateOnly?>("warranty_until")
                     .HasColumnType("date");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_service_order");
 
-                b.HasIndex(new[] { "tenant_id", "attendant_id" }, "ix_service_order_attendant_id");
+                b.HasIndex(new[] { "company_uuid", "attendant_id" }, "ix_service_order_attendant_id");
 
-                b.HasIndex(new[] { "tenant_id", "customer_id" }, "ix_service_order_customer_id");
+                b.HasIndex(new[] { "company_uuid", "customer_id" }, "ix_service_order_customer_id");
 
-                b.HasIndex(new[] { "tenant_id", "status" }, "ix_service_order_status");
+                b.HasIndex(new[] { "company_uuid", "status" }, "ix_service_order_status");
 
-                b.HasIndex(new[] { "tenant_id", "updated_at", "id" }, "ix_service_order_sync");
+                b.HasIndex(new[] { "company_uuid", "updated_at", "id" }, "ix_service_order_sync");
 
-                b.HasIndex(new[] { "tenant_id", "technician_id", "status" }, "ix_service_order_technician_id_status");
+                b.HasIndex(new[] { "company_uuid", "technician_id", "status" }, "ix_service_order_technician_id_status");
 
-                b.HasIndex(new[] { "tenant_id", "payment_term_id" }, "ix_service_order_tenant_id_payment_term_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_service_order_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "sales_order_id" }, "ix_service_order_tenant_id_sales_order_id");
+                b.HasIndex(new[] { "company_uuid", "payment_term_id" }, "ix_service_order_tenant_id_payment_term_id");
 
-                b.HasIndex(new[] { "tenant_id", "store_id" }, "ix_service_order_tenant_id_store_id");
+                b.HasIndex(new[] { "company_uuid", "sales_order_id" }, "ix_service_order_tenant_id_sales_order_id");
 
-                b.HasIndex(new[] { "tenant_id", "warehouse_id" }, "ix_service_order_tenant_id_warehouse_id");
+                b.HasIndex(new[] { "company_uuid", "store_id" }, "ix_service_order_tenant_id_store_id");
 
-                b.HasIndex(new[] { "tenant_id", "number" }, "uq_service_order_number")
+                b.HasIndex(new[] { "company_uuid", "warehouse_id" }, "ix_service_order_tenant_id_warehouse_id");
+
+                b.HasIndex(new[] { "company_uuid", "number" }, "uq_service_order_number")
                     .IsUnique();
 
                 b.ToTable("service_order", t =>
@@ -4860,7 +5164,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("service_order_answer", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -4896,18 +5200,24 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("service_order_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_service_order_answer");
 
-                b.HasIndex(new[] { "tenant_id", "question_id" }, "ix_service_order_answer_question_id");
+                b.HasIndex(new[] { "company_uuid", "question_id" }, "ix_service_order_answer_question_id");
 
-                b.HasIndex(new[] { "tenant_id", "service_order_id" }, "ix_service_order_answer_service_order_id");
+                b.HasIndex(new[] { "company_uuid", "service_order_id" }, "ix_service_order_answer_service_order_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_service_order_answer_tenant_company");
 
                 b.ToTable("service_order_answer", t =>
                     {
@@ -4917,7 +5227,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("service_order_equipment", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -4963,25 +5273,31 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("service_order_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_service_order_equipment");
 
-                b.HasIndex(new[] { "tenant_id", "serial_number" }, "ix_service_order_equipment_serial_number");
+                b.HasIndex(new[] { "company_uuid", "serial_number" }, "ix_service_order_equipment_serial_number");
 
-                b.HasIndex(new[] { "tenant_id", "service_order_id" }, "ix_service_order_equipment_service_order_id");
+                b.HasIndex(new[] { "company_uuid", "service_order_id" }, "ix_service_order_equipment_service_order_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_service_order_equipment_tenant_company");
 
                 b.ToTable("service_order_equipment");
             });
 
         modelBuilder.Entity("service_order_item", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -5034,6 +5350,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("technician_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<decimal>("total")
                     .HasColumnType("numeric(15,2)");
 
@@ -5049,12 +5369,14 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_service_order_item");
 
-                b.HasIndex(new[] { "tenant_id", "service_order_id" }, "ix_service_order_item_service_order_id");
+                b.HasIndex(new[] { "company_uuid", "service_order_id" }, "ix_service_order_item_service_order_id");
 
-                b.HasIndex(new[] { "tenant_id", "product_id" }, "ix_service_order_item_tenant_id_product_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_service_order_item_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "product_id" }, "ix_service_order_item_tenant_id_product_id");
 
                 b.ToTable("service_order_item", t =>
                     {
@@ -5064,7 +5386,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("service_order_payment", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -5111,25 +5433,31 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("service_order_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_service_order_payment");
 
-                b.HasIndex(new[] { "tenant_id", "service_order_id" }, "ix_service_order_payment_service_order_id");
+                b.HasIndex(new[] { "company_uuid", "service_order_id" }, "ix_service_order_payment_service_order_id");
 
-                b.HasIndex(new[] { "tenant_id", "payment_method_id" }, "ix_service_order_payment_tenant_id_payment_method_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_service_order_payment_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "payment_method_id" }, "ix_service_order_payment_tenant_id_payment_method_id");
 
                 b.ToTable("service_order_payment");
             });
 
         modelBuilder.Entity("service_order_question", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -5175,16 +5503,22 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasColumnType("boolean")
                     .HasDefaultValueSql("FALSE");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_service_order_question");
 
-                b.HasIndex(new[] { "tenant_id", "position" }, "ix_service_order_question_position");
+                b.HasIndex(new[] { "company_uuid", "position" }, "ix_service_order_question_position");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_service_order_question_tenant_company");
 
                 b.ToTable("service_order_question", t =>
                     {
@@ -5194,7 +5528,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("service_order_status_history", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -5221,21 +5555,27 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("service_order_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<string>("to_status")
                     .IsRequired()
                     .HasColumnType("character varying(20)");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_service_order_status_history");
 
-                b.HasIndex(new[] { "tenant_id", "service_order_id", "changed_at" }, "ix_service_order_status_history_service_order_id");
+                b.HasIndex(new[] { "company_uuid", "service_order_id", "changed_at" }, "ix_service_order_status_history_service_order_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_service_order_status_history_tenant_company");
 
                 b.ToTable("service_order_status_history");
             });
 
         modelBuilder.Entity("stock_balance", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -5259,20 +5599,26 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<decimal>("reserved_quantity")
                     .HasColumnType("numeric(15,4)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid>("warehouse_id")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_stock_balance");
 
-                b.HasIndex(new[] { "tenant_id", "updated_at", "id" }, "ix_stock_balance_sync");
+                b.HasIndex(new[] { "company_uuid", "updated_at", "id" }, "ix_stock_balance_sync");
 
-                b.HasIndex(new[] { "tenant_id", "warehouse_id" }, "ix_stock_balance_warehouse_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_stock_balance_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "product_id", "warehouse_id" }, "uq_stock_balance_product_id_warehouse_id")
+                b.HasIndex(new[] { "company_uuid", "warehouse_id" }, "ix_stock_balance_warehouse_id");
+
+                b.HasIndex(new[] { "company_uuid", "product_id", "warehouse_id" }, "uq_stock_balance_product_id_warehouse_id")
                     .IsUnique();
 
                 b.ToTable("stock_balance");
@@ -5280,7 +5626,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("stock_lot", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -5312,17 +5658,23 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("product_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_stock_lot");
 
-                b.HasIndex(new[] { "tenant_id", "code" }, "ix_stock_lot_code");
+                b.HasIndex(new[] { "company_uuid", "code" }, "ix_stock_lot_code");
 
-                b.HasIndex(new[] { "tenant_id", "expiration_date" }, "ix_stock_lot_expiration_date");
+                b.HasIndex(new[] { "company_uuid", "expiration_date" }, "ix_stock_lot_expiration_date");
 
-                b.HasIndex(new[] { "tenant_id", "product_id", "code" }, "uq_stock_lot_product_id_code")
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_stock_lot_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "product_id", "code" }, "uq_stock_lot_product_id_code")
                     .IsUnique();
 
                 b.ToTable("stock_lot", t =>
@@ -5333,7 +5685,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("stock_lot_balance", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -5351,20 +5703,26 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<decimal>("quantity")
                     .HasColumnType("numeric(15,4)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid>("warehouse_id")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_stock_lot_balance");
 
-                b.HasIndex(new[] { "tenant_id", "product_id", "warehouse_id" }, "ix_stock_lot_balance_product_id_warehouse_id");
+                b.HasIndex(new[] { "company_uuid", "product_id", "warehouse_id" }, "ix_stock_lot_balance_product_id_warehouse_id");
 
-                b.HasIndex(new[] { "tenant_id", "warehouse_id" }, "ix_stock_lot_balance_warehouse_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_stock_lot_balance_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "lot_id", "warehouse_id" }, "uq_stock_lot_balance_lot_id_warehouse_id")
+                b.HasIndex(new[] { "company_uuid", "warehouse_id" }, "ix_stock_lot_balance_warehouse_id");
+
+                b.HasIndex(new[] { "company_uuid", "lot_id", "warehouse_id" }, "uq_stock_lot_balance_lot_id_warehouse_id")
                     .IsUnique();
 
                 b.ToTable("stock_lot_balance");
@@ -5372,7 +5730,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("stock_movement", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -5422,6 +5780,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("source_type")
                     .HasColumnType("character varying(30)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<decimal>("total_cost")
                     .HasColumnType("numeric(15,2)");
 
@@ -5431,19 +5793,21 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("warehouse_id")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_stock_movement");
 
-                b.HasIndex(new[] { "tenant_id", "occurred_at", "id" }, "ix_stock_movement_occurred_at")
+                b.HasIndex(new[] { "company_uuid", "occurred_at", "id" }, "ix_stock_movement_occurred_at")
                     .IsDescending(false, true, true);
 
-                b.HasIndex(new[] { "tenant_id", "product_id", "occurred_at" }, "ix_stock_movement_product_id_occurred_at");
+                b.HasIndex(new[] { "company_uuid", "product_id", "occurred_at" }, "ix_stock_movement_product_id_occurred_at");
 
-                b.HasIndex(new[] { "tenant_id", "reversal_of" }, "ix_stock_movement_reversal_of");
+                b.HasIndex(new[] { "company_uuid", "reversal_of" }, "ix_stock_movement_reversal_of");
 
-                b.HasIndex(new[] { "tenant_id", "source_type", "source_id" }, "ix_stock_movement_source");
+                b.HasIndex(new[] { "company_uuid", "source_type", "source_id" }, "ix_stock_movement_source");
 
-                b.HasIndex(new[] { "tenant_id", "warehouse_id" }, "ix_stock_movement_tenant_id_warehouse_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_stock_movement_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "warehouse_id" }, "ix_stock_movement_tenant_id_warehouse_id");
 
                 b.ToTable("stock_movement", t =>
                     {
@@ -5455,7 +5819,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("stock_movement_lot", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -5473,12 +5837,18 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<decimal>("quantity")
                     .HasColumnType("numeric(15,4)");
 
-                b.HasKey("tenant_id", "id")
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_stock_movement_lot");
 
-                b.HasIndex(new[] { "tenant_id", "lot_id" }, "ix_stock_movement_lot_lot_id");
+                b.HasIndex(new[] { "company_uuid", "lot_id" }, "ix_stock_movement_lot_lot_id");
 
-                b.HasIndex(new[] { "tenant_id", "movement_id" }, "ix_stock_movement_lot_movement_id");
+                b.HasIndex(new[] { "company_uuid", "movement_id" }, "ix_stock_movement_lot_movement_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_stock_movement_lot_tenant_company");
 
                 b.ToTable("stock_movement_lot", t =>
                     {
@@ -5488,7 +5858,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("stock_transfer", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -5523,6 +5893,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(20)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<Guid>("to_warehouse_id")
                     .HasColumnType("uuid");
 
@@ -5532,14 +5906,16 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_stock_transfer");
 
-                b.HasIndex(new[] { "tenant_id", "from_warehouse_id" }, "ix_stock_transfer_tenant_id_from_warehouse_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_stock_transfer_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "to_warehouse_id" }, "ix_stock_transfer_tenant_id_to_warehouse_id");
+                b.HasIndex(new[] { "company_uuid", "from_warehouse_id" }, "ix_stock_transfer_tenant_id_from_warehouse_id");
 
-                b.HasIndex(new[] { "tenant_id", "number" }, "uq_stock_transfer_number")
+                b.HasIndex(new[] { "company_uuid", "to_warehouse_id" }, "ix_stock_transfer_tenant_id_to_warehouse_id");
+
+                b.HasIndex(new[] { "company_uuid", "number" }, "uq_stock_transfer_number")
                     .IsUnique();
 
                 b.ToTable("stock_transfer", t =>
@@ -5550,7 +5926,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("stock_transfer_item", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -5577,6 +5953,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<decimal>("quantity")
                     .HasColumnType("numeric(15,4)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<Guid>("transfer_id")
                     .HasColumnType("uuid");
 
@@ -5586,19 +5966,21 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_stock_transfer_item");
 
-                b.HasIndex(new[] { "tenant_id", "product_id" }, "ix_stock_transfer_item_tenant_id_product_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_stock_transfer_item_tenant_company");
 
-                b.HasIndex(new[] { "tenant_id", "transfer_id" }, "ix_stock_transfer_item_transfer_id");
+                b.HasIndex(new[] { "company_uuid", "product_id" }, "ix_stock_transfer_item_tenant_id_product_id");
+
+                b.HasIndex(new[] { "company_uuid", "transfer_id" }, "ix_stock_transfer_item_transfer_id");
 
                 b.ToTable("stock_transfer_item");
             });
 
         modelBuilder.Entity("store", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -5661,6 +6043,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("street")
                     .HasColumnType("character varying(255)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
@@ -5670,14 +6056,16 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("zip_code")
                     .HasColumnType("character varying(8)");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_store");
 
-                b.HasIndex(new[] { "tenant_id" }, "uq_store_headquarters")
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_store_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid" }, "uq_store_headquarters")
                     .IsUnique()
                     .HasFilter("is_headquarters AND deleted_at IS NULL");
 
-                b.HasIndex(new[] { "tenant_id", "name" }, "uq_store_name")
+                b.HasIndex(new[] { "company_uuid", "name" }, "uq_store_name")
                     .IsUnique()
                     .HasFilter("deleted_at IS NULL");
 
@@ -5688,6 +6076,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
             {
                 b.Property<string>("company_id")
                     .HasColumnType("character varying(14)");
+
+                b.Property<Guid>("company_uuid")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset>("created_at")
                     .HasColumnType("timestamp with time zone");
@@ -5742,9 +6134,11 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex(new[] { "plan_id" }, "ix_subscription_plan_id");
 
-                b.HasIndex(new[] { "tenant_id", "company_id" }, "ix_subscription_scope");
+                b.HasIndex(new[] { "company_uuid", "company_id" }, "ix_subscription_scope");
 
                 b.HasIndex(new[] { "status" }, "ix_subscription_status");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_subscription_tenant_company");
 
                 b.ToTable("subscription", t =>
                     {
@@ -5757,6 +6151,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("support_attachment", b =>
             {
                 b.Property<Guid>("id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("company_uuid")
+                    .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
 
                 b.Property<string>("content_type")
@@ -5789,7 +6187,9 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex(new[] { "message_id" }, "ix_support_attachment_message_id");
 
-                b.HasIndex(new[] { "tenant_id", "message_id" }, "ix_support_attachment_scope");
+                b.HasIndex(new[] { "company_uuid", "message_id" }, "ix_support_attachment_scope");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_support_attachment_tenant_company");
 
                 b.ToTable("support_attachment");
             });
@@ -5814,6 +6214,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<Guid>("company_uuid")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset>("created_at")
                     .HasColumnType("timestamp with time zone");
 
@@ -5832,7 +6236,9 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex(new[] { "account_id" }, "ix_support_message_account_id");
 
-                b.HasIndex(new[] { "tenant_id", "ticket_id" }, "ix_support_message_scope");
+                b.HasIndex(new[] { "company_uuid", "ticket_id" }, "ix_support_message_scope");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_support_message_tenant_company");
 
                 b.HasIndex(new[] { "ticket_id", "created_at" }, "ix_support_message_ticket_id");
 
@@ -5865,6 +6271,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("company_id")
                     .IsRequired()
                     .HasColumnType("character varying(14)");
+
+                b.Property<Guid>("company_uuid")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset>("created_at")
                     .HasColumnType("timestamp with time zone");
@@ -5909,9 +6319,11 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex(new[] { "company_id", "last_message_at" }, "ix_support_ticket_company_id");
 
-                b.HasIndex(new[] { "tenant_id", "company_id" }, "ix_support_ticket_scope");
+                b.HasIndex(new[] { "company_uuid", "company_id" }, "ix_support_ticket_scope");
 
                 b.HasIndex(new[] { "status", "last_message_at" }, "ix_support_ticket_status");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_support_ticket_tenant_company");
 
                 b.HasIndex(new[] { "user_id" }, "ix_support_ticket_user_id");
 
@@ -5930,7 +6342,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("sync_device", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -5972,17 +6384,23 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("revoked_at")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<Guid>("user_id")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_sync_device");
 
-                b.HasIndex(new[] { "tenant_id", "user_id" }, "ix_sync_device_user_id");
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_sync_device_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "user_id" }, "ix_sync_device_user_id");
 
                 b.HasIndex(new[] { "user_id" }, "ix_sync_device_user_id1");
 
-                b.HasIndex(new[] { "tenant_id", "number" }, "uq_sync_device_number")
+                b.HasIndex(new[] { "company_uuid", "number" }, "uq_sync_device_number")
                     .IsUnique();
 
                 b.ToTable("sync_device", t =>
@@ -5993,9 +6411,29 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("tenant", b =>
+            {
+                b.Property<Guid>("id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("billing_company_id")
+                    .IsRequired()
+                    .HasColumnType("character varying(14)");
+
+                b.HasKey("id")
+                    .HasName("pk_tenant");
+
+                b.HasIndex("billing_company_id")
+                    .IsUnique()
+                    .HasDatabaseName("uq_tenant_billing_company");
+
+                b.ToTable("tenant");
+            });
+
         modelBuilder.Entity("unit", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -6021,16 +6459,22 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(255)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_unit");
 
-                b.HasIndex(new[] { "tenant_id", "code" }, "uq_unit_code")
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_unit_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "code" }, "uq_unit_code")
                     .IsUnique()
                     .HasFilter("deleted_at IS NULL");
 
@@ -6049,6 +6493,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("company_id")
                     .IsRequired()
                     .HasColumnType("character varying(14)");
+
+                b.Property<Guid>("company_uuid")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
                 b.Property<string[]>("roles")
                     .IsRequired()
@@ -6070,7 +6518,9 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex(new[] { "company_id" }, "ix_user_company_company_id");
 
-                b.HasIndex(new[] { "tenant_id", "company_id" }, "ix_user_company_scope");
+                b.HasIndex(new[] { "company_uuid", "company_id" }, "ix_user_company_scope");
+
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_user_company_tenant_company");
 
                 b.HasIndex(new[] { "user_id", "company_id" }, "uq_user_company_user_id_company_id")
                     .IsUnique();
@@ -6120,7 +6570,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("warehouse", b =>
             {
-                b.Property<Guid>("tenant_id")
+                b.Property<Guid>("company_uuid")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("id")
@@ -6155,20 +6605,26 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("store_id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
 
-                b.HasKey("tenant_id", "id")
+                b.HasKey("company_uuid", "id")
                     .HasName("pk_warehouse");
 
-                b.HasIndex(new[] { "tenant_id", "code" }, "uq_warehouse_code")
+                b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_warehouse_tenant_company");
+
+                b.HasIndex(new[] { "company_uuid", "code" }, "uq_warehouse_code")
                     .IsUnique()
                     .HasFilter("deleted_at IS NULL");
 
-                b.HasIndex(new[] { "tenant_id", "store_id" }, "uq_warehouse_default")
+                b.HasIndex(new[] { "company_uuid", "store_id" }, "uq_warehouse_default")
                     .IsUnique()
                     .HasFilter("is_default AND deleted_at IS NULL");
 
@@ -6179,116 +6635,190 @@ partial class CoreContextModelSnapshot : ModelSnapshot
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_attachment_tenant_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_attachment_tenant_company");
             });
 
         modelBuilder.Entity("audit_logs", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_audit_logs_company");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_audit_logs_tenant_company");
             });
 
         modelBuilder.Entity("audit_record", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_audit_record_tenant_id");
 
                 b.HasOne("audit_revision", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "revision_id")
+                    .HasForeignKey("company_uuid", "revision_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_audit_record_revision_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_audit_record_tenant_company");
             });
 
         modelBuilder.Entity("audit_revision", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_audit_revision_tenant_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_audit_revision_tenant_company");
             });
 
         modelBuilder.Entity("brand", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_brand_tenant_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_brand_tenant_company");
             });
 
         modelBuilder.Entity("brand_model", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_brand_model_tenant_id");
 
                 b.HasOne("brand", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "brand_id")
+                    .HasForeignKey("company_uuid", "brand_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_brand_model_brand_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_brand_model_tenant_company");
             });
 
         modelBuilder.Entity("cash_session", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_cash_session_tenant_id");
 
                 b.HasOne("financial_account", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "financial_account_id")
+                    .HasForeignKey("company_uuid", "financial_account_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_cash_session_financial_account_id");
 
                 b.HasOne("store", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "store_id")
+                    .HasForeignKey("company_uuid", "store_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_cash_session_store_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_cash_session_tenant_company");
             });
 
         modelBuilder.Entity("color", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_color_tenant_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_color_tenant_company");
+            });
+
+        modelBuilder.Entity("company", b =>
+            {
+                b.HasOne("tenant", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_company_tenant");
             });
 
         modelBuilder.Entity("company_credit", b =>
@@ -6311,6 +6841,14 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("invoice_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .HasConstraintName("fk_company_credit_invoice_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_company_credit_tenant_company");
             });
 
         modelBuilder.Entity("contact_message", b =>
@@ -6342,22 +6880,38 @@ partial class CoreContextModelSnapshot : ModelSnapshot
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_contract_template_tenant_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_contract_template_tenant_company");
             });
 
         modelBuilder.Entity("cost_center", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_cost_center_tenant_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_cost_center_tenant_company");
             });
 
         modelBuilder.Entity("custom_user", b =>
@@ -6373,272 +6927,368 @@ partial class CoreContextModelSnapshot : ModelSnapshot
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_document_sequence_tenant_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_document_sequence_tenant_company");
             });
 
         modelBuilder.Entity("financial_account", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_financial_account_tenant_id");
 
                 b.HasOne("store", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "store_id")
+                    .HasForeignKey("company_uuid", "store_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_financial_account_store_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_financial_account_tenant_company");
             });
 
         modelBuilder.Entity("financial_category", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_financial_category_tenant_id");
 
                 b.HasOne("financial_category", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "parent_id")
+                    .HasForeignKey("company_uuid", "parent_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_financial_category_parent_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_financial_category_tenant_company");
             });
 
         modelBuilder.Entity("financial_installment", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_financial_installment_tenant_id");
 
                 b.HasOne("payment_method", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "payment_method_id")
+                    .HasForeignKey("company_uuid", "payment_method_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_financial_installment_payment_method_id");
 
                 b.HasOne("financial_title", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "title_id")
+                    .HasForeignKey("company_uuid", "title_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_financial_installment_title_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_financial_installment_tenant_company");
             });
 
         modelBuilder.Entity("financial_title", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_financial_title_tenant_id");
 
                 b.HasOne("financial_category", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "category_id")
+                    .HasForeignKey("company_uuid", "category_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_financial_title_category_id");
 
                 b.HasOne("cost_center", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "cost_center_id")
+                    .HasForeignKey("company_uuid", "cost_center_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_financial_title_cost_center_id");
 
                 b.HasOne("partner", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "partner_id")
+                    .HasForeignKey("company_uuid", "partner_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_financial_title_partner_id");
 
                 b.HasOne("store", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "store_id")
+                    .HasForeignKey("company_uuid", "store_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_financial_title_store_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_financial_title_tenant_company");
             });
 
         modelBuilder.Entity("financial_transaction", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_financial_transaction_tenant_id");
 
                 b.HasOne("financial_account", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "account_id")
+                    .HasForeignKey("company_uuid", "account_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_financial_transaction_account_id");
 
                 b.HasOne("cash_session", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "cash_session_id")
+                    .HasForeignKey("company_uuid", "cash_session_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_financial_transaction_cash_session_id");
 
                 b.HasOne("financial_category", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "category_id")
+                    .HasForeignKey("company_uuid", "category_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_financial_transaction_category_id");
 
                 b.HasOne("cost_center", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "cost_center_id")
+                    .HasForeignKey("company_uuid", "cost_center_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_financial_transaction_cost_center_id");
 
                 b.HasOne("financial_installment", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "installment_id")
+                    .HasForeignKey("company_uuid", "installment_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_financial_transaction_installment_id");
 
                 b.HasOne("partner", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "partner_id")
+                    .HasForeignKey("company_uuid", "partner_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_financial_transaction_partner_id");
 
                 b.HasOne("financial_transaction", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "reversal_of")
+                    .HasForeignKey("company_uuid", "reversal_of")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_financial_transaction_reversal_of");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_financial_transaction_tenant_company");
             });
 
         modelBuilder.Entity("financial_transfer", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_financial_transfer_tenant_id");
 
                 b.HasOne("financial_account", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "from_account_id")
+                    .HasForeignKey("company_uuid", "from_account_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_financial_transfer_from_account_id");
 
                 b.HasOne("financial_account", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "to_account_id")
+                    .HasForeignKey("company_uuid", "to_account_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_financial_transfer_to_account_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_financial_transfer_tenant_company");
             });
 
         modelBuilder.Entity("fiscal_document", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_fiscal_document_tenant_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_fiscal_document_tenant_company");
             });
 
         modelBuilder.Entity("fiscal_event", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_fiscal_event_tenant_id");
 
                 b.HasOne("fiscal_document", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "document_id")
+                    .HasForeignKey("company_uuid", "document_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .HasConstraintName("fk_fiscal_event_document_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_fiscal_event_tenant_company");
             });
 
         modelBuilder.Entity("fiscal_settings", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_fiscal_settings_tenant_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_fiscal_settings_tenant_company");
             });
 
         modelBuilder.Entity("inventory_count", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_inventory_count_tenant_id");
 
                 b.HasOne("product_category", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "category_id")
+                    .HasForeignKey("company_uuid", "category_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_inventory_count_category_id");
 
                 b.HasOne("warehouse", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "warehouse_id")
+                    .HasForeignKey("company_uuid", "warehouse_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_inventory_count_warehouse_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_inventory_count_tenant_company");
             });
 
         modelBuilder.Entity("inventory_count_item", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_inventory_count_item_tenant_id");
 
                 b.HasOne("inventory_count", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "inventory_count_id")
+                    .HasForeignKey("company_uuid", "inventory_count_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_inventory_count_item_inventory_count_id");
 
                 b.HasOne("product", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "product_id")
+                    .HasForeignKey("company_uuid", "product_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_inventory_count_item_product_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_inventory_count_item_tenant_company");
             });
 
         modelBuilder.Entity("invitation", b =>
@@ -6649,6 +7299,14 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_invitation_company_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_invitation_tenant_company");
             });
 
         modelBuilder.Entity("invoice", b =>
@@ -6659,6 +7317,14 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_invoice_plan_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_invoice_tenant_company");
             });
 
         modelBuilder.Entity("invoice_refund", b =>
@@ -6675,119 +7341,175 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_invoice_refund_invoice_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_invoice_refund_tenant_company");
             });
 
         modelBuilder.Entity("membership", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_membership_tenant_id");
 
                 b.HasOne("store", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "default_store_id")
+                    .HasForeignKey("company_uuid", "default_store_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_membership_default_store_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_membership_tenant_company");
             });
 
         modelBuilder.Entity("membership_role", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_membership_role_tenant_id");
 
                 b.HasOne("membership", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "membership_id")
+                    .HasForeignKey("company_uuid", "membership_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_membership_role_membership_id");
 
                 b.HasOne("role", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "role_id")
+                    .HasForeignKey("company_uuid", "role_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_membership_role_role_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_membership_role_tenant_company");
             });
 
         modelBuilder.Entity("membership_store", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_membership_store_tenant_id");
 
                 b.HasOne("membership", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "membership_id")
+                    .HasForeignKey("company_uuid", "membership_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_membership_store_membership_id");
 
                 b.HasOne("store", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "store_id")
+                    .HasForeignKey("company_uuid", "store_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_membership_store_store_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_membership_store_tenant_company");
             });
 
         modelBuilder.Entity("nfce_station", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_nfce_station_tenant_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_nfce_station_tenant_company");
             });
 
         modelBuilder.Entity("partner", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_partner_tenant_id");
 
                 b.HasOne("payment_term", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "default_payment_term_id")
+                    .HasForeignKey("company_uuid", "default_payment_term_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_partner_default_payment_term_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_partner_tenant_company");
             });
 
         modelBuilder.Entity("partner_address", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_partner_address_tenant_id");
 
                 b.HasOne("partner", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "partner_id")
+                    .HasForeignKey("company_uuid", "partner_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_partner_address_partner_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_partner_address_tenant_company");
             });
 
         modelBuilder.Entity("partner_commission", b =>
@@ -6811,24 +7533,40 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("payout_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_partner_commission_payout_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_partner_commission_tenant_company");
             });
 
         modelBuilder.Entity("partner_contact", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_partner_contact_tenant_id");
 
                 b.HasOne("partner", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "partner_id")
+                    .HasForeignKey("company_uuid", "partner_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_partner_contact_partner_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_partner_contact_tenant_company");
             });
 
         modelBuilder.Entity("partner_payout", b =>
@@ -6861,28 +7599,44 @@ partial class CoreContextModelSnapshot : ModelSnapshot
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_payment_method_tenant_id");
 
                 b.HasOne("financial_account", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "financial_account_id")
+                    .HasForeignKey("company_uuid", "financial_account_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_payment_method_financial_account_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_payment_method_tenant_company");
             });
 
         modelBuilder.Entity("payment_term", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_payment_term_tenant_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_payment_term_tenant_company");
             });
 
         modelBuilder.Entity("platform_account", b =>
@@ -6927,202 +7681,258 @@ partial class CoreContextModelSnapshot : ModelSnapshot
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_product_tenant_id");
 
                 b.HasOne("brand", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "brand_id")
+                    .HasForeignKey("company_uuid", "brand_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_product_brand_id");
 
                 b.HasOne("product_category", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "category_id")
+                    .HasForeignKey("company_uuid", "category_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_product_category_id");
 
                 b.HasOne("unit", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "unit_id")
+                    .HasForeignKey("company_uuid", "unit_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_product_unit_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_product_tenant_company");
             });
 
         modelBuilder.Entity("product_category", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_product_category_tenant_id");
 
                 b.HasOne("product_category", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "parent_id")
+                    .HasForeignKey("company_uuid", "parent_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_product_category_parent_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_product_category_tenant_company");
             });
 
         modelBuilder.Entity("product_image", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_product_image_tenant_id");
 
                 b.HasOne("product", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "product_id")
+                    .HasForeignKey("company_uuid", "product_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_product_image_product_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_product_image_tenant_company");
             });
 
         modelBuilder.Entity("purchase_order", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_purchase_order_tenant_id");
 
                 b.HasOne("payment_term", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "payment_term_id")
+                    .HasForeignKey("company_uuid", "payment_term_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_purchase_order_payment_term_id");
 
                 b.HasOne("store", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "store_id")
+                    .HasForeignKey("company_uuid", "store_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_purchase_order_store_id");
 
                 b.HasOne("partner", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "supplier_id")
+                    .HasForeignKey("company_uuid", "supplier_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_purchase_order_supplier_id");
 
                 b.HasOne("warehouse", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "warehouse_id")
+                    .HasForeignKey("company_uuid", "warehouse_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_purchase_order_warehouse_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_purchase_order_tenant_company");
             });
 
         modelBuilder.Entity("purchase_order_item", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_purchase_order_item_tenant_id");
 
                 b.HasOne("product", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "product_id")
+                    .HasForeignKey("company_uuid", "product_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_purchase_order_item_product_id");
 
                 b.HasOne("purchase_order", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "purchase_order_id")
+                    .HasForeignKey("company_uuid", "purchase_order_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_purchase_order_item_purchase_order_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_purchase_order_item_tenant_company");
             });
 
         modelBuilder.Entity("purchase_receipt", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_purchase_receipt_tenant_id");
 
                 b.HasOne("financial_category", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "financial_category_id")
+                    .HasForeignKey("company_uuid", "financial_category_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_purchase_receipt_financial_category_id");
 
                 b.HasOne("payment_term", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "payment_term_id")
+                    .HasForeignKey("company_uuid", "payment_term_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_purchase_receipt_payment_term_id");
 
                 b.HasOne("purchase_order", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "purchase_order_id")
+                    .HasForeignKey("company_uuid", "purchase_order_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_purchase_receipt_purchase_order_id");
 
                 b.HasOne("partner", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "supplier_id")
+                    .HasForeignKey("company_uuid", "supplier_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_purchase_receipt_supplier_id");
 
                 b.HasOne("warehouse", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "warehouse_id")
+                    .HasForeignKey("company_uuid", "warehouse_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_purchase_receipt_warehouse_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_purchase_receipt_tenant_company");
             });
 
         modelBuilder.Entity("purchase_receipt_item", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_purchase_receipt_item_tenant_id");
 
                 b.HasOne("product", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "product_id")
+                    .HasForeignKey("company_uuid", "product_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_purchase_receipt_item_product_id");
 
                 b.HasOne("purchase_order_item", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "purchase_order_item_id")
+                    .HasForeignKey("company_uuid", "purchase_order_item_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_purchase_receipt_item_purchase_order_item_id");
 
                 b.HasOne("purchase_receipt", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "receipt_id")
+                    .HasForeignKey("company_uuid", "receipt_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_purchase_receipt_item_receipt_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_purchase_receipt_item_tenant_company");
             });
 
         modelBuilder.Entity("refresh_token", b =>
@@ -7140,468 +7950,628 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_refresh_token_user_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_refresh_token_tenant_company");
             });
 
         modelBuilder.Entity("role", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_role_tenant_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_role_tenant_company");
             });
 
         modelBuilder.Entity("sales_order", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_sales_order_tenant_id");
 
                 b.HasOne("cash_session", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "cash_session_id")
+                    .HasForeignKey("company_uuid", "cash_session_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_sales_order_cash_session_id");
 
                 b.HasOne("partner", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "customer_id")
+                    .HasForeignKey("company_uuid", "customer_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_sales_order_customer_id");
 
                 b.HasOne("payment_term", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "payment_term_id")
+                    .HasForeignKey("company_uuid", "payment_term_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_sales_order_payment_term_id");
 
                 b.HasOne("store", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "store_id")
+                    .HasForeignKey("company_uuid", "store_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_sales_order_store_id");
 
                 b.HasOne("warehouse", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "warehouse_id")
+                    .HasForeignKey("company_uuid", "warehouse_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_sales_order_warehouse_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_sales_order_tenant_company");
             });
 
         modelBuilder.Entity("sales_order_item", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_sales_order_item_tenant_id");
 
                 b.HasOne("product", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "product_id")
+                    .HasForeignKey("company_uuid", "product_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_sales_order_item_product_id");
 
                 b.HasOne("sales_order", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "sales_order_id")
+                    .HasForeignKey("company_uuid", "sales_order_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_sales_order_item_sales_order_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_sales_order_item_tenant_company");
             });
 
         modelBuilder.Entity("sales_order_payment", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_sales_order_payment_tenant_id");
 
                 b.HasOne("payment_method", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "payment_method_id")
+                    .HasForeignKey("company_uuid", "payment_method_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_sales_order_payment_payment_method_id");
 
                 b.HasOne("sales_order", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "sales_order_id")
+                    .HasForeignKey("company_uuid", "sales_order_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_sales_order_payment_sales_order_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_sales_order_payment_tenant_company");
             });
 
         modelBuilder.Entity("service_order", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_tenant_id");
 
                 b.HasOne("partner", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "customer_id")
+                    .HasForeignKey("company_uuid", "customer_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_customer_id");
 
                 b.HasOne("payment_term", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "payment_term_id")
+                    .HasForeignKey("company_uuid", "payment_term_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_service_order_payment_term_id");
 
                 b.HasOne("sales_order", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "sales_order_id")
+                    .HasForeignKey("company_uuid", "sales_order_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_service_order_sales_order_id");
 
                 b.HasOne("store", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "store_id")
+                    .HasForeignKey("company_uuid", "store_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_store_id");
 
                 b.HasOne("warehouse", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "warehouse_id")
+                    .HasForeignKey("company_uuid", "warehouse_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_warehouse_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_service_order_tenant_company");
             });
 
         modelBuilder.Entity("service_order_answer", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_answer_tenant_id");
 
                 b.HasOne("service_order_question", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "question_id")
+                    .HasForeignKey("company_uuid", "question_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_answer_question_id");
 
                 b.HasOne("service_order", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "service_order_id")
+                    .HasForeignKey("company_uuid", "service_order_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_answer_service_order_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_service_order_answer_tenant_company");
             });
 
         modelBuilder.Entity("service_order_equipment", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_equipment_tenant_id");
 
                 b.HasOne("service_order", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "service_order_id")
+                    .HasForeignKey("company_uuid", "service_order_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_equipment_service_order_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_service_order_equipment_tenant_company");
             });
 
         modelBuilder.Entity("service_order_item", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_item_tenant_id");
 
                 b.HasOne("product", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "product_id")
+                    .HasForeignKey("company_uuid", "product_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_item_product_id");
 
                 b.HasOne("service_order", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "service_order_id")
+                    .HasForeignKey("company_uuid", "service_order_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_item_service_order_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_service_order_item_tenant_company");
             });
 
         modelBuilder.Entity("service_order_payment", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_payment_tenant_id");
 
                 b.HasOne("payment_method", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "payment_method_id")
+                    .HasForeignKey("company_uuid", "payment_method_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_payment_payment_method_id");
 
                 b.HasOne("service_order", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "service_order_id")
+                    .HasForeignKey("company_uuid", "service_order_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_payment_service_order_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_service_order_payment_tenant_company");
             });
 
         modelBuilder.Entity("service_order_question", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_question_tenant_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_service_order_question_tenant_company");
             });
 
         modelBuilder.Entity("service_order_status_history", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_status_history_tenant_id");
 
                 b.HasOne("service_order", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "service_order_id")
+                    .HasForeignKey("company_uuid", "service_order_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_service_order_status_history_service_order_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_service_order_status_history_tenant_company");
             });
 
         modelBuilder.Entity("stock_balance", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_stock_balance_tenant_id");
 
                 b.HasOne("product", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "product_id")
+                    .HasForeignKey("company_uuid", "product_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_stock_balance_product_id");
 
                 b.HasOne("warehouse", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "warehouse_id")
+                    .HasForeignKey("company_uuid", "warehouse_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_stock_balance_warehouse_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_stock_balance_tenant_company");
             });
 
         modelBuilder.Entity("stock_lot", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_stock_lot_tenant_id");
 
                 b.HasOne("product", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "product_id")
+                    .HasForeignKey("company_uuid", "product_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_stock_lot_product_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_stock_lot_tenant_company");
             });
 
         modelBuilder.Entity("stock_lot_balance", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_stock_lot_balance_tenant_id");
 
                 b.HasOne("stock_lot", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "lot_id")
+                    .HasForeignKey("company_uuid", "lot_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_stock_lot_balance_lot_id");
 
                 b.HasOne("product", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "product_id")
+                    .HasForeignKey("company_uuid", "product_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_stock_lot_balance_product_id");
 
                 b.HasOne("warehouse", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "warehouse_id")
+                    .HasForeignKey("company_uuid", "warehouse_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_stock_lot_balance_warehouse_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_stock_lot_balance_tenant_company");
             });
 
         modelBuilder.Entity("stock_movement", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_stock_movement_tenant_id");
 
                 b.HasOne("product", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "product_id")
+                    .HasForeignKey("company_uuid", "product_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_stock_movement_product_id");
 
                 b.HasOne("stock_movement", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "reversal_of")
+                    .HasForeignKey("company_uuid", "reversal_of")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("fk_stock_movement_reversal_of");
 
                 b.HasOne("warehouse", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "warehouse_id")
+                    .HasForeignKey("company_uuid", "warehouse_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_stock_movement_warehouse_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_stock_movement_tenant_company");
             });
 
         modelBuilder.Entity("stock_movement_lot", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_stock_movement_lot_tenant_id");
 
                 b.HasOne("stock_lot", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "lot_id")
+                    .HasForeignKey("company_uuid", "lot_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_stock_movement_lot_lot_id");
 
                 b.HasOne("stock_movement", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "movement_id")
+                    .HasForeignKey("company_uuid", "movement_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_stock_movement_lot_movement_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_stock_movement_lot_tenant_company");
             });
 
         modelBuilder.Entity("stock_transfer", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_stock_transfer_tenant_id");
 
                 b.HasOne("warehouse", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "from_warehouse_id")
+                    .HasForeignKey("company_uuid", "from_warehouse_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_stock_transfer_from_warehouse_id");
 
                 b.HasOne("warehouse", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "to_warehouse_id")
+                    .HasForeignKey("company_uuid", "to_warehouse_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_stock_transfer_to_warehouse_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_stock_transfer_tenant_company");
             });
 
         modelBuilder.Entity("stock_transfer_item", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_stock_transfer_item_tenant_id");
 
                 b.HasOne("product", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "product_id")
+                    .HasForeignKey("company_uuid", "product_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_stock_transfer_item_product_id");
 
                 b.HasOne("stock_transfer", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "transfer_id")
+                    .HasForeignKey("company_uuid", "transfer_id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_stock_transfer_item_transfer_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_stock_transfer_item_tenant_company");
             });
 
         modelBuilder.Entity("store", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_store_tenant_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_store_tenant_company");
             });
 
         modelBuilder.Entity("subscription", b =>
@@ -7631,6 +8601,14 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_subscription_plan_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_subscription_tenant_company");
             });
 
         modelBuilder.Entity("support_attachment", b =>
@@ -7641,6 +8619,14 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_support_attachment_message_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_support_attachment_tenant_company");
             });
 
         modelBuilder.Entity("support_message", b =>
@@ -7663,6 +8649,14 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("user_id")
                     .OnDelete(DeleteBehavior.SetNull)
                     .HasConstraintName("fk_support_message_user_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_support_message_tenant_company");
             });
 
         modelBuilder.Entity("support_ticket", b =>
@@ -7691,14 +8685,22 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("user_id")
                     .OnDelete(DeleteBehavior.SetNull)
                     .HasConstraintName("fk_support_ticket_user_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_support_ticket_tenant_company");
             });
 
         modelBuilder.Entity("sync_device", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_sync_device_tenant_id");
@@ -7709,17 +8711,33 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_sync_device_user_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_sync_device_tenant_company");
             });
 
         modelBuilder.Entity("unit", b =>
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_unit_tenant_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_unit_tenant_company");
             });
 
         modelBuilder.Entity("user_company", b =>
@@ -7737,6 +8755,14 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_user_company_user_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_user_company_tenant_company");
             });
 
         modelBuilder.Entity("user_identity", b =>
@@ -7753,18 +8779,26 @@ partial class CoreContextModelSnapshot : ModelSnapshot
             {
                 b.HasOne("company", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id")
-                    .HasPrincipalKey("tenant_id")
+                    .HasForeignKey("company_uuid")
+                    .HasPrincipalKey("company_uuid")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_warehouse_tenant_id");
 
                 b.HasOne("store", null)
                     .WithMany()
-                    .HasForeignKey("tenant_id", "store_id")
+                    .HasForeignKey("company_uuid", "store_id")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_warehouse_store_id");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_warehouse_tenant_company");
             });
 #pragma warning restore 612, 618
     }

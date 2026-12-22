@@ -6,6 +6,12 @@ internal static partial class Schema
 {
     public static void Configure(ModelBuilder model)
     {
+        var tenant = model.Entity("tenant");
+        tenant.ToTable("tenant");
+        tenant.Property<Guid>("id").HasColumnType("uuid").IsRequired();
+        tenant.HasKey("id").HasName("pk_tenant");
+        tenant.Property<string>("billing_company_id").HasColumnType("character varying(14)").IsRequired();
+        tenant.HasIndex("billing_company_id").IsUnique().HasDatabaseName("uq_tenant_billing_company");
         Company(model);
         CompanyDeletion(model);
         EmailOutbox(model);

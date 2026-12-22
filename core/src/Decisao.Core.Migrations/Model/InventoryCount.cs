@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("inventory_count");
         table.ToTable("inventory_count");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<long>("number").HasColumnType("bigint").IsRequired();
         table.Property<string>("code").HasColumnType("character varying(20)").IsRequired();
@@ -23,12 +23,17 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_inventory_count");
+        table.HasKey("company_uuid", "id").HasName("pk_inventory_count");
         table.ToTable(t => t.HasCheckConstraint("ck_inventory_count_scope", "(scope in ('full', 'category', 'selected'))"));
         table.ToTable(t => t.HasCheckConstraint("ck_inventory_count_status", "(status in ('open', 'counting', 'closed', 'cancelled'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "category_id" }, "ix_inventory_count_tenant_id_category_id");
-        table.HasIndex(new[] { "tenant_id", "warehouse_id" }, "ix_inventory_count_tenant_id_warehouse_id");
-        table.HasIndex(new[] { "tenant_id", "number" }, "uq_inventory_count_number").IsUnique();
+        table.HasIndex(new[] { "company_uuid", "category_id" }, "ix_inventory_count_tenant_id_category_id");
+        table.HasIndex(new[] { "company_uuid", "warehouse_id" }, "ix_inventory_count_tenant_id_warehouse_id");
+        table.HasIndex(new[] { "company_uuid", "number" }, "uq_inventory_count_number").IsUnique();
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_inventory_count_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_inventory_count_tenant_company");
     }
 }
