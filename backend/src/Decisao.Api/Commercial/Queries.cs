@@ -30,7 +30,7 @@ internal sealed partial class CatalogService
     }
 
     /// <summary>Loads products with the requested catalog filters.</summary>
-    private async Task<IQueryable<Product>> Products()
+    internal async Task<IResult> Products()
     {
         var rows = Rows<Product>();
         if (Query("q")?.Trim() is { Length: > 0 } text)
@@ -58,54 +58,144 @@ internal sealed partial class CatalogService
             .Any(k => p.Key.StartsWith(k, StringComparison.OrdinalIgnoreCase) ||
                 p.Key == "sort" && p.Value.ToString().Contains(k, StringComparison.OrdinalIgnoreCase))))
             throw Problem(403, "forbidden");
-        return rows;
+        if (Filter("unitId") is Guid unit) rows = rows.Where(x => x.UnitId == unit);
+        if (Active is bool active) rows = rows.Where(x => x.Active == active);
+        var ordered = Query("sort") == "salePrice" ? rows.OrderBy(x => x.SalePrice) : rows.OrderBy(x => x.Name);
+        return await CatalogPage(ordered.ThenBy(x => x.Id), projectCosts: true);
     }
 
-    /// <summary>Returns a page of visible catalog data.</summary>
-    internal async Task<IResult> List<T>(string permission) where T : CatalogRow
+    private bool? Active => bool.TryParse(Query("active"), out var active) ? active : null;
+    private string? Code => Query("code")?.ToUpperInvariant();
+
+    internal Task<IResult> List(string permission, Func<CatalogService, Task<IResult>> select)
     {
         Require(permission + ".read");
-        IQueryable<T> query = Visible<T>();
-        if (typeof(T) == typeof(Product)) query = (IQueryable<T>)await Products();
-        if ((typeof(T) == typeof(PaymentMethod) || typeof(T) == typeof(ContractTemplate)) && Query("kind") is string methodKind)
-            query = query.Where(x => EF.Property<string>(x, "Kind") == methodKind);
-        if (typeof(T) == typeof(Partner))
-        {
-            var partners = Rows<Partner>();
-            if (Query("q") is string q)
-            {
-                var key = q.ToUpperInvariant();
-                partners = partners.Where(x => x.Name.ToUpper().Contains(key) ||
-                    x.Document != null && x.Document.Contains(key) || x.TradeName != null && x.TradeName.ToUpper().Contains(key));
-            }
-            if (bool.TryParse(Query("isCustomer"), out var customer)) partners = partners.Where(x => x.IsCustomer == customer);
-            if (bool.TryParse(Query("isSupplier"), out var supplier)) partners = partners.Where(x => x.IsSupplier == supplier);
-            query = (IQueryable<T>)partners;
-        }
-        foreach (var field in new[] { "ProductId", "VariantId", "PackageId", "PriceListId", "StoreId", "UnitId", "ParentId" })
-        {
-            var property = typeof(T).GetProperty(field);
-            if (property == null || Filter(JsonName(field)) is not Guid val) continue;
-            query = property.PropertyType == typeof(Guid)
-                ? query.Where(x => EF.Property<Guid>(x, field) == val)
-                : query.Where(x => EF.Property<Guid?>(x, field) == val);
-        }
-        if (Query("code") is string code && typeof(T).GetProperty("Code") != null)
-            query = query.Where(x => EF.Property<string>(x, "Code") == code.ToUpperInvariant());
-        if (typeof(T).GetProperty("Active") != null && bool.TryParse(Query("active"), out var active))
-            query = query.Where(x => EF.Property<bool>(x, "Active") == active);
-        query = query.AsNoTracking();
-        var ordered = Query("sort") == "salePrice" && typeof(T) == typeof(Product)
-            ? query.OrderBy(x => EF.Property<decimal>(x, "SalePrice")).ThenBy(x => x.Id)
-            : typeof(T).GetProperty("Name") != null
-                ? query.OrderBy(x => EF.Property<string>(x, "Name")).ThenBy(x => x.Id)
-                : query.OrderBy(x => x.Id);
-        var results = await QueryPageAsync(ordered);
+        return select(this);
+    }
+
+    private async Task<IResult> CatalogPage<T>(IOrderedQueryable<T> ordered, bool projectCosts = false) where T : CatalogRow
+    {
+        var results = await QueryPageAsync(ordered.AsNoTracking());
         var views = results.Select(x => CatalogWire.Render(x, Costs)).ToArray();
-        if (typeof(T) == typeof(Product)) await ProjectCosts(views);
+        if (projectCosts) await ProjectCosts(views);
         return Results.Ok(views);
     }
 
-    /// <summary>Converts a property name to its wire representation.</summary>
-    private static string JsonName(string name) => char.ToLowerInvariant(name[0]) + name[1..];
+    internal Task<IResult> ServiceOrderQuestions()
+    {
+        var rows = Rows<ServiceOrderQuestion>();
+        if (Active is bool active) rows = rows.Where(x => x.Active == active);
+        return CatalogPage(rows.OrderBy(x => x.Id));
+    }
+
+    internal Task<IResult> ContractTemplates()
+    {
+        var rows = Rows<ContractTemplate>();
+        if (Query("kind") is string kind) rows = rows.Where(x => x.Kind == kind);
+        return CatalogPage(rows.OrderBy(x => x.Name).ThenBy(x => x.Id));
+    }
+
+    internal Task<IResult> PaymentMethods()
+    {
+        var rows = Rows<PaymentMethod>();
+        if (Query("kind") is string kind) rows = rows.Where(x => x.Kind == kind);
+        if (Active is bool active) rows = rows.Where(x => x.Active == active);
+        return CatalogPage(rows.OrderBy(x => x.Name).ThenBy(x => x.Id));
+    }
+
+    internal Task<IResult> PaymentTerms()
+    {
+        var rows = Rows<PaymentTerm>();
+        if (Active is bool active) rows = rows.Where(x => x.Active == active);
+        return CatalogPage(rows.OrderBy(x => x.Name).ThenBy(x => x.Id));
+    }
+
+    internal Task<IResult> Units()
+    {
+        var rows = Rows<Unit>();
+        if (Code is string code) rows = rows.Where(x => x.Code == code);
+        return CatalogPage(rows.OrderBy(x => x.Id));
+    }
+
+    internal Task<IResult> Categories()
+    {
+        var rows = Rows<Category>();
+        if (Filter("parentId") is Guid parentId) rows = rows.Where(x => x.ParentId == parentId);
+        if (Active is bool active) rows = rows.Where(x => x.Active == active);
+        return CatalogPage(rows.OrderBy(x => x.Name).ThenBy(x => x.Id));
+    }
+
+    internal Task<IResult> Brands()
+    {
+        var rows = Rows<Brand>();
+        return CatalogPage(rows.OrderBy(x => x.Name).ThenBy(x => x.Id));
+    }
+
+    internal Task<IResult> Colors()
+    {
+        var rows = Rows<Color>();
+        return CatalogPage(rows.OrderBy(x => x.Name).ThenBy(x => x.Id));
+    }
+
+    internal Task<IResult> Sizes()
+    {
+        var rows = Rows<Size>();
+        return CatalogPage(rows.OrderBy(x => x.Name).ThenBy(x => x.Id));
+    }
+
+    internal Task<IResult> Variants()
+    {
+        var rows = Rows<Variant>();
+        if (Filter("productId") is Guid productId) rows = rows.Where(x => x.ProductId == productId);
+        if (Active is bool active) rows = rows.Where(x => x.Active == active);
+        return CatalogPage(rows.OrderBy(x => x.Id));
+    }
+
+    internal Task<IResult> Packages()
+    {
+        var rows = Rows<Package>();
+        if (Filter("variantId") is Guid variantId) rows = rows.Where(x => x.VariantId == variantId);
+        if (Filter("unitId") is Guid unitId) rows = rows.Where(x => x.UnitId == unitId);
+        return CatalogPage(rows.OrderBy(x => x.Id));
+    }
+
+    internal Task<IResult> Barcodes()
+    {
+        var rows = Rows<Barcode>();
+        if (Filter("packageId") is Guid packageId) rows = rows.Where(x => x.PackageId == packageId);
+        if (Code is string code) rows = rows.Where(x => x.Code == code);
+        return CatalogPage(rows.OrderBy(x => x.Id));
+    }
+
+    internal Task<IResult> PriceLists()
+    {
+        var rows = Rows<PriceList>();
+        if (Active is bool active) rows = rows.Where(x => x.Active == active);
+        return CatalogPage(rows.OrderBy(x => x.Name).ThenBy(x => x.Id));
+    }
+
+    internal Task<IResult> Prices()
+    {
+        var rows = VisiblePrices();
+        if (Filter("packageId") is Guid packageId) rows = rows.Where(x => x.PackageId == packageId);
+        if (Filter("priceListId") is Guid priceListId) rows = rows.Where(x => x.PriceListId == priceListId);
+        if (Filter("storeId") is Guid storeId) rows = rows.Where(x => x.StoreId == storeId);
+        return CatalogPage(rows.OrderBy(x => x.Id));
+    }
+
+    internal Task<IResult> Partners()
+    {
+        var rows = Rows<Partner>();
+        if (Query("q") is string q)
+        {
+            var key = q.ToUpperInvariant();
+            rows = rows.Where(x => x.Name.ToUpper().Contains(key) ||
+                x.Document != null && x.Document.Contains(key) || x.TradeName != null && x.TradeName.ToUpper().Contains(key));
+        }
+        if (bool.TryParse(Query("isCustomer"), out var customer)) rows = rows.Where(x => x.IsCustomer == customer);
+        if (bool.TryParse(Query("isSupplier"), out var supplier)) rows = rows.Where(x => x.IsSupplier == supplier);
+        if (Code is string code) rows = rows.Where(x => x.Code == code);
+        if (Active is bool active) rows = rows.Where(x => x.Active == active);
+        return CatalogPage(rows.OrderBy(x => x.Name).ThenBy(x => x.Id));
+    }
 }

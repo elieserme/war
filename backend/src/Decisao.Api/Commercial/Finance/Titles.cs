@@ -127,10 +127,6 @@ internal sealed partial class FinanceService
         installments = parts.OrderBy(x => x.Number).Select(x => PartView(x, t, parts.Length))
     };
 
-    /// <summary>Parses an optional finance date filter.</summary>
-    internal DateOnly? FinanceDate(string key) => Query(key) is not string raw ? null :
-        DateOnly.TryParseExact(raw, "yyyy-MM-dd", out var value) ? value : throw Problem(400, "bad_request");
-
     /// <summary>Restricts titles to the requested sources and finance scope.</summary>
     private IQueryable<FinanceTitle> TitleQuery(Guid? id)
     {

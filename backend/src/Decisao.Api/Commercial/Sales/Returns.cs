@@ -93,7 +93,7 @@ internal sealed partial class SalesService
     internal async Task<IResult> Commissions()
     {
         Require("reports.sales");
-        var (start, end) = financeService.Period();
+        var (start, end) = Period();
         var q = Sales().Where(x => x.ServiceOrderId == null && x.Status == "completed" && x.IssueDate >= start && x.IssueDate <= end);
         if (Filter("sellerId") is Guid seller) q = q.Where(x => x.SellerId == seller);
         if (Filter("storeId") is Guid store) q = q.Where(x => x.StoreId == store);

@@ -80,7 +80,11 @@ public sealed partial class IdentityTests
         var priceListId = await Create(c, "price-lists", new { name = "Varejo" });
         await Create(c, "prices", new { priceListId, packageId, discountPercent = "10" });
         var price = new { priceListId, packageId, storeId, amount = "45.00", minQuantity = 2 };
-        await Create(c, "prices", price);
+        var priceId = await Create(c, "prices", price);
+        var filters = $"../prices?priceListId={priceListId}&packageId={packageId}&storeId={storeId}";
+        Assert.Equal(priceId, Id(Assert.Single((await Call(c, filters)).EnumerateArray())));
+        Assert.Empty((await Call(c, $"../packages?variantId={variantId}&unitId={Guid.NewGuid()}")).EnumerateArray());
+        await Call(c, "../variants?productId=invalid", status: 400);
         await Call(c, "../prices", price, 409);
         var quote = new { priceListId, packageId, storeId, quantity = 2 };
         var line = await Call(c, "../prices/quote", quote);

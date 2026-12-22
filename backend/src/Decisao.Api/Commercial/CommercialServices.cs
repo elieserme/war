@@ -15,8 +15,14 @@ internal sealed class CommercialServices(CommercialContext context)
     private PurchasingService? purchasing;
     internal PurchasingService Purchasing => purchasing ??= new(context, Catalog, Finance, Inventory);
 
+    private SalesReportService? reports;
+    internal SalesReportService Reports => reports ??= new(context);
+
+    private SalePricingService? pricing;
+    internal SalePricingService Pricing => pricing ??= new(context);
+
     private SalesService? sales;
-    internal SalesService Sales => sales ??= new(context, Catalog, Finance, Inventory);
+    internal SalesService Sales => sales ??= new(context, Pricing, Finance, Inventory);
 
     private WorkOrderService? workOrder;
     internal WorkOrderService WorkOrder => workOrder ??= new(context, Finance, Inventory, Sales);

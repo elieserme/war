@@ -50,15 +50,15 @@ internal static class SalesRoutes
         sales.MapPut("/{id:guid}", (AuthFlow f, Guid id, SaleInput body) => f.Commercial.Sales.SaveSale(body, id));
         foreach (var action in new[] { "quote", "confirm", "complete", "cancel" })
             sales.MapPost("/{id:guid}/" + action, (AuthFlow f, Guid id, SaleAction? body) => f.Commercial.Sales.SaleStep(id, action, body));
-        api.MapGet("/reports", (AuthFlow f) => f.Commercial.Sales.ReportCatalog());
-        api.MapGet("/reports/sales-item-totals/shares", (AuthFlow f) => f.Commercial.Sales.SharedReports());
-        api.MapPost("/reports/sales-item-totals/shares", (ShareInput input, AuthFlow f) => f.Commercial.Sales.PublishReport(input));
-        api.MapDelete("/reports/sales-item-totals/shares/{id:guid}", (Guid id, AuthFlow f) => f.Commercial.Sales.RevokeReport(id));
-        api.MapGet("/reports/sales-item-totals/versions", (AuthFlow f) => f.Commercial.Sales.SalesVersions());
+        api.MapGet("/reports", (AuthFlow f) => f.Commercial.Reports.ReportCatalog());
+        api.MapGet("/reports/sales-item-totals/shares", (AuthFlow f) => f.Commercial.Reports.SharedReports());
+        api.MapPost("/reports/sales-item-totals/shares", (ShareInput input, AuthFlow f) => f.Commercial.Reports.PublishReport(input));
+        api.MapDelete("/reports/sales-item-totals/shares/{id:guid}", (Guid id, AuthFlow f) => f.Commercial.Reports.RevokeReport(id));
+        api.MapGet("/reports/sales-item-totals/versions", (AuthFlow f) => f.Commercial.Reports.SalesVersions());
         api.MapPost("/reports/sales-item-totals/versions", (SalesVersionInput input, AuthFlow f) =>
-            f.Commercial.Sales.SaveSalesVersion(input));
-        api.MapGet("/reports/sales-item-totals", (AuthFlow f) => f.Commercial.Sales.SalesItemTotals());
-        api.MapGet("/reports/product-ranking", (AuthFlow f) => f.Commercial.Sales.ProductRanking());
+            f.Commercial.Reports.SaveSalesVersion(input));
+        api.MapGet("/reports/sales-item-totals", (AuthFlow f) => f.Commercial.Reports.SalesItemTotals());
+        api.MapGet("/reports/product-ranking", (AuthFlow f) => f.Commercial.Reports.ProductRanking());
         api.MapGet("/reports/commissions", (AuthFlow f) => f.Commercial.Sales.Commissions());
         var cash = api.MapGroup("/cash-sessions");
         cash.MapGet("", (AuthFlow f) => f.Commercial.Sales.Shifts());

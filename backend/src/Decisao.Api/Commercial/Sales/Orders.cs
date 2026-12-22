@@ -23,7 +23,7 @@ internal sealed record StoredDue(Guid PaymentTermId, string Name, DateOnly DueDa
 internal sealed record PaidLine(Guid Id, Tender Payment, string Name, string Kind);
 
 internal sealed partial class SalesService(CommercialContext context,
-    CatalogService catalogService,
+    SalePricingService pricing,
     FinanceService financeService,
     InventoryService inventoryService) : CommercialService(context)
 {
@@ -32,7 +32,7 @@ internal sealed partial class SalesService(CommercialContext context,
     /// <summary>Queries sales within the current commercial scope.</summary>
     internal IQueryable<Sale> Sales()
     {
-        var all = can("sales.view_all");
+        var all = AllSellers;
         return Finance<Sale>().Where(x => stores.Any(s => s.Id == x.StoreId) && (all || x.SellerId == db.Scope.ActorId));
     }
 
@@ -107,8 +107,8 @@ internal sealed partial class SalesService(CommercialContext context,
         if (Filter("customerId") is Guid customerId) q = q.Where(x => x.CustomerId == customerId);
         if (Filter("sellerId") is Guid sellerId) q = q.Where(x => x.SellerId == sellerId);
         if (Query("status") is string status) q = q.Where(x => x.Status == status);
-        if (financeService.FinanceDate("dateFrom") is DateOnly start) q = q.Where(x => x.IssueDate >= start);
-        if (financeService.FinanceDate("dateTo") is DateOnly end) q = q.Where(x => x.IssueDate <= end);
+        if (FinanceDate("dateFrom") is DateOnly start) q = q.Where(x => x.IssueDate >= start);
+        if (FinanceDate("dateTo") is DateOnly end) q = q.Where(x => x.IssueDate <= end);
         return Results.Ok((await QueryPageAsync(q.OrderByDescending(x => x.Number))).Select(SaleView));
     }
 
@@ -152,7 +152,7 @@ internal sealed partial class SalesService(CommercialContext context,
         Number(d.OtherAmount = input.OtherAmount, "otherAmount");
         var lines = new List<SoldLine>();
         bool overrideNeeded = false;
-        var priceItem = await catalogService.PreparePricing(d.StoreId, input.Items, input.PriceListId);
+        var priceItem = await pricing.PreparePricing(d.StoreId, input.Items, input.PriceListId);
         foreach (var item in input.Items)
         {
             var variant = item.VariantId;
@@ -161,7 +161,7 @@ internal sealed partial class SalesService(CommercialContext context,
             var price = item.UnitPrice ?? snapshot.UnitPrice;
             Number(price, "unitPrice");
             Number(item.CommissionPercent, "commissionPercent", 4);
-            if (item.CommissionPercent > 100 || item.CommissionPercent > 0 && !can("sales.view_all")) throw Invalid("commissionPercent");
+            if (item.CommissionPercent > 100 || item.CommissionPercent > 0 && !AllSellers) throw Invalid("commissionPercent");
             var gross = Cents(price * item.Quantity);
             Number(gross, "total");
             var discount = SaleDiscount(gross, item.DiscountPercent, item.DiscountAmount);

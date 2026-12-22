@@ -4,7 +4,7 @@ using static Decisao.Infrastructure.StockWire;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class SalesService
+internal sealed partial class SalesReportService
 {
     private sealed record RankedProduct(int Total, Guid? ProductId, string? Name, decimal? Units, decimal? Amount);
 
