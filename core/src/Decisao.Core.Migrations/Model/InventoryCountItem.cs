@@ -24,6 +24,6 @@ internal static partial class Schema
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
         table.HasIndex(new[] { "tenant_id", "inventory_count_id" }, "ix_inventory_count_item_inventory_count_id");
         table.HasIndex(new[] { "tenant_id", "product_id" }, "ix_inventory_count_item_tenant_id_product_id");
-        table.HasIndex(new[] { "tenant_id", "inventory_count_id", "product_id" }, "uq_inventory_count_item_count_product").IsUnique();
+        table.HasIndex(new[] { "tenant_id", "inventory_count_id", "product_id" }, "uq_inventory_count_item_count_product").IsUnique().HasFilter("deleted_at IS NULL");
     }
 }

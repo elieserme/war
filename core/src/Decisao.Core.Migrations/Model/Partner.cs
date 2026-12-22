@@ -41,7 +41,7 @@ internal static partial class Schema
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
         table.HasIndex(new[] { "tenant_id", "name" }, "ix_partner_name");
         table.HasIndex(new[] { "tenant_id", "default_payment_term_id" }, "ix_partner_tenant_id_default_payment_term_id");
-        table.HasIndex(new[] { "tenant_id", "document" }, "uq_partner_document").IsUnique();
+        table.HasIndex(new[] { "tenant_id", "document" }, "uq_partner_document").IsUnique().HasFilter("deleted_at IS NULL");
         table.HasIndex(new[] { "tenant_id", "updated_at", "id" }, "ix_partner_sync");
     }
 }

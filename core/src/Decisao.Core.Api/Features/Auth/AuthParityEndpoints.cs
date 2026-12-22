@@ -262,7 +262,7 @@ public static class AuthParityEndpoints
             {
                 await using var rCmd = tx.CreateCommand("""
                     select id, code, name
-                    from role
+                    from active_role
                     where tenant_id = public.core_tenant($1) and id = any($2)
                     order by code
                     """);
@@ -278,7 +278,7 @@ public static class AuthParityEndpoints
             {
                 await using var sCmd = tx.CreateCommand("""
                     select id
-                    from store
+                    from active_store
                     where tenant_id = public.core_tenant($1) and id = any($2)
                     order by id
                     """);

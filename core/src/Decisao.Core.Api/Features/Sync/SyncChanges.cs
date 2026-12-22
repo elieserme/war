@@ -33,7 +33,7 @@ public static partial class SyncedTables
         ["service_order"] = "service_order",
     };
 
-    [GeneratedRegex("""\b(?:update|insert\s+into|delete\s+from)\s+(?:only\s+)?(?:"?public"?\.)?"?([a-z_0-9]+)""", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("""\b(?:update|insert\s+into|delete\s+from)\s+(?:only\s+)?(?:"?public"?\.)?"?(?:active_)?([a-z_0-9]+)""", RegexOptions.IgnoreCase)]
     private static partial Regex WrittenRegex();
 
     public static void Note(string sql, HashSet<string> touched)

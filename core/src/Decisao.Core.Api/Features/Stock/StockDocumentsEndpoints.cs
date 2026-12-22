@@ -216,7 +216,7 @@ public static class StockDocumentsEndpoints
         }
         else
         {
-            var qb = new SqlQueryBuilder("select id from product where tenant_id = ").BindTenant(caller)
+            var qb = new SqlQueryBuilder("select id from active_product where tenant_id = ").BindTenant(caller)
                 .Push(" and controls_stock and active and tracking = 'none'");
             if (scope == "category")
             {

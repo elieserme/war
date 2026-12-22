@@ -59,8 +59,8 @@ internal static partial class Schema
         table.HasIndex(new[] { "tenant_id", "name" }, "ix_product_name");
         table.HasIndex(new[] { "tenant_id", "brand_id" }, "ix_product_tenant_id_brand_id");
         table.HasIndex(new[] { "tenant_id", "unit_id" }, "ix_product_tenant_id_unit_id");
-        table.HasIndex(new[] { "tenant_id", "barcode" }, "uq_product_barcode").IsUnique();
-        table.HasIndex(new[] { "tenant_id", "sku" }, "uq_product_sku").IsUnique();
+        table.HasIndex(new[] { "tenant_id", "barcode" }, "uq_product_barcode").IsUnique().HasFilter("deleted_at IS NULL");
+        table.HasIndex(new[] { "tenant_id", "sku" }, "uq_product_sku").IsUnique().HasFilter("deleted_at IS NULL");
         table.HasIndex(new[] { "tenant_id", "updated_at", "id" }, "ix_product_sync");
     }
 }

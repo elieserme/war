@@ -283,7 +283,7 @@ public static class StockService
 
         await using var cmd = tx.CreateCommand("""
             select id, sku, kind, controls_stock, cost_price, tracking
-            from product
+            from active_product
             where tenant_id = public.core_tenant($1) and id = any($2)
             """);
         cmd.Parameters.AddWithValue(tx.TenantId);
@@ -309,7 +309,7 @@ public static class StockService
         if (warehouseId is null)
             throw ProblemException.Invalid(field, "Depósito não encontrado.");
 
-        await using var cmd = tx.CreateCommand("select active from warehouse where tenant_id = public.core_tenant($1) and id = $2");
+        await using var cmd = tx.CreateCommand("select active from active_warehouse where tenant_id = public.core_tenant($1) and id = $2");
         cmd.Parameters.AddWithValue(tx.TenantId);
         cmd.Parameters.AddWithValue(warehouseId.Value);
         var result = await cmd.ExecuteScalarAsync(ct);
@@ -875,7 +875,7 @@ public static class StockService
         var averages = new Dictionary<Guid, decimal>(fallbacks);
 
         // Lock products in deterministic id order
-        await using (var lockCmd = tx.CreateCommand("select id from product where tenant_id = public.core_tenant($1) and id = any($2) order by id for update"))
+        await using (var lockCmd = tx.CreateCommand("select id from active_product where tenant_id = public.core_tenant($1) and id = any($2) order by id for no key update"))
         {
             lockCmd.Parameters.AddWithValue(tx.TenantId);
             lockCmd.Parameters.AddWithValue(ids);
@@ -911,7 +911,7 @@ public static class StockService
             foreach (var (pid, avg) in averages)
             {
                 var upd = new NpgsqlBatchCommand("""
-                    update product
+                    update active_product
                     set average_cost = $1, updated_at = $2, updated_by = $3
                     where tenant_id = public.core_tenant($4) and id = $5 and average_cost is distinct from $1
                     returning id

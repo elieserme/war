@@ -312,7 +312,7 @@ public static class UsersEndpoints
         await using var cmd = new NpgsqlCommand("""
             select mr.membership_id, r.id, r.code, r.name
             from membership_role mr
-            join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
+            join active_role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
             where mr.tenant_id = public.core_tenant($1) and mr.membership_id = any($2)
             order by r.code
             """, conn);

@@ -541,8 +541,8 @@ public static partial class FiscalParityEndpoints
             {
                 await using var pCmd = new NpgsqlCommand("""
                     select p.email
-                    from service_order so
-                    join partner p on p.tenant_id = so.tenant_id and p.id = so.customer_id
+                    from active_service_order so
+                    join active_partner p on p.tenant_id = so.tenant_id and p.id = so.customer_id
                     where so.tenant_id = public.core_tenant($1) and so.id = $2
                     """, conn);
                 pCmd.Parameters.AddWithValue(caller.CompanyId);
@@ -553,8 +553,8 @@ public static partial class FiscalParityEndpoints
             {
                 await using var pCmd = new NpgsqlCommand("""
                     select p.email
-                    from sales_order so
-                    join partner p on p.tenant_id = so.tenant_id and p.id = so.customer_id
+                    from active_sales_order so
+                    join active_partner p on p.tenant_id = so.tenant_id and p.id = so.customer_id
                     where so.tenant_id = public.core_tenant($1) and so.id = $2
                     """, conn);
                 pCmd.Parameters.AddWithValue(caller.CompanyId);

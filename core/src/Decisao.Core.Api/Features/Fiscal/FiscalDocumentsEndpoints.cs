@@ -323,8 +323,8 @@ public static class FiscalDocumentsEndpoints
                        c.legal_name, c.municipal_registration, c.city_ibge_code,
                        coalesce(fs.nfse_enabled, false), coalesce(fs.nfse_environment, 'homologacao'),
                        fs.nfse_municipal_code, fs.nfse_national_code, coalesce(fs.nfse_iss_rate, 2.00)
-                from service_order so
-                join partner p on p.tenant_id = so.tenant_id and p.id = so.customer_id
+                from active_service_order so
+                join active_partner p on p.tenant_id = so.tenant_id and p.id = so.customer_id
                 join company c on c.tenant_id = so.tenant_id
                 left join fiscal_settings fs on fs.tenant_id = so.tenant_id
                 where so.tenant_id = public.core_tenant($1) and so.id = $2
@@ -873,7 +873,7 @@ public static class FiscalDocumentsEndpoints
         // Fetch sales order
         await using var saleCmd = tx.CreateCommand("""
             select code, status, customer_name, customer_document, total, notes
-            from sales_order
+            from active_sales_order
             where tenant_id = public.core_tenant($1) and id = $2
             """);
         saleCmd.Parameters.AddWithValue(caller.CompanyId);
@@ -900,9 +900,9 @@ public static class FiscalDocumentsEndpoints
         await using var itemsCmd = tx.CreateCommand("""
             select p.sku, soi.description, p.ncm, p.cfop_default, coalesce(soi.unit_code, u.code, 'UN'),
                    soi.quantity, soi.unit_price, soi.discount_amount, coalesce(p.origin, 0), p.cst_csosn
-            from sales_order_item soi
-            join product p on p.tenant_id = soi.tenant_id and p.id = soi.product_id
-            left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
+            from active_sales_order_item soi
+            join active_product p on p.tenant_id = soi.tenant_id and p.id = soi.product_id
+            left join active_unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
             where soi.tenant_id = public.core_tenant($1) and soi.sales_order_id = $2
             order by soi.line
             """);

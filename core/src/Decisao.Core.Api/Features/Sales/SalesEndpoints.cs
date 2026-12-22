@@ -161,7 +161,7 @@ public static class SalesEndpoints
             foreach (var company in companies)
             {
                 await using var uCmd = new NpgsqlCommand("""
-                    update sales_order
+                    update active_sales_order
                     set status = 'expired', updated_at = now()
                     where tenant_id = public.core_tenant($1) and deleted_at is null and status = 'quote'
                       and valid_until < (now() at time zone 'America/Sao_Paulo')::date
@@ -358,7 +358,7 @@ public static class SalesEndpoints
             await using (var pmCmd = tx.CreateCommand("""
                 select id, name, kind, financial_account_id, fee_percent, days_to_settle, max_installments,
                        generates_receivable, allows_change, active
-                from payment_method where tenant_id = public.core_tenant($1) and id = $2
+                from active_payment_method where tenant_id = public.core_tenant($1) and id = $2
                 """))
             {
                 pmCmd.Parameters.AddWithValue(caller.CompanyId);
@@ -561,7 +561,7 @@ public static class SalesEndpoints
                         DocumentNumber: code,
                         Installments: insts), ct);
 
-                    await using (var iCmd = tx.CreateCommand("select id from financial_installment where tenant_id = public.core_tenant($1) and title_id = $2 limit 1"))
+                    await using (var iCmd = tx.CreateCommand("select id from active_financial_installment where tenant_id = public.core_tenant($1) and title_id = $2 limit 1"))
                     {
                         iCmd.Parameters.AddWithValue(caller.CompanyId);
                         iCmd.Parameters.AddWithValue(titleId);
@@ -572,7 +572,7 @@ public static class SalesEndpoints
                     if (installmentId.HasValue)
                     {
                         await using var updInst = tx.CreateCommand("""
-                            update financial_installment
+                            update active_financial_installment
                             set status = 'paid', paid_amount = amount, paid_at = $1, fee_amount = $2, updated_at = $3, updated_by = $4
                             where tenant_id = public.core_tenant($5) and id = $6
                             """);
@@ -585,7 +585,7 @@ public static class SalesEndpoints
                         await updInst.ExecuteNonQueryAsync(ct);
 
                         await using var updTitle = tx.CreateCommand("""
-                            update financial_title
+                            update active_financial_title
                             set status = 'paid', paid_amount = total_amount, updated_at = $1, updated_by = $2
                             where tenant_id = public.core_tenant($3) and id = $4
                             """);
@@ -728,7 +728,7 @@ public static class SalesEndpoints
     {
         var titles = new List<(Guid Id, string Code)>();
         await using (var cmd = tx.CreateCommand("""
-            select id, code from financial_title
+            select id, code from active_financial_title
             where tenant_id = public.core_tenant($1) and source_type = $2 and source_id = $3 and status <> 'cancelled'
             order by number for update
             """))
@@ -746,8 +746,8 @@ public static class SalesEndpoints
             var instRows = new List<(Guid InstId, bool GeneratesReceivable)>();
             await using (var icmd = tx.CreateCommand("""
                 select i.id, coalesce(pm.generates_receivable, true)
-                from financial_installment i
-                left join payment_method pm on pm.tenant_id = i.tenant_id and pm.id = i.payment_method_id
+                from active_financial_installment i
+                left join active_payment_method pm on pm.tenant_id = i.tenant_id and pm.id = i.payment_method_id
                 where i.tenant_id = public.core_tenant($1) and i.title_id = $2
                 order by i.installment_number
                 """))
@@ -812,7 +812,7 @@ public static class SalesEndpoints
             }
 
             await using (var updI = tx.CreateCommand("""
-                update financial_installment
+                update active_financial_installment
                 set status = 'cancelled', updated_at = $1, updated_by = $2
                 where tenant_id = public.core_tenant($3) and title_id = $4
                 """))
@@ -825,7 +825,7 @@ public static class SalesEndpoints
             }
 
             await using (var updT = tx.CreateCommand("""
-                update financial_title
+                update active_financial_title
                 set status = 'cancelled', cancelled_at = $1, cancel_reason = $2, updated_at = $1, updated_by = $3
                 where tenant_id = public.core_tenant($4) and id = $5
                 """))
@@ -959,7 +959,7 @@ public static class SalesEndpoints
 
             if (record.GetGuid("customerId") is { } custId)
             {
-                await using var pCmd = tx.CreateCommand("select name, document, active from partner where tenant_id = public.core_tenant($1) and id = $2");
+                await using var pCmd = tx.CreateCommand("select name, document, active from active_partner where tenant_id = public.core_tenant($1) and id = $2");
                 pCmd.Parameters.AddWithValue(tx.TenantId);
                 pCmd.Parameters.AddWithValue(custId);
                 await using var r = await pCmd.ExecuteReaderAsync(ct);
@@ -978,7 +978,7 @@ public static class SalesEndpoints
             var whId = record.GetGuid("warehouseId");
             if (whId is null)
             {
-                await using var defCmd = tx.CreateCommand("select id from warehouse where tenant_id = public.core_tenant($1) and store_id = $2 and is_default order by id limit 1");
+                await using var defCmd = tx.CreateCommand("select id from active_warehouse where tenant_id = public.core_tenant($1) and store_id = $2 and is_default order by id limit 1");
                 defCmd.Parameters.AddWithValue(tx.TenantId);
                 defCmd.Parameters.AddWithValue(storeId);
                 if (await defCmd.ExecuteScalarAsync(ct) is not Guid defWh)
@@ -1029,8 +1029,8 @@ public static class SalesEndpoints
 
                 await using (var pCmd = tx.CreateCommand("""
                     select p.name, p.sale_price, p.promo_price, p.promo_starts_at, p.promo_ends_at, u.code
-                    from product p
-                    join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
+                    from active_product p
+                    join active_unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
                     where p.tenant_id = public.core_tenant($1) and p.id = $2
                     """))
                 {

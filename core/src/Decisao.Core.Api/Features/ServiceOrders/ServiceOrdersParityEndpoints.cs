@@ -130,7 +130,7 @@ public static partial class ServiceOrdersParityEndpoints
 
             await using var cmd = new NpgsqlCommand("""
                 select id, kind, file_name, mime_type, size_bytes, description, path, thumb_path, created_at, created_by
-                from attachment
+                from active_attachment
                 where tenant_id = public.core_tenant($1) and entity_type = $2 and entity_id = $3
                 order by created_at asc nulls last, id asc
                 """, conn);
@@ -261,7 +261,8 @@ public static partial class ServiceOrdersParityEndpoints
                 return Results.Ok(existing);
         }
 
-        var storageKey = $"{caller.CompanyId}/service-orders/{id}/attachments/{attachmentId}{ext}";
+        // A losing offline retry must only clean up its own upload.
+        var storageKey = $"{caller.CompanyId}/service-orders/{id}/attachments/{Guid.CreateVersion7()}{ext}";
         await storage.PutAsync(storageKey, data, mimeType, "private, max-age=86400", ct);
 
         string? thumbKey = null;
@@ -282,7 +283,7 @@ public static partial class ServiceOrdersParityEndpoints
                 throw GenericCrudEngine.InvalidDocumentStatus("cancelled", "anexar");
 
             await using (var countCmd = tx.CreateCommand(
-                "select count(*) from attachment where tenant_id = public.core_tenant($1) and entity_type = $2 and entity_id = $3"))
+                "select count(*) from active_attachment where tenant_id = public.core_tenant($1) and entity_type = $2 and entity_id = $3"))
             {
                 countCmd.Parameters.AddWithValue(caller.CompanyId);
                 countCmd.Parameters.AddWithValue(AttachmentEntityType);
@@ -331,14 +332,14 @@ public static partial class ServiceOrdersParityEndpoints
                 CreatedAt: FormatInstant(tx.Now),
                 CreatedBy: caller.UserId);
         }
-        catch (Exception ex) when (hasClientId && ex is DbConflictException or PostgresException)
+        catch (Exception ex) when (hasClientId && ex is DbConflictException or PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             await SafeDeleteStorageAsync(storage, storageKey);
             if (thumbKey is not null) await SafeDeleteStorageAsync(storage, thumbKey);
             var replay = await db.ReadAsync(caller.CompanyId, (conn, token) =>
                 FindAttachmentAsync(conn, null, caller.CompanyId, id, attachmentId, images, token), ct);
             if (replay is not null) return Results.Ok(replay);
-            throw;
+            throw new DbConflictException();
         }
         catch
         {
@@ -358,53 +359,24 @@ public static partial class ServiceOrdersParityEndpoints
         Guid id,
         Guid attachmentId,
         DbSession db,
-        IFileStorage storage,
         CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "service_orders.update", ct);
 
-        string path;
-        string? thumbPath;
-        await using (var tx = await db.BeginWriteAsync(caller, ct))
-        {
-            await EnsureOrderAccessAsync(tx.Connection, tx.Transaction, caller, id, ct, forUpdate: true);
-
-            await using (var sel = tx.CreateCommand("""
-                select path, thumb_path
-                from attachment
-                where tenant_id = public.core_tenant($1) and entity_type = $2 and entity_id = $3 and id = $4
-                """))
-            {
-                sel.Parameters.AddWithValue(caller.CompanyId);
-                sel.Parameters.AddWithValue(AttachmentEntityType);
-                sel.Parameters.AddWithValue(id);
-                sel.Parameters.AddWithValue(attachmentId);
-                await using var r = await sel.ExecuteReaderAsync(ct);
-                if (!await r.ReadAsync(ct))
-                    throw ProblemException.NotFound("Anexo não encontrado.");
-                path = r.GetString(0);
-                thumbPath = r.IsDBNull(1) ? null : r.GetString(1);
-            }
-
-            await using (var del = tx.CreateCommand("""
-                delete from attachment
-                where tenant_id = public.core_tenant($1) and entity_type = $2 and entity_id = $3 and id = $4
-                """))
-            {
-                del.Parameters.AddWithValue(caller.CompanyId);
-                del.Parameters.AddWithValue(AttachmentEntityType);
-                del.Parameters.AddWithValue(id);
-                del.Parameters.AddWithValue(attachmentId);
-                await del.ExecuteNonQueryAsync(ct);
-            }
-
-            await tx.CommitAsync(ct);
-        }
-
-        await SafeDeleteStorageAsync(storage, path);
-        if (!string.IsNullOrWhiteSpace(thumbPath))
-            await SafeDeleteStorageAsync(storage, thumbPath);
-
+        await using var tx = await db.BeginWriteAsync(caller, ct);
+        await EnsureOrderAccessAsync(tx.Connection, tx.Transaction, caller, id, ct, forUpdate: true);
+        await using var del = tx.CreateCommand("""
+            update active_attachment set deleted_at = now(), updated_at = now(), updated_by = $5
+            where tenant_id = $1 and entity_type = $2 and entity_id = $3 and id = $4 and deleted_at is null
+            """);
+        del.Parameters.AddWithValue(caller.TenantId);
+        del.Parameters.AddWithValue(AttachmentEntityType);
+        del.Parameters.AddWithValue(id);
+        del.Parameters.AddWithValue(attachmentId);
+        del.Parameters.AddWithValue(caller.UserId);
+        if (await del.ExecuteNonQueryAsync(ct) != 1)
+            throw ProblemException.NotFound("Anexo não encontrado.");
+        await tx.CommitAsync(ct);
         return Results.NoContent();
     }
 
@@ -619,11 +591,11 @@ public static partial class ServiceOrdersParityEndpoints
             await using (var soCmd = prepTx.CreateCommand("""
                 select so.code, so.status, so.store_id, so.technician_id, so.attendant_id,
                        so.customer_notes, p.name, p.document,
-                       (select a.state from partner_address a
+                       (select a.state from active_partner_address a
                         where a.tenant_id = p.tenant_id and a.partner_id = p.id
                         order by a.is_default desc, a.id limit 1)
-                from service_order so
-                join partner p on p.tenant_id = so.tenant_id and p.id = so.customer_id
+                from active_service_order so
+                join active_partner p on p.tenant_id = so.tenant_id and p.id = so.customer_id
                 where so.tenant_id = public.core_tenant($1) and so.id = $2
                 """))
             {
@@ -656,9 +628,9 @@ public static partial class ServiceOrdersParityEndpoints
                 select p.sku, soi.description, p.ncm, p.cfop_default, coalesce(u.code, 'UN'),
                        soi.quantity, soi.unit_price, soi.discount_amount, soi.total,
                        coalesce(p.origin, 0), p.cst_csosn
-                from service_order_item soi
-                join product p on p.tenant_id = soi.tenant_id and p.id = soi.product_id
-                left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
+                from active_service_order_item soi
+                join active_product p on p.tenant_id = soi.tenant_id and p.id = soi.product_id
+                left join active_unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
                 where soi.tenant_id = public.core_tenant($1) and soi.service_order_id = $2 and soi.kind = 'product'
                 order by soi.line, soi.id
                 """))
@@ -859,10 +831,10 @@ public static partial class ServiceOrdersParityEndpoints
                 await using var cmd = new NpgsqlCommand("""
                     select p.name, p.document, p.email, coalesce(p.phone, p.mobile),
                            a.street, a.number, a.complement, a.district, a.city, a.state
-                    from partner p
+                    from active_partner p
                     left join lateral (
                         select street, number, complement, district, city, state
-                        from partner_address
+                        from active_partner_address
                         where tenant_id = p.tenant_id and partner_id = p.id
                         order by is_default desc, (kind = 'main') desc, id
                         limit 1
@@ -1074,7 +1046,7 @@ public static partial class ServiceOrdersParityEndpoints
         CancellationToken ct,
         bool forUpdate = false)
     {
-        var sql = "select status, store_id, technician_id, attendant_id from service_order where tenant_id = public.core_tenant($1) and id = $2"
+        var sql = "select status, store_id, technician_id, attendant_id from active_service_order where tenant_id = public.core_tenant($1) and id = $2"
             + (forUpdate ? " for update" : string.Empty);
         await using var cmd = new NpgsqlCommand(sql, conn, tx);
         cmd.Parameters.AddWithValue(caller.CompanyId);
@@ -1124,7 +1096,7 @@ public static partial class ServiceOrdersParityEndpoints
     {
         await using var cmd = new NpgsqlCommand("""
             select id, kind, file_name, mime_type, size_bytes, description, path, thumb_path, created_at, created_by
-            from attachment
+            from active_attachment
             where tenant_id = public.core_tenant($1) and entity_type = $2 and entity_id = $3 and id = $4
             """, conn, tx);
         cmd.Parameters.AddWithValue(tenantId);

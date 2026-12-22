@@ -75,7 +75,7 @@ public sealed record ChildSpec(
             sb.Append(", ").Append(Fields[i].SqlColumn);
         sb.Append(" from ").Append(Table)
           .Append(" where tenant_id = public.core_tenant($1) ")
-          .Append(parentPredicate)
+          .Append("and deleted_at is null ").Append(parentPredicate)
           .Append(" order by ").Append(OrderBySql);
         return sb.ToString();
     }
@@ -202,7 +202,6 @@ public sealed class ResourceSpec
     public IReadOnlyList<ChildSpec> Children { get; init; } = [];
     public IReadOnlyList<string> SearchJsonFields { get; init; } = [];
     public IReadOnlySet<string>? ExtraFilterParams { get; init; }
-    public bool SoftDelete => Table is "color" or "brand";
     public bool ClientIds { get; init; }
     public string? StoreJsonField { get; init; }
     public IResourceHooks Hooks { get; init; } = NoResourceHooks.Instance;
@@ -775,10 +774,7 @@ public static class GenericCrudEngine
                 throw ProblemException.NotFound();
 
             await spec.Hooks.BeforeDeleteAsync(tx, caller, existing, ct);
-            if (spec.SoftDelete)
-                await CatalogRecovery.SetDeletedAsync(tx, caller, existing, true, ct);
-            else
-                await DeleteRecordAsync(tx, existing, ct);
+            await CatalogRecovery.SetDeletedAsync(tx, caller, existing, true, ct);
             await tx.CommitAsync(ct);
             spec.Hooks.AfterCommit(caller, existing, ctx.RequestServices);
 
@@ -827,12 +823,19 @@ public static class GenericCrudEngine
             restored.Id = uuid;
             if (!CanCallerSee(caller, spec, restored))
                 throw ProblemException.NotFound();
-            await spec.Hooks.ValidateAsync(tx, caller, restored, null, ct);
-            if (spec.SoftDelete)
+            if (await CatalogRecovery.IsDeletedAsync(tx, caller, spec, uuid, ct))
+            {
                 await CatalogRecovery.SetDeletedAsync(tx, caller, restored, false, ct);
+                if (spec.Table == "financial_transfer")
+                    await spec.Hooks.AfterCreateAsync(tx, caller, restored, ct);
+            }
             else
+            {
+                // Older revisions can predate logical deletion and have only a snapshot.
+                await spec.Hooks.ValidateAsync(tx, caller, restored, null, ct);
                 await InsertRecordAsync(tx, restored, ct);
-            await spec.Hooks.AfterCreateAsync(tx, caller, restored, ct);
+                await spec.Hooks.AfterCreateAsync(tx, caller, restored, ct);
+            }
             await tx.CommitAsync(ct);
             spec.Hooks.AfterCommit(caller, restored, ctx.RequestServices);
 
@@ -966,7 +969,7 @@ public static class GenericCrudEngine
         var idParam = spec.Fields.Count + 4;
 
         await using var cmd = tx.CreateCommand(
-            $"update {spec.Table} set {string.Join(", ", sets)} where tenant_id = public.core_tenant(${tenantParam}) and id = ${idParam}");
+            $"update {spec.Table} set {string.Join(", ", sets)} where tenant_id = public.core_tenant(${tenantParam}) and id = ${idParam} and deleted_at is null");
         cmd.Parameters.AddWithValue(tx.Now);
         cmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
         for (var i = 0; i < spec.Fields.Count; i++)
@@ -985,34 +988,6 @@ public static class GenericCrudEngine
             var afterJson = BuildSnapshotJson(record);
             if (!string.Equals(beforeJson, afterJson, StringComparison.Ordinal))
                 await tx.AuditAsync(spec.Entity, id, AuditRevType.Update, afterJson, ct);
-        }
-        catch (PostgresException pg) when (pg.SqlState.StartsWith("23", StringComparison.Ordinal))
-        {
-            throw new DbConflictException();
-        }
-    }
-
-    public static async Task DeleteRecordAsync(DbWriteTx tx, CrudRecord existing, CancellationToken ct)
-    {
-        var spec = existing.Spec;
-        var id = existing.Id!.Value;
-        try
-        {
-            for (var c = 0; c < spec.Children.Count; c++)
-            {
-                var child = spec.Children[c];
-                await using var delChild = tx.CreateCommand($"delete from {child.Table} where tenant_id = public.core_tenant($1) and {child.ParentColumn} = $2");
-                delChild.Parameters.AddWithValue(tx.TenantId);
-                delChild.Parameters.AddWithValue(id);
-                await delChild.ExecuteNonQueryAsync(ct);
-            }
-
-            await using var delCmd = tx.CreateCommand($"delete from {spec.Table} where tenant_id = public.core_tenant($1) and id = $2");
-            delCmd.Parameters.AddWithValue(tx.TenantId);
-            delCmd.Parameters.AddWithValue(id);
-            await delCmd.ExecuteNonQueryAsync(ct);
-
-            await tx.AuditAsync(spec.Entity, id, AuditRevType.Delete, BuildSnapshotJson(existing), ct);
         }
         catch (PostgresException pg) when (pg.SqlState.StartsWith("23", StringComparison.Ordinal))
         {
@@ -1052,9 +1027,10 @@ public static class GenericCrudEngine
         var toDelete = existing.Where(e => e.Id.HasValue && !keptIds.Contains(e.Id.Value)).Select(e => e.Id!.Value).ToArray();
         if (toDelete.Length > 0)
         {
-            await using var del = tx.CreateCommand($"delete from {child.Table} where tenant_id = public.core_tenant($1) and id = any($2)");
+            await using var del = tx.CreateCommand($"update {child.Table} set deleted_at = now(), updated_at = now(), updated_by = $3 where tenant_id = public.core_tenant($1) and id = any($2) and deleted_at is null");
             del.Parameters.AddWithValue(tx.TenantId);
             del.Parameters.AddWithValue(toDelete);
+            del.Parameters.AddWithValue(tx.ActorId);
             await del.ExecuteNonQueryAsync(ct);
         }
 
@@ -1070,7 +1046,7 @@ public static class GenericCrudEngine
                     sets.Add($"{child.Fields[i].SqlColumn} = ${i + 3}");
                 var tenantP = child.Fields.Count + 3;
                 var idP = child.Fields.Count + 4;
-                await using var upd = tx.CreateCommand($"update {child.Table} set {string.Join(", ", sets)} where tenant_id = public.core_tenant(${tenantP}) and id = ${idP}");
+                await using var upd = tx.CreateCommand($"update {child.Table} set {string.Join(", ", sets)} where tenant_id = public.core_tenant(${tenantP}) and id = ${idP} and deleted_at is null");
                 upd.Parameters.AddWithValue(tx.Now);
                 upd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
                 for (var i = 0; i < child.Fields.Count; i++)

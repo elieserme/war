@@ -22,7 +22,7 @@ internal static partial class Schema
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
         table.HasKey("tenant_id", "id").HasName("pk_warehouse");
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "code" }, "uq_warehouse_code").IsUnique();
-        table.HasIndex(new[] { "tenant_id", "store_id" }, "uq_warehouse_default").IsUnique().HasFilter("is_default");
+        table.HasIndex(new[] { "tenant_id", "code" }, "uq_warehouse_code").IsUnique().HasFilter("deleted_at IS NULL");
+        table.HasIndex(new[] { "tenant_id", "store_id" }, "uq_warehouse_default").IsUnique().HasFilter("is_default AND deleted_at IS NULL");
     }
 }

@@ -20,6 +20,6 @@ internal static partial class Schema
         table.HasKey("tenant_id", "id").HasName("pk_contract_template");
         table.ToTable(t => t.HasCheckConstraint("ck_contract_template_kind", "(kind in ('sale', 'service_order'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "kind" }, "uq_contract_template_kind").IsUnique();
+        table.HasIndex(new[] { "tenant_id", "kind" }, "uq_contract_template_kind").IsUnique().HasFilter("deleted_at IS NULL");
     }
 }

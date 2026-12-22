@@ -109,7 +109,7 @@ public static class MembershipReader
         var cmdRoles = new NpgsqlBatchCommand("""
             select r.code
             from membership_role mr
-            join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
+            join active_role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
             where mr.tenant_id = public.core_tenant($2) and mr.membership_id = $1 and mr.deleted_at is null and r.deleted_at is null
             order by r.code
             """);
@@ -120,7 +120,7 @@ public static class MembershipReader
         var cmdPerms = new NpgsqlBatchCommand("""
             select distinct unnest(r.permission_codes)
             from membership_role mr
-            join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
+            join active_role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
             where mr.tenant_id = public.core_tenant($2) and mr.membership_id = $1 and mr.deleted_at is null and r.deleted_at is null
             """);
         cmdPerms.Parameters.AddWithValue(membershipId);
