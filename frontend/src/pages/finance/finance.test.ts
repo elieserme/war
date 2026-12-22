@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { installmentsGap, moneyInput, reversibleTransaction, settlementTotal, titleSource } from '@/api/finance';
+import { settlementBody } from './settle-dialog';
 import { closingDifference } from './cash-page';
 import { emptyTitle, titleBody } from './title-form-page';
 
 describe('finance', () => {
+  it('sends the selected payment date, observed balance and operation key for a partial settlement', () => {
+    const fields = { accountId: 'bank', paymentDate: '2024-02-29', amount: '1.234,56', interest: '1,50', fine: '', discount: '' };
+    expect(settlementBody(fields, '1500.00', 'op')).toEqual({
+      id: 'op', accountId: 'bank', paymentDate: '2024-02-29', expectedRemaining: '1500.00',
+      amount: '1234.56', interest: '1.50', fine: '0', discount: '0',
+    });
+    expect(settlementBody(fields, '1200.00', 'op')).toBeNull();
+    expect(settlementBody({ ...fields, interest: '2,001' }, '1500.00', 'op')).toBeNull();
+    expect(settlementBody({ ...fields, amount: '' }, '1500.00', 'op')).toBeNull();
+  });
+
   it('a settlement pays amount + interest + fine − discount', () => {
     expect(settlementTotal({ amount: '600,00', interest: '6', fine: '1,50', discount: '0,30' })).toBe(60720);
     expect(settlementTotal({ amount: '', interest: '', fine: '', discount: '' })).toBe(0);
@@ -30,6 +42,9 @@ describe('finance', () => {
 
   it('what can be reversed, and where a title comes from', () => {
     expect(reversibleTransaction({ kind: 'settlement', reversedAt: null })).toBe(true);
+    expect(reversibleTransaction({ kind: 'sale_return', reversedAt: null })).toBe(false);
+    expect(reversibleTransaction({ kind: 'settlement', saleId: 'sale', reversedAt: null })).toBe(false);
+    expect(reversibleTransaction({ kind: 'settlement', cashSessionId: 'cash', reversedAt: null })).toBe(false);
     expect(reversibleTransaction({ kind: 'settlement', reversedAt: '2026-11-02T00:00:00Z' })).toBe(false);
     expect(reversibleTransaction({ kind: 'cash_withdrawal', reversedAt: null })).toBe(false);
     expect(reversibleTransaction({ kind: 'reversal', reversedAt: null })).toBe(false);

@@ -1,12 +1,18 @@
 # Emissão fiscal e contingência
 
+## Parcelamento na NFC-e SP
+
+No modelo 65 de SP em homologação, o saldo de crediário próprio usa `tPag=05` e o boleto bancário usa `tPag=15`, conforme a [tabela nacional de 06/03/2026](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=uekMIW1ydFM=). Não usar 05 para cartão bandeirado. O XML registra o saldo com `indPag=1` e `vPag` igual à soma das parcelas, sem grupo de cartão. A entrada conserva seu meio e seu valor recebido. Apenas dinheiro admite troco. A D51 não emite boleto bancário.
+
+A API reconstrói o pagamento a partir da venda concluída. O terminal usa a mesma regra na contingência e mantém o XML original para reenvio. O comprovante fiscal não substitui a consulta aos vencimentos no financeiro. O aceite da SEFAZ continua pendente.
+
 [Índice](00-overview.md) · [Decisões](DECISIONS.md) · [Próximo capítulo](18-sync.md)
 
 ## Limite de implantação
 
-O motor Lazarus/ACBr foi usado apenas em testes internos. O motor C# é independente e dispensa adaptador de compatibilidade, execução paralela e migração de sequências antigas. A [fundação fiscal](../../backend-next/README.md#fundação-fiscal) opera em simulação local. Avaliar Unimake.DFe para modelos 55 e 65 e comparar OpenAC.Net.NFSe.Nacional com Unimake para a SEFIN Nacional. Priorizar emissão nacional para o público inicial. Verificar regras por competência, inclusive [emissões anteriores à transição](https://www.gov.br/nfse/pt-br/noticias/nfs-e-informa-diretrizes-sobre-a-obrigatoriedade-da-emissao-da-nfs-e-nacional-para-optantes-do-simples-nacional/).
+O motor Lazarus/ACBr foi usado apenas em testes internos. O motor C# é independente e dispensa adaptador de compatibilidade, execução paralela e migração de sequências antigas. A [fundação fiscal](../../backend/README.md#fundação-fiscal) opera em simulação local. Avaliar Unimake.DFe para modelos 55 e 65 e comparar OpenAC.Net.NFSe.Nacional com Unimake para a SEFIN Nacional. Priorizar emissão nacional para o público inicial. Verificar regras por competência, inclusive [emissões anteriores à transição](https://www.gov.br/nfse/pt-br/noticias/nfs-e-informa-diretrizes-sobre-a-obrigatoriedade-da-emissao-da-nfs-e-nacional-para-optantes-do-simples-nacional/).
 
-O [gerador experimental](../../core/src/Decisao.Core.Api/Features/Fiscal/LocalNfseService.cs) contém grupos e valores fixos. Substituir essas decisões pela [determinação tributária](16-tax.md). Manter separado o retrato comercial do retrato fiscal utilizado na emissão.
+O [gerador experimental](../../archive/core/src/Decisao.Core.Api/Features/Fiscal/LocalNfseService.cs) contém grupos e valores fixos. Substituir essas decisões pela [determinação tributária](16-tax.md). Manter separado o retrato comercial do retrato fiscal utilizado na emissão.
 
 ## Protocolo durável
 

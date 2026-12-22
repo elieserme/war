@@ -1,9 +1,11 @@
 # decisao.net • Arquitetura do novo ERP
 
+[Operação do backend](26-deployment.md) · [Plano após o arquivamento](27-remaining-plan.md)
+
 **Especificação para revisão • 16 de dezembro de 2026**  
 Base de comparação [main em a8a4ad2d](https://github.com/elieserme/war/tree/a8a4ad2dd08a26f3b0a1861b54ebe026e242ca5d). Os capítulos descrevem o destino da migração. Os recursos citados como existentes foram inspecionados no código ou na documentação. A entrega desta especificação não altera o sistema.
 
-O destino de produção é a API de [backend-next](../../backend-next/README.md). A [decisão D19](DECISIONS.md) dispensa compatibilidade com a API legada e prevalece sobre orientações anteriores de transição.
+O destino de produção é a API de [backend](../../backend/README.md). A [decisão D19](DECISIONS.md) dispensa compatibilidade com a API legada e prevalece sobre orientações anteriores de transição.
 
 ## Por onde começar
 
@@ -13,10 +15,10 @@ Leia [Decisões](DECISIONS.md) e [Plano de migração](23-migration-plan.md). Pa
 
 | Fonte | Aproveitamento |
 |---|---|
-| [Go](../../api) e [regras atuais](../04-endpoints-e-regras.md) | Referência funcional e de compatibilidade HTTP |
-| [Backend atual](../../backend) | FastEndpoints, consultas especializadas, entidades e testes. Publicação Native AOT e migrations SQL |
+| [Go](../../archive/api) e [regras atuais](../04-endpoints-e-regras.md) | Referência funcional histórica |
+| [ASP.NET anterior](../../archive/backend) | FastEndpoints, consultas especializadas, entidades e testes. Publicação Native AOT e migrations SQL |
 | [Backend histórico com EF](https://github.com/elieserme/war/tree/f94625d84855034322ff6c8acead1c4bb331c523/backend) | Recuperar mapeamentos, filtros e auditoria em ambiente isolado |
-| [Core](../../core) | Avaliar integrações fiscais. O feed de alterações tem outro formato |
+| [Core](../../archive/core) | Avaliar integrações fiscais. O feed de alterações tem outro formato |
 | [Desktop](../../desktop), [mobile](../../mobile) e [web](../../frontend) | Preservar jornadas e validar a transição com os clientes reais |
 
 O [README atual](../../README.md) e as [decisões anteriores](../DECISIONS.md) descrevem a linha existente. Durante a transição, esta pasta orienta o redesenho. Toda mudança incompatível precisa de uma versão de contrato e de um plano para clientes offline.

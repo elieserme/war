@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Building2, Check, LoaderCircle, MapPin, UserRound } from '@/components/icons';
 import { useForm, type FieldPath } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
-import { api } from '@/api/client';
-import type { CnpjLookup, SignUpRequest, TaxRegime } from '@/api/types';
+import { taxRegimes } from '@/api/enrollment';
+import type { SignUpRequest } from '@/api/types';
 import { useT } from '@/i18n/i18n';
 import { applyApiErrors } from '@/lib/forms';
 import { STATES, TAX_REGIMES } from '@/shared/brazil';
@@ -27,9 +27,9 @@ const schema = z
   .object({
     // 1. Empresa
     cnpj: z.string().refine((value) => isValidCnpj(normalizeCnpj(value)), 'CNPJ inválido.'),
-    legalName: required('Informe a razão social.').max(255),
+    legalName: required('Informe a razão social.').max(200),
     tradeName: required('Informe o nome fantasia.').max(255),
-    taxRegime: z.enum(['mei', 'simples_nacional', 'simples_excesso', 'lucro_presumido', 'lucro_real']),
+    taxRegime: z.enum(taxRegimes),
     stateRegistration: z.string().max(255),
     companyEmail: z.union([z.literal(''), emailSchema]),
     companyPhone: phoneSchema,
@@ -122,7 +122,7 @@ export function toSignUpRequest(values: Values): SignUpRequest {
       cnpj: cnpjSchema.parse(values.cnpj),
       legalName: values.legalName.trim(),
       tradeName: values.tradeName.trim(),
-      taxRegime: values.taxRegime as TaxRegime,
+      taxRegime: values.taxRegime,
       stateRegistration: optional(values.stateRegistration),
       email: optional(values.companyEmail),
       phone: optional(digits(values.companyPhone)),
@@ -133,7 +133,7 @@ export function toSignUpRequest(values: Values): SignUpRequest {
         complement: optional(values.complement),
         district: values.district.trim(),
         city: values.city.trim(),
-        cityIbgeCode: values.cityIbgeCode,
+        cityIbgeCode: optional(values.cityIbgeCode),
         state: values.state,
       },
     },
@@ -180,8 +180,6 @@ export function SignUpPage() {
   const { register } = useAuth();
   const [step, setStep] = useState(1);
   const [error, setError] = useState<string | null>(null);
-  const [lookingUp, setLookingUp] = useState<'cnpj' | 'cep' | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const form = useForm<Values>({
     resolver: zodResolver(schema),
@@ -210,81 +208,6 @@ export function SignUpPage() {
       acceptTerms: false,
     },
   });
-
-  /** Fills the empty fields only: what the user typed stays. */
-  const fill = (values: Partial<Record<FieldPath<Values>, string | null | undefined>>) => {
-    for (const [field, value] of Object.entries(values) as [FieldPath<Values>, string | null | undefined][]) {
-      if (value && !String(form.getValues(field) ?? '').trim()) {
-        form.setValue(field, value, { shouldValidate: true });
-      }
-    }
-  };
-
-  const fillAddress = (address: { zipCode?: string; street?: string; number?: string; complement?: string; district?: string; city?: string; cityIbgeCode?: string; state?: string } | null) => {
-    if (!address) return;
-    fill({
-      zipCode: address.zipCode ? maskCep(address.zipCode) : undefined,
-      street: address.street,
-      number: address.number,
-      complement: address.complement,
-      district: address.district,
-      city: address.city,
-      state: address.state,
-    });
-    if (address.cityIbgeCode && (!form.getValues('city') || form.getValues('city') === address.city)) {
-      form.setValue('cityIbgeCode', address.cityIbgeCode);
-    }
-  };
-
-  // The CNPJ, once valid, brings the name, contact and address of the company (BrasilAPI)
-  const cnpj = normalizeCnpj(form.watch('cnpj'));
-  const lookedUpCnpj = useRef('');
-  useEffect(() => {
-    if (!isValidCnpj(cnpj) || lookedUpCnpj.current === cnpj || !/^\d{14}$/.test(cnpj)) return;
-    lookedUpCnpj.current = cnpj;
-    setLookingUp('cnpj');
-    api
-      .get<CnpjLookup>(`/utils/cnpj/${cnpj}`, undefined, { auth: false })
-      .then((found) => {
-        fill({
-          legalName: found.legalName,
-          tradeName: found.tradeName || found.legalName,
-          companyEmail: found.email?.toLowerCase(),
-          companyPhone: found.phone ? maskPhone(found.phone) : undefined,
-        });
-        fillAddress(found.address as Parameters<typeof fillAddress>[0]);
-        setNotice(t('auth.signup.cnpjFound'));
-      })
-      .catch(() => setNotice(null))
-      .finally(() => setLookingUp(null));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cnpj]);
-
-  // The CEP brings the street, district, city (and its IBGE code) and the UF
-  const zipCode = digits(form.watch('zipCode'));
-  const lookedUpCep = useRef('');
-  useEffect(() => {
-    if (zipCode.length !== 8 || lookedUpCep.current === zipCode) return;
-    lookedUpCep.current = zipCode;
-    setLookingUp('cep');
-    api
-      .get<{ street: string; district: string; city: string; cityIbgeCode: string; state: string }>(
-        `/utils/cep/${zipCode}`,
-        undefined,
-        { auth: false },
-      )
-      .then((found) => {
-        // A new CEP replaces the address of the previous one
-        form.setValue('street', found.street ?? '', { shouldValidate: !!found.street });
-        form.setValue('district', found.district ?? '', { shouldValidate: !!found.district });
-        form.setValue('city', found.city, { shouldValidate: true });
-        form.setValue('state', found.state, { shouldValidate: true });
-        form.setValue('cityIbgeCode', found.cityIbgeCode ?? '');
-      })
-      .catch(() => form.setError('zipCode', { type: 'server', message: t('auth.signup.cepNotFound') }))
-      .finally(() => setLookingUp(null));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zipCode]);
 
   async function next() {
     const valid = await form.trigger(STEPS[step - 1].fields, { shouldFocus: true });
@@ -371,8 +294,7 @@ export function SignUpPage() {
         {step === 1 && (
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              {text('cnpj', t('auth.signup.fields.cnpj'), { autoFocus: true, inputMode: 'text', placeholder: '00.000.000/0000-00' }, maskCnpj,
-                lookingUp === 'cnpj' ? t('auth.signup.cnpjLookingUp') : (notice ?? t('auth.signup.cnpjHint')))}
+              {text('cnpj', t('auth.signup.fields.cnpj'), { autoFocus: true, inputMode: 'text', placeholder: '00.000.000/0000-00' }, maskCnpj, t('auth.signup.cnpjHint'))}
             </div>
             <div className="sm:col-span-2">{text('legalName', t('auth.signup.fields.legalName'), { autoComplete: 'organization' })}</div>
             <div className="sm:col-span-2">{text('tradeName', t('auth.signup.fields.tradeName'))}</div>
@@ -409,8 +331,7 @@ export function SignUpPage() {
         {step === 2 && (
           <div className="grid gap-4 sm:grid-cols-6">
             <div className="sm:col-span-2">
-              {text('zipCode', t('auth.signup.fields.zipCode'), { autoFocus: true, inputMode: 'numeric', autoComplete: 'postal-code', placeholder: '00000-000' }, maskCep,
-                lookingUp === 'cep' ? t('auth.signup.cepLookingUp') : undefined)}
+              {text('zipCode', t('auth.signup.fields.zipCode'), { autoFocus: true, inputMode: 'numeric', autoComplete: 'postal-code', placeholder: '00000-000' }, maskCep)}
             </div>
             <div className="sm:col-span-4">{text('street', t('auth.signup.fields.street'), { autoComplete: 'address-line1' })}</div>
             <div className="sm:col-span-2">{text('number', t('auth.signup.fields.number'), { placeholder: 'S/N' })}</div>

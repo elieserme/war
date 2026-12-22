@@ -1,4 +1,5 @@
 import forge from 'node-forge';
+import {issueDay, localSchedule} from './paymentPlan';
 import {NetworkError} from '../api/errors';
 import {getMeta, migrate} from '../db/schema';
 import {memoryDb} from '../db/testing';
@@ -122,7 +123,15 @@ describe('SP65 terminal', () => {
     expect(await getMeta(db, 'sale_sequence')).toBeNull();
   });
 
-  it('replays identical signed XML after loss, checks the digest and reprints the original sale', async () => {
+  it.each(['cash', 'bank_slip', 'store_credit'])('replays identical signed XML for %s after loss and reprints', async kind => {
+    if (kind !== 'cash') {
+      const installments = kind === 'bank_slip' ? [{days: 30, percent: 100}] : [{days: 15, percent: 25}, {days: 45, percent: 75}];
+      const term = {id: uuid7(), name: 'Prazo', active: true, installments};
+      await upsert(db, 'payment_term', term);
+      await upsert(db, 'payment_method', {id: 'credit', name: kind, kind, maxInstallments: 2, active: true, availableInPos: true});
+      sale.payments = [{...sale.payments[0], id: uuid7(), amount: '4.95'}, {id: uuid7(), paymentMethodId: 'credit', amount: '15.00',
+        installments: installments.length, schedule: localSchedule(term, '15.00', 2, issueDay(now))!}];
+    }
     await recordSale(db, engine, sale);
     const doc = (await keptNfce(db, sale.id))!;
     expect(doc.number).toBe('5');
@@ -143,6 +152,11 @@ describe('SP65 terminal', () => {
     await expect(engine.push()).rejects.toThrow(NetworkError);
     expect(xml).toContain('<xNome>Teste &amp; Cia</xNome>');
     expect(xml).toContain('<vDesc>1.05</vDesc>');
+    if (kind !== 'cash') {
+      expect(xml).toContain('<indPag>0</indPag><tPag>01</tPag><vPag>4.95</vPag>');
+      expect(xml).toContain('<indPag>1</indPag><tPag>' + (kind === 'bank_slip' ? '15' : '05') + '</tPag><vPag>15.00</vPag>');
+      expect(xml).not.toContain('<card>');
+    }
     expect(xml).toContain('<dhEmi>2026-12-17T22:30:00-03:00</dhEmi>');
     expect(xml).not.toContain('PRIVATE KEY');
     const signedInfo = xml.match(/<SignedInfo>.*?<\/SignedInfo>/)![0]

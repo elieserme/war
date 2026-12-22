@@ -1,9 +1,8 @@
 <Solution>
-  <Folder Name="/src/">
-    <Project Path="src/Decisao.Api/Decisao.Api.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/Decisao.Api.Tests/Decisao.Api.Tests.csproj" />
-    <Project Path="tests/Decisao.Api.Smoke/Decisao.Api.Smoke.csproj" />
-  </Folder>
+  <Project Path="src/Decisao.Api/Decisao.Api.csproj" />
+  <Project Path="src/Decisao.Domain/Decisao.Domain.csproj" />
+  <Project Path="src/Decisao.Nfce/Decisao.Nfce.csproj" />
+  <Project Path="src/Decisao.Infrastructure/Decisao.Infrastructure.csproj" />
+  <Project Path="src/Decisao.Worker/Decisao.Worker.csproj" />
+  <Project Path="tests/Decisao.Tests/Decisao.Tests.csproj" />
 </Solution>

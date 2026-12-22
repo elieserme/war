@@ -350,6 +350,11 @@ export class SyncEngine {
             : {status, message: error instanceof Error ? error.message : String(error)};
         // Non-ApiError local failures (e.g. missing photo file or corrupt payload) and non-retriable
         // 4xx responses go to 'conflict' so they never permanently head-of-line block newer sales/OS.
+        if (item.kind === 'sales_order' && status === 409) {
+          if (saved.code === 'insufficient_stock') saved.message = 'Estoque insuficiente. Confira o saldo e reenvie a mesma venda após a reposição. ' + saved.message;
+          if (saved.code === 'payment_schedule_changed') saved.message = 'Confira os vencimentos com o responsável. Preserve a venda e não repita a cobrança. ' + saved.message;
+          if (saved.code === 'cash_session_review') saved.message = 'Confira o caixa da venda com o responsável pelo fechamento. Não registre outra venda nem altere a data original. ' + saved.message;
+        }
         const billingHold = status === 423 && saved.code === 'billing_read_only';
         if (!(error instanceof ApiError) || (!billingHold && !retriable(status))) {
           await this.db.run("update outbox set status = 'conflict', attempts = ?, error = ? where id = ?", [

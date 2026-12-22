@@ -1,6 +1,6 @@
 *.sh text eol=lf
 # Atlas hashes the migrations byte by byte (atlas.sum): never their line endings converted
-api/db/migrations/** -text
+archive/api/db/migrations/** -text
 # Go wants LF (gofmt reports a CRLF file as unformatted), whatever core.autocrlf says
 *.go text eol=lf
 go.mod text eol=lf

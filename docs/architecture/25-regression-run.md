@@ -13,14 +13,14 @@ O ensaio usou dados sintéticos, PostgreSQL 18.6 descartável e provedores simul
 | T07 | [#147](https://github.com/elieserme/war/pull/147) verifica dois operadores, séries e auditoria do reenvio | Aceite físico adiado. Faltam coletor, conexão instável e SMTP de homologação |
 | T08 | [#149](https://github.com/elieserme/war/pull/149) fecha e reabre competências com revisão. [#153](https://github.com/elieserme/war/pull/153) mantém o mês encerrado e aplica o ajuste autorizado em mês aberto | Falta validar o plano de contas configurável e o processo com o responsável contábil |
 | T09 e T10 | [#146](https://github.com/elieserme/war/pull/146) reabre SQLite em disco após conflito e perda de resposta. [#150](https://github.com/elieserme/war/pull/150) testa cursores e revogação de acesso a anexos | O servidor do teste de persistência é simulado. Repetir no dispositivo |
-| T11 | [Recuperação de transmissão](../../backend-next/tests/Decisao.Tests/DispatchTests.cs), [contingência](../../backend-next/tests/Decisao.Tests/OfflineNfceTests.cs) e reserva concorrente. 14 casos selecionados aprovados em x64 | Sem A1 real, homologação externa, ARM64 ou autorização de produção |
+| T11 | [Recuperação de transmissão](../../backend/tests/Decisao.Tests/DispatchTests.cs), [contingência](../../backend/tests/Decisao.Tests/OfflineNfceTests.cs) e reserva concorrente. 14 casos selecionados aprovados em x64 | Sem A1 real, homologação externa, ARM64 ou autorização de produção |
 | T12 | [#151](https://github.com/elieserme/war/pull/151) verifica R$ 100 com cinco itens e dois pagamentos, R$ 400 no cenário ampliado e margem de 17,5%. Lê PDF e Excel gerados e compara com JSON e CSV | Relatório fixo. Faltam construtor visual, tela e comparação com os relatórios anteriores |
 | T13 | [#148](https://github.com/elieserme/war/pull/148) verifica pagamentos simulados e [#152](https://github.com/elieserme/war/pull/152) controla vagas de convites e usuários | A baixa começa após a verificação simulada do provedor. Faltam receptor autenticado e ciclo completo de assinatura |
 | T14 | Restauração lógica comparada ao snapshot e recuperação física sintética com WAL | Faltam armazenamento externo, papéis reais, perfis de carga e validação de RPO e RTO no piloto |
 
 ## Execução local
 
-Windows x64, PowerShell 7.7, SDK .NET 11.0.100 executado pela raiz do repositório, Node 22.23.3 e PostgreSQL 18.6. O [workflow](../../.github/workflows/backend-next.yml) usa Linux e Node 24. O [roteiro padrão](../../backend-next/verify.sh) permanece como referência de CI.
+Windows x64, PowerShell 7.7, SDK .NET 11.0.100 executado pela raiz do repositório, Node 22.23.3 e PostgreSQL 18.6. O [workflow](../../.github/workflows/backend.yml) usa Linux e Node 24. O [roteiro padrão](../../backend/verify.sh) permanece como referência de CI.
 
 | Verificação | Resultado |
 |---|---|
@@ -34,17 +34,17 @@ Na primeira rodada ampliada, a porta 5000 já estava ocupada. DesktopWebAndMobil
 
 ### Repetir
 
-Usar um contêiner descartável exclusivo de teste conforme o [README](../../backend-next/README.md), com `DECISAO_TEST_ADMIN` definido apenas no processo de teste. Instalar as dependências de `mobile` conforme o workflow. A partir da raiz, executar em PowerShell.
+Usar um contêiner descartável exclusivo de teste conforme o [README](../../backend/README.md), com `DECISAO_TEST_ADMIN` definido apenas no processo de teste. Instalar as dependências de `mobile` conforme o workflow. A partir da raiz, executar em PowerShell.
 
 ```powershell
 $env:ASPNETCORE_URLS = 'http://127.0.0.1:0'
-dotnet restore backend-next/Decisao.slnx
-dotnet test backend-next/tests/Decisao.Tests --no-restore -c Debug -p:ClientContracts=true -p:MobileFiscalContracts=true
+dotnet restore backend/Decisao.slnx
+dotnet test backend/tests/Decisao.Tests --no-restore -c Debug -p:ClientContracts=true -p:MobileFiscalContracts=true
 dotnet test desktop/tests/Decisao.Desktop.Tests -c Release
 npm --prefix mobile test -- --runInBand
 npm --prefix mobile run typecheck
 npm --prefix mobile run lint
-dotnet list backend-next/Decisao.slnx package --vulnerable --include-transitive --no-restore
+dotnet list backend/Decisao.slnx package --vulnerable --include-transitive --no-restore
 ```
 
 ### Conferir a cópia lógica durante a suíte
@@ -94,11 +94,11 @@ npx eslint src
 npm run build
 ```
 
-A verificação `dotnet ef migrations has-pending-model-changes` foi aprovada após as migrations `PrivateReportVersions` e `ReportSharing`. O aceite continua condicionado à revisão de privilégios descrita no [README](../../backend-next/README.md), validação com uma sessão real de homologação e critérios da [matriz](24-acceptance.md).
+A verificação `dotnet ef migrations has-pending-model-changes` foi aprovada após as migrations `PrivateReportVersions` e `ReportSharing`. O aceite continua condicionado à revisão de privilégios descrita no [README](../../backend/README.md), validação com uma sessão real de homologação e critérios da [matriz](24-acceptance.md).
 
 ## Contratação de vagas anuais
 
-A [PR #166](https://github.com/elieserme/war/pull/166) implementou a [D22](DECISIONS.md) em banco de teste separado. A [suíte anual](../../backend-next/tests/Decisao.Tests/AnnualSeatTests.cs) valida o início e a última data do ciclo, exclusão da renovação, ano bissexto, arredondamento, troca de empresa, perda de propriedade, divergência da simulação, reenvio simultâneo e convites na empresa irmã. A [tela](../../frontend/src/pages/settings/annual-seats.test.tsx) foi verificada com HTTP simulado, inclusive após recarregar uma confirmação sem resposta.
+A [PR #166](https://github.com/elieserme/war/pull/166) implementou a [D22](DECISIONS.md) em banco de teste separado. A [suíte anual](../../backend/tests/Decisao.Tests/AnnualSeatTests.cs) valida o início e a última data do ciclo, exclusão da renovação, ano bissexto, arredondamento, troca de empresa, perda de propriedade, divergência da simulação, reenvio simultâneo e convites na empresa irmã. A [tela](../../frontend/src/pages/settings/annual-seats.test.tsx) foi verificada com HTTP simulado, inclusive após recarregar uma confirmação sem resposta.
 
 - Os seis testes selecionados de cobrança e convites passaram em Release. A primeira rodada completa apontou uma contagem antiga de tabelas com RLS. A expectativa passou de 16 para 18 nos quatro esquemas verificados, preservando a exigência de RLS forçado em todas. O teste adicional consultou ciclos e adicionais sem os filtros do EF para verificar o isolamento no PostgreSQL.
 - Na revisão corrigida, os 142 testes do backend e contratos passaram localmente em Debug. O frontend passou em 254 testes de 48 arquivos, lint, verificação de tipos e build. O EF não indicou alteração pendente no modelo.

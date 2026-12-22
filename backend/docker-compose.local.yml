@@ -1,0 +1,13 @@
+# Overlay for a developer checkout. Use with docker-compose.prod.yml.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    pull_policy: never
+  migrate:
+    pull_policy: never
+  billing:
+    pull_policy: never
+  mail:
+    pull_policy: never

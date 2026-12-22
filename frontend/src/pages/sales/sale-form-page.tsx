@@ -67,8 +67,8 @@ export function SaleFormPage() {
   const { can, company, user } = useAuth();
   const { stores, storeId: chosenStore } = useStore();
   const queryClient = useQueryClient();
-  const terms = usePaymentTerms();
   const users = useUserNames();
+  const terms = usePaymentTerms(can('payment_terms.read'));
   const quote = params.get('type') === 'quote';
 
   const existing = useQuery({
@@ -122,7 +122,7 @@ export function SaleFormPage() {
   const save = useMutation({
     mutationFn: ({ status, payments }: { status?: 'draft' | 'quote'; payments?: SalesPayment[] }) => {
       const body = { ...draftToBody(safeDraft, { storeId: storeId!, channel }), approvalToken: aboveLimit ? approval.token : undefined };
-      if (id) return api.put<SalesOrder>(`/sales-orders/${id}`, body);
+      if (id) return api.put<void>(`/sales-orders/${id}`, body).then(() => order!);
       return api.post<SalesOrder>('/sales-orders', payments ? { ...body, payments, complete: true } : { ...body, status });
     },
     onSuccess: (saved, { payments }) => {
@@ -200,7 +200,7 @@ export function SaleFormPage() {
             </CardHeader>
             <CardContent className="grid gap-4 md:grid-cols-2">
               <Field label="Cliente">
-                <CustomerPicker value={draft.customer} onChange={(customer) => set('customer', customer)} />
+                <CustomerPicker value={draft.customer} onChange={(customer) => setDraft({ ...draft, customer, anonymousCustomer: undefined })} />
               </Field>
               {!id && stores.length > 1 && (
                 <Field label="Loja">
@@ -265,7 +265,10 @@ export function SaleFormPage() {
                           <Input className="h-8 text-end" inputMode="decimal" aria-label="Preço" value={item.unitPrice} onChange={(event) => setItem(item.key, { unitPrice: event.target.value })} />
                         </TableCell>
                         <TableCell>
-                          <Input className="h-8 text-end" inputMode="decimal" aria-label="Desconto do item (%)" placeholder="0" value={item.discountPercent} onChange={(event) => setItem(item.key, { discountPercent: event.target.value })} />
+                          {item.discountAmount && <Button type="button" variant="outline" size="sm" onClick={() => setItem(item.key, { discountAmount: undefined })}>
+                            Remover desconto de {formatMoney(item.discountAmount)}
+                          </Button>}
+                          <Input disabled={!!item.discountAmount} className="h-8 text-end" inputMode="decimal" aria-label="Desconto do item (%)" placeholder="0" value={item.discountPercent} onChange={(event) => setItem(item.key, { discountPercent: event.target.value })} />
                         </TableCell>
                         <TableCell className="text-end font-medium text-foreground">{formatMoney(server?.items[index]?.total ?? fromCents(local.items[index]?.total ?? 0))}</TableCell>
                         <TableCell>
@@ -286,20 +289,21 @@ export function SaleFormPage() {
               <CardTitle>Condições</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 md:grid-cols-2">
-              <Field label="Condição de pagamento">
+              {can('payment_terms.read') && <Field label="Condição de pagamento">
                 <Select value={draft.paymentTermId || NONE} onValueChange={(value) => set('paymentTermId', value === NONE ? '' : value)}>
-                  <SelectTrigger aria-label="Condição de pagamento">
-                    <SelectValue />
-                  </SelectTrigger>
+                  <SelectTrigger aria-label="Condição de pagamento"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={NONE}>—</SelectItem>
-                    {(terms.data ?? []).map((term) => (
-                      <SelectItem key={term.id} value={term.id}>
-                        {term.name}
-                      </SelectItem>
-                    ))}
+                    <SelectItem value={NONE}>Sem condição definida</SelectItem>
+                    {draft.paymentTermId && !terms.data?.some((term) => term.active !== false && term.id === draft.paymentTermId) &&
+                      <SelectItem value={draft.paymentTermId}>Condição salva</SelectItem>}
+                    {terms.data?.filter((term) => term.active !== false).map((term) =>
+                      <SelectItem key={term.id} value={term.id}>{term.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                <p className="text-xs text-muted-foreground">Confira e aplique as parcelas ao concluir com crediário ou boleto.</p>
+              </Field>}
+              <Field label="Previsão de entrega" htmlFor="delivery-date">
+                <Input id="delivery-date" type="date" min={draft.issueDate || today()} value={draft.deliveryDate ?? ''} onChange={(event) => set('deliveryDate', event.target.value)} />
               </Field>
               {can('users.read') && (
                 <Field label="Vendedor">
@@ -325,9 +329,6 @@ export function SaleFormPage() {
                   <Input id="valid-until" type="date" min={today()} value={draft.validUntil} onChange={(event) => set('validUntil', event.target.value)} />
                 </Field>
               )}
-              <Field label="Previsão de entrega" htmlFor="delivery-date">
-                <Input id="delivery-date" type="date" value={draft.deliveryDate} onChange={(event) => set('deliveryDate', event.target.value)} />
-              </Field>
               <Field label="Desconto geral">
                 <div className="flex gap-2">
                   <ToggleGroup type="single" variant="outline" value={draft.discountMode} onValueChange={(value) => value && set('discountMode', value as SaleDraft['discountMode'])}>
@@ -418,6 +419,8 @@ export function SaleFormPage() {
         onOpenChange={setPaying}
         total={totalCents}
         hasCustomer={!!draft.customer}
+        schedule={calculating ? undefined : server?.schedule}
+        scheduleWeights={server?.scheduleWeights}
         pending={save.isPending}
         error={save.error ? errorMessage(save.error) : null}
         onConfirm={(payments) => save.mutate({ payments })}

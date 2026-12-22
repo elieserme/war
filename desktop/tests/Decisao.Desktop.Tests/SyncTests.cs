@@ -104,6 +104,59 @@ public class SyncEngineTests : IDisposable
     }
 
     [Theory]
+    [InlineData("insufficient_stock", "após a reposição")]
+    [InlineData("cash_session_review", "data original")]
+    [InlineData("payment_schedule_changed", "não repita a cobrança")]
+    public async Task SaleReviewSurvivesRestartAndLostReply(string code, string guidance)
+    {
+        var path = dir.File("review.db");
+        var id = UuidV7.New();
+        var original = new JsonObject
+        {
+            ["id"] = id, ["provisionalCode"] = "D03-000124",
+            ["offlineAt"] = "2026-12-01T13:00:00Z", ["channel"] = "desktop"
+        };
+        var effects = new HashSet<string>();
+        var requests = 0;
+        fake.On("POST /sales-orders", (_, body) =>
+        {
+            if (++requests == 1) return (409, FakeApi.ProblemBody(code, "Revisão necessária."));
+            effects.Add(Json.Parse(body).Str("id"));
+            if (requests == 2) return (503, "{}");
+            return (200, new JsonObject { ["id"] = id, ["code"] = "PV-000001", ["status"] = "completed" }.ToJsonString());
+        });
+        using (var local = LocalDb.Open(path))
+        {
+            SyncEngine.Enqueue(local, "sales_order", id, original);
+            Assert.Equal(0, await new SyncEngine(local, api).PushAsync());
+        }
+        using (var local = LocalDb.Open(path))
+        {
+            var queue = new SyncEngine(local, api);
+            var pending = Assert.Single(queue.Items());
+            Assert.Equal("conflict", pending.Status);
+            Assert.Contains(guidance, pending.Error);
+            Assert.Contains("Revisão necessária.", pending.Error);
+            Assert.Equal(0, await queue.PushAsync());
+            Assert.Equal(1, requests);
+            queue.Retry(pending.Id);
+            Assert.Equal(0, await queue.PushAsync());
+        }
+        using (var local = LocalDb.Open(path))
+        {
+            var queue = new SyncEngine(local, api);
+            Assert.Equal("pending", Assert.Single(queue.Items()).Status);
+            local.Execute("UPDATE outbox SET next_try_at = NULL");
+            Assert.Equal(1, await queue.PushAsync());
+            Assert.Equal("sent", Assert.Single(queue.Items()).Status);
+            Assert.Equal("PV-000001", local.Scalar("SELECT code FROM sales_order WHERE id=$id", "id", id));
+        }
+        Assert.Equal(id, Assert.Single(effects));
+        Assert.Equal(3, requests);
+        Assert.All(fake.Posts("/sales-orders"), post => Assert.True(JsonNode.DeepEquals(original, JsonNode.Parse(post.Body))));
+    }
+
+    [Theory]
     [InlineData(503, "unavailable")]
     [InlineData(423, "billing_read_only")]
     public async Task TheQueueGoesInOrderWithConflictsAndRetries(int status, string code)

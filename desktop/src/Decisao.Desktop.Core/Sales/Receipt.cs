@@ -90,10 +90,14 @@ public static class Receipt
         lines.Add(Rule);
         foreach (var pay in draft.Payments)
         {
-            lines.Add(Spread(pay.Installments > 1 ? $"{pay.MethodName} {pay.Installments}x" : pay.MethodName, FormatMoney(pay.Amount)));
+            var count = draft.Plan is { } plan && plan.PaymentId == pay.Id ? plan.Dues.Length : pay.Installments;
+            lines.Add(Spread(count > 1 ? $"{pay.MethodName} {count}x" : pay.MethodName, FormatMoney(pay.Amount)));
             if (pay.Received > 0)
                 lines.Add(Spread("  recebido", FormatMoney(pay.Received)));
         }
+        if (draft.Plan is { } reviewed)
+            foreach (var due in reviewed.Dues)
+                lines.Add(Spread($"Vence {due.Date:dd/MM/yyyy}", FormatMoney(due.Amount)));
         if (draft.Change > 0)
             lines.Add(Spread("Troco", FormatMoney(draft.Change)));
         lines.Add(Rule);
@@ -171,6 +175,10 @@ public static class Receipt
             lines.Add(Spread(installments > 1 ? $"{method} {installments}x" : method,
                 FormatMoney(Money(pay, "receivedAmount") > 0 ? Money(pay, "receivedAmount") : Money(pay, "amount"))));
         }
+        if (nfce is null && order.Bool("scheduleApplied"))
+            foreach (var due in order.Array("schedule") ?? [])
+                if (DateOnly.TryParseExact(due.Str("dueDate"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+                    lines.Add(Spread($"Vence {date:dd/MM/yyyy}", FormatMoney(Money(due, "amount"))));
         if (Money(order, "changeAmount") > 0)
             lines.Add(Spread("Troco", FormatMoney(Money(order, "changeAmount"))));
         lines.Add(Rule);

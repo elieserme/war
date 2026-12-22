@@ -1,10 +1,10 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// The API (../api) serves on http://localhost:8080; set API_TARGET to
+// The API (../backend) serves on http://127.0.0.1:8080; set API_TARGET to
 // proxy somewhere else. Every request to /api/* goes through Vite to the API,
 // which avoids browser CORS checks.
-const API_TARGET = process.env.API_TARGET ?? "http://localhost:8080";
+const API_TARGET = process.env.API_TARGET ?? "http://127.0.0.1:8080";
 const proxy = {
   "/api": {
     target: API_TARGET,

@@ -5,6 +5,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, API_URL, setUnauthorizedHandler } from '@/api/client';
+import type { FactorVerification, InvitationAcceptance } from '@/api/identity';
 import type { AuthResponse, CompanyAccess, CompanyView, InvitationPreview, MeResponse, MfaChallenge, SignInResult, SignUpRequest, UserView } from '@/api/types';
 import { clearSession, getRefreshToken, onSession, refreshSession, saveSession } from './session';
 import type { SocialToken } from './social';
@@ -22,7 +23,7 @@ export interface AuthState {
   company: CompanyView | null;
   roles: string[];
   permissions: string[];
-  /** The stores of the membership; empty = every store. */
+  /** Explicit stores granted to this membership. */
   stores: string[];
   companies: CompanyAccess[];
 }
@@ -42,7 +43,7 @@ export interface AuthContextValue extends AuthState {
   logout: (allDevices?: boolean) => Promise<void>;
   switchCompany: (tenantId: string) => Promise<void>;
   previewInvitation: (token: string) => Promise<InvitationPreview>;
-  acceptInvitation: (token: string, data: { name?: string; password?: string }) => Promise<MfaChallenge | null>;
+  acceptInvitation: (token: string, data: InvitationAcceptance) => Promise<MfaChallenge | null>;
   requestPasswordReset: (email: string) => Promise<void>;
   resetPassword: (token: string, newPassword: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -64,7 +65,7 @@ const signedOut: AuthState = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function fromAuth(auth: AuthResponse | MeResponse, stores?: string[]): AuthState {
+function fromAuth(auth: MeResponse): AuthState {
   return {
     status: 'signedIn',
     endedBy: null,
@@ -72,7 +73,7 @@ function fromAuth(auth: AuthResponse | MeResponse, stores?: string[]): AuthState
     company: auth.company,
     roles: auth.roles,
     permissions: auth.permissions,
-    stores: 'stores' in auth ? auth.stores : (stores ?? []),
+    stores: auth.stores ?? [],
     companies: auth.companies,
   };
 }
@@ -82,7 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loadMe = useCallback(async () => {
     const me = await api.get<MeResponse>('/auth/me');
-    setState(fromAuth(me));
+    setState((current) => current.user?.id === me.user.id && current.company?.id === me.company.id ? fromAuth(me) : current);
   }, []);
 
   // Start: the refresh token of the last visit gives the access token (it lives only in memory)
@@ -102,8 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (!cancelled) setState({ ...signedOut, endedBy: 'expired' });
             return;
           }
-          const me = await api.get<MeResponse>('/auth/me');
-          if (!cancelled) setState(fromAuth(me));
+          if (!cancelled) setState(fromAuth(auth));
           return;
         } catch (error) {
           const refused = error instanceof ApiError && error.status < 500 && error.status !== 408 && error.status !== 429;
@@ -138,11 +138,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const switched = companyId.current !== null && companyId.current !== event.auth.company.id;
         const userChanged = userId.current !== null && userId.current !== event.auth.user.id;
         if (switched || userChanged) queryClient.clear();
-        setState((current) => fromAuth(event.auth, switched ? [] : current.stores));
-        // A switch of company in another tab: the stores of the new membership
-        if (switched) void loadMe().catch(() => {});
+        setState(fromAuth(event.auth));
       }),
-    [loadMe, queryClient],
+    [queryClient],
   );
 
   useEffect(() => {
@@ -159,10 +157,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queryClient.clear();
       saveSession(auth, remember);
       setState(fromAuth(auth));
-      // The stores of the membership come only from /auth/me
-      await loadMe().catch(() => {});
     },
-    [loadMe, queryClient],
+    [queryClient],
   );
 
   const value = useMemo<AuthContextValue>(() => {
@@ -189,7 +185,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return null;
       },
       async verifyMfa(challenge, code, remember) {
-        const auth = await api.post<AuthResponse>('/auth/mfa/verify', { challenge, code: code.trim() }, { auth: false });
+        const auth = await api.post<AuthResponse>('/auth/mfa/verify', { challenge, code: code.trim() } satisfies FactorVerification, { auth: false });
         await start(auth, remember);
       },
       async register(request) {
@@ -215,7 +211,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       async acceptInvitation(token, data) {
         // Signed in, the invitation joins the current user; otherwise name and password create it
         const result = await api.post<SignInResult>(`/auth/invitations/${encodeURIComponent(token)}/accept`, data, {
-          auth: state.status === 'signedIn',
+          auth: state.status === 'signedIn' && !data.password,
         });
         // An existing account with the second factor: the code comes next (verifyMfa)
         if ('mfaRequired' in result) return result;
@@ -233,7 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       async updateProfile(data) {
         const me = await api.put<MeResponse>('/auth/me', data);
-        setState(fromAuth(me));
+        setState((current) => current.user?.id === me.user.id && current.company?.id === me.company.id ? fromAuth(me) : current);
       },
       reload: loadMe,
     };

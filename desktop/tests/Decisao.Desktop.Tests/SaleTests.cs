@@ -94,6 +94,51 @@ public class SaleTests : IDisposable
     }
 
     [Fact]
+    public void ReviewedMixedPaymentSurvivesTheQueueAndChangesOfDayRequireReview()
+    {
+        var mirror = new MirrorWriter(db);
+        var rule = Json.Parse("""
+            {"id":"01990be2-3260-77b4-805a-144d9ffe7392","name":"15/45","active":true,
+             "installments":[{"days":15,"percent":25},{"days":45,"percent":75}]}
+            """).AsObject();
+        Assert.True(mirror.Upsert("payment_term", rule));
+        var term = Assert.Single(PaymentTerm.Active(db));
+        var draft = new SaleDraft { Customer = new CustomerInfo("c1", "Teste", "") };
+        draft.Add(Coffee);
+        var credit = new PaymentMethod("m3", "Crediário", "store_credit", false, 2);
+        var dialog = new Decisao.Desktop.ViewModels.PaymentViewModel(draft, [Cash, credit], [term]);
+        dialog.AmountText = "8,88";
+        dialog.AddCommand.Execute(null);
+        dialog.SelectedMethod = dialog.Methods[1];
+        dialog.AddCommand.Execute(null);
+        Assert.True(dialog.HasTerms);
+        Assert.Null(dialog.SelectedPlan!.Plan);
+        dialog.SelectedPlan = dialog.Options[1];
+        Assert.Contains("7,51", dialog.Review);
+        dialog.FinishCommand.Execute(null);
+        var plan = Assert.IsType<PaymentPlan>(draft.Plan);
+        Assert.Equal(251, plan.Dues[0].Amount);
+        Assert.Equal(751, plan.Dues[1].Amount);
+        Assert.Equal(new DateOnly(2026, 12, 20), PaymentPlan.IssueDate(new DateTimeOffset(2026,12,21,2,59,0,TimeSpan.Zero)));
+        Assert.Throws<InvalidOperationException>(() => draft.Body("sale", "s1", DateTimeOffset.Now.AddDays(2)));
+        Assert.Throws<InvalidOperationException>(() => SaleStore.Save(db, draft, "s1", "03", nfce: true));
+        Assert.Equal("0", db.Scalar("SELECT count(*) FROM outbox"));
+        var saved = SaleStore.Save(db, draft, "s1", "03");
+        var body = Json.Parse(db.Scalar("SELECT body FROM outbox")!);
+        Assert.Equal(saved.Id, body.Str("id"));
+        Assert.Equal(term.Id, body["conditions"].Str("paymentTermId"));
+        var payments = body.Array("payments")!;
+        Assert.Equal("8.88", payments[0].Str("amount"));
+        Assert.Null(payments[0]!["schedule"]);
+        Assert.Equal(2, payments[1].Int("installments"));
+        Assert.True(JsonNode.DeepEquals(plan.Schedule(), payments[1]!["schedule"]));
+        var lines = Receipt.Lines(new ReceiptInfo("Loja", "", "Centro", "Operador", saved.Code, true, DateTimeOffset.Now), draft);
+        Assert.Contains(lines, line => line.Contains("Vence") && line.Contains("7,51"));
+        draft.RemovePayment(1);
+        Assert.Null(draft.Plan);
+    }
+
+    [Fact]
     public void ASaleIsSavedQueuedAndTakesTheStock()
     {
         var draft = new SaleDraft();

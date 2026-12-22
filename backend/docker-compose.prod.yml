@@ -1,137 +1,114 @@
-# Production: the ASP.NET Core API and its PostgreSQL. The files (images, logos) go to an external S3.
-# A database of its own (project decisao-net, volume decisao-net_pgdata): it does not read the one
-# of the Go API (api/docker-compose.prod.yml), and its schema comes from its SQL migrations
-# (src/Decisao.Api/Infrastructure/Persistence/Schema), applied as it starts (MIGRATE_AT_START).
-# HTTPS two ways (port API_PORT):
-#   - the API serves TLS itself: TLS_CERT_FILE and TLS_KEY_FILE in .env, the files in TLS_DIR
-#     (e.g. copied there by a certbot deploy hook, docs/01 §6); API_PORT=443;
-#   - a proxy in front terminates TLS: leave them empty.
-#
-#   cp .env.prod.example .env      # and fill it in
-#   mkdir -p jwt && openssl genrsa -out jwt/private.pem 2048 && openssl rsa -in jwt/private.pem -pubout -out jwt/public.pem
-#   sudo chown -R 1654 jwt                                              # the user app of the image reads them
-#   docker compose -f docker-compose.prod.yml pull api && docker compose -f docker-compose.prod.yml up -d   # the image of the CI
-#   (or up -d --build, to build it here)
-#   docker compose -f docker-compose.prod.yml run --rm api seed-demo     # a demonstration company (optional)
-#   docker compose -f docker-compose.prod.yml run --rm -e PLATFORM_OPERATOR_PASSWORD='...' api \
-#     platform-operator --email you@example.com --name "Your Name"     # the first operator of the admin (docs/05)
-#
-# Moving the server from the Go API: stop it (docker compose -f docker-compose.prod.yml down in
-# its folder; its volume stays), then up -d here with the same API_PORT.
-# Then the API updates itself to each image the CI publishes from main: docker/update.sh,
-# every 5 minutes by cron, docker/decisao-update.cron, with a backup before each new image
-# (docker/backup.sh, daily by docker/decisao-backup.cron; .env.backup.example for the bucket).
-# Install both once:
-#   sudo install -m 644 docker/decisao-update.cron /etc/cron.d/decisao-net-update
-#   sudo install -m 644 docker/decisao-backup.cron /etc/cron.d/decisao-net-backup
-name: decisao-net
+name: ${COMPOSE_PROJECT_NAME:?Set COMPOSE_PROJECT_NAME}
+
+x-runtime: &runtime
+  image: ${API_IMAGE:?Set API_IMAGE}
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:mode=1777,size=128m
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "4"
+
+x-ready: &ready
+  db:
+    condition: service_healthy
+  migrate:
+    condition: service_completed_successfully
 
 services:
-  database:
+  db:
     image: postgres:18
     restart: unless-stopped
+    shm_size: 256mb
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      DB_NAME: ${DB_NAME:-decisao}
-      DB_USERNAME: ${DB_USERNAME:-decisao}
-      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
-      TZ: America/Sao_Paulo
+      POSTGRES_DB: decisao
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
     volumes:
-      # Run only on the first start, with an empty volume
-      - ./docker/init-prod.sh:/docker-entrypoint-initdb.d/init.sh:ro
-      - pgdata:/var/lib/postgresql
-    # Only from the server itself (backups, psql); the API reaches it by the compose network.
-    # 5434, so it can run next to the database of the Go API (5433) while moving
-    ports:
-      - "127.0.0.1:${DB_PORT:-5434}:5432"
-    shm_size: 256m
+      - database:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${DB_USERNAME} -d $${DB_NAME}"]
+      test: [CMD, pg_isready, -h, "127.0.0.1", -U, postgres, -d, decisao]
       interval: 5s
-      timeout: 3s
+      timeout: 4s
       retries: 20
 
-  api:
-    build: .
-    image: ${API_IMAGE:?set API_IMAGE in .env}
-    restart: unless-stopped
+  migrate:
+    <<: *runtime
+    restart: "no"
+    command: ["migrate"]
     depends_on:
-      database:
+      db:
         condition: service_healthy
-    mem_limit: ${API_MEM_LIMIT:-768m}
-    # Nothing is written in the image, no capability is kept, no privilege is gained
-    read_only: true
-    tmpfs:
-      - /tmp
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    pids_limit: 512
-    # SIGTERM drains the requests in flight
-    stop_grace_period: 30s
     environment:
-      DATABASE_URL: Host=database;Port=5432;Database=${DB_NAME:-decisao};Username=${DB_USERNAME:-decisao};Password=${DB_PASSWORD}
-      DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-20}
-      JWT_PRIVATE_KEY_LOCATION: /run/secrets/jwt/private.pem
-      JWT_PUBLIC_KEY_LOCATION: /run/secrets/jwt/public.pem
-      WEB_URL: ${WEB_URL:?set WEB_URL in .env}
-      ADMIN_URL: ${ADMIN_URL:?set ADMIN_URL in .env}
-      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
-      EXPO_PUSH_ACCESS_TOKEN: ${EXPO_PUSH_ACCESS_TOKEN:-}
-      CORS_ENABLED: "true"
-      STORAGE_BACKEND: s3
-      S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT in .env}
-      S3_REGION: ${S3_REGION:-us-east-1}
-      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET in .env}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID in .env}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY in .env}
-      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
-      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
-      MAIL_MOCK: ${MAIL_MOCK:-false}
-      MAIL_FROM: ${MAIL_FROM:-decisao.net <nao-responda@decisao.net>}
-      SMTP_HOST: ${SMTP_HOST:-}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USERNAME: ${SMTP_USERNAME:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_TLS: ${SMTP_TLS:-true}
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-      METRICS_ADDR: ${METRICS_ADDR:-}
-      TENANT_INACTIVE_DAYS: ${TENANT_INACTIVE_DAYS:-90}
-      TENANT_RETENTION_ENABLED: ${TENANT_RETENTION_ENABLED:-true}
-      TLS_CERT_FILE: ${TLS_CERT_FILE:-}
-      TLS_KEY_FILE: ${TLS_KEY_FILE:-}
-      # The CA of the client certificates (Authenticated Origin Pulls of Cloudflare), in TLS_DIR
-      TLS_CLIENT_CA_FILE: ${TLS_CLIENT_CA_FILE:-}
-      PLATFORM_TOTP_KEY: ${PLATFORM_TOTP_KEY:-}
-      # The billing of the companies (docs/10 §3.3-3.4); without the token and the public key of
-      # Mercado Pago, the invoices are made but paying them answers 503 billing_unavailable
-      BILLING_TRIAL_DAYS: ${BILLING_TRIAL_DAYS:-14}
-      BILLING_INVOICE_DAYS_BEFORE: ${BILLING_INVOICE_DAYS_BEFORE:-5}
-      BILLING_GRACE_DAYS: ${BILLING_GRACE_DAYS:-7}
-      MERCADOPAGO_ACCESS_TOKEN: ${MERCADOPAGO_ACCESS_TOKEN:-}
-      MERCADOPAGO_PUBLIC_KEY: ${MERCADOPAGO_PUBLIC_KEY:-}
-      MERCADOPAGO_WEBHOOK_SECRET: ${MERCADOPAGO_WEBHOOK_SECRET:-}
-      MERCADOPAGO_NOTIFICATION_URL: ${MERCADOPAGO_NOTIFICATION_URL:-}
-      # The fiscal emission (docs/11): an empty ACBR_CLIENT_ID turns it off
-      ACBR_CLIENT_ID: ${ACBR_CLIENT_ID:-}
-      ACBR_CLIENT_SECRET: ${ACBR_CLIENT_SECRET:-}
-      ACBR_BASE_URL: ${ACBR_BASE_URL:-https://prod.acbr.api.br}
-      FISCAL_TECH_CNPJ: ${FISCAL_TECH_CNPJ:-}
-      FISCAL_TECH_CONTACT: ${FISCAL_TECH_CONTACT:-}
-      FISCAL_TECH_EMAIL: ${FISCAL_TECH_EMAIL:-}
-      FISCAL_TECH_PHONE: ${FISCAL_TECH_PHONE:-}
-      # The sign in with Google and Apple (docs/02 §5.7): the client ids accepted, separated by
-      # commas (Google: web, Android, iOS; Apple: the bundle id of the app, the Services ID of the
-      # web); empty turns the provider off
-      GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
-      APPLE_CLIENT_IDS: ${APPLE_CLIENT_IDS:-}
-    volumes:
-      - ${JWT_DIR:-./jwt}:/run/secrets/jwt:ro
-      - ${TLS_DIR:-./tls}:/run/secrets/tls:ro
+      DECISAO_MIGRATIONS: "Host=db;Database=decisao;Username=postgres;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
+      DECISAO_API_PASSWORD: ${DECISAO_API_PASSWORD:?Set DECISAO_API_PASSWORD}
+      DECISAO_BILLING_PASSWORD: ${DECISAO_BILLING_PASSWORD:?Set DECISAO_BILLING_PASSWORD}
+      DECISAO_MAIL_PASSWORD: ${DECISAO_MAIL_PASSWORD:?Set DECISAO_MAIL_PASSWORD}
+
+  api:
+    <<: *runtime
+    depends_on: *ready
     ports:
-      - "${API_PORT:-8081}:8080"
-    logging:
-      driver: json-file
-      options: { max-size: 20m, max-file: "5" }
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__App: "Host=db;Database=decisao;Username=decisao_api;Password=${DECISAO_API_PASSWORD:?Set DECISAO_API_PASSWORD}"
+      Auth__SigningKey: ${AUTH_SIGNING_KEY:?Set AUTH_SIGNING_KEY}
+      Auth__KeyDirectory: /keys/auth
+      Mail__KeyDirectory: /keys/mail
+      Fiscal__KeyDirectory: /keys/fiscal
+      Cors__Origins__0: ${WEB_ORIGIN:-}
+      Cors__Origins__1: ${ADMIN_ORIGIN:-}
+      Proxy__Address: ${TRUSTED_PROXY_IP:-}
+      Logging__LogLevel__Microsoft.AspNetCore.Hosting.Diagnostics: Warning
+    volumes:
+      - auth_keys:/keys/auth
+      - mail_keys:/keys/mail
+      - fiscal_keys:/keys/fiscal
+    healthcheck:
+      test: [CMD, dotnet, Decisao.Api.dll, healthcheck]
+      interval: 20s
+      timeout: 7s
+      start_period: 15s
+      start_interval: 3s
+      retries: 5
+
+  billing:
+    <<: *runtime
+    profiles: [billing]
+    depends_on: *ready
+    command: ["billing-monthly-worker"]
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      ConnectionStrings__App: "Host=db;Database=decisao;Username=decisao_billing;Password=${DECISAO_BILLING_PASSWORD:?Set DECISAO_BILLING_PASSWORD}"
+      Billing__Monthly__ActorId: ${BILLING_ACTOR_ID:?Set BILLING_ACTOR_ID}
+
+  mail:
+    <<: *runtime
+    profiles: [mail]
+    depends_on: *ready
+    entrypoint: [dotnet, /worker/Decisao.Worker.dll]
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      ConnectionStrings__App: "Host=db;Database=decisao;Username=decisao_mail;Password=${DECISAO_MAIL_PASSWORD:?Set DECISAO_MAIL_PASSWORD}"
+      Mail__Enabled: "true"
+      Mail__KeyDirectory: /keys/mail
+      Mail__WebUrl: ${WEB_ORIGIN:-}
+      Mail__Host: ${SMTP_HOST:-}
+      Mail__Port: ${SMTP_PORT:-587}
+      Mail__From: ${SMTP_FROM:-}
+      Mail__User: ${SMTP_USER:-}
+      Mail__Password: ${SMTP_PASSWORD:-}
+    volumes:
+      - mail_keys:/keys/mail
 
 volumes:
-  pgdata:
+  database:
+  auth_keys:
+  mail_keys:
+  fiscal_keys:

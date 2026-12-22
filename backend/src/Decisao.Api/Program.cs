@@ -1,228 +1,111 @@
-using Decisao.Api.Common.Http;
-using Decisao.Api.Common.Json;
-using Decisao.Api.Common.Security;
-using Decisao.Api.Common.Settings;
-using Decisao.Api.Demo;
-using Decisao.Api.Infrastructure.Persistence;
-using Decisao.Api.Features.Auth.Shared;
-using Decisao.Api.Infrastructure.Storage;
+using System.Net;
+using Decisao.Api.Deployment;
+using Microsoft.AspNetCore.HttpOverrides;
+using Decisao.Nfce;
+using Decisao.Api.Auth;
+using Decisao.Api.Billing;
+using Decisao.Infrastructure;
 using FastEndpoints;
-using Scalar.AspNetCore;
+using Npgsql;
 
-// seed-demo [options]: the demonstration company, made through this API on the loopback
-var seedDemo = args.Length > 0 && args[0] == DemoCommand.Name;
-// platform-operator --email --name: an operator of the platform (the first one above all)
-var platformOperator = args.Length > 0 && args[0] == Decisao.Api.Features.Platform.PlatformOperatorCommand.Name;
-DemoOptions? demoOptions = null;
-if (seedDemo)
+// Maintenance commands exit before the web host starts. Keep database setup out of normal API startup.
+if (args is ["migrate"])
+{
+    await DatabaseSetup.Run();
+    return;
+}
+if (args is ["healthcheck"])
+{
+    using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+    using var response = await client.GetAsync("http://127.0.0.1:8080/health/ready");
+    Environment.ExitCode = response.IsSuccessStatusCode ? 0 : 1;
+    return;
+}
+// The scheduler and the one-shot command share billing logic but have different host lifetimes.
+if (args is ["billing-monthly-worker"] or ["billing-monthly"])
+{
+    var billing = Host.CreateApplicationBuilder();
+    var actor = billing.Configuration.GetValue<Guid>("Billing:Monthly:ActorId");
+    if (actor == Guid.Empty) throw new InvalidOperationException("Missing monthly billing actor.");
+    billing.Services.AddPersistence(billing.Configuration.GetConnectionString("App"));
+    billing.Services.AddHostedService(sp => new MonthlyWorker(
+        ct => MonthlyBilling.Run(sp.GetRequiredService<NpgsqlDataSource>(), actor, ct),
+        sp.GetRequiredService<ILogger<MonthlyWorker>>()));
+    using var host = billing.Build();
+    if (args[0] == "billing-monthly-worker") await host.RunAsync();
+    else await MonthlyBilling.Run(host.Services.GetRequiredService<NpgsqlDataSource>(), actor);
+    return;
+}
+
+var builder = WebApplication.CreateBuilder(args);
+// Invitation paths contain one-time codes. Omit request URLs from the default host logs.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>()?
+    .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToArray() ?? [];
+foreach (var origin in origins)
+    if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) || origin != uri.GetLeftPart(UriPartial.Authority) ||
+        uri.UserInfo.Length != 0 || (uri.Scheme != "https" && !(uri.IsLoopback && uri.Scheme == "http")))
+        throw new InvalidOperationException("Invalid browser origin. Use HTTPS without a trailing slash.");
+if (origins.Length > 0)
+    builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy.WithOrigins(origins)
+        .AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("X-Total-Count", "Content-Disposition", "X-Request-Id")));
+builder.Services.AddFastEndpoints();
+builder.Services.AddSingleton<INfeWriter,NfeWriter>();
+builder.Services.AddPersistence(builder.Configuration.GetConnectionString("App"));
+AuthRoutes.Register(builder);
+PlatformAuth.Register(builder);
+PaymentNotification.Register(builder);
+var app = builder.Build();
+if (args is ["platform-admin-create"])
+{
+    await PlatformAuth.Provision(app.Services.GetRequiredService<NpgsqlDataSource>());
+    return;
+}
+if (builder.Configuration["Proxy:Address"] is { Length: > 0 } address)
+{
+    var proxy = IPAddress.Parse(address);
+    var options = new ForwardedHeadersOptions {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+        ForwardLimit = 1
+    };
+    options.KnownProxies.Add(proxy);
+    app.UseForwardedHeaders(options);
+}
+if (origins.Length > 0) app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+app.MapIdentityRoutes();
+PaymentNotification.Map(app);
+PlatformRefunds.Map(app);
+PlatformAuth.Map(app);
+app.UseFastEndpoints();
+// A successful process probe alone cannot detect missing schema access. This query requires no business rows.
+app.MapGet("/health/ready", async (NpgsqlDataSource source, CancellationToken ct) =>
 {
     try
     {
-        demoOptions = DemoOptions.Parse(args[1..]);
+        await using var cmd = source.CreateCommand("SELECT 1 FROM organization.store LIMIT 0");
+        await cmd.ExecuteNonQueryAsync(ct);
+        return Results.Ok();
     }
-    catch (ArgumentException e)
+    catch (NpgsqlException)
     {
-        Console.Error.WriteLine($"{DemoCommand.Name}: {e.Message}");
-        Environment.ExitCode = 1;
-        return;
+        return Results.StatusCode(503);
     }
-    DemoCommand.PrepareEnvironment();
-}
-var settings = AppSettings.FromEnvironment();
-var builder = WebApplication.CreateBuilder(seedDemo || platformOperator ? [] : args);
-
-builder.Logging.SetMinimumLevel(settings.LogLevel switch
-{
-    "debug" => LogLevel.Debug,
-    "warn" => LogLevel.Warning,
-    "error" => LogLevel.Error,
-    _ => LogLevel.Information,
 });
-builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
-
-builder.WebHost.ConfigureKestrel(kestrel =>
-{
-    kestrel.AddServerHeader = false;
-    kestrel.Limits.MaxRequestBodySize = settings.MaxBodyBytes;
-    if (seedDemo)
-    {
-        kestrel.Listen(System.Net.IPAddress.Loopback, 0);
-        return;
-    }
-    kestrel.ListenAnyIP(settings.Port, listen =>
-    {
-        if (settings.TlsCertFile.Length > 0)
-        {
-            // HTTP/2 and HTTP/1.1 by ALPN; the certificate renewed without a restart, and the
-            // client certificates of TLS_CLIENT_CA_FILE (TlsListener)
-            listen.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1AndHttp2;
-            listen.UseHttps(new TlsListener(settings).Options());
-        }
-    });
-});
-
-builder.Services.AddSingleton(settings);
-builder.Services.AddHttpContextAccessor();
-builder.Services.AddSingleton<JwtTokens>();
-builder.Services.AddSingleton<Passwords>();
-builder.Services.AddSingleton<AccessCache>();
-builder.Services.AddSingleton<WriteSlots>();
-builder.Services.AddSingleton<Decisao.Api.Features.Reports.ReportSlots>();
-builder.Services.AddScoped<TenantContext>();
-builder.Services.AddScoped<AuditTrail>();
-builder.Services.AddScoped<Authenticator>();
-builder.Services.AddScoped<Writes>();
-builder.Services.AddScoped<Sql>();
-builder.Services.AddScoped<Decisao.Api.Infrastructure.Jobs.Retention>();
-builder.Services.AddSingleton<ImageUrls>();
-builder.Services.AddSingleton<Images>();
-builder.Services.AddSingleton<Decisao.Api.Features.Utils.Lookups>();
-if (settings.MailMock)
-{
-    builder.Services.AddSingleton<Decisao.Api.Common.Mail.IMailer, Decisao.Api.Common.Mail.MockMailer>();
-}
-else
-{
-    builder.Services.AddSingleton<Decisao.Api.Common.Mail.IMailer, Decisao.Api.Common.Mail.SmtpMailer>();
-}
-if (settings.JobsEnabled)
-{
-    builder.Services.AddHostedService<Decisao.Api.Infrastructure.Jobs.JobRunner>();
-}
-builder.Services.AddSingleton<TokenIssuer>();
-builder.Services.AddScoped<Decisao.Api.Features.Auth.Me.Profiles>();
-builder.Services.AddScoped<Decisao.Api.Features.Billing.Payments>();
-builder.Services.AddSingleton<Sealer>();
-builder.Services.AddSingleton<SocialVerifier>();
-builder.Services.AddSingleton<Decisao.Api.Features.Health.StorageHealth>();
-builder.Services.AddScoped<Decisao.Api.Features.Platform.PlatformAuthenticator>();
-builder.Services.AddScoped<Decisao.Api.Features.Finance.Ledger>();
-builder.Services.AddScoped<Decisao.Api.Features.Stock.StockService>();
-builder.Services.AddScoped<Decisao.Api.Features.Support.Tickets>();
-builder.Services.AddScoped<Decisao.Api.Features.ServiceOrders.OrderAttachments>();
-builder.Services.AddSingleton<Decisao.Api.Features.Fiscal.Acbr>();
-builder.Services.AddScoped<Decisao.Api.Features.Fiscal.FiscalService>();
-builder.Services.AddScoped<Decisao.Api.Features.Purchases.PurchaseFlows>();
-builder.Services.AddScoped<Decisao.Api.Features.Sales.Charges>();
-builder.Services.AddScoped<Decisao.Api.Features.SalesOrders.SaleFlows>();
-builder.Services.AddScoped<Decisao.Api.Features.ServiceOrders.ServiceOrderFlows>();
-if (settings.StorageBackend == "memory")
-{
-    builder.Services.AddSingleton<IObjectStorage, MemoryStorage>();
-}
-else
-{
-    builder.Services.AddSingleton<IObjectStorage, S3Storage>();
-}
-builder.Services.AddSingleton<Decisao.Api.Infrastructure.Sync.Changes>();
-builder.Services.AddHostedService<Decisao.Api.Infrastructure.Sync.ChangeListener>();
-builder.Services.AddHostedService<Decisao.Api.Infrastructure.Sync.PushService>();
-// One pool of connections: each scope (a request, a job) holds one only while a statement, a
-// transaction or an Open of its Sql needs it
-var connectionString = settings.ConnectionString();
-builder.Services.AddSingleton(_ => Npgsql.NpgsqlDataSource.Create(connectionString));
-builder.Services.AddScoped<AppDb>();
-if (settings.CorsEnabled)
-{
-    builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy
-        .WithOrigins(settings.AdminUrl, settings.WebUrl)
-        .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-        .AllowAnyHeader()
-        .AllowCredentials()
-        .WithExposedHeaders("Link", "X-Total-Count", "X-Request-Id", "Content-Disposition", "Retry-After")));
-}
-builder.Services.AddCompression();
-// The endpoints and validators found at build by FastEndpoints.Generator, not by a scan of the assembly
-builder.Services.AddFastEndpoints(Decisao.Api.DiscoveredTypes.All);
-
-var app = builder.Build();
-SecurityLog.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Decisao.Api.Security");
-ImageUrls.Current = app.Services.GetRequiredService<ImageUrls>();
-// A bad MAIL_FROM stops the start, not the first e-mail
-app.Services.GetRequiredService<Decisao.Api.Common.Mail.IMailer>();
-
-if (settings.MigrateAtStart)
-{
-    await SchemaMigrations.Migrate(app.Services.GetRequiredService<Npgsql.NpgsqlDataSource>());
-}
-await using (var scope = app.Services.CreateAsyncScope())
-{
-    await PermissionSync.Run(scope.ServiceProvider.GetRequiredService<AppDb>());
-}
-if (platformOperator)
-{
-    Environment.ExitCode = await Decisao.Api.Features.Platform.PlatformOperatorCommand.Run(app.Services, args[1..]);
-    return;
-}
-
-Metrics.Use(app);
-app.UseRequestIds();
-// The hardening headers of every answer; what signs in is never kept by a cache
-app.Use((context, next) =>
-{
-    // As the answer starts: an error answer clears what was set before it
-    context.Response.OnStarting(() =>
-    {
-        var headers = context.Response.Headers;
-        headers["X-Content-Type-Options"] = "nosniff";
-        headers["X-Frame-Options"] = "DENY";
-        headers["Referrer-Policy"] = "no-referrer";
-        headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
-        var path = context.Request.Path.Value ?? "";
-        if (path.StartsWith("/v1/auth/", StringComparison.Ordinal) || path.StartsWith("/v1/platform/auth/", StringComparison.Ordinal))
-        {
-            headers.CacheControl = "no-store";
-        }
-        return Task.CompletedTask;
-    });
-    return next();
-});
-// Outermost but the request id: the problems of ErrorHandling are compressed too
-app.UseResponseCompression();
-app.UseMiddleware<ErrorHandling>();
-if (settings.TlsCertFile.Length > 0)
-{
-    app.Use((context, next) =>
-    {
-        context.Response.Headers.StrictTransportSecurity = "max-age=31536000";
-        return next(context);
-    });
-}
-app.UseStatusAnswers();
-if (settings.CorsEnabled)
-{
-    app.UseCors();
-}
-app.UseMiddleware<BodyLimit>();
-app.UseRouting();
-app.UseMiddleware<JsonBodies>();
-app.UseFastEndpoints(config =>
-{
-    JsonConventions.Configure(config.Serializer.Options);
-    // How each request binds, made at build (FastEndpoints.Generator), not by reflection
-    Decisao.Api.GeneratedReflection.AddFromDecisaoApi(config.Binding.ReflectionCache);
-    config.Errors.StatusCode = 422;
-    config.Errors.ContentType = "application/problem+json";
-    config.Errors.ResponseBuilder = ValidationProblems.Build;
-    config.Binding.JsonExceptionTransformer = ValidationProblems.JsonFailure;
-    config.Endpoints.RoutePrefix = null;
-    // No endpoint goes through ASP.NET Core's authorization: each one asks for its caller
-    // (Authenticator, PlatformAuthenticator) and answers 401 or 403 itself
-    config.Endpoints.Configurator = endpoint => endpoint.AllowAnonymous();
-});
-// The OpenAPI document, a file of the build (OpenApiFile), read by Scalar at /docs
-app.MapGet("/openapi/v1.json", OpenApiFile.Serve).ExcludeFromDescription();
-app.MapScalarApiReference("/docs", scalar => scalar
-    .WithTitle("decisao.net API")
-    .WithOpenApiRoutePattern("/openapi/{documentName}.json"));
-
-if (seedDemo)
-{
-    Environment.ExitCode = await DemoCommand.Run(app, demoOptions!, settings);
-    return;
-}
-// /metrics on the internal listener, when METRICS_ADDR is set (02 §13)
-await Metrics.Serve(settings.MetricsAddr, app.Lifetime, app.Logger);
 app.Run();
 
-public partial class Program;
+public sealed class Live : EndpointWithoutRequest
+{
+    /// <summary>Maps anonymous process liveness separately from database readiness.</summary>
+    public override void Configure()
+    {
+        Get("/health/live");
+        AllowAnonymous();
+    }
+
+    /// <summary>Confirms the HTTP process is serving requests without probing dependencies.</summary>
+    public override Task HandleAsync(CancellationToken ct) => Send.OkAsync(ct);
+}
+public partial class Program { }

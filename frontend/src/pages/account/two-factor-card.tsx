@@ -10,7 +10,7 @@ import { Copy, Download, LoaderCircle, ShieldCheck, ShieldOff } from '@/componen
 import QRCode from 'qrcode';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/api/client';
-import type { MfaSetup, MfaStatus } from '@/api/types';
+import type { MfaSetup, MfaStatus, RecoveryBatch } from '@/api/enrollment';
 import { useAuth } from '@/auth/auth-context';
 import { formatDateTime } from '@/shared/format';
 import { Badge } from '@/components/ui/badge';
@@ -124,7 +124,7 @@ function EnableDialog({ open, onClose }: { open: boolean; onClose: () => void })
   const setup = useMutation({ onError: () => undefined, mutationFn: () => api.post<MfaSetup>('/auth/mfa/setup', {}) });
   const enable = useMutation({
     onError: () => undefined,
-    mutationFn: () => api.post<{ recoveryCodes: string[] }>('/auth/mfa/enable', { code }),
+    mutationFn: () => api.post<RecoveryBatch>('/auth/mfa/enable', { code }),
     onSuccess: (answer) => {
       setCodes(answer.recoveryCodes);
       queryClient.invalidateQueries({ queryKey: STATUS_KEY });
@@ -208,8 +208,8 @@ function CodeDialog({ action, onClose }: { action: 'codes' | 'disable' | null; o
   const recovery = action === 'disable';
   const run = useMutation({
     onError: () => undefined,
-    mutationFn: async (): Promise<{ recoveryCodes: string[] } | null> => {
-      if (action !== 'disable') return api.post<{ recoveryCodes: string[] }>('/auth/mfa/recovery-codes', { code });
+    mutationFn: async (): Promise<RecoveryBatch | null> => {
+      if (action !== 'disable') return api.post<RecoveryBatch>('/auth/mfa/recovery-codes', { code });
       await api.post('/auth/mfa/disable', { code });
       return null;
     },

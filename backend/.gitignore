@@ -1,15 +1,5 @@
-bin/
-obj/
-*.user
-TestResults/
-
-# The secrets of the server (docker-compose.prod.yml)
+**/bin/
+**/obj/
+**/TestResults/
 .env
-jwt/
-tls/
-.env.backup
-backups/
-.update-failed
-
-# The JWT keys of a local smoke test (docker-compose.smoke.yml)
-.smoke/
+*.user

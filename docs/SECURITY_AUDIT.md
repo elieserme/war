@@ -33,9 +33,9 @@
 - **Severity:** Critical
 - **CWE:** CWE-840 (Business Logic Errors)
 - **Locations:**
-  - [`api/internal/billing/payments.go#L51-L66`](../api/internal/billing/payments.go#L51-L66)
-  - [`api/internal/billing/invoices.go#L169-L172`](../api/internal/billing/invoices.go#L169-L172)
-  - [`api/internal/billing/routes.go#L149-L171`](../api/internal/billing/routes.go#L149-L171)
+  - [`api/internal/billing/payments.go#L51-L66`](../archive/api/internal/billing/payments.go#L51-L66)
+  - [`api/internal/billing/invoices.go#L169-L172`](../archive/api/internal/billing/invoices.go#L169-L172)
+  - [`api/internal/billing/routes.go#L149-L171`](../archive/api/internal/billing/routes.go#L149-L171)
 - **Root Cause:** `SyncPayment` marks an open invoice as `paid` and settles the subscription whenever `p.Status == "approved"` and `p.ExternalReference == inv.ID`, **without checking `p.TransactionAmount >= inv.Total`**. Meanwhile, `PUT /v1/billing/subscription/plan` upgrades a tenant immediately and calls `Reprice`, updating `invoice.total` and clearing `pending_payment_id` in PostgreSQL without cancelling the previously generated lower-amount Pix payment at Mercado Pago.
 - **Impact:** A tenant owner on a lower-cost plan can generate a Pix payment for an open invoice, upgrade to the highest-tier plan (repricing the invoice upward), pay the old lower-value Pix, and have the expensive invoice settled as `paid` in full.
 - **Remediation:**
@@ -50,8 +50,8 @@
 - **Severity:** High
 - **CWE:** CWE-863 (Incorrect Authorization)
 - **Locations:**
-  - [`api/internal/users/handlers.go#L581-L614`](../api/internal/users/handlers.go#L581-L614)
-  - [`api/internal/core/mfa.go#L126-L142`](../api/internal/core/mfa.go#L126-L142)
+  - [`api/internal/users/handlers.go#L581-L614`](../archive/api/internal/users/handlers.go#L581-L614)
+  - [`api/internal/core/mfa.go#L126-L142`](../archive/api/internal/core/mfa.go#L126-L142)
 - **Root Cause:** MFA credentials (`totp_secret`, `totp_enabled_at`, `totp_recovery_codes`) are stored globally on `public.custom_user`. `POST /v1/users/:id/reset-mfa` permits any owner of *any* company where a user has an active membership to call `core.ResetMFA(tx, m.UserID)`, disabling MFA globally and revoking every active row in `refresh_token` across all tenants.
 - **Impact:** An owner of an unrelated or untrusted Tenant B (where a victim holds a membership, e.g., as an accountant or consultant) can strip 2FA from the victim's global account—weakening security for Tenant A—and forcibly terminate all of the victim's sessions everywhere.
 - **Remediation:** Check whether `m.UserID` has any other membership in `public.user_company` (`where user_id = $1 and company_id <> $2`). If the user belongs to multiple companies, refuse tenant-level MFA reset (`403`/`409`) and require platform support (`POST /v1/platform/users/:id/reset-mfa`).
@@ -60,9 +60,9 @@
 - **Severity:** High
 - **CWE:** CWE-269 (Improper Privilege Management)
 - **Locations:**
-  - [`api/internal/users/roles.go#L38-L73`](../api/internal/users/roles.go#L38-L73)
-  - [`api/internal/users/handlers.go#L241-L270`](../api/internal/users/handlers.go#L241-L270)
-  - [`api/internal/auth/catalog/catalog.go#L186-L188`](../api/internal/auth/catalog/catalog.go#L186-L188)
+  - [`api/internal/users/roles.go#L38-L73`](../archive/api/internal/users/roles.go#L38-L73)
+  - [`api/internal/users/handlers.go#L241-L270`](../archive/api/internal/users/handlers.go#L241-L270)
+  - [`api/internal/auth/catalog/catalog.go#L186-L188`](../archive/api/internal/auth/catalog/catalog.go#L186-L188)
 - **Root Cause:**
   1. `roleHooks.Validate` verifies that `permissionCodes` exist in `catalog.Known`, but never verifies that the caller holds those permissions. Built-in `admin` intentionally lacks `billing.manage` (reserved for `owner`), yet has `roles.create` and `roles.update`, allowing an `admin` (or any custom role with `roles.update`) to add `billing.manage`—or every permission in the catalog—to their own role.
   2. In `PUT /v1/users/:id`, the guard `before.HasRole(core.OwnerRole) != ownerAfter && !callerOwner` only triggers when adding/removing `owner`. A non-owner with `users.update` can keep `owner` in `roleIds` while setting `status: "suspended"` (when 2+ owners exist) or restricting an owner's `storeIds`, and can assign themselves or invited users any non-owner role with permissions the caller does not hold.
@@ -75,9 +75,9 @@
 - **Severity:** High
 - **CWE:** CWE-345 / CWE-22 / CWE-294
 - **Locations:**
-  - [`api/internal/billing/payments.go#L123-L186`](../api/internal/billing/payments.go#L123-L186)
-  - [`api/internal/billing/mercadopago.go#L42-L45`](../api/internal/billing/mercadopago.go#L42-L45)
-  - [`api/internal/billing/mercadopago.go#L195-L251`](../api/internal/billing/mercadopago.go#L195-L251)
+  - [`api/internal/billing/payments.go#L123-L186`](../archive/api/internal/billing/payments.go#L123-L186)
+  - [`api/internal/billing/mercadopago.go#L42-L45`](../archive/api/internal/billing/mercadopago.go#L42-L45)
+  - [`api/internal/billing/mercadopago.go#L195-L251`](../archive/api/internal/billing/mercadopago.go#L195-L251)
 - **Root Cause:**
   1. When `MERCADOPAGO_WEBHOOK_SECRET` is empty, signature verification is silently skipped even when `MERCADOPAGO_ACCESS_TOKEN` is configured.
   2. Unlike `confirm()`, `webhook()` does not validate `dataID` against `paymentID` (`^[0-9]{1,30}$`) before calling `mp.GetPayment(ctx, dataID)`, which appends `dataID` raw to `"/v1/payments/" + id` with the server's Bearer token; `providerError` echoes up to 300 bytes of non-2xx upstream response bodies back to the caller.
@@ -88,7 +88,7 @@
 - **Severity:** High
 - **CWE:** CWE-367 (Time-of-Check Time-of-Use Race Condition)
 - **Locations:**
-  - [`api/internal/auth/auth.go#L514-L542`](../api/internal/auth/auth.go#L514-L542)
+  - [`api/internal/auth/auth.go#L514-L542`](../archive/api/internal/auth/auth.go#L514-L542)
 - **Root Cause:** `found.LockedUntil` is checked at line 514 outside any transaction, Argon2id runs unlocked at line 518, and after acquiring `FOR UPDATE` (`userByID(..., true)` at line 524), `u.LockedUntil` is **never re-checked**. Concurrent signin attempts all pass line 514 before lockout is recorded, and a matching guess succeeds even if earlier concurrent failures already locked the account.
 - **Remediation:** Re-check `if u.LockedUntil != nil && u.LockedUntil.After(tx.Now)` immediately after acquiring the `FOR UPDATE` lock (line 527) before processing matches or issuing tokens, paired with per-IP/per-account rate limiting.
 
@@ -96,10 +96,10 @@
 - **Severity:** High
 - **CWE:** CWE-200 / CWE-639
 - **Locations:**
-  - [`api/internal/reports/reports.go#L535-L551`](../api/internal/reports/reports.go#L535-L551)
-  - [`api/internal/reports/catalog.go#L977-L981`](../api/internal/reports/catalog.go#L977-L981) (`salesOrders`)
-  - [`api/internal/reports/catalog.go#L1078-L1082`](../api/internal/reports/catalog.go#L1078-L1082) (`commissions`)
-  - [`api/internal/reports/catalog.go#L1176-L1180`](../api/internal/reports/catalog.go#L1176-L1180) (`serviceOrders`)
+  - [`api/internal/reports/reports.go#L535-L551`](../archive/api/internal/reports/reports.go#L535-L551)
+  - [`api/internal/reports/catalog.go#L977-L981`](../archive/api/internal/reports/catalog.go#L977-L981) (`salesOrders`)
+  - [`api/internal/reports/catalog.go#L1078-L1082`](../archive/api/internal/reports/catalog.go#L1078-L1082) (`commissions`)
+  - [`api/internal/reports/catalog.go#L1176-L1180`](../archive/api/internal/reports/catalog.go#L1176-L1180) (`serviceOrders`)
 - **Root Cause:** `Context.userName` runs `select name from public.custom_user where id = $1` without verifying membership in `c.tenant`. Three reports pass user-supplied `sellerId`, `userId`, and `technicianId` query parameters directly into `c.userName`—before enforcing `view_all` overrides—and return the resolved global user's full name in the response's `filters` metadata (JSON & PDF).
 - **Remediation:** Join `membership` on `m.tenant_id = $1 and m.user_id = $2` when resolving user-supplied filter UUIDs, and apply `view_all` overrides before looking up filter labels.
 
@@ -107,10 +107,10 @@
 - **Severity:** High
 - **CWE:** CWE-200 / CWE-863
 - **Locations:**
-  - [`api/internal/core/resource.go#L134-L144`](../api/internal/core/resource.go#L134-L144)
-  - [`api/internal/core/filters.go#L88-L110`](../api/internal/core/filters.go#L88-L110)
-  - [`api/internal/registers/products.go#L45-L49`](../api/internal/registers/products.go#L45-L49), [`#L166-L175`](../api/internal/registers/products.go#L166-L175)
-  - [`api/internal/sales/sales.go#L101`](../api/internal/sales/sales.go#L101), [`#L622-L627`](../api/internal/sales/sales.go#L622-L627)
+  - [`api/internal/core/resource.go#L134-L144`](../archive/api/internal/core/resource.go#L134-L144)
+  - [`api/internal/core/filters.go#L88-L110`](../archive/api/internal/core/filters.go#L88-L110)
+  - [`api/internal/registers/products.go#L45-L49`](../archive/api/internal/registers/products.go#L45-L49), [`#L166-L175`](../archive/api/internal/registers/products.go#L166-L175)
+  - [`api/internal/sales/sales.go#L101`](../archive/api/internal/sales/sales.go#L101), [`#L622-L627`](../archive/api/internal/sales/sales.go#L622-L627)
 - **Root Cause:** `Spec.Columns()` unconditionally exposes every field in `s.Fields` to generic query filters (`:gte`, `:lt`, `:eq`, `:startswith`, etc.) and `?sort=`, including fields redacted in `Present()` (`costPrice`, `averageCost` on `Product`; `totalCost` on `SalesOrder`) and `core.Hidden` fields (`imagePath`).
 - **Impact:** Users without `products.view_cost` (such as default `seller` and `technician` roles) can binary-search exact product costs, weighted average costs, and sales profit margins via range filters and sort ordering, or probe internal S3 keys.
 - **Remediation:** Skip `f.Mode == Hidden` inside `Spec.Columns()` and add an optional `ViewPermission` on `core.Field` so `spec.ColumnsFor(caller)` omits restricted columns from both `ApplyFilters` and `OrderBy`.
@@ -119,10 +119,10 @@
 - **Severity:** High
 - **CWE:** CWE-639 / CWE-863
 - **Locations:**
-  - [`api/internal/core/resource.go#L723-L737`](../api/internal/core/resource.go#L723-L737) (`count`)
-  - [`api/internal/core/resource.go#L942-L1076`](../api/internal/core/resource.go#L942-L1076) (`revisions`, `trashList`, `restore`)
-  - [`api/internal/sales/sales.go#L629-L634`](../api/internal/sales/sales.go#L629-L634)
-  - [`api/internal/serviceorders/serviceorders.go#L535-L540`](../api/internal/serviceorders/serviceorders.go#L535-L540)
+  - [`api/internal/core/resource.go#L723-L737`](../archive/api/internal/core/resource.go#L723-L737) (`count`)
+  - [`api/internal/core/resource.go#L942-L1076`](../archive/api/internal/core/resource.go#L942-L1076) (`revisions`, `trashList`, `restore`)
+  - [`api/internal/sales/sales.go#L629-L634`](../archive/api/internal/sales/sales.go#L629-L634)
+  - [`api/internal/serviceorders/serviceorders.go#L535-L540`](../archive/api/internal/serviceorders/serviceorders.go#L535-L540)
 - **Root Cause:** Generic CRUD enforces `spec.Hooks.Owner` / `RequireVisible` on `list`, `one`, `put`, and `remove`, but omits it from `count`, `revisions`, `trashList`, and `restore`.
 - **Impact:** Users without `sales.view_all` or `service_orders.view_all` who hold `*.audit` or `*.trash` can read full audit history snapshots and list/restore other users' sales or service orders; any reader can retrieve company-wide record counts via `/count`.
 - **Remediation:** Apply `Hooks.Owner` filtering in `count` and `trashList` (filtering JSONB snapshots on owner fields), and verify `RequireVisible` on the current/snapshot record in `revisions` and `restore`.
@@ -131,8 +131,8 @@
 - **Severity:** High
 - **CWE:** CWE-862 (Missing Authorization)
 - **Locations:**
-  - [`api/internal/core/access.go#L36-L44`](../api/internal/core/access.go#L36-L44), [`#L147-L158`](../api/internal/core/access.go#L147-L158)
-  - [`api/internal/users/members.go#L17-L18`](../api/internal/users/members.go#L17-L18)
+  - [`api/internal/core/access.go#L36-L44`](../archive/api/internal/core/access.go#L36-L44), [`#L147-L158`](../archive/api/internal/core/access.go#L147-L158)
+  - [`api/internal/users/members.go#L17-L18`](../archive/api/internal/users/members.go#L17-L18)
 - **Root Cause:** `membership_store` assignments are managed via `/v1/users` and loaded into `caller.Access().StoreIDs` on every authenticated request, but zero business handlers, hooks, or queries enforce store restrictions (`StoreIDs` is only serialized in `/v1/auth/me`).
 - **Impact:** Any member restricted to Store A can read and mutate Store B's sales, cash sessions, service orders, purchases, warehouse stock, financial records, dashboards, and reports.
 - **Remediation:** Add `Caller.AllowedStore(storeID)` / `Caller.RestrictedStores()` helpers (unrestricted when `Owner` or `len(StoreIDs) == 0`) and enforce them across store- and warehouse-scoped resources, dashboards, and reports.
@@ -141,8 +141,8 @@
 - **Severity:** High
 - **CWE:** CWE-862 / CWE-613
 - **Locations:**
-  - [`api/internal/sales/cash.go#L76-L211`](../api/internal/sales/cash.go#L76-L211) (`list`, `current`, `session`, `one`)
-  - [`api/internal/core/access.go#L235-L262`](../api/internal/core/access.go#L235-L262)
+  - [`api/internal/sales/cash.go#L76-L211`](../archive/api/internal/sales/cash.go#L76-L211) (`list`, `current`, `session`, `one`)
+  - [`api/internal/core/access.go#L235-L262`](../archive/api/internal/core/access.go#L235-L262)
 - **Root Cause:** `Authenticate` defers the `access.Active` check to `caller.Require(...)`. `cash.list`, `cash.current`, and `cash.one` check neither `caller.Access().Active` nor any cash session permission (`cash_sessions.open` / `cash_sessions.read_all`).
 - **Impact:** Suspended members, blocked users, members of blocked companies with an unexpired access token, or users whose cash permissions were revoked can continue reading cash sessions and closing totals.
 - **Remediation:** Enforce `caller.Access().Active` and require `cash_sessions.open` or `cash_sessions.read_all` on `cash.list`, `cash.current`, and `cash.one`.
@@ -152,65 +152,65 @@
 ### Medium
 
 - [ ] **`API-11` — Complete Absence of HTTP Rate Limiting & Uncapped Argon2id Queueing**
-  - **Locations:** [`api/internal/server/server.go#L93-L154`](../api/internal/server/server.go#L93-L154), [`api/internal/core/security.go#L170-L174`](../api/internal/core/security.go#L170-L174), [`api/internal/auth/auth.go#L884-L982`](../api/internal/auth/auth.go#L884-L982), [`#L1312-L1369`](../api/internal/auth/auth.go#L1312-L1369), [`api/internal/platform/session.go#L391-L444`](../api/internal/platform/session.go#L391-L444)
+  - **Locations:** [`api/internal/server/server.go#L93-L154`](../archive/api/internal/server/server.go#L93-L154), [`api/internal/core/security.go#L170-L174`](../archive/api/internal/core/security.go#L170-L174), [`api/internal/auth/auth.go#L884-L982`](../archive/api/internal/auth/auth.go#L884-L982), [`#L1312-L1369`](../archive/api/internal/auth/auth.go#L1312-L1369), [`api/internal/platform/session.go#L391-L444`](../archive/api/internal/platform/session.go#L391-L444)
   - **Issue:** No rate limiting exists anywhere in Fiber. `/v1/auth/recover-password` allows unauthenticated email bombing; `/v1/auth/signup` allows unlimited tenant creation; `change-password`, `/platform/auth/password`, and `/invitations/:token/accept` verify passwords with zero lockout tracking; and `Passwords.limited` ignores `ctx.Done()`.
   - **Remediation:** Add per-IP and per-account rate-limiting middleware on auth, webhook, and utility routes; add lockout tracking on all password-verifying endpoints; and `select` on `ctx.Done()` / bounded timeout in `Passwords.limited`.
 
 - [ ] **`API-12` — Blocked Users Retain Access to `/v1/auth/*` Until JWT Expiry & MFA Enrollment Without Password**
-  - **Locations:** [`api/internal/core/access.go#L235-L262`](../api/internal/core/access.go#L235-L262), [`api/internal/auth/auth.go#L754-L809`](../api/internal/auth/auth.go#L754-L809), [`api/internal/auth/mfa.go#L191-L375`](../api/internal/auth/mfa.go#L191-L375)
+  - **Locations:** [`api/internal/core/access.go#L235-L262`](../archive/api/internal/core/access.go#L235-L262), [`api/internal/auth/auth.go#L754-L809`](../archive/api/internal/auth/auth.go#L754-L809), [`api/internal/auth/mfa.go#L191-L375`](../archive/api/internal/auth/mfa.go#L191-L375)
   - **Issue:** `Authenticate` never rejects `blocked_at != null` directly; `/v1/auth/*` handlers only call `Authenticate`, so blocked users or revoked sessions remain valid for up to 16 minutes (`900s` TTL + `60s` JWT leeway) to mutate profile, password, sessions, and MFA. `mfaSetup` / `mfaEnable` also do not require current password confirmation.
   - **Remediation:** Reject blocked/revoked users inside `Authenticate` (and track password/session revocation timestamps), and require current password confirmation to enroll MFA.
 
 - [ ] **`API-13` — Unbounded Pagination `size`, `int32` Offset Overflow, & Unbounded Report/Statement Memory (DoS)**
-  - **Locations:** [`api/internal/core/http.go#L332-L356`](../api/internal/core/http.go#L332-L356), [`api/internal/users/members.go#L152`](../api/internal/users/members.go#L152), [`api/internal/reports/reports.go#L968-L981`](../api/internal/reports/reports.go#L968-L981), [`api/internal/finance/finance.go#L1240-L1316`](../api/internal/finance/finance.go#L1240-L1316)
+  - **Locations:** [`api/internal/core/http.go#L332-L356`](../archive/api/internal/core/http.go#L332-L356), [`api/internal/users/members.go#L152`](../archive/api/internal/users/members.go#L152), [`api/internal/reports/reports.go#L968-L981`](../archive/api/internal/reports/reports.go#L968-L981), [`api/internal/finance/finance.go#L1240-L1316`](../archive/api/internal/finance/finance.go#L1240-L1316)
   - **Issue:** `core.Paging` accepts `size` up to `2,147,483,647` (OOM risk in 512 MiB containers; `int32(page*size)` overflows in `members.go:152`); `reports` enforces `ReportMaxRows` only *after* loading all rows into RAM and does not apply `ReportTimeoutSeconds` or `h.permits` to SQL/JSON/CSV; `/statement` has no date-range cap or pagination.
   - **Remediation:** Enforce `MaxPageSize` (e.g., 200) and overflow checks in `core.Paging`; apply semaphore + `context.WithTimeout` + early row-cap abort in `reports`; cap `/statement` date span or paginate.
 
 - [x] **`API-14` — Seller Can Bypass 10% Discount Limit (`sales.discount_override`) via `unitPrice`**
-  - **Locations:** [`api/internal/sales/sales.go#L126`](../api/internal/sales/sales.go#L126), [`#L389-L394`](../api/internal/sales/sales.go#L389-L394), [`#L452-L468`](../api/internal/sales/sales.go#L452-L468)
+  - **Locations:** [`api/internal/sales/sales.go#L126`](../archive/api/internal/sales/sales.go#L126), [`#L389-L394`](../archive/api/internal/sales/sales.go#L389-L394), [`#L452-L468`](../archive/api/internal/sales/sales.go#L452-L468)
   - **Issue:** `approveDiscount` only checks `discountAmount / subtotal` against 10%, while `unitPrice` is client-writable (`>= 0`). Lowering `unitPrice` directly sets `discountAmount = 0.00` (0% discount) and bypasses approval completely.
   - **Remediation:** Compare `unitPrice` against `p.currentPrice()` and either require `sales.discount_override` for any price below catalog or include `(p.currentPrice() - unitPrice) * quantity` in the effective discount ratio.
 
 - [x] **`API-15` — Missing `sales.view_all` in ABC Curve Report & Misaligned Scope in Commissions Report**
-  - **Locations:** [`api/internal/reports/catalog.go#L688-L727`](../api/internal/reports/catalog.go#L688-L727), [`#L1072-L1136`](../api/internal/reports/catalog.go#L1072-L1136)
+  - **Locations:** [`api/internal/reports/catalog.go#L688-L727`](../archive/api/internal/reports/catalog.go#L688-L727), [`#L1072-L1136`](../archive/api/internal/reports/catalog.go#L1072-L1136)
   - **Issue:** `abcCurve` omits `completedSales(c, sql)`, allowing sellers without `sales.view_all` to view company-wide sales revenue/quantities; `commissions` gates technician service-order rows using `sales.view_all` instead of `service_orders.view_all`.
   - **Remediation:** Apply `completedSales(c, sql)` in `abcCurve`, and gate `service_order` queries in `commissions` using `service_orders.view_all`.
 
 - [ ] **`API-16` — CSV Formula Injection in All Report CSV Exports**
-  - **Locations:** [`api/internal/reports/reports.go#L643-L677`](../api/internal/reports/reports.go#L643-L677)
+  - **Locations:** [`api/internal/reports/reports.go#L643-L677`](../archive/api/internal/reports/reports.go#L643-L677)
   - **Issue:** User-controlled text fields (partner names, product names, SKUs, notes) are written directly without neutralizing leading `=`, `+`, `-`, `@`, `\t`, `\r`, and `\r` is omitted from `strings.ContainsAny(v, ";\"\n")`.
   - **Remediation:** Prefix text cells starting with `=`, `+`, `-`, `@`, `\t`, or `\r` with `'` (excluding formatted numeric columns) and include `\r` in the CSV quoting check.
 
 - [x] **`API-17` — Image Decompression Bomb / Memory Exhaustion in `ProcessImage`**
-  - **Locations:** [`api/internal/core/images.go#L27`](../api/internal/core/images.go#L27), [`#L54-L72`](../api/internal/core/images.go#L54-L72), [`#L190-L209`](../api/internal/core/images.go#L190-L209)
+  - **Locations:** [`api/internal/core/images.go#L27`](../archive/api/internal/core/images.go#L27), [`#L54-L72`](../archive/api/internal/core/images.go#L54-L72), [`#L190-L209`](../archive/api/internal/core/images.go#L190-L209)
   - **Issue:** `maxInputSide = 8000` (64 MP) allows tiny compressed PNGs to decompress into 256–512+ MB per upload (×4 concurrent) and OOM-kill the API; `i.permits` blocks without checking `ctx.Done()`.
   - **Remediation:** Cap total pixels (`int64(Width)*int64(Height) <= 16_000_000`, plus `> 0` check) and select on `ctx.Done()` / bounded timeout when acquiring `i.permits`.
 
 - [x] **`API-18` — Inline Serving of Untrusted PDFs & Unsanitized Support Attachments via S3 Presigned URLs**
-  - **Locations:** [`api/internal/core/storage.go#L107-L143`](../api/internal/core/storage.go#L107-L143), [`api/internal/support/files.go#L131-L191`](../api/internal/support/files.go#L131-L191), [`api/internal/serviceorders/attachments.go#L147-L217`](../api/internal/serviceorders/attachments.go#L147-L217)
+  - **Locations:** [`api/internal/core/storage.go#L107-L143`](../archive/api/internal/core/storage.go#L107-L143), [`api/internal/support/files.go#L131-L191`](../archive/api/internal/support/files.go#L131-L191), [`api/internal/serviceorders/attachments.go#L147-L217`](../archive/api/internal/serviceorders/attachments.go#L147-L217)
   - **Issue:** Neither `PutObject` nor `PresignedGetObject` sets `Content-Disposition: attachment`, so untrusted `%PDF-`-prefixed payloads render inline in browsers; support images are stored raw (retaining EXIF/polyglots and user extensions).
   - **Remediation:** Set `Content-Disposition: attachment` on private uploads and presigned GET URLs, process support images through `core.ProcessImage`, and derive object extensions strictly from validated MIME types.
 
 - [x] **`API-19` — Unconditional Trust of `X-Forwarded-Host`, `X-Forwarded-Proto`, `CF-Connecting-IP`, & `X-Forwarded-For`**
-  - **Locations:** [`api/internal/core/http.go#L237-L269`](../api/internal/core/http.go#L237-L269), [`api/internal/core/clientip.go#L17-L31`](../api/internal/core/clientip.go#L17-L31)
+  - **Locations:** [`api/internal/core/http.go#L237-L269`](../archive/api/internal/core/http.go#L237-L269), [`api/internal/core/clientip.go#L17-L31`](../archive/api/internal/core/clientip.go#L17-L31)
   - **Issue:** `OriginOf` reflects untrusted `X-Forwarded-Host`/`X-Forwarded-Proto` into `Location` and `Link` headers; `ClientIP` trusts proxy headers without checking trusted proxy CIDRs.
   - **Remediation:** Use validated `Host` / canonical `API_PUBLIC_URL` in `OriginOf`, and honor forwarding headers only from configured trusted proxy CIDRs or mTLS peers.
   - **Since 2026-12-14:** `OriginOf` reads no `X-Forwarded-*` (the scheme of the connection and the `Host`), and `ClientIP` reads only `CF-Connecting-IP` (a valid IP), without `TRUSTED_PROXIES`: in production only Cloudflare connects (Authenticated Origin Pulls), and the IP is informative only (02 §3).
 
 - [ ] **`API-20` — Account Enumeration via Lockout Differential & Unscoped Mercado Pago `X-Idempotency-Key`**
-  - **Locations:** [`api/internal/auth/auth.go#L510-L517`](../api/internal/auth/auth.go#L510-L517), [`api/internal/platform/session.go#L121-L127`](../api/internal/platform/session.go#L121-L127), [`api/internal/billing/routes.go#L473-L477`](../api/internal/billing/routes.go#L473-L477)
+  - **Locations:** [`api/internal/auth/auth.go#L510-L517`](../archive/api/internal/auth/auth.go#L510-L517), [`api/internal/platform/session.go#L121-L127`](../archive/api/internal/platform/session.go#L121-L127), [`api/internal/billing/routes.go#L473-L477`](../archive/api/internal/billing/routes.go#L473-L477)
   - **Issue:** (a) After 5 failures, valid customer/operator emails return instant `401 account_locked` while non-existent emails return Argon2id-delayed `invalid_credentials`. (b) Client-supplied `X-Idempotency-Key` is sent to Mercado Pago as `"payment-" + key` without scoping to `inv.ID`/`tenant`, risking cross-tenant payment object collision.
   - **Remediation:** Return generic `invalid_credentials` (with dummy hash) when locked—especially on `/v1/platform/auth/signin`—and scope idempotency keys as `"payment-" + inv.ID + "-" + key`.
 
 ### Low
 
-- [ ] **`API-21` — `public.attachment` Missing from `core.TenantGuard`:** Add `"attachment"` to `companyTables` in [`api/internal/core/guard.go#L15-L26`](../api/internal/core/guard.go#L15-L26) and assert schema parity in tests.
-- [ ] **`API-22` — Always-On Public OpenAPI/Scalar Docs (Including `/v1/platform/*`), Missing SRI, & Missing API Security Headers:** Gate `/docs` and `/openapi/v1.json` in production (or strip `/v1/platform/*`), add SRI to [`api/internal/docs/docs.go#L85`](../api/internal/docs/docs.go#L85), and set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer` in [`api/internal/server/server.go#L93-L154`](../api/internal/server/server.go#L93-L154).
-- [ ] **`API-23` — Nil Pointer Panic in `auth/mfa.go:readCode`:** Check `e.Check()` before dereferencing `*request.Code` at [`api/internal/auth/mfa.go#L248-L260`](../api/internal/auth/mfa.go#L248-L260).
-- [x] **`API-24` — Out-of-Bounds Panic on Orders ≥ 1 Trillion in `sales.Integer`:** Add trillion/quadrillion scales and bounds-check `scale` in [`api/internal/sales/print.go#L119`](../api/internal/sales/print.go#L119), [`#L171-L177`](../api/internal/sales/print.go#L171-L177).
-- [x] **`API-25` — TOTP Sealer Key Derived from JWT Private Key by Default:** Require an explicit, independent `PLATFORM_TOTP_KEY` in production ([`api/internal/core/totp.go#L98-L114`](../api/internal/core/totp.go#L98-L114), [`api/docker-compose.prod.yml#L89`](../api/docker-compose.prod.yml#L89)).
-- [x] **`API-26` — Unthrottled `/v1/utils/cep` & `/v1/utils/cnpj` + Unbounded `io.ReadAll`:** Add per-IP rate limiting, `singleflight` deduplication, and `io.LimitReader` in [`api/internal/util/lookups.go#L82-L105`](../api/internal/util/lookups.go#L82-L105).
-- [ ] **`API-27` — Production Container, Auto-Update, & `pprof` Hardening:** Bind `127.0.0.1:${API_PORT:-8081}:8080` when behind a local proxy, add `read_only: true`, `cap_drop: [ALL]`, and `no-new-privileges` in [`api/docker-compose.prod.yml#L30-L86`](../api/docker-compose.prod.yml#L30-L86), verify image signatures/digests in [`api/docker/update.sh#L30-L38`](../api/docker/update.sh#L30-L38), and bind [`api/cmd/decisao/pprof.go#L13`](../api/cmd/decisao/pprof.go#L13) to `127.0.0.1:6060`.
+- [ ] **`API-21` — `public.attachment` Missing from `core.TenantGuard`:** Add `"attachment"` to `companyTables` in [`api/internal/core/guard.go#L15-L26`](../archive/api/internal/core/guard.go#L15-L26) and assert schema parity in tests.
+- [ ] **`API-22` — Always-On Public OpenAPI/Scalar Docs (Including `/v1/platform/*`), Missing SRI, & Missing API Security Headers:** Gate `/docs` and `/openapi/v1.json` in production (or strip `/v1/platform/*`), add SRI to [`api/internal/docs/docs.go#L85`](../archive/api/internal/docs/docs.go#L85), and set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer` in [`api/internal/server/server.go#L93-L154`](../archive/api/internal/server/server.go#L93-L154).
+- [ ] **`API-23` — Nil Pointer Panic in `auth/mfa.go:readCode`:** Check `e.Check()` before dereferencing `*request.Code` at [`api/internal/auth/mfa.go#L248-L260`](../archive/api/internal/auth/mfa.go#L248-L260).
+- [x] **`API-24` — Out-of-Bounds Panic on Orders ≥ 1 Trillion in `sales.Integer`:** Add trillion/quadrillion scales and bounds-check `scale` in [`api/internal/sales/print.go#L119`](../archive/api/internal/sales/print.go#L119), [`#L171-L177`](../archive/api/internal/sales/print.go#L171-L177).
+- [x] **`API-25` — TOTP Sealer Key Derived from JWT Private Key by Default:** Require an explicit, independent `PLATFORM_TOTP_KEY` in production ([`api/internal/core/totp.go#L98-L114`](../archive/api/internal/core/totp.go#L98-L114), [`api/docker-compose.prod.yml#L89`](../archive/api/docker-compose.prod.yml#L89)).
+- [x] **`API-26` — Unthrottled `/v1/utils/cep` & `/v1/utils/cnpj` + Unbounded `io.ReadAll`:** Add per-IP rate limiting, `singleflight` deduplication, and `io.LimitReader` in [`api/internal/util/lookups.go#L82-L105`](../archive/api/internal/util/lookups.go#L82-L105).
+- [ ] **`API-27` — Production Container, Auto-Update, & `pprof` Hardening:** Bind `127.0.0.1:${API_PORT:-8081}:8080` when behind a local proxy, add `read_only: true`, `cap_drop: [ALL]`, and `no-new-privileges` in [`api/docker-compose.prod.yml#L30-L86`](../archive/api/docker-compose.prod.yml#L30-L86), verify image signatures/digests in [`api/docker/update.sh#L30-L38`](../archive/api/docker/update.sh#L30-L38), and bind [`api/cmd/decisao/pprof.go#L13`](../archive/api/cmd/decisao/pprof.go#L13) to `127.0.0.1:6060`.
 
 ---
 

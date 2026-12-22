@@ -181,9 +181,22 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
         return changed;
     }
 
+    static string ConflictMessage(OutboxItem item, ApiException error)
+    {
+        if (item.Kind != "sales_order" || error.Status != 409) return error.FullMessage;
+        var guidance = error.Code switch
+        {
+            "insufficient_stock" => "Estoque insuficiente. Confira o saldo e reenvie a mesma venda após a reposição.",
+            "payment_schedule_changed" => "Parcelamento divergente. Confira a condição e os vencimentos com o responsável. Preserve a venda original e não repita a cobrança.",
+            "cash_session_review" => "Confira o caixa da venda com o responsável pelo fechamento. Não registre outra venda nem altere a data original.",
+            _ => null
+        };
+        return guidance == null ? error.FullMessage : guidance + Environment.NewLine + error.FullMessage;
+    }
+
     void MarkConflict(OutboxItem item, ApiException e) =>
         db.Execute("UPDATE outbox SET status = 'conflict', error = $error, attempts = attempts + 1 WHERE id = $id",
-            "error", e.FullMessage, "id", item.Id);
+            "error", ConflictMessage(item, e), "id", item.Id);
 
     void MarkRetry(OutboxItem item, string error)
     {
