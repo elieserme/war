@@ -11,6 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Invitation paths contain one-time codes. Omit request URLs from the default host logs.
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 var corsEnabled = builder.AddBrowserCors();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<INfeWriter, NfeWriter>();
 builder.Services.AddPersistence(builder.Configuration.GetConnectionString("App"));
 AuthRoutes.Register(builder);

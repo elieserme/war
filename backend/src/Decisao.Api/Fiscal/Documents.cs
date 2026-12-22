@@ -84,7 +84,7 @@ internal sealed partial class FiscalDocumentsService(FiscalContext context, Fisc
             return Error(409,"source_already_linked");
         var (lines,selected,sourceError) = await SelectLines(sale,service);
         if (sourceError != null) return sourceError;
-        var createdAt = offline?.IssuedAt.UtcDateTime ?? DateTime.UtcNow;
+        var createdAt = offline?.IssuedAt.UtcDateTime ?? UtcNow;
         if (offline != null && (issuer.State != "SP" || issuer.Revision != offline.Revision ||
             sale.SellerId != db.Scope.ActorId || sale.Channel is not ("desktop" or "mobile") ||
             sale.OfflineAt is not DateTime sold || Math.Abs((sold-createdAt).TotalSeconds) > 300))

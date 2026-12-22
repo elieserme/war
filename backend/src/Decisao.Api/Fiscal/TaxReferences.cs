@@ -10,8 +10,8 @@ internal sealed partial class FiscalReferencesService(FiscalContext context, Fis
 {
     private const string ReferenceColumn = "ClassificationReferences";
     /// <summary>Resolves the effective date of the reference data query.</summary>
-    private static DateOnly ReferenceDay() => DateOnly.FromDateTime(
-        TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow,"America/Sao_Paulo"));
+    private DateOnly ReferenceDay() => DateOnly.FromDateTime(
+        TimeZoneInfo.ConvertTimeBySystemTimeZoneId(UtcNow,"America/Sao_Paulo"));
     /// <summary>Reconstructs catalog data from its persisted representation.</summary>
     private static ReferenceCatalog DecodeReferences(string? json) =>
         json == null ? new(0,false,[]) : JsonSerializer.Deserialize<ReferenceCatalog>(json)!;
@@ -48,7 +48,7 @@ internal sealed partial class FiscalReferencesService(FiscalContext context, Fis
         if (DecodeReferences(column.CurrentValue).Revision != input.Revision) return Error(409,"stale_references");
         var next = input with { Revision = input.Revision + 1 };
         column.CurrentValue = JsonSerializer.Serialize(next);
-        ReferenceHistory.Append(db,issuer,ReferenceEvent.Saved(DateTimeOffset.UtcNow,next));
+        ReferenceHistory.Append(db,issuer,ReferenceEvent.Saved(UtcInstant,next));
         return Results.Ok(next);
     }
 }

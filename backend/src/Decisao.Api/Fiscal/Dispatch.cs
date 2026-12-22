@@ -62,7 +62,7 @@ internal sealed partial class FiscalDocumentsService
         // One extra lookup-only cycle. Never return to pending or reset the reservation.
         job.Status = "lookup";
         job.Attempts = 0;
-        job.NextAttempt = DateTime.UtcNow;
+        job.NextAttempt = UtcNow;
         return Results.Json(new { input.Id,documentId = id },statusCode:202);
     }
 

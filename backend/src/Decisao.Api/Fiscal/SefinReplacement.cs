@@ -58,7 +58,7 @@ internal sealed partial class FiscalSefinService
         info.Element(ns+"nDPS")!.SetValue(input.Number);
         var issuer=JsonSerializer.Deserialize<JsonElement>(doc.Snapshot).GetProperty("issuer");
         var zone=Regions.Zone(issuer.GetProperty("state").GetString()!,original.Substring(3,7));
-        info.Element(ns+"dhEmi")!.Value=TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,zone)
+        info.Element(ns+"dhEmi")!.Value=TimeZoneInfo.ConvertTime(UtcInstant,zone)
             .ToString("yyyy-MM-ddTHH:mm:sszzz",CultureInfo.InvariantCulture);
         info.Element(ns+"prest")!.AddBeforeSelf(new XElement(ns+"subst",new XElement(ns+"chSubstda",doc.Protocol),
             new XElement(ns+"cMotivo","99"),new XElement(ns+"xMotivo",reason)));

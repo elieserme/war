@@ -60,7 +60,7 @@ internal sealed partial class AuthFlow
         var account = await db.Set<Account>().SingleOrDefaultAsync(x => x.Email == email, ct);
         if (account is null) return Denied();
         user = account;
-        if (user.LockedUntil > DateTime.UtcNow) return Error(401, "account_locked");
+        if (user.LockedUntil > UtcNow) return Error(401, "account_locked");
         if (passwords.VerifyHashedPassword(user, user.PasswordHash, password) == PasswordVerificationResult.Failed)
             return await Failed();
         await LoadChoices();
@@ -82,7 +82,7 @@ internal sealed partial class AuthFlow
         var challenge = invitation ?? Token();
         user.ChallengeHash = Hash(challenge);
         user.ChallengeCompany = company.Id;
-        user.ChallengeExpires = DateTime.UtcNow.AddMinutes(5);
+        user.ChallengeExpires = UtcNow.AddMinutes(5);
         return Results.Ok(new MfaChallenge(true, challenge, user.ChallengeExpires.Value));
     }
 
@@ -90,7 +90,7 @@ internal sealed partial class AuthFlow
     /// <summary>Records a failed attempt for authentication throttling.</summary>
     private async Task<IResult> Failed(string error = "invalid_credentials")
     {
-        var until = DateTime.UtcNow.AddMinutes(15);
+        var until = UtcNow.AddMinutes(15);
         await db.Set<Account>().Where(x => x.Id == user.Id)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Failures, x => (x.Failures + 1) % 5)
                 .SetProperty(x => x.LockedUntil, x => x.Failures >= 4 ? until : x.LockedUntil), ct);
@@ -101,7 +101,7 @@ internal sealed partial class AuthFlow
     private async Task<IResult> Issue(int status = 200, Guid? family = null, Guid[]? initialStores = null)
     {
         var refresh = Token();
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         var login = new LoginSession
         {
             UserId = user.Id, CompanyId = company.Id, TenantId = company.TenantId,

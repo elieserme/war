@@ -30,7 +30,7 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
         return Commercial.Catalog.SharePartners(target.CompanyId);
     }
 
-    internal FiscalServices Fiscal => new(new(db, company, AllowedStores(), Can, requestContext));
+    internal FiscalServices Fiscal => new(new(db, company, AllowedStores(), Can, requestContext, clock));
     private CommercialServices? commercial;
     internal CommercialServices Commercial => commercial ??= new(new CommercialContext(
         db, requestContext, Can, AllowedStores(), membership.AllStores, protection, clock));
@@ -42,6 +42,7 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
     private LoginSession session = null!;
     private HttpContext requestContext = null!;
     private CancellationToken ct;
+    private DateTime UtcNow => clock.GetUtcNow().UtcDateTime;
     /// <summary>Generates an opaque credential for a new grant.</summary>
     private static string Token() => Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
     /// <summary>Derives the lookup value stored instead of the raw credential.</summary>
@@ -166,7 +167,7 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
     /// <summary>Restores the identity context from an existing session.</summary>
     private async Task<bool> Resume(IQueryable<LoginSession> query)
     {
-        var current = await query.SingleOrDefaultAsync(x => !x.Revoked && x.Expires > DateTime.UtcNow, ct);
+        var current = await query.SingleOrDefaultAsync(x => !x.Revoked && x.Expires > UtcNow, ct);
         if (current is null) return false;
         if (!HttpMethods.IsGet(requestContext.Request.Method) &&
             (requestContext.Request.Path.StartsWithSegments("/v1/users") || requestContext.Request.Path.StartsWithSegments("/v1/roles")))

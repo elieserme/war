@@ -8,10 +8,12 @@ using Microsoft.EntityFrameworkCore;
 namespace Decisao.Api.Fiscal;
 
 internal sealed record FiscalContext(AppDbContext Db, Company Company, IQueryable<Store> Stores,
-    Func<string, bool> Can, HttpContext Http);
+    Func<string, bool> Can, HttpContext Http, TimeProvider Clock);
 
 internal abstract class FiscalService(FiscalContext context)
 {
+    protected DateTimeOffset UtcInstant => context.Clock.GetUtcNow();
+    protected DateTime UtcNow => UtcInstant.UtcDateTime;
     protected AppDbContext db => context.Db;
     protected Company company => context.Company;
     protected IQueryable<Store> stores => context.Stores;

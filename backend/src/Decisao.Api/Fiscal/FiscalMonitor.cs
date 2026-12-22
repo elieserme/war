@@ -23,7 +23,7 @@ internal sealed partial class FiscalMonitoringService
         }
         var start=Start(from);
         var end=Start(to.AddDays(1));
-        var now=DateTime.UtcNow;
+        var now=UtcNow;
         var rows=FiscalMonitoring.Rows(db,store,false,can("sales.view_all"),now)
             .Where(r=>r.CreatedAt>=start && r.CreatedAt<end);
         if (model!=null) rows=rows.Where(r=>r.Model==model);
@@ -49,7 +49,7 @@ internal sealed partial class FiscalMonitoringService
                 "authorized" or "overdue" or "repeated" or "mail_overdue" or "mail_repeated" or "mail" or "mail_failed" or "mail_waiting" or "mail_accepted"))
             return Error(422,"invalid_monitor_filter");
         if (!manage && filter?.StartsWith("mail",StringComparison.Ordinal)==true) return Error(403,"forbidden");
-        var rows=FiscalMonitoring.Rows(db,store,manage,can("sales.view_all"),DateTime.UtcNow);
+        var rows=FiscalMonitoring.Rows(db,store,manage,can("sales.view_all"),UtcNow);
         if (model!=null) rows=rows.Where(r=>r.Model==model);
         var totals=await FiscalMonitoring.Totals(rows,manage,Ct);
         rows=filter switch {

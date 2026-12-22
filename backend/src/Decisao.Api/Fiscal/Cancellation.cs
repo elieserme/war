@@ -38,7 +38,7 @@ internal sealed partial class FiscalDocumentsService
             return Error(409,"archive_mismatch");
         XNamespace ns = "http://www.portalfiscal.inf.br/nfe";
         var info = XElement.Parse(job.ProtocolXml).Element(ns+"infProt");
-        var now = DateTimeOffset.UtcNow;
+        var now = UtcInstant;
         if (info?.Element(ns+"chNFe")?.Value != job.AccessKey || info.Element(ns+"nProt")?.Value != job.Protocol ||
             !DateTimeOffset.TryParseExact(info.Element(ns+"dhRecbto")?.Value,"yyyy-MM-dd'T'HH:mm:sszzz",
                 CultureInfo.InvariantCulture,DateTimeStyles.None,out var authorized) ||

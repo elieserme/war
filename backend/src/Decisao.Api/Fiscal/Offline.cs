@@ -32,7 +32,8 @@ internal sealed partial class FiscalDocumentsService
             return Error(422,"invalid_offline_series");
         if (await CheckRegisteredTerminal(terminal) is { } denied) return denied;
         var cert = await Rows<SigningCredential>(store).SingleOrDefaultAsync(Ct);
-        if (cert == null || cert.ValidFrom > DateTime.UtcNow || cert.ValidUntil <= DateTime.UtcNow)
+        var checkedAt = UtcNow;
+        if (cert == null || cert.ValidFrom > checkedAt || cert.ValidUntil <= checkedAt)
             return Error(409,"certificate_required");
         return Results.Ok(new OfflineProfile(store,id,terminal,series.Series,series.LastNumber,issuer.Cnpj,
             company.LegalName,issuer.Regime,issuer.StateRegistration,issuer.Municipality,issuer.Revision,cert.Fingerprint));
@@ -46,7 +47,7 @@ internal sealed partial class FiscalDocumentsService
             note.Number is < 1 or > 999999999 || note.NumericCode is not { Length:8 } ||
             !note.NumericCode.All(char.IsAsciiDigit) || int.Parse(note.NumericCode) == note.Number ||
             note.Contingency == null || !note.Contingency.Valid(note.IssuedAt) || note.IssuerAddress == null ||
-            note.SignedXml is not { Length: > 0 and <= 1000000 } || note.IssuedAt > DateTimeOffset.UtcNow.AddMinutes(5) ||
+            note.SignedXml is not { Length: > 0 and <= 1000000 } || note.IssuedAt > UtcInstant.AddMinutes(5) ||
             note.IssuedAt.Offset != TimeSpan.FromHours(-3))
             return Task.FromResult(Error(422,"invalid_contingency"));
         return RequestDocument(store,new DocumentInput(note.Id,"65","SP","consumer",note.SaleId,

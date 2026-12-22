@@ -139,7 +139,7 @@ internal sealed partial class AuthFlow
         if (!CanDelegate(role)) return Refused();
         await DirectoryAccess();
         if (await Scoped<CompanyUser>().AnyAsync(x => x.Roles.Contains(role.Code), ct) ||
-            await Scoped<Invitation>().AnyAsync(x => x.AcceptedAt == null && x.RevokedAt == null && x.ExpiresAt > DateTime.UtcNow && x.RoleIds.Contains(id), ct))
+            await Scoped<Invitation>().AnyAsync(x => x.AcceptedAt == null && x.RevokedAt == null && x.ExpiresAt > UtcNow && x.RoleIds.Contains(id), ct))
             return Error(409, "cannot_delete");
         overrides.Single(x => x.Id == id).Archived = true;
         return Results.NoContent();

@@ -21,7 +21,7 @@ internal sealed partial class AuthFlow
         if (user.EnabledAt.HasValue) return Error(409, "mfa_enabled");
         var secret = Totp.NewSecret();
         user.ProtectedSecret = Protector.Protect(secret);
-        user.SetupExpires = DateTime.UtcNow.AddMinutes(10);
+        user.SetupExpires = UtcNow.AddMinutes(10);
         user.LastStep = 0;
         return Results.Ok(new { secret, otpauthUrl = Totp.Url("decisao.net", user.Email, secret) });
     }
@@ -31,7 +31,7 @@ internal sealed partial class AuthFlow
     {
         if (user.ProtectedSecret is null || string.IsNullOrWhiteSpace(code)) return false;
         if (allowRecovery && RecoveryCodes.Is(code)) return RecoveryCodes.Take(user.Recovery, code);
-        var step = Totp.Check(Protector.Unprotect(user.ProtectedSecret), code, DateTime.UtcNow, user.LastStep);
+        var step = Totp.Check(Protector.Unprotect(user.ProtectedSecret), code, UtcNow, user.LastStep);
         if (step is null) return false;
         user.LastStep = step.Value;
         return true;
@@ -42,7 +42,7 @@ internal sealed partial class AuthFlow
     {
         var enable = action == "enable";
         if (enable && user.EnabledAt.HasValue) return Error(409, "mfa_enabled");
-        if (enable ? !(user.SetupExpires > DateTime.UtcNow) : !user.EnabledAt.HasValue)
+        if (enable ? !(user.SetupExpires > UtcNow) : !user.EnabledAt.HasValue)
             return Error(409, enable ? "mfa_setup_required" : "mfa_disabled");
         if (!Consume(input.Code, action == "disable")) return Invalid("code");
         await RevokeOthers();
@@ -54,7 +54,7 @@ internal sealed partial class AuthFlow
             user.Recovery.Clear();
             return Results.NoContent();
         }
-        user.EnabledAt ??= DateTime.UtcNow;
+        user.EnabledAt ??= UtcNow;
         var codes = RecoveryCodes.New();
         user.Recovery = codes.Hashes;
         return Results.Ok(new { recoveryCodes = codes.Codes });
@@ -68,9 +68,9 @@ internal sealed partial class AuthFlow
         if (!invitation && challenge.Length != 43) return Denied();
         var hash = Hash(challenge);
         var account = await db.Set<Account>().SingleOrDefaultAsync(x => x.ChallengeHash == hash &&
-            x.ChallengeExpires > DateTime.UtcNow && x.EnabledAt != null, ct);
+            x.ChallengeExpires > UtcNow && x.EnabledAt != null, ct);
         if (account is null) return Error(401, "token_invalid");
-        if (account.LockedUntil > DateTime.UtcNow) return Error(401, "account_locked");
+        if (account.LockedUntil > UtcNow) return Error(401, "account_locked");
         user = account;
         if (invitation)
         {

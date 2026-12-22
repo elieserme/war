@@ -100,7 +100,7 @@ internal sealed partial class AuthFlow
         if (order != null) await TenantBilling.Lock(db, ct);
         if (!await CanManageBilling()) return Error(403, "forbidden");
 
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "America/Sao_Paulo"));
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(UtcNow, "America/Sao_Paulo"));
         var prior = order == null ? null : await db.Set<SeatAddon>()
             .SingleOrDefaultAsync(a => a.OperationId == order.OperationId, ct);
         var activation = prior?.ActivationDate ?? today;

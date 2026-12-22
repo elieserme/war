@@ -41,19 +41,19 @@ internal sealed partial class PlatformAuth
     private static Guid OperatorId(HttpContext http) => ((PlatformAccount)http.Items[typeof(PlatformAccount)]!).Id;
 
     /// <summary>Rechecks the operator's active session before a privileged write.</summary>
-    private static async Task<bool> StillSignedIn(AppDbContext db, Guid id, HttpContext http, CancellationToken ct)
+    private async Task<bool> StillSignedIn(AppDbContext db, Guid id, HttpContext http, CancellationToken ct)
     {
         var hash = Hash(http.Request.Headers.Authorization.ToString()[7..]);
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         return await db.Set<PlatformSession>().AnyAsync(x => x.AccountId == id && !x.Revoked &&
             x.AccessHash == hash && x.AccessExpiresAt > now && x.ExpiresAt > now, ct);
     }
 
     /// <summary>Records both the acting and affected platform operators in the audit trail.</summary>
-    private static void RecordOperatorAction(AppDbContext db, Guid actor, Guid target, string action)
+    private void RecordOperatorAction(AppDbContext db, Guid actor, Guid target, string action)
     {
         db.SelectScope(db.Scope with { ActorId = target });
-        db.Add(new PlatformAudit(Ids.New(), target, action, DateTime.UtcNow, actor));
+        db.Add(new PlatformAudit(Ids.New(), target, action, UtcNow, actor));
     }
 
     /// <summary>Creates a platform operator with independent sign-in credentials.</summary>

@@ -109,7 +109,7 @@ public sealed partial class IdentityTests
     }
 
     /// <summary>Creates an ephemeral certificate bundle for simulated issuer operations.</summary>
-    private static byte[] SyntheticPfx(string doc, string password, bool expired = false)
+    private static byte[] SyntheticPfx(string doc, string password, bool expired = false, DateTimeOffset? validUntil = null)
     {
         using var key = RSA.Create(2048);
         var req = new CertificateRequest("CN=Local test",key,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
@@ -122,7 +122,7 @@ public sealed partial class IdentityTests
             using (writer.PushSequence(tag)) writer.WriteCharacterString(UniversalTagNumber.UTF8String,doc);
         }
         req.CertificateExtensions.Add(new X509Extension("2.5.29.17",writer.Encode(),false));
-        using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-2),DateTimeOffset.UtcNow.AddDays(expired ? -1 : 5));
+        using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-2),validUntil ?? DateTimeOffset.UtcNow.AddDays(expired ? -1 : 5));
         return cert.Export(X509ContentType.Pkcs12,password);
     }
 
@@ -130,8 +130,12 @@ public sealed partial class IdentityTests
     [Fact]
     public async Task FiscalCertificateUsesOnlyBoundProtectedMaterial()
     {
+        var clock = new DispatchClock { Time = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) };
         using var configured = app.WithWebHostBuilder(b => b.ConfigureServices(s =>
-            s.AddKeyedSingleton<IDataProtectionProvider>("fiscal", TestKeys)));
+        {
+            s.AddSingleton<TimeProvider>(clock);
+            s.AddKeyedSingleton<IDataProtectionProvider>("fiscal", TestKeys);
+        }));
         using var c = configured.CreateClient();
         c.BaseAddress = new Uri("http://localhost/v1/auth/");
         Use(c,await Call(c,"signup",Signup(Cnpj.WithDigits("591012370001")),201));
@@ -150,6 +154,10 @@ public sealed partial class IdentityTests
             Assert.Equal(status,(int)response.StatusCode);
             Assert.DoesNotContain(password,await response.Content.ReadAsStringAsync());
         }
+        var shortLived = SyntheticPfx(doc, secret, validUntil: clock.Time.AddMinutes(2));
+        await UploadCertificate(shortLived, secret, 200);
+        clock.Time = clock.Time.AddMinutes(2);
+        await UploadCertificate(shortLived, secret, 422);
         await UploadCertificate(bytes,secret,200);
         await UploadCertificate(bytes,secret+"x",422);
         await UploadCertificate(SyntheticPfx(Cnpj.WithDigits("591012370002"),secret),secret,422);

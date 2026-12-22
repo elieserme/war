@@ -17,7 +17,7 @@ namespace Decisao.Api.Auth;
 
 /// <summary>Authenticates platform requests without borrowing an ERP membership or its company scope.</summary>
 internal sealed class PlatformBearer(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger,
-    UrlEncoder encoder, NpgsqlDataSource source) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    UrlEncoder encoder, NpgsqlDataSource source, TimeProvider clock) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     /// <summary>Resolves platform credentials independently of company sign-in.</summary>
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -26,7 +26,7 @@ internal sealed class PlatformBearer(IOptionsMonitor<AuthenticationSchemeOptions
         if (header.Length != 71 || !header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
             return AuthenticateResult.NoResult();
         var hash = PlatformAuth.Hash(header[7..]);
-        var now = DateTime.UtcNow;
+        var now = clock.GetUtcNow().UtcDateTime;
         var account = await PlatformIdentity.Run(source, db =>
             (from session in db.Set<PlatformSession>()
              join user in db.Set<PlatformAccount>() on session.AccountId equals user.Id
@@ -41,8 +41,9 @@ internal sealed class PlatformBearer(IOptionsMonitor<AuthenticationSchemeOptions
 }
 
 /// <summary>Owns the independent platform sign-in, MFA and session lifecycle used by administrators.</summary>
-internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvider provider)
+internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtectionProvider provider, TimeProvider clock)
 {
+    private DateTime UtcNow => clock.GetUtcNow().UtcDateTime;
     internal const string Scheme = "platform-admin";
     private static readonly PasswordHasher<PlatformAccount> Passwords = new();
     private static readonly PlatformAccount Dummy = new() { Email = "", Name = "" };
@@ -129,11 +130,11 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
     private static IResult Denied() => Results.Problem(statusCode: 401, detail: "Credenciais inválidas ou expiradas.");
 
     /// <summary>Records a failed platform authentication attempt.</summary>
-    private static IResult Failure(AppDbContext db, PlatformAccount account)
+    private IResult Failure(AppDbContext db, PlatformAccount account)
     {
         if (++account.Failures >= 5)
         {
-            account.LockedUntil = DateTime.UtcNow.AddMinutes(15);
+            account.LockedUntil = UtcNow.AddMinutes(15);
             account.Failures = 0;
             account.ChallengeHash = null;
         }
@@ -150,7 +151,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
         var account = await db.Set<PlatformAccount>().FromSql(
             $"SELECT * FROM platform.account WHERE email = {email} FOR UPDATE").SingleOrDefaultAsync(ct);
         var valid = Passwords.VerifyHashedPassword(account ?? Dummy, account?.PasswordHash ?? DummyHash, input.Password);
-        if (account == null || !account.Active || account.LockedUntil > DateTime.UtcNow) return Denied();
+        if (account == null || !account.Active || account.LockedUntil > UtcNow) return Denied();
         if (valid == PasswordVerificationResult.Failed) return Failure(db, account);
         if (account.RecoveryRequired) account.ProtectedSecret = null;
         PlatformIdentity.Audit(db, account, "challenge_created");
@@ -164,7 +165,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
         if (secret != null) account.ProtectedSecret = protector.Protect(secret);
         var challenge = Token();
         account.ChallengeHash = Hash(challenge);
-        account.ChallengeExpiresAt = DateTime.UtcNow.AddMinutes(5);
+        account.ChallengeExpiresAt = UtcNow.AddMinutes(5);
         return Results.Ok(new { step = setup ? "setup" : account.RecoveryRequired ? "recovery" : "totp",
             challenge, account.ChallengeExpiresAt, secret,
             otpauthUrl = secret == null ? null : Totp.Url("decisao.net admin", account.Email, secret) });
@@ -184,7 +185,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
         var hash = Hash(input.Challenge);
         var account = await db.Set<PlatformAccount>().FromSql(
             $"SELECT * FROM platform.account WHERE challenge_hash = {hash} FOR UPDATE").SingleOrDefaultAsync(ct);
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         if (account == null || !account.Active || account.LockedUntil > now || !(account.ChallengeExpiresAt > now) ||
             (account.LastStep < 0 && account.ProtectedSecret != null)) return Denied();
         if (string.IsNullOrWhiteSpace(input.Code) || !RecoveryCodes.Take(account.Recovery, input.Code))
@@ -210,7 +211,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
         var access = Hash(http.Request.Headers.Authorization.ToString()[7..]);
         if (!accounts.Any(x => x.Id == actor.Id && x.Active && x.LastStep >= 0) ||
             !await db.Set<PlatformSession>().AnyAsync(x => x.AccountId == actor.Id && x.AccessHash == access &&
-                !x.Revoked && x.AccessExpiresAt > DateTime.UtcNow && x.ExpiresAt > DateTime.UtcNow, ct)) return Denied();
+                !x.Revoked && x.AccessExpiresAt > UtcNow && x.ExpiresAt > UtcNow, ct)) return Denied();
         var target = accounts.SingleOrDefault(x => x.Email == email && x.Active);
         if (target == null) return Results.NotFound();
         if (target.LastStep < 0 && !target.RecoveryRequired) return Results.Conflict();
@@ -222,7 +223,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
         target.ChallengeHash = null;
         target.ChallengeExpiresAt = null;
         db.SelectScope(db.Scope with { ActorId = target.Id });
-        db.Add(new PlatformAudit(Ids.New(), target.Id, "factor_reset", DateTime.UtcNow, actor.Id, input.Reason.Trim()));
+        db.Add(new PlatformAudit(Ids.New(), target.Id, "factor_reset", UtcNow, actor.Id, input.Reason.Trim()));
         return Results.NoContent();
     }, ct);
 
@@ -234,7 +235,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
             var account = await db.Set<PlatformAccount>().FromSql(
                 $"SELECT * FROM platform.account WHERE id = {id} FOR UPDATE").SingleAsync(ct);
             var access = Hash(http.Request.Headers.Authorization.ToString()[7..]);
-            var now = DateTime.UtcNow;
+            var now = UtcNow;
             var sessions = await db.Set<PlatformSession>().Where(x => x.AccountId == id &&
                 !x.Revoked && x.ExpiresAt > now).ToListAsync(ct);
             var current = sessions.SingleOrDefault(x => x.AccessHash == access && x.AccessExpiresAt > now);
@@ -268,7 +269,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
         var hash = Hash(input.Challenge);
         var account = await db.Set<PlatformAccount>().FromSql(
             $"SELECT * FROM platform.account WHERE challenge_hash = {hash} FOR UPDATE").SingleOrDefaultAsync(ct);
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         if (account == null || !account.Active || account.LockedUntil > now || account.ProtectedSecret == null ||
             !(account.ChallengeExpiresAt > now)) return Denied();
         var step = Totp.Check(protector.Unprotect(account.ProtectedSecret), input.Code ?? "", now, account.LastStep);
@@ -292,14 +293,14 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
     }, ct);
 
     /// <summary>Issues credentials bound to a platform session.</summary>
-    private static IResult Issue(AppDbContext db, PlatformAccount account, Guid family, DateTime expires,
+    private IResult Issue(AppDbContext db, PlatformAccount account, Guid family, DateTime expires,
         List<string>? recoveryCodes = null)
     {
         var accessToken = Token();
         var refreshToken = Token();
         db.Add(new PlatformSession { AccountId = account.Id, FamilyId = family,
             AccessHash = Hash(accessToken), RefreshHash = Hash(refreshToken),
-            AccessExpiresAt = DateTime.UtcNow.AddMinutes(15), ExpiresAt = expires });
+            AccessExpiresAt = UtcNow.AddMinutes(15), ExpiresAt = expires });
         return Results.Ok(new { accessToken, refreshToken, account = Profile(account), recoveryCodes });
     }
 
@@ -315,7 +316,7 @@ internal sealed partial class PlatformAuth(NpgsqlDataSource source, IDataProtect
             var account = await db.Set<PlatformAccount>().FromSql(
                 $"SELECT * FROM platform.account WHERE id = {accountId} FOR UPDATE").SingleAsync(ct);
             var session = await db.Set<PlatformSession>().SingleAsync(x => x.RefreshHash == hash, ct);
-            if (session.ExpiresAt <= DateTime.UtcNow) return Denied();
+            if (session.ExpiresAt <= UtcNow) return Denied();
             if (logout || session.Revoked || !account.Active)
             {
                 foreach (var active in await db.Set<PlatformSession>().Where(x => x.AccountId == account.Id &&

@@ -50,11 +50,11 @@ internal sealed partial class AuthFlow
     {
         var email = input.Email?.Trim().ToLowerInvariant();
         var account = await db.Set<Account>().SingleOrDefaultAsync(x => x.Email == email, ct);
-        if (account != null && !(account.ResetUntil > DateTime.UtcNow.AddMinutes(29)) && await AccountScope(account))
+        if (account != null && !(account.ResetUntil > UtcNow.AddMinutes(29)) && await AccountScope(account))
         {
             var raw = Token();
             user.ResetHash = Hash(raw);
-            user.ResetUntil = DateTime.UtcNow.AddMinutes(30);
+            user.ResetUntil = UtcNow.AddMinutes(30);
             Enqueue(user.Email, "reset", raw);
         }
         return Results.Accepted();
@@ -66,7 +66,7 @@ internal sealed partial class AuthFlow
         if (input.Token is not { Length: 43 } token) return Invalid("token");
         var hash = Hash(token);
         var account = await db.Set<Account>().SingleOrDefaultAsync(x =>
-            x.ResetHash == hash && x.ResetUntil > DateTime.UtcNow, ct);
+            x.ResetHash == hash && x.ResetUntil > UtcNow, ct);
         if (account == null || !await AccountScope(account)) return Invalid("token");
         return await ReplacePassword(input.NewPassword, true);
     }
@@ -98,7 +98,7 @@ internal sealed partial class AuthFlow
     internal async Task<IResult> ListSessions()
     {
         var active = await db.Set<LoginSession>().Where(x => x.UserId == user.Id && !x.Revoked &&
-            x.Expires > DateTime.UtcNow).OrderByDescending(x => x.Id == session.Id)
+            x.Expires > UtcNow).OrderByDescending(x => x.Id == session.Id)
             .ThenByDescending(x => x.LastUsedAt).ToListAsync(ct);
         return Results.Ok(from l in active
                           join link in choices on (l.TenantId, l.CompanyId) equals (link.TenantId, link.CompanyId)

@@ -72,7 +72,7 @@ internal sealed partial class FiscalMonitoringService(FiscalContext context) : F
         var job=new PendingMail {Payload=protector.Protect(JsonSerializer.Serialize(message))};
         db.Add(job);
         db.Add(new AlertRecord {TenantId=Tenant,CompanyId=CompanyId,StoreId=store,Id=input.Id,
-            ActorId=db.Scope.ActorId,CreatedAt=DateTime.UtcNow,Kind=source.Kind,Recipient=source.Recipient,
+            ActorId=db.Scope.ActorId,CreatedAt=UtcNow,Kind=source.Kind,Recipient=source.Recipient,
             Occurrences=source.Occurrences,JobId=job.Id,RetryOf=id,Reason=reason});
         return Results.Json(new {input.Id},statusCode:202);
     }
