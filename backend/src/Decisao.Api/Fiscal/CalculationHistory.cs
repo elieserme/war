@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Fiscal;
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalTaxService
 {
     /// <summary>Lists previously saved calculations in the store's scope.</summary>
     internal async Task<IResult> Calculations(Guid store, string? q, string? tax, DateOnly? from, DateOnly? to, int page)

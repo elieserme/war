@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Fiscal;
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalReferencesService
 {
     /// <summary>Evaluates product classification and rule coverage over the requested range.</summary>
     internal async Task<IResult> Coverage(Guid store, DateOnly from, DateOnly to, string destination,
@@ -71,6 +71,6 @@ internal sealed partial class FiscalService
         var latest = await Rows<RuleVersion>(store).Where(r => latestIds.Contains(r.Id)).ToArrayAsync(Ct);
         return Results.Ok(new { issuer = new { issuer.State,issuer.Regime }, expiring,
             compliance = new { severity,referenceIssues,referenceExpired,references.Enforce,evolution },
-            rules = latest.Select(Describe),total,covered,percent,counts,matched,items,more = matched > (page+1)*size });
+            rules = latest.Select(FiscalTaxService.Describe),total,covered,percent,counts,matched,items,more = matched > (page+1)*size });
     }
 }

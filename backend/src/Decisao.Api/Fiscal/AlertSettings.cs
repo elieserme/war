@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Fiscal;
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalMonitoringService
 {
     /// <summary>Builds the expiry notification options for the store.</summary>
     internal async Task<IResult> ExpiryOptions(Guid store,string? term)

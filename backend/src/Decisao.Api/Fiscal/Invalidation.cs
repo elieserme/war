@@ -8,13 +8,8 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed record InvalidationInput(Guid Id,int Year,int First,int Last,string Reason,Guid[] Reservations);
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalConfigurationService
 {
-    /// <summary>Identifies numbers unavailable for invalidation.</summary>
-    private Task<bool> BlockedNumber(Guid store,NumberReservation ticket) =>
-        Rows<NumberInvalidation>(store).AnyAsync(x => x.SeriesId == ticket.SeriesId &&
-            x.First <= ticket.Number && x.Last >= ticket.Number,Ct);
-
     private sealed record Slot(int Number,Guid? DocumentId,int? Year,string Status,Guid? InvalidationId);
 
     // Scan bounded windows even when a terminal delivers a very large number out of order.

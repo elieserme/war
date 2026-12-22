@@ -10,7 +10,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed record FiscalMailInput(Guid Id,string Key,string Recipient);
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalSefinService
 {
     /// <summary>Returns the restricted test mailbox only when explicitly enabled and valid.</summary>
     private string? TestMailbox()

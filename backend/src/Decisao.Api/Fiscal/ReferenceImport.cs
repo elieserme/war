@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Fiscal;
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalReferencesService
 {
     /// <summary>Shows reference data changes before publication.</summary>
     internal async Task<IResult> PreviewReferences(Guid store, string kind)

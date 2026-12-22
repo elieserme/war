@@ -11,7 +11,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed record ReplaceInput(Guid Id,int Series,long Number,string Description,string Reason,string OriginalKey);
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalSefinService
 {
     /// <summary>Links a replacement service invoice to the original document.</summary>
     internal async Task<IResult> ReplaceService(Guid store,Guid id,ReplaceInput input)

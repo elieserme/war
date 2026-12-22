@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Fiscal;
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalReferencesService
 {
     /// <summary>Exports classifications for review outside the system.</summary>
     internal async Task<IResult> ExportClassifications(Guid store, Guid[] ids)

@@ -10,7 +10,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed record SaleTaxInput(string Operation, string Destination, string Recipient, string? Municipality = null);
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalDocumentsService
 {
     // Round cumulative targets so the last line absorbs the remainder exactly as in the document.
     /// <summary>Distributes sale amounts across the fiscal lines.</summary>
@@ -43,13 +43,6 @@ internal sealed partial class FiscalService
         if (selected.Length == 0 || sale.FreightAmount != 0 && kinds.Values.All(k => k == "service"))
             return (lines,[],Error(422,"unsupported_items"));
         return (lines,selected,null);
-    }
-
-    /// <summary>Limits the fiscal source query to authorized sales.</summary>
-    private IQueryable<Sale> VisibleSales(Guid store)
-    {
-        var all = can("sales.view_all");
-        return Sources(store).Where(s => all || s.SellerId == db.Scope.ActorId);
     }
 
     /// <summary>Retrieves the assessments recorded for a sale.</summary>
@@ -89,7 +82,7 @@ internal sealed partial class FiscalService
         {
             var assessment = new Assessment(Ids.New(),sale.IssueDate,input.Operation,input.Destination,input.Recipient,
                 line.Product.ProductId,amounts,line.Product.VariantId,input.Municipality);
-            var (snapshot,failure) = await Compute(store,assessment,save:false);
+            var (snapshot,failure) = await taxes.Compute(store,assessment,save:false);
             var problem = failure == null ? null : (failure as IValueHttpResult)?.Value ?? new { code = "item_unavailable" };
             items.Add(new { line.Id, line.Product, line.Net, problem,
                 tax = snapshot == null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(snapshot) });

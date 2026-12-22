@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Fiscal;
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalReferencesService
 {
     /// <summary>Returns the audit history behind reference and coverage changes.</summary>
     internal async Task<IResult> ComplianceLog(Guid store,DateOnly? from,DateOnly? to,bool excel)

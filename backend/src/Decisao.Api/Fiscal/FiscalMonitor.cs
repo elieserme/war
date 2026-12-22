@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Fiscal;
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalMonitoringService
 {
     /// <summary>Aggregates fiscal activity for the selected monitoring interval.</summary>
     internal async Task<IResult> Indicators(Guid store,DateOnly from,DateOnly to,string? model)

@@ -10,7 +10,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed record CancelInput(Guid Id,string Reason,bool GoodsNotDispatched);
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalDocumentsService
 {
     /// <summary>Requests cancellation of an authorized retail document without voiding the sale.</summary>
     internal async Task<IResult> CancelRetail(Guid store,Guid id,CancelInput input)

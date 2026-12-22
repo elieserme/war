@@ -11,7 +11,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed record InvoiceEventInput(Guid Id,string Action,string Reason,bool GoodsNotDispatched = false);
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalDocumentsService
 {
     /// <summary>Resolves the authorization evidence required for an invoice event.</summary>
     private static XElement? Authorization(LocalDocument doc,FiscalDispatch job)

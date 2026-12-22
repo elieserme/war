@@ -10,7 +10,7 @@ namespace Decisao.Api.Fiscal;
 internal sealed record ReturnInput(Guid Id,Guid SeriesId,Guid? SaleReturnId = null,Guid? PurchaseReturnId = null,
     Street? IssuerAddress = null,int FreightMode = 9);
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalDocumentsService
 {
     private sealed record ReturnSource(Guid? OriginalId,string Key,string Recipient,Buyer Buyer,Layout Layout,
         List<object> Items,decimal Total);

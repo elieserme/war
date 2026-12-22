@@ -31,7 +31,7 @@ internal sealed record BatchResult(DateOnly From, DateOnly To, string Destinatio
     public decimal Delta => After - Before;
 }
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalTaxService
 {
     /// <summary>Evaluates the requested tax batch for the establishment.</summary>
     internal async Task<IResult> Batch(Guid store, BatchInput input, string? format, string? revision)
