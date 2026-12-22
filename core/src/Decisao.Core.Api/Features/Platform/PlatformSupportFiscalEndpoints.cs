@@ -2498,7 +2498,7 @@ internal static partial class PlatformFiscalLogic
             {
                 try
                 {
-                    var cap = nfse.LookupCity(p.CityIbgeCode);
+                    var cap = await nfse.LookupCityAsync(p.CityIbgeCode, ct);
                     p.NfseProvider = cap.Provider;
                     p.NfseCityEnvironments = ["homologacao", "producao"];
                     p.NfseCityCredentials = [];
@@ -2702,8 +2702,7 @@ internal static partial class PlatformFiscalLogic
                 Paid: paid);
         }, ct);
 
-        // Attempt local OpenAC.Net.NFSe transmission if certificate vault is stored
-        await TryEmitLocalNfseAsync(
+        await ProcessMunicipalNfseAsync(
             db, sealer, storage, nfse, docId, caller.AccountId,
             emissionData.Settings, emissionData.InvoiceNumber, emissionData.CompanyId,
             emissionData.CustomerName, emissionData.ServiceDescription, emissionData.Paid, ct);
@@ -2742,16 +2741,16 @@ internal static partial class PlatformFiscalLogic
         if (doc.Status == "pending")
         {
             var settings = await db.ReadGlobalAsync((conn, tok) => LoadSettingsAsync(conn, null, tok), ct);
-            await TryEmitLocalNfseAsync(
+            await ProcessMunicipalNfseAsync(
                 db, sealer, storage, nfse, docId, caller.AccountId,
                 settings, doc.InvoiceNumber, doc.CompanyId, doc.CustomerName,
-                $"Fatura {doc.InvoiceNumber} — {DefaultDescription}", doc.Amount, ct);
+                $"Fatura {doc.InvoiceNumber} — {DefaultDescription}", doc.Amount, ct, queryOnly: true);
         }
 
         return await db.ReadGlobalAsync((conn, tok) => LoadDocumentViewAsync(conn, docId, tok), ct);
     }
 
-    private static async Task TryEmitLocalNfseAsync(
+    private static async Task ProcessMunicipalNfseAsync(
         DbSession db,
         SecretSealer sealer,
         IFileStorage storage,
@@ -2764,7 +2763,7 @@ internal static partial class PlatformFiscalLogic
         string customerName,
         string serviceDescription,
         decimal amount,
-        CancellationToken ct)
+        CancellationToken ct, bool queryOnly = false)
     {
         var rawSealed = await storage.ReadAsync(CertificateStorageKey, ct);
         if (rawSealed is null || string.IsNullOrEmpty(settings.CityIbgeCode) || !int.TryParse(settings.CityIbgeCode, out var ibge))
@@ -2786,7 +2785,10 @@ internal static partial class PlatformFiscalLogic
         byte[] pfxBytes;
         try { pfxBytes = Convert.FromBase64String(certPayload.PfxBase64); } catch { return; }
 
-        var result = await nfse.EmitMunicipalNfseAsync(
+        var result = queryOnly
+            ? await nfse.ExecuteAsync(new("query", ibge, settings.NfseEnvironment == "producao",
+                pfxBytes, certPayload.Password, (int)(invoiceNumber % int.MaxValue), "1"), ct)
+            : await nfse.EmitMunicipalNfseAsync(
             ibgeCode: ibge,
             production: settings.NfseEnvironment == "producao",
             pfxBytes: pfxBytes,
@@ -2838,7 +2840,7 @@ internal static partial class PlatformFiscalLogic
                     updated_by = $7
                 where id = $8 and status = 'pending'
                 """, conn, tx);
-            upd.Parameters.AddWithValue(result.Authorized ? "authorized" : "error");
+            upd.Parameters.AddWithValue(result.Authorized ? "authorized" : queryOnly || result.Pending ? "pending" : "error");
             upd.Parameters.AddWithValue((object?)result.Number ?? DBNull.Value);
             upd.Parameters.AddWithValue((object?)result.VerificationCode ?? DBNull.Value);
             upd.Parameters.AddWithValue((object?)xmlPath ?? DBNull.Value);

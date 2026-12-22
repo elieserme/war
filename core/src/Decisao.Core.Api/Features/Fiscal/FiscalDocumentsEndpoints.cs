@@ -394,7 +394,7 @@ public static class FiscalDocumentsEndpoints
             ct: ct);
 
         var docId = Guid.CreateVersion7();
-        var docStatus = emission.Authorized ? "authorized" : "error";
+        var docStatus = emission.Authorized ? "authorized" : emission.Pending ? "pending" : "error";
         string? xmlPath = null;
         if (!string.IsNullOrWhiteSpace(emission.Xml))
         {
@@ -412,7 +412,7 @@ public static class FiscalDocumentsEndpoints
         var pdfPath = $"tenants/{caller.CompanyId}/fiscal/nfse/{docId}.pdf";
         await storage.PutAsync(pdfPath, pdfBytes, "application/pdf", "private, max-age=31536000", ct);
 
-        var messagesJson = JsonSerializer.Serialize(emission.Messages, AppJsonContext.Default.FiscalMessageItemArray);
+        var messagesJson = JsonSerializer.Serialize(emission.Messages, AppJsonContext.Default.MunicipalMessageArray);
         var requestJson = JsonSerializer.Serialize(req, AppJsonContext.Default.EmitFiscalRequest);
 
         await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);

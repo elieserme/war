@@ -134,7 +134,7 @@ builder.Services.AddSingleton(_ =>
         : JwtService.CreateEphemeral(settings.JwtIssuer, settings.JwtAudience));
 builder.Services.AddSingleton(_ => SecretSealer.FromSettings(settings));
 builder.Services.AddSingleton<AccessCache>();
-builder.Services.AddSingleton<LocalNfseService>();
+builder.Services.AddTransient<LocalNfseService>();
 builder.Services.AddSingleton<Changes>();
 builder.Services.AddHostedService<ChangeListener>();
 builder.Services.AddHostedService<PushService>();
@@ -177,7 +177,7 @@ builder.Services.AddHttpClient<FiscalWorkerClient>(client =>
     if (!string.IsNullOrEmpty(settings.FiscalWorkerUrl))
         client.BaseAddress = new Uri(settings.FiscalWorkerUrl);
     client.Timeout = TimeSpan.FromSeconds(30);
-}).AddStandardResilienceHandler();
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
 // Fast no-retry HTTP client for /health probe of the fiscal worker
 builder.Services.AddHttpClient(FiscalWorkerClient.HealthClientName, client =>
@@ -185,7 +185,7 @@ builder.Services.AddHttpClient(FiscalWorkerClient.HealthClientName, client =>
     if (!string.IsNullOrEmpty(settings.FiscalWorkerUrl))
         client.BaseAddress = new Uri(settings.FiscalWorkerUrl);
     client.Timeout = TimeSpan.FromMilliseconds(250);
-});
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
 var app = builder.Build();
 

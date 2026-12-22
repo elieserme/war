@@ -3,100 +3,26 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
-using Decisao.Core.Api.Infrastructure.Configuration;
 using Decisao.Core.Api.Infrastructure.Http;
-using Decisao.Core.Api.Infrastructure.Logging;
-using OpenAC.Net.NFSe;
-using OpenAC.Net.NFSe.Configuracao;
-using OpenAC.Net.NFSe.Nacional;
-using OpenAC.Net.NFSe.Nota;
-using OpenAC.Net.NFSe.Providers;
+using Decisao.Core.Municipal;
 
 namespace Decisao.Core.Api.Features.Fiscal;
 
-/// <summary>
-/// Local NFS-e service built directly on OpenAC.Net.NFSe (municipal providers)
-/// and OpenAC.Net.NFSe.Nacional (Padrão Nacional ADN/Sefin), replacing ACBr HTTP API calls.
-/// </summary>
-public sealed partial class LocalNfseService
+public sealed partial class LocalNfseService(FiscalWorkerClient worker)
 {
-    private readonly AppSettings _settings;
-    private readonly ILogger<LocalNfseService> _logger;
-
     [GeneratedRegex(@":(\d{14})\b")]
     private static partial Regex SubjectCnpjRegex();
 
-    public LocalNfseService(AppSettings settings, ILogger<LocalNfseService> logger)
+    public async Task<FiscalCityCapabilityResponse> LookupCityAsync(string ibgeCode, CancellationToken ct)
     {
-        _settings = settings;
-        _logger = logger;
-    }
-
-    public int LoadedMunicipalitiesCount => ProviderManager.Municipios.Count;
-
-    public FiscalCityCapabilityResponse LookupCity(string ibgeCode)
-    {
-        if (!int.TryParse(ibgeCode, out var ibge))
+        if (ibgeCode.Length != 7 || !ibgeCode.All(char.IsAsciiDigit) || !int.TryParse(ibgeCode, out var ibge))
             throw ProblemException.BadRequest("Código IBGE inválido.");
-
-        var city = ProviderManager.Municipios.FirstOrDefault(m => m.Codigo == ibge);
-        if (city is null)
-        {
-            // Padrão Nacional (OpenAC.Net.NFSe.Nacional) works nationwide for participating municipalities
-            return new FiscalCityCapabilityResponse(
-                IbgeCode: ibgeCode,
-                City: null,
-                State: null,
-                Supported: true,
-                Provider: "PadraoNacional",
-                NationalPatternSupported: true);
-        }
-
-        return new FiscalCityCapabilityResponse(
-            IbgeCode: ibgeCode,
-            City: city.Nome,
-            State: city.UF.ToString(),
-            Supported: true,
-            Provider: city.Provedor.ToString(),
-            NationalPatternSupported: true);
+        var city = await worker.CityAsync(ibge, ct);
+        return new(ibgeCode, city.Name, city.State, city.Provider is not null, city.Provider, false);
     }
 
-    /// <summary>
-    /// Creates a configured municipal OpenNFSe client bound to the tenant's A1 certificate in memory.
-    /// </summary>
-    public OpenNFSe CreateMunicipalClient(int ibgeCode, bool production, byte[] pfxBytes, string pfxPassword)
-    {
-        var config = new ConfigNFSe();
-        config.WebServices.CodigoMunicipio = ibgeCode;
-        config.WebServices.Ambiente = production
-            ? OpenAC.Net.DFe.Core.Common.DFeTipoAmbiente.Producao
-            : OpenAC.Net.DFe.Core.Common.DFeTipoAmbiente.Homologacao;
-        config.Arquivos.PathSchemas = _settings.FiscalSchemasPath;
-
-        config.Certificados.CertificadoBytes = pfxBytes;
-        config.Certificados.Senha = pfxPassword;
-
-        var client = new OpenNFSe(config);
-
-        ApiLog.LocalNfseInitialized(_logger, "OpenAC.Net.NFSe", production ? "producao" : "homologacao");
-        return client;
-    }
-
-    /// <summary>
-    /// Creates a configured Padrão Nacional NFS-e client (Sefin / Receita Federal) bound to the A1 certificate.
-    /// </summary>
-    public OpenNFSeNacional CreateNacionalClient(bool production, byte[] pfxBytes, string pfxPassword)
-    {
-        var client = new OpenNFSeNacional();
-        client.Configuracoes.WebServices.Ambiente = production
-            ? OpenAC.Net.DFe.Core.Common.DFeTipoAmbiente.Producao
-            : OpenAC.Net.DFe.Core.Common.DFeTipoAmbiente.Homologacao;
-        client.Configuracoes.Certificados.CertificadoBytes = pfxBytes;
-        client.Configuracoes.Certificados.Senha = pfxPassword;
-
-        ApiLog.LocalNfseInitialized(_logger, "OpenAC.Net.NFSe.Nacional", production ? "producao" : "homologacao");
-        return client;
-    }
+    public Task<MunicipalResult> ExecuteAsync(MunicipalRequest request, CancellationToken ct) =>
+        worker.MunicipalAsync(request, ct);
 
     /// <summary>
     /// Inspects and validates an A1 PKCS#12 (.pfx) certificate locally using .NET BCL cryptography.
@@ -352,10 +278,7 @@ public sealed partial class LocalNfseService
         return (accessKey, new XDocument(new XDeclaration("1.0", "utf-8", null), enviNFe).ToString(SaveOptions.DisableFormatting));
     }
 
-    /// <summary>
-    /// Emits an NFS-e locally via OpenAC.Net.NFSe (Native AOT source-generated XML serialization).
-    /// </summary>
-    public async Task<LocalNfseEmissionResult> EmitMunicipalNfseAsync(
+    public Task<MunicipalResult> EmitMunicipalNfseAsync(
         int ibgeCode,
         bool production,
         byte[] pfxBytes,
@@ -372,48 +295,9 @@ public sealed partial class LocalNfseService
         decimal issRate,
         CancellationToken ct = default)
     {
-        try
-        {
-            var client = CreateMunicipalClient(ibgeCode, production, pfxBytes, pfxPassword);
-            var nota = client.NotasServico.AddNew();
-            nota.IdentificacaoRps.Numero = rpsNumber.ToString(CultureInfo.InvariantCulture);
-            nota.IdentificacaoRps.Serie = rpsSeries;
-            nota.IdentificacaoRps.DataEmissao = DateTime.Now;
-            nota.Prestador.CpfCnpj = providerCnpj;
-            nota.Prestador.InscricaoMunicipal = providerIm;
-            nota.Tomador.CpfCnpj = customerDocument;
-            nota.Tomador.RazaoSocial = customerName;
-            nota.Servico.ItemListaServico = string.IsNullOrWhiteSpace(serviceCode) ? "14.01" : serviceCode;
-            nota.Servico.Discriminacao = serviceDescription;
-            nota.Servico.CodigoMunicipio = ibgeCode;
-            nota.Servico.Valores.ValorServicos = amount;
-            nota.Servico.Valores.Aliquota = issRate;
-            nota.Servico.Valores.ValorIss = Math.Round(amount * (issRate / 100m), 2, MidpointRounding.AwayFromZero);
-
-            var retorno = await client.EnviarAsync(rpsNumber, sincrono: true, ct);
-            var msgs = retorno.Erros
-                .Select(e => new FiscalMessageItem(e.Codigo ?? "ERR", e.Descricao ?? "Erro na prefeitura"))
-                .Concat(retorno.Alertas.Select(a => new FiscalMessageItem(a.Codigo ?? "WARN", a.Descricao ?? string.Empty)))
-                .ToArray();
-
-            var firstNota = client.NotasServico.FirstOrDefault();
-            return new LocalNfseEmissionResult(
-                Authorized: retorno.Sucesso && retorno.Erros.Count == 0,
-                Number: firstNota?.IdentificacaoNFSe?.Numero ?? rpsNumber.ToString(CultureInfo.InvariantCulture),
-                VerificationCode: firstNota?.IdentificacaoNFSe?.Chave,
-                Xml: string.IsNullOrWhiteSpace(retorno.XmlRetorno) ? retorno.XmlEnvio : retorno.XmlRetorno,
-                Messages: msgs);
-        }
-        catch (Exception ex)
-        {
-            ApiLog.FiscalWorkerFailed(_logger, ex, "EmitMunicipalNfse");
-            return new LocalNfseEmissionResult(
-                Authorized: false,
-                Number: rpsNumber.ToString(CultureInfo.InvariantCulture),
-                VerificationCode: null,
-                Xml: null,
-                Messages: [new FiscalMessageItem("LOCAL_NFSE_ERROR", ex.Message)]);
-        }
+        return worker.MunicipalAsync(new("issue", ibgeCode, production, pfxBytes, pfxPassword, rpsNumber,
+            rpsSeries, providerCnpj, providerIm, customerDocument, customerName, serviceCode, serviceDescription,
+            amount, issRate), ct);
     }
 }
 
@@ -455,10 +339,3 @@ public sealed record NfeBuildContext(
     decimal TotalAmount,
     string? AdditionalInfo,
     IReadOnlyList<NfeItemBuildData> Items);
-
-public sealed record LocalNfseEmissionResult(
-    bool Authorized,
-    string? Number,
-    string? VerificationCode,
-    string? Xml,
-    FiscalMessageItem[] Messages);

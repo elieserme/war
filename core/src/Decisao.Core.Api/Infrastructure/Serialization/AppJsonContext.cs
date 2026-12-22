@@ -1,3 +1,4 @@
+using Decisao.Core.Municipal;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Decisao.Core.Api.Features.Auth;
@@ -62,6 +63,11 @@ namespace Decisao.Core.Api.Infrastructure.Serialization;
 [JsonSerializable(typeof(FiscalCertificateSummary))]
 [JsonSerializable(typeof(UpdateFiscalSettingsRequest))]
 [JsonSerializable(typeof(UploadCertificateRequest))]
+[JsonSerializable(typeof(CityQuery))]
+[JsonSerializable(typeof(MunicipalCity))]
+[JsonSerializable(typeof(MunicipalRequest))]
+[JsonSerializable(typeof(MunicipalResult))]
+[JsonSerializable(typeof(MunicipalMessage[]))]
 [JsonSerializable(typeof(FiscalCityCapabilityResponse))]
 [JsonSerializable(typeof(FiscalEngineStatusResponse))]
 [JsonSerializable(typeof(WorkerHealthResponse))]

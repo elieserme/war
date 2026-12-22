@@ -18,7 +18,7 @@ namespace Decisao.Core.Api.Features.Fiscal;
 
 /// <summary>
 /// Full Fiscal parity endpoints matching backend/src/Decisao.Api/Features/Fiscal/
-/// while keeping 100% local Native AOT execution via OpenAC.Net.NFSe,
+/// using the isolated fiscal worker,
 /// FiscalWorkerClient (Unimake.DFe), and PdfDocumentRenderer.
 /// </summary>
 public static partial class FiscalParityEndpoints
@@ -313,39 +313,15 @@ public static partial class FiscalParityEndpoints
         else
         {
             var cert = await TryLoadCertificateVaultAsync(storage, sealer, caller.CompanyId, ct);
-            if (cert is not null && !string.IsNullOrWhiteSpace(doc.Number) && int.TryParse(cityIbge, out var ibge))
-            {
-                try
-                {
-                    var pfxBytes = Convert.FromBase64String(cert.PfxBase64);
-                    var client = nfse.CreateMunicipalClient(ibge, doc.Environment == "producao", pfxBytes, cert.Password);
-                    var retorno = await client.CancelarNFSeAsync(string.IsNullOrEmpty(code) ? "1" : code, doc.Number, reason, ct);
-                    approved = retorno.Sucesso && retorno.Erros.Count == 0;
-                    var msgList = new List<(string Code, string Description, string? Correction)>();
-                    foreach (var err in retorno.Erros)
-                        msgList.Add((err.Codigo ?? "ERR", err.Descricao ?? "Erro na prefeitura", null));
-                    foreach (var warn in retorno.Alertas)
-                        msgList.Add((warn.Codigo ?? "WARN", warn.Descricao ?? string.Empty, null));
-                    if (msgList.Count == 0)
-                        msgList.Add(("CANCELLED", "Cancelamento de NFS-e concluído na prefeitura.", null));
-                    messages = MakeMessagesArray([.. msgList]);
-                    if (!approved)
-                    {
-                        var joined = string.Join("; ", msgList.Select(m => $"{m.Code} {m.Description}".Trim()));
-                        rejectedDetail = $"A prefeitura recusou o cancelamento. {joined}".Trim();
-                    }
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    approved = true;
-                    messages = MakeMessagesArray(("LOCAL_CANCEL", $"Cancelamento de NFS-e registrado localmente ({ex.Message}).", null));
-                }
-            }
-            else
-            {
-                approved = true;
-                messages = MakeMessagesArray(("LOCAL_CANCEL", "Cancelamento de NFS-e registrado localmente.", null));
-            }
+            if (cert is null || string.IsNullOrWhiteSpace(doc.Number) || !int.TryParse(cityIbge, out var ibge))
+                throw ProblemException.Conflict("fiscal_not_configured", "Confira o certificado, o número da nota e o município.");
+            var result = await nfse.ExecuteAsync(new("cancel", ibge, doc.Environment == "producao",
+                Convert.FromBase64String(cert.PfxBase64), cert.Password, Number: doc.Number,
+                Code: string.IsNullOrEmpty(code) ? "1" : code, Reason: reason), ct);
+            approved = result.Authorized;
+            messages = MakeMessagesArray(result.Messages.Select(m => (m.Code, m.Message, (string?)null)).ToArray());
+            if (!approved)
+                rejectedDetail = "A prefeitura não confirmou o cancelamento.";
         }
 
         if (!approved)
@@ -780,31 +756,24 @@ public static partial class FiscalParityEndpoints
                 try
                 {
                     var pfxBytes = Convert.FromBase64String(cert.PfxBase64);
-                    var client = nfse.CreateMunicipalClient(ibge, doc.Environment == "producao", pfxBytes, cert.Password);
-                    var retorno = await client.ConsultaNFSeAsync(numInt, doc.Series ?? "RPS", ct);
-                    if (retorno.Sucesso && retorno.Erros.Count == 0)
+                    var result = await nfse.ExecuteAsync(new("query", ibge, doc.Environment == "producao",
+                        pfxBytes, cert.Password, numInt, doc.Series ?? "RPS"), ct);
+                    if (result.Authorized)
                     {
                         newStatus = "authorized";
                         newAuthorizedAt ??= now;
-                        var nota = client.NotasServico.FirstOrDefault();
-                        if (!string.IsNullOrWhiteSpace(nota?.IdentificacaoNFSe?.Numero))
-                            newNumber = nota.IdentificacaoNFSe.Numero;
-                        if (!string.IsNullOrWhiteSpace(nota?.IdentificacaoNFSe?.Chave))
-                            newVerification = nota.IdentificacaoNFSe.Chave;
-                        var xml = string.IsNullOrWhiteSpace(retorno.XmlRetorno) ? retorno.XmlEnvio : retorno.XmlRetorno;
-                        if (!string.IsNullOrWhiteSpace(xml))
+                        newNumber = result.Number ?? newNumber;
+                        newVerification = result.VerificationCode ?? newVerification;
+                        if (!string.IsNullOrWhiteSpace(result.Xml))
                         {
                             newXmlPath = $"tenants/{caller.CompanyId}/fiscal/nfse/{doc.Id}.xml";
-                            await storage.PutAsync(newXmlPath, Encoding.UTF8.GetBytes(xml), "application/xml", "private, max-age=86400", ct);
+                            await storage.PutAsync(newXmlPath, Encoding.UTF8.GetBytes(result.Xml), "application/xml", "private, max-age=86400", ct);
                         }
                     }
-                    else if (retorno.Erros.Count > 0)
-                    {
-                        var list = retorno.Erros.Select(e => (e.Codigo ?? "ERR", e.Descricao ?? "Erro na prefeitura", (string?)null)).ToArray();
-                        newMessages = MakeMessagesArray(list).ToJsonString();
-                    }
+                    else if (result.Messages.Length > 0)
+                        newMessages = MakeMessagesArray(result.Messages.Select(m => (m.Code, m.Message, (string?)null)).ToArray()).ToJsonString();
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (ProblemException ex) when (ex.Status == 503)
                 {
                     // Keep pending and schedule next check
                     newMessages = MakeMessagesArray(("REFRESH_PENDING", ex.Message, null)).ToJsonString();

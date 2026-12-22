@@ -35,7 +35,6 @@ public static class FiscalEndpoints
 
     private static async Task<IResult> GetEngineStatusAsync(
         HttpContext ctx,
-        LocalNfseService nfse,
         FiscalWorkerClient worker,
         CancellationToken ct)
     {
@@ -44,8 +43,8 @@ public static class FiscalEndpoints
 
         return Results.Ok(new FiscalEngineStatusResponse(
             Mode: "local-hybrid-aot",
-            NfseEngine: "OpenAC.Net.NFSe + OpenAC.Net.NFSe.Nacional (Native AOT)",
-            NfseMunicipalitiesLoaded: nfse.LoadedMunicipalitiesCount,
+            NfseEngine: "OpenAC.Net.NFSe (Decisao.Core.FiscalWorker JIT)",
+            NfseMunicipalitiesLoaded: workerReachable ? (await worker.CityAsync(0, ct)).Count : 0,
             NfeWorkerReachable: workerReachable,
             NfeEngine: "Unimake.DFe (Decisao.Core.FiscalWorker JIT)"));
     }
@@ -277,7 +276,7 @@ public static class FiscalEndpoints
     private static async Task<IResult> LookupCityAsync(HttpContext ctx, string ibge, LocalNfseService nfse, CancellationToken ct)
     {
         await AuthHelpers.AuthenticateAndRequireAsync(ctx, "fiscal.read", ct);
-        return Results.Ok(nfse.LookupCity(ibge));
+        return Results.Ok(await nfse.LookupCityAsync(ibge, ct));
     }
 
     private static async Task<IResult> PreviewDanfsePdfAsync(HttpContext ctx, DanfsePreviewRequest req, CancellationToken ct)
