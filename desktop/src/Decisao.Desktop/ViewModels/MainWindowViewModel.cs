@@ -43,7 +43,12 @@ public sealed partial class MainWindowViewModel(AppServices services) : Observab
     void ShowShell()
     {
         Title = $"decisao.net · {services.Session.CompanyName}";
-        var shell = new ShellViewModel(services, ShowLogin);
+        var shell = new ShellViewModel(services, ShowLogin, async id =>
+        {
+            var login = new LoginViewModel(services, ShowShell);
+            Content = login;
+            await login.EnterCompanyAsync(id);
+        });
         Content = shell;
         shell.Start();
     }

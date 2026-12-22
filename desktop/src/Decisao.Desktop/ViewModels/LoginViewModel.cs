@@ -170,6 +170,15 @@ public sealed partial class LoginViewModel : ObservableObject
             AfterStores();
     }
 
+    internal async Task EnterCompanyAsync(string id)
+    {
+        foreach (var company in Session.Companies)
+            Companies.Add(company);
+        SelectedCompany = Companies.FirstOrDefault(c => c.TenantId == id) ?? new CompanyInfo(id, id);
+        Go(LoginStep.Company);
+        await ChooseCompany();
+    }
+
     void AfterStores()
     {
         if (Session.Stores.Count == 0)

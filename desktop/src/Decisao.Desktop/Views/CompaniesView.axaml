@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Decisao.Desktop.ViewModels" x:Class="Decisao.Desktop.Views.CompaniesView"
+             x:DataType="vm:CompaniesViewModel">
+  <ScrollViewer>
+    <StackPanel MaxWidth="620" HorizontalAlignment="Left" Spacing="14" IsEnabled="{Binding !Busy}">
+      <Border Classes="card" IsVisible="{Binding !Editing}">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="h2" Text="Empresas da assinatura" />
+          <ComboBox ItemsSource="{Binding Companies}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:CompanyItem"><TextBlock Text="{Binding Label}" /></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <WrapPanel>
+            <Button Content="Entrar" Command="{Binding SwitchCommand}" IsEnabled="{Binding CanEnter}" Margin="0,0,8,8" />
+            <Button Content="Editar atual" Command="{Binding EditCommand}" IsVisible="{Binding CanEdit}" Margin="0,0,8,8" />
+            <Button Classes="accent" Content="Nova empresa" Command="{Binding CreateCommand}" IsVisible="{Binding CanCreate}" Margin="0,0,8,8" />
+            <Button Content="Atualizar" Command="{Binding ReloadCommand}" Margin="0,0,0,8" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+      <Border Classes="card" IsVisible="{Binding Editing}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Nova empresa" Classes="h2" IsVisible="{Binding Creating}" />
+          <TextBlock Text="Editar empresa atual" Classes="h2" IsVisible="{Binding !Creating}" />
+          <TextBlock Text="A empresa terá uma loja inicial e usará o limite desta assinatura." IsVisible="{Binding Creating}" TextWrapping="Wrap" />
+          <TextBlock Text="CNPJ" /><TextBox Text="{Binding Cnpj}" IsReadOnly="{Binding !Creating}" MaxLength="18" />
+          <TextBlock Text="Razão social" /><TextBox Text="{Binding LegalName}" MaxLength="255" />
+          <TextBlock Text="Nome fantasia" /><TextBox Text="{Binding TradeName}" MaxLength="255" />
+          <TextBlock Text="Regime tributário" IsVisible="{Binding Creating}" />
+          <ComboBox IsVisible="{Binding Creating}" ItemsSource="{Binding Regimes}" SelectedIndex="{Binding Regime}" HorizontalAlignment="Stretch" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Classes="accent" Content="Salvar" Command="{Binding SaveCommand}" />
+            <Button Content="Cancelar" Command="{Binding CancelCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

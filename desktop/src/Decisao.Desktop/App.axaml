@@ -63,6 +63,7 @@
     <DataTemplate DataType="vm:QueueViewModel"><views:QueueView /></DataTemplate>
     <DataTemplate DataType="vm:NfceViewModel"><views:NfceView /></DataTemplate>
     <DataTemplate DataType="vm:SettingsViewModel"><views:SettingsView /></DataTemplate>
+    <DataTemplate DataType="vm:CompaniesViewModel"><views:CompaniesView /></DataTemplate>
     <DataTemplate DataType="vm:MessageViewModel"><views:MessageView /></DataTemplate>
     <DataTemplate DataType="vm:InputViewModel"><views:InputView /></DataTemplate>
     <DataTemplate DataType="vm:CertificateViewModel"><views:CertificateView /></DataTemplate>

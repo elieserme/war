@@ -38,7 +38,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
 
     Session Session => services.Session;
 
-    public ShellViewModel(AppServices services, Action signedOut)
+    public ShellViewModel(AppServices services, Action signedOut, Func<string, Task>? enter = null)
     {
         this.services = services;
         this.signedOut = signedOut;
@@ -59,6 +59,16 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
             .. services.Session.Can("fiscal.issue") ? new NavItem[] { new("Notas NFC-e", "Printer", Notes) } : Array.Empty<NavItem>(),
             new("Fila de envio", "Queue", Queue),
             new("Configurações", "Gear", Settings),
+            new("Empresas", "Package", new CompaniesViewModel(Session, async id =>
+            {
+                if (enter is null) return;
+                if (Pos.HasSale || status.Pending > 0 || status.Conflicts > 0)
+                    throw new InvalidOperationException("Conclua a venda e resolva a fila de envio antes de trocar de empresa.");
+                Switching = true;
+                updateTimer?.Stop();
+                await StopSyncAsync();
+                await enter(id);
+            }, () => OnPropertyChanged(nameof(CompanyName)))),
         ];
         Selected = Nav[0];
         ShowStatus();
@@ -90,6 +100,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
 
     partial void OnSelectedChanged(NavItem value) => value.Page.Refresh();
 
+    [ObservableProperty] public partial bool Switching { get; set; }
     public string CompanyName => Session.CompanyName;
     public string StoreName => Session.StoreName;
     public string UserName => Session.UserName;
