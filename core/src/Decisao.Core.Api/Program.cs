@@ -146,7 +146,11 @@ else
     builder.Services.AddSingleton<IMailer, SmtpMailer>();
 
 if (settings.JobsEnabled)
+{
     builder.Services.AddHostedService<ApiBackgroundJobs>();
+    if (settings.MailMock || !string.IsNullOrWhiteSpace(settings.SmtpHost))
+        builder.Services.AddHostedService<MailOutbox>();
+}
 
 // Zero-reflection Storage (Memory or S3 SigV4 HttpClient) + ImageService
 builder.Services.AddHttpClient("S3Storage", client => client.Timeout = TimeSpan.FromSeconds(30))

@@ -80,3 +80,9 @@ A lista abaixo registra o escopo do porte original. O plano acompanha os testes 
 ### IP de origem nas sessões e na auditoria
 
 Por padrão, o Core usa o IP da conexão. Configure `CLOUDFLARE_PROXY_IP` somente com o endereço do proxy imediatamente anterior à API, se ele validar a origem e sobrescrever `CF-Connecting-IP`. A API aceita um único IP válido nesse cabeçalho quando a conexão vem do proxy configurado. Não usa `X-Forwarded-For`.
+
+### Fila de e-mails
+
+No Compose local, o Mailpit recebe as mensagens em uma caixa isolada disponível em http://127.0.0.1:18025. Use apenas dados fictícios. Com `JOBS_ENABLED=true`, o Core consulta a fila a cada dez segundos. O modo de simulação `MAIL_MOCK=true` não envia mensagens por SMTP. Para SMTP, defina `MAIL_MOCK=false`, `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` e as credenciais do servidor. Com `SMTP_TLS=true`, o transporte exige STARTTLS ou usa TLS implícito na porta 465.
+
+O processamento usa bloqueio de linha por mensagem, cinco tentativas e intervalos de 1, 2, 4 e 8 minutos. A coluna `last_error` guarda somente o tipo do erro. O identificador SMTP é estável nas tentativas. Uma interrupção após o aceite pelo servidor e antes do commit ainda pode causar reenvio.
