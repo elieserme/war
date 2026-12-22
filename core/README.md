@@ -1,0 +1,78 @@
+# Core em ASP.NET Core 11 Native AOT
+
+Projeto em validação, com PostgreSQL 18 dedicado. Consulte as [regras](AGENTS.md) e o [plano de migração](PLANO-MIGRACAO.md). Execute os comandos a partir desta pasta. O build usa apenas os arquivos do Core e os pacotes NuGet.
+
+## Inicialização local
+
+Com Docker Compose, execute `docker compose up --build`. O serviço `migrations` prepara o banco. O serviço `local-access` concede acesso à conta local da API sem transferir a propriedade das tabelas. O host só inicia após essas etapas. Verifique `http://127.0.0.1:8080/health/ready`. As senhas do Compose servem exclusivamente para desenvolvimento isolado.
+
+Se a rede usar uma autoridade certificadora privada para o NuGet, gere a imagem do migrador com `docker build --secret id=nuget_ca,src=/etc/ssl/certs/ca-certificates.crt -f Dockerfile.migrations -t core-migrations .` usando o pacote de certificados confiáveis do host. A montagem vale apenas durante o build.
+
+Para executar sem contêineres, instale o SDK indicado em `global.json`. Use um banco PostgreSQL 18 vazio e dedicado. A conta de migração precisa criar tabelas, funções e as extensões unaccent e pg_trgm. Configure `CORE_MIGRATIONS_CONNECTION` com uma string Npgsql dessa conta. Execute o console antes do primeiro acesso e a cada atualização.
+
+```bash
+dotnet tool restore
+dotnet build Decisao.Core.slnx -c Release
+dotnet run --project src/Decisao.Core.Migrations -c Release --no-build
+dotnet ef migrations has-pending-model-changes --project src/Decisao.Core.Migrations
+```
+
+Configure `DATABASE_URL` para uma conta com acesso aos dados, às sequências e às funções. O exemplo em `docker/local-access.sql` é exclusivo do Compose local. Use chaves JWT próprias e persistentes fora do ambiente de teste. Inicie a API com `dotnet run --project src/Decisao.Core.Api -c Release --no-build`. O worker JIT usa `src/Decisao.Core.FiscalWorker` e requer o mesmo `FISCAL_WORKER_SECRET` configurado na API.
+
+## Modelo e evolução
+
+O console JIT em `src/Decisao.Core.Migrations` mantém o modelo em `Model/`, o snapshot e as migrations em `Migrations/`. O projeto da API não referencia EF Core. O banco usa UUID interno em `company.tenant_id`. As consultas convertem a chave pública da empresa autenticada com `public.core_tenant`. A separação completa de tenant e empresa permanece no plano. O modelo inicial inclui `audit_logs` e colunas de exclusão lógica. Os fluxos atuais ainda usam o histórico por revisão e exigem migração funcional.
+
+Após alterar o modelo, execute `dotnet ef migrations add NomeDaMudanca --project src/Decisao.Core.Migrations`. Revise a migration, incluindo extensões, índices funcionais, funções, restrições diferidas e sementes. Esses objetos PostgreSQL complementam o modelo relacional. Teste a aplicação repetida em banco novo. A migration inicial não converte bases históricas.
+
+## Verificação
+
+Os testes usam Testcontainers ou `TEST_DATABASE_ADMIN_URL` de uma instância descartável com permissão para criar bancos e papéis. A fixture aplica as migrations duas vezes antes de subir a API. O teste HTTP completo precisa de `SMOKE_API_URL`, RustFS e Mailpit. A especificação v1 local permanece congelada para compatibilidade com os consumidores até a geração nativa do OpenAPI.
+
+```bash
+dotnet test tests/Decisao.Core.Api.Tests -c Release --no-build
+dotnet publish src/Decisao.Core.Api -c Release -r linux-arm64
+dotnet publish src/Decisao.Core.FiscalWorker -c Release
+```
+
+Execute a publicação nativa em um host da arquitetura correspondente com compilador e zlib de desenvolvimento. Para x64, use `linux-x64`.
+
+## Inventário histórico de funcionalidades
+
+A lista abaixo registra o escopo do porte original. O plano acompanha os testes e as lacunas conhecidas.
+
+- [x] **Fase 1 — Fundação AOT & Cadastros Base**
+  - [x] Host `CreateSlimBuilder()`, Kestrel limits, CORS, headers de segurança, `X-Request-Id`, `application/problem+json`
+  - [x] `NpgsqlDataSource`, transações com `TenantWriteSlots`, `audit_revision` / `audit_record`
+  - [x] `MigrationRunner` compatível com Atlas (`prelude.sql` + `atlas.sum`)
+  - [x] Segurança AOT: JWT RS256 puro BCL + cache, Argon2id PHC + BCrypt legado, AES-256-GCM `SecretSealer`, validação CNPJ alfanumérico/CPF/UUIDv7
+  - [x] Motor CRUD genérico zero-reflexão (`GET /`, `/count`, `/{id}`, `POST /`, `PUT /{id}`, `DELETE /{id}`, `/revisions`, `/trash`, `/{id}/restore`, paginação `Link` + `X-Total-Count`, filtros + `?q=` `search_text` + `?sort=`)
+  - [x] OpenAPI (`/openapi/v1.json`) + Scalar (`/docs`) + Health (`/health`, `/health/live`, `/health/ready`)
+  - [x] Auth (`/v1/auth/signup`, `signin`, `refresh`, `signout`, `me`, `change-password`, `switch-tenant`, `sessions`, `/v1/companies/current`) + Seeder + Catálogo de 173 permissões
+  - [x] Users (`/v1/users`, `/v1/roles`, `/v1/permissions` via `Dapper.AOT`)
+  - [x] Cadastros Base (`/v1/colors`, `/v1/units`, `/v1/brands` + modelos, `/v1/stores`, `/v1/warehouses`, `/v1/product-categories` + `/tree`, `/v1/payment-methods`, `/v1/payment-terms`, `/v1/cost-centers`, `/v1/financial-categories`, `/v1/financial-accounts`)
+  - [x] Camada Fiscal Local (`/v1/fiscal/status`, `settings`, `certificate`, `cities/{ibge}`, `danfse/preview` com PDFsharp 6.x) + `OpenAC.Net.NFSe` / `OpenAC.Net.NFSe.Nacional` + `Decisao.Core.FiscalWorker` (`Unimake.DFe` + Polly v8)
+- [x] **Fase 2 — Cadastros Avançados, Storage & Estoque**
+  - [x] Storage AOT zero-reflexão (`MemoryFileStorage` + `S3SigV4FileStorage` AWS SigV4 puro BCL) e `ImageService` (PNG/JPEG/WebP)
+  - [x] Parceiros (`/v1/partners` CRUD + endereços/contatos + `/lookup` + `/{id}/summary`)
+  - [x] Produtos (`/v1/products` CRUD + `products.view_cost` + GTIN + `/lookup` + `/bulk-price` + imagem principal + galeria)
+  - [x] Estoque atômico (`StockService` com lock determinístico anti-deadlock, custo médio ponderado 4 casas, reservas/estornos)
+  - [x] Rotas de Estoque (`/v1/stock/balances`, `/v1/stock/movements`, `/v1/stock/adjustments`, `/v1/stock/movements/{id}/reverse`, `/v1/stock/lots/*`, `/v1/products/{id}/stock`, `/v1/products/{id}/movements`)
+  - [x] Transferências (`/v1/stock/transfers` + `complete` + `cancel`) e Inventários (`/v1/inventory-counts` + `start` + `items` + `close` + `cancel`)
+- [x] **Fase 3 — Operacional (Compras, Vendas & PDV, Ordens de Serviço e Contratos)**
+  - [x] `FinanceLedgerService` (lançamentos atômicos, bloqueio de saldo, títulos a pagar/receber e parcelas)
+  - [x] Compras: `/v1/purchase-orders` (`PC-`, `send`, `cancel`, `receive`) e `/v1/purchase-receipts` (`REC-`, rateio de frete/custos, `confirm` com entrada em estoque + atualização de custos + geração de contas a pagar, `cancel` com estorno)
+  - [x] Vendas & PDV: `/v1/sales-orders` (`PV-`/`ORC-`, `quote`, `confirm` com reserva de estoque, `complete` com baixa de estoque + lançamentos/taxas/recebíveis, `cancel`, `duplicate`) e `/v1/cash-sessions` (`current`, `open`, `withdrawal`, `supply`, `summary`, `close` com ajuste de sobra/falta)
+  - [x] Ordens de Serviço: `/v1/service-orders` (`OS-`, `board` Kanban, `assign`, `status`, `approval`, `complete`, `deliver`, `cancel`, equipamentos/itens/respostas) e `/v1/service-order-questions`
+  - [x] Contratos: `/v1/contract-templates` + `/defaults` com validação de placeholders `{{...}}` e renderização
+- [x] **Fase 4 — Financeiro Completo, Dashboard, Relatórios & Utilitários**
+  - [x] Financeiro: extrato de conta (`/v1/financial-accounts/{id}/statement`), árvore de categorias (`/v1/financial-categories/tree`), títulos (`/v1/financial-titles` + `cancel`), parcelas (`/v1/financial-installments` + `settle` + `settle-batch`), lançamentos (`/v1/financial-transactions` + `reverse`) e transferências (`/v1/financial-transfers`)
+  - [x] Dashboard: `/v1/dashboard/summary` e `/v1/dashboard/sales-chart` (UTC-3 `America/Sao_Paulo`, `day|week|month`)
+  - [x] Relatórios: `/v1/reports` + `/v1/reports/{id}` em `json`, `csv` (UTF-8 BOM Excel pt-BR) e `pdf` (PDFsharp 6.x tabular em memória)
+  - [x] Utilitários: `/v1/utils/cep/{cep}`, `/v1/utils/cnpj/{cnpj}`, `/v1/utils/ibge/cities`, `/v1/utils/banks` (Polly v8 + cache) e `/v1/enums`
+- [x] **Fase 5 — Fiscal Completo, Sync, Suporte, Billing, Plataforma & Jobs**
+  - [x] Worker Fiscal Local (`Decisao.Core.FiscalWorker` + `Unimake.DFe`): `/internal/nfe/status`, `/internal/nfe/emit` (NF-e 55 / NFC-e 65), `/internal/nfe/cancel` (110111), `/internal/nfe/cce` (110110), `/internal/nfe/inutilizar`
+  - [x] Documentos & Eventos Fiscais: `/v1/fiscal/documents` (lista, detalhe, `/xml`, `/pdf` DANFE/DANFSe PDFsharp 6.x), `/v1/sales-orders/{id}/nfe`, `/v1/sales-orders/{id}/nfce`, `/v1/service-orders/{id}/nfse` (`OpenAC.Net.NFSe` local), `/cancel`, `/cce`, `/v1/fiscal/inutilizacoes`, `/v1/fiscal/events`, cofre de certificado A1 selado (AES-256-GCM) em `IFileStorage`
+  - [x] Sync & Dispositivos: `/v1/sync/bootstrap`, `/v1/sync/changes`, `/v1/sync/events` (SSE tempo real com `SyncEventHub` + heartbeat), `/v1/sync/devices`
+  - [x] Suporte, Contato, Billing & Plataforma: `/v1/support/tickets` + mensagens/fechamento, `/v1/contact` público, `/v1/billing/plans`, `/v1/billing/subscription`, `/v1/billing/invoices`, `/v1/platform/auth/signin`, `/v1/platform/companies` (`suspend`/`activate`), `/v1/platform/plans`
+  - [x] Background Jobs (`ApiBackgroundJobs`): `PeriodicTimer` + PostgreSQL `pg_try_advisory_lock` (expiração de orçamentos, limpeza de tokens/sessões expirados, monitoramento de vencimento de certificados A1)

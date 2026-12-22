@@ -18,7 +18,7 @@ Leia [Decisões](DECISIONS.md) e [Plano de migração](23-migration-plan.md). Pa
 | [Go](../../archive/api) e [regras atuais](../04-endpoints-e-regras.md) | Referência funcional histórica |
 | [ASP.NET anterior](../../archive/backend) | FastEndpoints, consultas especializadas, entidades e testes. Publicação Native AOT e migrations SQL |
 | [Backend histórico com EF](https://github.com/elieserme/war/tree/f94625d84855034322ff6c8acead1c4bb331c523/backend) | Recuperar mapeamentos, filtros e auditoria em ambiente isolado |
-| [Core](../../archive/core) | Avaliar integrações fiscais. O feed de alterações tem outro formato |
+| [Core](../../core) | Avaliar integrações fiscais. O feed de alterações tem outro formato |
 | [Desktop](../../desktop), [mobile](../../mobile) e [web](../../frontend) | Preservar jornadas e validar a transição com os clientes reais |
 
 O [README atual](../../README.md) e as [decisões anteriores](../DECISIONS.md) descrevem a linha existente. Durante a transição, esta pasta orienta o redesenho. Toda mudança incompatível precisa de uma versão de contrato e de um plano para clientes offline.

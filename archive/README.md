@@ -6,7 +6,7 @@ Em 21/12/2026 a [D37](../docs/architecture/DECISIONS.md) retirou estas linhas do
 |---|---|
 | api | [Go](api/) |
 | backend | [ASP.NET anterior](backend/) |
-| core | [Core experimental](core/) |
+| core | [Core em validação](../core/), promovido à raiz pela D53 |
 | dfe | [DFe](dfe/) |
 
 Os [workflows](workflows/) e [hooks](githooks/) antigos são material de referência. O [índice original](README-original.md) mantém a documentação funcional anterior. Não executar comandos de implantação dessas versões contra o ambiente atual. O módulo fiscal usado pelo desktop permanece em [Decisao.Nfce](../backend/src/Decisao.Nfce/).

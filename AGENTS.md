@@ -4,7 +4,7 @@
 
 Leia o [README](README.md), a documentação do domínio em `docs/` e os testes próximos da mudança. Para a migração, consulte a [arquitetura de destino](docs/architecture/00-overview.md), as [decisões](docs/architecture/DECISIONS.md) e o [plano](docs/architecture/23-migration-plan.md). A arquitetura proposta descreve trabalho futuro. Preserve o comportamento atual ao corrigir a linha existente.
 
-A única API ativa está em `backend/`. A pasta `archive/` preserva as quatro linhas anteriores, fora da compilação e publicação. Limite alterações à tarefa. Verifique o projeto, a versão e o contrato de cada consumidor. Não reverta a árvore inteira para recuperar o EF histórico.
+A única API ativa está em `backend/`. A pasta `archive/` preserva as linhas históricas, fora da compilação e publicação. O projeto em `core/` tem [regras próprias](core/AGENTS.md) e usa banco isolado para validação. Limite alterações à tarefa. Verifique o projeto, a versão e o contrato de cada consumidor. Não reverta a árvore inteira para recuperar o EF histórico.
 
 ## Regras da migração
 

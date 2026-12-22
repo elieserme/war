@@ -4,6 +4,7 @@ A [API em .NET 11](backend/README.md) é a única linha ativa. O banco é Postgr
 
 | Projeto | Função |
 |---|---|
+| [core](core/) | API Native AOT em validação, worker fiscal e migrations EF Core independentes |
 | [backend](backend/) | API, domínio, persistência, emissão, workers e testes |
 | [frontend](frontend/) | ERP web |
 | [admin](admin/README.md) | Console da plataforma |

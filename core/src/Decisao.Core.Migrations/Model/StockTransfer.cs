@@ -1,0 +1,31 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace Decisao.Core.Migrations;
+
+internal static partial class Schema
+{
+    private static void StockTransfer(ModelBuilder model)
+    {
+        var table = model.Entity("stock_transfer");
+        table.ToTable("stock_transfer");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
+        table.Property<long>("number").HasColumnType("bigint").IsRequired();
+        table.Property<string>("code").HasColumnType("character varying(20)").IsRequired();
+        table.Property<Guid>("from_warehouse_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("to_warehouse_id").HasColumnType("uuid").IsRequired();
+        table.Property<string>("status").HasColumnType("character varying(20)").IsRequired();
+        table.Property<DateTimeOffset?>("completed_at").HasColumnType("timestamp with time zone");
+        table.Property<string?>("notes").HasColumnType("character varying(5000)");
+        table.Property<DateTimeOffset?>("created_at").HasColumnType("timestamp with time zone");
+        table.Property<Guid?>("created_by").HasColumnType("uuid");
+        table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
+        table.Property<Guid?>("updated_by").HasColumnType("uuid");
+        table.HasKey("tenant_id", "id").HasName("pk_stock_transfer");
+        table.ToTable(t => t.HasCheckConstraint("ck_stock_transfer_status", "(status in ('draft', 'completed', 'cancelled'))"));
+        table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
+        table.HasIndex(new[] { "tenant_id", "from_warehouse_id" }, "ix_stock_transfer_tenant_id_from_warehouse_id");
+        table.HasIndex(new[] { "tenant_id", "to_warehouse_id" }, "ix_stock_transfer_tenant_id_to_warehouse_id");
+        table.HasIndex(new[] { "tenant_id", "number" }, "uq_stock_transfer_number").IsUnique();
+    }
+}

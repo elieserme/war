@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../src/Decisao.Core.Api/Infrastructure/Http/openapi.json" Link="Contract/openapi.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Contract/*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Decisao.Core.Api/Decisao.Core.Api.csproj" />
+    <ProjectReference Include="../../src/Decisao.Core.FiscalWorker/Decisao.Core.FiscalWorker.csproj" Aliases="FiscalWorker" />
+    <ProjectReference Include="../../src/Decisao.Core.Migrations/Decisao.Core.Migrations.csproj" />
+  </ItemGroup>
+
+</Project>

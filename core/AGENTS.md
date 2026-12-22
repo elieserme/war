@@ -1,0 +1,66 @@
+# Regras de arquitetura e código
+
+Estas regras definem a arquitetura de destino do Core em .NET 11 e se aplicam a este diretório e seus subdiretórios.
+
+## 1. Filosofia e estilo
+
+- Aplique KISS e YAGNI estritamente. Só crie uma abstração quando houver pelo menos três casos de uso reais idênticos.
+- Não use Repository genérico, Unit of Work manual, MediatR, AutoMapper ou interfaces para serviços com uma única implementação.
+- Organize o código por funcionalidade (Vertical Slices), por exemplo, `Features/Customers/CreateCustomer.cs`. Mantenha endpoint, request, response e consulta SQL no mesmo arquivo ou em arquivos próximos da mesma pasta. Se o arquivo ultrapassar 250 linhas, divida-o dentro da funcionalidade.
+- Prefira `record`, construtores primários, expressões de coleção (`[]`), pattern matching e `TypedResults`. Evite blocos `try/catch` genéricos. Deixe o `IExceptionHandler` global tratar os erros.
+- Comente apenas os motivos de decisões de negócio ou de soluções fiscais complexas. Evite comentários que repitam o que o código faz.
+
+## 2. Topologia do projeto em .NET 11
+
+- **Api (Native AOT)**. Use Minimal APIs, Dapper.AOT e geração de código-fonte do `System.Text.Json`. Não use reflexão em tempo de execução.
+- **Worker.Fiscal (JIT)**. Isole a emissão de NF-e, NFC-e e NFS-e em um Worker Service dedicado com Unimake.DFe. Execute-o em JIT devido às dependências de reflexão e serialização XML da biblioteca fiscal. Aceite exclusivamente certificados A1 em formato `.pfx`, mantidos em memória como `byte[]`.
+- **Migrations (Console com EF Core em JIT)**. Use um projeto isolado apenas para operações de design-time e execução de migrations no PostgreSQL. Nunca referencie esse projeto na Api AOT.
+
+## 3. Banco de dados, multi-tenancy e Dapper.AOT
+
+- Aplique `[DapperAot]` a toda classe ou método que execute Dapper. Use parâmetros explícitos ou tipos concretos. Evite tipos anônimos dinâmicos complexos que impeçam a geração do interceptor.
+- Escreva SQL puro e legível. Use `snake_case` para tabelas e colunas. Liste as colunas em todo `SELECT`. Nunca use `SELECT *`.
+- Não use RLS. Toda tabela de negócio deve ter uma coluna `tenant_id UUID NOT NULL` indexada.
+- Toda operação `SELECT`, `UPDATE` ou `DELETE` em tabela multi-tenant deve incluir `WHERE tenant_id = @TenantId`. Obtenha `@TenantId` exclusivamente do contexto autenticado (`ITenantContext`). Nunca aceite esse valor do payload da requisição.
+- Adicione `deleted_at TIMESTAMPTZ NULL` às tabelas principais. Inclua `AND deleted_at IS NULL` nas consultas de leitura padrão dessas tabelas.
+
+## 4. OpenAPI e serialização AOT
+
+- Registre todos os DTOs de entrada e saída no `JsonSerializerContext` com `[JsonSerializable(typeof(MeuDto))]`.
+- Use o `Microsoft.AspNetCore.OpenApi` nativo do .NET 11. Gere o documento OpenAPI na inicialização e mantenha-o em cache como singleton. Sirva o documento diretamente, sem reprocessá-lo a cada requisição.
+- Declare explicitamente `.WithSummary()` e `.Produces<T>()` nos endpoints.
+
+## 5. Relatórios PDF com Typst
+
+Gere PDFs com a CLI do Typst. Não use bibliotecas comerciais para gerar relatórios.
+
+1. Serialize os dados do relatório em JSON.
+2. Passe o JSON pela entrada padrão (`stdin`) ou por um arquivo temporário em `/tmp`.
+3. Execute `typst compile --format pdf` com templates `.typ` versionados no repositório.
+4. Transmita o PDF resultante por streaming e remova os arquivos temporários, inclusive em caso de falha ou cancelamento.
+
+## 6. Auditoria e recuperação
+
+Registre cada escrita na tabela `audit_logs` usando a mesma `NpgsqlTransaction` da operação. A tabela deve conter `id`, `tenant_id`, `user_id`, `entity_name`, `entity_id`, `action`, `old_values JSONB`, `new_values JSONB` e `created_at`.
+
+Use exclusão lógica nos endpoints de exclusão e preserve o filtro de tenant também na restauração.
+
+```sql
+UPDATE tabela
+SET deleted_at = NOW()
+WHERE tenant_id = @TenantId AND id = @Id;
+
+UPDATE tabela
+SET deleted_at = NULL
+WHERE tenant_id = @TenantId AND id = @Id;
+```
+
+## 7. Build, Docker e múltiplas arquiteturas
+
+- Use `Path.Combine` e `AppContext.BaseDirectory`. Não dependa de caminhos específicos do Windows nem de APIs exclusivas de x64.
+- Os builds Docker devem suportar `linux/arm64` por padrão e também `linux/amd64`. No Dockerfile, use `TARGETARCH` para selecionar e baixar dinamicamente o binário do Typst.
+
+| Plataforma | TARGETARCH | Alvo do Typst |
+|---|---|---|
+| `linux/arm64` | `arm64` | `aarch64-unknown-linux-musl` |
+| `linux/amd64` | `amd64` | `x86_64-unknown-linux-musl` |

@@ -1,0 +1,28 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace Decisao.Core.Migrations;
+
+internal static partial class Schema
+{
+    private static void Warehouse(ModelBuilder model)
+    {
+        var table = model.Entity("warehouse");
+        table.ToTable("warehouse");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
+        table.Property<Guid>("store_id").HasColumnType("uuid").IsRequired();
+        table.Property<string>("code").HasColumnType("character varying(20)").IsRequired();
+        table.Property<string>("name").HasColumnType("character varying(255)").IsRequired();
+        table.Property<bool>("is_default").HasColumnType("boolean").IsRequired();
+        table.Property<bool>("allow_sale").HasColumnType("boolean").IsRequired();
+        table.Property<bool>("active").HasColumnType("boolean").IsRequired();
+        table.Property<DateTimeOffset?>("created_at").HasColumnType("timestamp with time zone");
+        table.Property<Guid?>("created_by").HasColumnType("uuid");
+        table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
+        table.Property<Guid?>("updated_by").HasColumnType("uuid");
+        table.HasKey("tenant_id", "id").HasName("pk_warehouse");
+        table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
+        table.HasIndex(new[] { "tenant_id", "code" }, "uq_warehouse_code").IsUnique();
+        table.HasIndex(new[] { "tenant_id", "store_id" }, "uq_warehouse_default").IsUnique().HasFilter("is_default");
+    }
+}

@@ -4,7 +4,7 @@
 
 ## Contrato que precisa sobreviver
 
-O [feed Go](../../archive/api/internal/syncer/syncer.go), o [feed C#](../../archive/backend/src/Decisao.Api/Features/Sync/Feed.cs), o [desktop](../12-desktop.md) e o [mobile](../13-mobile-offline.md) usam `GET /v1/sync/changes`. Reenviar o cursor opaco em `since`. A resposta contém `cursor`, `more`, `scope` e `changes`. Manter `profile=mobile`, exclusões e `410 sync_reset`. O [protótipo core](../../archive/core/src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs) interpreta timestamp e usa `hasMore`. Não substituir o feed existente sem adaptador.
+O [feed Go](../../archive/api/internal/syncer/syncer.go), o [feed C#](../../archive/backend/src/Decisao.Api/Features/Sync/Feed.cs), o [desktop](../12-desktop.md) e o [mobile](../13-mobile-offline.md) usam `GET /v1/sync/changes`. Reenviar o cursor opaco em `since`. A resposta contém `cursor`, `more`, `scope` e `changes`. Manter `profile=mobile`, exclusões e `410 sync_reset`. O [protótipo core](../../core/src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs) interpreta timestamp e usa `hasMore`. Não substituir o feed existente sem adaptador.
 
 Cada página e seu cursor são confirmados juntos no banco local. Em mudança de usuário, loja, catálogo ou permissão, reconstruir somente o espelho autorizado. Preservar operações, anexos e documentos não confirmados separados do espelho. Testar transações longas e exclusões concorrentes para não perder linhas entre páginas.
 

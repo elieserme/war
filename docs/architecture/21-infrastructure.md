@@ -15,7 +15,7 @@ Manter aplicação e PostgreSQL na mesma infraestrutura com baixa latência. A V
 
 ## Publicação
 
-Docker Compose para hosts de aplicação. PostgreSQL dedicado na VM do piloto, com orçamento de memória medido junto da API e do Worker. Testar imagens `linux-arm64` e `linux-x64`. O [Dockerfile em core](../../archive/core/Dockerfile) fixa x64. O [Dockerfile de backend](../../archive/backend/Dockerfile) atual usa AOT. Adaptar runtime e pipeline para JIT antes do deploy.
+Docker Compose para hosts de aplicação. PostgreSQL dedicado na VM do piloto, com orçamento de memória medido junto da API e do Worker. Testar imagens `linux-arm64` e `linux-x64`. O [Dockerfile em core](../../core/Dockerfile) seleciona arm64 ou x64 segundo TARGETARCH. O [Dockerfile de backend](../../archive/backend/Dockerfile) atual usa AOT. Adaptar runtime e pipeline para JIT antes do deploy.
 
 Separar desenvolvimento, homologação e produção. Registrar imagens imutáveis. Executar testes, aplicar migração compatível em processo único, implantar, conferir saúde e venda sintética em ambiente apropriado. A reversão do binário requer schema compatível.
 
