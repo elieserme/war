@@ -16,12 +16,8 @@ internal sealed record DocumentInput(Guid Id, string Model, string Destination, 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Layout? Nfe = null);
 internal sealed record StepInput(Guid Id, string Action, string? Reason = null);
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalDocumentsService(FiscalContext context, FiscalTaxService taxes) : FiscalDocumentOperations(context)
 {
-    /// <summary>Projects a fiscal document for list and detail responses.</summary>
-    private static object Summary(LocalDocument d) => new { d.Id, d.Model, d.SaleId, d.Status, d.Revision,
-        d.Digest, d.Protocol, d.CreatedAt, simulation = true };
-
     /// <summary>Lists fiscal documents visible in the establishment.</summary>
     internal async Task<IResult> Documents(Guid store, string? status)
     {
@@ -47,13 +43,6 @@ internal sealed partial class FiscalService
             .Select(x => new { x.Id,x.ActorId,x.Revision,x.Action,x.Status,x.Reason,x.Protocol,x.CreatedAt }).ToArrayAsync(Ct);
         return Results.Ok(new { document = Summary(doc), snapshot = JsonSerializer.Deserialize<JsonElement>(doc.Snapshot), events });
     }
-
-    /// <summary>Serializes fiscal capture with changes to the commercial source.</summary>
-    private Task CommercialLock() => db.Database.ExecuteSqlAsync(
-        $"SELECT pg_advisory_xact_lock(hashtextextended({CompanyId.ToString()}, 73))",Ct);
-    /// <summary>Selects commercial records eligible for fiscal capture.</summary>
-    private IQueryable<Sale> Sources(Guid store) => db.Set<Sale>().Where(x => x.TenantId == Tenant &&
-        x.CompanyId == CompanyId && x.StoreId == store);
 
     /// <summary>Captures the sale, tax inputs and numbering in one local transaction.</summary>
     internal async Task<IResult> RequestDocument(Guid store, DocumentInput input, OfflineNote? offline = null)
@@ -170,7 +159,7 @@ internal sealed partial class FiscalService
         {
             var assessment = new Assessment(Ids.New(),sale.IssueDate,operation,input.Destination,input.Recipient,
                 line.Product.ProductId,amounts,line.Product.VariantId,input.Municipality);
-            var (snapshot,failure) = await Compute(store,assessment);
+            var (snapshot,failure) = await taxes.Compute(store,assessment);
             if (failure != null) return failure;
             var tax = JsonSerializer.Deserialize<JsonElement>(snapshot!);
             if (input.Nfe != null)

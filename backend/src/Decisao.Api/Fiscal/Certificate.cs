@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Fiscal;
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalConfigurationService
 {
     /// <summary>Checks the certificate against the issuer before retaining signing material.</summary>
     internal async Task<IResult> Import(Guid store)

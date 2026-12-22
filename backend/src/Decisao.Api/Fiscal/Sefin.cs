@@ -9,7 +9,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed record NationalCancel(Guid Id,int Code,string Reason,string? Key=null);
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalSefinService
 {
     /// <summary>Handles national service invoice submission state for the selected document.</summary>
     internal async Task<IResult> Sefin(Guid store,Guid id,string action,RecheckInput? input=null,NationalCancel? cancel=null)

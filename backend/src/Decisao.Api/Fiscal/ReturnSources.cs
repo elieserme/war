@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Fiscal;
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalDocumentsService
 {
     /// <summary>Resolves the fiscal operation code for the reverse flow.</summary>
     private static string ReturnCfop(string? original,bool interstate,bool purchase)

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Fiscal;
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalDocumentsService
 {
     // Standalone desktop terminals can have a series without a mobile sync registration.
     /// <summary>Rejects submissions from a terminal outside its active registration.</summary>

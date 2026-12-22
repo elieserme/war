@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Fiscal;
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalMonitoringService(FiscalContext context) : FiscalService(context)
 {
     /// <summary>Checks whether the actor may review fiscal delivery failures.</summary>
     private bool CanReviewAlerts() => can("fiscal.manage") && can("fiscal.read") && can("sales.read") && can("sales.view_all");

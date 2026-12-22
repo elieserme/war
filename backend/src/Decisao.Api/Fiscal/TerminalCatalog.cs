@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Fiscal;
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalDocumentsService
 {
     // Same scenario, default package, GTIN preference and effective version as counter sales.
     /// <summary>Prepares the product and tax data needed for offline issuance.</summary>

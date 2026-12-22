@@ -8,7 +8,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed record RecheckInput(Guid Id,string Reason);
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalDocumentsService
 {
     private const string RecheckAction = "recheck_sp65";
     private const string InvoiceRecheck = "recheck_55";

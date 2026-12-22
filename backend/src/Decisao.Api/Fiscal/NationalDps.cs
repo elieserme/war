@@ -16,7 +16,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed record DpsInput(Guid Id,int Series,long Number,int? AssessmentMode = null);
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalSefinService(FiscalContext context) : FiscalDocumentOperations(context)
 {
     /// <summary>Builds the national service declaration for signing.</summary>
     internal async Task<IResult> SignDps(Guid store,Guid id,DpsInput input)

@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Fiscal;
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalTaxService
 {
     /// <summary>Returns an unresolved assessment with the blocking code and field.</summary>
     private static IResult Pending(Assessment a, string code, string field) =>
@@ -72,7 +72,7 @@ internal sealed partial class FiscalService
     }
 
     /// <summary>Resolves the effective rule and computes the assessment.</summary>
-    private async Task<(string? Snapshot, IResult? Failure)> Compute(Guid store, Assessment a, bool save = true,
+    internal async Task<(string? Snapshot, IResult? Failure)> Compute(Guid store, Assessment a, bool save = true,
         DateOnly? compareTo = null)
     {
         if (a.Competence == default) return (null,Pending(a,"invalid_item","competence"));

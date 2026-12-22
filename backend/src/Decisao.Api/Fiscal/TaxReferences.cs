@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Fiscal;
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalReferencesService(FiscalContext context, FiscalTaxService taxes) : FiscalService(context)
 {
     private const string ReferenceColumn = "ClassificationReferences";
     /// <summary>Resolves the effective date of the reference data query.</summary>

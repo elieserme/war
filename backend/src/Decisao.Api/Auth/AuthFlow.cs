@@ -30,7 +30,7 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
         return Commercial.Catalog.SharePartners(target.CompanyId);
     }
 
-    internal FiscalService Fiscal => new(db, company, AllowedStores(), Can, requestContext);
+    internal FiscalServices Fiscal => new(new(db, company, AllowedStores(), Can, requestContext));
     private CommercialServices? commercial;
     internal CommercialServices Commercial => commercial ??= new(new CommercialContext(
         db, requestContext, Can, AllowedStores(), membership.AllStores, protection));

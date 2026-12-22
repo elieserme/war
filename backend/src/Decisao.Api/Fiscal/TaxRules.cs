@@ -11,16 +11,8 @@ internal sealed record TaxPolicy(Scenario Scenario, DateOnly ValidFrom, DateOnly
 internal sealed record Assessment(Guid Id, DateOnly Competence, string Operation, string Destination,
     string Recipient, Guid ProductId, ItemAmounts Amounts, Guid? VariantId = null, string? Municipality = null);
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalTaxService(FiscalContext context) : FiscalService(context)
 {
-    private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web);
-    /// <summary>Requires the exact number of ASCII digits for a fiscal code.</summary>
-    private static bool Digits(string? s, int count) => s?.Length == count && s.All(char.IsAsciiDigit);
-    /// <summary>Checks the supported operation, regime and jurisdiction combination.</summary>
-    private static bool ValidContext(string operation,string destination,string recipient,string? municipality) =>
-        Cnpj.States.Contains(destination) && (recipient is "consumer" or "taxpayer" || operation == "sale" && recipient == "exempt") &&
-        (operation == "sale" && municipality == null || operation == "service" && Digits(municipality,7));
-
     /// <summary>Checks a tax component's code and rate constraints.</summary>
     private static bool ValidComponent(Component c, bool service)
     {
@@ -63,7 +55,7 @@ internal sealed partial class FiscalService
     }
 
     /// <summary>Builds a human-readable description of the fiscal rule.</summary>
-    private static object Describe(RuleVersion r) => new { r.Id, r.Version,
+    internal static object Describe(RuleVersion r) => new { r.Id, r.Version,
         policy = JsonSerializer.Deserialize<TaxPolicy>(r.Policy,Wire) };
 
     /// <summary>Publishes a versioned rule for the selected establishment.</summary>

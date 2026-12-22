@@ -10,7 +10,7 @@ internal sealed record ClassificationFix(uint ProductVersion, string Ncm, [prope
 internal sealed record ClassificationChange(Guid ProductId, ClassificationFix Classification);
 internal sealed record AssistedRule(uint ProductVersion, [property: JsonRequired] int ExpectedVersion, TaxPolicy Policy);
 
-internal sealed partial class FiscalService
+internal sealed partial class FiscalReferencesService
 {
     /// <summary>Checks the supported classification format before applying edits.</summary>
     private static bool ValidClassification(ClassificationFix input) =>
@@ -101,6 +101,6 @@ internal sealed partial class FiscalService
         if (product.Version != input.ProductVersion || scenario.Classification != product.Ncm ||
             scenario.Cest != product.Cest || scenario.Origin != product.Origin)
             return Error(409,"stale_product");
-        return await Publish(store,input.Policy,input.ExpectedVersion);
+        return await taxes.Publish(store,input.Policy,input.ExpectedVersion);
     }
 }
