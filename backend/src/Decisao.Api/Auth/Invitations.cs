@@ -23,8 +23,8 @@ internal sealed partial class AuthFlow
     internal async Task<IResult> Invitations()
     {
         if (!Can("users.invite") && !Can("users.read")) return Refused();
-        var rows = await Scoped<Invitation>().OrderByDescending(x => x.CreatedAt).ToListAsync(ct);
-        return Page(rows.Select(InvitationView));
+        var rows = await DirectoryRows(Scoped<Invitation>().OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id));
+        return Results.Ok(rows.Select(InvitationView));
     }
 
     /// <summary>Queues delivery of the current invitation link.</summary>
