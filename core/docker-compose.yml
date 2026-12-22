@@ -45,6 +45,11 @@ services:
     ports:
       - "127.0.0.1:8085:8085"
 
+  mailpit:
+    image: axllent/mailpit:v1.20.0
+    ports:
+      - "127.0.0.1:18025:8025"
+
   api:
     build:
       context: .
@@ -54,6 +59,8 @@ services:
         condition: service_completed_successfully
       local-access:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
       fiscal-worker:
         condition: service_started
       database:
@@ -62,6 +69,11 @@ services:
       DATABASE_URL: postgres://core_app:core_local@database:5432/decisao
       FISCAL_WORKER_URL: http://fiscal-worker:8085
       FISCAL_WORKER_SECRET: dev-worker-secret
+      MAIL_MOCK: "false"
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_TLS: "false"
+      SUPPORT_EMAIL: suporte@example.test
       CORS_ENABLED: "true"
       PORT: 8080
     ports:

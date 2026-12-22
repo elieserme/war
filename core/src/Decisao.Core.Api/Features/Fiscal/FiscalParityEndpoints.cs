@@ -613,12 +613,6 @@ public static partial class FiscalParityEndpoints
         var textBody = $"{kindLabel} nº {docNumber} emitida por {companyName}.\nValor: {amountText}"
             + (string.IsNullOrWhiteSpace(doc.AccessKey) ? string.Empty : $"\nChave de acesso: {doc.AccessKey}")
             + (string.IsNullOrWhiteSpace(doc.LinkUrl) ? string.Empty : $"\nConsulta: {doc.LinkUrl}");
-        var htmlBody = $"<p><strong>{System.Net.WebUtility.HtmlEncode(kindLabel)} nº {System.Net.WebUtility.HtmlEncode(docNumber)}</strong> emitida por {System.Net.WebUtility.HtmlEncode(companyName)}.</p>"
-            + $"<p>Valor: {System.Net.WebUtility.HtmlEncode(amountText)}</p>"
-            + (string.IsNullOrWhiteSpace(doc.AccessKey) ? string.Empty : $"<p>Chave de acesso: <code>{System.Net.WebUtility.HtmlEncode(doc.AccessKey)}</code></p>")
-            + (string.IsNullOrWhiteSpace(doc.LinkUrl) ? string.Empty : $"<p><a href=\"{System.Net.WebUtility.HtmlEncode(doc.LinkUrl)}\">Visualizar documento fiscal</a></p>");
-
-        var mailer = ctx.RequestServices.GetService<IMailer>();
         await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
         {
             foreach (var recipient in emails.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -632,29 +626,21 @@ public static partial class FiscalParityEndpoints
                     ["company"] = companyName,
                     ["customerName"] = doc.CustomerName,
                     ["amount"] = FormatMoney2(doc.Amount),
-                    ["subject"] = subject
+                    ["subject"] = subject,
+                    ["text"] = textBody
                 };
                 await using var outboxCmd = tx.CreateCommand("""
                     insert into public.email_outbox (id, company_id, to_email, template, payload, status, attempts, send_after, sent_at, created_at)
-                    values ($1, $2, $3, 'fiscal_document', $4::jsonb, $5, $6, $7, $8, $7)
+                    values ($1, $2, $3, 'fiscal_document', $4::jsonb, 'pending', 0, $5, null, $5)
                     """);
                 outboxCmd.Parameters.AddWithValue(Guid.CreateVersion7());
                 outboxCmd.Parameters.AddWithValue(caller.CompanyId);
                 outboxCmd.Parameters.AddWithValue(recipient);
                 outboxCmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, payload.ToJsonString());
-                outboxCmd.Parameters.AddWithValue(mailer is not null ? "sent" : "pending");
-                outboxCmd.Parameters.AddWithValue((short)(mailer is not null ? 1 : 0));
                 outboxCmd.Parameters.AddWithValue(tx.Now);
-                outboxCmd.Parameters.AddWithValue(mailer is not null ? (object)tx.Now : DBNull.Value);
                 await outboxCmd.ExecuteNonQueryAsync(ct);
             }
             await tx.CommitAsync(ct);
-        }
-
-        if (mailer is not null)
-        {
-            foreach (var recipient in emails.Distinct(StringComparer.OrdinalIgnoreCase))
-                await mailer.SendAsync(recipient, subject, htmlBody, textBody, ct);
         }
 
         return Results.NoContent();
