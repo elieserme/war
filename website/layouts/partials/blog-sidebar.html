@@ -16,7 +16,7 @@
         class="flex items-center justify-between py-1.5 text-tagline-1 {{ if eq $index 0 }}text-primary-500{{ else }}hover:text-primary-500 transition-colors duration-300 dark:text-accent{{ end }}"
       >
         <span>{{ with $term }}{{ .Title }}{{ else }}{{ $index }}{{ end }}</span>
-        <span>({{ len $value }})</span>
+        <span>{{ len $value }}</span>
       </a>
       {{ end }}
     </div>
