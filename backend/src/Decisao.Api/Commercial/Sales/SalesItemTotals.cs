@@ -4,7 +4,7 @@ using ClosedXML.Excel;
 using UglyToad.PdfPig.Writer;
 using UglyToad.PdfPig.Fonts.Standard14Fonts;
 using Microsoft.EntityFrameworkCore;
-using static Decisao.Infrastructure.StockWire;
+using Npgsql;
 
 namespace Decisao.Api.Commercial;
 
@@ -49,7 +49,7 @@ internal sealed partial class SalesService
     /// <summary>Computes sales item totals under the requested visibility and grouping rules.</summary>
     internal async Task<IResult> SalesItemTotals()
     {
-        var sales = ReportSales();
+        var scope = ReportFilters();
         var format = Query("format") ?? "json";
         if (format is not ("json" or "csv" or "xlsx" or "pdf")) throw Invalid("format");
         if (Query("profit") is string flag && flag is not ("true" or "false")) throw Invalid("profit");
@@ -65,37 +65,26 @@ internal sealed partial class SalesService
         var grouping = Query("groupBy") ?? "none";
         if (grouping is not ("none" or "day" or "month") || http.Request.Query["groupBy"].Count > 1)
             throw Invalid("groupBy");
-        var groups = new SortedDictionary<DateOnly, SalesAggregate>();
-        var total = new SalesAggregate();
-        // Accumulate each sale once regardless of its number of tenders.
-        await foreach (var sale in sales.Select(x => new { x.Lines, x.IssueDate }).AsAsyncEnumerable().WithCancellation(Ct))
-        {
-            decimal net = 0, cost = 0;
-            var remaining = false;
-            foreach (var line in Parse<SoldLine>(sale.Lines))
-            {
-                if (line.Returned >= line.Product.Quantity) continue;
-                remaining = true;
-                net += line.Net - line.Refunded;
-                if (profit && line.Stock)
-                {
-                    if (line.Cost == null) throw Problem(409, "cost_unavailable");
-                    cost += Cents(line.Product.BaseQuantity * line.Cost.Value)
-                        - Cents(line.Returned * line.Product.Factor * line.Cost.Value);
-                }
-            }
-            if (!remaining) continue;
-            total.Add(net, cost);
-            if (grouping == "none") continue;
-            var key = grouping == "day" ? sale.IssueDate : new DateOnly(sale.IssueDate.Year, sale.IssueDate.Month, 1);
-            if (!groups.TryGetValue(key, out var bucket))
-            {
-                if (groups.Count >= 366) throw Problem(422, "report_group_limit");
-                groups[key] = bucket = new SalesAggregate();
-            }
-            bucket.Add(net, cost);
-        }
-        var result = total.Calculate(profit);
+        const string sql = ReportLines + """
+            SELECT CASE @grouping WHEN 'day' THEN issue_date
+                         WHEN 'month' THEN date_trunc('month', issue_date::timestamp)::date
+                         ELSE @start END AS "Period",
+                   count(DISTINCT sale_id)::int AS "Count", sum(revenue) AS "Net",
+                   sum(CASE WHEN @profit AND stock AND cost IS NOT NULL
+                       THEN round((product->>'BaseQuantity')::numeric * cost, 2)
+                          - round(returned * (product->>'Factor')::numeric * cost, 2)
+                       ELSE 0 END) AS "Cost",
+                   bool_or(@profit AND stock AND cost IS NULL) AS "MissingCost"
+            FROM remaining
+            GROUP BY 1 ORDER BY 1 LIMIT 367
+            """;
+        var parameters = await ReportParameters(scope);
+        var groups = await db.Database.SqlQueryRaw<SalesAggregate>(sql,
+            [.. parameters, new NpgsqlParameter("grouping", grouping), new NpgsqlParameter("profit", profit)])
+            .ToArrayAsync(Ct);
+        if (groups.Any(g => g.MissingCost)) throw Problem(409, "cost_unavailable");
+        if (groups.Length > 366) throw Problem(422, "report_group_limit");
+        var result = Calculate(groups.Sum(g => g.Count), groups.Sum(g => g.Net), groups.Sum(g => g.Cost), profit);
         http.Response.Headers.CacheControl = "no-store";
         if (format == "json" && columns == null && grouping == "none") return Results.Ok(result);
         columns ??= profit ? catalog : basic;
@@ -103,8 +92,8 @@ internal sealed partial class SalesService
         if (grouping != "none")
         {
             var buckets = groups.Select(pair => new SalesPeriod(
-                pair.Key.ToString(grouping == "day" ? "yyyy-MM-dd" : "yyyy-MM", CultureInfo.InvariantCulture),
-                pair.Value.Calculate(profit))).ToList();
+                pair.Period.ToString(grouping == "day" ? "yyyy-MM-dd" : "yyyy-MM", CultureInfo.InvariantCulture),
+                Calculate(pair.Count, pair.Net, pair.Cost, profit))).ToList();
             return PeriodReport(format, columns, buckets, result);
         }
         if (format == "json") return Results.Ok(SalesProjection(result, columns));

@@ -9,24 +9,11 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class SalesService
 {
-    private sealed class SalesAggregate
-    {
-        private decimal net, cost;
-        private int count;
+    private sealed record SalesAggregate(DateOnly Period, int Count, decimal Net, decimal Cost, bool MissingCost);
 
-        /// <summary>Accumulates revenue and expense without averaging line margins.</summary>
-        public void Add(decimal revenue, decimal expense)
-        {
-            net += revenue;
-            cost += expense;
-            count++;
-        }
-
-        /// <summary>Derives aggregate measures and hides profit when cost access is absent.</summary>
-        public ItemTotals Calculate(bool profit) => new(count, Money(net),
-            count == 0 ? null : Money(Cents(net / count)), profit ? Money(net - cost) : null,
-            profit && net != 0 ? Qty(100 * (net - cost) / net) : null);
-    }
+    private static ItemTotals Calculate(int count, decimal net, decimal cost, bool profit) => new(count, Money(net),
+        count == 0 ? null : Money(Cents(net / count)), profit ? Money(net - cost) : null,
+        profit && net != 0 ? Qty(100 * (net - cost) / net) : null);
 
     private sealed record SalesPeriod(string Period, ItemTotals Totals);
 
