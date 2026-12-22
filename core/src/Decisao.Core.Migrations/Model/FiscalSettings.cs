@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("fiscal_settings");
         table.ToTable("fiscal_settings");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<bool>("nfe_enabled").HasColumnType("boolean").IsRequired().HasDefaultValueSql("FALSE");
         table.Property<string>("nfe_environment").HasColumnType("character varying(20)").IsRequired().HasDefaultValueSql("'homologacao'");
         table.Property<short>("nfe_series").HasColumnType("smallint").IsRequired().HasDefaultValueSql("1");
@@ -43,7 +43,7 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id").HasName("pk_fiscal_settings");
+        table.HasKey("company_uuid").HasName("pk_fiscal_settings");
         table.ToTable(t => t.HasCheckConstraint("ck_fiscal_settings_nfe_environment", "((nfe_environment)::text = ANY (ARRAY['homologacao'::text, 'producao'::text]))"));
         table.ToTable(t => t.HasCheckConstraint("ck_fiscal_settings_nfse_environment", "((nfse_environment)::text = ANY (ARRAY['homologacao'::text, 'producao'::text]))"));
         table.Property<int?>("nfce_csc_id").HasColumnType("integer");
@@ -55,5 +55,10 @@ internal static partial class Schema
         table.Property<short>("nfce_series").HasColumnType("smallint").IsRequired().HasDefaultValueSql("1");
         table.ToTable(t => t.HasCheckConstraint("ck_fiscal_settings_nfce_environment", "((nfce_environment)::text = ANY (ARRAY['homologacao'::text, 'producao'::text]))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_fiscal_settings_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_fiscal_settings_tenant_company");
     }
 }

@@ -237,8 +237,8 @@ public static class StockService
         await using var cmd = tx.CreateCommand("""
             select ml.movement_id, l.code, ml.quantity
             from stock_movement_lot ml
-            join stock_lot l on l.tenant_id = ml.tenant_id and l.id = ml.lot_id
-            where ml.tenant_id = public.core_tenant($1) and ml.movement_id = any($2)
+            join stock_lot l on l.company_uuid = ml.company_uuid and l.id = ml.lot_id
+            where ml.tenant_id = public.core_tenant($1) and ml.company_uuid = public.core_company($1) and ml.movement_id = any($2)
             order by ml.movement_id, l.code
             """);
         cmd.Parameters.AddWithValue(tx.TenantId);
@@ -284,7 +284,7 @@ public static class StockService
         await using var cmd = tx.CreateCommand("""
             select id, sku, kind, controls_stock, cost_price, tracking
             from active_product
-            where tenant_id = public.core_tenant($1) and id = any($2)
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2)
             """);
         cmd.Parameters.AddWithValue(tx.TenantId);
         cmd.Parameters.AddWithValue(unique);
@@ -309,7 +309,7 @@ public static class StockService
         if (warehouseId is null)
             throw ProblemException.Invalid(field, "Depósito não encontrado.");
 
-        await using var cmd = tx.CreateCommand("select active from active_warehouse where tenant_id = public.core_tenant($1) and id = $2");
+        await using var cmd = tx.CreateCommand("select active from active_warehouse where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2");
         cmd.Parameters.AddWithValue(tx.TenantId);
         cmd.Parameters.AddWithValue(warehouseId.Value);
         var result = await cmd.ExecuteScalarAsync(ct);
@@ -346,11 +346,11 @@ public static class StockService
         }
 
         await using (var ins = tx.CreateCommand("""
-            insert into stock_balance (tenant_id, id, product_id, warehouse_id, quantity, reserved_quantity, average_cost, updated_at)
-            select public.core_tenant($1), n.id, n.product_id, n.warehouse_id, 0, 0, 0, now()
+            insert into stock_balance (company_uuid, id, product_id, warehouse_id, quantity, reserved_quantity, average_cost, updated_at)
+            select public.core_company($1), n.id, n.product_id, n.warehouse_id, 0, 0, 0, now()
             from unnest($2::uuid[], $3::uuid[], $4::uuid[]) with ordinality as n(id, product_id, warehouse_id, position)
             order by n.position
-            on conflict (tenant_id, product_id, warehouse_id) do nothing
+            on conflict (company_uuid, product_id, warehouse_id) do nothing
             """))
         {
             ins.Parameters.AddWithValue(tx.TenantId);
@@ -365,7 +365,7 @@ public static class StockService
             from stock_balance b
             join unnest($2::uuid[], $3::uuid[]) as k(warehouse_id, product_id)
               on b.warehouse_id = k.warehouse_id and b.product_id = k.product_id
-            where b.tenant_id = public.core_tenant($1)
+            where b.tenant_id = public.core_tenant($1) and b.company_uuid = public.core_company($1)
             order by b.warehouse_id, b.product_id
             for update
             """);
@@ -495,10 +495,10 @@ public static class StockService
             var notes = string.IsNullOrWhiteSpace(line.Notes) ? null : line.Notes.Trim();
 
             var insCmd = new NpgsqlBatchCommand("""
-                insert into stock_movement (tenant_id, id, created_at, created_by, product_id, warehouse_id, direction, reason,
+                insert into stock_movement (company_uuid, id, created_at, created_by, product_id, warehouse_id, direction, reason,
                     quantity, unit_cost, total_cost, balance_after, average_cost_after, source_type, source_id, reversal_of,
                     notes, occurred_at)
-                values (public.core_tenant($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, clock_timestamp())
+                values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, clock_timestamp())
                 """);
             insCmd.Parameters.AddWithValue(tx.TenantId);
             insCmd.Parameters.AddWithValue(movementId);
@@ -535,7 +535,7 @@ public static class StockService
             var upd = new NpgsqlBatchCommand("""
                 update stock_balance
                 set quantity = $1, average_cost = $2, last_movement_at = $3, updated_at = $3
-                where tenant_id = public.core_tenant($4) and id = $5
+                where tenant_id = public.core_tenant($4) and company_uuid = public.core_company($4) and id = $5
                 """);
             upd.Parameters.AddWithValue(bal.Quantity);
             upd.Parameters.AddWithValue(bal.AverageCost);
@@ -596,7 +596,7 @@ public static class StockService
             from stock_lot l
             join unnest($2::uuid[], $3::text[]) as k(product_id, code)
               on l.product_id = k.product_id and l.code = k.code
-            where l.tenant_id = public.core_tenant($1)
+            where l.tenant_id = public.core_tenant($1) and l.company_uuid = public.core_company($1)
             """))
         {
             findCmd.Parameters.AddWithValue(tx.TenantId);
@@ -642,8 +642,8 @@ public static class StockService
                         found[key] = lot;
 
                         var ins = new NpgsqlBatchCommand("""
-                            insert into stock_lot (tenant_id, id, product_id, kind, code, expiration_date, manufacturing_date, created_at, created_by, updated_at)
-                            values (public.core_tenant($1), $2, $3, $4, $5, $6, $7, $8, $9, $8)
+                            insert into stock_lot (company_uuid, id, product_id, kind, code, expiration_date, manufacturing_date, created_at, created_by, updated_at)
+                            values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $9, $8)
                             """);
                         ins.Parameters.AddWithValue(tx.TenantId);
                         ins.Parameters.AddWithValue(lot.Id);
@@ -672,7 +672,7 @@ public static class StockService
                         set expiration_date = coalesce(expiration_date, $3),
                             manufacturing_date = coalesce(manufacturing_date, $4),
                             updated_at = $5
-                        where tenant_id = public.core_tenant($1) and id = $2
+                        where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
                         """);
                     upd.Parameters.AddWithValue(tx.TenantId);
                     upd.Parameters.AddWithValue(lot.Id);
@@ -691,11 +691,11 @@ public static class StockService
         var productByLot = found.Values.ToDictionary(l => l.Id, l => l.ProductId);
 
         await using (var insBal = tx.CreateCommand("""
-            insert into stock_lot_balance (tenant_id, id, lot_id, product_id, warehouse_id, quantity, updated_at)
-            select public.core_tenant($1), n.id, n.lot_id, n.product_id, $5, 0, $6
+            insert into stock_lot_balance (company_uuid, id, lot_id, product_id, warehouse_id, quantity, updated_at)
+            select public.core_company($1), n.id, n.lot_id, n.product_id, $5, 0, $6
             from unnest($2::uuid[], $3::uuid[], $4::uuid[]) with ordinality as n(id, lot_id, product_id, pos)
             order by n.pos
-            on conflict (tenant_id, lot_id, warehouse_id) do nothing
+            on conflict (company_uuid, lot_id, warehouse_id) do nothing
             """))
         {
             insBal.Parameters.AddWithValue(tx.TenantId);
@@ -711,7 +711,7 @@ public static class StockService
         await using (var lockBal = tx.CreateCommand("""
             select id, lot_id, quantity
             from stock_lot_balance
-            where tenant_id = public.core_tenant($1) and warehouse_id = $2 and lot_id = any($3)
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and warehouse_id = $2 and lot_id = any($3)
             order by lot_id
             for update
             """))
@@ -738,7 +738,7 @@ public static class StockService
                 await using var serCmd = tx.CreateCommand("""
                     select lot_id
                     from stock_lot_balance
-                    where tenant_id = public.core_tenant($1) and lot_id = any($2)
+                    where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and lot_id = any($2)
                     group by lot_id
                     having sum(quantity) > 0
                     """);
@@ -778,8 +778,8 @@ public static class StockService
                 }
 
                 var insMl = new NpgsqlBatchCommand("""
-                    insert into stock_movement_lot (tenant_id, id, movement_id, lot_id, quantity)
-                    values (public.core_tenant($1), $2, $3, $4, $5)
+                    insert into stock_movement_lot (company_uuid, id, movement_id, lot_id, quantity)
+                    values (public.core_company($1), $2, $3, $4, $5)
                     """);
                 insMl.Parameters.AddWithValue(tx.TenantId);
                 insMl.Parameters.AddWithValue(Guid.CreateVersion7());
@@ -795,7 +795,7 @@ public static class StockService
 
         foreach (var bal in lotBalances.Values)
         {
-            var updBal = new NpgsqlBatchCommand("update stock_lot_balance set quantity = $3, updated_at = $4 where tenant_id = public.core_tenant($1) and id = $2");
+            var updBal = new NpgsqlBatchCommand("update stock_lot_balance set quantity = $3, updated_at = $4 where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2");
             updBal.Parameters.AddWithValue(tx.TenantId);
             updBal.Parameters.AddWithValue(bal.Id);
             updBal.Parameters.AddWithValue(bal.Quantity);
@@ -859,7 +859,7 @@ public static class StockService
         await using var batch = new NpgsqlBatch(tx.Connection, tx.Transaction);
         foreach (var bal in balances)
         {
-            var cmd = new NpgsqlBatchCommand("update stock_balance set reserved_quantity = $1, updated_at = $2 where tenant_id = public.core_tenant($3) and id = $4");
+            var cmd = new NpgsqlBatchCommand("update stock_balance set reserved_quantity = $1, updated_at = $2 where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3) and id = $4");
             cmd.Parameters.AddWithValue(bal.Reserved);
             cmd.Parameters.AddWithValue(tx.Now);
             cmd.Parameters.AddWithValue(tx.TenantId);
@@ -875,7 +875,7 @@ public static class StockService
         var averages = new Dictionary<Guid, decimal>(fallbacks);
 
         // Lock products in deterministic id order
-        await using (var lockCmd = tx.CreateCommand("select id from active_product where tenant_id = public.core_tenant($1) and id = any($2) order by id for no key update"))
+        await using (var lockCmd = tx.CreateCommand("select id from active_product where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2) order by id for no key update"))
         {
             lockCmd.Parameters.AddWithValue(tx.TenantId);
             lockCmd.Parameters.AddWithValue(ids);
@@ -886,7 +886,7 @@ public static class StockService
         await using (var sumCmd = tx.CreateCommand("""
             select product_id, sum(quantity * average_cost), sum(quantity)
             from stock_balance
-            where tenant_id = public.core_tenant($1) and product_id = any($2) and quantity > 0
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and product_id = any($2) and quantity > 0
             group by product_id
             """))
         {
@@ -913,7 +913,7 @@ public static class StockService
                 var upd = new NpgsqlBatchCommand("""
                     update active_product
                     set average_cost = $1, updated_at = $2, updated_by = $3
-                    where tenant_id = public.core_tenant($4) and id = $5 and average_cost is distinct from $1
+                    where tenant_id = public.core_tenant($4) and company_uuid = public.core_company($4) and id = $5 and average_cost is distinct from $1
                     returning id
                     """);
                 upd.Parameters.AddWithValue(avg);

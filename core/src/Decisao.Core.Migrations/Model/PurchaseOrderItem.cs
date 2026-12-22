@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("purchase_order_item");
         table.ToTable("purchase_order_item");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<Guid>("purchase_order_id").HasColumnType("uuid").IsRequired();
         table.Property<short>("line").HasColumnType("smallint").IsRequired();
@@ -24,9 +24,14 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_purchase_order_item");
+        table.HasKey("company_uuid", "id").HasName("pk_purchase_order_item");
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "purchase_order_id" }, "ix_purchase_order_item_purchase_order_id");
-        table.HasIndex(new[] { "tenant_id", "product_id" }, "ix_purchase_order_item_tenant_id_product_id");
+        table.HasIndex(new[] { "company_uuid", "purchase_order_id" }, "ix_purchase_order_item_purchase_order_id");
+        table.HasIndex(new[] { "company_uuid", "product_id" }, "ix_purchase_order_item_tenant_id_product_id");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_purchase_order_item_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_purchase_order_item_tenant_company");
     }
 }

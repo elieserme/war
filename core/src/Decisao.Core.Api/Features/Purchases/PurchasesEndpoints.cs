@@ -241,7 +241,7 @@ public static class PurchasesEndpoints
             throw GenericCrudEngine.InvalidDocumentStatus(status, "receber");
 
         bool hasConfirmed;
-        await using (var chk = tx.CreateCommand("select exists (select 1 from active_purchase_receipt where tenant_id = public.core_tenant($1) and purchase_order_id = $2 and status = 'confirmed')"))
+        await using (var chk = tx.CreateCommand("select exists (select 1 from active_purchase_receipt where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and purchase_order_id = $2 and status = 'confirmed')"))
         {
             chk.Parameters.AddWithValue(caller.CompanyId);
             chk.Parameters.AddWithValue(id);
@@ -342,8 +342,8 @@ public static class PurchasesEndpoints
         foreach (var (pid, unitCost, newSalePrice) in costUpdates)
         {
             var sql = newSalePrice.HasValue
-                ? "update active_product set cost_price = $1, sale_price = $2, updated_at = $3, updated_by = $4 where tenant_id = public.core_tenant($5) and id = $6"
-                : "update active_product set cost_price = $1, updated_at = $2, updated_by = $3 where tenant_id = public.core_tenant($4) and id = $5";
+                ? "update active_product set cost_price = $1, sale_price = $2, updated_at = $3, updated_by = $4 where tenant_id = public.core_tenant($5) and company_uuid = public.core_company($5) and id = $6"
+                : "update active_product set cost_price = $1, updated_at = $2, updated_by = $3 where tenant_id = public.core_tenant($4) and company_uuid = public.core_company($4) and id = $5";
             await using var cmd = tx.CreateCommand(sql);
             cmd.Parameters.AddWithValue(unitCost);
             if (newSalePrice.HasValue) cmd.Parameters.AddWithValue(newSalePrice.Value);
@@ -503,7 +503,7 @@ public static class PurchasesEndpoints
             row.Set(itemSpec, orderField, (short)(i + 1));
 
             var pid = (Guid)row.Get(itemSpec, "productId")!;
-            await using (var pCmd = tx.CreateCommand("select name from active_product where tenant_id = public.core_tenant($1) and id = $2"))
+            await using (var pCmd = tx.CreateCommand("select name from active_product where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2"))
             {
                 pCmd.Parameters.AddWithValue(tx.TenantId);
                 pCmd.Parameters.AddWithValue(pid);
@@ -554,7 +554,7 @@ public static class PurchasesEndpoints
             var whId = record.GetGuid("warehouseId");
             if (whId is null)
             {
-                await using var defCmd = tx.CreateCommand("select id from active_warehouse where tenant_id = public.core_tenant($1) and store_id = $2 and is_default order by id limit 1");
+                await using var defCmd = tx.CreateCommand("select id from active_warehouse where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and store_id = $2 and is_default order by id limit 1");
                 defCmd.Parameters.AddWithValue(tx.TenantId);
                 defCmd.Parameters.AddWithValue(storeId);
                 var def = await defCmd.ExecuteScalarAsync(ct);

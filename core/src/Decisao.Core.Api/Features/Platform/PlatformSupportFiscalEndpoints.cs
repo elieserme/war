@@ -477,6 +477,8 @@ public static partial class PlatformSupportFiscalEndpoints
             {
                 args.Add(caller.TenantId);
                 where.Add($"t.tenant_id = ${args.Count}");
+                args.Add(caller.CompanyUuid);
+                where.Add($"t.company_uuid = ${args.Count}");
             }
             if (caller is not null && (!caller.Can("support.manage") || ctx.Request.Query["mine"] == "true"))
             {
@@ -515,7 +517,7 @@ public static partial class PlatformSupportFiscalEndpoints
             }
 
             var whereSql = where.Count > 0 ? "where " + string.Join(" and ", where) : string.Empty;
-            await using var cnt = new NpgsqlCommand($"select count(*) from support_ticket t join company c on c.id = t.company_id and c.tenant_id = t.tenant_id {whereSql}", conn);
+            await using var cnt = new NpgsqlCommand($"select count(*) from support_ticket t join company c on c.id = t.company_id and c.company_uuid = t.company_uuid {whereSql}", conn);
             foreach (var a in args) cnt.Parameters.AddWithValue(a);
             var totalCount = (long)(await cnt.ExecuteScalarAsync(tok) ?? 0L);
 
@@ -527,11 +529,11 @@ public static partial class PlatformSupportFiscalEndpoints
             await using var cmd = new NpgsqlCommand($"""
                 select t.id, t.number, t.company_id, c.trade_name, t.user_id, u.name, u.email,
                        t.subject, t.category, t.status, t.opened_by, t.last_message_at,
-                       (select m.author from support_message m where m.tenant_id = t.tenant_id and m.ticket_id = t.id order by m.created_at desc, m.id desc limit 1),
-                       (select count(*) from support_message m where m.tenant_id = t.tenant_id and m.ticket_id = t.id),
+                       (select m.author from support_message m where m.company_uuid = t.company_uuid and m.ticket_id = t.id order by m.created_at desc, m.id desc limit 1),
+                       (select count(*) from support_message m where m.company_uuid = t.company_uuid and m.ticket_id = t.id),
                        t.created_at, t.closed_at
                 from support_ticket t
-                join company c on c.id = t.company_id and c.tenant_id = t.tenant_id
+                join company c on c.id = t.company_id and c.company_uuid = t.company_uuid
                 left join custom_user u on u.id = t.user_id
                 {whereSql}
                 order by t.last_message_at desc, t.number desc
@@ -691,7 +693,7 @@ public static partial class PlatformSupportFiscalEndpoints
                 await using var sel = new NpgsqlCommand("""
                     select t.number, t.company_id, c.trade_name, t.subject, t.category, u.email, u.name
                     from support_ticket t
-                    join company c on c.id = t.company_id and c.tenant_id = t.tenant_id
+                    join company c on c.id = t.company_id and c.company_uuid = t.company_uuid
                     left join custom_user u on u.id = t.user_id
                     where t.id = $1
                     for update of t
@@ -767,7 +769,7 @@ public static partial class PlatformSupportFiscalEndpoints
             await using var sel = new NpgsqlCommand("""
                 select t.number, t.company_id, c.trade_name, t.subject, t.category, t.status, u.email, u.name
                 from support_ticket t
-                join company c on c.id = t.company_id and c.tenant_id = t.tenant_id
+                join company c on c.id = t.company_id and c.company_uuid = t.company_uuid
                 left join custom_user u on u.id = t.user_id
                 where t.id = $1
                 for update of t
@@ -1098,13 +1100,13 @@ public static partial class PlatformSupportFiscalEndpoints
         await using (var cmd = new NpgsqlCommand("""
             select t.id, t.number, t.company_id, c.trade_name, t.user_id, u.name, u.email,
                    t.subject, t.category, t.status, t.opened_by, t.last_message_at,
-                   (select m.author from support_message m where m.tenant_id = t.tenant_id and m.ticket_id = t.id order by m.created_at desc, m.id desc limit 1),
-                   (select count(*) from support_message m where m.tenant_id = t.tenant_id and m.ticket_id = t.id),
+                   (select m.author from support_message m where m.company_uuid = t.company_uuid and m.ticket_id = t.id order by m.created_at desc, m.id desc limit 1),
+                   (select count(*) from support_message m where m.company_uuid = t.company_uuid and m.ticket_id = t.id),
                    t.created_at, t.closed_at
             from support_ticket t
-            join company c on c.id = t.company_id and c.tenant_id = t.tenant_id
+            join company c on c.id = t.company_id and c.company_uuid = t.company_uuid
             left join custom_user u on u.id = t.user_id
-            where t.id = $1 and ($2::text is null or (t.company_id = $2 and t.tenant_id = public.core_tenant($2)))
+            where t.id = $1 and ($2::text is null or (t.company_id = $2 and t.tenant_id = public.core_tenant($2) and t.company_uuid = public.core_company($2)))
                 and ($3::uuid is null or t.user_id = $3)
             """, conn))
         {
@@ -1123,11 +1125,12 @@ public static partial class PlatformSupportFiscalEndpoints
         await using (var mCmd = new NpgsqlCommand("""
             select id, author, author_name, body, created_at
             from support_message
-            where ticket_id = $1 and ($2::uuid is null or tenant_id = $2)
+            where ticket_id = $1 and ($2::uuid is null or (tenant_id = $3 and company_uuid = $2))
             order by created_at asc, id asc
             """, conn))
         {
             mCmd.Parameters.AddWithValue(id);
+            mCmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)caller?.CompanyUuid ?? DBNull.Value);
             mCmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)caller?.TenantId ?? DBNull.Value);
             await using var r = await mCmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
@@ -1152,10 +1155,11 @@ public static partial class PlatformSupportFiscalEndpoints
             await using var aCmd = new NpgsqlCommand("""
                 select id, message_id, file_name, content_type, size_bytes, storage_key
                 from support_attachment
-                where message_id = any($1) and ($2::uuid is null or tenant_id = $2)
+                where message_id = any($1) and ($2::uuid is null or (tenant_id = $3 and company_uuid = $2))
                 order by created_at asc, id asc
                 """, conn);
             aCmd.Parameters.AddWithValue(msgMap.Keys.ToArray());
+            aCmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)caller?.CompanyUuid ?? DBNull.Value);
             aCmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)caller?.TenantId ?? DBNull.Value);
             await using var r = await aCmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))

@@ -211,7 +211,7 @@ public static partial class ContractsEndpoints
 
         if (storeId.HasValue)
         {
-            await using var sCmd = new NpgsqlCommand("select name from active_store where tenant_id = public.core_tenant($1) and id = $2", conn);
+            await using var sCmd = new NpgsqlCommand("select name from active_store where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn);
             sCmd.Parameters.AddWithValue(tenantId);
             sCmd.Parameters.AddWithValue(storeId.Value);
             values["loja.nome"] = (await sCmd.ExecuteScalarAsync(ct) as string) ?? string.Empty;
@@ -226,11 +226,11 @@ public static partial class ContractsEndpoints
                 left join lateral (
                     select street, number, complement, district, city, state
                     from active_partner_address
-                    where tenant_id = p.tenant_id and partner_id = p.id
+                    where company_uuid = p.company_uuid and partner_id = p.id
                     order by is_default desc, (kind = 'main') desc, id
                     limit 1
                 ) a on true
-                where p.tenant_id = public.core_tenant($1) and p.id = $2
+                where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.id = $2
                 """, conn);
             pCmd.Parameters.AddWithValue(tenantId);
             pCmd.Parameters.AddWithValue(partnerId.Value);
@@ -257,7 +257,7 @@ public static partial class ContractsEndpoints
         string name = kind == KindSale ? "Contrato de compra e venda" : "Contrato de prestação de serviços";
         string body = kind == KindSale ? DefaultSaleContractBody : DefaultServiceOrderContractBody;
 
-        await using (var tCmd = new NpgsqlCommand("select name, body from active_contract_template where tenant_id = public.core_tenant($1) and kind = $2 limit 1", conn))
+        await using (var tCmd = new NpgsqlCommand("select name, body from active_contract_template where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and kind = $2 limit 1", conn))
         {
             tCmd.Parameters.AddWithValue(tenantId);
             tCmd.Parameters.AddWithValue(kind);
@@ -307,7 +307,7 @@ public static partial class ContractsEndpoints
         if (storeId is null) return null;
         await using var cmd = new NpgsqlCommand("""
             select name, cnpj, opening_hours, email, phone, street, number, district, city, state
-            from active_store where tenant_id = public.core_tenant($1) and id = $2
+            from active_store where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
             """, conn);
         cmd.Parameters.AddWithValue(tenantId);
         cmd.Parameters.AddWithValue(storeId.Value);
@@ -339,11 +339,11 @@ public static partial class ContractsEndpoints
             left join lateral (
                 select street, number, district, city, state
                 from active_partner_address
-                where tenant_id = p.tenant_id and partner_id = p.id
+                where company_uuid = p.company_uuid and partner_id = p.id
                 order by is_default desc, (kind = 'main') desc, created_at, id
                 limit 1
             ) a on true
-            where p.tenant_id = public.core_tenant($1) and p.id = $2
+            where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.id = $2
             """, conn);
         cmd.Parameters.AddWithValue(tenantId);
         cmd.Parameters.AddWithValue(partnerId.Value);

@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("service_order");
         table.ToTable("service_order");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<long>("number").HasColumnType("bigint").IsRequired();
         table.Property<string>("code").HasColumnType("character varying(30)").IsRequired();
@@ -56,22 +56,27 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_service_order");
+        table.HasKey("company_uuid", "id").HasName("pk_service_order");
         table.ToTable(t => t.HasCheckConstraint("ck_service_order_approval_status", "(approval_status in ('pending', 'approved', 'rejected'))"));
         table.ToTable(t => t.HasCheckConstraint("ck_service_order_priority", "(priority in ('low', 'normal', 'high', 'urgent'))"));
         table.ToTable(t => t.HasCheckConstraint("ck_service_order_service_location", "(service_location in ('in_store', 'on_site', 'remote'))"));
         table.ToTable(t => t.HasCheckConstraint("ck_service_order_status", "(status in ('open', 'diagnosing', 'awaiting_approval', 'approved', 'in_progress', 'awaiting_parts', 'completed', 'delivered', 'cancelled'))"));
         table.Property<DateTimeOffset?>("offline_at").HasColumnType("timestamp with time zone");
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "customer_id" }, "ix_service_order_customer_id");
-        table.HasIndex(new[] { "tenant_id", "status" }, "ix_service_order_status");
-        table.HasIndex(new[] { "tenant_id", "technician_id", "status" }, "ix_service_order_technician_id_status");
-        table.HasIndex(new[] { "tenant_id", "payment_term_id" }, "ix_service_order_tenant_id_payment_term_id");
-        table.HasIndex(new[] { "tenant_id", "sales_order_id" }, "ix_service_order_tenant_id_sales_order_id");
-        table.HasIndex(new[] { "tenant_id", "store_id" }, "ix_service_order_tenant_id_store_id");
-        table.HasIndex(new[] { "tenant_id", "warehouse_id" }, "ix_service_order_tenant_id_warehouse_id");
-        table.HasIndex(new[] { "tenant_id", "number" }, "uq_service_order_number").IsUnique();
-        table.HasIndex(new[] { "tenant_id", "updated_at", "id" }, "ix_service_order_sync");
-        table.HasIndex(new[] { "tenant_id", "attendant_id" }, "ix_service_order_attendant_id");
+        table.HasIndex(new[] { "company_uuid", "customer_id" }, "ix_service_order_customer_id");
+        table.HasIndex(new[] { "company_uuid", "status" }, "ix_service_order_status");
+        table.HasIndex(new[] { "company_uuid", "technician_id", "status" }, "ix_service_order_technician_id_status");
+        table.HasIndex(new[] { "company_uuid", "payment_term_id" }, "ix_service_order_tenant_id_payment_term_id");
+        table.HasIndex(new[] { "company_uuid", "sales_order_id" }, "ix_service_order_tenant_id_sales_order_id");
+        table.HasIndex(new[] { "company_uuid", "store_id" }, "ix_service_order_tenant_id_store_id");
+        table.HasIndex(new[] { "company_uuid", "warehouse_id" }, "ix_service_order_tenant_id_warehouse_id");
+        table.HasIndex(new[] { "company_uuid", "number" }, "uq_service_order_number").IsUnique();
+        table.HasIndex(new[] { "company_uuid", "updated_at", "id" }, "ix_service_order_sync");
+        table.HasIndex(new[] { "company_uuid", "attendant_id" }, "ix_service_order_attendant_id");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_service_order_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_service_order_tenant_company");
     }
 }

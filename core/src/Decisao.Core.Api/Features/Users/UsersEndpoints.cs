@@ -159,7 +159,7 @@ public static class UsersEndpoints
 
         var (items, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var countCmd = new NpgsqlCommand("select count(*) from membership where tenant_id = public.core_tenant($1)", conn);
+            await using var countCmd = new NpgsqlCommand("select count(*) from membership where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)", conn);
             countCmd.Parameters.AddWithValue(caller.CompanyId);
             var count = (long)(await countCmd.ExecuteScalarAsync(token))!;
 
@@ -168,7 +168,7 @@ public static class UsersEndpoints
                        u.name, u.email, (u.totp_enabled_at is not null)::boolean, (u.social_login_disabled_at is null)::boolean
                 from membership m
                 left join public.custom_user u on u.id = m.user_id
-                where m.tenant_id = public.core_tenant($1)
+                where m.tenant_id = public.core_tenant($1) and m.company_uuid = public.core_company($1)
                 order by m.joined_at, m.id
                 offset $2 limit $3
                 """, conn);
@@ -237,7 +237,7 @@ public static class UsersEndpoints
                        u.name, u.email, (u.totp_enabled_at is not null)::boolean, (u.social_login_disabled_at is null)::boolean
                 from membership m
                 left join public.custom_user u on u.id = m.user_id
-                where m.tenant_id = public.core_tenant($1) and m.id = $2
+                where m.tenant_id = public.core_tenant($1) and m.company_uuid = public.core_company($1) and m.id = $2
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
             cmd.Parameters.AddWithValue(id);
@@ -312,8 +312,8 @@ public static class UsersEndpoints
         await using var cmd = new NpgsqlCommand("""
             select mr.membership_id, r.id, r.code, r.name
             from membership_role mr
-            join active_role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
-            where mr.tenant_id = public.core_tenant($1) and mr.membership_id = any($2)
+            join active_role r on r.company_uuid = mr.company_uuid and r.id = mr.role_id
+            where mr.tenant_id = public.core_tenant($1) and mr.company_uuid = public.core_company($1) and mr.membership_id = any($2)
             order by r.code
             """, conn);
         cmd.Parameters.AddWithValue(tenantId);
@@ -334,7 +334,7 @@ public static class UsersEndpoints
         await using var cmd = new NpgsqlCommand("""
             select membership_id, store_id
             from membership_store
-            where tenant_id = public.core_tenant($1) and membership_id = any($2)
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and membership_id = any($2)
             order by store_id
             """, conn);
         cmd.Parameters.AddWithValue(tenantId);

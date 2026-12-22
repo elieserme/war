@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("stock_transfer");
         table.ToTable("stock_transfer");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<long>("number").HasColumnType("bigint").IsRequired();
         table.Property<string>("code").HasColumnType("character varying(20)").IsRequired();
@@ -21,11 +21,16 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_stock_transfer");
+        table.HasKey("company_uuid", "id").HasName("pk_stock_transfer");
         table.ToTable(t => t.HasCheckConstraint("ck_stock_transfer_status", "(status in ('draft', 'completed', 'cancelled'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "from_warehouse_id" }, "ix_stock_transfer_tenant_id_from_warehouse_id");
-        table.HasIndex(new[] { "tenant_id", "to_warehouse_id" }, "ix_stock_transfer_tenant_id_to_warehouse_id");
-        table.HasIndex(new[] { "tenant_id", "number" }, "uq_stock_transfer_number").IsUnique();
+        table.HasIndex(new[] { "company_uuid", "from_warehouse_id" }, "ix_stock_transfer_tenant_id_from_warehouse_id");
+        table.HasIndex(new[] { "company_uuid", "to_warehouse_id" }, "ix_stock_transfer_tenant_id_to_warehouse_id");
+        table.HasIndex(new[] { "company_uuid", "number" }, "uq_stock_transfer_number").IsUnique();
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_stock_transfer_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_stock_transfer_tenant_company");
     }
 }

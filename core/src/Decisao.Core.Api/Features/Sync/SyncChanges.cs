@@ -272,7 +272,7 @@ public sealed class Pusher(DbSession db, Changes changes, HttpClient http, strin
         {
             await using var cmd = new NpgsqlCommand("""
                 update sync_device set pushed_at = now()
-                where tenant_id = public.core_tenant($1) and push_token is not null and revoked_at is null
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and push_token is not null and revoked_at is null
                   and (pushed_at is null or pushed_at <= now() - make_interval(secs => $2))
                 returning id, push_token
                 """, conn);
@@ -294,7 +294,7 @@ public sealed class Pusher(DbSession db, Changes changes, HttpClient http, strin
                 foreach (var target in gone)
                 {
                     await using var clr = new NpgsqlCommand(
-                        "update sync_device set push_token = null where tenant_id = public.core_tenant($1) and id = $2 and push_token = $3", conn);
+                        "update sync_device set push_token = null where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 and push_token = $3", conn);
                     clr.Parameters.AddWithValue(tenant);
                     clr.Parameters.AddWithValue(target.Id);
                     clr.Parameters.AddWithValue(target.Token);

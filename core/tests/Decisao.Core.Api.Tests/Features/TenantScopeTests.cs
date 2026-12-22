@@ -9,7 +9,7 @@ namespace Decisao.Core.Api.Tests.Features;
 [Collection("api")]
 public sealed class TenantScopeTests(ApiFixture fixture)
 {
-    private sealed record Scope(string CompanyId, Guid TenantId, Guid UserId) : ITenantContext;
+    private sealed record Scope(string CompanyId, Guid TenantId, Guid UserId, Guid CompanyUuid) : ITenantContext;
 
     [Fact]
     public async Task RevocationAndRemoteSuspensionInvalidateWarmAccess()
@@ -33,7 +33,7 @@ public sealed class TenantScopeTests(ApiFixture fixture)
         var b = await api.SignUp("B");
         var tenant = await api.Scalar<Guid>("select public.core_tenant($1)", a.CompanyId);
         var db = api.Services.GetRequiredService<DbSession>();
-        var scope = new Scope(a.CompanyId, tenant, Guid.Parse(a.UserId()));
+        var scope = new Scope(a.CompanyId, tenant, Guid.Parse(a.UserId()), await api.Scalar<Guid>("select public.core_company($1)", a.CompanyId));
         await Assert.ThrowsAsync<ProblemException>(() => db.BeginWriteAsync(scope with { CompanyId = b.CompanyId }));
         await Assert.ThrowsAsync<ProblemException>(() => db.BeginWriteAsync(scope with { UserId = Guid.Parse(b.UserId()) }));
         await using var tx = await db.BeginWriteAsync(scope);
@@ -43,5 +43,38 @@ public sealed class TenantScopeTests(ApiFixture fixture)
         wrong.Parameters.AddWithValue(await api.Scalar<Guid>("select public.core_tenant($1)", b.CompanyId));
         var failure = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => wrong.ExecuteNonQueryAsync());
         Assert.Equal(Npgsql.PostgresErrorCodes.CheckViolation, failure.SqlState);
+    }
+
+    [Fact]
+    public async Task SiblingCompanyIsNotAnImplicitMembershipOrWriteTarget()
+    {
+        var api = fixture.Api;
+        var owner = await api.SignUp("A");
+        var tenant = await api.Scalar<Guid>("select public.core_tenant($1)", owner.CompanyId);
+        var first = await api.Scalar<Guid>("select public.core_company($1)", owner.CompanyId);
+        var other = Values.Cnpj();
+        var second = await api.Scalar<Guid>("""
+            insert into company(id, tenant_id, legal_name, trade_name, tax_regime)
+            values ($1, $2, 'Outra', 'Outra', 'simples_nacional') returning company_uuid
+            """, other, tenant);
+        Assert.NotEqual(first, second);
+        Assert.Equal(tenant, await api.Scalar<Guid>("select public.core_tenant($1)", other));
+        var store = await api.Scalar<Guid>("""
+            insert into store(company_uuid, id, name) values ($1, uuidv7(), 'MATRIZ') returning id
+            """, second);
+        (await api.Get($"/v1/stores/{store}", owner)).Expect(404);
+        (await api.Post("/v1/auth/switch-tenant", new { tenantId = other }, owner)).Problem(403, "membership_inactive");
+        var fk = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => api.Exec("""
+            update warehouse set store_id = $1 where tenant_id = $2 and company_uuid = $3
+            """, store, tenant, first));
+        Assert.Equal(Npgsql.PostgresErrorCodes.ForeignKeyViolation, fk.SqlState);
+
+        var db = api.Services.GetRequiredService<DbSession>();
+        await using var tx = await db.BeginWriteAsync(new Scope(owner.CompanyId, tenant, Guid.Parse(owner.UserId()), first));
+        await using var wrong = tx.CreateCommand("update store set name = name where tenant_id = $1 and company_uuid = $2");
+        wrong.Parameters.AddWithValue(tenant);
+        wrong.Parameters.AddWithValue(second);
+        var error = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => wrong.ExecuteNonQueryAsync());
+        Assert.Equal(Npgsql.PostgresErrorCodes.CheckViolation, error.SqlState);
     }
 }

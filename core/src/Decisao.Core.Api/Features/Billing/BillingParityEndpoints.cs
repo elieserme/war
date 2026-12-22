@@ -199,12 +199,12 @@ public static partial class BillingParityEndpoints
                 await using var cmd = new NpgsqlCommand("""
                     update invoice
                     set pending_payment_id = $1, updated_at = $2
-                    where tenant_id = $4 and id = $3 and status = 'open'
+                    where tenant_id = public.core_tenant($4) and company_uuid = public.core_company($4) and id = $3 and status = 'open'
                     """, conn, tx);
                 cmd.Parameters.AddWithValue(payment.Id);
                 cmd.Parameters.AddWithValue(DateTimeOffset.UtcNow);
                 cmd.Parameters.AddWithValue(inv.Id);
-                cmd.Parameters.AddWithValue(caller.TenantId);
+                cmd.Parameters.AddWithValue(caller.CompanyId);
                 await cmd.ExecuteNonQueryAsync(token);
                 return true;
             }, ct);
@@ -569,7 +569,7 @@ public static partial class BillingParityEndpoints
             await using (var updCmd = new NpgsqlCommand("""
                 update subscription
                 set plan_id = $1, next_plan_id = $2, updated_at = $3
-                where tenant_id = public.core_tenant($4) and company_id = $4
+                where tenant_id = public.core_tenant($4) and company_uuid = public.core_company($4) and company_id = $4
                 """, conn, tx))
             {
                 updCmd.Parameters.AddWithValue(newPlanId);
@@ -628,7 +628,7 @@ public static partial class BillingParityEndpoints
             var now = DateTimeOffset.UtcNow;
             var sub = await LoadSubscriptionLockedAsync(conn, tx, companyId, token);
 
-            await using (var lockInv = new NpgsqlCommand("select 1 from invoice where tenant_id = public.core_tenant($2) and id = $1 for update", conn, tx))
+            await using (var lockInv = new NpgsqlCommand("select 1 from invoice where tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and id = $1 for update", conn, tx))
             {
                 lockInv.Parameters.AddWithValue(invoiceId);
                 lockInv.Parameters.AddWithValue(companyId);
@@ -702,7 +702,7 @@ public static partial class BillingParityEndpoints
         await using (var cmd = new NpgsqlCommand($"""
             select {InvoiceSelectColumns}
             from invoice
-            where tenant_id = public.core_tenant($1) and company_id = $1 and status = 'open'
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and status = 'open'
             order by due_at asc, number asc
             for update
             """, conn, tx))
@@ -721,7 +721,7 @@ public static partial class BillingParityEndpoints
             if (sub.DiscountPercent is { } pct && (sub.DiscountUntil is null || inv.PeriodStart < sub.DiscountUntil.Value))
                 discount = Round2(amount * pct / 100m);
 
-            await using (var delCred = new NpgsqlCommand("delete from company_credit where tenant_id = public.core_tenant($2) and invoice_id = $1", conn, tx))
+            await using (var delCred = new NpgsqlCommand("delete from company_credit where tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and invoice_id = $1", conn, tx))
             {
                 delCred.Parameters.AddWithValue(inv.Id);
                 delCred.Parameters.AddWithValue(inv.CompanyId);
@@ -753,7 +753,7 @@ public static partial class BillingParityEndpoints
                 update invoice
                 set plan_id = $1, amount = $2, discount = $3, credit_applied = $4,
                     total = $5, pending_payment_id = $6, updated_at = $7
-                where tenant_id = public.core_tenant($9) and id = $8
+                where tenant_id = public.core_tenant($9) and company_uuid = public.core_company($9) and id = $8
                 """, conn, tx))
             {
                 updInv.Parameters.AddWithValue(effectivePlan.Id);
@@ -810,7 +810,7 @@ public static partial class BillingParityEndpoints
                 note = coalesce($5, note),
                 pending_payment_id = null,
                 updated_at = $1
-            where tenant_id = public.core_tenant($7) and id = $6
+            where tenant_id = public.core_tenant($7) and company_uuid = public.core_company($7) and id = $6
             """, conn, tx))
         {
             updInv.Parameters.AddWithValue(now);
@@ -828,7 +828,7 @@ public static partial class BillingParityEndpoints
             await using var updSub = new NpgsqlCommand("""
                 update subscription
                 set last_paid_at = $1, updated_at = $1
-                where tenant_id = public.core_tenant($2) and company_id = $2
+                where tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and company_id = $2
                 """, conn, tx);
             updSub.Parameters.AddWithValue(now);
             updSub.Parameters.AddWithValue(inv.CompanyId);
@@ -859,7 +859,7 @@ public static partial class BillingParityEndpoints
         await using (var mCmd = new NpgsqlCommand("""
             select period_start, period_end, plan_id
             from invoice
-            where tenant_id = public.core_tenant($1) and company_id = $1
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1
               and status = 'paid'
               and period_start <= $2
               and ($3::timestamptz is null or period_end > $3::timestamptz)
@@ -896,7 +896,7 @@ public static partial class BillingParityEndpoints
         await using (var dueCmd = new NpgsqlCommand("""
             select min(due_at)
             from invoice
-            where tenant_id = public.core_tenant($1) and company_id = $1 and status = 'open'
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and status = 'open'
             """, conn, tx))
         {
             dueCmd.Parameters.AddWithValue(sub.CompanyId);
@@ -917,7 +917,7 @@ public static partial class BillingParityEndpoints
             await using var updCmd = new NpgsqlCommand("""
                 update subscription
                 set status = $1, period_start = $2, period_end = $3, plan_id = $4, next_plan_id = $5, updated_at = $6
-                where tenant_id = public.core_tenant($7) and company_id = $7
+                where tenant_id = public.core_tenant($7) and company_uuid = public.core_company($7) and company_id = $7
                 """, conn, tx);
             updCmd.Parameters.AddWithValue(newStatus);
             updCmd.Parameters.AddWithValue(periodStart.HasValue ? (object)periodStart.Value : DBNull.Value);
@@ -967,7 +967,7 @@ public static partial class BillingParityEndpoints
         await using var upd = new NpgsqlCommand("""
             update invoice
             set refunded = $1, status = $2, updated_at = $3
-            where tenant_id = public.core_tenant($5) and id = $4
+            where tenant_id = public.core_tenant($5) and company_uuid = public.core_company($5) and id = $4
             """, conn, tx);
         upd.Parameters.AddWithValue(newRefunded);
         upd.Parameters.AddWithValue(newStatus);
@@ -997,7 +997,7 @@ public static partial class BillingParityEndpoints
             select p.id, p.commission_percent, p.commission_months, s.partner_since
             from subscription s
             join platform_partner p on p.id = s.partner_id
-            where s.tenant_id = public.core_tenant($1) and s.company_id = $1 and p.status = 'active'
+            where s.tenant_id = public.core_tenant($1) and s.company_uuid = public.core_company($1) and s.company_id = $1 and p.status = 'active'
             limit 1
             """, conn, tx))
         {
@@ -1113,7 +1113,7 @@ public static partial class BillingParityEndpoints
             select u.name, u.email
             from user_company uc
             join custom_user u on u.id = uc.user_id
-            where uc.tenant_id = public.core_tenant($1) and uc.company_id = $1 and uc.status = 'active' and 'owner' = any(uc.roles) and u.blocked_at is null
+            where uc.tenant_id = public.core_tenant($1) and uc.company_uuid = public.core_company($1) and uc.company_id = $1 and uc.status = 'active' and 'owner' = any(uc.roles) and u.blocked_at is null
             order by u.email
             """, conn, tx))
         {
@@ -1716,7 +1716,7 @@ public static partial class BillingParityEndpoints
             select company_id, plan_id, status, trial_ends_at, period_start, period_end,
                    next_plan_id, last_paid_at, discount_percent, discount_until, created_at, updated_at
             from subscription
-            where tenant_id = public.core_tenant($1) and company_id = $1
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1
             """, conn))
         {
             cmd.Parameters.AddWithValue(companyId);
@@ -1735,8 +1735,8 @@ public static partial class BillingParityEndpoints
         var local = now.ToOffset(SaoPauloOffset);
         var monthStart = new DateTimeOffset(local.Year, local.Month, 1, 0, 0, 0, SaoPauloOffset).ToUniversalTime();
         await using var fdCmd = new NpgsqlCommand("""
-            select (select count(*) from fiscal_document where tenant_id = public.core_tenant($1) and created_at >= $2)
-                 + (select count(*) from fiscal_event where tenant_id = public.core_tenant($1) and created_at >= $2)
+            select (select count(*) from fiscal_document where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and created_at >= $2)
+                 + (select count(*) from fiscal_event where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and created_at >= $2)
             """, conn);
         fdCmd.Parameters.AddWithValue(companyId);
         fdCmd.Parameters.AddWithValue(monthStart);
@@ -1748,7 +1748,7 @@ public static partial class BillingParityEndpoints
         await using (var openCmd = new NpgsqlCommand($"""
             select {InvoiceSelectColumns}
             from invoice
-            where tenant_id = public.core_tenant($1) and company_id = $1 and status = 'open'
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and status = 'open'
             order by due_at asc, number asc
             limit 1
             """, conn))
@@ -1861,7 +1861,7 @@ public static partial class BillingParityEndpoints
     {
         var sql = string.IsNullOrEmpty(companyId)
             ? $"select {InvoiceSelectColumns} from invoice where id = $1"
-            : $"select {InvoiceSelectColumns} from invoice where id = $1 and tenant_id = public.core_tenant($2) and company_id = $2";
+            : $"select {InvoiceSelectColumns} from invoice where id = $1 and tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and company_id = $2";
 
         await using var cmd = new NpgsqlCommand(sql, conn, tx);
         cmd.Parameters.AddWithValue(id);
@@ -1905,7 +1905,7 @@ public static partial class BillingParityEndpoints
             select company_id, plan_id, status, trial_ends_at, period_start, period_end,
                    next_plan_id, last_paid_at, discount_percent, discount_until, created_at, updated_at
             from subscription
-            where tenant_id = public.core_tenant($1) and company_id = $1
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1
             for update
             """, conn, tx);
         cmd.Parameters.AddWithValue(companyId);
@@ -1983,9 +1983,9 @@ public static partial class BillingParityEndpoints
     {
         await using var cmd = new NpgsqlCommand("""
             select
-                (select count(*) from membership where tenant_id = public.core_tenant($1) and status = 'active')
-                + (select count(*) from invitation where tenant_id = public.core_tenant($1) and company_id = $1 and status = 'pending' and expires_at > $2),
-                (select count(*) from active_store where tenant_id = public.core_tenant($1) and deleted_at is null)
+                (select count(*) from membership where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and status = 'active')
+                + (select count(*) from invitation where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and status = 'pending' and expires_at > $2),
+                (select count(*) from active_store where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and deleted_at is null)
             """, conn, tx);
         cmd.Parameters.AddWithValue(companyId);
         cmd.Parameters.AddWithValue(now);
@@ -2000,7 +2000,7 @@ public static partial class BillingParityEndpoints
         CancellationToken ct,
         NpgsqlTransaction? tx = null)
     {
-        await using var cmd = new NpgsqlCommand("select coalesce(sum(amount), 0) from company_credit where tenant_id = public.core_tenant($1) and company_id = $1", conn, tx);
+        await using var cmd = new NpgsqlCommand("select coalesce(sum(amount), 0) from company_credit where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1", conn, tx);
         cmd.Parameters.AddWithValue(companyId);
         return Convert.ToDecimal(await cmd.ExecuteScalarAsync(ct) ?? 0m, CultureInfo.InvariantCulture);
     }

@@ -61,7 +61,7 @@ public static class HealthEndpoints
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
             await using var cmd = dataSource.CreateCommand(
-                "select to_regprocedure('public.core_tenant(text)') is not null and to_regclass('public.audit_logs') is not null");
+                "select to_regprocedure('public.core_company(text)') is not null and to_regclass('public.audit_logs') is not null");
             return await cmd.ExecuteScalarAsync(timeoutCts.Token) is true;
         }
         catch

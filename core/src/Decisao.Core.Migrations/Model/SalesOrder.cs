@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("sales_order");
         table.ToTable("sales_order");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<long>("number").HasColumnType("bigint").IsRequired();
         table.Property<string>("code").HasColumnType("character varying(30)").IsRequired();
@@ -48,24 +48,29 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_sales_order");
+        table.HasKey("company_uuid", "id").HasName("pk_sales_order");
         table.ToTable(t => t.HasCheckConstraint("ck_sales_order_status", "(status in ('draft', 'quote', 'confirmed', 'completed', 'cancelled', 'expired'))"));
         table.Property<bool>("late_entry").HasColumnType("boolean").IsRequired().HasDefaultValueSql("FALSE");
         table.Property<DateTimeOffset?>("offline_at").HasColumnType("timestamp with time zone");
         table.Property<bool>("stock_review").HasColumnType("boolean").IsRequired().HasDefaultValueSql("FALSE");
         table.ToTable(t => t.HasCheckConstraint("ck_sales_order_channel", "(channel in ('counter', 'pos', 'mobile', 'phone', 'online', 'field', 'desktop'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "cash_session_id" }, "ix_sales_order_cash_session_id");
-        table.HasIndex(new[] { "tenant_id", "customer_id" }, "ix_sales_order_customer_id");
-        table.HasIndex(new[] { "tenant_id", "issue_date" }, "ix_sales_order_issue_date").IsDescending(false, true);
-        table.HasIndex(new[] { "tenant_id", "seller_id" }, "ix_sales_order_seller_id");
-        table.HasIndex(new[] { "tenant_id", "status" }, "ix_sales_order_status");
-        table.HasIndex(new[] { "tenant_id", "payment_term_id" }, "ix_sales_order_tenant_id_payment_term_id");
-        table.HasIndex(new[] { "tenant_id", "warehouse_id" }, "ix_sales_order_tenant_id_warehouse_id");
-        table.HasIndex(new[] { "tenant_id", "number" }, "uq_sales_order_number").IsUnique();
-        table.HasIndex(new[] { "tenant_id", "completed_at" }, "ix_sales_order_completed_at").HasFilter("status = 'completed'");
-        table.HasIndex(new[] { "tenant_id", "store_id" }, "ix_sales_order_stock_review").HasFilter("stock_review");
-        table.HasIndex(new[] { "tenant_id", "updated_at", "id" }, "ix_sales_order_sync");
-        table.HasIndex(new[] { "tenant_id", "valid_until" }, "ix_sales_order_quote_valid_until").HasFilter("status = 'quote'");
+        table.HasIndex(new[] { "company_uuid", "cash_session_id" }, "ix_sales_order_cash_session_id");
+        table.HasIndex(new[] { "company_uuid", "customer_id" }, "ix_sales_order_customer_id");
+        table.HasIndex(new[] { "company_uuid", "issue_date" }, "ix_sales_order_issue_date").IsDescending(false, true);
+        table.HasIndex(new[] { "company_uuid", "seller_id" }, "ix_sales_order_seller_id");
+        table.HasIndex(new[] { "company_uuid", "status" }, "ix_sales_order_status");
+        table.HasIndex(new[] { "company_uuid", "payment_term_id" }, "ix_sales_order_tenant_id_payment_term_id");
+        table.HasIndex(new[] { "company_uuid", "warehouse_id" }, "ix_sales_order_tenant_id_warehouse_id");
+        table.HasIndex(new[] { "company_uuid", "number" }, "uq_sales_order_number").IsUnique();
+        table.HasIndex(new[] { "company_uuid", "completed_at" }, "ix_sales_order_completed_at").HasFilter("status = 'completed'");
+        table.HasIndex(new[] { "company_uuid", "store_id" }, "ix_sales_order_stock_review").HasFilter("stock_review");
+        table.HasIndex(new[] { "company_uuid", "updated_at", "id" }, "ix_sales_order_sync");
+        table.HasIndex(new[] { "company_uuid", "valid_until" }, "ix_sales_order_quote_valid_until").HasFilter("status = 'quote'");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_sales_order_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_sales_order_tenant_company");
     }
 }

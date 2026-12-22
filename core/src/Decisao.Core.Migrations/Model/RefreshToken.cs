@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("refresh_token");
         table.ToTable("refresh_token");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<Guid>("user_id").HasColumnType("uuid").IsRequired();
         table.Property<string>("company_id").HasColumnType("character varying(14)").IsRequired();
@@ -25,6 +25,11 @@ internal static partial class Schema
         table.HasIndex(new[] { "family_id" }, "ix_refresh_token_family_id");
         table.HasIndex(new[] { "user_id" }, "ix_refresh_token_user_id").HasFilter("revoked_at is null");
         table.HasIndex(new[] { "token_hash" }, "uq_refresh_token_token_hash").IsUnique();
-        table.HasIndex(new[] { "tenant_id", "company_id" }, "ix_refresh_token_scope");
+        table.HasIndex(new[] { "company_uuid", "company_id" }, "ix_refresh_token_scope");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_refresh_token_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_refresh_token_tenant_company");
     }
 }

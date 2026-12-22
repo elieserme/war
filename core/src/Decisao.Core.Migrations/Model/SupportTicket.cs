@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("support_ticket");
         table.ToTable("support_ticket");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<long>("number").HasColumnType("bigint").IsRequired().UseIdentityAlwaysColumn();
         table.Property<string>("company_id").HasColumnType("character varying(14)").IsRequired();
@@ -33,6 +33,11 @@ internal static partial class Schema
         table.HasIndex(new[] { "status", "last_message_at" }, "ix_support_ticket_status");
         table.HasIndex(new[] { "user_id" }, "ix_support_ticket_user_id");
         table.HasIndex(new[] { "number" }, "uq_support_ticket_number").IsUnique();
-        table.HasIndex(new[] { "tenant_id", "company_id" }, "ix_support_ticket_scope");
+        table.HasIndex(new[] { "company_uuid", "company_id" }, "ix_support_ticket_scope");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_support_ticket_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_support_ticket_tenant_company");
     }
 }

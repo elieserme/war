@@ -142,8 +142,8 @@ public static class SalesParityEndpoints
                 select p.id, p.sku, p.name, p.active, p.allow_fraction, p.sale_price,
                        p.promo_price, p.promo_starts_at, p.promo_ends_at, coalesce(u.code, 'UN')
                 from active_product p
-                left join active_unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
-                where p.tenant_id = public.core_tenant($1) and p.id = any($2)
+                left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
+                where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.id = any($2)
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
             cmd.Parameters.AddWithValue(productIds.ToArray());
@@ -382,7 +382,7 @@ public static class SalesParityEndpoints
             var customerId = order.GetGuid("customerId");
             if (customerId.HasValue)
             {
-                await using var cmd = new NpgsqlCommand("select email, phone from active_partner where tenant_id = public.core_tenant($1) and id = $2", conn);
+                await using var cmd = new NpgsqlCommand("select email, phone from active_partner where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn);
                 cmd.Parameters.AddWithValue(caller.CompanyId);
                 cmd.Parameters.AddWithValue(customerId.Value);
                 await using var r = await cmd.ExecuteReaderAsync(token);
@@ -409,7 +409,7 @@ public static class SalesParityEndpoints
             var pmNames = new Dictionary<Guid, string>(pmIds.Length);
             if (pmIds.Length > 0)
             {
-                await using var cmd = new NpgsqlCommand("select id, name from active_payment_method where tenant_id = public.core_tenant($1) and id = any($2)", conn);
+                await using var cmd = new NpgsqlCommand("select id, name from active_payment_method where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2)", conn);
                 cmd.Parameters.AddWithValue(caller.CompanyId);
                 cmd.Parameters.AddWithValue(pmIds);
                 await using var r = await cmd.ExecuteReaderAsync(token);
@@ -441,7 +441,7 @@ public static class SalesParityEndpoints
             await using (var cmd = new NpgsqlCommand("""
                 select series, number, access_key, qr_code, consult_url, environment, authorized_at, contingency is not null
                 from fiscal_document
-                where tenant_id = public.core_tenant($1) and source_type = 'sales_order' and source_id = $2
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and source_type = 'sales_order' and source_id = $2
                   and kind = 'nfce' and status = 'authorized'
                 order by created_at desc limit 1
                 """, conn))

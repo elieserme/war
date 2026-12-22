@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("stock_transfer_item");
         table.ToTable("stock_transfer_item");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<Guid>("transfer_id").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("product_id").HasColumnType("uuid").IsRequired();
@@ -17,10 +17,15 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_stock_transfer_item");
+        table.HasKey("company_uuid", "id").HasName("pk_stock_transfer_item");
         table.Property<string>("lots").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("('[]')");
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "product_id" }, "ix_stock_transfer_item_tenant_id_product_id");
-        table.HasIndex(new[] { "tenant_id", "transfer_id" }, "ix_stock_transfer_item_transfer_id");
+        table.HasIndex(new[] { "company_uuid", "product_id" }, "ix_stock_transfer_item_tenant_id_product_id");
+        table.HasIndex(new[] { "company_uuid", "transfer_id" }, "ix_stock_transfer_item_transfer_id");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_stock_transfer_item_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_stock_transfer_item_tenant_company");
     }
 }

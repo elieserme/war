@@ -194,7 +194,7 @@ public static partial class PurchasesParityEndpoints
             var termId = order.GetGuid("paymentTermId");
             if (termId.HasValue)
             {
-                await using var cmd = new NpgsqlCommand("select name from active_payment_term where tenant_id = public.core_tenant($1) and id = $2", conn);
+                await using var cmd = new NpgsqlCommand("select name from active_payment_term where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn);
                 cmd.Parameters.AddWithValue(caller.CompanyId);
                 cmd.Parameters.AddWithValue(termId.Value);
                 paymentTermName = await cmd.ExecuteScalarAsync(token) as string;
@@ -252,7 +252,7 @@ public static partial class PurchasesParityEndpoints
 
         // Duplicate NF-e key check
         await using (var dupCmd = tx.CreateCommand(
-            "select code from active_purchase_receipt where tenant_id = public.core_tenant($1) and invoice_key = $2 and status <> 'cancelled' limit 1"))
+            "select code from active_purchase_receipt where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and invoice_key = $2 and status <> 'cancelled' limit 1"))
         {
             dupCmd.Parameters.AddWithValue(caller.CompanyId);
             dupCmd.Parameters.AddWithValue(note.Key);
@@ -265,7 +265,7 @@ public static partial class PurchasesParityEndpoints
         if (warehouseId is null)
         {
             await using var whCmd = tx.CreateCommand(
-                "select id from active_warehouse where tenant_id = public.core_tenant($1) and is_default order by id limit 1");
+                "select id from active_warehouse where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and is_default order by id limit 1");
             whCmd.Parameters.AddWithValue(caller.CompanyId);
             if (await whCmd.ExecuteScalarAsync(ct) is Guid defWh)
                 warehouseId = defWh;
@@ -417,7 +417,7 @@ public static partial class PurchasesParityEndpoints
             await using (var cmd = new NpgsqlCommand("""
                 select id, code, status
                 from active_purchase_receipt
-                where tenant_id = public.core_tenant($1) and invoice_key = $2 and status <> 'cancelled'
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and invoice_key = $2 and status <> 'cancelled'
                 order by created_at desc limit 1
                 """, conn))
             {
@@ -432,7 +432,7 @@ public static partial class PurchasesParityEndpoints
             await using (var cmd = new NpgsqlCommand("""
                 select xml_path
                 from fiscal_document
-                where tenant_id = public.core_tenant($1) and access_key = $2 and xml_path is not null
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and access_key = $2 and xml_path is not null
                 order by created_at desc limit 1
                 """, conn))
             {
@@ -444,7 +444,7 @@ public static partial class PurchasesParityEndpoints
             Guid? supplierId = null;
             string? supplierName = null;
             await using (var cmd = new NpgsqlCommand(
-                "select id, name from active_partner where tenant_id = public.core_tenant($1) and document = $2 limit 1", conn))
+                "select id, name from active_partner where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and document = $2 limit 1", conn))
             {
                 cmd.Parameters.AddWithValue(caller.CompanyId);
                 cmd.Parameters.AddWithValue(emitterCnpj);
@@ -641,7 +641,7 @@ public static partial class PurchasesParityEndpoints
         string? partnerName = null;
         var isSupplier = false;
         await using (var cmd = new NpgsqlCommand(
-            "select id, name, is_supplier from active_partner where tenant_id = public.core_tenant($1) and document = $2 limit 1", conn, tx))
+            "select id, name, is_supplier from active_partner where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and document = $2 limit 1", conn, tx))
         {
             cmd.Parameters.AddWithValue(tenantId);
             cmd.Parameters.AddWithValue(supplierDoc);
@@ -658,7 +658,7 @@ public static partial class PurchasesParityEndpoints
         await using (var cmd = new NpgsqlCommand("""
             select id, code, status
             from active_purchase_receipt
-            where tenant_id = public.core_tenant($1) and invoice_key = $2 and status <> 'cancelled'
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and invoice_key = $2 and status <> 'cancelled'
             order by created_at desc limit 1
             """, conn, tx))
         {
@@ -685,8 +685,8 @@ public static partial class PurchasesParityEndpoints
             await using var cmd = new NpgsqlCommand("""
                 select p.id, p.name, p.sku, p.barcode, p.sale_price, coalesce(u.code, 'UN')
                 from active_product p
-                left join active_unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
-                where p.tenant_id = public.core_tenant($1) and p.active and p.deleted_at is null and p.barcode = any($2)
+                left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
+                where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.active and p.deleted_at is null and p.barcode = any($2)
                 """, conn, tx);
             cmd.Parameters.AddWithValue(tenantId);
             cmd.Parameters.AddWithValue(barcodes);
@@ -704,10 +704,10 @@ public static partial class PurchasesParityEndpoints
             await using var cmd = new NpgsqlCommand("""
                 select p.id, p.name, p.sku, p.barcode, p.sale_price, coalesce(u.code, 'UN'), lower(ri.description)
                 from active_product p
-                left join active_unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
-                join active_purchase_receipt_item ri on ri.tenant_id = p.tenant_id and ri.product_id = p.id
-                join active_purchase_receipt r on r.tenant_id = ri.tenant_id and r.id = ri.receipt_id
-                where p.tenant_id = public.core_tenant($1) and p.active and p.deleted_at is null and r.supplier_id = $2 and r.status <> 'cancelled'
+                left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
+                join active_purchase_receipt_item ri on ri.company_uuid = p.company_uuid and ri.product_id = p.id
+                join active_purchase_receipt r on r.company_uuid = ri.company_uuid and r.id = ri.receipt_id
+                where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.active and p.deleted_at is null and r.supplier_id = $2 and r.status <> 'cancelled'
                   and lower(ri.description) = any($3)
                 order by r.created_at desc
                 """, conn, tx);
@@ -728,10 +728,10 @@ public static partial class PurchasesParityEndpoints
             await using var cmd = new NpgsqlCommand("""
                 select p.id, p.name, p.sku, p.barcode, p.sale_price, coalesce(u.code, 'UN'), oi.supplier_sku
                 from active_product p
-                left join active_unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
-                join active_purchase_order_item oi on oi.tenant_id = p.tenant_id and oi.product_id = p.id
-                join active_purchase_order o on o.tenant_id = oi.tenant_id and o.id = oi.purchase_order_id
-                where p.tenant_id = public.core_tenant($1) and p.active and p.deleted_at is null and o.supplier_id = $2 and oi.supplier_sku = any($3)
+                left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
+                join active_purchase_order_item oi on oi.company_uuid = p.company_uuid and oi.product_id = p.id
+                join active_purchase_order o on o.company_uuid = oi.company_uuid and o.id = oi.purchase_order_id
+                where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.active and p.deleted_at is null and o.supplier_id = $2 and oi.supplier_sku = any($3)
                 order by o.created_at desc
                 """, conn, tx);
             cmd.Parameters.AddWithValue(tenantId);
@@ -839,7 +839,7 @@ public static partial class PurchasesParityEndpoints
 
         var document = emit.Document();
         await using (var lockCmd = tx.CreateCommand(
-            "select id from active_partner where tenant_id = public.core_tenant($1) and document = $2 for update"))
+            "select id from active_partner where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and document = $2 for update"))
         {
             lockCmd.Parameters.AddWithValue(caller.CompanyId);
             lockCmd.Parameters.AddWithValue(document);
@@ -927,7 +927,7 @@ public static partial class PurchasesParityEndpoints
         string? barcode = null;
         if (det.ValidGtin() is { } gtin && !usedBarcodes.Contains(gtin))
         {
-            await using var bCmd = tx.CreateCommand("select exists (select 1 from active_product where tenant_id = public.core_tenant($1) and barcode = $2)");
+            await using var bCmd = tx.CreateCommand("select exists (select 1 from active_product where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and barcode = $2)");
             bCmd.Parameters.AddWithValue(tx.TenantId);
             bCmd.Parameters.AddWithValue(gtin);
             if (!(bool)(await bCmd.ExecuteScalarAsync(ct))!)
@@ -974,7 +974,7 @@ public static partial class PurchasesParityEndpoints
         async Task<bool> TakenAsync(string candidate)
         {
             if (usedSkus.Contains(candidate)) return true;
-            await using var cmd = tx.CreateCommand("select exists (select 1 from active_product where tenant_id = public.core_tenant($1) and sku = $2)");
+            await using var cmd = tx.CreateCommand("select exists (select 1 from active_product where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and sku = $2)");
             cmd.Parameters.AddWithValue(tx.TenantId);
             cmd.Parameters.AddWithValue(candidate);
             return (bool)(await cmd.ExecuteScalarAsync(ct))!;
@@ -1012,7 +1012,7 @@ public static partial class PurchasesParityEndpoints
     {
         if (det.Lots.Count == 0) return "[]";
 
-        await using var cmd = tx.CreateCommand("select tracking from active_product where tenant_id = public.core_tenant($1) and id = $2");
+        await using var cmd = tx.CreateCommand("select tracking from active_product where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2");
         cmd.Parameters.AddWithValue(tx.TenantId);
         cmd.Parameters.AddWithValue(productId);
         if (await cmd.ExecuteScalarAsync(ct) as string != "lot") return "[]";
@@ -1055,7 +1055,7 @@ public static partial class PurchasesParityEndpoints
         CancellationToken ct)
     {
         var units = new Dictionary<string, Guid>(StringComparer.Ordinal);
-        await using var cmd = new NpgsqlCommand("select id, code from active_unit where tenant_id = public.core_tenant($1)", conn, tx);
+        await using var cmd = new NpgsqlCommand("select id, code from active_unit where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)", conn, tx);
         cmd.Parameters.AddWithValue(tenantId);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))

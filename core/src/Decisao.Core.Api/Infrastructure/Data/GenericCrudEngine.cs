@@ -74,7 +74,7 @@ public sealed record ChildSpec(
         for (var i = 0; i < Fields.Count; i++)
             sb.Append(", ").Append(Fields[i].SqlColumn);
         sb.Append(" from ").Append(Table)
-          .Append(" where tenant_id = public.core_tenant($1) ")
+          .Append(" where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) ")
           .Append("and deleted_at is null ").Append(parentPredicate)
           .Append(" order by ").Append(OrderBySql);
         return sb.ToString();
@@ -292,7 +292,7 @@ public sealed class ResourceSpec
 }
 
 /// <summary>
-/// Zero-reflection Native AOT generic CRUD engine for multi-tenant tables (tenant_id + id UUIDv7).
+/// Zero-reflection Native AOT generic CRUD engine for multi-tenant tables (company_uuid + id UUIDv7).
 /// </summary>
 public static class GenericCrudEngine
 {
@@ -528,8 +528,8 @@ public static class GenericCrudEngine
                         select distinct on (ar.entity_id)
                             ar.revision_id, ar.rev_type, ar.entity_id, ar.data, rev."timestamp", rev.user_id
                         from public.audit_record ar
-                        join public.audit_revision rev on rev.tenant_id = ar.tenant_id and rev.id = ar.revision_id
-                        where ar.tenant_id = $1 and ar.entity_type = $2
+                        join public.audit_revision rev on rev.company_uuid = ar.company_uuid and rev.id = ar.revision_id
+                        where ar.tenant_id = public.core_tenant($1) and ar.company_uuid = public.core_company($1) and ar.entity_type = $2
                         order by ar.entity_id, ar.revision_id desc
                     )
                     """;
@@ -537,7 +537,7 @@ public static class GenericCrudEngine
                 await using var listCmd = new NpgsqlCommand(
                     baseCte + " select revision_id, rev_type, \"timestamp\", user_id, data from latest where rev_type = 2 order by revision_id desc, entity_id desc",
                     conn);
-                listCmd.Parameters.AddWithValue(caller.TenantId);
+                listCmd.Parameters.AddWithValue(caller.CompanyId);
                 listCmd.Parameters.AddWithValue(spec.Entity);
 
                 var visible = new List<JsonObject>();
@@ -602,11 +602,11 @@ public static class GenericCrudEngine
                 await using var cmd = new NpgsqlCommand("""
                     select ar.revision_id, ar.rev_type, rev."timestamp", rev.user_id, ar.data
                     from public.audit_record ar
-                    join public.audit_revision rev on rev.tenant_id = ar.tenant_id and rev.id = ar.revision_id
-                    where ar.tenant_id = $1 and ar.entity_type = $2 and ar.entity_id = $3
+                    join public.audit_revision rev on rev.company_uuid = ar.company_uuid and rev.id = ar.revision_id
+                    where ar.tenant_id = public.core_tenant($1) and ar.company_uuid = public.core_company($1) and ar.entity_type = $2 and ar.entity_id = $3
                     order by ar.revision_id asc
                     """, conn);
-                cmd.Parameters.AddWithValue(caller.TenantId);
+                cmd.Parameters.AddWithValue(caller.CompanyId);
                 cmd.Parameters.AddWithValue(spec.Entity);
                 cmd.Parameters.AddWithValue(uuid);
 
@@ -794,11 +794,11 @@ public static class GenericCrudEngine
             await using var cmd = tx.CreateCommand("""
                 select rev_type, data
                 from public.audit_record
-                where tenant_id = $1 and entity_type = $2 and entity_id = $3
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and entity_type = $2 and entity_id = $3
                 order by revision_id desc
                 limit 1
                 """);
-            cmd.Parameters.AddWithValue(caller.TenantId);
+            cmd.Parameters.AddWithValue(caller.CompanyId);
             cmd.Parameters.AddWithValue(spec.Entity);
             cmd.Parameters.AddWithValue(uuid);
 
@@ -855,7 +855,7 @@ public static class GenericCrudEngine
 
     public static async Task<bool> ExistsAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, string tenantId, ResourceSpec spec, Guid id, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand($"select exists (select 1 from {spec.Table} where tenant_id = public.core_tenant($1) and id = $2 and deleted_at is null for share)", conn, tx);
+        await using var cmd = new NpgsqlCommand($"select exists (select 1 from {spec.Table} where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 and deleted_at is null for share)", conn, tx);
         cmd.Parameters.AddWithValue(tenantId);
         cmd.Parameters.AddWithValue(id);
         return (bool)(await cmd.ExecuteScalarAsync(ct))!;
@@ -871,7 +871,7 @@ public static class GenericCrudEngine
         CancellationToken ct)
     {
         var cols = spec.SelectColumnList;
-        var sql = $"select {cols} from {spec.Table} where tenant_id = public.core_tenant($1) and id = $2 and deleted_at is null" + (forUpdate ? " for update" : string.Empty);
+        var sql = $"select {cols} from {spec.Table} where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 and deleted_at is null" + (forUpdate ? " for update" : string.Empty);
 
         if (!forUpdate && spec.Children.Count > 0)
         {
@@ -926,11 +926,11 @@ public static class GenericCrudEngine
 
         var cols = new List<string>(spec.Fields.Count + 6)
         {
-            "tenant_id", "id", "created_at", "created_by", "updated_at", "updated_by"
+            "company_uuid", "id", "created_at", "created_by", "updated_at", "updated_by"
         };
         foreach (var f in spec.Fields) cols.Add(f.SqlColumn);
 
-        var placeholders = string.Join(", ", Enumerable.Range(1, cols.Count).Select(i => i == 1 ? "public.core_tenant($1)" : $"${i}"));
+        var placeholders = string.Join(", ", Enumerable.Range(1, cols.Count).Select(i => i == 1 ? "public.core_company($1)" : $"${i}"));
         await using var cmd = tx.CreateCommand($"insert into {spec.Table} ({string.Join(", ", cols)}) values ({placeholders})");
         cmd.Parameters.AddWithValue(tx.TenantId);
         cmd.Parameters.AddWithValue(record.Id.Value);
@@ -969,7 +969,7 @@ public static class GenericCrudEngine
         var idParam = spec.Fields.Count + 4;
 
         await using var cmd = tx.CreateCommand(
-            $"update {spec.Table} set {string.Join(", ", sets)} where tenant_id = public.core_tenant(${tenantParam}) and id = ${idParam} and deleted_at is null");
+            $"update {spec.Table} set {string.Join(", ", sets)} where tenant_id = public.core_tenant(${tenantParam}) and company_uuid = public.core_company(${tenantParam}) and id = ${idParam} and deleted_at is null");
         cmd.Parameters.AddWithValue(tx.Now);
         cmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
         for (var i = 0; i < spec.Fields.Count; i++)
@@ -1002,10 +1002,10 @@ public static class GenericCrudEngine
             row.Id ??= Guid.CreateVersion7();
             var cols = new List<string>(child.Fields.Count + 7)
             {
-                "tenant_id", "id", child.ParentColumn, "created_at", "created_by", "updated_at", "updated_by"
+                "company_uuid", "id", child.ParentColumn, "created_at", "created_by", "updated_at", "updated_by"
             };
             foreach (var f in child.Fields) cols.Add(f.SqlColumn);
-            var placeholders = string.Join(", ", Enumerable.Range(1, cols.Count).Select(i => i == 1 ? "public.core_tenant($1)" : $"${i}"));
+            var placeholders = string.Join(", ", Enumerable.Range(1, cols.Count).Select(i => i == 1 ? "public.core_company($1)" : $"${i}"));
 
             await using var cmd = tx.CreateCommand($"insert into {child.Table} ({string.Join(", ", cols)}) values ({placeholders})");
             cmd.Parameters.AddWithValue(tx.TenantId);
@@ -1027,7 +1027,7 @@ public static class GenericCrudEngine
         var toDelete = existing.Where(e => e.Id.HasValue && !keptIds.Contains(e.Id.Value)).Select(e => e.Id!.Value).ToArray();
         if (toDelete.Length > 0)
         {
-            await using var del = tx.CreateCommand($"update {child.Table} set deleted_at = now(), updated_at = now(), updated_by = $3 where tenant_id = public.core_tenant($1) and id = any($2) and deleted_at is null");
+            await using var del = tx.CreateCommand($"update {child.Table} set deleted_at = now(), updated_at = now(), updated_by = $3 where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2) and deleted_at is null");
             del.Parameters.AddWithValue(tx.TenantId);
             del.Parameters.AddWithValue(toDelete);
             del.Parameters.AddWithValue(tx.ActorId);
@@ -1046,7 +1046,7 @@ public static class GenericCrudEngine
                     sets.Add($"{child.Fields[i].SqlColumn} = ${i + 3}");
                 var tenantP = child.Fields.Count + 3;
                 var idP = child.Fields.Count + 4;
-                await using var upd = tx.CreateCommand($"update {child.Table} set {string.Join(", ", sets)} where tenant_id = public.core_tenant(${tenantP}) and id = ${idP} and deleted_at is null");
+                await using var upd = tx.CreateCommand($"update {child.Table} set {string.Join(", ", sets)} where tenant_id = public.core_tenant(${tenantP}) and company_uuid = public.core_company(${tenantP}) and id = ${idP} and deleted_at is null");
                 upd.Parameters.AddWithValue(tx.Now);
                 upd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
                 for (var i = 0; i < child.Fields.Count; i++)

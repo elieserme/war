@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("sales_order_payment");
         table.ToTable("sales_order_payment");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<Guid>("sales_order_id").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("payment_method_id").HasColumnType("uuid").IsRequired();
@@ -24,9 +24,14 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_sales_order_payment");
+        table.HasKey("company_uuid", "id").HasName("pk_sales_order_payment");
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "sales_order_id" }, "ix_sales_order_payment_sales_order_id");
-        table.HasIndex(new[] { "tenant_id", "payment_method_id" }, "ix_sales_order_payment_tenant_id_payment_method_id");
+        table.HasIndex(new[] { "company_uuid", "sales_order_id" }, "ix_sales_order_payment_sales_order_id");
+        table.HasIndex(new[] { "company_uuid", "payment_method_id" }, "ix_sales_order_payment_tenant_id_payment_method_id");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_sales_order_payment_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_sales_order_payment_tenant_company");
     }
 }

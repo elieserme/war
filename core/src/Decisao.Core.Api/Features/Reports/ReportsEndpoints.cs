@@ -709,10 +709,10 @@ public static class ReportsEndpoints
                         then p.promo_price else p.sale_price end,
                    p.kind, p.average_cost, p.id
             from active_product p
-            left join active_product_category c on c.tenant_id = p.tenant_id and c.id = p.category_id
-            left join active_unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
+            left join active_product_category c on c.company_uuid = p.company_uuid and c.id = p.category_id
+            left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
             where p.tenant_id = 
-            """).BindTenant(caller);
+            """).BindTenant(caller, "p.");
 
         if (categoryId.HasValue)
         {
@@ -730,9 +730,9 @@ public static class ReportsEndpoints
             var sqb = new SqlQueryBuilder("""
                 select b.product_id, sum(b.quantity - b.reserved_quantity)
                 from stock_balance b
-                join active_warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id
+                join active_warehouse w on w.company_uuid = b.company_uuid and w.id = b.warehouse_id
                 where b.tenant_id = 
-                """).BindTenant(caller);
+                """).BindTenant(caller, "b.");
             if (storeId.HasValue) sqb.Push(" and w.store_id = ").Bind(storeId.Value);
             else if (caller.HasStoreRestriction) sqb.Push(" and w.store_id = any(").Bind(caller.Access.StoreIds).Push(")");
             sqb.Push(" group by b.product_id");
@@ -782,7 +782,7 @@ public static class ReportsEndpoints
         var filters = new List<string>();
         if (categoryId.HasValue)
         {
-            await using var catCmd = new NpgsqlCommand("select name from active_product_category where tenant_id = public.core_tenant($1) and id = $2", conn);
+            await using var catCmd = new NpgsqlCommand("select name from active_product_category where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn);
             catCmd.Parameters.AddWithValue(caller.CompanyId);
             catCmd.Parameters.AddWithValue(categoryId.Value);
             if (await catCmd.ExecuteScalarAsync(ct) is string catName)
@@ -813,11 +813,11 @@ public static class ReportsEndpoints
         var qb = new SqlQueryBuilder("""
             select p.sku, p.name, coalesce(u.code, 'UN'), w.name, b.quantity, b.reserved_quantity, p.min_stock, p.location
             from stock_balance b
-            join active_product p on p.tenant_id = b.tenant_id and p.id = b.product_id
-            join active_warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id
-            left join active_unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
+            join active_product p on p.company_uuid = b.company_uuid and p.id = b.product_id
+            join active_warehouse w on w.company_uuid = b.company_uuid and w.id = b.warehouse_id
+            left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
             where b.tenant_id = 
-            """).BindTenant(caller);
+            """).BindTenant(caller, "b.");
 
         if (warehouseId.HasValue) qb.Push(" and b.warehouse_id = ").Bind(warehouseId.Value);
         if (caller.HasStoreRestriction) qb.Push(" and w.store_id = any(").Bind(caller.Access.StoreIds).Push(")");
@@ -865,12 +865,12 @@ public static class ReportsEndpoints
             select coalesce(c.name, 'Sem categoria'), p.sku, p.name, coalesce(u.code, 'UN'),
                    sum(b.quantity), sum(b.quantity * b.average_cost)
             from stock_balance b
-            join active_product p on p.tenant_id = b.tenant_id and p.id = b.product_id
-            join active_warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id
-            left join active_product_category c on c.tenant_id = p.tenant_id and c.id = p.category_id
-            left join active_unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
+            join active_product p on p.company_uuid = b.company_uuid and p.id = b.product_id
+            join active_warehouse w on w.company_uuid = b.company_uuid and w.id = b.warehouse_id
+            left join active_product_category c on c.company_uuid = p.company_uuid and c.id = p.category_id
+            left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
             where b.tenant_id = 
-            """).BindTenant(caller).Push(" and b.quantity > 0");
+            """).BindTenant(caller, "b.").Push(" and b.quantity > 0");
 
         if (warehouseId.HasValue) qb.Push(" and b.warehouse_id = ").Bind(warehouseId.Value);
         if (caller.HasStoreRestriction) qb.Push(" and w.store_id = any(").Bind(caller.Access.StoreIds).Push(")");
@@ -921,10 +921,10 @@ public static class ReportsEndpoints
                    m.average_cost_after, m.source_type, m.source_id, m.notes, m.occurred_at,
                    p.sku, p.name, w.name
             from stock_movement m
-            join active_product p on p.tenant_id = m.tenant_id and p.id = m.product_id
-            join active_warehouse w on w.tenant_id = m.tenant_id and w.id = m.warehouse_id
+            join active_product p on p.company_uuid = m.company_uuid and p.id = m.product_id
+            join active_warehouse w on w.company_uuid = m.company_uuid and w.id = m.warehouse_id
             where m.tenant_id = 
-            """).BindTenant(caller)
+            """).BindTenant(caller, "m.")
               .Push(" and m.occurred_at >= ").Bind(startTs)
               .Push(" and m.occurred_at < ").Bind(endTs);
 
@@ -955,7 +955,7 @@ public static class ReportsEndpoints
         {
             var ids = moves.Where(m => m.SrcType == tbl && m.SrcId.HasValue).Select(m => m.SrcId!.Value).Distinct().ToArray();
             if (ids.Length == 0) continue;
-            await using var cmd = new NpgsqlCommand($"select id, code from {tbl} where deleted_at is null and tenant_id = public.core_tenant($1) and id = any($2)", conn);
+            await using var cmd = new NpgsqlCommand($"select id, code from {tbl} where deleted_at is null and tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2)", conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
             cmd.Parameters.AddWithValue(ids);
             await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -1047,17 +1047,17 @@ public static class ReportsEndpoints
             select p.sku, p.name, coalesce(u.code, 'UN'), p.min_stock, p.max_stock,
                    coalesce((select sum(b.quantity - b.reserved_quantity)
                              from stock_balance b
-                             join active_warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id
-                             where b.tenant_id = p.tenant_id and b.product_id = p.id
+                             join active_warehouse w on w.company_uuid = b.company_uuid and w.id = b.warehouse_id
+                             where b.company_uuid = p.company_uuid and b.product_id = p.id
             """);
         if (warehouseId.HasValue) qb.Push(" and b.warehouse_id = ").Bind(warehouseId.Value);
         if (caller.HasStoreRestriction) qb.Push(" and w.store_id = any(").Bind(caller.Access.StoreIds).Push(")");
         qb.Push("""
                    ), 0)
             from active_product p
-            left join active_unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
+            left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
             where p.tenant_id = 
-            """).BindTenant(caller)
+            """).BindTenant(caller, "p.")
               .Push(" and p.active and p.controls_stock and p.kind = 'product' and p.min_stock > 0 order by p.name limit 20000");
 
         var rows = new List<Dictionary<string, string?>>();
@@ -1093,7 +1093,7 @@ public static class ReportsEndpoints
             ?? throw ProblemException.Invalid("countId", "Obrigatório.");
 
         await using (var chk = new NpgsqlCommand(
-            "select 1 from active_inventory_count where tenant_id = public.core_tenant($1) and id = $2", conn))
+            "select 1 from active_inventory_count where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn))
         {
             chk.Parameters.AddWithValue(caller.CompanyId);
             chk.Parameters.AddWithValue(countId);
@@ -1105,9 +1105,9 @@ public static class ReportsEndpoints
         await using var cmd = new NpgsqlCommand("""
             select p.sku, p.barcode, p.name, coalesce(u.code, 'UN'), p.location
             from active_inventory_count_item i
-            join active_product p on p.tenant_id = i.tenant_id and p.id = i.product_id
-            left join active_unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
-            where i.tenant_id = public.core_tenant($1) and i.inventory_count_id = $2
+            join active_product p on p.company_uuid = i.company_uuid and p.id = i.product_id
+            left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
+            where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1) and i.inventory_count_id = $2
             order by p.location nulls last, p.name
             limit 20000
             """, conn);
@@ -1159,10 +1159,10 @@ public static class ReportsEndpoints
             select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount),
                    sum(i.total - i.apportioned_discount - i.quantity * i.unit_cost)
             from active_sales_order o
-            join active_sales_order_item i on i.tenant_id = o.tenant_id and i.sales_order_id = o.id
-            join active_product p on p.tenant_id = i.tenant_id and p.id = i.product_id
+            join active_sales_order_item i on i.company_uuid = o.company_uuid and i.sales_order_id = o.id
+            join active_product p on p.company_uuid = i.company_uuid and p.id = i.product_id
             where o.tenant_id = 
-            """).BindTenant(caller)
+            """).BindTenant(caller, "o.")
               .Push(" and o.status = 'completed' and o.completed_at >= ").Bind(startTs)
               .Push(" and o.completed_at < ").Bind(endTs);
 
@@ -1192,7 +1192,7 @@ public static class ReportsEndpoints
         if (includeZero)
         {
             var zeroQb = new SqlQueryBuilder("select p.id, p.sku, p.name from active_product p where p.tenant_id = ")
-                .BindTenant(caller).Push(" and p.active");
+                .BindTenant(caller, "p.").Push(" and p.active");
             if (categoryId.HasValue)
             {
                 zeroQb.Push(" and p.category_id in ");
@@ -1311,11 +1311,11 @@ public static class ReportsEndpoints
                 select {grpKey}, count(distinct o.id), sum(i.quantity),
                        sum(i.total - i.apportioned_discount), sum(i.quantity * i.unit_cost)
                 from active_sales_order o
-                join active_sales_order_item i on i.tenant_id = o.tenant_id and i.sales_order_id = o.id
-                join active_product p on p.tenant_id = i.tenant_id and p.id = i.product_id
-                left join active_product_category c on c.tenant_id = p.tenant_id and c.id = p.category_id
+                join active_sales_order_item i on i.company_uuid = o.company_uuid and i.sales_order_id = o.id
+                join active_product p on p.company_uuid = i.company_uuid and p.id = i.product_id
+                left join active_product_category c on c.company_uuid = p.company_uuid and c.id = p.category_id
                 where o.tenant_id = 
-                """).BindTenant(caller).Push(" and o.status = 'completed'");
+                """).BindTenant(caller, "o.").Push(" and o.status = 'completed'");
             AppendSalesScope(qb);
             qb.Push(" group by " + grpKey);
 
@@ -1329,10 +1329,10 @@ public static class ReportsEndpoints
             var qb = new SqlQueryBuilder("""
                 select m.id, m.name, count(distinct o.id), sum(pay.amount)
                 from active_sales_order o
-                join active_sales_order_payment pay on pay.tenant_id = o.tenant_id and pay.sales_order_id = o.id
-                join active_payment_method m on m.tenant_id = pay.tenant_id and m.id = pay.payment_method_id
+                join active_sales_order_payment pay on pay.company_uuid = o.company_uuid and pay.sales_order_id = o.id
+                join active_payment_method m on m.company_uuid = pay.company_uuid and m.id = pay.payment_method_id
                 where o.tenant_id = 
-                """).BindTenant(caller).Push(" and o.status = 'completed'");
+                """).BindTenant(caller, "o.").Push(" and o.status = 'completed'");
             AppendSalesScope(qb);
             qb.Push(" group by m.id, m.name");
 
@@ -1349,7 +1349,7 @@ public static class ReportsEndpoints
                 from active_sales_order o
                 left join custom_user u on u.id = o.seller_id
                 where o.tenant_id = 
-                """).BindTenant(caller).Push(" and o.status = 'completed'");
+                """).BindTenant(caller, "o.").Push(" and o.status = 'completed'");
             AppendSalesScope(qb);
 
             var agg = new Dictionary<string, (string Label, long Count, decimal Total, decimal Cost)>(StringComparer.Ordinal);
@@ -1433,7 +1433,7 @@ public static class ReportsEndpoints
             from active_sales_order o
             left join custom_user u on u.id = o.seller_id
             where o.tenant_id = 
-            """).BindTenant(caller)
+            """).BindTenant(caller, "o.")
               .Push(" and o.issue_date >= ").Bind(from)
               .Push(" and o.issue_date <= ").Bind(to);
 
@@ -1464,8 +1464,8 @@ public static class ReportsEndpoints
             await using var pCmd = new NpgsqlCommand("""
                 select p.sales_order_id, m.name
                 from active_sales_order_payment p
-                join active_payment_method m on m.tenant_id = p.tenant_id and m.id = p.payment_method_id
-                where p.tenant_id = public.core_tenant($1) and p.sales_order_id = any($2)
+                join active_payment_method m on m.company_uuid = p.company_uuid and m.id = p.payment_method_id
+                where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.sales_order_id = any($2)
                 order by m.sort_order, m.name
                 """, conn);
             pCmd.Parameters.AddWithValue(caller.CompanyId);
@@ -1517,7 +1517,7 @@ public static class ReportsEndpoints
             select m.user_id, m.commission_percent, u.name
             from membership m
             join custom_user u on u.id = m.user_id
-            where m.tenant_id = public.core_tenant($1)
+            where m.tenant_id = public.core_tenant($1) and m.company_uuid = public.core_company($1)
             """, conn))
         {
             mCmd.Parameters.AddWithValue(caller.CompanyId);
@@ -1545,9 +1545,9 @@ public static class ReportsEndpoints
         var sQb = new SqlQueryBuilder("""
             select o.seller_id, o.id, i.total - i.apportioned_discount, i.commission_percent
             from active_sales_order o
-            join active_sales_order_item i on i.tenant_id = o.tenant_id and i.sales_order_id = o.id
+            join active_sales_order_item i on i.company_uuid = o.company_uuid and i.sales_order_id = o.id
             where o.tenant_id = 
-            """).BindTenant(caller)
+            """).BindTenant(caller, "o.")
               .Push(" and o.status = 'completed' and o.seller_id is not null and o.completed_at >= ").Bind(startTs)
               .Push(" and o.completed_at < ").Bind(endTs);
         if (sellerFilter.HasValue) sQb.Push(" and o.seller_id = ").Bind(sellerFilter.Value);
@@ -1571,9 +1571,9 @@ public static class ReportsEndpoints
         var tQb = new SqlQueryBuilder("""
             select coalesce(i.technician_id, o.technician_id), o.id, i.total
             from active_service_order o
-            join active_service_order_item i on i.tenant_id = o.tenant_id and i.service_order_id = o.id
+            join active_service_order_item i on i.company_uuid = o.company_uuid and i.service_order_id = o.id
             where o.tenant_id = 
-            """).BindTenant(caller)
+            """).BindTenant(caller, "o.")
               .Push(" and o.status = 'delivered' and i.kind = 'service' and coalesce(i.technician_id, o.technician_id) is not null")
               .Push(" and o.delivered_at >= ").Bind(startTs)
               .Push(" and o.delivered_at < ").Bind(endTs);
@@ -1627,7 +1627,7 @@ public static class ReportsEndpoints
             select o.status, count(*), coalesce(sum(o.total), 0)
             from active_service_order o
             where o.tenant_id = 
-            """).BindTenant(caller)
+            """).BindTenant(caller, "o.")
               .Push(" and o.opened_at >= ").Bind(startTs)
               .Push(" and o.opened_at < ").Bind(endTs);
 
@@ -1676,10 +1676,10 @@ public static class ReportsEndpoints
             select i.status, i.due_date, p.name, t.code, i.installment_number, i.installments_count,
                    t.document_number, t.description, i.amount, i.paid_amount
             from active_financial_title t
-            join active_financial_installment i on i.tenant_id = t.tenant_id and i.title_id = t.id
-            left join active_partner p on p.tenant_id = t.tenant_id and p.id = t.partner_id
+            join active_financial_installment i on i.company_uuid = t.company_uuid and i.title_id = t.id
+            left join active_partner p on p.company_uuid = t.company_uuid and p.id = t.partner_id
             where t.tenant_id = 
-            """).BindTenant(caller)
+            """).BindTenant(caller, "t.")
               .Push(" and i.due_date >= ").Bind(from)
               .Push(" and i.due_date <= ").Bind(to);
 
@@ -1730,7 +1730,7 @@ public static class ReportsEndpoints
             throw ProblemException.Invalid("mode", "Use realized ou projected.");
 
         var openQb = new SqlQueryBuilder("select coalesce(sum(a.opening_balance), 0) from active_financial_account a where a.tenant_id = ")
-            .BindTenant(caller);
+            .BindTenant(caller, "a.");
         if (accountId.HasValue) openQb.Push(" and a.id = ").Bind(accountId.Value);
 
         decimal opening;
@@ -1741,7 +1741,7 @@ public static class ReportsEndpoints
             select coalesce(sum(case when t.direction = 'credit' then t.amount else -t.amount end), 0)
             from financial_transaction t
             where t.tenant_id = 
-            """).BindTenant(caller).Push(" and t.transaction_date < ").Bind(from);
+            """).BindTenant(caller, "t.").Push(" and t.transaction_date < ").Bind(from);
         if (accountId.HasValue) beforeQb.Push(" and t.account_id = ").Bind(accountId.Value);
         else beforeQb.Push(" and t.kind <> 'transfer'");
 
@@ -1761,7 +1761,7 @@ public static class ReportsEndpoints
                    sum(case when t.direction = 'debit' then t.amount else 0 end)
             from financial_transaction t
             where t.tenant_id = 
-            """).BindTenant(caller)
+            """).BindTenant(caller, "t.")
               .Push(" and t.transaction_date >= ").Bind(from)
               .Push(" and t.transaction_date <= ").Bind(to);
         if (accountId.HasValue) periodQb.Push(" and t.account_id = ").Bind(accountId.Value);
@@ -1782,8 +1782,8 @@ public static class ReportsEndpoints
             await using var pCmd = new NpgsqlCommand("""
                 select i.due_date, t.kind, sum(i.amount - i.paid_amount)
                 from active_financial_title t
-                join active_financial_installment i on i.tenant_id = t.tenant_id and i.title_id = t.id
-                where t.tenant_id = public.core_tenant($1) and i.status in ('open', 'partial')
+                join active_financial_installment i on i.company_uuid = t.company_uuid and i.title_id = t.id
+                where t.tenant_id = public.core_tenant($1) and t.company_uuid = public.core_company($1) and i.status in ('open', 'partial')
                   and i.due_date >= $2 and i.due_date <= $3
                 group by i.due_date, t.kind
                 """, conn);
@@ -1836,7 +1836,7 @@ public static class ReportsEndpoints
         await using (var cmd = new NpgsqlCommand("""
             select id, coalesce(code, ''), name, kind, dre_group
             from active_financial_category
-            where tenant_id = public.core_tenant($1) and parent_id is not null
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and parent_id is not null
             order by code, name
             """, conn))
         {
@@ -1850,7 +1850,7 @@ public static class ReportsEndpoints
         await using (var cmd = new NpgsqlCommand("""
             select category_id, sum(total_amount)
             from active_financial_title
-            where tenant_id = public.core_tenant($1) and status <> 'cancelled'
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and status <> 'cancelled'
               and coalesce(competence_date, issue_date) between $2 and $3
             group by category_id
             """, conn))
@@ -1869,11 +1869,11 @@ public static class ReportsEndpoints
         await using (var cmd = new NpgsqlCommand("""
             select t.category_id, c.kind, sum(case when t.direction = 'credit' then t.amount else -t.amount end)
             from financial_transaction t
-            join active_financial_category c on c.tenant_id = t.tenant_id and c.id = t.category_id
-            where t.tenant_id = public.core_tenant($1) and t.kind <> 'settlement'
+            join active_financial_category c on c.company_uuid = t.company_uuid and c.id = t.category_id
+            where t.tenant_id = public.core_tenant($1) and t.company_uuid = public.core_company($1) and t.kind <> 'settlement'
               and not exists (
                   select 1 from financial_transaction rev
-                  where rev.tenant_id = public.core_tenant($1) and rev.id = t.reversal_of and rev.kind = 'settlement'
+                  where rev.tenant_id = public.core_tenant($1) and rev.company_uuid = public.core_company($1) and rev.id = t.reversal_of and rev.kind = 'settlement'
               )
               and t.transaction_date between $2 and $3
             group by t.category_id, c.kind
@@ -1949,9 +1949,9 @@ public static class ReportsEndpoints
         await using var cmd = new NpgsqlCommand("""
             select coalesce(p.name, 'Sem parceiro'), i.due_date, i.amount - i.paid_amount
             from active_financial_title t
-            join active_financial_installment i on i.tenant_id = t.tenant_id and i.title_id = t.id
-            left join active_partner p on p.tenant_id = t.tenant_id and p.id = t.partner_id
-            where t.tenant_id = public.core_tenant($1) and i.status in ('open', 'partial') and t.kind = $2 and i.due_date < $3
+            join active_financial_installment i on i.company_uuid = t.company_uuid and i.title_id = t.id
+            left join active_partner p on p.company_uuid = t.company_uuid and p.id = t.partner_id
+            where t.tenant_id = public.core_tenant($1) and t.company_uuid = public.core_company($1) and i.status in ('open', 'partial') and t.kind = $2 and i.due_date < $3
             """, conn);
         cmd.Parameters.AddWithValue(caller.CompanyId);
         cmd.Parameters.AddWithValue(kind);
@@ -2001,7 +2001,7 @@ public static class ReportsEndpoints
         Guid storeId, operatorId;
         decimal openingAmount;
         await using (var sCmd = new NpgsqlCommand(
-            "select store_id, operator_id, opening_amount from cash_session where tenant_id = public.core_tenant($1) and id = $2", conn))
+            "select store_id, operator_id, opening_amount from cash_session where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn))
         {
             sCmd.Parameters.AddWithValue(caller.CompanyId);
             sCmd.Parameters.AddWithValue(sessionId);
@@ -2021,9 +2021,9 @@ public static class ReportsEndpoints
         await using var cmd = new NpgsqlCommand("""
             select pm.name, coalesce(sum(p.amount), 0)
             from active_sales_order_payment p
-            join active_sales_order o on o.tenant_id = p.tenant_id and o.id = p.sales_order_id
-            join active_payment_method pm on pm.tenant_id = p.tenant_id and pm.id = p.payment_method_id
-            where p.tenant_id = public.core_tenant($1) and o.cash_session_id = $2 and o.status = 'completed'
+            join active_sales_order o on o.company_uuid = p.company_uuid and o.id = p.sales_order_id
+            join active_payment_method pm on pm.company_uuid = p.company_uuid and pm.id = p.payment_method_id
+            where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and o.cash_session_id = $2 and o.status = 'completed'
             group by pm.id, pm.name, pm.sort_order
             order by pm.sort_order, pm.name
             """, conn);
@@ -2050,7 +2050,7 @@ public static class ReportsEndpoints
         await using var cmd = new NpgsqlCommand("""
             select code, issue_date, coalesce(customer_name, 'Consumidor Final'), subtotal, discount_amount, total
             from active_sales_order
-            where tenant_id = public.core_tenant($1) and status = 'completed' and issue_date >= $2 and issue_date <= $3
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and status = 'completed' and issue_date >= $2 and issue_date <= $3
             order by issue_date, code
             limit 20000
             """, conn);
@@ -2080,8 +2080,8 @@ public static class ReportsEndpoints
         await using var cmd = new NpgsqlCommand("""
             select t.code, t.kind, t.description, i.due_date, i.status, i.amount, i.paid_amount
             from active_financial_installment i
-            join active_financial_title t on t.tenant_id = i.tenant_id and t.id = i.title_id
-            where i.tenant_id = public.core_tenant($1) and i.due_date >= $2 and i.due_date <= $3
+            join active_financial_title t on t.company_uuid = i.company_uuid and t.id = i.title_id
+            where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1) and i.due_date >= $2 and i.due_date <= $3
             order by i.due_date, t.code
             limit 20000
             """, conn);
@@ -2112,8 +2112,8 @@ public static class ReportsEndpoints
         await using var cmd = new NpgsqlCommand("""
             select coalesce(c.dre_group, 'other'), c.name, c.kind, coalesce(sum(t.amount), 0)
             from financial_transaction t
-            join active_financial_category c on c.tenant_id = t.tenant_id and c.id = t.category_id
-            where t.tenant_id = public.core_tenant($1) and t.reversed_at is null and t.transaction_date >= $2 and t.transaction_date <= $3
+            join active_financial_category c on c.company_uuid = t.company_uuid and c.id = t.category_id
+            where t.tenant_id = public.core_tenant($1) and t.company_uuid = public.core_company($1) and t.reversed_at is null and t.transaction_date >= $2 and t.transaction_date <= $3
             group by c.dre_group, c.name, c.kind
             order by c.kind desc, c.name
             """, conn);

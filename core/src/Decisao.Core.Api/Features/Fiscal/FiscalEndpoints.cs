@@ -64,7 +64,7 @@ public static class FiscalEndpoints
                        certificate_subject, certificate_cnpj, certificate_issuer, certificate_serial,
                        certificate_thumbprint, certificate_valid_from, certificate_valid_until, certificate_uploaded_at
                 from fiscal_settings
-                where tenant_id = public.core_tenant($1)
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
 
@@ -114,14 +114,14 @@ public static class FiscalEndpoints
         await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var cmd = tx.CreateCommand("""
             insert into fiscal_settings (
-                tenant_id, nfe_enabled, nfe_environment, nfe_series, nfe_next_number_homologacao, nfe_next_number_producao,
+                company_uuid, nfe_enabled, nfe_environment, nfe_series, nfe_next_number_homologacao, nfe_next_number_producao,
                 nfe_operation_nature, nfe_cfop_internal, nfe_cfop_interstate, nfe_additional_info,
                 nfce_enabled, nfce_environment, nfce_series, nfce_next_number_homologacao, nfce_next_number_producao,
                 nfce_csc_id, nfce_csc_sealed,
                 nfse_enabled, nfse_environment, nfse_national_code, nfse_municipal_code, nfse_iss_rate, nfse_special_regime,
                 created_at, created_by, updated_at, updated_by)
-            values (public.core_tenant($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $24, $25)
-            on conflict (tenant_id) do update set
+            values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $24, $25)
+            on conflict (company_uuid) do update set
                 nfe_enabled = excluded.nfe_enabled,
                 nfe_environment = excluded.nfe_environment,
                 nfe_series = excluded.nfe_series,
@@ -220,11 +220,11 @@ public static class FiscalEndpoints
         await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var cmd = tx.CreateCommand("""
             insert into fiscal_settings (
-                tenant_id, certificate_subject, certificate_cnpj, certificate_issuer, certificate_serial,
+                company_uuid, certificate_subject, certificate_cnpj, certificate_issuer, certificate_serial,
                 certificate_thumbprint, certificate_valid_from, certificate_valid_until, certificate_uploaded_at,
                 created_at, created_by, updated_at, updated_by)
-            values (public.core_tenant($1), $2, $3, $4, $5, $6, $7, $8, $9, $9, $10, $9, $10)
-            on conflict (tenant_id) do update set
+            values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $9, $9, $10, $9, $10)
+            on conflict (company_uuid) do update set
                 certificate_subject = excluded.certificate_subject,
                 certificate_cnpj = excluded.certificate_cnpj,
                 certificate_issuer = excluded.certificate_issuer,
@@ -262,7 +262,7 @@ public static class FiscalEndpoints
                 certificate_serial = null, certificate_thumbprint = null, certificate_valid_from = null,
                 certificate_valid_until = null, certificate_uploaded_at = null,
                 updated_at = $1, updated_by = $2
-            where tenant_id = public.core_tenant($3)
+            where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3)
             """);
         cmd.Parameters.AddWithValue(tx.Now);
         cmd.Parameters.AddWithValue(caller.UserId);

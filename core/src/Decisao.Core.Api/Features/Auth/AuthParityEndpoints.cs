@@ -208,7 +208,7 @@ public static class AuthParityEndpoints
             var alreadyMember = await db.GlobalAsync(async (conn, ct2) =>
             {
                 await using var cmd = new NpgsqlCommand(
-                    "select exists (select 1 from public.user_company where user_id = $1 and tenant_id = public.core_tenant($2) and company_id = $2)", conn);
+                    "select exists (select 1 from public.user_company where user_id = $1 and tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and company_id = $2)", conn);
                 cmd.Parameters.AddWithValue(existing.Id);
                 cmd.Parameters.AddWithValue(invitation.CompanyId);
                 return (bool)(await cmd.ExecuteScalarAsync(ct2))!;
@@ -263,7 +263,7 @@ public static class AuthParityEndpoints
                 await using var rCmd = tx.CreateCommand("""
                     select id, code, name
                     from active_role
-                    where tenant_id = public.core_tenant($1) and id = any($2)
+                    where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2)
                     order by code
                     """);
                 rCmd.Parameters.AddWithValue(invitation.CompanyId);
@@ -279,7 +279,7 @@ public static class AuthParityEndpoints
                 await using var sCmd = tx.CreateCommand("""
                     select id
                     from active_store
-                    where tenant_id = public.core_tenant($1) and id = any($2)
+                    where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2)
                     order by id
                     """);
                 sCmd.Parameters.AddWithValue(invitation.CompanyId);
@@ -291,8 +291,8 @@ public static class AuthParityEndpoints
 
             var membershipId = Guid.CreateVersion7();
             await using (var mCmd = tx.CreateCommand("""
-                insert into membership (tenant_id, id, created_at, created_by, updated_at, updated_by, user_id, status, is_owner, commission_percent, joined_at)
-                values (public.core_tenant($1), $2, $3, $4, $3, $4, $5, 'active', false, 0, $3)
+                insert into membership (company_uuid, id, created_at, created_by, updated_at, updated_by, user_id, status, is_owner, commission_percent, joined_at)
+                values (public.core_company($1), $2, $3, $4, $3, $4, $5, 'active', false, 0, $3)
                 """))
             {
                 mCmd.Parameters.AddWithValue(invitation.CompanyId);
@@ -306,8 +306,8 @@ public static class AuthParityEndpoints
             if (roles.Count > 0)
             {
                 await using var mrCmd = tx.CreateCommand("""
-                    insert into membership_role (tenant_id, membership_id, role_id)
-                    select public.core_tenant($1), $2, unnest($3::uuid[])
+                    insert into membership_role (company_uuid, membership_id, role_id)
+                    select public.core_company($1), $2, unnest($3::uuid[])
                     on conflict do nothing
                     """);
                 mrCmd.Parameters.AddWithValue(invitation.CompanyId);
@@ -319,8 +319,8 @@ public static class AuthParityEndpoints
             if (stores.Count > 0)
             {
                 await using var msCmd = tx.CreateCommand("""
-                    insert into membership_store (tenant_id, membership_id, store_id)
-                    select public.core_tenant($1), $2, unnest($3::uuid[])
+                    insert into membership_store (company_uuid, membership_id, store_id)
+                    select public.core_company($1), $2, unnest($3::uuid[])
                     on conflict do nothing
                     """);
                 msCmd.Parameters.AddWithValue(invitation.CompanyId);
@@ -1236,7 +1236,7 @@ public static class AuthParityEndpoints
 
             Guid? membershipId;
             await using (var mCmd = tx.CreateCommand(
-                "select id from membership where tenant_id = public.core_tenant($1) and user_id = $2 limit 1"))
+                "select id from membership where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and user_id = $2 limit 1"))
             {
                 mCmd.Parameters.AddWithValue(caller.CompanyId);
                 mCmd.Parameters.AddWithValue(user.Id);
@@ -1377,7 +1377,7 @@ public static class AuthParityEndpoints
 
         Guid membershipId;
         await using (var mCmd = tx.CreateCommand(
-            "select membership_id from public.user_company where user_id = $1 and tenant_id = public.core_tenant($2) and company_id = $2 and status = 'active'"))
+            "select membership_id from public.user_company where user_id = $1 and tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and company_id = $2 and status = 'active'"))
         {
             mCmd.Parameters.AddWithValue(userId);
             mCmd.Parameters.AddWithValue(companyId);
@@ -2664,7 +2664,7 @@ internal static class AuthParitySupport
             select p.name, p.max_users
             from public.subscription s
             join public.plan p on p.id = s.plan_id
-            where s.tenant_id = public.core_tenant($1) and s.company_id = $1
+            where s.tenant_id = public.core_tenant($1) and s.company_uuid = public.core_company($1) and s.company_id = $1
             for update of s
             """))
         {
@@ -2681,8 +2681,8 @@ internal static class AuthParitySupport
 
         long usersCount;
         await using (var countCmd = tx.CreateCommand("""
-            select (select count(*) from membership m where m.tenant_id = public.core_tenant($1) and m.status = 'active')
-                 + (select count(*) from public.invitation i where i.tenant_id = public.core_tenant($1) and i.company_id = $1 and i.status = 'pending' and i.expires_at > $2)
+            select (select count(*) from membership m where m.tenant_id = public.core_tenant($1) and m.company_uuid = public.core_company($1) and m.status = 'active')
+                 + (select count(*) from public.invitation i where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1) and i.company_id = $1 and i.status = 'pending' and i.expires_at > $2)
             """))
         {
             countCmd.Parameters.AddWithValue(companyId);

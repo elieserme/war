@@ -79,8 +79,8 @@ public static class CompanySeeder
                 ownerRoleId = id;
 
             var cmd = new NpgsqlBatchCommand("""
-                insert into role (tenant_id, id, created_at, created_by, updated_at, updated_by, code, name, description, is_system, permission_codes)
-                values (public.core_tenant($1), $2, $3, $4, $3, $4, $5, $6, $7, true, $8)
+                insert into role (company_uuid, id, created_at, created_by, updated_at, updated_by, code, name, description, is_system, permission_codes)
+                values (public.core_company($1), $2, $3, $4, $3, $4, $5, $6, $7, true, $8)
                 """);
             cmd.Parameters.AddWithValue(companyId);
             cmd.Parameters.AddWithValue(id);
@@ -96,8 +96,8 @@ public static class CompanySeeder
         foreach (var u in Units)
         {
             var cmd = new NpgsqlBatchCommand("""
-                insert into unit (tenant_id, id, created_at, created_by, updated_at, updated_by, code, description, decimals)
-                values (public.core_tenant($1), $2, $3, $4, $3, $4, $5, $6, $7)
+                insert into unit (company_uuid, id, created_at, created_by, updated_at, updated_by, code, description, decimals)
+                values (public.core_company($1), $2, $3, $4, $3, $4, $5, $6, $7)
                 """);
             cmd.Parameters.AddWithValue(companyId);
             cmd.Parameters.AddWithValue(Guid.CreateVersion7());
@@ -115,8 +115,8 @@ public static class CompanySeeder
             var id = Guid.CreateVersion7();
             accounts[kind] = id;
             var cmd = new NpgsqlBatchCommand("""
-                insert into financial_account (tenant_id, id, created_at, created_by, updated_at, updated_by, name, kind, opening_balance, opening_date, current_balance)
-                values (public.core_tenant($1), $2, $3, $4, $3, $4, $5, $6, 0.00, $7, 0.00)
+                insert into financial_account (company_uuid, id, created_at, created_by, updated_at, updated_by, name, kind, opening_balance, opening_date, current_balance)
+                values (public.core_company($1), $2, $3, $4, $3, $4, $5, $6, 0.00, $7, 0.00)
                 """);
             cmd.Parameters.AddWithValue(companyId);
             cmd.Parameters.AddWithValue(id);
@@ -139,9 +139,9 @@ public static class CompanySeeder
                 _ => null
             };
             var cmd = new NpgsqlBatchCommand("""
-                insert into payment_method (tenant_id, id, created_at, created_by, updated_at, updated_by, name, kind, financial_account_id,
+                insert into payment_method (company_uuid, id, created_at, created_by, updated_at, updated_by, name, kind, financial_account_id,
                     fee_percent, days_to_settle, max_installments, generates_receivable, allows_change, available_in_pos, sort_order, active)
-                values (public.core_tenant($1), $2, $3, $4, $3, $4, $5, $6, $7, 0.0000, $8, $9, $10, $11, true, $12, true)
+                values (public.core_company($1), $2, $3, $4, $3, $4, $5, $6, $7, 0.0000, $8, $9, $10, $11, true, $12, true)
                 """);
             cmd.Parameters.AddWithValue(companyId);
             cmd.Parameters.AddWithValue(Guid.CreateVersion7());
@@ -161,8 +161,8 @@ public static class CompanySeeder
         foreach (var (name, installments) in PaymentTerms)
         {
             var cmd = new NpgsqlBatchCommand("""
-                insert into payment_term (tenant_id, id, created_at, created_by, updated_at, updated_by, name, installments, active)
-                values (public.core_tenant($1), $2, $3, $4, $3, $4, $5, $6, true)
+                insert into payment_term (company_uuid, id, created_at, created_by, updated_at, updated_by, name, installments, active)
+                values (public.core_company($1), $2, $3, $4, $3, $4, $5, $6, true)
                 """);
             cmd.Parameters.AddWithValue(companyId);
             cmd.Parameters.AddWithValue(Guid.CreateVersion7());
@@ -179,8 +179,8 @@ public static class CompanySeeder
             var id = Guid.CreateVersion7();
             roots[code] = (id, kind);
             var cmd = new NpgsqlBatchCommand("""
-                insert into financial_category (tenant_id, id, created_at, created_by, updated_at, updated_by, parent_id, code, name, kind, dre_group, is_system, active)
-                values (public.core_tenant($1), $2, $3, $4, $3, $4, null, $5, $6, $7, null, true, true)
+                insert into financial_category (company_uuid, id, created_at, created_by, updated_at, updated_by, parent_id, code, name, kind, dre_group, is_system, active)
+                values (public.core_company($1), $2, $3, $4, $3, $4, null, $5, $6, $7, null, true, true)
                 """);
             cmd.Parameters.AddWithValue(companyId);
             cmd.Parameters.AddWithValue(id);
@@ -196,8 +196,8 @@ public static class CompanySeeder
         {
             var parent = roots[rootCode];
             var cmd = new NpgsqlBatchCommand("""
-                insert into financial_category (tenant_id, id, created_at, created_by, updated_at, updated_by, parent_id, code, name, kind, dre_group, is_system, active)
-                values (public.core_tenant($1), $2, $3, $4, $3, $4, $5, $6, $7, $8, $9, true, true)
+                insert into financial_category (company_uuid, id, created_at, created_by, updated_at, updated_by, parent_id, code, name, kind, dre_group, is_system, active)
+                values (public.core_company($1), $2, $3, $4, $3, $4, $5, $6, $7, $8, $9, true, true)
                 """);
             cmd.Parameters.AddWithValue(companyId);
             cmd.Parameters.AddWithValue(Guid.CreateVersion7());
@@ -214,8 +214,8 @@ public static class CompanySeeder
         foreach (var (key, prefix) in Sequences)
         {
             var cmd = new NpgsqlBatchCommand("""
-                insert into document_sequence (tenant_id, key, prefix, padding, next_value)
-                values (public.core_tenant($1), $2, $3, 6, 1)
+                insert into document_sequence (company_uuid, key, prefix, padding, next_value)
+                values (public.core_company($1), $2, $3, 6, 1)
                 """);
             cmd.Parameters.AddWithValue(companyId);
             cmd.Parameters.AddWithValue(key);
@@ -225,8 +225,8 @@ public static class CompanySeeder
 
         var storeId = Guid.CreateVersion7();
         var storeCmd = new NpgsqlBatchCommand("""
-            insert into store (tenant_id, id, created_at, created_by, updated_at, updated_by, name, cnpj, is_headquarters)
-            values (public.core_tenant($1), $2, $3, $4, $3, $4, 'MATRIZ', $5, true)
+            insert into store (company_uuid, id, created_at, created_by, updated_at, updated_by, name, cnpj, is_headquarters)
+            values (public.core_company($1), $2, $3, $4, $3, $4, 'MATRIZ', $5, true)
             """);
         storeCmd.Parameters.AddWithValue(companyId);
         storeCmd.Parameters.AddWithValue(storeId);
@@ -236,8 +236,8 @@ public static class CompanySeeder
         batch.BatchCommands.Add(storeCmd);
 
         var whCmd = new NpgsqlBatchCommand("""
-            insert into warehouse (tenant_id, id, created_at, created_by, updated_at, updated_by, store_id, code, name, is_default, allow_sale, active)
-            values (public.core_tenant($1), $2, $3, $4, $3, $4, $5, 'D01', 'Principal', true, true, true)
+            insert into warehouse (company_uuid, id, created_at, created_by, updated_at, updated_by, store_id, code, name, is_default, allow_sale, active)
+            values (public.core_company($1), $2, $3, $4, $3, $4, $5, 'D01', 'Principal', true, true, true)
             """);
         whCmd.Parameters.AddWithValue(companyId);
         whCmd.Parameters.AddWithValue(Guid.CreateVersion7());

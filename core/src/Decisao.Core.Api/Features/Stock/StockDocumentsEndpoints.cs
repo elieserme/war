@@ -379,7 +379,7 @@ public static class StockDocumentsEndpoints
     private static async Task<Dictionary<Guid, decimal>> LoadWarehouseBalancesAsync(DbWriteTx tx, Guid warehouseId, CancellationToken ct)
     {
         var map = new Dictionary<Guid, decimal>();
-        await using var cmd = tx.CreateCommand("select product_id, quantity from stock_balance where tenant_id = public.core_tenant($1) and warehouse_id = $2");
+        await using var cmd = tx.CreateCommand("select product_id, quantity from stock_balance where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and warehouse_id = $2");
         cmd.Parameters.AddWithValue(tx.TenantId);
         cmd.Parameters.AddWithValue(warehouseId);
         await using var r = await cmd.ExecuteReaderAsync(ct);

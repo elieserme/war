@@ -8,7 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("payment_method");
         table.ToTable("payment_method");
-        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired();
+        table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<string>("name").HasColumnType("character varying(255)").IsRequired();
         table.Property<string>("kind").HasColumnType("character varying(30)").IsRequired();
@@ -25,9 +25,14 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
-        table.HasKey("tenant_id", "id").HasName("pk_payment_method");
+        table.HasKey("company_uuid", "id").HasName("pk_payment_method");
         table.ToTable(t => t.HasCheckConstraint("ck_payment_method_kind", "(kind in ('cash', 'pix', 'debit_card', 'credit_card', 'bank_slip', 'bank_transfer', 'store_credit', 'voucher', 'other'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "financial_account_id" }, "ix_payment_method_tenant_id_financial_account_id");
+        table.HasIndex(new[] { "company_uuid", "financial_account_id" }, "ix_payment_method_tenant_id_financial_account_id");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
+        table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_payment_method_tenant_company");
+        table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
+            .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("fk_payment_method_tenant_company");
     }
 }

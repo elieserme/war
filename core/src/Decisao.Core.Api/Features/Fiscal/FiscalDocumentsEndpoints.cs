@@ -41,7 +41,7 @@ public static class FiscalDocumentsEndpoints
 
         var (items, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            var where = new List<string> { "tenant_id = public.core_tenant($1)" };
+            var where = new List<string> { "tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)" };
             var args = new List<object> { caller.CompanyId };
             if (!string.IsNullOrEmpty(kind))
             {
@@ -109,7 +109,7 @@ public static class FiscalDocumentsEndpoints
         var (xmlPath, kind, number) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             await using var cmd = new NpgsqlCommand(
-                "select xml_path, kind, coalesce(number, id::text) from fiscal_document where tenant_id = public.core_tenant($1) and id = $2",
+                "select xml_path, kind, coalesce(number, id::text) from fiscal_document where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2",
                 conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
             cmd.Parameters.AddWithValue(id);
@@ -139,8 +139,8 @@ public static class FiscalDocumentsEndpoints
                        fd.environment, fd.status, coalesce(fd.customer_name, 'Consumidor'), fd.amount, fd.source_code,
                        c.legal_name, c.id
                 from fiscal_document fd
-                join company c on c.tenant_id = fd.tenant_id
-                where fd.tenant_id = public.core_tenant($1) and fd.id = $2
+                join company c on c.company_uuid = fd.company_uuid
+                where fd.tenant_id = public.core_tenant($1) and fd.company_uuid = public.core_company($1) and fd.id = $2
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
             cmd.Parameters.AddWithValue(id);
@@ -267,10 +267,10 @@ public static class FiscalDocumentsEndpoints
         await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var insertCmd = tx.CreateCommand("""
             insert into fiscal_document (
-                tenant_id, id, kind, environment, source_type, source_id, source_code, status,
+                company_uuid, id, kind, environment, source_type, source_id, source_code, status,
                 series, number, access_key, verification_code, customer_name, amount, request, messages,
                 issued_at, authorized_at, xml_path, pdf_path, created_at, created_by, updated_at, updated_by)
-            values (public.core_tenant($1), $2, $3, $4, 'sales_order', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15::jsonb,
+            values (public.core_company($1), $2, $3, $4, 'sales_order', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15::jsonb,
                     $16, $17, $18, $19, $16, $20, $16, $20)
             """);
         insertCmd.Parameters.AddWithValue(caller.CompanyId);
@@ -324,10 +324,10 @@ public static class FiscalDocumentsEndpoints
                        coalesce(fs.nfse_enabled, false), coalesce(fs.nfse_environment, 'homologacao'),
                        fs.nfse_municipal_code, fs.nfse_national_code, coalesce(fs.nfse_iss_rate, 2.00)
                 from active_service_order so
-                join active_partner p on p.tenant_id = so.tenant_id and p.id = so.customer_id
-                join company c on c.tenant_id = so.tenant_id
-                left join fiscal_settings fs on fs.tenant_id = so.tenant_id
-                where so.tenant_id = public.core_tenant($1) and so.id = $2
+                join active_partner p on p.company_uuid = so.company_uuid and p.id = so.customer_id
+                join company c on c.company_uuid = so.company_uuid
+                left join fiscal_settings fs on fs.company_uuid = so.company_uuid
+                where so.tenant_id = public.core_tenant($1) and so.company_uuid = public.core_company($1) and so.id = $2
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
             cmd.Parameters.AddWithValue(id);
@@ -418,10 +418,10 @@ public static class FiscalDocumentsEndpoints
         await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var insertCmd = tx.CreateCommand("""
             insert into fiscal_document (
-                tenant_id, id, kind, environment, source_type, source_id, source_code, status,
+                company_uuid, id, kind, environment, source_type, source_id, source_code, status,
                 series, number, verification_code, customer_name, amount, request, messages,
                 issued_at, authorized_at, xml_path, pdf_path, created_at, created_by, updated_at, updated_by)
-            values (public.core_tenant($1), $2, 'nfse', $3, 'service_order', $4, $5, $6, 'RPS', $7, $8, $9, $10, $11::jsonb, $12::jsonb,
+            values (public.core_company($1), $2, 'nfse', $3, 'service_order', $4, $5, $6, 'RPS', $7, $8, $9, $10, $11::jsonb, $12::jsonb,
                     $13, $14, $15, $16, $13, $17, $13, $17)
             """);
         insertCmd.Parameters.AddWithValue(caller.CompanyId);
@@ -464,8 +464,8 @@ public static class FiscalDocumentsEndpoints
             await using var cmd = new NpgsqlCommand("""
                 select fd.kind, fd.environment, fd.status, fd.access_key, fd.verification_code, c.state
                 from fiscal_document fd
-                join company c on c.tenant_id = fd.tenant_id
-                where fd.tenant_id = public.core_tenant($1) and fd.id = $2
+                join company c on c.company_uuid = fd.company_uuid
+                where fd.tenant_id = public.core_tenant($1) and fd.company_uuid = public.core_company($1) and fd.id = $2
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
             cmd.Parameters.AddWithValue(id);
@@ -522,7 +522,7 @@ public static class FiscalDocumentsEndpoints
                 messages = $5::jsonb,
                 updated_at = $3,
                 updated_by = $6
-            where tenant_id = public.core_tenant($7) and id = $8
+            where tenant_id = public.core_tenant($7) and company_uuid = public.core_company($7) and id = $8
             """);
         cmd.Parameters.AddWithValue(approved ? "cancelled" : "authorized");
         cmd.Parameters.AddWithValue(req.Reason.Trim());
@@ -556,10 +556,10 @@ public static class FiscalDocumentsEndpoints
         {
             await using var cmd = new NpgsqlCommand("""
                 select fd.kind, fd.environment, fd.status, fd.access_key, c.state,
-                       coalesce((select max(sequence) from fiscal_event where tenant_id = fd.tenant_id and document_id = fd.id and kind = 'correction'), 0)
+                       coalesce((select max(sequence) from fiscal_event where company_uuid = fd.company_uuid and document_id = fd.id and kind = 'correction'), 0)
                 from fiscal_document fd
-                join company c on c.tenant_id = fd.tenant_id
-                where fd.tenant_id = public.core_tenant($1) and fd.id = $2
+                join company c on c.company_uuid = fd.company_uuid
+                where fd.tenant_id = public.core_tenant($1) and fd.company_uuid = public.core_company($1) and fd.id = $2
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
             cmd.Parameters.AddWithValue(id);
@@ -602,9 +602,9 @@ public static class FiscalDocumentsEndpoints
         await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var cmd = tx.CreateCommand("""
             insert into fiscal_event (
-                tenant_id, id, kind, environment, document_id, sequence, model, text, status, protocol,
+                company_uuid, id, kind, environment, document_id, sequence, model, text, status, protocol,
                 messages, created_at, created_by, updated_at, updated_by)
-            values (public.core_tenant($1), $2, 'correction', $3, $4, $5, 55, $6, $7, $8, $9::jsonb, $10, $11, $10, $11)
+            values (public.core_company($1), $2, 'correction', $3, $4, $5, 55, $6, $7, $8, $9::jsonb, $10, $11, $10, $11)
             """);
         cmd.Parameters.AddWithValue(caller.CompanyId);
         cmd.Parameters.AddWithValue(eventId);
@@ -650,7 +650,7 @@ public static class FiscalDocumentsEndpoints
                        case when $2 = 65 then coalesce(fs.nfce_environment, 'homologacao')
                             else coalesce(fs.nfe_environment, 'homologacao') end
                 from company c
-                left join fiscal_settings fs on fs.tenant_id = c.tenant_id
+                left join fiscal_settings fs on fs.company_uuid = c.company_uuid
                 where c.id = $1
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
@@ -685,9 +685,9 @@ public static class FiscalDocumentsEndpoints
         await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var cmd = tx.CreateCommand("""
             insert into fiscal_event (
-                tenant_id, id, kind, environment, model, series, number_start, number_end, year,
+                company_uuid, id, kind, environment, model, series, number_start, number_end, year,
                 text, status, protocol, messages, created_at, created_by, updated_at, updated_by)
-            values (public.core_tenant($1), $2, 'inutilization', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $13, $14)
+            values (public.core_company($1), $2, 'inutilization', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $13, $14)
             """);
         cmd.Parameters.AddWithValue(caller.CompanyId);
         cmd.Parameters.AddWithValue(eventId);
@@ -723,7 +723,7 @@ public static class FiscalDocumentsEndpoints
 
         var (items, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            var where = new List<string> { "tenant_id = public.core_tenant($1)" };
+            var where = new List<string> { "tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)" };
             var args = new List<object> { caller.CompanyId };
             if (!string.IsNullOrEmpty(kind))
             {
@@ -816,7 +816,7 @@ public static class FiscalDocumentsEndpoints
                    coalesce(fs.nfce_next_number_homologacao, 1), coalesce(fs.nfce_next_number_producao, 1),
                    fs.nfce_csc_id, fs.nfce_csc_sealed
             from company c
-            left join fiscal_settings fs on fs.tenant_id = c.tenant_id
+            left join fiscal_settings fs on fs.company_uuid = c.company_uuid
             where c.id = $1
             for update of c
             """);
@@ -874,7 +874,7 @@ public static class FiscalDocumentsEndpoints
         await using var saleCmd = tx.CreateCommand("""
             select code, status, customer_name, customer_document, total, notes
             from active_sales_order
-            where tenant_id = public.core_tenant($1) and id = $2
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
             """);
         saleCmd.Parameters.AddWithValue(caller.CompanyId);
         saleCmd.Parameters.AddWithValue(saleId);
@@ -901,9 +901,9 @@ public static class FiscalDocumentsEndpoints
             select p.sku, soi.description, p.ncm, p.cfop_default, coalesce(soi.unit_code, u.code, 'UN'),
                    soi.quantity, soi.unit_price, soi.discount_amount, coalesce(p.origin, 0), p.cst_csosn
             from active_sales_order_item soi
-            join active_product p on p.tenant_id = soi.tenant_id and p.id = soi.product_id
-            left join active_unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
-            where soi.tenant_id = public.core_tenant($1) and soi.sales_order_id = $2
+            join active_product p on p.company_uuid = soi.company_uuid and p.id = soi.product_id
+            left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
+            where soi.tenant_id = public.core_tenant($1) and soi.company_uuid = public.core_company($1) and soi.sales_order_id = $2
             order by soi.line
             """);
         itemsCmd.Parameters.AddWithValue(caller.CompanyId);
@@ -939,9 +939,9 @@ public static class FiscalDocumentsEndpoints
             _ => "nfe_next_number_homologacao"
         };
         await using var bumpCmd = tx.CreateCommand($"""
-            insert into fiscal_settings (tenant_id, {seqColumn}, created_at, created_by, updated_at, updated_by)
-            values (public.core_tenant($1), $2, $3, $4, $3, $4)
-            on conflict (tenant_id) do update set {seqColumn} = excluded.{seqColumn}, updated_at = $3, updated_by = $4
+            insert into fiscal_settings (company_uuid, {seqColumn}, created_at, created_by, updated_at, updated_by)
+            values (public.core_company($1), $2, $3, $4, $3, $4)
+            on conflict (company_uuid) do update set {seqColumn} = excluded.{seqColumn}, updated_at = $3, updated_by = $4
             """);
         bumpCmd.Parameters.AddWithValue(caller.CompanyId);
         bumpCmd.Parameters.AddWithValue(nextNumber + 1);
@@ -1008,7 +1008,7 @@ public static class FiscalDocumentsEndpoints
                        access_key, verification_code, link_url, customer_name, amount, messages::text,
                        xml_path, pdf_path, issued_at, authorized_at, cancel_reason, cancelled_at, created_at
                 from fiscal_document
-                where tenant_id = public.core_tenant($1) and id = $2
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
                 """, conn);
             cmd.Parameters.AddWithValue(tenantId);
             cmd.Parameters.AddWithValue(id);
