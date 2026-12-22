@@ -13,7 +13,15 @@ permissions:
 
 jobs:
   core:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04-arm
+            rid: linux-arm64
+          - runner: ubuntu-24.04
+            rid: linux-x64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     defaults:
       run:
@@ -26,10 +34,14 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
+      - name: Install verified Typst CLI
+        run: |
+          sh docker/install-typst.sh "$(uname -m)" "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - run: dotnet tool restore
       - run: dotnet build Decisao.Core.slnx -c Release
       - run: dotnet ef migrations has-pending-model-changes --project src/Decisao.Core.Migrations --configuration Release --no-build
       - name: Run complete Core API test suite
         run: dotnet test tests/Decisao.Core.Api.Tests -c Release --no-build
       - run: docker compose config --quiet
-      - run: dotnet publish src/Decisao.Core.Api -c Release -r linux-x64
+      - run: dotnet publish src/Decisao.Core.Api -c Release -r ${{ matrix.rid }}

@@ -51,7 +51,7 @@ A lista abaixo registra o escopo do porte original. O plano acompanha os testes 
   - [x] Auth (`/v1/auth/signup`, `signin`, `refresh`, `signout`, `me`, `change-password`, `switch-tenant`, `sessions`, `/v1/companies/current`) + Seeder + Catálogo de 173 permissões
   - [x] Users (`/v1/users`, `/v1/roles`, `/v1/permissions` via `Dapper.AOT`)
   - [x] Cadastros Base (`/v1/colors`, `/v1/units`, `/v1/brands` + modelos, `/v1/stores`, `/v1/warehouses`, `/v1/product-categories` + `/tree`, `/v1/payment-methods`, `/v1/payment-terms`, `/v1/cost-centers`, `/v1/financial-categories`, `/v1/financial-accounts`)
-  - [x] Camada Fiscal Local (`/v1/fiscal/status`, `settings`, `certificate`, `cities/{ibge}`, `danfse/preview` com PDFsharp 6.x) + `OpenAC.Net.NFSe` / `OpenAC.Net.NFSe.Nacional` + `Decisao.Core.FiscalWorker` (`Unimake.DFe` + Polly v8)
+  - [x] Camada Fiscal Local (`/v1/fiscal/status`, `settings`, `certificate`, `cities/{ibge}`, `danfse/preview` com Typst) + `OpenAC.Net.NFSe` / `OpenAC.Net.NFSe.Nacional` + `Decisao.Core.FiscalWorker` (`Unimake.DFe` + Polly v8)
 - [x] **Fase 2 — Cadastros Avançados, Storage & Estoque**
   - [x] Storage AOT zero-reflexão (`MemoryFileStorage` + `S3SigV4FileStorage` AWS SigV4 puro BCL) e `ImageService` (PNG/JPEG/WebP)
   - [x] Parceiros (`/v1/partners` CRUD + endereços/contatos + `/lookup` + `/{id}/summary`)
@@ -68,11 +68,11 @@ A lista abaixo registra o escopo do porte original. O plano acompanha os testes 
 - [x] **Fase 4 — Financeiro Completo, Dashboard, Relatórios & Utilitários**
   - [x] Financeiro: extrato de conta (`/v1/financial-accounts/{id}/statement`), árvore de categorias (`/v1/financial-categories/tree`), títulos (`/v1/financial-titles` + `cancel`), parcelas (`/v1/financial-installments` + `settle` + `settle-batch`), lançamentos (`/v1/financial-transactions` + `reverse`) e transferências (`/v1/financial-transfers`)
   - [x] Dashboard: `/v1/dashboard/summary` e `/v1/dashboard/sales-chart` (UTC-3 `America/Sao_Paulo`, `day|week|month`)
-  - [x] Relatórios: `/v1/reports` + `/v1/reports/{id}` em `json`, `csv` (UTF-8 BOM Excel pt-BR) e `pdf` (PDFsharp 6.x tabular em memória)
+  - [x] Relatórios: `/v1/reports` + `/v1/reports/{id}` em `json`, `csv` (UTF-8 BOM Excel pt-BR) e `pdf` (Typst)
   - [x] Utilitários: `/v1/utils/cep/{cep}`, `/v1/utils/cnpj/{cnpj}`, `/v1/utils/ibge/cities`, `/v1/utils/banks` (Polly v8 + cache) e `/v1/enums`
 - [x] **Fase 5 — Fiscal Completo, Sync, Suporte, Billing, Plataforma & Jobs**
   - [x] Worker Fiscal Local (`Decisao.Core.FiscalWorker` + `Unimake.DFe`): `/internal/nfe/status`, `/internal/nfe/emit` (NF-e 55 / NFC-e 65), `/internal/nfe/cancel` (110111), `/internal/nfe/cce` (110110), `/internal/nfe/inutilizar`
-  - [x] Documentos & Eventos Fiscais: `/v1/fiscal/documents` (lista, detalhe, `/xml`, `/pdf` DANFE/DANFSe PDFsharp 6.x), `/v1/sales-orders/{id}/nfe`, `/v1/sales-orders/{id}/nfce`, `/v1/service-orders/{id}/nfse` (`OpenAC.Net.NFSe` local), `/cancel`, `/cce`, `/v1/fiscal/inutilizacoes`, `/v1/fiscal/events`, cofre de certificado A1 selado (AES-256-GCM) em `IFileStorage`
+  - [x] Documentos & Eventos Fiscais: `/v1/fiscal/documents` (lista, detalhe, `/xml`, `/pdf` DANFE/DANFSe Typst), `/v1/sales-orders/{id}/nfe`, `/v1/sales-orders/{id}/nfce`, `/v1/service-orders/{id}/nfse` (`OpenAC.Net.NFSe` local), `/cancel`, `/cce`, `/v1/fiscal/inutilizacoes`, `/v1/fiscal/events`, cofre de certificado A1 selado (AES-256-GCM) em `IFileStorage`
   - [x] Sync & Dispositivos: `/v1/sync/bootstrap`, `/v1/sync/changes`, `/v1/sync/events` (SSE tempo real com `SyncEventHub` + heartbeat), `/v1/sync/devices`
   - [x] Suporte, Contato, Billing & Plataforma: `/v1/support/tickets` + mensagens/fechamento, `/v1/contact` público, `/v1/billing/plans`, `/v1/billing/subscription`, `/v1/billing/invoices`, `/v1/platform/auth/signin`, `/v1/platform/companies` (`suspend`/`activate`), `/v1/platform/plans`
   - [x] Background Jobs (`ApiBackgroundJobs`): `PeriodicTimer` + PostgreSQL `pg_try_advisory_lock` (expiração de orçamentos, limpeza de tokens/sessões expirados, monitoramento de vencimento de certificados A1)
@@ -86,3 +86,14 @@ Por padrão, o Core usa o IP da conexão. Configure `CLOUDFLARE_PROXY_IP` soment
 No Compose local, o Mailpit recebe as mensagens em uma caixa isolada disponível em http://127.0.0.1:18025. Use apenas dados fictícios. Com `JOBS_ENABLED=true`, o Core consulta a fila a cada dez segundos. O modo de simulação `MAIL_MOCK=true` não envia mensagens por SMTP. Para SMTP, defina `MAIL_MOCK=false`, `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` e as credenciais do servidor. Com `SMTP_TLS=true`, o transporte exige STARTTLS ou usa TLS implícito na porta 465.
 
 O processamento usa bloqueio de linha por mensagem, cinco tentativas e intervalos de 1, 2, 4 e 8 minutos. A coluna `last_error` guarda somente o tipo do erro. O identificador SMTP é estável nas tentativas. Uma interrupção após o aceite pelo servidor e antes do commit ainda pode causar reenvio.
+
+### Relatórios tabulares
+
+A API e os testes de relatórios usam Typst 0.15.1 no PATH. O Dockerfile e o CI verificam o SHA-256 do arquivo de distribuição. Para desenvolvimento Linux, execute na pasta `core` os comandos abaixo.
+
+```sh
+sh docker/install-typst.sh "$(uname -m)" "$HOME/.local/bin"
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+O template versionado `src/Decisao.Core.Api/Templates/report.typ` recebe JSON e logotipo em um diretório temporário privado. O template fiscal.typ gera as prévias fiscais. Os endpoints de impressão de pedidos e ordens de serviço preservam o JSON usado pelos clientes.
