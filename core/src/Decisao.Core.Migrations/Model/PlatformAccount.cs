@@ -16,6 +16,9 @@ internal static partial class Schema
         table.Property<Guid?>("partner_id").HasColumnType("uuid");
         table.Property<string?>("totp_secret").HasColumnType("character varying(255)");
         table.Property<DateTimeOffset?>("totp_enabled_at").HasColumnType("timestamp with time zone");
+        table.Property<string[]>("totp_recovery_codes").HasColumnType("text[]").IsRequired().HasDefaultValueSql("('{}')");
+        table.Property<Guid?>("mfa_challenge").HasColumnType("uuid");
+        table.Property<string?>("pending_totp_secret").HasColumnType("character varying(255)");
         table.Property<long>("totp_last_step").HasColumnType("bigint").IsRequired().HasDefaultValueSql("0");
         table.Property<string>("status").HasColumnType("character varying(20)").IsRequired();
         table.Property<int>("failed_login_count").HasColumnType("integer").IsRequired().HasDefaultValueSql("0");

@@ -16,7 +16,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222165959_ReceiptPosition";
+    public override string LastMigrationId => "20261222171710_PlatformRecovery";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -3071,6 +3071,9 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("locked_until")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<Guid?>("mfa_challenge")
+                    .HasColumnType("uuid");
+
                 b.Property<string>("name")
                     .IsRequired()
                     .HasColumnType("character varying(255)");
@@ -3080,6 +3083,9 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("password_hash")
                     .IsRequired()
+                    .HasColumnType("character varying(255)");
+
+                b.Property<string>("pending_totp_secret")
                     .HasColumnType("character varying(255)");
 
                 b.Property<string>("role")
@@ -3097,6 +3103,12 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("bigint")
                     .HasDefaultValueSql("0");
+
+                b.Property<string[]>("totp_recovery_codes")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("text[]")
+                    .HasDefaultValueSql("('{}')");
 
                 b.Property<string>("totp_secret")
                     .HasColumnType("character varying(255)");

@@ -1740,7 +1740,7 @@ public static class AuthParityEndpoints
         return stripped.Length is RecoveryCodeLength or 8;
     }
 
-    private static (string[] PlainCodes, string[] HashedCodes) GenerateRecoveryCodes()
+    internal static (string[] PlainCodes, string[] HashedCodes) GenerateRecoveryCodes()
     {
         var plain = new string[RecoveryCodeCount];
         var hashes = new string[RecoveryCodeCount];
@@ -1763,7 +1763,7 @@ public static class AuthParityEndpoints
         return (plain, hashes);
     }
 
-    private static string HashRecoveryCode(string code)
+    internal static string HashRecoveryCode(string code)
     {
         var normalized = code.Trim().Replace("-", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal).ToLowerInvariant();
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("decisao/recovery/" + normalized)));

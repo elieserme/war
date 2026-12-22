@@ -1,3 +1,4 @@
+using Decisao.Core.Api.Features.Auth;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -484,13 +485,15 @@ internal static class PlatformShared
     public static IResult JsonAccepted(JsonObject obj) => Results.Json(obj, AppJsonContext.Default.JsonObject, statusCode: StatusCodes.Status202Accepted);
 }
 
-public static class PlatformAuthAccountsEndpoints
+public static partial class PlatformAuthAccountsEndpoints
 {
     public static void MapPlatformAuthAccountsEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/v1/platform").WithTags("Platform");
 
-        // Platform Auth (5 ops)
+        group.MapPost("/auth/recover", RecoverAsync)
+            .WithSummary("Usar um código de recuperação e configurar outro autenticador")
+            .Produces<JsonObject>();
         group.MapGet("/auth/me", GetMeAsync)
             .WithSummary("Get current authenticated platform account");
 
@@ -582,7 +585,7 @@ public static class PlatformAuthAccountsEndpoints
 
             var nextHash = await hasher.HashAsync(newPassword!, tok);
             await using var upd = new NpgsqlCommand(
-                "update platform_account set password_hash = $1, updated_at = $2 where id = $3",
+                "update platform_account set password_hash = $1, updated_at = $2, mfa_challenge = null, pending_totp_secret = null where id = $3",
                 conn, tx);
             upd.Parameters.AddWithValue(nextHash);
             upd.Parameters.AddWithValue(now);
@@ -633,7 +636,8 @@ public static class PlatformAuthAccountsEndpoints
         errors.ThrowIfAny();
 
         var (claims, errCode) = jwt.Validate(challenge!.Trim());
-        if (claims is null || claims.CompanyId != PlatformShared.PlatformChallengeMarker)
+        if (claims is null || claims.CompanyId != PlatformShared.PlatformChallengeMarker ||
+            claims.SessionId is not Guid challengeId || claims.ExpiresAt <= DateTimeOffset.UtcNow)
         {
             throw ProblemException.Unauthorized(errCode ?? "token_invalid", "O tempo para o código acabou. Entre de novo.");
         }
@@ -646,13 +650,15 @@ public static class PlatformAuthAccountsEndpoints
             var now = DateTimeOffset.UtcNow;
             await using var cmd = new NpgsqlCommand("""
                 select id, email, name, role, status, partner_id, totp_secret, totp_enabled_at, totp_last_step,
-                       failed_login_count, locked_until, last_login_at, created_at
+                       failed_login_count, locked_until, last_login_at, created_at, pending_totp_secret
                 from platform_account
-                where id = $1
+                where id = $1 and mfa_challenge = $2
                 for update
                 """, conn, tx);
             cmd.Parameters.AddWithValue(claims.UserId);
+            cmd.Parameters.AddWithValue(challengeId);
 
+            bool recovering;
             Guid id;
             string email, name, role, status;
             Guid? partnerId;
@@ -679,6 +685,12 @@ public static class PlatformAuthAccountsEndpoints
                 lockedUntil = r.IsDBNull(10) ? null : r.GetFieldValue<DateTimeOffset>(10);
                 lastLoginAt = r.IsDBNull(11) ? null : r.GetFieldValue<DateTimeOffset>(11);
                 createdAt = r.GetFieldValue<DateTimeOffset>(12);
+                recovering = !r.IsDBNull(13);
+                if (recovering)
+                {
+                    sealedSecret = r.GetString(13);
+                    totpLastStep = 0;
+                }
             }
 
             if (string.IsNullOrEmpty(sealedSecret))
@@ -723,20 +735,27 @@ public static class PlatformAuthAccountsEndpoints
                     Error: ProblemException.Unauthorized("invalid_code", "Código inválido. Confira o horário do celular e tente o próximo."));
             }
 
-            var isSetup = !totpEnabledAt.HasValue;
-            var effectiveEnabledAt = totpEnabledAt ?? now;
+            var isSetup = recovering || !totpEnabledAt.HasValue;
+            var effectiveEnabledAt = recovering ? now : totpEnabledAt ?? now;
+            var (codes, hashes) = isSetup ? AuthParityEndpoints.GenerateRecoveryCodes() : (Array.Empty<string>(), Array.Empty<string>());
 
             await using var upd = new NpgsqlCommand("""
                 update platform_account
                 set totp_last_step = $1, totp_enabled_at = $2, failed_login_count = 0,
-                    locked_until = null, last_login_at = $3, updated_at = $3
+                    locked_until = null, last_login_at = $3, updated_at = $3,
+                    mfa_challenge = null, totp_secret = coalesce(pending_totp_secret, totp_secret),
+                    pending_totp_secret = null,
+                    totp_recovery_codes = case when cardinality($5::text[]) > 0 then $5 else totp_recovery_codes end
                 where id = $4
                 """, conn, tx);
             upd.Parameters.AddWithValue(matchedStep.Value);
             upd.Parameters.AddWithValue(effectiveEnabledAt);
             upd.Parameters.AddWithValue(now);
             upd.Parameters.AddWithValue(id);
+            upd.Parameters.AddWithValue(hashes);
             await upd.ExecuteNonQueryAsync(tok);
+            if (recovering)
+                await PlatformShared.EndAccountSessionsAsync(conn, tx, id, now, tok);
 
             var caller = new PlatformCaller(id, email, role, partnerId, null, ip);
             if (isSetup)
@@ -745,6 +764,8 @@ public static class PlatformAuthAccountsEndpoints
 
             var accountView = PlatformShared.BuildAccountView(id, email, name, role, status, partnerId, true, now, createdAt);
             var tokens = await IssueSessionTokensAsync(conn, tx, jwt, settings, id, email, role, Guid.CreateVersion7(), ip, ua, now, accountView, tok);
+            if (isSetup)
+                tokens["recoveryCodes"] = new JsonArray(codes.Select(c => (JsonNode?)JsonValue.Create(c)).ToArray());
             return (Response: tokens, Error: (ProblemException?)null);
         }, ct);
 
@@ -1123,7 +1144,8 @@ public static class PlatformAuthAccountsEndpoints
             var now = DateTimeOffset.UtcNow;
             await using var upd = new NpgsqlCommand("""
                 update platform_account
-                set totp_secret = null, totp_enabled_at = null, totp_last_step = 0, updated_at = $1
+                set totp_secret = null, totp_enabled_at = null, totp_last_step = 0, updated_at = $1,
+                    totp_recovery_codes = '{}', pending_totp_secret = null, mfa_challenge = null
                 where id = $2
                 returning id, email, name, role, status, partner_id, totp_enabled_at, last_login_at, created_at
                 """, conn, tx);

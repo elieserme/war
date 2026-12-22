@@ -161,13 +161,20 @@ public static class PlatformEndpoints
             }
 
             var challengeExp = now.AddMinutes(5);
+            var challengeId = Guid.CreateVersion7();
+            await using var start = new NpgsqlCommand("""
+                update platform_account set mfa_challenge = $1, pending_totp_secret = null where id = $2
+                """, conn, tx);
+            start.Parameters.AddWithValue(challengeId);
+            start.Parameters.AddWithValue(id);
+            await start.ExecuteNonQueryAsync(token);
             var challenge = jwt.Issue(
                 userId: id,
                 email: accEmail,
                 roles: [$"platform:{role}"],
                 companyId: PlatformShared.PlatformChallengeMarker,
                 membershipId: id,
-                sessionId: Guid.CreateVersion7(),
+                sessionId: challengeId,
                 issuedAt: now,
                 expiresAt: challengeExp);
 
