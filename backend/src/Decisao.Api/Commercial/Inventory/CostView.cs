@@ -9,6 +9,7 @@ namespace Decisao.Api.Commercial;
 internal sealed partial class CatalogService
 {
     // There is no company-wide average. Only project a cost for one unambiguous store.
+    /// <summary>Projects average cost only for a permitted, unambiguous store.</summary>
     private async Task ProjectCosts(IEnumerable<JsonObject> rows, Guid? variant = null)
     {
         if (!Costs) return;

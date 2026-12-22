@@ -6,6 +6,7 @@ namespace Decisao.Domain.Fiscal;
 public static class FiscalCertificate
 {
     // ICP-Brasil identifies a legal entity with a SAN otherName.
+    /// <summary>Extracts the holder identity used to match a certificate to the issuer.</summary>
     public static string? Holder(X509Certificate2 certificate)
     {
         if (certificate.Extensions["2.5.29.17"] is not { } san) return null;

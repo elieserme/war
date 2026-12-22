@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261220135057_RefundDismissals : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Records the justified closure of incompatible refund notices.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -48,6 +49,7 @@ public partial class _20261220135057_RefundDismissals : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes decisions used to exclude dismissed notices from review.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

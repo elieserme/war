@@ -5,6 +5,7 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Applies shipment and receipt transitions across the transfer warehouses.</summary>
     private async Task Transfer(StockDocument doc, Warehouse from, string action, Command? input)
     {
         var to = await SiteFor(doc.DestinationId!.Value);
@@ -78,6 +79,7 @@ internal sealed partial class CatalogService
         if (doc.Status == "completed") doc.CompletedAt = DateTime.UtcNow;
     }
 
+    /// <summary>Selects a quantity range from the original batch allocation for partial transfers.</summary>
     private static Batch[] Slice(Batch[] lines, decimal offset, decimal quantity)
     {
         if (quantity <= 0) return [];

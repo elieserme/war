@@ -8,13 +8,16 @@ public sealed record DispatchScope(Guid TenantId,Guid CompanyId,Guid StoreId,Gui
 public sealed record FiscalPacket(DispatchScope Scope,string Key,string Xml,SigningCredential Credential);
 public interface ISefazTransport
 {
+    /// <summary>Exchanges a fiscal action with the configured authorizer transport.</summary>
     Task<string> Exchange(FiscalPacket packet,FiscalAction action,CancellationToken ct);
 }
 
+/// <summary>Coordinates durable SEFAZ work with an external transport. A lost response can require lookup before retry.</summary>
 public sealed partial class FiscalQueue(CompanySession session,ISefazTransport transport,TimeProvider clock)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
+    /// <summary>Processes one eligible dispatch and separates external calls from durable state changes.</summary>
     public async Task<bool> RunOne(DispatchScope scope,CancellationToken ct)
     {
         var route = NfeJurisdiction.Find(scope.State) ?? throw new ArgumentException("Unknown issuer state");
@@ -28,6 +31,7 @@ public sealed partial class FiscalQueue(CompanySession session,ISefazTransport t
         if (scope.Retail && await CancelOne(scope,actor,ct)) return true;
         if (scope.Retail && transport is IInvalidationTransport invalidator &&
             await InvalidateOne(scope,actor,invalidator,ct)) return true;
+        // Claim work in a short transaction. The transport must not hold a row lock while waiting for the authority.
         var claim = await session.RunAsync(actor,async (db,token) =>
         {
             var rows = await db.Set<FiscalDispatch>().FromSql($"""
@@ -51,6 +55,7 @@ public sealed partial class FiscalQueue(CompanySession session,ISefazTransport t
         if (claim.Status == "review") return true;
 
         // Fence late responses from expired leases. No HTTP request holds a database lock.
+        // Persists a dispatch transition in a new scoped transaction.
         Task<bool> Change(Action<FiscalDispatch> edit) => session.RunAsync(actor,async (db,token) =>
         {
             var rows = await db.Set<FiscalDispatch>().FromSql($"""
@@ -69,6 +74,7 @@ public sealed partial class FiscalQueue(CompanySession session,ISefazTransport t
         var packet = await session.RunAsync(actor,async (db,token) =>
         {
             var store = scope.StoreId;
+            // Restricts the dispatch query to the current establishment.
             IQueryable<T> Rows<T>() where T : EstablishmentRow => db.Set<T>().Where(x =>
                 x.TenantId == scope.TenantId && x.CompanyId == scope.CompanyId && x.StoreId == store);
             var cert = await Rows<SigningCredential>().SingleOrDefaultAsync(token);
@@ -87,12 +93,14 @@ public sealed partial class FiscalQueue(CompanySession session,ISefazTransport t
             return true;
         }
 
+        // Schedules a later attempt and retains the failure code.
         void Retry(FiscalDispatch job,string code)
         {
             job.Code = code;
             if (job.Attempts >= 8 || code == "656") job.Status = "review";
             job.NextAttempt = Now.AddSeconds(Math.Min(3600,60 * (1 << (job.Attempts-1))));
         }
+        // Executes the selected authorizer action and interprets its reply.
         async Task<SefazReply> Exchange(FiscalAction action)
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);

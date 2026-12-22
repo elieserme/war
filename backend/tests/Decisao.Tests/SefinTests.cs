@@ -16,6 +16,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Simulates national service invoice responses, including loss after submission.</summary>
     private sealed class TestSefin(bool lost) : ISefinTransport
     {
         public int Posts,Reads,CancelPosts;
@@ -23,12 +24,14 @@ public sealed partial class IdentityTests
         private string? cancellation;
         public bool Mismatch;
         public string? Archive;
+        /// <summary>Packages synthetic XML using the national service response encoding.</summary>
         private static string Pack(string xml)
         {
             using var buffer = new MemoryStream();
             using (var gzip = new GZipStream(buffer,CompressionLevel.Fastest,true)) gzip.Write(Encoding.UTF8.GetBytes(xml));
             return Convert.ToBase64String(buffer.ToArray());
         }
+        /// <summary>Returns a simulated national service response for the requested action.</summary>
         public async Task<string> Exchange(FiscalPacket packet,HttpRequestMessage request,CancellationToken ct)
         {
             var prefix = "https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional/";
@@ -128,12 +131,14 @@ public sealed partial class IdentityTests
         }
     }
 
+    /// <summary>Exercises the national service invoice lifecycle across scoped clients.</summary>
     private async Task ExerciseSefin(HttpClient c,HttpClient other,string fiscal,Guid store,Guid id,Guid sale,bool lost,Microsoft.Extensions.Configuration.IConfiguration config)
     {
         var path=fiscal+"/homologation/nfse/"+id;
         var dps=fiscal+"/simulation/documents/"+id+"/xml";
         var original=await c.GetStringAsync(dps);
         var pdf=path+"/danfse.pdf";
+        // Checks the printable service invoice representation.
         async Task CheckPdf(string url,params string[] labels)
         {
             using var response=await c.GetAsync(url);

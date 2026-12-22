@@ -11,6 +11,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Checks the certificate against the issuer before retaining signing material.</summary>
     internal async Task<IResult> Import(Guid store)
     {
         if (await Check(store,"manage") is { } error) return error;

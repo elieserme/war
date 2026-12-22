@@ -6,8 +6,10 @@ using Xunit;
 
 namespace Decisao.Tests;
 
+/// <summary>Uses the database fixture to exercise competing license reservations and payment retries.</summary>
 public sealed class BillingTests(Database db) : IClassFixture<Database>
 {
+    /// <summary>Races reservations for a single seat and replays approval notifications.</summary>
     [Fact]
     public async Task RaceForLastSeatAndDeduplicateProviderApproval()
     {
@@ -39,6 +41,7 @@ public sealed class BillingTests(Database db) : IClassFixture<Database>
         Assert.Single(results, x => x);
         Assert.True(await billing.ReserveAsync(sibling, results[0] ? a : b, end.AddDays(1)));
 
+        // Submits a test provider event with a selectable payment identity.
         Task<Guid> Notify(string notice, string payment = "pay-1", decimal amount = 49.90m) =>
             billing.ApplyApprovedAsync(payer, invoice, notice, payment, amount);
         await Assert.ThrowsAsync<PaymentConflict>(() => Notify("event-1", amount: 49.91m));

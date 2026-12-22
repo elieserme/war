@@ -10,15 +10,18 @@ internal sealed record DeviceInput(string Platform, string? Name = null, string?
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Scopes device records to the current synchronization context.</summary>
     private IQueryable<SyncDevice> Devices() => db.Set<SyncDevice>()
         .Where(x => x.TenantId == Tenant && x.CompanyId == Company);
 
+    /// <summary>Projects a device registration and its synchronization state.</summary>
     private static object DeviceView(SyncDevice d) => new
     {
         d.Id, d.UserId, d.Number, d.Platform, d.Name, d.AppVersion, d.Pending, d.CreatedAt, d.LastSeenAt,
         d.RevokedAt, hasPushToken = d.ProtectedPushToken != null
     };
 
+    /// <summary>Lists devices available for synchronization administration.</summary>
     internal async Task<IResult> ListDevices()
     {
         var user = Filter("userId") ?? db.Scope.ActorId;
@@ -27,6 +30,7 @@ internal sealed partial class CatalogService
         return Results.Ok(rows.Select(DeviceView));
     }
 
+    /// <summary>Loads or revokes a device registration within the current scope.</summary>
     internal async Task<IResult> Device(Guid id, bool revoke)
     {
         if (revoke) await DeviceLock();
@@ -39,9 +43,11 @@ internal sealed partial class CatalogService
     }
 
     // A separate company lock keeps concurrent first registrations from sharing a short number.
+    /// <summary>Serializes competing operations on the same device registration.</summary>
     private Task DeviceLock() => db.Database.ExecuteSqlAsync(
         $"SELECT pg_advisory_xact_lock(hashtextextended({Company.ToString()}, 74))", Ct);
 
+    /// <summary>Registers a terminal or recovers its existing device number.</summary>
     internal async Task<IResult> RegisterDevice(Guid id, DeviceInput input)
     {
         if (!Ids.IsV7(id)) throw Invalid("id");

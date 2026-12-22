@@ -8,6 +8,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261218002741_MultiStateAuthorization : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Extends authorization constraints for additional jurisdictions.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropCheckConstraint(
@@ -34,6 +35,7 @@ public partial class _20261218002741_MultiStateAuthorization : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Restores earlier authorization constraints that may exclude newer jurisdictions.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropCheckConstraint(

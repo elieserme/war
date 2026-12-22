@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261217163913_Services : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Adds work orders, equipment history and service evidence.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.EnsureSchema(
@@ -389,6 +390,7 @@ public partial class _20261217163913_Services : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes work order relationships and service history.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropForeignKey(

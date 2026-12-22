@@ -25,16 +25,22 @@ internal sealed partial class AuthFlow
     private RoleView[] roles = [];
     private Profile[] overrides = [];
     private bool Owner => membership.Roles.Contains("owner");
+    /// <summary>Checks the effective permission set for the selected membership.</summary>
     private bool Can(string permission) => Owner || Permissions.Contains(permission);
+    /// <summary>Returns a lookup failure without revealing records outside this scope.</summary>
     private static IResult Missing() => Error(404, "not_found");
+    /// <summary>Rejects directory operations beyond the caller's grants.</summary>
     private static IResult Refused() => Error(403, "forbidden");
 
+    /// <summary>Limits the directory operation to the selected company.</summary>
     private IQueryable<T> Scoped<T>() where T : class, ICompanyRow => db.Set<T>()
         .Where(x => x.TenantId == db.Scope.TenantId && x.CompanyId == db.Scope.CompanyId);
 
+    /// <summary>Projects a role and its grants for directory clients.</summary>
     private static RoleView View(Profile p) => new(p.Id, p.Code, p.Name, p.Description,
         BuiltInIds.ContainsKey(p.Code), p.PermissionCodes);
 
+    /// <summary>Loads the roles used to resolve effective permissions.</summary>
     private async Task LoadRoles()
     {
         overrides = await Scoped<Profile>().ToArrayAsync(ct);
@@ -43,14 +49,17 @@ internal sealed partial class AuthFlow
             .Concat(overrides.Where(p => !p.Archived).Select(View)).OrderBy(r => r.Name).ToArray();
     }
 
+    /// <summary>Serializes directory changes that depend on the same ownership state.</summary>
     private Task LockDirectory(Guid companyId) => db.Database.ExecuteSqlAsync(
         $"SELECT pg_advisory_xact_lock(hashtextextended({companyId.ToString()}, 0))", ct);
 
+    /// <summary>Enables directory visibility in PostgreSQL for this transaction after the caller checks access.</summary>
     private async Task DirectoryAccess()
     {
         await db.Database.ExecuteSqlRawAsync("SELECT set_config('app.directory', 'on', true)", ct);
     }
 
+    /// <summary>Applies directory paging to a bounded result set.</summary>
     private IResult Page<T>(IEnumerable<T> source)
     {
         var rows = source.ToArray();
@@ -61,19 +70,24 @@ internal sealed partial class AuthFlow
         return Results.Ok(rows.Skip(page * size).Take(size));
     }
 
+    /// <summary>Lists permission definitions available to role editors.</summary>
     internal IResult ListPermissions() => Can("roles.read") ? Results.Ok(Catalog.Permissions
         .GroupBy(p => p.Module).Select(g => new { module = g.Key,
             permissions = g.Select(x => new { x.Code, x.Description }) })) : Refused();
 
+    /// <summary>Lists roles in the selected company.</summary>
     internal IResult ListRoles() => Can("roles.read") || Can("users.invite") || Can("users.update")
         ? Page(roles) : Refused();
 
+    /// <summary>Resolves one role without crossing the company boundary.</summary>
     internal IResult GetRole(Guid id) => !Can("roles.read") ? Refused()
         : roles.FirstOrDefault(x => x.Id == id) is { } role ? Results.Ok(role) : Missing();
 
+    /// <summary>Prevents granting authority the caller cannot delegate.</summary>
     private bool CanDelegate(RoleView role) => Owner ||
         (membership.AllStores && role.Code != "owner" && role.PermissionCodes.All(Can));
 
+    /// <summary>Validates delegated permissions before creating or updating a role.</summary>
     internal IResult SaveRole(Guid? id, RoleInput input)
     {
         if (!Can(id == null ? "roles.create" : "roles.update")) return Refused();
@@ -103,6 +117,7 @@ internal sealed partial class AuthFlow
         return Results.Json(View(profile), statusCode: id == null ? 201 : 200);
     }
 
+    /// <summary>Removes a role only when directory constraints allow it.</summary>
     internal async Task<IResult> DeleteRole(Guid id)
     {
         if (!Can("roles.delete")) return Refused();

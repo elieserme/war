@@ -7,6 +7,7 @@ namespace Decisao.Infrastructure;
 
 internal static class IssuanceModel
 {
+    /// <summary>Maps issued documents and the records that govern fiscal submission.</summary>
     internal static void Configure(ModelBuilder model)
     {
         var doc = model.Entity<LocalDocument>();

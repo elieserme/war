@@ -414,10 +414,14 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
             return;
         }
         List<PaymentMethod> methods;
+        List<PaymentTerm> terms;
         List<string> shortages;
         using (var db = Session.OpenDb())
         {
             methods = SaleStore.PosPaymentMethods(db);
+            terms = (!IssuesNfce || Session.Can("fiscal.read") && SignedNfce.Setup(db) != null)
+                && Session.Can("payment_terms.read") && Session.Can("sales.offline")
+                ? PaymentTerm.Active(db) : [];
             shortages = CompanySettings.Load(db).AllowNegativeStock ? [] : SaleStore.Shortages(db, draft, Session.StoreId);
         }
         if (shortages.Count > 0)
@@ -450,7 +454,7 @@ public sealed partial class PosViewModel(AppServices services, Action saved) : O
             return;
         }
         draft.ClearPayments();
-        if (!await services.Dialogs.ShowAsync(new PaymentViewModel(draft, methods)))
+        if (!await services.Dialogs.ShowAsync(new PaymentViewModel(draft, methods, terms)))
         {
             // Given up: the sale goes back to the cart without the payments typed
             draft.ClearPayments();

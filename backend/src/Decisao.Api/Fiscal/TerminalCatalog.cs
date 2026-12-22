@@ -10,6 +10,7 @@ namespace Decisao.Api.Fiscal;
 internal sealed partial class FiscalService
 {
     // Same scenario, default package, GTIN preference and effective version as counter sales.
+    /// <summary>Prepares the product and tax data needed for offline issuance.</summary>
     internal async Task<IResult> TerminalCatalog(Guid store, Guid[] ids)
     {
         if (await Check(store,"read") is { } failure) return failure;
@@ -18,6 +19,7 @@ internal sealed partial class FiscalService
         var issuer = await Rows<Issuer>(store).SingleOrDefaultAsync(Ct);
         if (issuer?.State != "SP") return Error(422,"invalid_offline_issuer");
         var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow,Regions.Zone("SP",issuer.Municipality)));
+        // Limits catalog input to active records for this scope.
         IQueryable<T> Active<T>() where T : CatalogRow => db.Set<T>().Where(x =>
             x.TenantId == Tenant && x.CompanyId == CompanyId && !x.Deleted);
         var barcodes = Active<Barcode>();
@@ -30,6 +32,7 @@ internal sealed partial class FiscalService
             select new { p.Id,p.Name,v.Sku,Unit = u.Code,p.Ncm,p.Cest,p.Origin,
                 Barcode = barcodes.Where(x => x.PackageId == b.Id).OrderByDescending(x => x.Primary)
                     .ThenBy(x => x.Id).Select(x => x.Code).FirstOrDefault() }).ToArrayAsync(Ct);
+        // Builds the tax classification selector for a product.
         string Selector(string ncm,int origin,string? cest) => JsonSerializer.Serialize(
             new Scenario(issuer.Regime,"SP","SP","sale","consumer",ncm,origin,cest,null),Wire);
         var selectors = products.Select(p => Selector(p.Ncm!,p.Origin,p.Cest)).Distinct().ToArray();
@@ -43,6 +46,7 @@ internal sealed partial class FiscalService
             if (!rules.TryGetValue(Selector(p.Ncm!,p.Origin,p.Cest),out var policy) ||
                 policy.Cfop is not ['5',_,_,_] || policy.Components.Length != 3 ||
                 policy.Components.Any(x => x.Rate != 0 || x.Reduction != 0)) continue;
+            // Extracts the applicable code for one tax from the selected policy.
             string? Code(string tax) => policy.Components.SingleOrDefault(x => x.Tax == tax)?.Code;
             if (Code("icms") is not ("102" or "103" or "300" or "400") ||
                 Code("pis") is not ['0',>= '4' and <= '9'] || Code("cofins") is not ['0',>= '4' and <= '9']) continue;

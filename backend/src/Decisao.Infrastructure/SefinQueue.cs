@@ -7,23 +7,28 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Infrastructure;
 
+/// <summary>Processes national service invoice submissions, lookups and events through the supplied transport.</summary>
 public sealed class SefinQueue(CompanySession session,ISefinTransport transport,TimeProvider clock)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     private sealed record Claim(Guid Id,int Revision,bool Submit,int Attempt,FiscalPacket? Packet,SefinCancellation? Cancel=null,
         string Prefix="nfse_",SefinReplacement? Replacement=null,SefinArchive? Candidate=null);
 
+    /// <summary>Processes one outstanding national service submission.</summary>
     public async Task<bool> RunOne(DispatchScope scope,CancellationToken ct)
     {
         if (scope.Retail || NfeJurisdiction.Find(scope.State) is not { } region) throw new ArgumentException("Invalid NFSe scope");
         var actor = new CompanyScope(scope.TenantId,scope.CompanyId,scope.WorkerId,Ids.New());
+        // Serializes changes to the affected service documents.
         Task Lock(AppDbContext db,CancellationToken token)
         {
             var key = $"fiscal:{scope.TenantId}:{scope.CompanyId}:{scope.StoreId}";
             return db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key},0))",token);
         }
+        // Queries the documents involved in this service operation.
         IQueryable<LocalDocument> Documents(AppDbContext db) => db.Set<LocalDocument>().Where(d =>
             d.TenantId == scope.TenantId && d.CompanyId == scope.CompanyId && d.StoreId == scope.StoreId && d.Model == "nfse");
+        // Records the national submission outcome.
         void Record(AppDbContext db,LocalDocument doc,string status,string action,string request,string? reason=null)
         {
             doc.Status = status;
@@ -48,6 +53,7 @@ public sealed class SefinQueue(CompanySession session,ISefinTransport transport,
                 "nfse_replace_":doc.Status.StartsWith("nfse_link_",StringComparison.Ordinal)?"nfse_link_":"nfse_";
             var submit = prefix!="nfse_link_" && doc.Status==prefix+"pending";
             int previous = next.e.Action==prefix+"attempt" ? int.Parse(next.e.Request,System.Globalization.CultureInfo.InvariantCulture) : 0;
+            // Flags an unresolved response for operator review.
             Claim Review(string reason)
             {
                 Record(db,doc,prefix+"review",prefix+"review","{}",reason);

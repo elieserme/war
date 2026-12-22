@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Decisao.Api.Common.Security;
 using Decisao.Api.Common.Validation;
 using Decisao.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
@@ -12,6 +13,7 @@ public sealed partial class IdentityTests
 {
     private static readonly IDataProtectionProvider TestKeys = new EphemeralDataProtectionProvider();
 
+    /// <summary>Captures a simulated delivery instead of contacting an SMTP server.</summary>
     private async Task<List<MailMessageData>> Deliver()
     {
         var messages = new List<MailMessageData>();
@@ -26,9 +28,11 @@ public sealed partial class IdentityTests
         return messages;
     }
 
+    /// <summary>Reads the queued link for the specified recipient and mail template.</summary>
     private async Task<string> Link(string email, string template) =>
         (await Deliver()).Single(x => x.Recipient == email && x.Template == template).Token!;
 
+    /// <summary>Checks that replaying a password reset cannot restore any prior session.</summary>
     [Fact]
     public async Task PasswordResetIsSingleUseAndEndsEverySession()
     {
@@ -54,6 +58,7 @@ public sealed partial class IdentityTests
         await Call(c, "signin", new { email, password = reset.newPassword });
     }
 
+    /// <summary>Checks mobile session continuity and isolation between account holders.</summary>
     [Fact]
     public async Task MobileSessionsSurviveRotationAndArePrivate()
     {
@@ -65,6 +70,8 @@ public sealed partial class IdentityTests
         Use(stranger, await Call(stranger, "signup", Signup(Cnpj.WithDigits("770001230002")), 201));
         var auth = await Call(device, "signin", new { email = Email(doc), password = Password });
         var list = await Call(c, "sessions");
+        Assert.Equal(new[] { "companyId", "companyName", "current", "expiresAt", "familyId", "ip", "lastUsedAt", "startedAt", "userAgent" },
+            list[0].EnumerateObject().Select(p => p.Name).Order());
         Assert.True(list[0].GetProperty("current").GetBoolean());
         var family = Value(list[1], "familyId");
         Use(device, await Call(device, "refresh", new { refreshToken = Value(auth, "refreshToken") }));
@@ -74,6 +81,7 @@ public sealed partial class IdentityTests
         await Call(device, "me", status: 401);
     }
 
+    /// <summary>Exercises role assignment through invitation, membership and subsequent changes.</summary>
     [Fact]
     public async Task CompanyRoleInvitationAndMembershipLifecycle()
     {
@@ -103,6 +111,7 @@ public sealed partial class IdentityTests
         Assert.False((await Call(guest, route)).GetProperty("hasAccount").GetBoolean());
         var acceptance = new { name = "Convidado", password = Password };
         var auth = await Call(guest, route + "/accept", acceptance);
+        Assert.Equal(storeId, Assert.Single(auth.GetProperty("stores").EnumerateArray()).GetGuid());
         Use(guest, auth);
         await Call(guest, route + "/accept", acceptance, 404);
         await Call(guest, "../users", status: 403);
@@ -124,6 +133,7 @@ public sealed partial class IdentityTests
         await Call(guest, "signin", new { email, password = Password });
     }
 
+    /// <summary>Checks that failed mail remains retryable and successful mail loses its protected payload.</summary>
     [Fact]
     public async Task MailFailureDefersRetryAndSuccessClearsCiphertext()
     {
@@ -144,6 +154,57 @@ public sealed partial class IdentityTests
         Assert.Equal(0L, await check.ExecuteScalarAsync());
     }
 
+    /// <summary>Requires both MFA completion and the latest invitation before activating access.</summary>
+    [Fact]
+    public async Task MembershipWaitsForMfaAndRequiresTheCurrentInvitation()
+    {
+        using var owner = Client();
+        using var guest = Client();
+        using var anonymous = Client();
+        var first = Cnpj.WithDigits("470012340091");
+        var second = Cnpj.WithDigits("470012340092");
+        Use(owner, await Call(owner, "signup", Signup(first), 201));
+        Use(guest, await Call(guest, "signup", Signup(second), 201));
+        var secret = Value(await Call(guest, "mfa/setup", new {}), "secret");
+        var enabled = await Call(guest, "mfa/enable", new { code = Totp.Code(secret, Totp.Step(DateTime.UtcNow) - 1) });
+        var code = enabled.GetProperty("recoveryCodes")[0].GetString();
+        var seller = (await Call(owner, "../roles")).EnumerateArray().Single(r => Value(r, "code") == "seller");
+        var email = Email(second);
+        var input = new { email, roleIds = new[] { Value(seller, "id") } };
+        const string route = "../users/invitations";
+        var invite = await Call(owner, route, input, 201);
+        Assert.Equal(new[] { "acceptedAt", "createdAt", "email", "expiresAt", "id", "name", "roleIds", "status", "storeIds" },
+            invite.EnumerateObject().Select(x => x.Name).Order());
+        var manage = route + "/" + Value(invite, "id");
+        var path = "invitations/" + await Link(email, "invite");
+        var preview = await Call(anonymous, path);
+        Assert.Equal(new[] { "companyName", "email", "expiresAt", "hasAccount" },
+            preview.EnumerateObject().Select(p => p.Name).Order());
+        var challenge = Value(await Call(anonymous, path + "/accept", new { password = Password }), "challenge");
+        await Call(anonymous, "mfa/verify", new { challenge, code = "incorrect" }, 401);
+        Assert.Single((await Call(guest, "me")).GetProperty("companies").EnumerateArray());
+        await Call(anonymous, path);
+        Assert.Equal("pending", Value(Assert.Single((await Call(owner, route)).EnumerateArray()), "status"));
+        await Call(owner, manage + "/resend", new {});
+        await Call(anonymous, "mfa/verify", new { challenge, code }, 401);
+        path = "invitations/" + await Link(email, "invite");
+        challenge = Value(await Call(guest, path + "/accept", new {}), "challenge");
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync(manage)).StatusCode);
+        await Call(anonymous, "mfa/verify", new { challenge, code }, 401);
+        Assert.Single((await Call(guest, "me")).GetProperty("companies").EnumerateArray());
+        await Call(owner, route, input, 201);
+        path = "invitations/" + await Link(email, "invite");
+        challenge = Value(await Call(guest, path + "/accept", new {}), "challenge");
+        var accepted = await Call(anonymous, "mfa/verify", new { challenge, code });
+        Assert.Equal(first, Value(accepted.GetProperty("company"), "id"));
+        Assert.Equal("accepted", Value(Assert.Single((await Call(owner, route)).EnumerateArray()), "status"));
+        Assert.Equal(2, accepted.GetProperty("companies").GetArrayLength());
+        await Call(anonymous, "mfa/verify", new { challenge, code }, 401);
+        await Call(anonymous, path, status: 404);
+        Assert.Equal(9, (await Call(guest, "mfa")).GetProperty("recoveryCodesLeft").GetInt32());
+    }
+
+    /// <summary>Exercises revoked links and acceptance by an already authenticated recipient.</summary>
     [Fact]
     public async Task CancelledInvitationAndExistingSignedInAccount()
     {
@@ -176,6 +237,7 @@ public sealed partial class IdentityTests
         Assert.Equal("Perfil", Value((await Call(guest, "me")).GetProperty("user"), "name"));
     }
 
+    /// <summary>Races changes to ownership to ensure the company retains an active owner.</summary>
     [Fact]
     public async Task ConcurrentOwnerSuspensionsLeaveOneOwner()
     {

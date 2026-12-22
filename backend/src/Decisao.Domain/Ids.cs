@@ -11,6 +11,7 @@ public static class Ids
     private static readonly Lock Gate = new();
     private static UInt128 last;
 
+    /// <summary>Allocates a time-ordered UUID v7 even for calls in the same millisecond.</summary>
     public static Guid New()
     {
         Span<byte> bytes = stackalloc byte[16];
@@ -35,5 +36,6 @@ public static class Ids
         return new Guid(bytes, bigEndian: true);
     }
 
+    /// <summary>Checks the UUID version and variant before accepting a client identifier.</summary>
     public static bool IsV7(Guid id) => id.Version == 7 && (id.Variant & 0xC) == 0x8;
 }

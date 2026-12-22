@@ -1,16 +1,13 @@
-/**
- * The settlement of an installment (POST /financial-installments/{id}/settle): the account the
- * money goes in (or out of), the method, the date and the amount (the remaining when blank),
- * with interest, fine and discount.
- */
+import { SettlementMethod } from './settlement-method';
+import { operationId } from '@/shared/operation-id';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle } from '@/components/icons';
 import { toast } from 'sonner';
-import { api, errorMessage } from '@/api/client';
+import { api, ApiError, errorMessage } from '@/api/client';
 import { invalidateAfter } from '@/api/invalidate';
 import { type InstallmentView, moneyInput, settlementTotal, type TitleKind, useAccounts } from '@/api/finance';
-import { fromCents, usePaymentMethods } from '@/api/sales';
+import { fromCents } from '@/api/sales';
 import { formatDate, formatMoney, parseDecimal, today } from '@/shared/format';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -20,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { FormAlert } from '@/components/erp/form-alert';
 
 export interface Settleable {
+  storeId?: string | null;
   id: string;
   kind: TitleKind;
   label: string;
@@ -29,6 +27,7 @@ export interface Settleable {
 
 export const settleableOf = (row: InstallmentView): Settleable => ({
   id: row.id,
+  storeId: row.storeId,
   kind: row.kind,
   label: `${row.titleCode} · ${row.installmentNumber}/${row.installmentsCount} · ${row.description}`,
   dueDate: row.dueDate,
@@ -40,6 +39,25 @@ export function invalidateFinance(queryClient: ReturnType<typeof useQueryClient>
   invalidateAfter(queryClient, 'settlement');
 }
 
+export function settlementBody(values: {
+  accountId: string; paymentMethodId?: string; paymentDate: string; amount: string; interest: string; fine: string; discount: string;
+}, expectedRemaining: string, id: string) {
+  const money = (text: string) => {
+    if (!text.trim()) return '0';
+    if (!/^(?:\d+(?:[.,]\d{1,2})?|\d{1,3}(?:\.\d{3})+,\d{1,2})$/.test(text.trim())) return null;
+    return parseDecimal(text);
+  };
+  const { accountId, paymentDate } = values;
+  const amount = money(values.amount);
+  const interest = money(values.interest);
+  const fine = money(values.fine);
+  const discount = money(values.discount);
+  if (!accountId || !paymentDate || paymentDate > today() || !amount || !interest || !fine || !discount ||
+      Number(amount) <= 0 || Number(amount) > Number(expectedRemaining) || Number(discount) > Number(amount) ||
+      settlementTotal(values) <= 0) return null;
+  return { id, accountId, ...(values.paymentMethodId && { paymentMethodId: values.paymentMethodId }), paymentDate, amount, interest, fine, discount, expectedRemaining };
+}
+
 export function SettleDialog({ target: current, onOpenChange }: { target: Settleable | null; onOpenChange: (open: boolean) => void }) {
   // The last one stays on screen while the dialog closes
   const last = useRef(current);
@@ -47,28 +65,38 @@ export function SettleDialog({ target: current, onOpenChange }: { target: Settle
   const target = last.current;
   const queryClient = useQueryClient();
   const accounts = useAccounts();
-  const methods = usePaymentMethods();
-  const [values, setValues] = useState({ accountId: '', paymentMethodId: '', paidAt: today(), amount: '', interest: '', fine: '', discount: '' });
+  const eligible = accounts.data?.filter((account) => account.active !== false && (account.storeId ?? null) === (target?.storeId ?? null));
 
+  const [values, setValues] = useState({ accountId: '', paymentMethodId: '', paymentDate: today(), amount: '', interest: '', fine: '', discount: '' });
+
+  const [pending, setPending] = useState<ReturnType<typeof settlementBody>>(null);
+  const initialized = useRef<string | null>(null);
   useEffect(() => {
-    if (!current || !target) return;
-    const account = accounts.data?.find((each) => each.kind === 'checking') ?? accounts.data?.[0];
-    setValues({ accountId: account?.id ?? '', paymentMethodId: '', paidAt: today(), amount: moneyInput(target.remaining), interest: '', fine: '', discount: '' });
-  }, [current, target, accounts.data]);
+    if (!current) {
+      initialized.current = null;
+      setPending(null);
+      return;
+    }
+    if (!accounts.data || initialized.current === current.id) return;
+    initialized.current = current.id;
+    const account = eligible?.find((each) => each.kind === 'checking') ?? eligible?.[0];
+    setValues({ accountId: account?.id ?? '', paymentMethodId: '', paymentDate: today(), amount: moneyInput(current.remaining), interest: '', fine: '', discount: '' });
+  }, [current, accounts.data, eligible]);
 
   const settle = useMutation({
-    // The error is shown in the form, not in a toast
-    onError: () => undefined,
-    mutationFn: () =>
-      api.post(`/financial-installments/${target!.id}/settle`, {
-        accountId: values.accountId,
-        paymentMethodId: values.paymentMethodId || null,
-        paidAt: values.paidAt,
-        amount: parseDecimal(values.amount),
-        interest: parseDecimal(values.interest),
-        fine: parseDecimal(values.fine),
-        discount: parseDecimal(values.discount),
-      }),
+    retry: false,
+    onError: (error) => {
+      invalidateFinance(queryClient);
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408) {
+        setPending(null);
+        if (error.problem.code === 'installment_changed' || error.problem.code === 'invalid_status') {
+          toast.error('A parcela mudou. Confira o saldo atualizado antes de continuar.');
+          onOpenChange(false);
+        }
+      }
+    },
+    mutationFn: (body: NonNullable<ReturnType<typeof settlementBody>>) =>
+      api.post(`/financial-installments/${target!.id}/settle`, body),
     onSuccess: () => {
       invalidateFinance(queryClient);
       toast.success(target?.kind === 'payable' ? 'Pagamento registrado.' : 'Recebimento registrado.');
@@ -82,10 +110,11 @@ export function SettleDialog({ target: current, onOpenChange }: { target: Settle
 
   const set = (key: keyof typeof values) => (event: React.ChangeEvent<HTMLInputElement>) => setValues({ ...values, [key]: event.target.value });
   const total = settlementTotal(values);
+  const body = target && settlementBody(values, target.remaining, pending?.id ?? '');
   const verb = target?.kind === 'payable' ? 'Pagar' : 'Receber';
 
   return (
-    <Dialog open={!!current} onOpenChange={onOpenChange}>
+    <Dialog open={!!current} onOpenChange={(open) => { if (!settle.isPending) onOpenChange(open); }}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{verb} parcela</DialogTitle>
@@ -93,40 +122,29 @@ export function SettleDialog({ target: current, onOpenChange }: { target: Settle
             {target?.label} · vence {formatDate(target?.dueDate)} · em aberto {formatMoney(target?.remaining)}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <fieldset disabled={!!pending} className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label>Conta</Label>
-            <Select value={values.accountId} onValueChange={(value) => setValues({ ...values, accountId: value })}>
+            <Select disabled={!!pending} value={values.accountId} onValueChange={(value) => setValues({ ...values, accountId: value, paymentMethodId: '' })}>
               <SelectTrigger aria-label="Conta">
                 <SelectValue placeholder="Escolha a conta" />
               </SelectTrigger>
               <SelectContent>
-                {(accounts.data ?? []).map((account) => (
+                {(eligible ?? []).map((account) => (
                   <SelectItem key={account.id} value={account.id}>
                     {account.name}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {eligible?.length === 0 && <p>Nenhuma conta ativa disponível para este título.</p>}
           </div>
           <div className="space-y-2">
-            <Label>Forma</Label>
-            <Select value={values.paymentMethodId} onValueChange={(value) => setValues({ ...values, paymentMethodId: value })}>
-              <SelectTrigger aria-label="Forma de pagamento">
-                <SelectValue placeholder="Opcional" />
-              </SelectTrigger>
-              <SelectContent>
-                {(methods.data ?? []).map((method) => (
-                  <SelectItem key={method.id} value={method.id}>
-                    {method.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SettlementMethod accountId={values.accountId} value={values.paymentMethodId} disabled={!!pending} change={(paymentMethodId) => setValues({ ...values, paymentMethodId })} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="settle-date">Data</Label>
-            <Input id="settle-date" type="date" max={today()} value={values.paidAt} onChange={set('paidAt')} />
+            <Input id="settle-date" type="date" max={today()} value={values.paymentDate} onChange={set('paymentDate')} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="settle-amount">Valor (R$)</Label>
@@ -152,16 +170,21 @@ export function SettleDialog({ target: current, onOpenChange }: { target: Settle
           </div>
           {settle.error && (
             <div className="sm:col-span-2">
-              <FormAlert message={errorMessage(settle.error)} />
+              <FormAlert message={pending ? 'Resposta incerta. Repita a mesma baixa ou confira o extrato antes de criar outra. Operação ' + pending.id : errorMessage(settle.error)} />
             </div>
           )}
-        </div>
+        </fieldset>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button disabled={settle.isPending} variant="outline" onClick={() => onOpenChange(false)}>
             Voltar
           </Button>
-          <Button disabled={!values.accountId || total <= 0 || settle.isPending} onClick={() => settle.mutate()}>
-            {settle.isPending && <LoaderCircle className="animate-spin" />} {verb}
+          <Button disabled={!body || settle.isPending || (!pending && !eligible?.some((account) => account.id === values.accountId))} onClick={() => {
+            if (!body) return;
+            const request = pending ?? { ...body, id: operationId() };
+            setPending(request);
+            settle.mutate(request);
+          }}>
+            {settle.isPending && <LoaderCircle className="animate-spin" />} {pending && !settle.isPending ? 'Repetir baixa' : verb}
           </Button>
         </DialogFooter>
       </DialogContent>

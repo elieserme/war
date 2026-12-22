@@ -10,9 +10,11 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Locates the JavaScript contract fixture relative to this test source.</summary>
     private static string Script([CallerFilePath] string file = "") =>
         Path.Combine(Path.GetDirectoryName(file)!, "client-contracts.mjs");
 
+    /// <summary>Exercises the desktop HTTP client and both JavaScript clients against one loopback API.</summary>
     [Fact]
     public async Task DesktopWebAndMobileUseTheSameApi()
     {
@@ -21,7 +23,7 @@ public sealed partial class IdentityTests
         Assert.True(c.BaseAddress!.IsLoopback);
         var root = new Uri(c.BaseAddress, "/v1").AbsoluteUri;
         var doc = Cnpj.WithDigits("480012340001");
-        await Call(c, "/v1/auth/signup", Signup(doc), 201);
+        Use(c, await Call(c, "/v1/auth/signup", Signup(doc), 201));
         var tokens = new Tokens();
         using var desktop = new ApiClient(root, tokens);
         var auth = await desktop.PostAsync("/auth/signin",
@@ -29,6 +31,7 @@ public sealed partial class IdentityTests
         tokens.Set(auth!["accessToken"]!.GetValue<string>(), auth["refreshToken"]!.GetValue<string>());
         Assert.True(await desktop.RefreshAfterAsync(tokens.Access));
         var me = await desktop.GetAsync("/auth/me");
+        Assert.True(JsonNode.DeepEquals(auth["stores"], me!["stores"]));
         var stores = await desktop.GetAsync("/stores?page=0&size=100&sort=name");
         Assert.Equal(me!["stores"]![0]!.GetValue<string>(), stores![0]!["id"]!.GetValue<string>());
         Assert.True(stores[0]!["active"]!.GetValue<bool>());
@@ -78,11 +81,16 @@ public sealed partial class IdentityTests
             ["reportedIssue"] = "Tela", ["items"] = new JsonArray()
         });
         Assert.Equal("OS-000001", job!["code"]!.GetValue<string>());
+        var guestDoc = Cnpj.WithDigits("480012340099");
+        var seller = (await Call(c, "/v1/roles")).EnumerateArray().Single(r => Value(r, "code") == "seller");
+        await Call(c, "/v1/users/invitations", new { email = Email(guestDoc), roleIds = new[] { Value(seller, "id") } }, 201);
         var args = new ProcessStartInfo("node") { UseShellExecute = false, RedirectStandardError = true };
         args.ArgumentList.Add(Script());
         args.ArgumentList.Add(root);
         args.ArgumentList.Add(Email(doc));
         args.Environment["TEST_ACCOUNT_PASSWORD"] = Password;
+        args.Environment["TEST_GUEST_DOCUMENT"] = guestDoc;
+        args.Environment["TEST_INVITATION"] = await Link(Email(guestDoc), "invite");
         using var node = Process.Start(args)!;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var errors = node.StandardError.ReadToEndAsync(timeout.Token);

@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261216233624_Foundation : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Creates the organization hierarchy, audit revisions and their row security policies.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.EnsureSchema(
@@ -144,6 +145,7 @@ public partial class _20261216233624_Foundation : Migration
         const string tenant = "nullif(current_setting('app.tenant_id', true), '')::uuid";
         const string company = "nullif(current_setting('app.company_id', true), '')::uuid";
         // Fixed identifiers and predicates, never request data.
+        // Apply the table-specific predicate for both reads and writes.
         void Protect(string table, string predicate)
         {
             migrationBuilder.Sql($"""
@@ -161,6 +163,7 @@ public partial class _20261216233624_Foundation : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Drops the base organization and audit tables, including their history.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

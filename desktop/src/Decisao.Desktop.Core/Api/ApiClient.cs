@@ -107,6 +107,9 @@ public sealed class ApiClient : IDisposable
     /// <summary>The refresh was refused: the session is over and the operator must sign in again.</summary>
     public event Action? SessionEnded;
 
+    /// <summary>Creates the request and event-stream clients for one API endpoint and session.</summary>
+    /// <param name="baseUrl">API root including the version prefix. A trailing slash is optional.</param>
+    /// <param name="tokens">Shared session credentials updated when the client refreshes access.</param>
     /// <param name="handler">The tests pass a fake API; null is the network.</param>
     public ApiClient(string baseUrl, Tokens tokens, HttpMessageHandler? handler = null)
     {

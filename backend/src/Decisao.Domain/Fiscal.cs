@@ -36,12 +36,14 @@ public sealed class NumberSeries : EstablishmentRow
     public Guid? TerminalId { get; init; }
     public int LastNumber { get; private set; }
 
+    /// <summary>Advances the series watermark without moving it backwards on out-of-order arrivals.</summary>
     public void ObserveTerminalNumber(int number)
     {
         if (Model != 65 || TerminalId == null || number is < 1 or > 999999999) throw new InvalidOperationException();
         LastNumber = Math.Max(LastNumber,number);
     }
 
+    /// <summary>Allocates the next number in the fiscal series.</summary>
     public int? Reserve() => LastNumber >= 999999999 ? null : ++LastNumber;
 }
 

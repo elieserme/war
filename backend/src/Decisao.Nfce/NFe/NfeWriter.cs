@@ -18,9 +18,11 @@ internal sealed record Layout(Street IssuerAddress,Street? CustomerAddress = nul
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FinalConsumer = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? FreightMode = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RetainedTax[]? Retained = null);
+/// <summary>Identifies the field that the supported fiscal layout cannot represent.</summary>
 internal sealed class Unsupported(string field) : Exception(field);
 internal interface INfeWriter
 {
+    /// <summary>Renders the captured document using the supplied certificate and signing key.</summary>
     string Write(LocalDocument document,X509Certificate2 certificate,RSA key);
 }
 
@@ -28,10 +30,15 @@ internal sealed partial class NfeWriter : INfeWriter
 {
     private static readonly XNamespace Ns = "http://www.portalfiscal.inf.br/nfe";
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+    /// <summary>Creates an element in the NF-e namespace.</summary>
     private static XElement E(string name,params object?[] content) => new(Ns+name,content);
+    /// <summary>Formats fiscal money with an invariant decimal point and two digits.</summary>
     private static string Money(decimal value) => value.ToString("0.00",Inv);
+    /// <summary>Reads a required text field from the saved snapshot.</summary>
     private static string Text(JsonElement node,string field) => node.GetProperty(field).GetString() ?? throw new Unsupported(field);
+    /// <summary>Reads a decimal amount from the saved snapshot.</summary>
     private static decimal Amount(JsonElement node,string field) => node.GetProperty(field).GetDecimal();
+    /// <summary>Completes the access key with its check digit.</summary>
     private static string AccessKey(string prefix)
     {
         if (prefix.Length != 43 || !prefix.All(char.IsAsciiDigit)) throw new Unsupported("access_key");
@@ -41,6 +48,7 @@ internal sealed partial class NfeWriter : INfeWriter
         return prefix + (digit >= 10 ? "0" : digit.ToString(Inv));
     }
 
+    /// <summary>Builds the named address group for the specified state.</summary>
     private static XElement Address(string name,Street? address,string state)
     {
         if (address == null || !Regions.Matches(state,address.Municipality) ||
@@ -50,6 +58,7 @@ internal sealed partial class NfeWriter : INfeWriter
             E("cPais","1058"),E("xPais","BRASIL"));
     }
 
+    /// <summary>Builds the recipient group when required by the buyer and invoice model.</summary>
     private static XElement? Recipient(JsonElement snapshot,Layout layout,bool retail,Buyer buyer)
     {
         var doc = snapshot.GetProperty("customerDocument").GetString();
@@ -60,6 +69,7 @@ internal sealed partial class NfeWriter : INfeWriter
             E("indIEDest",buyer.Indicator),buyer.Registration == null ? null : E("IE",buyer.Registration));
     }
 
+    /// <summary>Assembles the invoice from the persisted snapshot and fiscal layout.</summary>
     private static XElement Build(LocalDocument d,RSA key)
     {
         var s = JsonSerializer.Deserialize<JsonElement>(d.Snapshot);
@@ -118,6 +128,7 @@ internal sealed partial class NfeWriter : INfeWriter
         return root;
     }
 
+    /// <summary>Builds and signs the document with the issuer's certificate.</summary>
     public string Write(LocalDocument document,X509Certificate2 certificate,RSA key)
     {
         var output = SignElement(Build(document,key),certificate,key);
@@ -125,6 +136,7 @@ internal sealed partial class NfeWriter : INfeWriter
         return output;
     }
 
+    /// <summary>Creates the signed request for an unused numbering interval.</summary>
     internal static string Invalidate(string cnpj,int year,int series,int first,int last,string reason,
         X509Certificate2 certificate,RSA key)
     {
@@ -138,6 +150,7 @@ internal sealed partial class NfeWriter : INfeWriter
         return output;
     }
 
+    /// <summary>Creates the cancellation event bound to the original protocol.</summary>
     internal static string Cancel(string access,string protocol,string reason,DateTimeOffset now,
         X509Certificate2 certificate,RSA key)
     {
@@ -153,6 +166,7 @@ internal sealed partial class NfeWriter : INfeWriter
         return envelope;
     }
 
+    /// <summary>Creates a correction event with the supplied sequence number.</summary>
     internal static string Correct(string access,int sequence,string text,DateTimeOffset now,
         X509Certificate2 certificate,RSA key)
     {
@@ -168,6 +182,7 @@ internal sealed partial class NfeWriter : INfeWriter
         return envelope;
     }
 
+    /// <summary>Signs the selected fiscal element with the issuer credential.</summary>
     private static string SignElement(XElement element,X509Certificate2 certificate,RSA key)
     {
         var xml = new XmlDocument { PreserveWhitespace = true,XmlResolver = null };

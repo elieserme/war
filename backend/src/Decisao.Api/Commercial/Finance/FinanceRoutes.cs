@@ -9,18 +9,25 @@ internal sealed record TitleInput(string Kind, string Description, decimal Total
     DateOnly? IssueDate = null, DateOnly? CompetenceDate = null, string? DocumentNumber = null, string? Notes = null,
     Guid? PaymentTermId = null, DateOnly? FirstDueDate = null, Due[]? Installments = null, object? Repeat = null);
 internal sealed record Payment(Guid InstallmentId, decimal? Amount = null, decimal Interest = 0, decimal Fine = 0,
-    decimal Discount = 0, decimal Fee = 0);
+    decimal Discount = 0, decimal Fee = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? ExpectedRemaining = null);
 internal sealed record CashInput(Guid AccountId = default, Guid? Id = null, decimal? Amount = null,
     decimal Interest = 0, decimal Fine = 0, decimal Discount = 0, decimal Fee = 0, Payment[]? Items = null,
     DateOnly? TransactionDate = null, string? Description = null, string? Direction = null,
     Guid? CategoryId = null, Guid? CostCenterId = null, Guid FromAccountId = default,
-    Guid ToAccountId = default, DateOnly? TransferDate = null, DateOnly? PaymentDate = null);
+    Guid ToAccountId = default, DateOnly? TransferDate = null, DateOnly? PaymentDate = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? ExpectedRemaining = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Guid? PaymentMethodId = null);
 internal sealed record FinanceAction(string? Reason = null, Guid? Id = null);
 internal sealed record ImportInput(Guid AccountId, string Ofx);
 internal sealed record MatchInput(Guid? TransactionId);
 
 internal static class FinanceRoutes
 {
+    /// <summary>Maps accounts, settlements, statements and reconciliation operations.</summary>
     internal static void MapFinance(this RouteGroupBuilder api)
     {
         api.MapPost("/ledger/late-sales/approve", (AuthFlow f, LateSaleInput input) => f.Commercial.ApproveLateSale(input));
@@ -30,6 +37,7 @@ internal static class FinanceRoutes
             f.Commercial.ChangePeriod(month, input, true));
         api.MapPost("/ledger/periods/{month}/reopen", (AuthFlow f, string month, PeriodInput input) =>
             f.Commercial.ChangePeriod(month, input, false));
+        // Registers common finance catalog endpoints for one row type.
         void Register<T>(string name) where T : FinanceRow
         {
             var group = api.MapGroup("/" + name);

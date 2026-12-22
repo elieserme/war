@@ -10,6 +10,7 @@ internal static class ClassificationWorkbook
         "Origem atual","Novo NCM","Novo CEST","Nova origem","Loja ID"];
     private static readonly XNamespace Ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
+    /// <summary>Reads an XML part from the uploaded classification workbook.</summary>
     private static XElement Read(ZipArchiveEntry? entry)
     {
         if (entry == null) throw new InvalidDataException();
@@ -20,6 +21,7 @@ internal static class ClassificationWorkbook
         return XElement.Load(reader);
     }
 
+    /// <summary>Extracts classification rows from the workbook for validation.</summary>
     internal static List<(int Line,string[] Cells)> Parse(Stream input)
     {
         using var zip = new ZipArchive(input,ZipArchiveMode.Read);
@@ -30,6 +32,7 @@ internal static class ClassificationWorkbook
             Read(zip.GetEntry("xl/workbook.xml")).Descendants(Ns+"sheet").Count() != 1)
             throw new InvalidDataException();
 
+        // Combines text runs into a single spreadsheet value.
         static string Rich(XElement? element) => element == null ? "" :
             string.Concat(element.Descendants(Ns+"t").Select(x => x.Value));
         var strings = zip.GetEntry("xl/sharedStrings.xml") is { } table

@@ -9,8 +9,10 @@ internal static class CatalogWire
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
+    /// <summary>Resolves the synchronization entity name for a catalog row.</summary>
     public static string Name(Type type) => JsonNamingPolicy.SnakeCaseLower.ConvertName(type.Name);
 
+    /// <summary>Builds the wire representation of a catalog record.</summary>
     public static JsonObject Render(object row, bool cost)
     {
         var json = JsonSerializer.SerializeToNode(row, row.GetType(), Web)!.AsObject();
@@ -28,9 +30,11 @@ internal static class CatalogWire
         return json;
     }
 
+    /// <summary>Removes restricted cost fields before delivery to the client.</summary>
     public static void HideCost(JsonObject json) =>
         json["costPrice"] = json["averageCost"] = json["markupPercent"] = null;
 
+    /// <summary>Builds a catalog change for downstream synchronization.</summary>
     public static CatalogChange Change(CatalogRow row) => new()
     {
         TenantId = row.TenantId, CompanyId = row.CompanyId,

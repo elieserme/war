@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261220121646_FullPaymentRefund : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Excludes fully refunded purchases from available capacity.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -51,6 +52,7 @@ public partial class _20261220121646_FullPaymentRefund : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Restores the earlier capacity calculation and removes full-refund tracking.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         ConfigureCapacity(migrationBuilder, false);
@@ -59,6 +61,7 @@ public partial class _20261220121646_FullPaymentRefund : Migration
             schema: "saas");
     }
 
+    /// <summary>Selects the pre- or post-migration capacity calculation for FullPaymentRefund.</summary>
     private static void ConfigureCapacity(MigrationBuilder migrationBuilder, bool excludeRefunds)
     {
         var filter = excludeRefunds ? """

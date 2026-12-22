@@ -1,5 +1,11 @@
 # decisao.net • Fundação, identidade, catálogo, estoque, compras, financeiro, vendas, ordens de serviço e simulação tributária em .NET 11
 
+Consulte o [guia de manutenção](MANUTENCAO.md) para localizar regras e testes, seguir uma venda offline e investigar incidentes de acesso, cobrança ou emissão fiscal.
+
+Para conferir devoluções e reenvios em `/v1/sales-orders/{id}/returns`, consulte o [contrato de vendas](../docs/architecture/12-sales.md#devolução-em-dinheiro) e o [filtro por turno](../docs/architecture/13-finance.md#movimentos-por-turno).
+
+[Docker Compose, ambiente local e servidor de produção](../docs/architecture/26-deployment.md) · [Pendências](../docs/architecture/27-remaining-plan.md)
+
 Esta é a API escolhida para produção conforme a [decisão D19](../docs/architecture/DECISIONS.md). O [plano de migração](../docs/architecture/23-migration-plan.md) prevê validar os consumidores com a nova API e reconciliar dados e filas antes da troca dos hosts. A compatibilidade com a API legada é dispensada. Nenhuma migration deve ser aplicada a um banco do legado.
 
 ## O que está aqui
@@ -114,14 +120,14 @@ Os contratos de resposta, o catálogo de sete perfis, os validadores de document
 
 | Rotas a partir de `/v1` | Contrato |
 | --- | --- |
-| GET e PUT `auth/me` | Lê o contexto e altera nome, telefone e idioma da conta global. |
+| GET e PUT `auth/me` | Lê o contexto com [lojas autorizadas](../docs/architecture/06-identity.md#lojas-da-sessão) e altera nome, telefone e idioma da conta global. |
 | GET `auth/sessions`, DELETE `auth/sessions/{familyId}` | Lista sessões ativas da conta e encerra uma família. A renovação conserva a família e a data inicial. |
 | POST `auth/change-password` | Exige senha atual e mantém apenas a sessão que fez a alteração. |
 | POST `auth/recover-password` e `auth/reset-password` | A solicitação retorna 202 inclusive para e-mail desconhecido. A redefinição usa um token de uso único válido por 30 minutos, encerra as sessões e preserva o segundo fator. Requer ao menos um vínculo ativo. |
 | GET `permissions`, GET e POST `roles`, GET, PUT e DELETE `roles/{id}` | Permissões por módulo e administração de perfis. O código é estável. Perfis em uso ou de sistema não podem ser excluídos. A remoção de um perfil personalizado é lógica e reserva o código. |
 | GET `users`, GET e PUT `users/{id}` | Diretório da empresa e substituição do vínculo. Identificador do usuário global dentro da empresa. A suspensão invalida sessões daquele vínculo mesmo após reativação. |
 | GET e POST `users/invitations`, POST `users/invitations/{id}/resend`, DELETE `users/invitations/{id}` | Convite válido por sete dias. O reenvio troca o token. Cancelar impede o aceite. |
-| GET `auth/invitations/{token}`, POST `auth/invitations/{token}/accept` | Uma conta nova informa nome e senha. Uma existente usa a sessão da própria conta ou a senha. Conta com TOTP recebe desafio antes da nova sessão. |
+| GET `auth/invitations/{token}`, POST `auth/invitations/{token}/accept` | Uma conta nova informa nome e senha. Uma existente usa a sessão da própria conta ou a senha. Com TOTP, o vínculo e a sessão aguardam [confirmação do segundo fator](../docs/architecture/06-identity.md#cadastro-convites-e-segundo-fator). |
 | GET `stores` | Retorna as lojas permitidas para o seletor do desktop com id, name e active. A fundação ainda considera todos os estabelecimentos ativos. |
 
 As listas paginadas usam `page` a partir de zero, `size` até 200 e `X-Total-Count`. A implementação inicial pagina em memória. Ao salvar o vínculo, `storeIds` vazio concede todas as lojas. Um administrador restrito a lojas não pode delegar um perfil de alcance maior. O último proprietário ativo é protegido por serialização das alterações do diretório por empresa.

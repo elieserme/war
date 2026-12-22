@@ -23,6 +23,7 @@ internal static partial class PaymentNotification
         [property: JsonPropertyName("currency_id")] string Currency,
         [property: JsonPropertyName("external_reference")] string? Reference);
 
+    /// <summary>Registers the provider client and notification settings.</summary>
     internal static void Register(WebApplicationBuilder builder)
     {
         var config = builder.Configuration.GetSection(Section);
@@ -47,6 +48,7 @@ internal static partial class PaymentNotification
             })));
     }
 
+    /// <summary>Maps the provider notification endpoint.</summary>
     internal static void Map(WebApplication app)
     {
         if (app.Services.GetService<Options>() != null)
@@ -54,6 +56,7 @@ internal static partial class PaymentNotification
                 .AllowAnonymous().RequireRateLimiting(Client);
     }
 
+    /// <summary>Checks the incoming notification against the configured verification data.</summary>
     private static bool Authentic(string signature, string id, string requestId, string secret, DateTimeOffset now)
     {
         if (id.Length is < 1 or > 19 || !id.All(char.IsAsciiDigit) ||
@@ -77,6 +80,7 @@ internal static partial class PaymentNotification
 
     private sealed record Verified(Guid Tenant, Guid Company, Guid Invoice, decimal Refunded);
 
+    /// <summary>Extracts a verified payment state from the provider's response.</summary>
     private static Verified? Verify(Payment payment)
     {
         if (payment.Amount <= 0 || payment.Refunded is not decimal cumulative ||
@@ -86,9 +90,11 @@ internal static partial class PaymentNotification
             !Guid.TryParseExact(t, "N", out var tenant) || !Guid.TryParseExact(c, "N", out var company) ||
             !Guid.TryParseExact(i, "N", out var invoice) || tenant == Guid.Empty || company == Guid.Empty || invoice == Guid.Empty)
             return null;
+        // Use the provider reference to identify the payer. The notification itself is only a prompt to perform the lookup.
         return new(tenant, company, invoice, cumulative);
     }
 
+    /// <summary>Retrieves the payment from the provider and distinguishes lookup failures.</summary>
     private static async Task<(Payment? Payment, int Error)> Lookup(string id, Options options,
         IHttpClientFactory clients, CancellationToken ct)
     {
@@ -113,6 +119,7 @@ internal static partial class PaymentNotification
         return (payment, 0);
     }
 
+    /// <summary>Rechecks provider state before applying the payment or refund once.</summary>
     private static async Task<IResult> Receive(HttpRequest request, Options options, IHttpClientFactory clients,
         CompanySession session, TimeProvider clock, CancellationToken ct)
     {

@@ -1,0 +1,114 @@
+name: ${COMPOSE_PROJECT_NAME:?Set COMPOSE_PROJECT_NAME}
+
+x-runtime: &runtime
+  image: ${API_IMAGE:?Set API_IMAGE}
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:mode=1777,size=128m
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "4"
+
+x-ready: &ready
+  db:
+    condition: service_healthy
+  migrate:
+    condition: service_completed_successfully
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    shm_size: 256mb
+    environment:
+      POSTGRES_DB: decisao
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, -h, "127.0.0.1", -U, postgres, -d, decisao]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  migrate:
+    <<: *runtime
+    restart: "no"
+    command: ["migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DECISAO_MIGRATIONS: "Host=db;Database=decisao;Username=postgres;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
+      DECISAO_API_PASSWORD: ${DECISAO_API_PASSWORD:?Set DECISAO_API_PASSWORD}
+      DECISAO_BILLING_PASSWORD: ${DECISAO_BILLING_PASSWORD:?Set DECISAO_BILLING_PASSWORD}
+      DECISAO_MAIL_PASSWORD: ${DECISAO_MAIL_PASSWORD:?Set DECISAO_MAIL_PASSWORD}
+
+  api:
+    <<: *runtime
+    depends_on: *ready
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__App: "Host=db;Database=decisao;Username=decisao_api;Password=${DECISAO_API_PASSWORD:?Set DECISAO_API_PASSWORD}"
+      Auth__SigningKey: ${AUTH_SIGNING_KEY:?Set AUTH_SIGNING_KEY}
+      Auth__KeyDirectory: /keys/auth
+      Mail__KeyDirectory: /keys/mail
+      Fiscal__KeyDirectory: /keys/fiscal
+      Cors__Origins__0: ${WEB_ORIGIN:-}
+      Cors__Origins__1: ${ADMIN_ORIGIN:-}
+      Proxy__Address: ${TRUSTED_PROXY_IP:-}
+      Logging__LogLevel__Microsoft.AspNetCore.Hosting.Diagnostics: Warning
+    volumes:
+      - auth_keys:/keys/auth
+      - mail_keys:/keys/mail
+      - fiscal_keys:/keys/fiscal
+    healthcheck:
+      test: [CMD, dotnet, Decisao.Api.dll, healthcheck]
+      interval: 20s
+      timeout: 7s
+      start_period: 15s
+      start_interval: 3s
+      retries: 5
+
+  billing:
+    <<: *runtime
+    profiles: [billing]
+    depends_on: *ready
+    command: ["billing-monthly-worker"]
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      ConnectionStrings__App: "Host=db;Database=decisao;Username=decisao_billing;Password=${DECISAO_BILLING_PASSWORD:?Set DECISAO_BILLING_PASSWORD}"
+      Billing__Monthly__ActorId: ${BILLING_ACTOR_ID:?Set BILLING_ACTOR_ID}
+
+  mail:
+    <<: *runtime
+    profiles: [mail]
+    depends_on: *ready
+    entrypoint: [dotnet, /worker/Decisao.Worker.dll]
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      ConnectionStrings__App: "Host=db;Database=decisao;Username=decisao_mail;Password=${DECISAO_MAIL_PASSWORD:?Set DECISAO_MAIL_PASSWORD}"
+      Mail__Enabled: "true"
+      Mail__KeyDirectory: /keys/mail
+      Mail__WebUrl: ${WEB_ORIGIN:-}
+      Mail__Host: ${SMTP_HOST:-}
+      Mail__Port: ${SMTP_PORT:-587}
+      Mail__From: ${SMTP_FROM:-}
+      Mail__User: ${SMTP_USER:-}
+      Mail__Password: ${SMTP_PASSWORD:-}
+    volumes:
+      - mail_keys:/keys/mail
+
+volumes:
+  database:
+  auth_keys:
+  mail_keys:
+  fiscal_keys:

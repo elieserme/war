@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261219191321_TenantBilling : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Introduces tenant billing state and capacity reservations.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -154,6 +155,7 @@ public partial class _20261219191321_TenantBilling : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Drops billing records and reservations for the tenant.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

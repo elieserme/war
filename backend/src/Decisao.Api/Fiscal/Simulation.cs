@@ -16,6 +16,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Records a fiscal state transition and its optional reason.</summary>
     private void Record(LocalDocument d, Guid id, string action, string request, string? reason = null)
     {
         db.Add(new DocumentEvent { Id = id, TenantId = Tenant, CompanyId = CompanyId, StoreId = d.StoreId,
@@ -23,8 +24,10 @@ internal sealed partial class FiscalService
             Request = request, Reason = reason, Status = d.Status, Protocol = d.Protocol });
     }
 
+    /// <summary>Computes the identifier used to compare document content on replay.</summary>
     private static string Digest(string xml) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(xml)));
 
+    /// <summary>Signs the simulated document or associated event with the issuer's credential.</summary>
     private Task<IResult?> Sign(LocalDocument d,Action<X509Certificate2,RSA>? signEvent = null)
     {
         var cnpj = JsonSerializer.Deserialize<JsonElement>(d.Snapshot).GetProperty("issuer").GetProperty("cnpj").GetString()!;
@@ -66,6 +69,7 @@ internal sealed partial class FiscalService
         });
     }
 
+    /// <summary>Limits certificate and key access to the supplied signing operation.</summary>
     private async Task<IResult?> WithCertificate(Guid store,string cnpj,Func<X509Certificate2,RSA,IResult?> sign)
     {
         var credential = await Rows<SigningCredential>(store).SingleOrDefaultAsync(Ct);
@@ -94,6 +98,7 @@ internal sealed partial class FiscalService
         catch (CryptographicException) { return Error(409,"signing_failed"); }
     }
 
+    /// <summary>Validates and records the next step of the local fiscal simulation.</summary>
     internal async Task<IResult> Advance(Guid store, Guid id, StepInput input)
     {
         if (await Check(store,input.Action is "cancel" or "abandon" ? "manage" : "issue") is { } error) return error;

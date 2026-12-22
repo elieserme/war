@@ -30,6 +30,8 @@ import { PageToolbar } from '@/layouts/app/components/page-header';
 import { FiscalSection } from '@/pages/fiscal/fiscal-document-card';
 import { NFCE_CHANNELS } from '@/api/fiscal';
 import { SaleTaxes } from './sale-taxes';
+import type { SaleDetail } from '@/api/sale-returns';
+import { SaleReturns } from './sale-returns';
 import { PaymentDialog } from './payment-dialog';
 import { openPrint, WhatsAppButton } from './sale-done';
 
@@ -42,10 +44,8 @@ const SALES_FIELDS: Record<string, string> = {
   generalDiscountAmount: 'Desconto',
   freightAmount: 'Frete',
   otherAmount: 'Outros valores',
-  paymentTermId: 'Condição de pagamento',
   sellerId: 'Vendedor',
   validUntil: 'Validade',
-  deliveryDate: 'Entrega',
   notes: 'Observações',
   internalNotes: 'Observações internas',
   total: 'Total',
@@ -102,16 +102,16 @@ function CancelDialog({ onCancel }: { onCancel: (reason: string) => Promise<unkn
 export function SalePage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { can, company } = useAuth();
+  const { can, company, user } = useAuth();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const users = useUserNames();
   const methods = usePaymentMethods();
-  const terms = usePaymentTerms();
+  const terms = usePaymentTerms(can('payment_terms.read'));
   const [paying, setPaying] = useState(false);
   const key = ['sales-orders', company?.id, id];
 
-  const query = useQuery({ queryKey: key, queryFn: ({ signal }) => api.get<SalesOrder>(`/sales-orders/${id}`, undefined, { signal }) });
+  const query = useQuery({ queryKey: key, queryFn: ({ signal }) => api.get<SaleDetail>(`/sales-orders/${id}`, undefined, { signal }) });
   const order = query.data;
 
   const refresh = (next?: SalesOrder) => {
@@ -141,6 +141,7 @@ export function SalePage() {
   if (query.isLoading) return <Skeleton className="h-96" />;
   if (!order) return <div>{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
 
+  const scope = JSON.stringify([company?.id, user?.id, order.id]);
   const editable = EDITABLE.includes(order.status);
   const methodName = (methodId: string) => methods.data?.find((method) => method.id === methodId)?.name ?? 'Forma de pagamento';
   const title = order.status === 'quote' || order.status === 'expired' ? `Orçamento ${order.code}` : `Venda ${order.code}`;
@@ -208,24 +209,6 @@ export function SalePage() {
         </Alert>
       )}
 
-      {/* Made offline, it arrived after its cash session was closed (docs/13 §3.3) */}
-      {order.lateEntry && (
-        <Alert className="mb-5">
-          <AlertTriangle />
-          <AlertDescription>
-            Feita sem conexão, esta venda chegou depois do fechamento do caixa em que foi feita: entrou nele e a diferença do fechamento foi refeita.
-            {order.cashSessionId && (
-              <>
-                {' '}
-                <Link className="font-medium underline" to={`/finance/cash-sessions/${order.cashSessionId}`}>
-                  Ver o caixa
-                </Link>
-              </>
-            )}
-          </AlertDescription>
-        </Alert>
-      )}
-
       {/* The actions of the status */}
       <div className="mb-5 flex flex-wrap gap-2">
         {editable && can('sales.update') && (
@@ -250,7 +233,10 @@ export function SalePage() {
             <Wallet /> Concluir
           </Button>
         )}
-        {(order.status === 'confirmed' || order.status === 'completed') && can('sales.cancel') && (
+        {order.status === 'completed' && !order.serviceOrderId && order.returnedAmount != null && (
+          <SaleReturns key={scope} scope={scope} sale={order} mayReturn={can('sales.cancel')} />
+        )}
+        {(order.status === 'confirmed' || (order.status === 'completed' && !toNumber(order.returnedAmount))) && can('sales.cancel') && (
           <CancelDialog
             onCancel={(reason) =>
               action('cancel', { reason }).then(() => toast.success('Venda cancelada.'))
@@ -403,10 +389,10 @@ export function SalePage() {
                 </Info>
                 <Info label="Vendedor">{order.sellerId && users.get(order.sellerId)}</Info>
                 <Info label="Canal">{CHANNELS[order.channel]}</Info>
-                <Info label="Condição">{order.paymentTermId && terms.data?.find((term) => term.id === order.paymentTermId)?.name}</Info>
                 <Info label="Emissão">{formatDate(order.issueDate)}</Info>
+                {order.conditions?.paymentTermId && <Info label="Condição de pagamento">{terms.data?.find((term) => term.id === order.conditions?.paymentTermId)?.name ?? 'Condição salva'}</Info>}
+                {order.conditions?.deliveryDate && <Info label="Previsão de entrega">{formatDate(order.conditions.deliveryDate)}</Info>}
                 {order.validUntil && <Info label="Validade">{formatDate(order.validUntil)}</Info>}
-                {order.deliveryDate && <Info label="Entrega">{formatDate(order.deliveryDate)}</Info>}
               </dl>
               <dl>
                 {order.confirmedAt && <Info label="Confirmada em">{formatDateTime(order.confirmedAt)}</Info>}
@@ -436,6 +422,8 @@ export function SalePage() {
         onOpenChange={setPaying}
         total={Math.round(toNumber(order.total) * 100)}
         hasCustomer={!!order.customerId}
+        schedule={order.schedule}
+        scheduleWeights={order.scheduleWeights}
         pending={complete.isPending}
         error={complete.error ? errorMessage(complete.error) : null}
         onConfirm={(payments) => complete.mutate(payments)}

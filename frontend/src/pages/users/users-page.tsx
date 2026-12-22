@@ -11,6 +11,7 @@
  * also turns the sign in with Google and Apple of a member off, at their request, and on again
  * (POST /users/{id}/disable-social-login, /enable-social-login, 02 §5.7).
  */
+import type { Invitation, InviteInput } from '@/api/enrollment';
 import { useCallback, useMemo, useState } from 'react';
 import { api, errorMessage } from '@/api/client';
 import type { Schema } from '@/api/types';
@@ -89,7 +90,7 @@ import { UserAvatar } from '@/components/erp/user-avatar';
 
 export type Member = Schema<'MemberView'>;
 type Device = Schema<'SyncDevice'>;
-export type Invitation = Schema<'InvitationView'>;
+export type { Invitation } from '@/api/enrollment';
 type Role = Schema<'Role'>;
 
 const OWNER = 'owner';
@@ -263,9 +264,9 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
         name: values.name.trim() || undefined,
         roleIds: values.roleIds,
         storeIds: values.storeIds,
-      }),
+      } satisfies InviteInput),
     onSuccess: (invitation) => {
-      toast.success(`Convite enviado para ${invitation.email}.`);
+      toast.success(`Convite na fila de envio para ${invitation.email}.`);
       queryClient.invalidateQueries({ queryKey: ['users'] });
       onClose();
     },
@@ -284,8 +285,7 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
             <DialogHeader>
               <DialogTitle>Convidar usuário</DialogTitle>
               <DialogDescription>
-                A pessoa recebe um e-mail com o link para entrar na empresa. O
-                convite vale por alguns dias e pode ser reenviado.
+                O link vale por sete dias. Reenviar o convite invalida o link anterior e exige que a pessoa reinicie o aceite.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
@@ -847,7 +847,7 @@ function InvitationsTab({
     mutationFn: (invitation: Invitation) =>
       api.post<Invitation>(`/users/invitations/${invitation.id}/resend`),
     onSuccess: (invitation) => {
-      toast.success(`Convite reenviado para ${invitation.email}.`);
+      toast.success(`Novo convite na fila de envio para ${invitation.email}.`);
       queryClient.invalidateQueries({ queryKey: ['users', 'invitations'] });
     },
     onError: (e) => toast.error(errorMessage(e)),

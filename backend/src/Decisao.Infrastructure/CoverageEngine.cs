@@ -13,6 +13,7 @@ internal sealed class CoverageReferences
     private readonly HashSet<(string Ncm,string? Cest)> active = [];
     private readonly HashSet<(string Ncm,string? Cest)> expired = [];
 
+    /// <summary>Indexes the reference catalog for the assessment date.</summary>
     internal CoverageReferences(ReferenceCatalog catalog,DateOnly day)
     {
         enabled = catalog.Enforce;
@@ -25,9 +26,11 @@ internal sealed class CoverageReferences
         }
     }
 
+    /// <summary>Identifies inconsistencies between a product's NCM and CEST.</summary>
     internal string? Check(string? ncm,string? cest)
     {
         if (!enabled || ncm is not { Length: 8 } || !ncm.All(char.IsAsciiDigit)) return null;
+        // Checks the requested classification pair against the selected index.
         bool Matches(HashSet<(string Ncm,string? Cest)> index)
         {
             if (cest == null) return false;
@@ -47,12 +50,14 @@ public static class CoverageEngine
 {
     public sealed record Item(Guid Id,uint Version,string Name,string Sku,string? Ncm,string? Cest,int Origin);
     private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web);
+    /// <summary>Requires the expected number of ASCII digits in a classification code.</summary>
     private static bool Digits(string? value,int length) => value?.Length == length && value.All(char.IsAsciiDigit);
     private sealed record TaxRuleWindow(DateOnly Start, DateOnly? End);
     public sealed record CoverageStatus(string Status, DateOnly? MissingFrom = null,
         DateOnly? MissingThrough = null, DateOnly? NextStart = null, DateOnly? ExpiresOn = null, Guid? LatestId = null);
 
     // Versions are ordered by start. A successor permanently replaces an open predecessor.
+    /// <summary>Finds gaps in coverage across the entire interval, including between revisions.</summary>
     private static CoverageStatus CheckWindows(TaxRuleWindow[] windows, DateOnly from, DateOnly to)
     {
         var cursor = from;
@@ -71,6 +76,7 @@ public static class CoverageEngine
     }
 
 
+    /// <summary>Streams products with their coverage diagnosis and supporting reference information.</summary>
     public static async IAsyncEnumerable<(Item Product,CoverageStatus Result,string? Reference,string Level)> Evaluate(
         AppDbContext db,Issuer issuer,ReferenceCatalog references,DateOnly from,DateOnly to,string destination,
         string recipient,[System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
@@ -98,6 +104,7 @@ public static class CoverageEngine
             coverage[key] = state with { LatestId = group.Last().Id };
         }
 
+        // Combines product prerequisites with the applicable classification and tax rule windows.
         CoverageStatus Diagnose(string? ncm, string? cest, int origin, bool unit, bool variant)
         {
             if (!Digits(ncm,8)) return new("ncm");

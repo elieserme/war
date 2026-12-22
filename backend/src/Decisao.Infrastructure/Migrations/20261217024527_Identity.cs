@@ -10,6 +10,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261217024527_Identity : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Introduces company identities and authentication storage.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.EnsureSchema(
@@ -264,6 +265,7 @@ public partial class _20261217024527_Identity : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes the identity tables and their stored account data.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

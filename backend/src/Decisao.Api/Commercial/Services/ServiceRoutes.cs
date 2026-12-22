@@ -40,6 +40,7 @@ internal sealed record WorkEvent(Guid Id, Guid CreatedBy, string? FromStatus, st
 
 internal static class ServiceRoutes
 {
+    /// <summary>Maps intake, workflow, evidence and work order query endpoints.</summary>
     public static void MapWorkOrders(this RouteGroupBuilder api)
     {
         var group = api.MapGroup("/service-orders");

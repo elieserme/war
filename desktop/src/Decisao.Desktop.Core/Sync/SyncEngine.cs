@@ -187,6 +187,7 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
         var guidance = error.Code switch
         {
             "insufficient_stock" => "Estoque insuficiente. Confira o saldo e reenvie a mesma venda após a reposição.",
+            "payment_schedule_changed" => "Parcelamento divergente. Confira a condição e os vencimentos com o responsável. Preserve a venda original e não repita a cobrança.",
             "cash_session_review" => "Confira o caixa da venda com o responsável pelo fechamento. Não registre outra venda nem altere a data original.",
             _ => null
         };

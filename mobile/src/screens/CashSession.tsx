@@ -15,7 +15,7 @@ import ChoiceItem from '../components/erp/ChoiceItem';
 import Notice from '../components/erp/Notice';
 import {api, errorMessage} from '../api/client';
 import {useCurrentCash} from '../api/sales';
-import type {components} from '../api/openapi';
+import type {CashSummary} from '../api/sessions';
 import type {AppStackParams} from '../navigation/types';
 import {useAuth} from '../hooks/useAuth';
 import {useStore} from '../hooks/useStore';
@@ -23,7 +23,6 @@ import {useTheme, useTranslation} from '../hooks';
 import {useSubmit} from '../hooks/useSubmit';
 import {formatDateTime, formatMoney, parseDecimal} from '../shared/format';
 
-type CashSummary = components['schemas']['CashSummary'];
 type Mode = 'withdrawal' | 'supply' | 'close';
 
 function Line({label, value, bold}: {label: string; value: string; bold?: boolean}) {
@@ -105,7 +104,7 @@ export default function CashSession() {
   const data = summary.data;
   const canClose = can('cash_sessions.close');
   const modes: Mode[] = canClose ? ['withdrawal', 'supply', 'close'] : ['withdrawal', 'supply'];
-  const ready = mode === 'close' ? value !== null : value !== null && Number(value) > 0;
+  const ready = mode === 'close' ? summary.isSuccess && value !== null : value !== null && Number(value) > 0;
   return (
     <Block scroll padding={sizes.padding} keyboardShouldPersistTaps="handled">
       <Text gray marginBottom={sizes.sm}>
@@ -116,13 +115,14 @@ export default function CashSession() {
         <Block flex={0} card marginBottom={sizes.m}>
           <Line label={t('cash.opening')} value={data.openingAmount} />
           <Line label={t('cash.cashSales')} value={data.cashSales} />
+          <Line label={t('cash.refunds')} value={`-${data.refunds}`} />
           <Line label={t('cash.supplies')} value={data.supplies} />
           <Line label={t('cash.withdrawals')} value={`-${data.withdrawals}`} />
           <Line label={t('cash.expected')} value={data.expected} bold />
           {data.methods
             .filter((method) => method.kind !== 'cash')
             .map((method) => (
-              <Line key={method.paymentMethodId} label={method.name} value={method.amount} />
+              <Line key={JSON.stringify([method.paymentMethodId, method.kind, method.name])} label={method.name} value={method.amount} />
             ))}
         </Block>
       ) : (

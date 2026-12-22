@@ -106,6 +106,7 @@ public class SyncEngineTests : IDisposable
     [Theory]
     [InlineData("insufficient_stock", "após a reposição")]
     [InlineData("cash_session_review", "data original")]
+    [InlineData("payment_schedule_changed", "não repita a cobrança")]
     public async Task SaleReviewSurvivesRestartAndLostReply(string code, string guidance)
     {
         var path = dir.File("review.db");

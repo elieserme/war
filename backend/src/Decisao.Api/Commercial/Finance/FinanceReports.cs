@@ -5,6 +5,7 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Groups cash movements into the requested reporting periods.</summary>
     internal async Task<IResult> CashFlow()
     {
         Require("reports.financial");
@@ -36,6 +37,7 @@ internal sealed partial class CatalogService
                 openingAdjustment = Money(additions.GetValueOrDefault(date)), realized = Money(paid.GetValueOrDefault(date)), pending = Money(due.GetValueOrDefault(date)) }) });
     }
 
+    /// <summary>Aggregates income and expense amounts for the operating statement.</summary>
     internal async Task<IResult> Dre()
     {
         Require("reports.financial");

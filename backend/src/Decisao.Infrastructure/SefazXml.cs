@@ -15,6 +15,7 @@ public static partial class SefazXml
     private static readonly XNamespace Soap = "http://www.w3.org/2003/05/soap-envelope";
     private static readonly XNamespace Ds = "http://www.w3.org/2000/09/xmldsig#";
 
+    /// <summary>Reads a SEFAZ XML payload for structured validation.</summary>
     private static XElement Read(string xml)
     {
         using var reader = XmlReader.Create(new StringReader(xml),new XmlReaderSettings {
@@ -22,6 +23,7 @@ public static partial class SefazXml
         return XElement.Load(reader,LoadOptions.PreserveWhitespace);
     }
 
+    /// <summary>Extracts the identifying information needed to inspect the fiscal exchange.</summary>
     public static string? Inspect(string xml,string digest,string cnpj)
     {
         if (Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(xml))) != digest) return null;
@@ -44,6 +46,7 @@ public static partial class SefazXml
         catch (XmlException) { return null; }
     }
 
+    /// <summary>Resolves the authorizer operation for the requested action.</summary>
     private static (string Service,string Method,string Result) Operation(FiscalAction action) => action switch {
         FiscalAction.Status => ("NFeStatusServico4","nfeStatusServicoNF","retConsStatServ"),
         FiscalAction.Submit => ("NFeAutorizacao4","nfeAutorizacaoLote","retEnviNFe"),
@@ -52,6 +55,7 @@ public static partial class SefazXml
         _ => throw new ArgumentOutOfRangeException(nameof(action))
     };
 
+    /// <summary>Builds the SEFAZ envelope for the selected fiscal action.</summary>
     public static HttpRequestMessage Request(FiscalAction action,string key,string xml)
     {
         var route = NfeJurisdiction.DispatchRoute(key) ?? throw new InvalidDataException();
@@ -69,13 +73,16 @@ public static partial class SefazXml
         return new(HttpMethod.Post,NfeHomologation.Endpoint(route,action)) { Content = content };
     }
 
+    /// <summary>Interprets the response in the context of the action and expected key.</summary>
     public static SefazReply Parse(FiscalAction action,string response,string key,string xml)
     {
         if (action is FiscalAction.Cancel or FiscalAction.InvoiceEvent) throw new InvalidDataException();
         var route = NfeJurisdiction.DispatchRoute(key) ?? throw new InvalidDataException();
         var (service,_,result) = Operation(action);
         var root = Read(response);
+        // Requires one unambiguous child element in the SEFAZ reply.
         XElement One(XElement e,XName name) => e.Elements(name).Take(2).ToArray() is [var one] ? one : throw new InvalidDataException();
+        // Reads the authority's status code for the current response element.
         string Code(XElement e)
         {
             var value = One(e,N+"cStat").Value;

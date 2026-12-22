@@ -16,6 +16,7 @@ public sealed partial class IdentityTests
     private static readonly Decisao.Nfce.Street ReturnStreet =
         new("Rua Teste","1","Centro","Sao Paulo","3550308","01001000");
 
+    /// <summary>Prepares an issuer and series for return document tests.</summary>
     private static async Task<(string Fiscal,Guid Series)> PrepareReturns(HttpClient c,string root,
         string state = "SP",string municipality = "3550308")
     {
@@ -33,6 +34,7 @@ public sealed partial class IdentityTests
         return (fiscal,Id(await Call(c,fiscal+"/series",new { model = 55,series = 1,environment = "homologation" },201)));
     }
 
+    /// <summary>Checks allocation of the original discount across successive returns.</summary>
     [Theory]
     [InlineData("55","791022110001")]
     [InlineData("65","791022120001")]
@@ -85,6 +87,7 @@ public sealed partial class IdentityTests
             var url = returns+"/"+input.id;
             Assert.Equal(original,(await Call(c,url)).GetProperty("originalId").GetGuid());
             var xml = XElement.Parse(await c.GetStringAsync(url+"/xml"));
+            // Reads a return XML value for comparison with the original sale.
             string Field(string name) => xml.Descendants(ns+name).Single().Value;
             Assert.Equal(key,Field("chaveAcesso"));
             Assert.Equal("1",Field("nItem"));
@@ -100,6 +103,7 @@ public sealed partial class IdentityTests
         Assert.Equal(before,await Current(c,cash));
     }
 
+    /// <summary>Checks the imported supplier data and numbering rollback after a failed return.</summary>
     [Fact]
     public async Task FiscalReturnUsesImportedPurchaseAndRollsBackFailedNumber()
     {
@@ -142,6 +146,7 @@ public sealed partial class IdentityTests
         await Call(c,url,input);
         await Call(c,url,input with { id = Ids.New() },409);
         var result = XElement.Parse(await c.GetStringAsync(url+"/"+input.id+"/xml"));
+        // Reads the fiscal field used to verify the supplier return.
         string Field(string name) => result.Descendants(result.Name.Namespace+name).Single().Value;
         Assert.Equal(key,Field("chaveAcesso"));
         Assert.Equal("7",Field("nItem"));

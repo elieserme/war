@@ -201,5 +201,6 @@ public static class Catalog
 
     private static readonly HashSet<string> Known = Permissions.Select(p => p.Code).ToHashSet(StringComparer.Ordinal);
 
+    /// <summary>Checks a permission code against the supported catalog.</summary>
     public static bool IsKnown(string code) => Known.Contains(code);
 }

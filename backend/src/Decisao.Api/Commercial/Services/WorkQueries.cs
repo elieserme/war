@@ -8,6 +8,7 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Projects work order details according to the caller's access.</summary>
     private object WorkView(WorkOrder w, bool print = false)
     {
         var d = Details(w);
@@ -42,6 +43,7 @@ internal sealed partial class CatalogService
         };
     }
 
+    /// <summary>Builds the service terms from the saved work and equipment details.</summary>
     private static string Contract(WorkOrder w, WorkDetails d)
     {
         var assets = string.Join(", ",d.Equipments.Select(x => string.Join(" ",
@@ -56,6 +58,7 @@ internal sealed partial class CatalogService
         }) ?? "________________");
     }
 
+    /// <summary>Lists orders visible to the current operator or technician.</summary>
     internal async Task<IResult> WorkList(Guid? id = null, bool print = false, bool board = false, Guid? assetId = null)
     {
         Require("service_orders.read");
@@ -100,6 +103,7 @@ internal sealed partial class CatalogService
         return Results.Ok((await StockPage(q.OrderByDescending(w => w.Number))).Select(w => WorkView(w)));
     }
 
+    /// <summary>Retrieves equipment records for service history lookup.</summary>
     internal async Task<IResult> Assets()
     {
         Require("service_orders.read");
@@ -112,6 +116,7 @@ internal sealed partial class CatalogService
         return Results.Ok(await StockPage(q.OrderBy(x => x.Id)));
     }
 
+    /// <summary>Selects service estimates for review.</summary>
     internal async Task<IResult> WorkQuotes(Guid id)
     {
         Require("service_orders.read");
@@ -126,6 +131,7 @@ internal sealed partial class CatalogService
         }).ToArray());
     }
 
+    /// <summary>Aggregates service activity by assigned technician.</summary>
     internal async Task<IResult> TechnicianReport()
     {
         Require("service_orders.view_all");

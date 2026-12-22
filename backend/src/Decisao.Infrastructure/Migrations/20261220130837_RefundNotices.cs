@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261220130837_RefundNotices : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Retains provider notices that arrive before the original settlement.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -53,6 +54,7 @@ public partial class _20261220130837_RefundNotices : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Drops unmatched refund evidence, including notices awaiting reconciliation.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

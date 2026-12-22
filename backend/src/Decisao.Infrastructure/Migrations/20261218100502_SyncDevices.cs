@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261218100502_SyncDevices : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Persists terminal registrations and device numbers.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -65,6 +66,7 @@ public partial class _20261218100502_SyncDevices : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Drops terminal identity and revocation history.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

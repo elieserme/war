@@ -18,6 +18,7 @@ internal sealed record DpsInput(Guid Id,int Series,long Number,int? AssessmentMo
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Builds the national service declaration for signing.</summary>
     internal async Task<IResult> SignDps(Guid store,Guid id,DpsInput input)
     {
         if (await Check(store,"issue") is { } denied) return denied;
@@ -66,6 +67,7 @@ internal sealed partial class FiscalService
         var now = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Regions.Zone(state,origin));
         var inv = CultureInfo.InvariantCulture;
         XNamespace ns = "http://www.sped.fazenda.gov.br/nfse";
+        // Creates an element in the declaration's XML namespace.
         XElement E(string name,params object?[] values) => new(ns+name,values);
         var description = string.Join(" / ",lines.Select(l => l.GetProperty("product").GetProperty("name").GetString()));
         var im = issuer.GetProperty("municipalRegistration").GetString();
@@ -98,6 +100,7 @@ internal sealed partial class FiscalService
         return Results.Ok(Summary(doc));
     }
 
+    /// <summary>Signs the declaration using the establishment's certificate.</summary>
     private static string SignDeclaration(XElement root,string id,X509Certificate2 certificate,RSA key)
     {
         var xml = new XmlDocument { PreserveWhitespace = true,XmlResolver = null };

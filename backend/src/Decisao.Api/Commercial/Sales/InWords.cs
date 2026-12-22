@@ -16,6 +16,7 @@ public static class InWords
     private static readonly (string One, string Many)[] Scales = [("", ""), ("mil", "mil"), ("milhão", "milhões"), ("bilhão", "bilhões"),
         ("trilhão", "trilhões"), ("quatrilhão", "quatrilhões"), ("quintilhão", "quintilhões")];
 
+    /// <summary>Spells out the amount for a Portuguese-language document.</summary>
     public static string Of(decimal amount)
     {
         var value = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
@@ -87,6 +88,7 @@ public static class InWords
         return words.ToString();
     }
 
+    /// <summary>Renders one three-digit group with Portuguese number agreement.</summary>
     private static string HundredsOf(long value)
     {
         if (value == 100)

@@ -78,7 +78,9 @@ public class SignedNfceTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task RegisterSurvivesRestartAndLostResponse(bool disconnected)
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task RegisterSurvivesRestartAndLostResponse(bool disconnected, bool planned = false)
     {
         using var dir = new TempDir();
         using var cert = Certificate();
@@ -117,7 +119,17 @@ public class SignedNfceTests
             var draft = new SaleDraft();
             draft.Add(SaleStore.ProductByCode(db, "7891000100103", store.ToString())!, 20000);
             draft.AddPayment(new("m1", "Dinheiro", "cash", true, 1), 500, 1000);
-            draft.AddPayment(new("m2", "Crédito", "credit_card", false, 6), draft.Totals().Total - 500, 0, 2);
+            if (planned)
+            {
+                draft.Customer = new CustomerInfo(Guid.CreateVersion7().ToString(), "Teste", "");
+                new MirrorWriter(db).Upsert("payment_method", Body(new { id = "m3", name = "Crediário",
+                    kind = "store_credit", maxInstallments = 2, active = true, availableInPos = true }));
+                draft.AddPayment(new("m3", "Crediário", "store_credit", false, 2), draft.Totals().Total - 500, 0);
+                var term = new PaymentTerm(Guid.CreateVersion7().ToString(), "15/45", [new(15, 50), new(45, 50)]);
+                draft.ApplyPlan(term.Review(draft.Payments.Last(), PaymentPlan.IssueDate(DateTimeOffset.Now)));
+                Assert.NotNull(draft.Plan);
+            }
+            else draft.AddPayment(new("m2", "Crédito", "credit_card", false, 6), draft.Totals().Total - 500, 0, 2);
             SavedSale Save(X509Certificate2 credential) => SaleStore.Save(db, draft, store.ToString(), "01", true,
                 disconnected: disconnected, certificate: credential);
             if (disconnected)
@@ -164,9 +176,15 @@ public class SignedNfceTests
             Assert.Equal("0", reopened.Scalar("SELECT handed_off FROM nfce_archive"));
             var note = fake.Posts(path).Single().Body;
             var n = JsonSerializer.Deserialize<OfflineNote>(note, Wire)!;
-            Assert.Equal(2, Assert.Single(n.Payments!).Integration);
+            if (planned)
+            {
+                Assert.Empty(n.Payments!);
+                Assert.Contains("<indPag>1</indPag><tPag>05</tPag>", n.SignedXml);
+                Assert.DoesNotContain("<card>", n.SignedXml);
+            }
+            else Assert.Equal(2, Assert.Single(n.Payments!).Integration);
             Assert.Contains("<vTroco>5.00</vTroco>", n.SignedXml);
-            Assert.Contains(sale.SignedLines!, x => x.Contains("Crédito"));
+            Assert.Contains(sale.SignedLines!, x => x.Contains(planned ? "Crediário" : "Crédito"));
             Assert.Contains(sale.SignedLines!, x => x.Contains("Troco") && x.Contains("5.00"));
             var response = Body(new { n.Id, n.SaleId, digest = "wrong", status = "validated" });
             fake.On("POST " + path, response);

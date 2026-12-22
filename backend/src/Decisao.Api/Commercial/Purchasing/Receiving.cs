@@ -8,6 +8,7 @@ namespace Decisao.Api.Commercial;
 internal sealed partial class CatalogService
 {
     // Draft checks do not reserve the order. Revalidate the complete set under the company lock.
+    /// <summary>Allocates received quantities against the outstanding order balance.</summary>
     private async Task ApplyOrder(Purchase receipt, int direction)
     {
         var links = new List<ReceiptAllocation>();
@@ -26,6 +27,7 @@ internal sealed partial class CatalogService
         }
         if (links.Count > 1000) throw Invalid("allocations");
         var incomingLines = Parse<PurchaseLine>(receipt.Lines).ToDictionary(x => x.Id);
+        // Reconcile all shares for one order together. Multiple receipt lines can draw from the same open quantity.
         foreach (var group in links.GroupBy(x => x.OrderId))
         {
             var order = await PurchaseById("order", group.Key);
@@ -55,6 +57,7 @@ internal sealed partial class CatalogService
                 link.Reversed = true;
     }
 
+    /// <summary>Copies only outstanding quantities into the receiving workflow.</summary>
     private async Task<IResult> CopyPending(Purchase d)
     {
         var fromOrder = d.Kind == "order";
@@ -72,6 +75,7 @@ internal sealed partial class CatalogService
         return await SavePurchase(fromOrder ? "receipt" : "order", input, requestId: fromOrder ? null : d.Id);
     }
 
+    /// <summary>Dispatches a purchase transition after checking the document state.</summary>
     internal async Task<IResult> PurchaseActionFor(string kind, Guid id, string action, PurchaseAction? input = null)
     {
         PermitPurchase(kind, action == "receive" ? "read" : kind == "receipt" ? "confirm" : "approve");
@@ -104,6 +108,7 @@ internal sealed partial class CatalogService
         return Results.Ok(PurchaseView(d));
     }
 
+    /// <summary>Posts the receipt to inventory and creates its financial obligation.</summary>
     private async Task PostReceipt(Purchase d)
     {
         var warehouse = await SiteFor(d.WarehouseId);
@@ -153,6 +158,7 @@ internal sealed partial class CatalogService
         }
     }
 
+    /// <summary>Reverses receipt effects and restores the corresponding order balances.</summary>
     private async Task UndoReceipt(Purchase d, bool returned)
     {
         if (d.GeneratePayable && d.Total > 0)
@@ -186,6 +192,7 @@ internal sealed partial class CatalogService
         if (returned) source.Lines = Serialize(reversed.AsEnumerable().Reverse());
     }
 
+    /// <summary>Applies reviewed purchase price changes to the catalog.</summary>
     private async Task ApprovePrices(Purchase d, Guid list)
     {
         if (d.ApprovedPriceListId != null) throw Conflict();

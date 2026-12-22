@@ -8,6 +8,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261218093036_NfceDispatch : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Extends the dispatch queue to retail documents.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropCheckConstraint(
@@ -23,6 +24,7 @@ public partial class _20261218093036_NfceDispatch : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Restores the constraints that predate retail dispatch.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropCheckConstraint(

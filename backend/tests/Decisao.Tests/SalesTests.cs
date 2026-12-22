@@ -7,6 +7,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Prepares an open register and returns its store, account, cash method and session.</summary>
     private static async Task<(Guid Store, Guid Account, Guid Method, Guid Session)> Register(HttpClient c, DateOnly? openingDate = null)
     {
         var storeId = (await Call(c, "me")).GetProperty("stores")[0].GetGuid();
@@ -16,6 +17,7 @@ public sealed partial class IdentityTests
         return (storeId, financialAccountId, method, session);
     }
 
+    /// <summary>Checks private immutable report versions after an interrupted save.</summary>
     [Fact]
     public async Task SalesVersionsArePrivateAndAppendOnlyAcrossLostResponses()
     {
@@ -75,6 +77,7 @@ public sealed partial class IdentityTests
         Assert.Equal(0L, await command.ExecuteScalarAsync());
     }
 
+    /// <summary>Checks payment separation and revenue-weighted margins across sales.</summary>
     [Fact]
     public async Task SaleReportKeepsPaymentsSeparateAndWeightsMarginByRevenue()
     {
@@ -170,6 +173,7 @@ public sealed partial class IdentityTests
         Assert.DoesNotContain("grossProfit",await seller.GetStringAsync("../reports/sales-item-totals?format=csv"));
     }
 
+    /// <summary>Keeps the sold package and stable product identity in rankings.</summary>
     [Fact]
     public async Task SaleRankingUsesStableIdAndPreservesSoldPackage()
     {
@@ -179,6 +183,7 @@ public sealed partial class IdentityTests
         await Adjust(c, w, productId, 30, 4);
         var variantId = Id((await Call(c, "../variants?productId=" + productId))[0]);
         var unitId = await UnitId(c, "CX");
+        // Posts a sale for the ranking fixture.
         async Task<Guid> Sell(int factor)
         {
             var packageId = await Create(c, "packages", new { variantId, unitId, factor });
@@ -207,6 +212,7 @@ public sealed partial class IdentityTests
         Assert.Empty((await Call(other, report)).EnumerateArray());
     }
 
+    /// <summary>Reconciles historical package conversions and repeated partial returns.</summary>
     [Fact]
     public async Task SaleRankingReconcilesPartialReturnsAcrossPackageChangesAndRetries()
     {
@@ -232,6 +238,7 @@ public sealed partial class IdentityTests
             payments = new[] { new { paymentMethodId = method, amount = 12000, receivedAmount = 12000 } }
         });
 
+        // Compares the reported sales measures against expected inventory and financial totals.
         async Task Check(string units, string net, string profit, string stock, string expectedCash, int sales)
         {
             var rank = Assert.Single((await Call(c, "../reports/product-ranking")).EnumerateArray());
@@ -248,6 +255,7 @@ public sealed partial class IdentityTests
         }
 
         var path = $"../sales-orders/{Id(first)}/returns";
+        // Returns one portion of the original sale.
         async Task ReturnOne(string expected)
         {
             var input = new { id = Ids.New(), reason = "Return", items = new[] { new { saleItemId = item, quantity = 1 } } };
@@ -265,6 +273,7 @@ public sealed partial class IdentityTests
         Assert.Equal(3, (await Call(c, path)).GetArrayLength());
     }
 
+    /// <summary>Races two registers for the last unit and checks offline replay.</summary>
     [Fact]
     public async Task SaleLastUnitAcrossRegistersAndOfflineRetry()
     {
@@ -298,6 +307,44 @@ public sealed partial class IdentityTests
         Assert.Equal(2, (await Call(c, "../financial-installments?sourceType=sales_order")).GetArrayLength());
     }
 
+    /// <summary>Excludes inactive devices from the register summary and retains the original payment identity.</summary>
+    [Fact]
+    public async Task RegisterSummaryShowsOnlyActivePendingDevicesAndPreservesPaymentIdentity()
+    {
+        using var c = await Shop("870012340091");
+        using var other = await Shop("870012340092");
+        var (store, _, method, session) = await Register(c);
+        var path = $"../cash-sessions/{session}/summary";
+        Assert.Empty((await Call(c, path)).GetProperty("pendingDevices").EnumerateArray());
+        var device = "../sync/devices/" + Ids.New();
+        var revoked = "../sync/devices/" + Ids.New();
+        var body = new { platform = "android", pending = 2 };
+        Assert.Equal(201, (int)(await other.PutAsJsonAsync(device, body)).StatusCode);
+        Assert.Equal(201, (int)(await c.PutAsJsonAsync(device, body)).StatusCode);
+        Assert.Equal(201, (int)(await c.PutAsJsonAsync(revoked, body)).StatusCode);
+        Assert.Equal(204, (int)(await c.DeleteAsync(revoked)).StatusCode);
+        var (warehouse, productId) = await StockItem(c);
+        await Adjust(c, warehouse, productId, 1, 4);
+        await Call(c, "../sales-orders", new { id = Ids.New(), storeId = store, complete = true,
+            items = new[] { new { productId, quantity = 1, unitPrice = 20 } },
+            payments = new[] { new { paymentMethodId = method, amount = 20 } } }, 201);
+        var summary = await Call(c, path);
+        var pending = Assert.Single(summary.GetProperty("pendingDevices").EnumerateArray());
+        Assert.Equal(2, pending.GetProperty("pending").GetInt32());
+        Assert.Equal(new[] { "id", "lastSeenAt", "name", "number", "pending" },
+            pending.EnumerateObject().Select(p => p.Name).Order());
+        var payment = Assert.Single(summary.GetProperty("methods").EnumerateArray());
+        Assert.Equal(method, payment.GetProperty("paymentMethodId").GetGuid());
+        Assert.Equal("20.00", Value(payment, "amount"));
+        Assert.Equal("0.00", Value(summary, "refunds"));
+        Assert.Equal(200, (int)(await c.PutAsJsonAsync(device, body with { pending = 0 })).StatusCode);
+        Assert.Empty((await Call(c, path)).GetProperty("pendingDevices").EnumerateArray());
+        Assert.Equal(200, (int)(await c.PutAsJsonAsync(device, body)).StatusCode);
+        await Call(c, $"../cash-sessions/{session}/close", new { closingAmountDeclared = 70 });
+        Assert.Empty((await Call(c, path)).GetProperty("pendingDevices").EnumerateArray());
+    }
+
+    /// <summary>Keeps the original shift on replay while rejecting new late postings.</summary>
     [Fact]
     public async Task SaleReplayAfterCloseKeepsOriginalRegisterAndRejectsLatePosting()
     {
@@ -324,6 +371,7 @@ public sealed partial class IdentityTests
         Assert.Single((await Call(c, "../financial-installments?sourceType=sales_order")).EnumerateArray());
     }
 
+    /// <summary>Checks mixed offline settlement, cost visibility and historical snapshots.</summary>
     [Fact]
     public async Task SaleOfflineMixedReplayCostAndHistory()
     {
@@ -369,6 +417,7 @@ public sealed partial class IdentityTests
         Assert.Equal("0.00", Value(await Call(c, "../reports/dre"), "result"));
     }
 
+    /// <summary>Checks stock release and rollback when a sale leaves the quoted or held state.</summary>
     [Fact]
     public async Task SaleQuoteHoldEditReleaseAndFailedCheckout()
     {
@@ -376,6 +425,7 @@ public sealed partial class IdentityTests
         var (storeId, cash, method, _) = await Register(c);
         var (w, productId) = await StockItem(c);
         await Adjust(c, w, productId, 10, 5);
+        // Builds sale input with a controlled quantity.
         object Draft(int quantity) => new { storeId, items = new[] { new { productId, quantity } } };
         Assert.Equal("80.00", Value(await Call(c, "../sales-orders/calculate", Draft(4)), "total"));
         var id = await Create(c, "sales-orders", Draft(4));
@@ -395,6 +445,7 @@ public sealed partial class IdentityTests
         Assert.Empty((await Call(c, "../financial-titles")).EnumerateArray());
     }
 
+    /// <summary>Checks partial reimbursement, duplicate rejection and cash timing.</summary>
     [Fact]
     public async Task SaleReturnPartialNoDoubleRefundAndLateCash()
     {
@@ -408,9 +459,20 @@ public sealed partial class IdentityTests
         var sale = await Call(c, "../sales-orders", input, 201);
         var path = $"../sales-orders/{input.id}/returns";
         var saleItemId = Id(FirstLine(sale));
-        var ret = new { id = Ids.New(), reason = "Troca", items = new[] { new { saleItemId, quantity = 1 } } };
+        var ret = new { id = Ids.New(), reason = "Troca", expectedAmount = "19.00", expectedReturnedAmount = "0.00",
+            items = new[] { new { saleItemId, quantity = "1.0000" } } };
+        Assert.Equal("return_changed", Value(await Call(c, path, ret with { expectedAmount = "20.00" }, 409), "code"));
+        Assert.Empty((await Call(c, path)).EnumerateArray());
+        Assert.Equal("107.00", await Current(c, cash));
+        Assert.Equal("7.0000", Value(await Balance(c, w, productId), "quantity"));
         Assert.Equal("19.00", Value(await Call(c, path, ret, 201), "amount"));
-        await Call(c, path, ret);
+        Assert.Equal(ret.id, Id(await Call(c, path, ret)));
+        Assert.Equal("operation_conflict", Value(await Call(c, path, ret with { reason = "Outro" }, 409), "code"));
+        Assert.Equal("return_changed", Value(await Call(c, path, ret with { id = Ids.New() }, 409), "code"));
+        Assert.Single((await Call(c, path)).EnumerateArray());
+        var updated = await Call(c, $"../sales-orders/{input.id}");
+        Assert.Equal("19.00", Value(updated, "returnedAmount"));
+        Assert.Equal("1.0000", Value(FirstLine(updated), "returnedQuantity"));
         await Call(c, path, new { id = Ids.New(), reason = "Erro", items = new[] { new { saleItemId, quantity = 3 } } }, 409);
         Assert.Equal("88.00", await Current(c, cash));
         Assert.Equal("8.0000", Value(await Balance(c, w, productId), "quantity"));
@@ -423,12 +485,95 @@ public sealed partial class IdentityTests
         await Call(c, shift + "/withdrawal", new { amount = 3 });
         var closed = await Call(c, shift + "/close", new { closingAmountDeclared = 94 });
         Assert.Equal("-1.00", Value(closed, "difference"));
-        await Create(c, "cash-sessions/open", new { storeId, financialAccountId = cash, openingAmount = 94 });
+        var nextShift = await Create(c, "cash-sessions/open", new { storeId, financialAccountId = cash, openingAmount = 94 });
+        const string entries = "../financial-transactions?cashSessionId=";
+        await Call(c, entries + "bad", status: 400);
+        await Call(c, entries + Ids.New(), status: 404);
+        var refund = Assert.Single((await Call(c, entries + session + "&kind=sale_return")).EnumerateArray());
+        Assert.Equal(input.id, refund.GetProperty("saleId").GetGuid());
+        Assert.Equal(session, refund.GetProperty("cashSessionId").GetGuid());
+        Assert.Equal("debit", Value(refund, "direction"));
+        Assert.Equal("19.00", Value(refund, "amount"));
+        Assert.Empty((await Call(c, entries + nextShift + "&kind=sale_return")).EnumerateArray());
+        Assert.Equal(ret.id, Id(await Call(c, path, ret)));
         await Call(c, "../sales-orders", input with { id = Ids.New() }, 409);
         await Call(c, "../sales-orders", input);
         Assert.Equal("95.00", await Current(c, cash));
     }
 
+    /// <summary>Rejects changed schedules and verifies the reviewed balance against receivables.</summary>
+    [Fact]
+    public async Task SaleAppliesOnlyTheReviewedSchedule()
+    {
+        using var c = await Shop("870012340088");
+        var (w, productId) = await StockItem(c);
+        await Adjust(c, w, productId, 10, 4);
+        var storeId = (await Call(c, "me")).GetProperty("stores")[0].GetGuid();
+        var customerId = await Create(c, "partners", new { name = "Teste", personType = "individual" });
+        var method = await Create(c, "payment-methods", new { name = "Prazo", kind = "store_credit",
+            generatesReceivable = true, maxInstallments = 3 });
+        var term = await Create(c, "payment-terms", new { name = "15/45",
+            installments = new[] { new { days = 15, percent = 25 }, new { days = 45, percent = 75 } } });
+        var order = await Create(c, "sales-orders", new { storeId, customerId, conditions = new { paymentTermId = term },
+            items = new[] { new { productId, quantity = 5 } } });
+        var path = $"../sales-orders/{order}";
+        var view = await Call(c, path);
+        var schedule = view.GetProperty("schedule");
+        var date = DateOnly.Parse(Value(view, "issueDate"));
+        Assert.Equal("25.00", Value(schedule[0], "amount"));
+        Assert.Equal(date.AddDays(45), DateOnly.Parse(Value(schedule[1], "dueDate")));
+        await Call(c, path + "/confirm", new {});
+        var payment = new { paymentMethodId = method, amount = 100, installments = 2, schedule };
+        await Call(c, path + "/complete", new { payments = new[] { payment with {
+            schedule = JsonSerializer.SerializeToElement(new[] { schedule[1], schedule[0] }) } } }, 409);
+        await Call(c, path + "/complete", new { payments = new[] { payment } });
+        var parts = await Call(c, "../financial-installments?sourceId=" + order);
+        Assert.Equal(2, parts.GetArrayLength());
+        Assert.Equal("75.00", Value(parts[1], "amount"));
+        Assert.Equal(date.AddDays(15), DateOnly.Parse(Value(parts[0], "dueDate")));
+        var printed = (await Call(c, path + "/print")).GetProperty("order");
+        Assert.True(printed.GetProperty("scheduleApplied").GetBoolean());
+        Assert.Equal(schedule.GetRawText(), printed.GetProperty("schedule").GetRawText());
+
+        var bank = await AccountFor(c, storeId);
+        var pix = await Create(c, "payment-methods", new { name = "Entrada", kind = "pix", financialAccountId = bank });
+        var mixed = await Create(c, "sales-orders", new { storeId, customerId, conditions = new { paymentTermId = term },
+            items = new[] { new { productId, quantity = 5 } } });
+        var url = $"../sales-orders/{mixed}";
+        var quote = await Call(c, url);
+        Assert.Equal("25.0000", quote.GetProperty("scheduleWeights")[0].GetString());
+        var down = new { paymentMethodId = pix, amount = "20.02" };
+        await Call(c, url + "/complete", new { payments = new object[] { down,
+            new { paymentMethodId = method, amount = "79.98", installments = 2, schedule } } }, 409);
+        Assert.Equal("0.00", await Current(c, bank));
+        var reviewed = new[] { "20.00", "59.98" }.Select((amount, i) => new {
+            paymentTermId = term, name = "15/45", dueDate = schedule[i].GetProperty("dueDate"), amount }).ToArray();
+        var credit = new { paymentMethodId = method, amount = "79.98", installments = 2, schedule = reviewed };
+        await Call(c, url + "/complete", new { payments = new object[] {
+            new { paymentMethodId = method, amount = "20.02" }, credit } }, 422);
+        await Call(c, url + "/complete", new { payments = new object[] { down, credit } });
+        Assert.Equal("20.02", await Current(c, bank));
+        var pending = await Call(c, "../financial-installments?status=open&sourceId=" + mixed);
+        Assert.Equal(2, pending.GetArrayLength());
+        Assert.Equal("20.00", Value(pending[0], "amount"));
+        Assert.Equal("59.98", Value(pending[1], "amount"));
+        var receipt = (await Call(c, url + "/print")).GetProperty("order");
+        Assert.Equal("59.98", Value(receipt.GetProperty("schedule")[1], "amount"));
+
+        await Adjust(c, w, productId, 10, 4);
+        var offline = new { id = Ids.New(), channel = "desktop", provisionalCode = "D03-000124",
+            offlineAt = new DateTimeOffset(date.ToDateTime(new TimeOnly(3, 0)), TimeSpan.Zero),
+            storeId, customerId, conditions = new { paymentTermId = term },
+            items = new[] { new { productId, quantity = 5 } }, complete = true,
+            payments = new object[] { down, credit } };
+        var first = await Call(c, "../sales-orders", offline, 201);
+        Assert.Equal(offline.id, Id(first));
+        Assert.Equal(offline.id, Id(await Call(c, "../sales-orders", offline)));
+        Assert.Equal("40.04", await Current(c, bank));
+        Assert.Equal(2, (await Call(c, "../financial-installments?status=open&sourceId=" + offline.id)).GetArrayLength());
+    }
+
+    /// <summary>Checks that commissions become available only as installments settle.</summary>
     [Fact]
     public async Task SaleInstallmentsReleaseCommissionOnlyAfterSettlement()
     {
@@ -458,6 +603,7 @@ public sealed partial class IdentityTests
         Assert.Equal("5.0000", Value(await Balance(c,w,productId), "quantity"));
     }
 
+    /// <summary>Restricts seller visibility and prevents unauthorized price changes.</summary>
     [Fact]
     public async Task SaleSellerCannotSeeAnotherOperatorOrOverridePrice()
     {

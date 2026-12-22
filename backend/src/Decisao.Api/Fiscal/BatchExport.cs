@@ -5,6 +5,7 @@ namespace Decisao.Api.Fiscal;
 
 internal static class BatchExport
 {
+    /// <summary>Builds a readable label for the exported tax result.</summary>
     private static string Label(string? code) => code switch
     {
         "unit" => "Unidade indisponível", "variant" => "Sem variação padrão", "ncm" => "Verificar NCM",
@@ -13,11 +14,13 @@ internal static class BatchExport
         _ => "Comparável"
     };
 
+    /// <summary>Maps a tax identifier to its report label.</summary>
     private static string TaxName(string tax) => tax switch
     {
         "ibs_state" => "IBS estadual", "ibs_city" => "IBS municipal", _ => tax.ToUpperInvariant()
     };
 
+    /// <summary>Renders the reviewed batch in the requested export format.</summary>
     internal static byte[] Render(BatchResult r, string format)
     {
         var br = CultureInfo.GetCultureInfo("pt-BR");
@@ -27,6 +30,7 @@ internal static class BatchExport
         const string note = "Soma dos componentes simulados em R$. Totais apenas para produtos com regra nas duas datas.";
         if (format == "xlsx")
         {
+            // Keeps numeric values numeric and marks unavailable amounts explicitly.
             static object Value(decimal? n) => n.HasValue ? n.Value : "-";
             var rows = new List<object[]> {
                 new object[] { "Simulação sem valor fiscal",dates },
@@ -59,7 +63,9 @@ internal static class BatchExport
             }
             return CalculationExport.Workbook(rows);
         }
+        // Formats nullable amounts for the Brazilian report layout.
         string Money(decimal? value) => value?.ToString("0.00",br) ?? "-";
+        // Bounds long labels to the space available in the report.
         string Short(string value, int length) => value.Length <= length ? value : value[..(length-3)] + "...";
         var pages = new List<string[]>();
         foreach (var chunk in r.Rows.Chunk(15))

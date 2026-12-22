@@ -10,9 +10,11 @@ public sealed record TaxReference(string Ncm, string? Cest, string Description, 
 public sealed record ReferenceCatalog([property: JsonRequired] int Revision,
     [property: JsonRequired] bool Enforce, TaxReference[] Entries)
 {
+    /// <summary>Checks reference entries and their effective date constraints.</summary>
     public bool Valid()
     {
         if (Entries is not { Length: <= 20000 }) return false;
+        // Checks the digit count of a reference identifier.
         static bool Numeric(string? code, int size) => code?.Length == size && code.All(char.IsAsciiDigit);
         foreach (var row in Entries)
         {
@@ -38,9 +40,11 @@ public sealed record ReferenceCatalog([property: JsonRequired] int Revision,
         return !Enforce || Entries.Any(x => x.Cest == null);
     }
 
+    /// <summary>Explains an NCM or CEST inconsistency in the reference catalog.</summary>
     public string? Problem(string ncm, string? cest, DateOnly day)
     {
         if (!Enforce) return null;
+        // Checks whether a reference applies on the requested date.
         bool Active(TaxReference row) => row.From <= day && (row.Until == null || day <= row.Until);
         var codes = Entries.Where(x => x.Cest == null && x.Ncm == ncm);
         if (!codes.Any(Active)) return codes.Any() ? "ncm_inactive" : "ncm_unknown";
@@ -59,12 +63,15 @@ public static class ReferenceImport
         AllowAutoRedirect = false, UseCookies = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5)
     }) { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = Limit };
 
+    /// <summary>Obtains the reference source for a preview.</summary>
     public static Task<byte[]> Download(CancellationToken ct) => Client.GetByteArrayAsync(
         "https://portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json?perfil=PUBLICO",ct);
 
+    /// <summary>Converts a source date to the catalog's calendar representation.</summary>
     private static DateOnly Date(string value) =>
         DateOnly.ParseExact(value,["dd/MM/yyyy","yyyy-MM-dd"],CultureInfo.InvariantCulture,DateTimeStyles.None);
 
+    /// <summary>Normalizes a classification identifier from the source.</summary>
     private static string Code(string value)
     {
         var digits = value.Trim().Replace(".","");
@@ -72,10 +79,12 @@ public static class ReferenceImport
         return digits;
     }
 
+    /// <summary>Reads an individual field from a source record.</summary>
     private static string Field(JsonElement obj, string key) =>
         obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(key,out var value) &&
         value.ValueKind == JsonValueKind.String ? value.GetString()!.Trim() : throw new FormatException();
 
+    /// <summary>Parses NCM entries into reference records.</summary>
     public static IEnumerable<TaxReference> Ncm(string text)
     {
         using var document = JsonDocument.Parse(text);
@@ -94,6 +103,7 @@ public static class ReferenceImport
         }
     }
 
+    /// <summary>Parses CEST entries and their associated classifications.</summary>
     public static IEnumerable<TaxReference> Cest(string text)
     {
         using var reader = new StringReader(text);
@@ -108,10 +118,13 @@ public static class ReferenceImport
         }
     }
 
+    /// <summary>Compares imported references with the existing catalog before publication.</summary>
     public static (ReferenceCatalog Catalog, TaxReference[] Added, TaxReference[] Changed, TaxReference[] Missing)
         Compare(ReferenceCatalog current, IEnumerable<TaxReference> input, bool cest, DateOnly day)
     {
+        // Identifies corresponding reference entries across versions.
         static (string,string?) Key(TaxReference entry) => (entry.Ncm,entry.Cest);
+        // Filters references by their validity interval.
         bool Active(TaxReference entry) => entry.From <= day && (entry.Until == null || entry.Until >= day);
         var active = current.Entries.Where(x => (x.Cest != null) == cest && Active(x)).ToDictionary(Key);
         var seen = new HashSet<(string,string?)>();

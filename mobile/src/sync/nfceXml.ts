@@ -87,15 +87,22 @@ export function settlement(payments: SalesPayment[], methods: PaymentMethod[], t
     const method = methods.find(m => m.id === p.paymentMethodId);
     const amount = cents(p.amount), received = p.receivedAmount == null ? amount : cents(p.receivedAmount);
     const count = p.installments ?? 1;
+    const deferred = method?.kind === 'store_credit' || method?.kind === 'bank_slip';
     if (!method || !p.id || !/^[\da-f]{8}-[\da-f]{4}-7[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(p.id) || ids.has(p.id) || !Number.isSafeInteger(amount) || !Number.isSafeInteger(received) ||
         !Number.isInteger(count) || count < 1 || count > (method.maxInstallments ?? 1) || amount < count ||
-        (count > 1 && method.kind !== 'credit_card') || received < amount ||
+        (count > 1 && method.kind !== 'credit_card' && !deferred) || received < amount ||
         (received > amount && (method.kind !== 'cash' || !method.allowsChange)))
       throw new TerminalError('Confira o pagamento, as parcelas e o troco da NFC-e.');
     ids.add(p.id);
     let code: string;
     let card = '';
     switch (method.kind) {
+      case 'store_credit':
+      case 'bank_slip':
+        if (p.schedule?.length !== count || p.pixTxid != null || p.cardBrand != null || p.authorizationCode != null)
+          throw new TerminalError('Confira o parcelamento da NFC-e.');
+        code = method.kind === 'store_credit' ? '05' : '15';
+        break;
       case 'cash': code = '01'; break;
       case 'pix':
         if (p.pixTxid) throw new TerminalError('Use Pix estático na NFC-e deste PDV.');
@@ -116,7 +123,7 @@ export function settlement(payments: SalesPayment[], methods: PaymentMethod[], t
     }
     net += amount;
     change += received - amount;
-    return '<detPag>' + fields({indPag: count > 1 ? 1 : 0, tPag: code, vPag: fromCents(received)}) + card + '</detPag>';
+    return '<detPag>' + fields({indPag: deferred || count > 1 ? 1 : 0, tPag: code, vPag: fromCents(received)}) + card + '</detPag>';
   });
   if (net !== total || !Number.isSafeInteger(change)) throw new TerminalError('Pagamentos divergentes da venda.');
   const xml = '<pag>' + rows.join('') + (change ? fields({vTroco: fromCents(change)}) : '') + '</pag>';

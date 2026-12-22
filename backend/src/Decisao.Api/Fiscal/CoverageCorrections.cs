@@ -12,18 +12,22 @@ internal sealed record AssistedRule(uint ProductVersion, [property: JsonRequired
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Checks the supported classification format before applying edits.</summary>
     private static bool ValidClassification(ClassificationFix input) =>
         Digits(input.Ncm,8) && (input.Cest == null || Digits(input.Cest,7)) && input.Origin is >= 0 and <= 8;
 
+    /// <summary>Limits corrections to products the operator can change.</summary>
     private IQueryable<Product> EditableProducts() => db.Set<Product>().AsTracking().Where(x =>
         x.TenantId == Tenant && x.CompanyId == CompanyId && x.Active && !x.Deleted && x.Kind == "product");
 
+    /// <summary>Resolves the product version targeted by the correction.</summary>
     private async Task<Product?> CorrectionProduct(Guid id)
     {
         await CatalogService.LockCompany(db,CompanyId,Ct);
         return await EditableProducts().SingleOrDefaultAsync(x => x.Id == id,Ct);
     }
 
+    /// <summary>Applies one reviewed product classification change.</summary>
     internal async Task<IResult> CorrectClassification(Guid store, Guid id, ClassificationFix input)
     {
         if (await Check(store,"read") is { } denied) return denied;
@@ -38,6 +42,7 @@ internal sealed partial class FiscalService
         return Results.Ok(new { product.Id,product.Ncm,product.Cest,product.Origin });
     }
 
+    /// <summary>Writes validated classification fields to the selected product.</summary>
     private static void ApplyClassification(Product product, ClassificationFix input)
     {
         product.Ncm = input.Ncm;
@@ -45,6 +50,7 @@ internal sealed partial class FiscalService
         product.Origin = input.Origin;
     }
 
+    /// <summary>Rechecks the submitted product versions before committing the batch.</summary>
     internal async Task<IResult> CorrectClassifications(Guid store, ClassificationChange[] input)
     {
         if (await Check(store,"read") is { } denied) return denied;
@@ -83,6 +89,7 @@ internal sealed partial class FiscalService
         return Results.Ok(new { updated, unchanged = input.Length-updated });
     }
 
+    /// <summary>Publishes a reviewed fiscal rule from a coverage finding.</summary>
     internal async Task<IResult> PublishFromCoverage(Guid store, Guid id, AssistedRule input)
     {
         if (await Check(store,"read") is { } denied) return denied;
