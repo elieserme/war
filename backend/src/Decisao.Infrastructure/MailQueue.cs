@@ -56,10 +56,13 @@ public sealed class MailQueue(NpgsqlDataSource source)
     }
 
     /// <summary>Delivers an eligible queued message and records success or retry state.</summary>
-    public async Task<bool> Dispatch(Func<string, CancellationToken, Task> send, CancellationToken ct)
+    public Task<bool> Dispatch(Func<string, CancellationToken, Task> send, CancellationToken ct) =>
+        OperationMetrics.Poll("mail", () => Process(send, ct), ct);
+
+    private async Task<OperationMetrics.QueueResult> Process(Func<string, CancellationToken, Task> send, CancellationToken ct)
     {
         var job = await ClaimNext(ct);
-        if (job == null) return false;
+        if (job == null) return OperationMetrics.QueueResult.Idle;
         Exception? failure = null;
         try
         {
@@ -84,8 +87,12 @@ public sealed class MailQueue(NpgsqlDataSource source)
         cmd.Parameters.AddWithValue("id", job.Id);
         cmd.Parameters.AddWithValue("lease", job.Lease);
         if (await cmd.ExecuteNonQueryAsync(ct) == 0) throw new InvalidOperationException("Mail lease lost.");
-        if (failure is not (null or OutsideAlertWindow or SuppressedFiscalAlert))
-            throw new InvalidOperationException($"Mail delivery failed for job {job.Id}.");
-        return true;
+        return failure switch
+        {
+            null => OperationMetrics.QueueResult.Processed,
+            OutsideAlertWindow => OperationMetrics.QueueResult.Deferred,
+            SuppressedFiscalAlert => OperationMetrics.QueueResult.Suppressed,
+            _ => throw new InvalidOperationException($"Mail delivery failed for job {job.Id}.")
+        };
     }
 }

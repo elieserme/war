@@ -15,7 +15,11 @@ public sealed class SefinQueue(CompanySession session,ISefinTransport transport,
         string Prefix="nfse_",SefinReplacement? Replacement=null,SefinArchive? Candidate=null);
 
     /// <summary>Processes one outstanding national service submission.</summary>
-    public async Task<bool> RunOne(DispatchScope scope,CancellationToken ct)
+    public Task<bool> RunOne(DispatchScope scope,CancellationToken ct) =>
+        OperationMetrics.Poll("sefin", async () => await Process(scope, ct)
+            ? OperationMetrics.QueueResult.Processed : OperationMetrics.QueueResult.Idle, ct);
+
+    private async Task<bool> Process(DispatchScope scope, CancellationToken ct)
     {
         if (scope.Retail || NfeJurisdiction.Find(scope.State) is not { } region) throw new ArgumentException("Invalid NFSe scope");
         var actor = new CompanyScope(scope.TenantId,scope.CompanyId,scope.WorkerId,Ids.New());

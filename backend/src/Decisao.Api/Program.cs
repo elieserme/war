@@ -1,3 +1,4 @@
+using Decisao.Api;
 using Decisao.Api.Auth;
 using Decisao.Api.Billing;
 using Decisao.Api.Deployment;
@@ -26,6 +27,7 @@ if (args is ["platform-admin-create"])
 }
 
 app.UseConfiguredProxy();
+app.Use(RequestMetrics.Measure);
 if (corsEnabled) app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();

@@ -18,7 +18,11 @@ public sealed partial class FiscalQueue(CompanySession session,ISefazTransport t
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
     /// <summary>Processes one eligible dispatch and separates external calls from durable state changes.</summary>
-    public async Task<bool> RunOne(DispatchScope scope,CancellationToken ct)
+    public Task<bool> RunOne(DispatchScope scope,CancellationToken ct) =>
+        OperationMetrics.Poll(scope.Retail ? "nfce" : "nfe", async () => await Process(scope, ct)
+            ? OperationMetrics.QueueResult.Processed : OperationMetrics.QueueResult.Idle, ct);
+
+    private async Task<bool> Process(DispatchScope scope, CancellationToken ct)
     {
         var route = NfeJurisdiction.Find(scope.State) ?? throw new ArgumentException("Unknown issuer state");
         if (scope.Retail)

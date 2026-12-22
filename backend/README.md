@@ -134,6 +134,16 @@ As listas paginadas usam `page` a partir de zero, `size` até 200 e `X-Total-Cou
 
 `identity.profile` guarda perfis personalizados e substituições dos sete padrões. A chave inclui contratante, empresa e UUID do perfil. IDs padrão são constantes do catálogo, sempre resolvidos no escopo da empresa. `identity.invitation` usa o mesmo escopo e unicidade por empresa e e-mail. Uma nova tentativa após cancelamento reutiliza a linha. A política de consulta por hash permite pré-visualizar o convite antes do login. O diretório abre leitura e alteração de vínculos de outros usuários apenas na empresa selecionada durante a transação administrativa. A API verifica as permissões do solicitante.
 
+### Métricas de operação
+
+Para acompanhar a API ou o worker, use `dotnet-counters monitor --process-id <PID> --counters Decisao.Backend` ou assine o medidor `Decisao.Backend` no coletor .NET do ambiente.
+
+- `decisao.operations` conta requisições HTTP e ciclos das filas `mail`, `nfe`, `nfce` e `sefin`. Filtre pela dimensão `operation`.
+- `decisao.operation.duration` mede em segundos cada operação, sem a pausa entre consultas à fila. Separe pelo campo `outcome` para distinguir latências de filas vazias e ocupadas.
+- `decisao.failures` conta respostas 5xx e exceções propagadas. Cancelamentos, respostas 4xx e novas tentativas tratadas internamente ficam fora desse contador.
+
+O resultado HTTP informa a classe do status. Nas filas, `idle` indica ausência de trabalho e `processed` indica um ciclo com trabalho, inclusive análise manual ou nova tentativa fiscal. Consulte a situação fiscal para confirmar a autorização. O e-mail identifica também adiamento (`deferred`) e supressão (`suppressed`). Em ambos os processos, `cancelled` indica cancelamento solicitado e `error` indica exceção. As métricas omitem URLs, IDs, destinatários e conteúdo das mensagens.
+
 ### Fila de e-mail
 
 O envio começa desligado. Para testar com SMTP de homologação, configure antes de criar as mensagens.
