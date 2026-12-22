@@ -40,33 +40,33 @@ internal static class SalesRoutes
     public static void MapSales(this RouteGroupBuilder api)
     {
         var sales = api.MapGroup("/sales-orders");
-        sales.MapGet("", (AuthFlow f) => f.Commercial.SaleList());
-        sales.MapGet("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.SaleList(id));
-        sales.MapGet("/{id:guid}/print", (AuthFlow f, Guid id) => f.Commercial.SaleList(id, true));
-        sales.MapGet("/{id:guid}/returns", (AuthFlow f, Guid id) => f.Commercial.Refunds(id));
-        sales.MapPost("/{id:guid}/returns", (AuthFlow f, Guid id, RefundInput body) => f.Commercial.Refund(id, body));
-        sales.MapPost("/calculate", (AuthFlow f, SaleInput body) => f.Commercial.SaveSale(body, calculate: true));
-        sales.MapPost("", (AuthFlow f, SaleInput body) => f.Commercial.SaveSale(body));
-        sales.MapPut("/{id:guid}", (AuthFlow f, Guid id, SaleInput body) => f.Commercial.SaveSale(body, id));
+        sales.MapGet("", (AuthFlow f) => f.Commercial.Sales.SaleList());
+        sales.MapGet("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Sales.SaleList(id));
+        sales.MapGet("/{id:guid}/print", (AuthFlow f, Guid id) => f.Commercial.Sales.SaleList(id, true));
+        sales.MapGet("/{id:guid}/returns", (AuthFlow f, Guid id) => f.Commercial.Sales.Refunds(id));
+        sales.MapPost("/{id:guid}/returns", (AuthFlow f, Guid id, RefundInput body) => f.Commercial.Sales.Refund(id, body));
+        sales.MapPost("/calculate", (AuthFlow f, SaleInput body) => f.Commercial.Sales.SaveSale(body, calculate: true));
+        sales.MapPost("", (AuthFlow f, SaleInput body) => f.Commercial.Sales.SaveSale(body));
+        sales.MapPut("/{id:guid}", (AuthFlow f, Guid id, SaleInput body) => f.Commercial.Sales.SaveSale(body, id));
         foreach (var action in new[] { "quote", "confirm", "complete", "cancel" })
-            sales.MapPost("/{id:guid}/" + action, (AuthFlow f, Guid id, SaleAction? body) => f.Commercial.SaleStep(id, action, body));
-        api.MapGet("/reports", (AuthFlow f) => f.Commercial.ReportCatalog());
-        api.MapGet("/reports/sales-item-totals/shares", (AuthFlow f) => f.Commercial.SharedReports());
-        api.MapPost("/reports/sales-item-totals/shares", (ShareInput input, AuthFlow f) => f.Commercial.PublishReport(input));
-        api.MapDelete("/reports/sales-item-totals/shares/{id:guid}", (Guid id, AuthFlow f) => f.Commercial.RevokeReport(id));
-        api.MapGet("/reports/sales-item-totals/versions", (AuthFlow f) => f.Commercial.SalesVersions());
+            sales.MapPost("/{id:guid}/" + action, (AuthFlow f, Guid id, SaleAction? body) => f.Commercial.Sales.SaleStep(id, action, body));
+        api.MapGet("/reports", (AuthFlow f) => f.Commercial.Sales.ReportCatalog());
+        api.MapGet("/reports/sales-item-totals/shares", (AuthFlow f) => f.Commercial.Sales.SharedReports());
+        api.MapPost("/reports/sales-item-totals/shares", (ShareInput input, AuthFlow f) => f.Commercial.Sales.PublishReport(input));
+        api.MapDelete("/reports/sales-item-totals/shares/{id:guid}", (Guid id, AuthFlow f) => f.Commercial.Sales.RevokeReport(id));
+        api.MapGet("/reports/sales-item-totals/versions", (AuthFlow f) => f.Commercial.Sales.SalesVersions());
         api.MapPost("/reports/sales-item-totals/versions", (SalesVersionInput input, AuthFlow f) =>
-            f.Commercial.SaveSalesVersion(input));
-        api.MapGet("/reports/sales-item-totals", (AuthFlow f) => f.Commercial.SalesItemTotals());
-        api.MapGet("/reports/product-ranking", (AuthFlow f) => f.Commercial.ProductRanking());
-        api.MapGet("/reports/commissions", (AuthFlow f) => f.Commercial.Commissions());
+            f.Commercial.Sales.SaveSalesVersion(input));
+        api.MapGet("/reports/sales-item-totals", (AuthFlow f) => f.Commercial.Sales.SalesItemTotals());
+        api.MapGet("/reports/product-ranking", (AuthFlow f) => f.Commercial.Sales.ProductRanking());
+        api.MapGet("/reports/commissions", (AuthFlow f) => f.Commercial.Sales.Commissions());
         var cash = api.MapGroup("/cash-sessions");
-        cash.MapGet("", (AuthFlow f) => f.Commercial.Shifts());
-        cash.MapGet("/current", (AuthFlow f, Guid storeId) => f.Commercial.CurrentShift(storeId));
-        cash.MapGet("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Shifts(id));
-        cash.MapGet("/{id:guid}/summary", (AuthFlow f, Guid id) => f.Commercial.Shifts(id));
-        cash.MapPost("/open", (AuthFlow f, OpenShift body) => f.Commercial.OpenRegister(body));
+        cash.MapGet("", (AuthFlow f) => f.Commercial.Sales.Shifts());
+        cash.MapGet("/current", (AuthFlow f, Guid storeId) => f.Commercial.Sales.CurrentShift(storeId));
+        cash.MapGet("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Sales.Shifts(id));
+        cash.MapGet("/{id:guid}/summary", (AuthFlow f, Guid id) => f.Commercial.Sales.Shifts(id));
+        cash.MapPost("/open", (AuthFlow f, OpenShift body) => f.Commercial.Sales.OpenRegister(body));
         foreach (var action in new[] { "supply", "withdrawal", "close" })
-            cash.MapPost("/{id:guid}/" + action, (AuthFlow f, Guid id, ShiftAction body) => f.Commercial.MoveRegister(id, action, body));
+            cash.MapPost("/{id:guid}/" + action, (AuthFlow f, Guid id, ShiftAction body) => f.Commercial.Sales.MoveRegister(id, action, body));
     }
 }

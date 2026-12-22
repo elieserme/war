@@ -6,7 +6,7 @@ using static Decisao.Infrastructure.StockWire;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class InventoryService
 {
     /// <summary>Determines the permission required for a stock document operation.</summary>
     private static string Permission(string kind) => kind switch
@@ -188,7 +188,7 @@ internal sealed partial class CatalogService
     }
 
     /// <summary>Releases expired reservations before another operation uses the balance.</summary>
-    private async Task Expire(Warehouse w)
+    internal async Task Expire(Warehouse w)
     {
         var expired = await Stock<StockDocument>().Where(x => x.WarehouseId == w.Id && x.Status == "active" &&
             x.ExpiresAt <= DateTime.UtcNow).ToListAsync(Ct);

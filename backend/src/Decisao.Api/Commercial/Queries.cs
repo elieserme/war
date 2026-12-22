@@ -7,12 +7,6 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
-    /// <summary>Reads the first query-string value without supplying a default.</summary>
-    private string? Query(string key) => http.Request.Query[key].FirstOrDefault();
-    /// <summary>Parses an optional UUID filter and rejects malformed values instead of widening the query.</summary>
-    private Guid? Filter(string key) => Query(key) is not string raw ? null :
-        Guid.TryParse(raw, out var id) ? id : throw Problem(400, "bad_request");
-
     private decimal? SalePriceFilter(string key)
     {
         if (Query(key) is not string raw) return null;

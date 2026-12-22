@@ -36,25 +36,25 @@ internal static class PurchasingRoutes
         foreach (var kind in new[] { "request", "order", "receipt" })
         {
             var group = api.MapGroup("/purchase-" + kind + "s");
-            group.MapGet("", (AuthFlow f) => f.Commercial.ReadPurchases(kind));
-            group.MapGet("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.ReadPurchases(kind, id));
-            group.MapPost("", (AuthFlow f, PurchaseInput body) => f.Commercial.SavePurchase(kind, body));
-            group.MapPut("/{id:guid}", (AuthFlow f, Guid id, PurchaseInput body) => f.Commercial.SavePurchase(kind, body, id));
+            group.MapGet("", (AuthFlow f) => f.Commercial.Purchasing.ReadPurchases(kind));
+            group.MapGet("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Purchasing.ReadPurchases(kind, id));
+            group.MapPost("", (AuthFlow f, PurchaseInput body) => f.Commercial.Purchasing.SavePurchase(kind, body));
+            group.MapPut("/{id:guid}", (AuthFlow f, Guid id, PurchaseInput body) => f.Commercial.Purchasing.SavePurchase(kind, body, id));
             group.MapPost("/{id:guid}/cancel", (AuthFlow f, Guid id, PurchaseAction? body) =>
-                f.Commercial.PurchaseActionFor(kind, id, "cancel", body));
+                f.Commercial.Purchasing.PurchaseActionFor(kind, id, "cancel", body));
         }
         api.MapPost("/purchase-requests/{id:guid}/approve", (AuthFlow f, Guid id) =>
-            f.Commercial.PurchaseActionFor("request", id, "approve"));
+            f.Commercial.Purchasing.PurchaseActionFor("request", id, "approve"));
         api.MapPost("/purchase-orders/{id:guid}/send", (AuthFlow f, Guid id) =>
-            f.Commercial.PurchaseActionFor("order", id, "send"));
+            f.Commercial.Purchasing.PurchaseActionFor("order", id, "send"));
         api.MapPost("/purchase-orders/{id:guid}/receive", (AuthFlow f, Guid id) =>
-            f.Commercial.PurchaseActionFor("order", id, "receive"));
+            f.Commercial.Purchasing.PurchaseActionFor("order", id, "receive"));
         foreach (var action in new[] { "confirm", "return", "approve-prices" })
             api.MapPost("/purchase-receipts/{id:guid}/" + action, (AuthFlow f, Guid id, PurchaseAction? body) =>
-                f.Commercial.PurchaseActionFor("receipt", id, action, body));
-        api.MapGet("/purchase-returns", (AuthFlow f) => f.Commercial.ReadPurchases("return"));
-        api.MapGet("/purchase-returns/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.ReadPurchases("return", id));
-        api.MapPost("/purchase-receipts/parse-nfe-xml", (AuthFlow f, InvoiceInput body) => f.Commercial.Invoice(body, false)).WithMetadata(new AllowedDuringBillingHold());
-        api.MapPost("/purchase-receipts/import-nfe", (AuthFlow f, InvoiceInput body) => f.Commercial.Invoice(body, true));
+                f.Commercial.Purchasing.PurchaseActionFor("receipt", id, action, body));
+        api.MapGet("/purchase-returns", (AuthFlow f) => f.Commercial.Purchasing.ReadPurchases("return"));
+        api.MapGet("/purchase-returns/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Purchasing.ReadPurchases("return", id));
+        api.MapPost("/purchase-receipts/parse-nfe-xml", (AuthFlow f, InvoiceInput body) => f.Commercial.Purchasing.Invoice(body, false)).WithMetadata(new AllowedDuringBillingHold());
+        api.MapPost("/purchase-receipts/import-nfe", (AuthFlow f, InvoiceInput body) => f.Commercial.Purchasing.Invoice(body, true));
     }
 }

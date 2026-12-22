@@ -47,7 +47,7 @@ internal sealed partial class AuthFlow
             new Subscription(tenant, SignupPlan.Essential, SignupPlan.Users),
             company, store, new Warehouse(tenant, id, store.Id, "Principal"),
             new Registration(tenant, id, details), new TenantUser(user.Id, tenant, true), link);
-        Commercial.SeedUnits();
+        Commercial.Catalog.SeedUnits();
         Enqueue(user.Email, "welcome");
         return await Issue(201, initialStores: [store.Id]);
     }

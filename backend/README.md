@@ -157,6 +157,12 @@ Continuam pendentes a validação visual nos aplicativos, SMTP de homologação,
 
 Veja [catálogo e embalagens](../docs/architecture/08-catalog.md), [preços](../docs/architecture/10-pricing.md) e [sincronização](../docs/architecture/18-sync.md). Este incremento usa catálogos independentes por empresa. As 13 tabelas do esquema `catalog` têm RLS forçado pelas variáveis locais de contratante e empresa. As referências incluem os dois IDs. O acesso a preços de loja é filtrado também pela aplicação. O cadastro inicial de uma empresa inclui as 11 unidades do legado. Empresas de testes criadas antes da migration podem cadastrá-las pela API.
 
+### Serviços comerciais
+
+As [rotas comerciais](src/Decisao.Api/Commercial/CommercialRoutes.cs) delegam cada operação ao serviço de catálogo, estoque, compras, vendas, financeiro, ordens de serviço ou sincronização. [CommercialServices](src/Decisao.Api/Commercial/CommercialServices.cs) cria os serviços sob demanda e compartilha o contexto da requisição. As dependências entre áreas aparecem nos construtores.
+
+O [AuthFlow](src/Decisao.Api/Auth/AuthFlow.cs) controla a transação. Por exemplo, ao entregar uma ordem de serviço, a venda e o título financeiro usam o mesmo `AppDbContext`. Se o pagamento falhar, a operação inteira é revertida. O [teste de entrega](tests/Decisao.Tests/WorkTests.cs) verifica a falha e o reenvio.
+
 ### Rotas
 
 Os recursos abaixo usam GET e POST na coleção, GET, PUT e DELETE por `/{id}`. PUT substitui os campos editáveis. A remoção é lógica, mantém chaves reservadas e recusa dependências. As listas retornam um array, com `page` a partir de zero, `size` até 1000 e `X-Total-Count`. Valores decimais usam ponto e escala fixa em texto.

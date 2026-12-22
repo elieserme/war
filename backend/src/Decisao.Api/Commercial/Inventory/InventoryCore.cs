@@ -9,11 +9,8 @@ using static Decisao.Infrastructure.StockWire;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class InventoryService(CommercialContext context) : CommercialService(context)
 {
-    /// <summary>Queries inventory rows inside the current company scope.</summary>
-    private IQueryable<T> Stock<T>() where T : StockRow =>
-        db.Set<T>().Where(x => x.TenantId == Tenant && x.CompanyId == Company);
     /// <summary>Tracks a new inventory row with the current scope.</summary>
     private T Record<T>(T row) where T : StockRow
     {
@@ -23,22 +20,24 @@ internal sealed partial class CatalogService
         return row;
     }
     /// <summary>Limits warehouses to non-archived sites in accessible stores.</summary>
-    private IQueryable<Warehouse> Sites() => db.Warehouses.Where(w => !w.Archived && stores.Any(s => s.Id == w.StoreId));
+    internal IQueryable<Warehouse> Sites() => db.Warehouses.Where(w => !w.Archived && stores.Any(s => s.Id == w.StoreId));
+    /// <summary>Resolves the receiving warehouse within the permitted store.</summary>
+    internal async Task<Warehouse> DefaultWarehouse(Guid? store)
+    {
+        var sites = await Sites().Where(x => x.IsDefault && x.Active && (store == null || x.StoreId == store))
+            .Take(2).ToArrayAsync(Ct);
+        return sites.Length == 1 ? sites[0] : throw Invalid("warehouseId");
+    }
+
     /// <summary>Resolves a warehouse and optionally requires it to be active.</summary>
-    private async Task<Warehouse> SiteFor(Guid id, bool active = true)
+    internal async Task<Warehouse> SiteFor(Guid id, bool active = true)
     {
         var w = await Sites().SingleOrDefaultAsync(x => x.Id == id, Ct) ?? throw Missing();
         if (active && !w.Active) throw Problem(409, "warehouse_inactive");
         return w;
     }
-    /// <summary>Stores the operation snapshot as JSON.</summary>
-    private static string Serialize<T>(T value) => JsonSerializer.Serialize(value);
-    /// <summary>Rehydrates an array from a persisted stock snapshot.</summary>
-    private static T[] Parse<T>(string value) => JsonSerializer.Deserialize<T[]>(value)!;
     /// <summary>Distinguishes an identical retry from a changed command using the same ID.</summary>
     private static string Fingerprint(Command cmd) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(cmd)));
-    /// <summary>Reports a stock state conflict with a stable error code.</summary>
-    private static CatalogError Conflict(string code = "invalid_status") => Problem(409, code);
     /// <summary>Enforces the item count bounds before processing a command.</summary>
     private static Item[] Items(Command cmd) => cmd.Items is { Length: > 0 and <= 500 } items &&
         items.All(x => x != null) ? items : throw Invalid("items");
@@ -66,9 +65,9 @@ internal sealed partial class CatalogService
             Reference = input.Reference, Notes = input.Notes });
     }
 
-    private sealed record Position(Product Product, Variant Variant, Warehouse Warehouse, StockBalance Balance, StockCost Cost);
+    internal sealed record Position(Product Product, Variant Variant, Warehouse Warehouse, StockBalance Balance, StockCost Cost);
     /// <summary>Resolves the product, variant and warehouse balance together.</summary>
-    private async Task<Position> PositionFor(Warehouse w, Guid productId, Guid? variantId)
+    internal async Task<Position> PositionFor(Warehouse w, Guid productId, Guid? variantId)
     {
         var product = await Find<Product>(productId);
         if (!product.ControlsStock || product.Kind != "product") throw Invalid("productId");
@@ -108,7 +107,7 @@ internal sealed partial class CatalogService
     }
 
     /// <summary>Applies the movement to the position and records its stock history.</summary>
-    private async Task<Movement> Move(Position p, decimal delta, decimal? inputCost, string reason,
+    internal async Task<Movement> Move(Position p, decimal delta, decimal? inputCost, string reason,
         Guid source, string type, Batch[] lots, string? notes = null, Guid? reversal = null, bool internalTransfer = false)
     {
         await CheckQuantity(p, Math.Abs(delta));

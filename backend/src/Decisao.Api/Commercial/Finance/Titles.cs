@@ -4,10 +4,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class FinanceService
 {
     /// <summary>Records the accounting recognition of an obligation.</summary>
-    private async Task<FinanceTitle> Recognize(FinanceTitle title)
+    internal async Task<FinanceTitle> Recognize(FinanceTitle title)
     {
         title.Number = 1 + (await Finance<FinanceTitle>().MaxAsync(x => (long?)x.Number, Ct) ?? 0);
         Book(title);
@@ -25,17 +25,17 @@ internal sealed partial class CatalogService
     }
 
     /// <summary>Creates the supplier obligation associated with a purchase.</summary>
-    private async Task PurchaseTitle(Purchase d, DateOnly date)
+    internal async Task PurchaseTitle(Purchase d, DateOnly date)
     {
         await Dimensions("expense", d.FinancialCategoryId, null);
         await Recognize(new FinanceTitle { Id = d.Id, ReceiptId = d.Id, PartnerId = d.SupplierId, StoreId = d.StoreId,
             CategoryId = d.FinancialCategoryId, IssueDate = date, CompetenceDate = date, Kind = "payable",
             TotalAmount = d.Total, DocumentNumber = d.InvoiceNumber,
-            Description = "Compra " + PurchaseCode(d) + (d.InvoiceNumber == null ? "" : $" (NF {d.InvoiceNumber})") });
+            Description = "Compra " + PurchasingService.PurchaseCode(d) + (d.InvoiceNumber == null ? "" : $" (NF {d.InvoiceNumber})") });
     }
 
     /// <summary>Cancels or credits existing installments while retaining their history.</summary>
-    private async Task ReleaseTitle(FinanceTitle title, bool returned, string? reason)
+    internal async Task ReleaseTitle(FinanceTitle title, bool returned, string? reason)
     {
         var parts = await Finance<Installment>().Where(x => x.TitleId == title.Id).ToListAsync(Ct);
         if (parts.Any(x => x.Paid > 0)) throw Conflict("title_has_settlements");
@@ -128,7 +128,7 @@ internal sealed partial class CatalogService
     };
 
     /// <summary>Parses an optional finance date filter.</summary>
-    private DateOnly? FinanceDate(string key) => Query(key) is not string raw ? null :
+    internal DateOnly? FinanceDate(string key) => Query(key) is not string raw ? null :
         DateOnly.TryParseExact(raw, "yyyy-MM-dd", out var value) ? value : throw Problem(400, "bad_request");
 
     /// <summary>Restricts titles to the requested sources and finance scope.</summary>

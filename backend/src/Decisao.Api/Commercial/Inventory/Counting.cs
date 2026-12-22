@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class InventoryService
 {
     /// <summary>Identifies counts that must hide expected stock from the operator.</summary>
     private static bool BlindCount(StockDocument doc) =>

@@ -6,10 +6,10 @@ using static Decisao.Infrastructure.StockWire;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class WorkOrderService
 {
     /// <summary>Projects work order details according to the caller's access.</summary>
-    private object WorkView(WorkOrder w, bool print = false)
+    internal object WorkView(WorkOrder w, bool print = false)
     {
         var d = Details(w);
         var items = Parse<SoldLine>(w.Lines);
@@ -33,7 +33,7 @@ internal sealed partial class CatalogService
                 x.Product.PackageId, description = x.Product.Name, quantity = Qty(x.Product.Quantity), unitPrice = Money(x.Price),
                 discountAmount = Money(x.Discount), total = Money(x.Net), unitCost = !print && Costs ? Qty(x.Cost) : null,
                 info[x.Id].TechnicianId, stockApplied = x.MovementId != null && w.CancelledAt == null,
-                lots = x.Lots.Select(BatchView), info[x.Id].ServiceCode }),
+                lots = x.Lots.Select(InventoryService.BatchView), info[x.Id].ServiceCode }),
             payments = payments.Select(x => new { x.Id, x.Payment.PaymentMethodId, paymentMethodName = x.Name,
                 paymentMethodKind = x.Kind, amount = Money(x.Payment.Amount), x.Payment.Installments,
                 receivedAmount = x.Payment.ReceivedAmount is decimal value ? Money(value) : null }),
@@ -136,14 +136,14 @@ internal sealed partial class CatalogService
     {
         Require("service_orders.view_all");
         Require("reports.financial");
-        var (start,end) = Period();
+        var (start,end) = financeService.Period();
         var q = Jobs().Where(w => w.Status == "delivered" && w.DeliveredAt != null);
         var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
         var first = TimeZoneInfo.ConvertTimeToUtc(start.ToDateTime(TimeOnly.MinValue),zone);
         var last = TimeZoneInfo.ConvertTimeToUtc(end.ToDateTime(TimeOnly.MaxValue),zone);
         var docs = await QueryPageAsync(q.Where(w => w.DeliveredAt >= first && w.DeliveredAt <= last).OrderBy(w => w.Number));
         var ids = docs.Select(w => w.Id).ToArray();
-        var paid = await (from t in Obligations() join i in Finance<Installment>() on t.Id equals i.TitleId
+        var paid = await (from t in financeService.Obligations() join i in Finance<Installment>() on t.Id equals i.TitleId
                           where t.ServiceOrderId != null && ids.Contains(t.ServiceOrderId.Value)
                           group i by t.ServiceOrderId into g select new { Id = g.Key, Paid = g.Sum(i => i.Paid) })
             .ToDictionaryAsync(x => x.Id!.Value, x => x.Paid, Ct);

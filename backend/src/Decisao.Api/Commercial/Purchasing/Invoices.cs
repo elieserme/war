@@ -15,7 +15,7 @@ internal sealed record InvoiceInput(string Xml, Guid? SupplierId = null, Guid? W
 internal sealed record InvoiceMatch(int Number, Guid ProductId, Guid? PackageId = null, decimal? Quantity = null,
     decimal? NewSalePrice = null, Guid? PurchaseOrderItemId = null, Batch[]? Lots = null, OrderShare[]? Allocations = null);
 
-internal sealed partial class CatalogService
+internal sealed partial class PurchasingService
 {
     /// <summary>Checks the invoice access key before using it to identify an import.</summary>
     private static bool ValidKey(string key)

@@ -3,7 +3,7 @@ using Decisao.Domain.Inventory;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class InventoryService
 {
     /// <summary>Applies shipment and receipt transitions across the transfer warehouses.</summary>
     private async Task Transfer(StockDocument doc, Warehouse from, string action, Command? input)

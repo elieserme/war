@@ -4,31 +4,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class FinanceService(CommercialContext context) : CommercialService(context)
 {
-    /// <summary>Starts a query for financial records in the current scope.</summary>
-    private IQueryable<T> Finance<T>() where T : FinanceRow =>
-        db.Set<T>().Where(x => x.TenantId == Tenant && x.CompanyId == Company);
-
-    /// <summary>Tracks a new financial record in this unit of work.</summary>
-    private T Book<T>(T x) where T : FinanceRow
-    {
-        x.TenantId = Tenant;
-        x.CompanyId = Company;
-        db.Add(x);
-        return x;
-    }
-
     /// <summary>Restricts financial accounts to those available to the caller.</summary>
     private IQueryable<FinanceAccount> Accounts() => Finance<FinanceAccount>()
         .Where(x => x.StoreId == null ? allStores : stores.Any(s => s.Id == x.StoreId));
 
     /// <summary>Queries obligations visible within the permitted stores.</summary>
-    private IQueryable<FinanceTitle> Obligations() => Finance<FinanceTitle>()
+    internal IQueryable<FinanceTitle> Obligations() => Finance<FinanceTitle>()
         .Where(x => x.StoreId == null ? allStores : stores.Any(s => s.Id == x.StoreId));
 
     /// <summary>Resolves the account used for a settlement.</summary>
-    private async Task<FinanceAccount> Bank(Guid id, bool active = true)
+    internal async Task<FinanceAccount> Bank(Guid id, bool active = true)
     {
         var bank = await Accounts().SingleOrDefaultAsync(x => x.Id == id, Ct) ?? throw Missing();
         if (active && !bank.Active) throw Conflict("account_inactive");
@@ -36,13 +23,13 @@ internal sealed partial class CatalogService
     }
 
     /// <summary>Checks whether the caller may operate on the specified store.</summary>
-    private async Task StoreAccess(Guid? store)
+    internal async Task StoreAccess(Guid? store)
     {
         if (store == null ? !allStores : !await stores.AnyAsync(x => x.Id == store, Ct)) throw Missing();
     }
 
     /// <summary>Validates the accounting dimensions attached to a posting.</summary>
-    private async Task Dimensions(string kind, Guid? category, Guid? center)
+    internal async Task Dimensions(string kind, Guid? category, Guid? center)
     {
         if (category != null && !await Finance<FinanceCategory>().AnyAsync(x =>
             x.Active && x.Id == category && x.Kind == kind, Ct)) throw Invalid("categoryId");
@@ -133,9 +120,9 @@ internal sealed partial class CatalogService
     }
 
     /// <summary>Assigns the business reference for a cash posting.</summary>
-    private static string CashCode(Guid id) => "cash/" + id;
+    internal static string CashCode(Guid id) => "cash/" + id;
     /// <summary>Builds the corresponding accounting entries for a financial event.</summary>
-    private void Pair(Guid source, Guid? store, DateOnly date, string kind, string debit, string credit, decimal amount)
+    internal void Pair(Guid source, Guid? store, DateOnly date, string kind, string debit, string credit, decimal amount)
     {
         if (amount == 0) return;
         Book(new LedgerPair { EventId = source, StoreId = store, Date = date, Kind = kind,

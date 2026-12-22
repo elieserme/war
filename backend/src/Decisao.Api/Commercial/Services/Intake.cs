@@ -6,10 +6,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class WorkOrderService(CommercialContext context,
+    FinanceService financeService,
+    InventoryService inventoryService,
+    SalesService salesService) : CommercialService(context)
 {
     /// <summary>Queries work orders under the current commercial scope.</summary>
-    private IQueryable<WorkOrder> Jobs()
+    internal IQueryable<WorkOrder> Jobs()
     {
         var all = can("service_orders.view_all");
         return Finance<WorkOrder>().Where(x => stores.Any(s => s.Id == x.StoreId) &&
@@ -126,7 +129,7 @@ internal sealed partial class CatalogService
         var sale = AsSale(w);
         var lines = items.Select(x => new SaleItem(x.ProductId,x.Quantity,x.Id,x.VariantId,x.PackageId,x.UnitPrice,
             DiscountAmount: x.DiscountAmount ?? 0, Lots: x.Lots)).ToArray();
-        await PriceSale(sale, new SaleInput(w.StoreId,lines,CustomerId:w.CustomerId,
+        await salesService.PriceSale(sale, new SaleInput(w.StoreId,lines,CustomerId:w.CustomerId,
             GeneralDiscountAmount:details.DiscountAmount,OtherAmount:details.OtherAmount), false);
         var sold = Parse<SoldLine>(sale.Lines);
         var info = new List<LineInfo>();
@@ -170,7 +173,7 @@ internal sealed partial class CatalogService
             input.ServiceLocation is not ("in_store" or "on_site" or "remote") || input.WarrantyDays is < 0 or > 3650)
             throw Invalid("serviceOrder");
         var store = await stores.SingleOrDefaultAsync(x => x.Id == input.StoreId, Ct) ?? throw Missing();
-        var site = input.WarehouseId is Guid warehouse ? await SiteFor(warehouse) : await PurchaseWarehouse(store.Id);
+        var site = input.WarehouseId is Guid warehouse ? await inventoryService.SiteFor(warehouse) : await inventoryService.DefaultWarehouse(store.Id);
         if (site.StoreId != store.Id) throw Invalid("warehouseId");
         var client = await Find<Partner>(input.CustomerId);
         if (!client.Active || !client.IsCustomer) throw Invalid("customerId");

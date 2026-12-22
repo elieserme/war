@@ -6,7 +6,7 @@ namespace Decisao.Api.Commercial;
 
 internal sealed record RefundAllocation(Guid SaleItemId, decimal Quantity, decimal? Before);
 
-internal sealed partial class CatalogService
+internal sealed partial class SalesService
 {
     /// <summary>Projects a recorded refund with its originating sale.</summary>
     private static object RefundView(SaleReturn r) => new { r.Id, r.SaleId, r.Reason, r.ActorId, r.CreatedAt,
@@ -41,7 +41,7 @@ internal sealed partial class CatalogService
         if (await InvoiceCancellationBlocksRefund(d)) throw Conflict("nfe_cancellation_conflict");
         if (await RetailDispatches(d).AnyAsync(x => x.CancelStatus != null && x.CancelStatus != "rejected",Ct))
             throw Conflict("nfce_cancellation_conflict");
-        if (d.Status != "completed" || !await Obligations().AnyAsync(x => x.SaleId == id && x.Status == "paid", Ct))
+        if (d.Status != "completed" || !await financeService.Obligations().AnyAsync(x => x.SaleId == id && x.Status == "paid", Ct))
             throw Conflict("settlement_required");
         if (input.Items is not { Length: > 0 and <= 500 } || input.Items.Any(x => x == null) ||
             input.Items.DistinctBy(x => x.SaleItemId).Count() != input.Items.Length) throw Invalid("items");
@@ -49,7 +49,7 @@ internal sealed partial class CatalogService
         var allocations = new List<RefundAllocation>();
         var ret = Book(new SaleReturn { Id = input.Id, SaleId = id, ActorId = db.Scope.ActorId,
             Reason = Text(input.Reason, "reason"), Fingerprint = hash, CashSessionId = shift.Id });
-        var site = await SiteFor(d.WarehouseId);
+        var site = await inventoryService.SiteFor(d.WarehouseId);
         var lines = Parse<SoldLine>(d.Lines);
         decimal cost = 0;
         foreach (var item in input.Items)
@@ -67,8 +67,8 @@ internal sealed partial class CatalogService
             {
                 // The sale snapshot identifies the full lot allocation. A partial quantity alone cannot identify which lots came back.
                 if (line.Lots.Length > 0 && item.Quantity != line.Product.Quantity) throw Invalid("lots");
-                var p = await PositionFor(site, line.Product.ProductId, line.Product.VariantId);
-                await Move(p, item.Quantity * line.Product.Factor, line.Cost, "reversal", ret.Id, "sale_return",
+                var p = await inventoryService.PositionFor(site, line.Product.ProductId, line.Product.VariantId);
+                await inventoryService.Move(p, item.Quantity * line.Product.Factor, line.Cost, "reversal", ret.Id, "sale_return",
                     line.Lots, reversal: item.Quantity == line.Product.Quantity ? line.MovementId : null);
                 var unit = line.Product.Factor * line.Cost!.Value;
                 cost += Cents(next.Returned * unit) - Cents(line.Returned * unit);
@@ -84,8 +84,8 @@ internal sealed partial class CatalogService
         Book(new CashEntry { SaleId = d.Id, CashSessionId = shift.Id, AccountId = shift.FinancialAccountId,
             Principal = ret.Amount, Delta = -ret.Amount, ActorId = db.Scope.ActorId, OperationId = ret.Id, Kind = "sale_return",
             Description = ret.Reason, Date = Today, Fingerprint = hash });
-        Pair(ret.Id, d.StoreId, Today, "sale_return", "returns", CashCode(shift.FinancialAccountId), ret.Amount);
-        Pair(ret.Id, d.StoreId, Today, "sale_return", "inventory", "cogs", cost);
+        financeService.Pair(ret.Id, d.StoreId, Today, "sale_return", "returns", FinanceService.CashCode(shift.FinancialAccountId), ret.Amount);
+        financeService.Pair(ret.Id, d.StoreId, Today, "sale_return", "inventory", "cogs", cost);
         return Results.Json(RefundView(ret), statusCode: 201);
     }
 
@@ -93,13 +93,13 @@ internal sealed partial class CatalogService
     internal async Task<IResult> Commissions()
     {
         Require("reports.sales");
-        var (start, end) = Period();
+        var (start, end) = financeService.Period();
         var q = Sales().Where(x => x.ServiceOrderId == null && x.Status == "completed" && x.IssueDate >= start && x.IssueDate <= end);
         if (Filter("sellerId") is Guid seller) q = q.Where(x => x.SellerId == seller);
         if (Filter("storeId") is Guid store) q = q.Where(x => x.StoreId == store);
         var docs = await QueryPageAsync(q.OrderByDescending(x => x.Number));
         var ids = docs.Select(x => x.Id).ToArray();
-        var paid = await (from t in Obligations() join i in Finance<Installment>() on t.Id equals i.TitleId
+        var paid = await (from t in financeService.Obligations() join i in Finance<Installment>() on t.Id equals i.TitleId
                           where t.SaleId != null && ids.Contains(t.SaleId.Value)
                           group i by t.SaleId into g select new { Id = g.Key, Paid = g.Sum(i => i.Paid) })
             .ToDictionaryAsync(x => x.Id!.Value, x => x.Paid, Ct);

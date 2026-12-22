@@ -8,7 +8,7 @@ using static Decisao.Infrastructure.StockWire;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class SalesService
 {
     private sealed record ItemTotals(int SaleCount, string NetSales, string? AverageTicket,
         string? GrossProfit, string? GrossMargin);
@@ -111,7 +111,7 @@ internal sealed partial class CatalogService
         var rows = columns.Select(key => fields[key]).ToList();
         if (format is "xlsx" or "pdf")
         {
-            var (start, end) = Period();
+            var (start, end) = financeService.Period();
             var range = $"{start:dd/MM/yyyy} - {end:dd/MM/yyyy}";
             return format == "pdf" ? TotalsPdf(rows, range) : TotalsWorkbook(rows, range);
         }

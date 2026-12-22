@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class WorkOrderService
 {
     /// <summary>Preserves evidence submitted against a work order that has since changed.</summary>
     private async Task<IResult> RetainConflict(WorkOrder w, string action, WorkAction body)

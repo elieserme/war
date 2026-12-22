@@ -3,9 +3,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal abstract partial class CommercialService
 {
-    private (int Skip, int Size) Paging(int total)
+    protected (int Skip, int Size) Paging(int total)
     {
         http.Response.Headers["X-Total-Count"] = total.ToString(CultureInfo.InvariantCulture);
         var size = int.TryParse(Query("size"), out var n) ? Math.Clamp(n, 1, 1000) : 50;
@@ -13,13 +13,13 @@ internal sealed partial class CatalogService
         return (size * page, size);
     }
 
-    private IResult PageItems<T>(T[] items)
+    protected IResult PageItems<T>(T[] items)
     {
         var (skip, size) = Paging(items.Length);
         return Results.Ok(items.Skip(skip).Take(size));
     }
 
-    private async Task<T[]> QueryPageAsync<T>(IQueryable<T> query)
+    protected async Task<T[]> QueryPageAsync<T>(IQueryable<T> query)
     {
         var (skip, size) = Paging(await query.CountAsync(Ct));
         return await query.Skip(skip).Take(size).ToArrayAsync(Ct);

@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class FinanceService
 {
     /// <summary>Groups cash movements into the requested reporting periods.</summary>
     internal async Task<IResult> CashFlow()

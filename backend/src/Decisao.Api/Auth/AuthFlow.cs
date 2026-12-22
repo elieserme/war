@@ -27,11 +27,13 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
             x.TenantId == membership.TenantId && x.CompanyId != membership.CompanyId);
         if (target == null || !membership.Roles.Contains("owner") || !target.Roles.Contains("owner"))
             return Task.FromResult<IResult>(Forbidden());
-        return Commercial.SharePartners(target.CompanyId);
+        return Commercial.Catalog.SharePartners(target.CompanyId);
     }
 
     internal FiscalService Fiscal => new(db, company, AllowedStores(), Can, requestContext);
-    internal CatalogService Commercial => new(db, requestContext, Can, AllowedStores(), membership.AllStores, protection);
+    private CommercialServices? commercial;
+    internal CommercialServices Commercial => commercial ??= new(new CommercialContext(
+        db, requestContext, Can, AllowedStores(), membership.AllStores, protection));
     private AppDbContext db = null!;
     private Account user = null!;
     private CompanyUser membership = null!;
@@ -85,7 +87,7 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
             if (HttpMethods.IsGet(http.Request.Method) && (http.Request.Path.StartsWithSegments("/v1/stock") ||
                 http.Request.Path.StartsWithSegments("/v1/sync/changes") ||
                 http.Request.Path.StartsWithSegments("/v1/products")))
-                await Commercial.RefreshHolds();
+                await Commercial.Inventory.RefreshHolds();
             var result = await next();
             // Authentication failures can update lockout counters. Other failed requests leave the transaction uncommitted.
             if (result is IStatusCodeHttpResult { StatusCode: >= 400 } && !http.Request.Path.StartsWithSegments("/v1/auth"))

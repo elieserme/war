@@ -44,24 +44,24 @@ internal static class ServiceRoutes
     public static void MapWorkOrders(this RouteGroupBuilder api)
     {
         var group = api.MapGroup("/service-orders");
-        group.MapGet("", (AuthFlow f) => f.Commercial.WorkList());
-        group.MapGet("/board", (AuthFlow f) => f.Commercial.WorkList(board: true));
-        group.MapGet("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.WorkList(id));
-        group.MapGet("/{id:guid}/print", (AuthFlow f, Guid id) => f.Commercial.WorkList(id, print: true));
-        group.MapGet("/{id:guid}/quotes", (AuthFlow f, Guid id) => f.Commercial.WorkQuotes(id));
-        group.MapPost("", (AuthFlow f, WorkInput body) => f.Commercial.SaveWork(body));
-        group.MapPut("/{id:guid}", (AuthFlow f, Guid id, WorkInput body) => f.Commercial.SaveWork(body, id));
+        group.MapGet("", (AuthFlow f) => f.Commercial.WorkOrder.WorkList());
+        group.MapGet("/board", (AuthFlow f) => f.Commercial.WorkOrder.WorkList(board: true));
+        group.MapGet("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.WorkOrder.WorkList(id));
+        group.MapGet("/{id:guid}/print", (AuthFlow f, Guid id) => f.Commercial.WorkOrder.WorkList(id, print: true));
+        group.MapGet("/{id:guid}/quotes", (AuthFlow f, Guid id) => f.Commercial.WorkOrder.WorkQuotes(id));
+        group.MapPost("", (AuthFlow f, WorkInput body) => f.Commercial.WorkOrder.SaveWork(body));
+        group.MapPut("/{id:guid}", (AuthFlow f, Guid id, WorkInput body) => f.Commercial.WorkOrder.SaveWork(body, id));
         foreach (var step in new[] { "assign", "status", "approval", "complete", "deliver", "cancel" })
-            group.MapPost("/{id:guid}/" + step, (AuthFlow f, Guid id, WorkAction body) => f.Commercial.WorkStep(id, step, body));
+            group.MapPost("/{id:guid}/" + step, (AuthFlow f, Guid id, WorkAction body) => f.Commercial.WorkOrder.WorkStep(id, step, body));
         foreach (var step in new[] { "items", "equipments" })
-            group.MapPut("/{id:guid}/" + step, (AuthFlow f, Guid id, WorkAction body) => f.Commercial.WorkStep(id, step, body));
-        api.MapGet("/service-assets", (AuthFlow f) => f.Commercial.Assets());
-        api.MapGet("/service-assets/{assetId:guid}/history", (AuthFlow f, Guid assetId) => f.Commercial.WorkList(assetId: assetId));
-        api.MapGet("/reports/technician-commissions", (AuthFlow f) => f.Commercial.TechnicianReport());
-        group.MapPost("/{id:guid}/attachments", (AuthFlow f, Guid id) => f.Commercial.AddEvidence(id, false));
-        group.MapPut("/{id:guid}/signature", (AuthFlow f, Guid id) => f.Commercial.AddEvidence(id, true));
-        group.MapGet("/{id:guid}/attachments", (AuthFlow f, Guid id) => f.Commercial.Evidence(id));
-        group.MapGet("/{id:guid}/attachments/{file:guid}", (AuthFlow f, Guid id, Guid file) => f.Commercial.Evidence(id, file));
-        group.MapGet("/{id:guid}/conflicts", (AuthFlow f, Guid id) => f.Commercial.Evidence(id, conflicts: true));
+            group.MapPut("/{id:guid}/" + step, (AuthFlow f, Guid id, WorkAction body) => f.Commercial.WorkOrder.WorkStep(id, step, body));
+        api.MapGet("/service-assets", (AuthFlow f) => f.Commercial.WorkOrder.Assets());
+        api.MapGet("/service-assets/{assetId:guid}/history", (AuthFlow f, Guid assetId) => f.Commercial.WorkOrder.WorkList(assetId: assetId));
+        api.MapGet("/reports/technician-commissions", (AuthFlow f) => f.Commercial.WorkOrder.TechnicianReport());
+        group.MapPost("/{id:guid}/attachments", (AuthFlow f, Guid id) => f.Commercial.WorkOrder.AddEvidence(id, false));
+        group.MapPut("/{id:guid}/signature", (AuthFlow f, Guid id) => f.Commercial.WorkOrder.AddEvidence(id, true));
+        group.MapGet("/{id:guid}/attachments", (AuthFlow f, Guid id) => f.Commercial.WorkOrder.Evidence(id));
+        group.MapGet("/{id:guid}/attachments/{file:guid}", (AuthFlow f, Guid id, Guid file) => f.Commercial.WorkOrder.Evidence(id, file));
+        group.MapGet("/{id:guid}/conflicts", (AuthFlow f, Guid id) => f.Commercial.WorkOrder.Evidence(id, conflicts: true));
     }
 }

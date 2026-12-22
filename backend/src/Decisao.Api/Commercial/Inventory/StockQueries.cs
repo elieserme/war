@@ -7,7 +7,7 @@ using static Decisao.Infrastructure.StockWire;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class InventoryService
 {
     /// <summary>Creates a store in the current company.</summary>
     internal async Task<IResult> AddStore(NewStore input)
