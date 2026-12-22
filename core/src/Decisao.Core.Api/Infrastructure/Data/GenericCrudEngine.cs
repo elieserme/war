@@ -202,6 +202,7 @@ public sealed class ResourceSpec
     public IReadOnlyList<ChildSpec> Children { get; init; } = [];
     public IReadOnlyList<string> SearchJsonFields { get; init; } = [];
     public IReadOnlySet<string>? ExtraFilterParams { get; init; }
+    public bool SoftDelete => Table is "color" or "brand";
     public bool ClientIds { get; init; }
     public string? StoreJsonField { get; init; }
     public IResourceHooks Hooks { get; init; } = NoResourceHooks.Instance;
@@ -308,6 +309,7 @@ public static class GenericCrudEngine
             var filterCols = spec.FilterColumnsFor(caller);
 
             var where = new SqlQueryBuilder(" where tenant_id = ").BindTenant(caller);
+            where.Push(" and deleted_at is null");
             ApplyStoreScope(caller, spec, where);
             spec.Hooks.Scope(caller, where);
             where.ApplyFilters(filterCols, queryParams, spec.SearchSqlColumns(), spec.ExtraFilterParams);
@@ -421,6 +423,7 @@ public static class GenericCrudEngine
         {
             var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, spec.ActionPermission("read"), ct);
             var where = new SqlQueryBuilder($"select count(*) from {spec.Table} where tenant_id = ").BindTenant(caller);
+            where.Push(" and deleted_at is null");
             ApplyStoreScope(caller, spec, where);
             spec.Hooks.Scope(caller, where);
 
@@ -440,6 +443,7 @@ public static class GenericCrudEngine
             var filterCols = spec.FilterColumnsFor(caller);
 
             var where = new SqlQueryBuilder(" where tenant_id = ").BindTenant(caller);
+            where.Push(" and deleted_at is null");
             ApplyStoreScope(caller, spec, where);
             spec.Hooks.Scope(caller, where);
             where.ApplyFilters(filterCols, queryParams, spec.SearchSqlColumns(), spec.ExtraFilterParams);
@@ -771,7 +775,10 @@ public static class GenericCrudEngine
                 throw ProblemException.NotFound();
 
             await spec.Hooks.BeforeDeleteAsync(tx, caller, existing, ct);
-            await DeleteRecordAsync(tx, existing, ct);
+            if (spec.SoftDelete)
+                await CatalogRecovery.SetDeletedAsync(tx, caller, existing, true, ct);
+            else
+                await DeleteRecordAsync(tx, existing, ct);
             await tx.CommitAsync(ct);
             spec.Hooks.AfterCommit(caller, existing, ctx.RequestServices);
 
@@ -821,7 +828,10 @@ public static class GenericCrudEngine
             if (!CanCallerSee(caller, spec, restored))
                 throw ProblemException.NotFound();
             await spec.Hooks.ValidateAsync(tx, caller, restored, null, ct);
-            await InsertRecordAsync(tx, restored, ct);
+            if (spec.SoftDelete)
+                await CatalogRecovery.SetDeletedAsync(tx, caller, restored, false, ct);
+            else
+                await InsertRecordAsync(tx, restored, ct);
             await spec.Hooks.AfterCreateAsync(tx, caller, restored, ct);
             await tx.CommitAsync(ct);
             spec.Hooks.AfterCommit(caller, restored, ctx.RequestServices);
@@ -842,7 +852,7 @@ public static class GenericCrudEngine
 
     public static async Task<bool> ExistsAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, string tenantId, ResourceSpec spec, Guid id, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand($"select exists (select 1 from {spec.Table} where tenant_id = public.core_tenant($1) and id = $2)", conn, tx);
+        await using var cmd = new NpgsqlCommand($"select exists (select 1 from {spec.Table} where tenant_id = public.core_tenant($1) and id = $2 and deleted_at is null for share)", conn, tx);
         cmd.Parameters.AddWithValue(tenantId);
         cmd.Parameters.AddWithValue(id);
         return (bool)(await cmd.ExecuteScalarAsync(ct))!;
@@ -858,7 +868,7 @@ public static class GenericCrudEngine
         CancellationToken ct)
     {
         var cols = spec.SelectColumnList;
-        var sql = $"select {cols} from {spec.Table} where tenant_id = public.core_tenant($1) and id = $2" + (forUpdate ? " for update" : string.Empty);
+        var sql = $"select {cols} from {spec.Table} where tenant_id = public.core_tenant($1) and id = $2 and deleted_at is null" + (forUpdate ? " for update" : string.Empty);
 
         if (!forUpdate && spec.Children.Count > 0)
         {

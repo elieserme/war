@@ -224,7 +224,7 @@ public sealed class DbWriteTx : IAsyncDisposable
         return _revisionId.Value;
     }
 
-    public async Task AuditAsync(string entityType, Guid entityId, AuditRevType revType, string jsonSnapshot, CancellationToken ct, string? before = null)
+    public async Task AuditAsync(string entityType, Guid entityId, AuditRevType revType, string jsonSnapshot, CancellationToken ct, string? before = null, bool restored = false)
     {
         if (!Auditing || string.IsNullOrEmpty(TenantId))
             return;
@@ -235,7 +235,7 @@ public sealed class DbWriteTx : IAsyncDisposable
                 insert into public.audit_logs
                     (tenant_id, user_id, entity_name, entity_id, action, old_values, new_values, created_at)
                 select tenant_id, user_id, $3, $4::uuid::text,
-                       case $5::smallint when 0 then 'create' when 1 then 'update' else 'delete' end,
+                       $9,
                        case $5::smallint when 2 then $6::jsonb when 1 then coalesce($7::jsonb, (
                            select a.data from public.audit_record a
                            where a.tenant_id = r.tenant_id and a.entity_type = $3 and a.entity_id = $4
@@ -263,6 +263,12 @@ public sealed class DbWriteTx : IAsyncDisposable
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = jsonSnapshot });
         cmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, (object?)before ?? DBNull.Value);
         cmd.Parameters.AddWithValue(Now);
+        cmd.Parameters.AddWithValue(restored ? "restore" : revType switch
+        {
+            AuditRevType.Create => "create",
+            AuditRevType.Update => "update",
+            _ => "delete"
+        });
         await cmd.ExecuteNonQueryAsync(ct);
     }
 

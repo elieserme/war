@@ -69,7 +69,7 @@ public static class RegistersEndpoints
         Fields = [new("name", "name", ColumnKind.Text, NotBlank: true, MaxLength: 255, Transform: TrimUpper)],
         Children =
         [
-            new("models", "brand_model", "brand_id", "id",
+            new("models", "brand_model", "brand_id", "position, id",
                 [new("name", "name", ColumnKind.Text, NotBlank: true, MaxLength: 255, Transform: TrimUpper)])
         ],
         SearchJsonFields = []
