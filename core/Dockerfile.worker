@@ -1,0 +1,18 @@
+# syntax=docker/dockerfile:1
+
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+WORKDIR /src
+COPY Directory.Build.props global.json ./
+COPY src/Decisao.Core.FiscalWorker/ src/Decisao.Core.FiscalWorker/
+WORKDIR /src/src/Decisao.Core.FiscalWorker
+RUN dotnet publish -c Release -o /out/worker
+
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
+WORKDIR /app
+COPY --from=build /out/worker ./
+RUN useradd -r -u 10002 decisao
+USER decisao
+
+ENV FISCAL_WORKER_PORT=8085
+EXPOSE 8085
+ENTRYPOINT ["dotnet", "Decisao.Core.FiscalWorker.dll"]

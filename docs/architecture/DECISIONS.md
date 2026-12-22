@@ -53,6 +53,8 @@
 
 - D29 (20/12/2026). A [recuperação do segundo fator administrativo](06-identity.md) exige senha e um código descartável. Sem códigos, somente outro administrador autenticado pode redefinir o fator, com justificativa obrigatória e auditoria. Revogar as sessões existentes e exigir a confirmação de um novo autenticador. Manter a senha e invalidar códigos anteriores após a troca.
 
+- D53 (22/12/2026). O [Core](../../core/README.md) volta à raiz para validação em .NET 11 Native AOT. O console JIT do Core mantém o modelo EF Core e cria um banco PostgreSQL 18 separado. A API usa credenciais de execução. A D37 continua valendo para produção e para os demais arquivos históricos. A promoção do código não troca hosts nem migra dados existentes.
+
 - D52 (22/12/2026). A API ativa usa Minimal APIs em todas as rotas. Esta decisão substitui apenas a escolha de FastEndpoints da D01. A última rota que exigia essa dependência era `GET /health/live`. Os [testes de saúde](../../backend/tests/Decisao.Tests/IdentityTests.cs) verificam que a rota continua anônima e independente do banco, enquanto `GET /health/ready` exige acesso ao PostgreSQL. Os contratos de `/v1` permanecem iguais.
 
 - D51 (21/12/2026). Ampliamos D49 e D50 para [NFC-e SP em homologação](17-fiscal.md#parcelamento-na-nfc-e-sp). O caixa com perfil fiscal preparado conserva a entrada e representa o saldo revisado em um único pagamento a prazo, inclusive com vencimento único. As parcelas ficam no financeiro. Sem perfil, não oferecer a condição na venda fiscal. Publicar a API antes dos clientes e seguir o [roteiro de validação](26-deployment.md#homologação-da-d51).

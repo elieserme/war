@@ -1,0 +1,37 @@
+name: Core database and Native AOT
+
+on:
+  pull_request:
+    paths: ['core/**', '.github/workflows/core.yml']
+  push:
+    branches: [main]
+    paths: ['core/**', '.github/workflows/core.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: core
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - run: dotnet tool restore
+      - run: dotnet build Decisao.Core.slnx -c Release
+      - run: dotnet ef migrations has-pending-model-changes --project src/Decisao.Core.Migrations --configuration Release --no-build
+      - name: Test empty database, repeat migrations and sign up
+        run: |
+          dotnet test tests/Decisao.Core.Api.Tests -c Release --no-build \
+            --filter 'FullyQualifiedName~DatabaseTests|FullyQualifiedName~Migrations_MatchTheCoreModel|FullyQualifiedName~ASignupStartsATrial'
+      - run: docker compose config --quiet
+      - run: dotnet publish src/Decisao.Core.Api -c Release -r linux-x64

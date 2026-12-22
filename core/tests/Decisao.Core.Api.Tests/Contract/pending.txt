@@ -1,0 +1,2 @@
+# Operations of the Core contract (openapi.json) this API does not serve yet.
+# Goal: keep this file empty.

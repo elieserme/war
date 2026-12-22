@@ -1,0 +1,68 @@
+services:
+  database:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: decisao
+      POSTGRES_PASSWORD: decisao
+      POSTGRES_DB: decisao
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U decisao -d decisao"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrations:
+    build:
+      context: .
+      dockerfile: Dockerfile.migrations
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      CORE_MIGRATIONS_CONNECTION: Host=database;Database=decisao;Username=decisao;Password=decisao
+    restart: "no"
+
+  local-access:
+    image: postgres:18-alpine
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    environment:
+      PGPASSWORD: decisao
+    volumes:
+      - ./docker/local-access.sql:/local-access.sql:ro
+    command: ["psql", "-v", "ON_ERROR_STOP=1", "-h", "database", "-U", "decisao", "-d", "decisao", "-f", "/local-access.sql"]
+
+  fiscal-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    environment:
+      FISCAL_WORKER_PORT: 8085
+      FISCAL_WORKER_SECRET: dev-worker-secret
+    ports:
+      - "127.0.0.1:8085:8085"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+      local-access:
+        condition: service_completed_successfully
+      fiscal-worker:
+        condition: service_started
+      database:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://core_app:core_local@database:5432/decisao
+      FISCAL_WORKER_URL: http://fiscal-worker:8085
+      FISCAL_WORKER_SECRET: dev-worker-secret
+      CORS_ENABLED: "true"
+      PORT: 8080
+    ports:
+      - "127.0.0.1:8080:8080"

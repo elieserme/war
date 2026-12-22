@@ -1,0 +1,12 @@
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+WORKDIR /src
+COPY Directory.Build.props global.json ./
+COPY src/Decisao.Core.Migrations/ src/Decisao.Core.Migrations/
+RUN --mount=type=secret,id=nuget_ca,target=/etc/ssl/certs/ca-certificates.crt \
+    dotnet publish src/Decisao.Core.Migrations -c Release -o /out
+
+FROM mcr.microsoft.com/dotnet/runtime:11.0
+WORKDIR /app
+COPY --from=build /out/ ./
+USER $APP_UID
+ENTRYPOINT ["dotnet", "Decisao.Core.Migrations.dll"]
