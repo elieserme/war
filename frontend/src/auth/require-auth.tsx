@@ -2,6 +2,7 @@ import { ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { ScreenLoader } from '@/components/screen-loader';
 import { useAuth } from './auth-context';
+import { safeNext } from './next';
 
 /** The routes of a signed-in user; otherwise the signin, coming back here after it. */
 export function RequireAuth() {
@@ -21,8 +22,9 @@ export function RequireAuth() {
 
 /** The pages of the signed-out (signin, signup...): a signed-in user goes to the app. */
 export function RequireGuest({ children }: { children: ReactNode }) {
+  const location = useLocation();
   const { status } = useAuth();
   if (status === 'loading') return <ScreenLoader />;
-  if (status === 'signedIn') return <Navigate to="/" replace />;
+  if (status === 'signedIn') return <Navigate to={safeNext(new URLSearchParams(location.search).get('next'))} replace />;
   return <>{children}</>;
 }

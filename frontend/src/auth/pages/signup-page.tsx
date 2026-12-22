@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FormAlert } from '@/components/erp/form-alert';
 import { PasswordInput, PasswordStrength } from '@/components/erp/password-input';
+import { useCepLookup } from '@/components/erp/address-fields';
 import { useAuth } from '../auth-context';
 
 const required = (message: string) => z.string().trim().min(1, message);
@@ -208,6 +209,8 @@ export function SignUpPage() {
       acceptTerms: false,
     },
   });
+
+  useCepLookup(form);
 
   async function next() {
     const valid = await form.trigger(STEPS[step - 1].fields, { shouldFocus: true });
