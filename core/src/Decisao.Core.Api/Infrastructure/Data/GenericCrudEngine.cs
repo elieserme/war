@@ -675,7 +675,7 @@ public static class GenericCrudEngine
             caller.Require(spec.ActionPermission("create"));
             EnforceRecordStoreScope(caller, spec, record);
 
-            await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+            await using var tx = await db.BeginWriteAsync(caller, ct);
 
             if (spec.ClientIds && record.Id.HasValue)
             {
@@ -722,7 +722,7 @@ public static class GenericCrudEngine
             record.Services = ctx.RequestServices;
             record.Id = uuid;
 
-            await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+            await using var tx = await db.BeginWriteAsync(caller, ct);
             var existing = await FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, spec, uuid, forUpdate: true, ct);
 
             var created = existing is null;
@@ -769,7 +769,7 @@ public static class GenericCrudEngine
             var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, spec.ActionPermission("delete"), ct);
             var uuid = ParsePathGuid(id);
 
-            await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+            await using var tx = await db.BeginWriteAsync(caller, ct);
             var existing = await FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, spec, uuid, forUpdate: true, ct);
             if (existing is null || !CanCallerSee(caller, spec, existing))
                 throw ProblemException.NotFound();
@@ -790,7 +790,7 @@ public static class GenericCrudEngine
             var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, spec.EffectiveTrashPermission(), ct);
             var uuid = ParsePathGuid(id);
 
-            await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+            await using var tx = await db.BeginWriteAsync(caller, ct);
             var existing = await FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, spec, uuid, forUpdate: true, ct);
             if (existing is not null)
                 throw new DbConflictException();

@@ -726,7 +726,7 @@ public static class SyncEndpoints
         SyncDeviceResponse result;
         bool created;
 
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             await using (var lockCmd = tx.CreateCommand(
                 "select user_id, number, push_token, revoked_at, created_at from sync_device where tenant_id = public.core_tenant($1) and id = $2 for update"))
@@ -886,7 +886,7 @@ public static class SyncEndpoints
         var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
         var deviceId = ParseRouteId(id);
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         Guid ownerId;
         bool alreadyRevoked;
         await using (var sel = tx.CreateCommand("select user_id, revoked_at from sync_device where tenant_id = public.core_tenant($1) and id = $2 for update"))

@@ -777,7 +777,7 @@ public static class AuthEndpoints
         var stateReg = string.IsNullOrWhiteSpace(req.StateRegistration) ? null : req.StateRegistration.Trim();
         var munReg = string.IsNullOrWhiteSpace(req.MunicipalRegistration) ? null : req.MunicipalRegistration.Trim();
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var cmd = tx.CreateCommand("""
             update public.company
             set legal_name = $1, trade_name = $2, tax_regime = coalesce($3, tax_regime), state_registration = $4,
@@ -842,7 +842,7 @@ public static class AuthEndpoints
             ?? throw ProblemException.Unauthorized("unauthorized", "Usuário não encontrado.");
 
         Guid membershipId;
-        await using (var mCmd = tx.CreateCommand("select membership_id from public.user_company where user_id = $1 and company_id = $2 and status = 'active'"))
+        await using (var mCmd = tx.CreateCommand("select membership_id from public.user_company where user_id = $1 and tenant_id = public.core_tenant($2) and company_id = $2 and status = 'active'"))
         {
             mCmd.Parameters.AddWithValue(userId);
             mCmd.Parameters.AddWithValue(companyId);
@@ -858,7 +858,7 @@ public static class AuthEndpoints
         if (company.Status == "suspended")
             throw ProblemException.Forbidden("company_blocked", "O acesso a esta empresa está bloqueado. Fale com o suporte.");
 
-        var access = await AccessCache.ReadAccessAsync(tx.Connection, companyId, membershipId, ct, tx.Transaction);
+        var access = await MembershipReader.ReadAccessAsync(tx.Connection, companyId, membershipId, ct, tx.Transaction);
         if (!access.Active)
             throw ProblemException.Forbidden("membership_inactive", "O acesso a esta empresa está suspenso.");
 

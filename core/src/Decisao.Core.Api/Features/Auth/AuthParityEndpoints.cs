@@ -145,7 +145,6 @@ public static class AuthParityEndpoints
         DbSession db,
         PasswordHasher hasher,
         JwtService jwt,
-        AccessCache accessCache,
         ImageService images,
         AppSettings settings,
         CancellationToken ct)
@@ -209,7 +208,7 @@ public static class AuthParityEndpoints
             var alreadyMember = await db.GlobalAsync(async (conn, ct2) =>
             {
                 await using var cmd = new NpgsqlCommand(
-                    "select exists (select 1 from public.user_company where user_id = $1 and company_id = $2)", conn);
+                    "select exists (select 1 from public.user_company where user_id = $1 and tenant_id = public.core_tenant($2) and company_id = $2)", conn);
                 cmd.Parameters.AddWithValue(existing.Id);
                 cmd.Parameters.AddWithValue(invitation.CompanyId);
                 return (bool)(await cmd.ExecuteScalarAsync(ct2))!;
@@ -352,7 +351,6 @@ public static class AuthParityEndpoints
             await tx.CommitAsync(ct);
         }
 
-        accessCache.InvalidateTenant(invitation.CompanyId);
 
         // If accepted with password by an existing user who has MFA enabled, return challenge
         if (existing is not null && caller?.UserId != existing.Id && existing.TotpEnabledAt.HasValue)
@@ -1195,7 +1193,6 @@ public static class AuthParityEndpoints
         HttpContext ctx,
         DbSession db,
         PasswordHasher hasher,
-        AccessCache accessCache,
         AppSettings settings,
         CancellationToken ct)
     {
@@ -1250,7 +1247,7 @@ public static class AuthParityEndpoints
             if (!membershipId.HasValue)
                 throw ApprovalDeniedException();
 
-            var access = await accessCache.LoadAsync(db, caller.CompanyId, membershipId.Value, ct);
+            var access = await MembershipReader.ReadAccessAsync(tx.Connection, caller.CompanyId, membershipId.Value, ct, tx.Transaction);
             if (!access.Active || !(access.Owner || access.Permissions.Contains("sales.discount_override")))
                 throw ApprovalDeniedException();
 
@@ -1380,7 +1377,7 @@ public static class AuthParityEndpoints
 
         Guid membershipId;
         await using (var mCmd = tx.CreateCommand(
-            "select membership_id from public.user_company where user_id = $1 and company_id = $2 and status = 'active'"))
+            "select membership_id from public.user_company where user_id = $1 and tenant_id = public.core_tenant($2) and company_id = $2 and status = 'active'"))
         {
             mCmd.Parameters.AddWithValue(userId);
             mCmd.Parameters.AddWithValue(companyId);
@@ -1396,7 +1393,7 @@ public static class AuthParityEndpoints
         if (company.Status == "suspended")
             throw ProblemException.Forbidden("company_blocked", "O acesso a esta empresa está bloqueado. Fale com o suporte.");
 
-        var access = await AccessCache.ReadAccessAsync(tx.Connection, companyId, membershipId, ct, tx.Transaction);
+        var access = await MembershipReader.ReadAccessAsync(tx.Connection, companyId, membershipId, ct, tx.Transaction);
         if (!access.Active)
             throw ProblemException.Forbidden("membership_inactive", "O acesso a esta empresa está suspenso.");
 
@@ -2667,7 +2664,7 @@ internal static class AuthParitySupport
             select p.name, p.max_users
             from public.subscription s
             join public.plan p on p.id = s.plan_id
-            where s.company_id = $1
+            where s.tenant_id = public.core_tenant($1) and s.company_id = $1
             for update of s
             """))
         {
@@ -2685,7 +2682,7 @@ internal static class AuthParitySupport
         long usersCount;
         await using (var countCmd = tx.CreateCommand("""
             select (select count(*) from membership m where m.tenant_id = public.core_tenant($1) and m.status = 'active')
-                 + (select count(*) from public.invitation i where i.company_id = $1 and i.status = 'pending' and i.expires_at > $2)
+                 + (select count(*) from public.invitation i where i.tenant_id = public.core_tenant($1) and i.company_id = $1 and i.status = 'pending' and i.expires_at > $2)
             """))
         {
             countCmd.Parameters.AddWithValue(companyId);

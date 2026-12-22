@@ -234,7 +234,7 @@ public static class StockEndpoints
         var adjustmentId = Guid.CreateVersion7();
         var madeIds = new List<Guid>();
 
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             await StockService.RequireWarehouseAsync(tx, warehouseId, "warehouseId", ct);
             var productMap = await StockService.LoadProductsAsync(tx, parsedItems.Select(p => p.ProductId), ct);
@@ -376,7 +376,7 @@ public static class StockEndpoints
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "stock.adjust", ct);
         Guid reversalId;
 
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             Guid productId, warehouseId;
             string direction, reason;
@@ -699,7 +699,7 @@ public static class StockEndpoints
 
         return await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            var where = new SqlQueryBuilder(" where b.tenant_id = ").BindTenant(caller.CompanyId);
+            var where = new SqlQueryBuilder(" where b.tenant_id = ").BindTenant(caller);
             if (warehouseId.HasValue) where.Push(" and b.warehouse_id = ").Bind(warehouseId.Value);
             if (storeId.HasValue) where.Push(" and w.store_id = ").Bind(storeId.Value);
             if (caller.HasStoreRestriction) where.Push(" and w.store_id = any(").Bind(caller.Access.StoreIds).Push(")");

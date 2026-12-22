@@ -18,16 +18,14 @@ public sealed class ApiBackgroundJobs : BackgroundService
 
     private const long LockKeyBilling = 2004;
     private readonly AppSettings _settings;
-    private readonly AccessCache _accesses;
     private readonly NpgsqlDataSource _dataSource;
     private readonly ILogger<ApiBackgroundJobs> _logger;
 
-    public ApiBackgroundJobs(NpgsqlDataSource dataSource, ILogger<ApiBackgroundJobs> logger, AppSettings settings, AccessCache accesses)
+    public ApiBackgroundJobs(NpgsqlDataSource dataSource, ILogger<ApiBackgroundJobs> logger, AppSettings settings)
     {
         _dataSource = dataSource;
         _logger = logger;
         _settings = settings;
-        _accesses = accesses;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -71,7 +69,7 @@ public sealed class ApiBackgroundJobs : BackgroundService
         {
             try
             {
-                await BillingParityEndpoints.RunInvoiceCycleAsync(conn, _settings, _accesses, company, now, ct);
+                await BillingParityEndpoints.RunInvoiceCycleAsync(conn, _settings, company, now, ct);
                 completed++;
             }
             catch (PostgresException ex) when (!ct.IsCancellationRequested)
@@ -123,9 +121,11 @@ public sealed class ApiBackgroundJobs : BackgroundService
     private static async Task<int> ExpireQuotesAsync(NpgsqlConnection conn, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand("""
-            update sales_order
-            set status = 'expired', updated_at = now()
-            where status = 'quote'
+            update sales_order o
+            set status = 'expired', updated_at = now(), updated_by = null
+            from public.company c
+            where o.tenant_id = c.tenant_id and c.status = 'active' and c.deleted_at is null
+              and o.deleted_at is null and o.status = 'quote'
               and valid_until is not null
               and valid_until < (now() at time zone 'America/Sao_Paulo')::date
             """, conn);
@@ -153,10 +153,11 @@ public sealed class ApiBackgroundJobs : BackgroundService
     private async Task<int> MonitorCertificatesAsync(NpgsqlConnection conn, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand("""
-            select tenant_id::text,
+            select f.tenant_id::text,
                    greatest(0, extract(day from (certificate_valid_until - now()))::int) as days_left
-            from fiscal_settings
-            where certificate_valid_until is not null
+            from fiscal_settings f, public.company c
+            where f.tenant_id = c.tenant_id and c.deleted_at is null and c.status = 'active'
+              and f.deleted_at is null and certificate_valid_until is not null
               and certificate_valid_until <= now() + interval '30 days'
             """, conn);
 

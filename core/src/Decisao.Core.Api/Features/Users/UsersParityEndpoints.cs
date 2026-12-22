@@ -54,7 +54,7 @@ public static class UsersParityEndpoints
             await using var cmd = new NpgsqlCommand("""
                 select id, email, name, role_ids, store_ids, status, expires_at, created_at, accepted_at
                 from public.invitation
-                where company_id = $1
+                where tenant_id = public.core_tenant($1) and company_id = $1
                 order by created_at desc, id desc
                 """, conn);
             cmd.Parameters.AddWithValue(caller.CompanyId);
@@ -107,7 +107,7 @@ public static class UsersParityEndpoints
         var tenantId = caller.CompanyId;
 
         InvitationRow created;
-        await using (var tx = await db.BeginWriteAsync(tenantId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             var roles = await ValidateRolesAsync(tx.Connection, tx.Transaction, tenantId, roleIds!, "roleIds", ct);
             if (roles.Any(r => r.Code == PermissionCatalog.OwnerRole) && !caller.Access.Owner)
@@ -122,7 +122,7 @@ public static class UsersParityEndpoints
                 select exists (
                     select 1 from public.user_company c
                     join public.custom_user u on u.id = c.user_id
-                    where c.company_id = $1 and u.email = $2
+                    where c.tenant_id = public.core_tenant($1) and c.company_id = $1 and u.email = $2
                 )
                 """))
             {
@@ -137,7 +137,7 @@ public static class UsersParityEndpoints
             await using (var pCmd = tx.CreateCommand("""
                 select exists (
                     select 1 from public.invitation
-                    where company_id = $1 and email = $2 and status = 'pending' and expires_at > $3
+                    where tenant_id = public.core_tenant($1) and company_id = $1 and email = $2 and status = 'pending' and expires_at > $3
                 )
                 """))
             {
@@ -153,7 +153,7 @@ public static class UsersParityEndpoints
             await using (var expCmd = tx.CreateCommand("""
                 update public.invitation
                 set status = 'expired'
-                where company_id = $1 and email = $2 and status = 'pending'
+                where tenant_id = public.core_tenant($1) and company_id = $1 and email = $2 and status = 'pending'
                 """))
             {
                 expCmd.Parameters.AddWithValue(tenantId);
@@ -205,7 +205,7 @@ public static class UsersParityEndpoints
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "users.invite", ct);
 
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             var inv = await LockInvitationAsync(tx, caller.CompanyId, id, ct)
                 ?? throw ProblemException.NotFound();
@@ -236,7 +236,7 @@ public static class UsersParityEndpoints
         var tenantId = caller.CompanyId;
 
         InvitationRow updated;
-        await using (var tx = await db.BeginWriteAsync(tenantId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             var inv = await LockInvitationAsync(tx, tenantId, id, ct)
                 ?? throw ProblemException.NotFound();
@@ -289,7 +289,6 @@ public static class UsersParityEndpoints
         HttpContext ctx,
         Guid id,
         DbSession db,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "users.update", ct);
@@ -315,7 +314,7 @@ public static class UsersParityEndpoints
 
         var tenantId = caller.CompanyId;
 
-        await using (var tx = await db.BeginWriteAsync(tenantId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             var member = await LockMembershipAsync(tx.Connection, tx.Transaction, tenantId, id, ct)
                 ?? throw ProblemException.NotFound();
@@ -448,7 +447,7 @@ public static class UsersParityEndpoints
                 await using var rev = tx.CreateCommand("""
                     update public.refresh_token
                     set revoked_at = $1
-                    where user_id = $2 and company_id = $3 and revoked_at is null
+                    where user_id = $2 and tenant_id = public.core_tenant($3) and company_id = $3 and revoked_at is null
                     """);
                 rev.Parameters.AddWithValue(tx.Now);
                 rev.Parameters.AddWithValue(member.UserId);
@@ -463,7 +462,6 @@ public static class UsersParityEndpoints
             await tx.CommitAsync(ct);
         }
 
-        accessCache.InvalidateTenant(tenantId);
         var view = await LoadMemberViewJsonAsync(db, tenantId, id, ct);
         return AuthParitySupport.JsonResult(view);
     }
@@ -529,7 +527,6 @@ public static class UsersParityEndpoints
         HttpContext ctx,
         Guid id,
         DbSession db,
-        AccessCache accessCache,
         AppSettings settings,
         CancellationToken ct)
     {
@@ -539,7 +536,7 @@ public static class UsersParityEndpoints
 
         var tenantId = caller.CompanyId;
 
-        await using (var tx = await db.BeginWriteAsync(tenantId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             var member = await LockMembershipAsync(tx.Connection, tx.Transaction, tenantId, id, ct)
                 ?? throw ProblemException.NotFound();
@@ -590,10 +587,11 @@ public static class UsersParityEndpoints
             }
 
             await using (var rev = tx.CreateCommand(
-                "update public.refresh_token set revoked_at = $1 where user_id = $2 and revoked_at is null"))
+                "update public.refresh_token set revoked_at = $1 where tenant_id = $3 and user_id = $2 and revoked_at is null"))
             {
                 rev.Parameters.AddWithValue(tx.Now);
                 rev.Parameters.AddWithValue(member.UserId);
+                rev.Parameters.AddWithValue(caller.TenantId);
                 await rev.ExecuteNonQueryAsync(ct);
             }
 
@@ -615,7 +613,6 @@ public static class UsersParityEndpoints
             await tx.CommitAsync(ct);
         }
 
-        accessCache.InvalidateTenant(tenantId);
         var view = await LoadMemberViewJsonAsync(db, tenantId, id, ct);
         return AuthParitySupport.JsonResult(view);
     }
@@ -624,26 +621,23 @@ public static class UsersParityEndpoints
         HttpContext ctx,
         Guid id,
         DbSession db,
-        AccessCache accessCache,
         AppSettings settings,
         CancellationToken ct) =>
-        SetMemberSocialLoginAsync(ctx, id, enable: true, db, accessCache, settings, ct);
+        SetMemberSocialLoginAsync(ctx, id, enable: true, db, settings, ct);
 
     private static Task<IResult> DisableMemberSocialLoginAsync(
         HttpContext ctx,
         Guid id,
         DbSession db,
-        AccessCache accessCache,
         AppSettings settings,
         CancellationToken ct) =>
-        SetMemberSocialLoginAsync(ctx, id, enable: false, db, accessCache, settings, ct);
+        SetMemberSocialLoginAsync(ctx, id, enable: false, db, settings, ct);
 
     private static async Task<IResult> SetMemberSocialLoginAsync(
         HttpContext ctx,
         Guid id,
         bool enable,
         DbSession db,
-        AccessCache accessCache,
         AppSettings settings,
         CancellationToken ct)
     {
@@ -653,7 +647,7 @@ public static class UsersParityEndpoints
 
         var tenantId = caller.CompanyId;
 
-        await using (var tx = await db.BeginWriteAsync(tenantId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             var member = await LockMembershipAsync(tx.Connection, tx.Transaction, tenantId, id, ct)
                 ?? throw ProblemException.NotFound();
@@ -740,12 +734,13 @@ public static class UsersParityEndpoints
                 await using (var rev = tx.CreateCommand("""
                     update public.refresh_token
                     set revoked_at = $1
-                    where user_id = $2 and revoked_at is null and family_id is distinct from $3
+                    where tenant_id = $4 and user_id = $2 and revoked_at is null and family_id is distinct from $3
                     """))
                 {
                     rev.Parameters.AddWithValue(tx.Now);
                     rev.Parameters.AddWithValue(member.UserId);
                     rev.Parameters.AddWithValue(keepFamilyId.HasValue ? (object)keepFamilyId.Value : DBNull.Value);
+                    rev.Parameters.AddWithValue(caller.TenantId);
                     await rev.ExecuteNonQueryAsync(ct);
                 }
             }
@@ -775,7 +770,6 @@ public static class UsersParityEndpoints
             await tx.CommitAsync(ct);
         }
 
-        accessCache.InvalidateTenant(tenantId);
         var view = await LoadMemberViewJsonAsync(db, tenantId, id, ct);
         return AuthParitySupport.JsonResult(view);
     }
@@ -841,7 +835,7 @@ public static class UsersParityEndpoints
         await using var cmd = tx.CreateCommand("""
             select id, email, name, role_ids, store_ids, status, expires_at, created_at, accepted_at
             from public.invitation
-            where company_id = $1 and id = $2
+            where tenant_id = public.core_tenant($1) and company_id = $1 and id = $2
             for update
             """);
         cmd.Parameters.AddWithValue(companyId);

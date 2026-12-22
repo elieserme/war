@@ -8,6 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("invoice");
         table.ToTable("invoice");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<long>("number").HasColumnType("bigint").IsRequired().UseIdentityAlwaysColumn();
         table.Property<string>("company_id").HasColumnType("character varying(14)").IsRequired();
@@ -42,5 +43,6 @@ internal static partial class Schema
         table.HasIndex(new[] { "status", "due_at" }, "ix_invoice_status");
         table.HasIndex(new[] { "number" }, "uq_invoice_number").IsUnique();
         table.HasIndex(new[] { "company_id", "period_start" }, "uq_invoice_period").IsUnique().HasFilter("(status)::text = ANY (ARRAY[('open'::character varying)::text, ('paid'::character varying)::text])");
+        table.HasIndex(new[] { "tenant_id", "company_id" }, "ix_invoice_scope");
     }
 }

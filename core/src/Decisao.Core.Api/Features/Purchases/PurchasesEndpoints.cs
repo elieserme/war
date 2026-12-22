@@ -181,7 +181,7 @@ public static class PurchasesEndpoints
     private static async Task<IResult> SendOrderAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "purchase_orders.approve", ct);
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, OrderSpec, id, true, ct)
             ?? throw ProblemException.NotFound();
 
@@ -209,7 +209,7 @@ public static class PurchasesEndpoints
         if (reason.Length > 1000)
             throw ProblemException.Invalid("reason", "deve ter no máximo 1000 caracteres");
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, OrderSpec, id, true, ct)
             ?? throw ProblemException.NotFound();
 
@@ -231,7 +231,7 @@ public static class PurchasesEndpoints
     private static async Task<IResult> CreateReceiptFromOrderAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "purchase_receipts.create", ct);
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var order = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, OrderSpec, id, true, ct)
             ?? throw ProblemException.NotFound();
 
@@ -297,7 +297,7 @@ public static class PurchasesEndpoints
     private static async Task<IResult> ConfirmReceiptAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "purchase_receipts.confirm", ct);
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, ReceiptSpec, id, true, ct)
             ?? throw ProblemException.NotFound();
 
@@ -399,7 +399,7 @@ public static class PurchasesEndpoints
     private static async Task<IResult> CancelReceiptAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "purchase_receipts.confirm", ct);
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, ReceiptSpec, id, true, ct)
             ?? throw ProblemException.NotFound();
 

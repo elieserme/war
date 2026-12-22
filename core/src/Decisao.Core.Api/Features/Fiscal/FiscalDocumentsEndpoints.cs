@@ -264,7 +264,7 @@ public static class FiscalDocumentsEndpoints
         var messagesJson = JsonSerializer.Serialize(messages, AppJsonContext.Default.FiscalMessageItemArray);
         var requestJson = JsonSerializer.Serialize(req, AppJsonContext.Default.EmitFiscalRequest);
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var insertCmd = tx.CreateCommand("""
             insert into fiscal_document (
                 tenant_id, id, kind, environment, source_type, source_id, source_code, status,
@@ -369,7 +369,7 @@ public static class FiscalDocumentsEndpoints
         var ibge = int.TryParse(data.CityIbge, out var parsedIbge) ? parsedIbge : 3550308;
 
         long rpsNumber;
-        await using (var seqTx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var seqTx = await db.BeginWriteAsync(caller, ct))
         {
             var seq = await seqTx.NextDocumentNumberAsync("nfse_rps", ct);
             rpsNumber = seq.Number;
@@ -415,7 +415,7 @@ public static class FiscalDocumentsEndpoints
         var messagesJson = JsonSerializer.Serialize(emission.Messages, AppJsonContext.Default.MunicipalMessageArray);
         var requestJson = JsonSerializer.Serialize(req, AppJsonContext.Default.EmitFiscalRequest);
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var insertCmd = tx.CreateCommand("""
             insert into fiscal_document (
                 tenant_id, id, kind, environment, source_type, source_id, source_code, status,
@@ -512,7 +512,7 @@ public static class FiscalDocumentsEndpoints
         }
 
         var msgsJson = JsonSerializer.Serialize(msgs, AppJsonContext.Default.FiscalMessageItemArray);
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var cmd = tx.CreateCommand("""
             update fiscal_document
             set status = $1,
@@ -599,7 +599,7 @@ public static class FiscalDocumentsEndpoints
         FiscalMessageItem[] msgs = [new(workerResp.StatusCode.ToString(CultureInfo.InvariantCulture), workerResp.Reason)];
         var msgsJson = JsonSerializer.Serialize(msgs, AppJsonContext.Default.FiscalMessageItemArray);
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var cmd = tx.CreateCommand("""
             insert into fiscal_event (
                 tenant_id, id, kind, environment, document_id, sequence, model, text, status, protocol,
@@ -682,7 +682,7 @@ public static class FiscalDocumentsEndpoints
         FiscalMessageItem[] msgs = [new(workerResp.StatusCode.ToString(CultureInfo.InvariantCulture), workerResp.Reason)];
         var msgsJson = JsonSerializer.Serialize(msgs, AppJsonContext.Default.FiscalMessageItemArray);
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var cmd = tx.CreateCommand("""
             insert into fiscal_event (
                 tenant_id, id, kind, environment, model, series, number_start, number_end, year,
@@ -801,7 +801,7 @@ public static class FiscalDocumentsEndpoints
         SecretSealer sealer,
         CancellationToken ct)
     {
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
 
         // Lock fiscal_settings and fetch company + settings
         await using var fsCmd = tx.CreateCommand("""

@@ -104,10 +104,6 @@ public static class UsersEndpoints
             return Task.CompletedTask;
         }
 
-        public void AfterCommit(CallerContext caller, CrudRecord record, IServiceProvider services)
-        {
-            services.GetService<AccessCache>()?.InvalidateTenant(caller.CompanyId);
-        }
     }
 
     public static void MapUsersEndpoints(this IEndpointRouteBuilder routes)

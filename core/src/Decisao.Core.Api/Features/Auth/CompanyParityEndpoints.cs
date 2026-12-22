@@ -59,7 +59,7 @@ public static class CompanyParityEndpoints
         string? previousPath;
         CompanyRow updated;
 
-        await using (var tx = await db.BeginWriteAsync(string.Empty, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             await using (var lockCmd = tx.CreateCommand("""
                 select id, legal_name, trade_name, status, logo_path
@@ -116,7 +116,7 @@ public static class CompanyParityEndpoints
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "company.update", ct);
         string? previousPath;
 
-        await using (var tx = await db.BeginWriteAsync(string.Empty, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             await using (var lockCmd = tx.CreateCommand("select logo_path from public.company where id = $1 for update"))
             {
@@ -203,7 +203,7 @@ public static class CompanyParityEndpoints
         errors.ThrowIfAny();
 
         ParsedSettings updated;
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             string? existingRaw;
             await using (var lockCmd = tx.CreateCommand("select settings::text from public.company where id = $1 for update"))

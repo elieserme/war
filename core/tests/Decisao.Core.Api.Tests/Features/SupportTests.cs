@@ -197,14 +197,12 @@ public sealed class SupportTests(ApiFixture fixture)
 
         // A read-only company (unpaid) may still ask for help
         await Api.Exec("update subscription set status = 'read_only' where company_id = $1", owner.CompanyId);
-        Api.Invalidate();
         (await Api.Post("/v1/colors", new { name = "Verde" }, owner)).Problem(402, "subscription_read_only");
         var id = (await Api.Post("/v1/support/tickets", Ticket(category: "billing"), owner)).Expect(201).S("id");
         (await Api.Post($"/v1/support/tickets/{id}/messages", new { body = "Já paguei." }, owner)).Expect(201);
 
         // A suspended member opens none
         await Api.Exec("update subscription set status = 'active' where company_id = $1", owner.CompanyId);
-        Api.Invalidate();
         var seller = await Api.Member(owner, "seller");
         (await Api.Put($"/v1/users/{await Api.MemberId(owner, seller.Email)}",
             new { roleIds = new[] { await Api.RoleId(owner, "seller") }, status = "suspended" }, owner)).Expect(200);

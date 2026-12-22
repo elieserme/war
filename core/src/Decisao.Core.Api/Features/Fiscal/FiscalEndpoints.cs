@@ -111,7 +111,7 @@ public static class FiscalEndpoints
 
         var sealedCsc = string.IsNullOrWhiteSpace(req.NfceCsc) ? null : sealer.SealString(req.NfceCsc.Trim());
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var cmd = tx.CreateCommand("""
             insert into fiscal_settings (
                 tenant_id, nfe_enabled, nfe_environment, nfe_series, nfe_next_number_homologacao, nfe_next_number_producao,
@@ -217,7 +217,7 @@ public static class FiscalEndpoints
             "no-store",
             ct);
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var cmd = tx.CreateCommand("""
             insert into fiscal_settings (
                 tenant_id, certificate_subject, certificate_cnpj, certificate_issuer, certificate_serial,
@@ -255,7 +255,7 @@ public static class FiscalEndpoints
     private static async Task<IResult> DeleteCertificateAsync(HttpContext ctx, DbSession db, IFileStorage storage, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "fiscal.manage", ct);
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var cmd = tx.CreateCommand("""
             update fiscal_settings
             set certificate_subject = null, certificate_cnpj = null, certificate_issuer = null,

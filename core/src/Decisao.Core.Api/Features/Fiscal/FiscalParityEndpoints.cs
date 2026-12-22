@@ -328,7 +328,7 @@ public static partial class FiscalParityEndpoints
             throw new ProblemException(422, "fiscal_rejected", "Cancelamento recusado", rejectedDetail ?? "O cancelamento foi recusado.");
 
         var msgsJson = messages.ToJsonString();
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var cmd = tx.CreateCommand("""
             update fiscal_document
             set status = 'cancelled',
@@ -396,7 +396,7 @@ public static partial class FiscalParityEndpoints
         string state;
         var eventId = Guid.CreateVersion7();
 
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             await using (var lockCmd = tx.CreateCommand("select c.state from fiscal_document fd join company c on c.tenant_id = fd.tenant_id where fd.tenant_id = public.core_tenant($1) and fd.id = $2 for update of fd"))
             {
@@ -462,7 +462,7 @@ public static partial class FiscalParityEndpoints
             await storage.PutAsync(xmlPath, Encoding.UTF8.GetBytes(workerResp.RawReturnXml), "application/xml", "private, max-age=86400", ct);
         }
 
-        await using (var updTx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var updTx = await db.BeginWriteAsync(caller, ct))
         {
             await using var updCmd = updTx.CreateCommand("""
                 update fiscal_event
@@ -586,7 +586,7 @@ public static partial class FiscalParityEndpoints
         var textBody = $"{kindLabel} nº {docNumber} emitida por {companyName}.\nValor: {amountText}"
             + (string.IsNullOrWhiteSpace(doc.AccessKey) ? string.Empty : $"\nChave de acesso: {doc.AccessKey}")
             + (string.IsNullOrWhiteSpace(doc.LinkUrl) ? string.Empty : $"\nConsulta: {doc.LinkUrl}");
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             foreach (var recipient in emails.Distinct(StringComparer.OrdinalIgnoreCase))
             {
@@ -688,7 +688,7 @@ public static partial class FiscalParityEndpoints
                 path = $"tenants/{caller.CompanyId}/fiscal/{doc.Kind}/{doc.Id}.pdf";
                 await storage.PutAsync(path, pdfBytes, "application/pdf", "private, max-age=86400", ct);
 
-                await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+                await using var tx = await db.BeginWriteAsync(caller, ct);
                 await using var upd = tx.CreateCommand("update fiscal_document set pdf_path = $1, updated_at = $2 where tenant_id = public.core_tenant($3) and id = $4");
                 upd.Parameters.AddWithValue(path);
                 upd.Parameters.AddWithValue(tx.Now);
@@ -823,7 +823,7 @@ public static partial class FiscalParityEndpoints
             ? (now - originTs > TimeSpan.FromHours(1) ? now.AddMinutes(10) : now.AddSeconds(30))
             : null;
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var cmd = tx.CreateCommand("""
             update fiscal_document
             set status = $1,
@@ -990,7 +990,7 @@ public static partial class FiscalParityEndpoints
         short fullYear;
         string state;
 
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             await using (var ensureCmd = tx.CreateCommand("""
                 insert into fiscal_settings (tenant_id, created_at, created_by, updated_at, updated_by)
@@ -1151,7 +1151,7 @@ public static partial class FiscalParityEndpoints
             await storage.PutAsync(xmlPath, Encoding.UTF8.GetBytes(workerResp.RawReturnXml), "application/xml", "private, max-age=86400", ct);
         }
 
-        await using (var updTx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var updTx = await db.BeginWriteAsync(caller, ct))
         {
             await using var updCmd = updTx.CreateCommand("""
                 update fiscal_event
@@ -1279,7 +1279,7 @@ public static partial class FiscalParityEndpoints
         bool created;
         NfceStationRow station;
 
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             NfceStationRow? existing = null;
             await using (var findCmd = tx.CreateCommand("""
@@ -1542,7 +1542,7 @@ public static partial class FiscalParityEndpoints
             sealedPayload = sealer.SealString(payload.ToJsonString());
         }
 
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             await using var cmd = tx.CreateCommand("""
                 insert into fiscal_settings (
@@ -1618,7 +1618,7 @@ public static partial class FiscalParityEndpoints
                 path = $"tenants/{caller.CompanyId}/fiscal/event/{ev.Id}.pdf";
                 await storage.PutAsync(path, pdfBytes, "application/pdf", "private, max-age=86400", ct);
 
-                await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+                await using var tx = await db.BeginWriteAsync(caller, ct);
                 await using var upd = tx.CreateCommand("update fiscal_event set pdf_path = $1, updated_at = $2 where tenant_id = public.core_tenant($3) and id = $4");
                 upd.Parameters.AddWithValue(path);
                 upd.Parameters.AddWithValue(tx.Now);
@@ -1749,7 +1749,7 @@ public static partial class FiscalParityEndpoints
             ? null
             : (now - ev.CreatedAt > TimeSpan.FromHours(1) ? now.AddMinutes(10) : now.AddSeconds(30));
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var cmd = tx.CreateCommand("""
             update fiscal_event
             set status = $1,
@@ -2246,7 +2246,7 @@ public static partial class FiscalParityEndpoints
         DateTimeOffset now,
         CancellationToken ct)
     {
-        await using (var lockCmd = new NpgsqlCommand("select 1 from subscription where company_id = $1 for update", conn, tx))
+        await using (var lockCmd = new NpgsqlCommand("select 1 from subscription where tenant_id = public.core_tenant($1) and company_id = $1 for update", conn, tx))
         {
             lockCmd.Parameters.AddWithValue(companyId);
             await lockCmd.ExecuteScalarAsync(ct);
@@ -2258,7 +2258,7 @@ public static partial class FiscalParityEndpoints
             select p.name, p.max_fiscal_documents
             from subscription s
             join plan p on p.id = s.plan_id
-            where s.company_id = $1
+            where s.tenant_id = public.core_tenant($1) and s.company_id = $1
             """, conn, tx))
         {
             planCmd.Parameters.AddWithValue(companyId);

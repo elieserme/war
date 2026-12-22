@@ -116,7 +116,7 @@ if (settings.CorsEnabled)
     }
 }
 
-// Core singletons (NpgsqlDataSource + Security + AccessCache + Local Fiscal)
+// Core singletons (NpgsqlDataSource + Security + Local Fiscal)
 builder.Services.AddOpenApi("v1");
 builder.Services.AddSingleton<OpenApiFile>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<OpenApiFile>());
@@ -133,7 +133,6 @@ builder.Services.AddSingleton(_ =>
         ? JwtService.FromSettings(settings)
         : JwtService.CreateEphemeral(settings.JwtIssuer, settings.JwtAudience));
 builder.Services.AddSingleton(_ => SecretSealer.FromSettings(settings));
-builder.Services.AddSingleton<AccessCache>();
 builder.Services.AddTransient<LocalNfseService>();
 builder.Services.AddSingleton<Changes>();
 builder.Services.AddHostedService<ChangeListener>();

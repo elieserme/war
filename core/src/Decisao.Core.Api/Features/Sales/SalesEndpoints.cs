@@ -150,7 +150,7 @@ public static class SalesEndpoints
             }
 
             var companies = new List<string>();
-            await using (var cCmd = new NpgsqlCommand("select id from public.company order by id", conn, tx))
+            await using (var cCmd = new NpgsqlCommand("select id from public.company where deleted_at is null and status = 'active' order by id", conn, tx))
             await using (var r = await cCmd.ExecuteReaderAsync(token))
             {
                 while (await r.ReadAsync(token))
@@ -163,7 +163,7 @@ public static class SalesEndpoints
                 await using var uCmd = new NpgsqlCommand("""
                     update sales_order
                     set status = 'expired', updated_at = now()
-                    where tenant_id = public.core_tenant($1) and status = 'quote'
+                    where tenant_id = public.core_tenant($1) and deleted_at is null and status = 'quote'
                       and valid_until < (now() at time zone 'America/Sao_Paulo')::date
                     """, conn, tx);
                 uCmd.Parameters.AddWithValue(company);
@@ -188,7 +188,7 @@ public static class SalesEndpoints
     private static async Task<IResult> ConvertToQuoteAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "sales.update", ct);
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await FindVisibleForUpdateAsync(tx, caller, id, ct);
 
         var status = existing.GetString("status") ?? string.Empty;
@@ -213,7 +213,7 @@ public static class SalesEndpoints
     private static async Task<IResult> ConfirmOrderAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "sales.update", ct);
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await FindVisibleForUpdateAsync(tx, caller, id, ct);
 
         var status = existing.GetString("status") ?? string.Empty;
@@ -240,7 +240,7 @@ public static class SalesEndpoints
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "sales.complete", ct);
         var body = await AuthParitySupport.ReadJsonObjectAsync(ctx, allowEmpty: true, ct);
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await FindVisibleForUpdateAsync(tx, caller, id, ct);
 
         var status = existing.GetString("status") ?? string.Empty;
@@ -672,7 +672,7 @@ public static class SalesEndpoints
         if (reason.Length > 1000)
             throw ProblemException.Invalid("reason", "deve ter no máximo 1000 caracteres");
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await FindVisibleForUpdateAsync(tx, caller, id, ct);
 
         var order = existing.Clone();
@@ -843,7 +843,7 @@ public static class SalesEndpoints
     private static async Task<IResult> DuplicateOrderAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "sales.create", ct);
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var source = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, OrderSpec, id, false, ct)
             ?? throw ProblemException.NotFound();
 

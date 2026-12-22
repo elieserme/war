@@ -276,7 +276,7 @@ public static partial class ServiceOrdersParityEndpoints
 
         try
         {
-            await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+            await using var tx = await db.BeginWriteAsync(caller, ct);
             var status = await EnsureOrderAccessAsync(tx.Connection, tx.Transaction, caller, id, ct, forUpdate: true);
             if (status == "cancelled")
                 throw GenericCrudEngine.InvalidDocumentStatus("cancelled", "anexar");
@@ -365,7 +365,7 @@ public static partial class ServiceOrdersParityEndpoints
 
         string path;
         string? thumbPath;
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             await EnsureOrderAccessAsync(tx.Connection, tx.Transaction, caller, id, ct, forUpdate: true);
 
@@ -441,7 +441,7 @@ public static partial class ServiceOrdersParityEndpoints
         }
         errors.ThrowIfAny();
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(
             tx.Connection, tx.Transaction, caller.CompanyId, ServiceOrdersEndpoints.OrderSpec, id, forUpdate: true, ct)
             ?? throw ProblemException.NotFound();
@@ -505,7 +505,7 @@ public static partial class ServiceOrdersParityEndpoints
         }
         errors.ThrowIfAny();
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(
             tx.Connection, tx.Transaction, caller.CompanyId, ServiceOrdersEndpoints.OrderSpec, id, forUpdate: true, ct)
             ?? throw ProblemException.NotFound();
@@ -559,7 +559,7 @@ public static partial class ServiceOrdersParityEndpoints
         string orderCode, environment;
         NfeBuildContext buildCtx;
 
-        await using (var prepTx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var prepTx = await db.BeginWriteAsync(caller, ct))
         {
             string legalName, taxRegime, nfeEnv, opNature, cfopInt, cfopInter;
             string? ie, street, num, district, city, cityIbge, state, zip, addInfo;
@@ -769,7 +769,7 @@ public static partial class ServiceOrdersParityEndpoints
         var requestJson = JsonSerializer.Serialize(req, AppJsonContext.Default.EmitFiscalRequest);
 
         DateTimeOffset issuedAt;
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             issuedAt = tx.Now;
             await using var insertCmd = tx.CreateCommand("""
@@ -1028,7 +1028,7 @@ public static partial class ServiceOrdersParityEndpoints
         CrudRecord updated;
         try
         {
-            await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+            await using var tx = await db.BeginWriteAsync(caller, ct);
             var existing = await GenericCrudEngine.FindRecordAsync(
                 tx.Connection, tx.Transaction, caller.CompanyId, ServiceOrdersEndpoints.OrderSpec, id, forUpdate: true, ct)
                 ?? throw ProblemException.NotFound();

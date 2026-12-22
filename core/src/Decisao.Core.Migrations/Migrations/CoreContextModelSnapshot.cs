@@ -16,7 +16,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222171710_PlatformRecovery";
+    public override string LastMigrationId => "20261222175607_TenantScope";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -602,6 +602,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("reason")
                     .HasColumnType("character varying(500)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.HasKey("id")
                     .HasName("pk_company_credit");
 
@@ -610,6 +614,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.HasIndex(new[] { "company_id" }, "ix_company_credit_company_id");
 
                 b.HasIndex(new[] { "invoice_id" }, "ix_company_credit_invoice_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_id" }, "ix_company_credit_scope");
 
                 b.ToTable("company_credit", t =>
                     {
@@ -2133,12 +2139,18 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("uuid[]");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<string>("token_hash")
                     .IsRequired()
                     .HasColumnType("character varying(64)");
 
                 b.HasKey("id")
                     .HasName("pk_invitation");
+
+                b.HasIndex(new[] { "tenant_id", "company_id" }, "ix_invitation_scope");
 
                 b.HasIndex(new[] { "company_id", "email" }, "uq_invitation_pending")
                     .IsUnique()
@@ -2230,6 +2242,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(20)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<decimal>("total")
                     .HasColumnType("numeric(12,2)");
 
@@ -2244,6 +2260,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.HasIndex(new[] { "mp_payment_id" }, "ix_invoice_mp_payment_id");
 
                 b.HasIndex(new[] { "plan_id" }, "ix_invoice_plan_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_id" }, "ix_invoice_scope");
 
                 b.HasIndex(new[] { "status", "due_at" }, "ix_invoice_status");
 
@@ -2286,12 +2304,18 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(500)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.HasKey("id")
                     .HasName("pk_invoice_refund");
 
                 b.HasIndex(new[] { "account_id" }, "ix_invoice_refund_account_id");
 
                 b.HasIndex(new[] { "invoice_id" }, "ix_invoice_refund_invoice_id");
+
+                b.HasIndex(new[] { "tenant_id", "invoice_id" }, "ix_invoice_refund_scope");
 
                 b.ToTable("invoice_refund", t =>
                     {
@@ -2661,6 +2685,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<decimal>("percent")
                     .HasColumnType("numeric(5,2)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.HasKey("id")
                     .HasName("pk_partner_commission");
 
@@ -2669,6 +2697,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.HasIndex(new[] { "partner_id", "payout_id" }, "ix_partner_commission_partner_id");
 
                 b.HasIndex(new[] { "payout_id" }, "ix_partner_commission_payout_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_id" }, "ix_partner_commission_scope");
 
                 b.HasIndex(new[] { "invoice_id" }, "uq_partner_commission_invoice")
                     .IsUnique()
@@ -4217,6 +4247,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("revoked_at")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<string>("token_hash")
                     .IsRequired()
                     .HasColumnType("character varying(64)");
@@ -4233,6 +4267,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.HasIndex(new[] { "company_id" }, "ix_refresh_token_company_id");
 
                 b.HasIndex(new[] { "family_id" }, "ix_refresh_token_family_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_id" }, "ix_refresh_token_scope");
 
                 b.HasIndex(new[] { "user_id" }, "ix_refresh_token_user_id")
                     .HasFilter("revoked_at is null");
@@ -5676,6 +5712,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(20)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("trial_ends_at")
                     .HasColumnType("timestamp with time zone");
 
@@ -5690,6 +5730,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.HasIndex(new[] { "partner_id" }, "ix_subscription_partner_id");
 
                 b.HasIndex(new[] { "plan_id" }, "ix_subscription_plan_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_id" }, "ix_subscription_scope");
 
                 b.HasIndex(new[] { "status" }, "ix_subscription_status");
 
@@ -5727,10 +5769,16 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(500)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.HasKey("id")
                     .HasName("pk_support_attachment");
 
                 b.HasIndex(new[] { "message_id" }, "ix_support_attachment_message_id");
+
+                b.HasIndex(new[] { "tenant_id", "message_id" }, "ix_support_attachment_scope");
 
                 b.ToTable("support_attachment");
             });
@@ -5758,6 +5806,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("created_at")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<Guid>("ticket_id")
                     .HasColumnType("uuid");
 
@@ -5768,6 +5820,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasName("pk_support_message");
 
                 b.HasIndex(new[] { "account_id" }, "ix_support_message_account_id");
+
+                b.HasIndex(new[] { "tenant_id", "ticket_id" }, "ix_support_message_scope");
 
                 b.HasIndex(new[] { "ticket_id", "created_at" }, "ix_support_message_ticket_id");
 
@@ -5825,6 +5879,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(200)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
 
@@ -5839,6 +5897,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.HasIndex(new[] { "closed_by" }, "ix_support_ticket_closed_by");
 
                 b.HasIndex(new[] { "company_id", "last_message_at" }, "ix_support_ticket_company_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_id" }, "ix_support_ticket_scope");
 
                 b.HasIndex(new[] { "status", "last_message_at" }, "ix_support_ticket_status");
 
@@ -5986,6 +6046,10 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("character varying(20)");
 
+                b.Property<Guid>("tenant_id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
                 b.Property<Guid>("user_id")
                     .HasColumnType("uuid");
 
@@ -5993,6 +6057,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasName("pk_user_company");
 
                 b.HasIndex(new[] { "company_id" }, "ix_user_company_company_id");
+
+                b.HasIndex(new[] { "tenant_id", "company_id" }, "ix_user_company_scope");
 
                 b.HasIndex(new[] { "user_id", "company_id" }, "uq_user_company_user_id_company_id")
                     .IsUnique();

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Npgsql;
@@ -26,6 +25,7 @@ public sealed record MembershipAccess(
 
 public interface ITenantContext
 {
+    string CompanyId { get; }
     Guid TenantId { get; }
     Guid UserId { get; }
 }
@@ -70,46 +70,14 @@ public sealed record CallerContext(
     }
 }
 
-/// <summary>
-/// Per-tenant 60-second cache of membership roles, permissions, and stores loaded via NpgsqlBatch in 1 round-trip.
-/// </summary>
-public sealed class AccessCache
+public static class MembershipReader
 {
-    private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(60);
-    private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, (MembershipAccess Access, DateTimeOffset Expires)>> _byTenant = new(StringComparer.Ordinal);
-
-    public async Task<MembershipAccess> LoadAsync(DbSession db, string companyId, Guid membershipId, CancellationToken ct)
-    {
-        var now = DateTimeOffset.UtcNow;
-        if (_byTenant.TryGetValue(companyId, out var map) &&
-            map.TryGetValue(membershipId, out var entry) &&
-            now < entry.Expires)
-        {
-            return entry.Access;
-        }
-
-        var access = await db.ReadAsync(companyId, async (conn, token) =>
-            await ReadAccessAsync(conn, companyId, membershipId, token), ct);
-
-        var tenantMap = _byTenant.GetOrAdd(companyId, _ => new ConcurrentDictionary<Guid, (MembershipAccess, DateTimeOffset)>());
-        tenantMap[membershipId] = (access, now + Ttl);
-        return access;
-    }
-
-    public void InvalidateTenant(string? tenantId = null)
-    {
-        if (string.IsNullOrEmpty(tenantId))
-            _byTenant.Clear();
-        else
-            _byTenant.TryRemove(tenantId, out _);
-    }
-
     public static async Task<MembershipAccess> ReadAccessAsync(
         NpgsqlConnection conn,
         string companyId,
         Guid membershipId,
         CancellationToken ct,
-        NpgsqlTransaction? tx = null)
+        NpgsqlTransaction? tx = null, Guid? sessionId = null)
     {
         var active = false;
         var readOnly = false;
@@ -123,20 +91,26 @@ public sealed class AccessCache
 
         var cmdStatus = new NpgsqlBatchCommand("""
             select m.status = 'active' and c.status = 'active' and u.blocked_at is null,
-                   coalesce((select s.status = 'read_only' from public.subscription s where s.company_id = c.id), false),
-                   m.tenant_id, m.user_id
+                   coalesce((select s.status = 'read_only' from public.subscription s where s.tenant_id = m.tenant_id and s.company_id = c.id), false),
+                   m.tenant_id, m.user_id,
+                   $3::uuid is null or exists (
+                       select 1 from public.refresh_token t
+                       where t.tenant_id = m.tenant_id and t.family_id = $3 and t.user_id = m.user_id and t.company_id = c.id
+                         and t.revoked_at is null and t.expires_at > now()
+                   )
             from membership m, public.company c, public.custom_user u
             where m.tenant_id = public.core_tenant($2) and m.id = $1 and m.deleted_at is null and c.tenant_id = m.tenant_id and u.id = m.user_id
             """);
         cmdStatus.Parameters.AddWithValue(membershipId);
         cmdStatus.Parameters.AddWithValue(companyId);
+        cmdStatus.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Uuid, (object?)sessionId ?? DBNull.Value);
         batch.BatchCommands.Add(cmdStatus);
 
         var cmdRoles = new NpgsqlBatchCommand("""
             select r.code
             from membership_role mr
             join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
-            where mr.tenant_id = public.core_tenant($2) and mr.membership_id = $1
+            where mr.tenant_id = public.core_tenant($2) and mr.membership_id = $1 and mr.deleted_at is null and r.deleted_at is null
             order by r.code
             """);
         cmdRoles.Parameters.AddWithValue(membershipId);
@@ -147,7 +121,7 @@ public sealed class AccessCache
             select distinct unnest(r.permission_codes)
             from membership_role mr
             join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
-            where mr.tenant_id = public.core_tenant($2) and mr.membership_id = $1
+            where mr.tenant_id = public.core_tenant($2) and mr.membership_id = $1 and mr.deleted_at is null and r.deleted_at is null
             """);
         cmdPerms.Parameters.AddWithValue(membershipId);
         cmdPerms.Parameters.AddWithValue(companyId);
@@ -156,7 +130,7 @@ public sealed class AccessCache
         var cmdStores = new NpgsqlBatchCommand("""
             select store_id
             from membership_store
-            where tenant_id = public.core_tenant($2) and membership_id = $1
+            where tenant_id = public.core_tenant($2) and membership_id = $1 and deleted_at is null
             order by store_id
             """);
         cmdStores.Parameters.AddWithValue(membershipId);
@@ -167,6 +141,8 @@ public sealed class AccessCache
         {
             if (await reader.ReadAsync(ct))
             {
+                if (reader.GetBoolean(0) && !reader.GetBoolean(4))
+                    throw ProblemException.Unauthorized("token_invalid", "Sessão encerrada.");
                 found = true;
                 active = reader.GetBoolean(0);
                 readOnly = reader.GetBoolean(1);
@@ -219,9 +195,12 @@ public static class AuthHelpers
         if (!DocumentValidator.IsValidCnpj(claims.CompanyId) || claims.MembershipId is null)
             throw ProblemException.Unauthorized("token_invalid", "Token inválido.");
 
-        var cache = context.RequestServices.GetRequiredService<AccessCache>();
+        if (claims.SessionId is null)
+            throw ProblemException.Unauthorized("token_invalid", "Sessão inválida.");
         var db = context.RequestServices.GetRequiredService<DbSession>();
-        var access = await cache.LoadAsync(db, claims.CompanyId, claims.MembershipId.Value, ct);
+        // Membership, permissions and revocation can change on another replica.
+        var access = await db.ReadAsync(claims.CompanyId, (conn, token) =>
+            MembershipReader.ReadAccessAsync(conn, claims.CompanyId, claims.MembershipId.Value, token, sessionId: claims.SessionId), ct);
         if (!access.Active || access.UserId != claims.UserId || access.TenantId == Guid.Empty)
             throw ProblemException.Forbidden("membership_inactive", "O acesso a esta empresa está suspenso.");
 

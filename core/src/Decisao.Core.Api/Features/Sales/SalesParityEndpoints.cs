@@ -336,7 +336,7 @@ public static class SalesParityEndpoints
         CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "sales.update", ct);
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(
             tx.Connection, tx.Transaction, caller.CompanyId, SalesEndpoints.OrderSpec, id, forUpdate: true, ct)
             ?? throw ProblemException.NotFound();

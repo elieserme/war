@@ -72,10 +72,9 @@ public static class Platform
     {
         await using var conn = await api.Services.GetRequiredService<DbSession>().DataSource.OpenConnectionAsync();
         await BillingParityEndpoints.RunInvoiceCycleAsync(conn, api.Services.GetRequiredService<AppSettings>(),
-            api.Services.GetRequiredService<AccessCache>(), company, now.ToUniversalTime(), CancellationToken.None);
+            company, now.ToUniversalTime(), CancellationToken.None);
     }
 
-    public static void Invalidate(this TestApi api) => api.Services.GetRequiredService<AccessCache>().InvalidateTenant();
 
     public static async Task<long> Mails(this TestApi api, string address, string template) =>
         await api.Scalar<long>("select count(*) from email_outbox where to_email = $1 and template = $2", address.ToLowerInvariant(), template);

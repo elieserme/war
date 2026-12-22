@@ -87,7 +87,7 @@ public static partial class PlatformSupportFiscalEndpoints
                 {
                     await using var ticket = new NpgsqlCommand("""
                         select number, subject, category, closed_at from support_ticket
-                        where company_id = $1 and id = $2 and (user_id = $3 or $4) for update
+                        where tenant_id = public.core_tenant($1) and company_id = $1 and id = $2 and (user_id = $3 or $4) for update
                         """, conn, tx);
                     ticket.Parameters.AddWithValue(caller.CompanyId);
                     ticket.Parameters.AddWithValue(id);
@@ -104,7 +104,7 @@ public static partial class PlatformSupportFiscalEndpoints
                     }
                     await using var update = new NpgsqlCommand("""
                         update support_ticket set status = 'waiting_support', closed_at = null, closed_by = null,
-                            last_message_at = $3, updated_at = $3 where company_id = $1 and id = $2
+                            last_message_at = $3, updated_at = $3 where tenant_id = public.core_tenant($1) and company_id = $1 and id = $2
                         """, conn, tx);
                     update.Parameters.AddWithValue(caller.CompanyId);
                     update.Parameters.AddWithValue(id);
