@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+binary=$(realpath "${1:?Pass the path to the published Decisao.Core.Api executable}")
+cd "$(dirname "$0")/.."
+temp=$(mktemp -d)
+cleanup() {
+    if [[ -n ${api:-} ]]; then
+        kill "$api" 2>/dev/null || true
+        wait "$api" || true
+    fi
+    if [[ -n ${db:-} ]]; then docker stop "$db" >/dev/null; fi
+    rm -rf -- "$temp"
+}
+trap cleanup EXIT
+
+db=$(docker run --rm -d -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=localtest postgres:18-alpine)
+port=$(docker port "$db" 5432/tcp | cut -d: -f2)
+for _ in {1..60}; do
+    docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null && break
+    sleep 1
+done
+export CORE_MIGRATIONS_CONNECTION="Host=127.0.0.1;Port=$port;Username=postgres;Password=localtest;Database=smoke"
+for _ in 1 2; do dotnet src/Decisao.Core.Migrations/bin/Release/net11.0/Decisao.Core.Migrations.dll; done
+unset CORE_MIGRATIONS_CONNECTION
+docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U postgres -d smoke <docker/local-access.sql
+
+export DATABASE_URL="postgres://core_app:core_local@127.0.0.1:$port/smoke"
+export JWT_PRIVATE_KEY_LOCATION="$temp/private.pem" JWT_PUBLIC_KEY_LOCATION="$temp/public.pem"
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$JWT_PRIVATE_KEY_LOCATION" 2>/dev/null
+openssl pkey -in "$JWT_PRIVATE_KEY_LOCATION" -pubout -out "$JWT_PUBLIC_KEY_LOCATION"
+export STORAGE_BACKEND=memory JOBS_ENABLED=false MAIL_MOCK=true EXTERNAL_LOOKUPS_ENABLED=false PORT=18138
+base="http://127.0.0.1:$PORT"
+cd "$(dirname "$binary")"
+"$binary" &
+api=$!
+for _ in {1..30}; do
+    kill -0 "$api"
+    curl -fs "$base/health/ready" >/dev/null && break
+    sleep 1
+done
+kill -0 "$api"
+curl -fsS "$base/health/ready" | jq -e '.status == "UP"'
+curl -fsS "$base/openapi/v1.json" | jq -e '.paths["/v1/platform/auth/recover"].post != null'
+curl -fsS "$base/v1/auth/signup" --json '{
+  "user":{"name":"Smoke","email":"native@example.test","password":"LocalSmoke2026!","acceptTerms":true},
+  "company":{"cnpj":"11222333000181","legalName":"Smoke LTDA","tradeName":"Smoke"}
+}' | jq -er '.accessToken | select(type == "string" and length > 0) | "Authorization: Bearer " + .' > "$temp/auth"
+curl -fsS -H "@$temp/auth" "$base/v1/auth/me" >/dev/null
+curl -fsS -H "@$temp/auth" "$base/v1/reports/price-list?format=pdf" -o "$temp/report.pdf"
+test "$(head -c 5 "$temp/report.pdf")" = '%PDF-'

@@ -103,3 +103,14 @@ O template versionado `src/Decisao.Core.Api/Templates/report.typ` recebe JSON e 
 Configure o mesmo segredo aleatório em `FISCAL_WORKER_SECRET` nos dois processos. A API usa `FISCAL_WORKER_URL` (padrão `http://127.0.0.1:8085`). O worker exige autenticação inclusive em `/internal/health`. Use `FISCAL_WORKER_LISTEN_ANY=true` apenas na rede privada de contêineres. O Compose de desenvolvimento não publica a porta do worker. Use certificados de teste e um transporte protegido fora do host local.
 
 O worker usa Unimake.DFe para NF-e e NFC-e. Mantém temporariamente OpenAC.Net.NFSe para municípios até validar os provedores equivalentes e o padrão nacional em homologação. A consulta do catálogo por IBGE não comprova homologação. O cliente HTTP não repete emissões automaticamente. Após perda da resposta, confira o RPS na prefeitura antes de decidir sobre reenvio.
+
+## Teste do binário nativo
+
+Após o build Release da solução, publique para o Linux da máquina e execute o teste a partir de `core/`. Ele requer Docker, OpenSSL, curl, jq e Typst no PATH. Use uma máquina de teste isolada com a porta 18138 disponível.
+
+```bash
+dotnet publish src/Decisao.Core.Api -c Release -o "$PWD/publish"
+bash tests/native-smoke.sh "$PWD/publish/Decisao.Core.Api"
+```
+
+O teste cria um PostgreSQL 18 temporário, aplica duas vezes as migrations, concede permissões à conta local da API e inicia o executável. Verifica prontidão, OpenAPI, criação de conta, autenticação e PDF. Usa armazenamento em memória e mantém jobs e consultas externas desligados. O CI repete a verificação em ARM64 e x64.
