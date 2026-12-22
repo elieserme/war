@@ -10,7 +10,7 @@
   <ItemGroup>
     <Compile Include="../Municipal.cs" Link="Municipal.cs" />
     <PackageReference Include="OpenAC.Net.NFSe" Version="1.8.2" />
-    <PackageReference Include="Unimake.DFe" Version="20261214.1700.25" />
+    <PackageReference Include="Unimake.DFe" Version="20261218.1629.33" />
   </ItemGroup>
 
 </Project>
