@@ -120,7 +120,7 @@ public abstract class SyncEntity(string name, string permission)
         CancellationToken ct)
     {
         var qb = new SqlQueryBuilder($"select t.updated_at, t.id from {table} t where t.tenant_id = ")
-            .BindTenant(s.Caller.CompanyId);
+            .BindTenant(s.Caller);
         appendWhere(qb);
         qb.Push(" and t.updated_at <= ").Bind(new DateTimeOffset(DateTime.SpecifyKind(horizon, DateTimeKind.Utc)));
         if (after is { } last)

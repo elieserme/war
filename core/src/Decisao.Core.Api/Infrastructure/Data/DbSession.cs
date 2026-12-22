@@ -224,15 +224,30 @@ public sealed class DbWriteTx : IAsyncDisposable
         return _revisionId.Value;
     }
 
-    public async Task AuditAsync(string entityType, Guid entityId, AuditRevType revType, string jsonSnapshot, CancellationToken ct)
+    public async Task AuditAsync(string entityType, Guid entityId, AuditRevType revType, string jsonSnapshot, CancellationToken ct, string? before = null)
     {
         if (!Auditing || string.IsNullOrEmpty(TenantId))
             return;
 
         var revId = await EnsureRevisionAsync(ct);
         await using var cmd = CreateCommand("""
+            with logged as (
+                insert into public.audit_logs
+                    (tenant_id, user_id, entity_name, entity_id, action, old_values, new_values, created_at)
+                select tenant_id, user_id, $3, $4::uuid::text,
+                       case $5::smallint when 0 then 'create' when 1 then 'update' else 'delete' end,
+                       case $5::smallint when 2 then $6::jsonb when 1 then coalesce($7::jsonb, (
+                           select a.data from public.audit_record a
+                           where a.tenant_id = r.tenant_id and a.entity_type = $3 and a.entity_id = $4
+                           order by a.revision_id desc limit 1
+                       )) end,
+                       case when $5::smallint <> 2 then $6::jsonb end, $8
+                from public.audit_revision r
+                where r.tenant_id = public.core_tenant($1) and r.id = $2
+                returning tenant_id
+            )
             insert into public.audit_record (tenant_id, revision_id, entity_type, entity_id, rev_type, data)
-            values (public.core_tenant($1), $2, $3, $4, $5, $6)
+            select tenant_id, $2, $3, $4, $5, $6 from logged
             on conflict (tenant_id, revision_id, entity_type, entity_id) do update
               set data = excluded.data,
                   rev_type = case
@@ -246,6 +261,8 @@ public sealed class DbWriteTx : IAsyncDisposable
         cmd.Parameters.AddWithValue(entityId);
         cmd.Parameters.AddWithValue((short)revType);
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = jsonSnapshot });
+        cmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, (object?)before ?? DBNull.Value);
+        cmd.Parameters.AddWithValue(Now);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
