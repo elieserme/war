@@ -112,6 +112,8 @@ public sealed class PurchaseTests(ApiFixture fixture)
         Assert.Equal("0.00", second.S("freightAmount"));
         Assert.Equal(["6.0000", "5.0000"], second["items"].All("quantity"));
         var secondId = second.S("id");
+        var persisted = (await Api.Get("/v1/purchase-receipts/" + secondId, o)).Expect(200);
+        Assert.Equal(second["items"].All("id"), persisted["items"].All("id"));
         var more = second.DeepClone();
         more["items"]![0]!["quantity"] = "7";
         (await Api.Put("/v1/purchase-receipts/" + secondId, more, o)).Expect(204);

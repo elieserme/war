@@ -103,8 +103,9 @@ public static class PurchasesEndpoints
         ],
         Children =
         [
-            new("items", "purchase_receipt_item", "receipt_id", "id",
+            new("items", "purchase_receipt_item", "receipt_id", "position, id",
             [
+                new("position", "position", ColumnKind.SmallInt, Mode: FieldMode.Hidden, DefaultValue: (short)0),
                 new("purchaseOrderItemId", "purchase_order_item_id", ColumnKind.Uuid),
                 new("productId", "product_id", ColumnKind.Uuid, Required: true),
                 new("description", "description", ColumnKind.Text, MaxLength: 255),
@@ -486,7 +487,7 @@ public static class PurchasesEndpoints
             throw ProblemException.Invalid("supplierId", "O parceiro não é um fornecedor ativo.");
     }
 
-    private static async Task ComputeTotalsAndNamesAsync(DbWriteTx tx, CrudRecord record, ChildSpec itemSpec, bool assignLineNumbers, CancellationToken ct)
+    private static async Task ComputeTotalsAndNamesAsync(DbWriteTx tx, CrudRecord record, ChildSpec itemSpec, string orderField, CancellationToken ct)
     {
         if (record.Children[0].Count == 0)
             throw ProblemException.Invalid("items", "não deve estar vazio");
@@ -499,7 +500,7 @@ public static class PurchasesEndpoints
         for (var i = 0; i < record.Children[0].Count; i++)
         {
             var row = record.Children[0][i];
-            if (assignLineNumbers) row.Set(itemSpec, "line", (short)(i + 1));
+            row.Set(itemSpec, orderField, (short)(i + 1));
 
             var pid = (Guid)row.Get(itemSpec, "productId")!;
             await using (var pCmd = tx.CreateCommand("select name from product where tenant_id = public.core_tenant($1) and id = $2"))
@@ -565,7 +566,7 @@ public static class PurchasesEndpoints
                 await StockService.RequireWarehouseAsync(tx, whId, "warehouseId", ct);
             }
 
-            await ComputeTotalsAndNamesAsync(tx, record, OrderSpec.Children[0], assignLineNumbers: true, ct);
+            await ComputeTotalsAndNamesAsync(tx, record, OrderSpec.Children[0], "line", ct);
         }
 
         public Task BeforeDeleteAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct)
@@ -591,7 +592,7 @@ public static class PurchasesEndpoints
 
             await RequireActiveSupplierAsync(tx, record.GetGuid("supplierId"), ct);
             await StockService.RequireWarehouseAsync(tx, record.GetGuid("warehouseId"), "warehouseId", ct);
-            await ComputeTotalsAndNamesAsync(tx, record, ReceiptSpec.Children[0], assignLineNumbers: false, ct);
+            await ComputeTotalsAndNamesAsync(tx, record, ReceiptSpec.Children[0], "position", ct);
 
             var itemSpec = ReceiptSpec.Children[0];
             var extraCosts = record.GetDecimal("freightAmount") + record.GetDecimal("otherCosts");
