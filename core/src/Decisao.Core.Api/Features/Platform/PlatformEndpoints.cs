@@ -236,7 +236,7 @@ public static class PlatformEndpoints
                 if (!Guid.TryParse(rawPartner.ToString(), out var partnerId))
                     throw ProblemException.Invalid("partnerId", "Parceiro inválido.");
                 args.Add(partnerId);
-                where.Add($"exists (select 1 from subscription sub where sub.company_id = c.id and sub.partner_id = ${args.Count})");
+                where.Add($"exists (select 1 from subscription sub where sub.tenant_id = c.tenant_id and sub.partner_id = ${args.Count})");
             }
             if (!string.IsNullOrEmpty(status))
             {
@@ -268,7 +268,7 @@ public static class PlatformEndpoints
                         from user_company uc join custom_user u on u.id = uc.user_id
                         where uc.company_id = c.id and uc.status = 'active' and 'owner' = any(uc.roles))
                 from company c
-                left join subscription s on s.company_id = c.id
+                left join subscription s on s.tenant_id = c.tenant_id
                 left join plan p on p.id = s.plan_id
                 {whereSql}
                 order by c.created_at desc nulls last

@@ -22,6 +22,8 @@ internal static class CatalogRecovery
         bool deleted, CancellationToken ct)
     {
         var id = record.Id!.Value;
+        if (!deleted && record.Spec.Table == "store")
+            await TenantLimits.RequireStoreAsync(tx, caller, ct);
         var warehouses = record.Spec.Table == "store"
             ? await WarehouseIdsAsync(tx, caller, id, ct)
             : [];

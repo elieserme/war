@@ -2246,7 +2246,7 @@ public static partial class FiscalParityEndpoints
         DateTimeOffset now,
         CancellationToken ct)
     {
-        await using (var lockCmd = new NpgsqlCommand("select 1 from subscription where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 for update", conn, tx))
+        await using (var lockCmd = new NpgsqlCommand("select 1 from subscription where tenant_id = public.core_tenant($1) for update", conn, tx))
         {
             lockCmd.Parameters.AddWithValue(companyId);
             await lockCmd.ExecuteScalarAsync(ct);
@@ -2258,7 +2258,7 @@ public static partial class FiscalParityEndpoints
             select p.name, p.max_fiscal_documents
             from subscription s
             join plan p on p.id = s.plan_id
-            where s.tenant_id = public.core_tenant($1) and s.company_uuid = public.core_company($1) and s.company_id = $1
+            where s.tenant_id = public.core_tenant($1)
             """, conn, tx))
         {
             planCmd.Parameters.AddWithValue(companyId);
@@ -2277,8 +2277,8 @@ public static partial class FiscalParityEndpoints
         var monthStart = new DateTimeOffset(local.Year, local.Month, 1, 0, 0, 0, SaoPauloOffset).ToUniversalTime();
 
         await using var cntCmd = new NpgsqlCommand("""
-            select (select count(*) from fiscal_document where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and created_at >= $2)
-                 + (select count(*) from fiscal_event where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and created_at >= $2)
+            select (select count(*) from fiscal_document where tenant_id = public.core_tenant($1) and created_at >= $2)
+                 + (select count(*) from fiscal_event where tenant_id = public.core_tenant($1) and created_at >= $2)
             """, conn, tx);
         cntCmd.Parameters.AddWithValue(companyId);
         cntCmd.Parameters.AddWithValue(monthStart);

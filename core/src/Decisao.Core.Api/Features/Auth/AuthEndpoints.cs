@@ -12,7 +12,7 @@ using NpgsqlTypes;
 
 namespace Decisao.Core.Api.Features.Auth;
 
-public static class AuthEndpoints
+public static partial class AuthEndpoints
 {
     private const int MaxFailedLogins = 5;
     private const string TermsVersion = "1";
@@ -36,6 +36,9 @@ public static class AuthEndpoints
         group.MapGet("/sessions", ListSessionsAsync).WithSummary("List active sessions of authenticated user");
         group.MapDelete("/sessions/{familyId:guid}", EndSessionAsync).WithSummary("Revoke a specific session family");
 
+        routes.MapPost("/v1/companies", AddCompanyAsync).WithTags("Company")
+            .WithSummary("Create a company in the billing owner's tenant")
+            .Produces<TenantMembershipSummary>(201).ProducesProblem(403).ProducesProblem(409);
         var company = routes.MapGroup("/v1/companies/current").WithTags("Company");
         company.MapGet("", GetCurrentCompanyAsync).WithSummary("Get current company details");
         company.MapPut("", UpdateCurrentCompanyAsync).WithSummary("Update current company details");
@@ -127,36 +130,9 @@ public static class AuthEndpoints
 
         var userId = Guid.CreateVersion7();
         var passwordHash = await hasher.HashAsync(req.User.Password, ct);
-        var addr = req.Company.Address;
-        var companyEmail = string.IsNullOrWhiteSpace(req.Company.Email) ? null : DocumentValidator.NormalizeEmail(req.Company.Email);
-
         await using (var tx = await db.BeginWriteAsync(cnpj, userId, ct))
         {
-            await using (var cmd = tx.CreateCommand("""
-                insert into public.company (id, created_at, updated_at, legal_name, trade_name, tax_regime, state_registration, email, phone,
-                    zip_code, street, number, complement, district, city, city_ibge_code, state, terms_version, last_access_at)
-                values ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $2)
-                """))
-            {
-                cmd.Parameters.AddWithValue(cnpj);
-                cmd.Parameters.AddWithValue(tx.Now);
-                cmd.Parameters.AddWithValue(req.Company.LegalName.Trim());
-                cmd.Parameters.AddWithValue(req.Company.TradeName.Trim());
-                cmd.Parameters.AddWithValue(taxRegime);
-                cmd.Parameters.AddWithValue((object?)req.Company.StateRegistration ?? DBNull.Value);
-                cmd.Parameters.AddWithValue((object?)companyEmail ?? DBNull.Value);
-                cmd.Parameters.AddWithValue((object?)req.Company.Phone ?? DBNull.Value);
-                cmd.Parameters.AddWithValue((object?)addr?.ZipCode ?? DBNull.Value);
-                cmd.Parameters.AddWithValue((object?)addr?.Street ?? DBNull.Value);
-                cmd.Parameters.AddWithValue((object?)addr?.Number ?? DBNull.Value);
-                cmd.Parameters.AddWithValue((object?)addr?.Complement ?? DBNull.Value);
-                cmd.Parameters.AddWithValue((object?)addr?.District ?? DBNull.Value);
-                cmd.Parameters.AddWithValue((object?)addr?.City ?? DBNull.Value);
-                cmd.Parameters.AddWithValue((object?)addr?.CityIbgeCode ?? DBNull.Value);
-                cmd.Parameters.AddWithValue((object?)addr?.State ?? DBNull.Value);
-                cmd.Parameters.AddWithValue(TermsVersion);
-                await cmd.ExecuteNonQueryAsync(ct);
-            }
+            await InsertCompanyAsync(tx, req.Company, cnpj, taxRegime, null, null, ct);
 
             await using (var cmd = tx.CreateCommand("""
                 insert into public.custom_user (id, created_at, updated_at, name, email, password_hash, phone, terms_accepted_at)
@@ -172,42 +148,7 @@ public static class AuthEndpoints
                 await cmd.ExecuteNonQueryAsync(ct);
             }
 
-            tx.Auditing = false;
-            var ownerRoleId = await CompanySeeder.SeedAsync(tx, cnpj, ct);
-            tx.Auditing = true;
-
-            var membershipId = Guid.CreateVersion7();
-            await using (var mCmd = tx.CreateCommand("""
-                insert into membership (company_uuid, id, created_at, created_by, updated_at, updated_by, user_id, status, is_owner, joined_at)
-                values (public.core_company($1), $2, $3, null, $3, null, $4, 'active', true, $3)
-                """))
-            {
-                mCmd.Parameters.AddWithValue(cnpj);
-                mCmd.Parameters.AddWithValue(membershipId);
-                mCmd.Parameters.AddWithValue(tx.Now);
-                mCmd.Parameters.AddWithValue(userId);
-                await mCmd.ExecuteNonQueryAsync(ct);
-            }
-
-            await using (var mrCmd = tx.CreateCommand("insert into membership_role (company_uuid, membership_id, role_id) values (public.core_company($1), $2, $3)"))
-            {
-                mrCmd.Parameters.AddWithValue(cnpj);
-                mrCmd.Parameters.AddWithValue(membershipId);
-                mrCmd.Parameters.AddWithValue(ownerRoleId);
-                await mrCmd.ExecuteNonQueryAsync(ct);
-            }
-
-            await using (var ucCmd = tx.CreateCommand("""
-                insert into public.user_company (membership_id, user_id, company_id, status, roles)
-                values ($1, $2, $3, 'active', $4)
-                """))
-            {
-                ucCmd.Parameters.AddWithValue(membershipId);
-                ucCmd.Parameters.AddWithValue(userId);
-                ucCmd.Parameters.AddWithValue(cnpj);
-                ucCmd.Parameters.AddWithValue(new[] { PermissionCatalog.OwnerRole });
-                await ucCmd.ExecuteNonQueryAsync(ct);
-            }
+            await SeedOwnerAsync(tx, cnpj, userId, ct);
 
             // Create initial trial subscription from default plan (if present)
             await using (var subCmd = tx.CreateCommand("""
@@ -227,17 +168,6 @@ public static class AuthEndpoints
                 subCmd.Parameters.AddWithValue(req.ReferralCode?.Trim().ToUpperInvariant() ?? string.Empty);
                 await subCmd.ExecuteNonQueryAsync(ct);
             }
-
-            // Audit membership creation
-            var membershipSnap = new JsonObject
-            {
-                ["id"] = membershipId.ToString(),
-                ["userId"] = userId.ToString(),
-                ["status"] = "active",
-                ["isOwner"] = true,
-                ["joinedAt"] = FormatInstant(tx.Now),
-            };
-            await tx.AuditAsync("Membership", membershipId, AuditRevType.Create, membershipSnap.ToJsonString(), ct);
 
             // Enqueue welcome e-mail
             await using (var mailCmd = tx.CreateCommand("""

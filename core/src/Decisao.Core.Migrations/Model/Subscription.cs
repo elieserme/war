@@ -33,6 +33,7 @@ internal static partial class Schema
         table.HasIndex(new[] { "company_uuid", "company_id" }, "ix_subscription_scope");
         table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
         table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_subscription_tenant_company");
+        table.HasIndex(new[] { "tenant_id" }, "uq_subscription_tenant").IsUnique();
         table.HasOne("company", null).WithMany().HasForeignKey("tenant_id", "company_uuid")
             .HasPrincipalKey("tenant_id", "company_uuid").OnDelete(DeleteBehavior.NoAction)
             .HasConstraintName("fk_subscription_tenant_company");

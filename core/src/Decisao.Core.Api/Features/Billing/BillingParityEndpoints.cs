@@ -1716,7 +1716,7 @@ public static partial class BillingParityEndpoints
             select company_id, plan_id, status, trial_ends_at, period_start, period_end,
                    next_plan_id, last_paid_at, discount_percent, discount_until, created_at, updated_at
             from subscription
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1
+            where tenant_id = public.core_tenant($1)
             """, conn))
         {
             cmd.Parameters.AddWithValue(companyId);
@@ -1735,8 +1735,8 @@ public static partial class BillingParityEndpoints
         var local = now.ToOffset(SaoPauloOffset);
         var monthStart = new DateTimeOffset(local.Year, local.Month, 1, 0, 0, 0, SaoPauloOffset).ToUniversalTime();
         await using var fdCmd = new NpgsqlCommand("""
-            select (select count(*) from fiscal_document where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and created_at >= $2)
-                 + (select count(*) from fiscal_event where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and created_at >= $2)
+            select (select count(*) from fiscal_document where tenant_id = public.core_tenant($1) and created_at >= $2)
+                 + (select count(*) from fiscal_event where tenant_id = public.core_tenant($1) and created_at >= $2)
             """, conn);
         fdCmd.Parameters.AddWithValue(companyId);
         fdCmd.Parameters.AddWithValue(monthStart);
@@ -1982,10 +1982,8 @@ public static partial class BillingParityEndpoints
         CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand("""
-            select
-                (select count(*) from membership where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and status = 'active')
-                + (select count(*) from invitation where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and status = 'pending' and expires_at > $2),
-                (select count(*) from active_store where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and deleted_at is null)
+            select public.core_used_seats(public.core_tenant($1), $2),
+                (select count(*) from active_store where tenant_id = public.core_tenant($1))
             """, conn, tx);
         cmd.Parameters.AddWithValue(companyId);
         cmd.Parameters.AddWithValue(now);

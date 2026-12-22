@@ -49,3 +49,12 @@ curl -fsS "$base/v1/auth/signup" --json '{
 curl -fsS -H "@$temp/auth" "$base/v1/auth/me" >/dev/null
 curl -fsS -H "@$temp/auth" "$base/v1/reports/price-list?format=pdf" -o "$temp/report.pdf"
 test "$(head -c 5 "$temp/report.pdf")" = '%PDF-'
+
+docker exec "$db" psql -v ON_ERROR_STOP=1 -U postgres -d smoke -c 'update plan set max_stores = 2 where is_default'
+curl -fsS -H "@$temp/auth" "$base/v1/companies" --json '{
+  "cnpj":"99888777000100","legalName":"Smoke II LTDA","tradeName":"Smoke II"
+}' | jq -e '.tenantId == "99888777000100"'
+curl -fsS -H "@$temp/auth" "$base/v1/auth/me" | jq -e '.company.id == "11222333000181" and (.companies | length) == 2'
+curl -fsS -H "@$temp/auth" "$base/v1/auth/switch-tenant" --json '{"tenantId":"99888777000100"}' |
+  jq -er 'select(.company.id == "99888777000100") | "Authorization: Bearer " + .accessToken' > "$temp/second"
+curl -fsS -H "@$temp/second" "$base/v1/billing/subscription" | jq -e '.usage.stores == 2 and .usage.users == 1'
