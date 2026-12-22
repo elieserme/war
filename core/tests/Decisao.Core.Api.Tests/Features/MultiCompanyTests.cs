@@ -13,6 +13,30 @@ public sealed class MultiCompanyTests(ApiFixture fixture)
         TestApi.SessionOf((await Api.Post("/v1/auth/switch-tenant", new { tenantId = id }, current)).Expect(200), current.Email);
 
     [Fact]
+    public async Task SessionReportsOnlyAvailableStoresOfTheSelectedCompany()
+    {
+        var owner = await Api.SignUp("Principal");
+        var first = Assert.Single(owner.Auth["stores"]!.AsArray())!.ToString();
+        var second = await Api.Create(owner, "/v1/stores", new { name = "Outra" });
+        var manager = await Api.Member(owner, "manager");
+        (await Api.Put($"/v1/users/{await Api.MemberId(owner, manager.Email)}",
+            new { roleIds = new[] { await Api.RoleId(owner, "manager") }, storeIds = new[] { second }, status = "active" }, owner)).Expect(200);
+        var restricted = (await Api.Get("/v1/auth/me", manager)).Expect(200);
+        Assert.Equal(second, Assert.Single(restricted["stores"]!.AsArray())!.ToString());
+
+        var id = Values.Cnpj();
+        (await Api.Post("/v1/companies", Company(id), owner)).Expect(201);
+        var sibling = await Switch(owner, id);
+        var store = (await Api.Get("/v1/stores", sibling)).Expect(200)[0].S("id");
+        Assert.NotEqual(first, store);
+        Assert.Equal(store, Assert.Single(sibling.Auth["stores"]!.AsArray())!.ToString());
+        var me = (await Api.Get("/v1/auth/me", sibling)).Expect(200);
+        Assert.Equal(store, Assert.Single(me["stores"]!.AsArray())!.ToString());
+        var back = await Switch(sibling, owner.CompanyId);
+        Assert.Equal(new[] { first, second }.Order(), back.Auth["stores"]!.AsArray().Select(x => x!.ToString()).Order());
+    }
+
+    [Fact]
     public async Task CompaniesShareSubscriptionButNotAccessDataOrSync()
     {
         var owner = await Api.SignUp("Matriz");

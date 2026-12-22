@@ -1441,6 +1441,7 @@ public static class AuthParityEndpoints
 
         var accessToken = jwt.Issue(userId, user.Email, access.Roles, companyId, membershipId, sessionId, now, accessExpires);
         var companies = await GetActiveCompaniesAsync(tx.Connection, tx.Transaction, userId, ct);
+        var stores = await access.SessionStoresAsync(tx.Connection, tx.Transaction, ct);
 
         await tx.CommitAsync(ct);
 
@@ -1470,6 +1471,7 @@ public static class AuthParityEndpoints
             Company: companySummary,
             Roles: access.Roles,
             Permissions: access.VisiblePermissions(),
+            Stores: stores,
             Companies: companies);
     }
 
@@ -1500,7 +1502,7 @@ public static class AuthParityEndpoints
             }
 
             var storesArr = new JsonArray();
-            foreach (var s in caller.Access.StoreIds)
+            foreach (var s in await caller.Access.SessionStoresAsync(conn, null, ct2))
                 storesArr.Add((JsonNode)JsonValue.Create(s.ToString())!);
 
             return new JsonObject

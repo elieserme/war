@@ -45,7 +45,7 @@ curl -fsS "$base/openapi/v1.json" | jq -e '.paths["/v1/platform/auth/recover"].p
 curl -fsS "$base/v1/auth/signup" --json '{
   "user":{"name":"Smoke","email":"native@example.test","password":"LocalSmoke2026!","acceptTerms":true},
   "company":{"cnpj":"11222333000181","legalName":"Smoke LTDA","tradeName":"Smoke"}
-}' | jq -er '.accessToken | select(type == "string" and length > 0) | "Authorization: Bearer " + .' > "$temp/auth"
+}' | jq -er 'select((.stores | length) == 1) | .accessToken | select(type == "string" and length > 0) | "Authorization: Bearer " + .' > "$temp/auth"
 curl -fsS -H "@$temp/auth" "$base/v1/auth/me" >/dev/null
 curl -fsS -H "@$temp/auth" "$base/v1/reports/price-list?format=pdf" -o "$temp/report.pdf"
 test "$(head -c 5 "$temp/report.pdf")" = '%PDF-'
@@ -56,5 +56,7 @@ curl -fsS -H "@$temp/auth" "$base/v1/companies" --json '{
 }' | jq -e '.tenantId == "99888777000100"'
 curl -fsS -H "@$temp/auth" "$base/v1/auth/me" | jq -e '.company.id == "11222333000181" and (.companies | length) == 2'
 curl -fsS -H "@$temp/auth" "$base/v1/auth/switch-tenant" --json '{"tenantId":"99888777000100"}' |
-  jq -er 'select(.company.id == "99888777000100") | "Authorization: Bearer " + .accessToken' > "$temp/second"
+  jq -er 'select(.company.id == "99888777000100" and (.stores | length) == 1) | "Authorization: Bearer " + .accessToken' > "$temp/second"
 curl -fsS -H "@$temp/second" "$base/v1/billing/subscription" | jq -e '.usage.stores == 2 and .usage.users == 1'
+store=$(curl -fsS -H "@$temp/second" "$base/v1/stores" | jq -er 'select(length == 1) | .[0].id')
+curl -fsS -H "@$temp/second" "$base/v1/auth/me" | jq -e --arg store "$store" '.stores == [$store]'

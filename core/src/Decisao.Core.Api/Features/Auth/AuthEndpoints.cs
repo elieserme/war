@@ -442,7 +442,7 @@ public static partial class AuthEndpoints
                 AuthMapper.ToSummary(company, images.UrlOf(company.LogoPath), images.ThumbUrlOf(company.LogoPath)),
                 caller.Access.Roles,
                 caller.Access.VisiblePermissions(),
-                caller.Access.StoreIds,
+                await caller.Access.SessionStoresAsync(conn, null, token),
                 companies);
         }, ct);
     }
@@ -846,6 +846,7 @@ public static partial class AuthEndpoints
 
         var accessToken = jwt.Issue(userId, user.Email, access.Roles, companyId, membershipId, sessionId, now, accessExpires);
         var companies = await GetActiveCompaniesAsync(tx.Connection, tx.Transaction, userId, ct);
+        var stores = await access.SessionStoresAsync(tx.Connection, tx.Transaction, ct);
 
         await tx.CommitAsync(ct);
 
@@ -858,6 +859,7 @@ public static partial class AuthEndpoints
             Company: AuthMapper.ToSummary(company, images.UrlOf(company.LogoPath), images.ThumbUrlOf(company.LogoPath)),
             Roles: access.Roles,
             Permissions: access.VisiblePermissions(),
+            Stores: stores,
             Companies: companies);
     }
 
