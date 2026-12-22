@@ -87,7 +87,6 @@ public sealed class BillingTests(ApiFixture fixture)
         var o = await Api.SignUp("Loja Pendente");
         (await Api.Post("/v1/colors", new { name = "Azul" }, o)).Expect(201);
         await Api.Exec("update subscription set status = 'read_only' where company_id = $1", o.CompanyId);
-        Api.Invalidate();
         (await Api.Post("/v1/colors", new { name = "Verde" }, o)).Problem(402, "subscription_read_only");
         (await Api.Get("/v1/colors", o)).Expect(200);
         var sub = (await Api.Get("/v1/billing/subscription", o)).Expect(200);

@@ -343,7 +343,7 @@ public static class RegistersEndpoints
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, spec.ActionPermission("update"), ct);
         var key = await images.UploadAsync(ctx.Request, caller.CompanyId, folder, id, ct);
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, spec, id, forUpdate: true, ct)
             ?? throw ProblemException.NotFound();
 
@@ -369,7 +369,7 @@ public static class RegistersEndpoints
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, spec.ActionPermission("update"), ct);
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, spec, id, forUpdate: true, ct)
             ?? throw ProblemException.NotFound();
 
@@ -395,7 +395,7 @@ public static class RegistersEndpoints
                 await using var plan = tx.CreateCommand("""
                     select p.max_stores from public.subscription s
                     join public.plan p on p.id = s.plan_id
-                    where s.company_id = $1 for update of s
+                    where s.tenant_id = public.core_tenant($1) and s.company_id = $1 for update of s
                     """);
                 plan.Parameters.AddWithValue(caller.CompanyId);
                 if (await plan.ExecuteScalarAsync(ct) is int limit)

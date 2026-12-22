@@ -8,6 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("support_attachment");
         table.ToTable("support_attachment");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<Guid>("message_id").HasColumnType("uuid").IsRequired();
         table.Property<string>("file_name").HasColumnType("character varying(255)").IsRequired();
@@ -17,5 +18,6 @@ internal static partial class Schema
         table.Property<DateTimeOffset>("created_at").HasColumnType("timestamp with time zone").IsRequired();
         table.HasKey("id").HasName("pk_support_attachment");
         table.HasIndex(new[] { "message_id" }, "ix_support_attachment_message_id");
+        table.HasIndex(new[] { "tenant_id", "message_id" }, "ix_support_attachment_scope");
     }
 }

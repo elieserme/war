@@ -174,9 +174,9 @@ public static class ProductsEndpoints
         var isPercent = req.Mode == "percent";
         var delta = req.Value.Value;
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var cols = "id, " + string.Join(", ", ProductSpec.Fields.Select(f => f.SqlColumn));
-        var qb = new SqlQueryBuilder($"select {cols} from product where tenant_id = ").BindTenant(caller.CompanyId);
+        var qb = new SqlQueryBuilder($"select {cols} from product where tenant_id = ").BindTenant(caller);
         if (byIds)
             qb.Push(" and id = any(").Bind(req.ProductIds!).Push(")");
         else
@@ -218,7 +218,7 @@ public static class ProductsEndpoints
 
         var key = await images.UploadAsync(ctx.Request, caller.CompanyId, "products", id, ct);
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, ProductSpec, id, true, ct)
             ?? throw ProblemException.NotFound();
 
@@ -233,7 +233,7 @@ public static class ProductsEndpoints
     private static async Task<IResult> DeleteMainImageAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, ProductSpec.ActionPermission("update"), ct);
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, ProductSpec, id, true, ct)
             ?? throw ProblemException.NotFound();
 
@@ -268,7 +268,7 @@ public static class ProductsEndpoints
         var imageId = Guid.CreateVersion7();
         int sortOrder;
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         if (!await GenericCrudEngine.ExistsAsync(tx.Connection, tx.Transaction, caller.CompanyId, ProductSpec, id, ct))
             throw ProblemException.NotFound();
 
@@ -305,7 +305,7 @@ public static class ProductsEndpoints
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, ProductSpec.ActionPermission("update"), ct);
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         if (!await GenericCrudEngine.ExistsAsync(tx.Connection, tx.Transaction, caller.CompanyId, ProductSpec, id, ct))
             throw ProblemException.NotFound();
 
@@ -341,7 +341,7 @@ public static class ProductsEndpoints
     private static async Task<IResult> DeleteGalleryImageAsync(HttpContext ctx, Guid id, Guid imageId, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, ProductSpec.ActionPermission("update"), ct);
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         await using var del = tx.CreateCommand("delete from product_image where tenant_id = public.core_tenant($1) and product_id = $2 and id = $3");
         del.Parameters.AddWithValue(caller.CompanyId);
         del.Parameters.AddWithValue(id);

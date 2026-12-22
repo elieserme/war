@@ -115,7 +115,7 @@ public static class StockDocumentsEndpoints
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, TransferGuard, ct);
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, TransferSpec, id, true, ct)
             ?? throw ProblemException.NotFound();
 
@@ -174,7 +174,7 @@ public static class StockDocumentsEndpoints
     private static async Task<IResult> CancelTransferAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, TransferGuard, ct);
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, TransferSpec, id, true, ct)
             ?? throw ProblemException.NotFound();
 
@@ -193,7 +193,7 @@ public static class StockDocumentsEndpoints
     private static async Task<IResult> StartInventoryAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, InventoryGuard, ct);
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, InventorySpec, id, true, ct)
             ?? throw ProblemException.NotFound();
 
@@ -216,7 +216,7 @@ public static class StockDocumentsEndpoints
         }
         else
         {
-            var qb = new SqlQueryBuilder("select id from product where tenant_id = ").BindTenant(caller.CompanyId)
+            var qb = new SqlQueryBuilder("select id from product where tenant_id = ").BindTenant(caller)
                 .Push(" and controls_stock and active and tracking = 'none'");
             if (scope == "category")
             {
@@ -267,7 +267,7 @@ public static class StockDocumentsEndpoints
         }
         errors.ThrowIfAny();
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, InventorySpec, id, true, ct)
             ?? throw ProblemException.NotFound();
 
@@ -313,7 +313,7 @@ public static class StockDocumentsEndpoints
     private static async Task<IResult> CloseInventoryAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, InventoryGuard, ct);
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, InventorySpec, id, true, ct)
             ?? throw ProblemException.NotFound();
 
@@ -360,7 +360,7 @@ public static class StockDocumentsEndpoints
     private static async Task<IResult> CancelInventoryAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, InventoryGuard, ct);
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, InventorySpec, id, true, ct)
             ?? throw ProblemException.NotFound();
 

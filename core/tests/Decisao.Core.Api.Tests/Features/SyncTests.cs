@@ -638,7 +638,6 @@ public sealed class SyncTests(ApiFixture fixture)
         var manager = await Api.Member(o, "manager");
         (await Api.Put($"/v1/users/{await Api.MemberId(o, manager.Email)}",
             new { roleIds = new[] { await Api.RoleId(o, "manager") }, storeIds = new[] { storeA }, status = "active" }, o)).Expect(200);
-        Api.Invalidate();
         Assert.Empty((await Api.Get("/v1/sales-orders", manager)).Expect(200).AsArray());
         Assert.Equal("0", (await Api.Get("/v1/sales-orders/count", manager)).Expect(200).ToJsonString());
         (await Api.Get($"/v1/sales-orders/{orderInB}", manager)).Expect(404);
@@ -676,7 +675,6 @@ public sealed class SyncTests(ApiFixture fixture)
         var viewer = await Api.Member(o, "seller");
         (await Api.Put($"/v1/users/{await Api.MemberId(o, viewer.Email)}",
             new { roleIds = new[] { role }, storeIds = new[] { storeA }, status = "active" }, o)).Expect(200);
-        Api.Invalidate();
         var partner = (await Api.Get($"/v1/partners/{customer}/summary", viewer)).Expect(200);
         Assert.Equal("0", partner.S("salesCount"));
         Assert.Equal("0.00", partner.S("totalSold"));

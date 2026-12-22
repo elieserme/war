@@ -159,7 +159,7 @@ public static class PartnersEndpoints
             if (caller.Can("sales.read"))
             {
                 var qb = new SqlQueryBuilder("select coalesce(sum(total), 0), count(*), max(completed_at) from sales_order where tenant_id = ")
-                    .BindTenant(caller.CompanyId).Push(" and customer_id = ").Bind(id).Push(" and status = 'completed'");
+                    .BindTenant(caller).Push(" and customer_id = ").Bind(id).Push(" and status = 'completed'");
                 if (!caller.Can("sales.view_all"))
                     qb.Push(" and seller_id = ").Bind(caller.UserId);
                 if (caller.HasStoreRestriction)
@@ -178,7 +178,7 @@ public static class PartnersEndpoints
             if (caller.Can("purchase_receipts.read"))
             {
                 var qb = new SqlQueryBuilder("select coalesce(sum(total), 0), count(*) from purchase_receipt where tenant_id = ")
-                    .BindTenant(caller.CompanyId).Push(" and supplier_id = ").Bind(id).Push(" and status = 'confirmed'");
+                    .BindTenant(caller).Push(" and supplier_id = ").Bind(id).Push(" and status = 'confirmed'");
                 if (caller.HasStoreRestriction)
                     qb.Push(" and store_id = any(").Bind(caller.Access.StoreIds).Push(")");
 
@@ -216,7 +216,7 @@ public static class PartnersEndpoints
             if (caller.Can("service_orders.read"))
             {
                 var qb = new SqlQueryBuilder("select count(*) from service_order where tenant_id = ")
-                    .BindTenant(caller.CompanyId).Push(" and customer_id = ").Bind(id).Push(" and status not in ('delivered', 'cancelled')");
+                    .BindTenant(caller).Push(" and customer_id = ").Bind(id).Push(" and status not in ('delivered', 'cancelled')");
                 if (!caller.Can("service_orders.view_all"))
                     qb.Push(" and (technician_id = ").Bind(caller.UserId).Push(" or attendant_id = ").Bind(caller.UserId).Push(")");
                 if (caller.HasStoreRestriction)

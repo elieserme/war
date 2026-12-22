@@ -1,3 +1,4 @@
+using Decisao.Core.Api.Infrastructure.Security;
 using System.Collections.Concurrent;
 using Decisao.Core.Api.Features.Sync;
 using Decisao.Core.Api.Infrastructure.Configuration;
@@ -119,7 +120,14 @@ public sealed class DbSession
         }
     }
 
-    public async Task<DbWriteTx> BeginWriteAsync(string tenantId, Guid actorId, CancellationToken ct = default)
+    public Task<DbWriteTx> BeginWriteAsync(ITenantContext caller, CancellationToken ct = default)
+    {
+        if (caller.TenantId == Guid.Empty || caller.UserId == Guid.Empty || string.IsNullOrWhiteSpace(caller.CompanyId))
+            throw ProblemException.Forbidden("membership_inactive", "Vínculo inválido.");
+        return BeginWriteAsync(caller.CompanyId, caller.UserId, ct, caller.TenantId);
+    }
+
+    public async Task<DbWriteTx> BeginWriteAsync(string tenantId, Guid actorId, CancellationToken ct = default, Guid? scope = null)
     {
         IDisposable? slot = null;
         if (!string.IsNullOrEmpty(tenantId))
@@ -131,6 +139,24 @@ public sealed class DbSession
         {
             conn = await DataSource.OpenConnectionAsync(ct);
             tx = await conn.BeginTransactionAsync(ct);
+            if (scope.HasValue || actorId != Guid.Empty)
+            {
+                await using var bind = new NpgsqlCommand("""
+                    select set_config('core.tenant_id', coalesce($1::uuid::text, ''), true),
+                           set_config('core.actor_id', $2::uuid::text, true)
+                    where $1 is null or exists (
+                        select 1 from public.company c
+                        join public.membership m on m.tenant_id = c.tenant_id
+                        where c.tenant_id = $1 and c.id = $3 and c.status = 'active' and c.deleted_at is null
+                          and m.user_id = $2 and m.status = 'active' and m.deleted_at is null
+                    )
+                    """, conn, tx);
+                bind.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)scope ?? DBNull.Value);
+                bind.Parameters.AddWithValue(actorId);
+                bind.Parameters.AddWithValue(tenantId);
+                if (await bind.ExecuteScalarAsync(ct) is null)
+                    throw ProblemException.Forbidden("membership_inactive", "Vínculo inválido.");
+            }
             return new DbWriteTx(conn, tx, slot, tenantId, actorId);
         }
         catch (TimeoutException)

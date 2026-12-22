@@ -215,8 +215,9 @@ public sealed class SocialTests(ApiFixture fixture)
         // A user of two companies: either owner turns it off, only the support on
         var second = await api.SignUp("Loja Dois Social");
         var token = await api.Invite(second, seller.Email, "seller");
-        (await api.Post($"/v1/auth/invitations/{token}/accept", new { password = TestApi.Password })).Expect(200);
+        var joined = (await api.Post($"/v1/auth/invitations/{token}/accept", new { password = TestApi.Password })).Expect(200);
         (await api.Post($"/v1/users/{member}/disable-social-login", null, owner)).Expect(200);
+        (await api.Get("/v1/auth/me", seller with { AccessToken = joined.S("accessToken") })).Expect(200);
         (await api.Post($"/v1/users/{member}/enable-social-login", null, owner)).Problem(403, "multi_company_user");
     }
 }

@@ -80,7 +80,6 @@ public static class PlatformTenantsUsersEndpoints
         HttpContext ctx,
         string id,
         DbSession db,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var caller = await PlatformShared.RequireOperatorAsync(ctx, db, ct);
@@ -124,7 +123,6 @@ public static class PlatformTenantsUsersEndpoints
             return true;
         }, ct);
 
-        accessCache.InvalidateTenant(id);
         var detail = await db.ReadGlobalAsync((conn, tok) => LoadCompanyDetailAsync(conn, id, tok), ct);
         return PlatformShared.JsonOk(detail);
     }
@@ -133,7 +131,6 @@ public static class PlatformTenantsUsersEndpoints
         HttpContext ctx,
         string id,
         DbSession db,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var caller = await PlatformShared.RequireOperatorAsync(ctx, db, ct);
@@ -161,7 +158,6 @@ public static class PlatformTenantsUsersEndpoints
             return true;
         }, ct);
 
-        accessCache.InvalidateTenant(id);
         var detail = await db.ReadGlobalAsync((conn, tok) => LoadCompanyDetailAsync(conn, id, tok), ct);
         return PlatformShared.JsonOk(detail);
     }
@@ -171,7 +167,6 @@ public static class PlatformTenantsUsersEndpoints
         string id,
         DbSession db,
         AppSettings settings,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var caller = await PlatformShared.RequireOperatorAsync(ctx, db, ct);
@@ -215,7 +210,6 @@ public static class PlatformTenantsUsersEndpoints
             return true;
         }, ct);
 
-        accessCache.InvalidateTenant(id);
         var detail = await db.ReadGlobalAsync((conn, tok) => LoadCompanyDetailAsync(conn, id, tok), ct);
         return PlatformShared.JsonOk(detail);
     }
@@ -288,7 +282,6 @@ public static class PlatformTenantsUsersEndpoints
         string id,
         DbSession db,
         AppSettings settings,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var caller = await PlatformShared.RequireOperatorAsync(ctx, db, ct);
@@ -339,7 +332,6 @@ public static class PlatformTenantsUsersEndpoints
             return true;
         }, ct);
 
-        accessCache.InvalidateTenant(id);
         var detail = await db.ReadGlobalAsync((conn, tok) => LoadCompanyDetailAsync(conn, id, tok), ct);
         return PlatformShared.JsonOk(detail);
     }
@@ -349,7 +341,6 @@ public static class PlatformTenantsUsersEndpoints
         string id,
         DbSession db,
         AppSettings settings,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var caller = await PlatformShared.RequireOperatorAsync(ctx, db, ct);
@@ -389,7 +380,6 @@ public static class PlatformTenantsUsersEndpoints
             return true;
         }, ct);
 
-        accessCache.InvalidateTenant(id);
         var detail = await db.ReadGlobalAsync((conn, tok) => LoadCompanyDetailAsync(conn, id, tok), ct);
         return PlatformShared.JsonOk(detail);
     }
@@ -399,7 +389,6 @@ public static class PlatformTenantsUsersEndpoints
         string id,
         DbSession db,
         AppSettings settings,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var caller = await PlatformShared.RequireOperatorAsync(ctx, db, ct);
@@ -447,7 +436,6 @@ public static class PlatformTenantsUsersEndpoints
             return true;
         }, ct);
 
-        accessCache.InvalidateTenant(id);
         var detail = await db.ReadGlobalAsync((conn, tok) => LoadCompanyDetailAsync(conn, id, tok), ct);
         return PlatformShared.JsonOk(detail);
     }
@@ -529,7 +517,6 @@ public static class PlatformTenantsUsersEndpoints
         HttpContext ctx,
         Guid id,
         DbSession db,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var caller = await PlatformShared.RequireOperatorAsync(ctx, db, ct);
@@ -559,7 +546,6 @@ public static class PlatformTenantsUsersEndpoints
             return true;
         }, ct);
 
-        accessCache.InvalidateTenant();
         var detail = await db.ReadGlobalAsync((conn, tok) => LoadUserDetailAsync(conn, id, tok), ct);
         return PlatformShared.JsonOk(detail);
     }
@@ -568,7 +554,6 @@ public static class PlatformTenantsUsersEndpoints
         HttpContext ctx,
         Guid id,
         DbSession db,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var caller = await PlatformShared.RequireOperatorAsync(ctx, db, ct);
@@ -589,7 +574,6 @@ public static class PlatformTenantsUsersEndpoints
             return true;
         }, ct);
 
-        accessCache.InvalidateTenant();
         var detail = await db.ReadGlobalAsync((conn, tok) => LoadUserDetailAsync(conn, id, tok), ct);
         return PlatformShared.JsonOk(detail);
     }
@@ -598,7 +582,6 @@ public static class PlatformTenantsUsersEndpoints
         HttpContext ctx,
         Guid id,
         DbSession db,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var caller = await PlatformShared.RequireOperatorAsync(ctx, db, ct);
@@ -615,7 +598,6 @@ public static class PlatformTenantsUsersEndpoints
             return true;
         }, ct);
 
-        accessCache.InvalidateTenant();
         var detail = await db.ReadGlobalAsync((conn, tok) => LoadUserDetailAsync(conn, id, tok), ct);
         return PlatformShared.JsonOk(detail);
     }
@@ -625,7 +607,6 @@ public static class PlatformTenantsUsersEndpoints
         Guid id,
         DbSession db,
         AppSettings settings,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var caller = await PlatformShared.RequireOperatorAsync(ctx, db, ct);
@@ -680,7 +661,6 @@ public static class PlatformTenantsUsersEndpoints
             return true;
         }, ct);
 
-        accessCache.InvalidateTenant();
         var detail = await db.ReadGlobalAsync((conn, tok) => LoadUserDetailAsync(conn, id, tok), ct);
         return PlatformShared.JsonOk(detail);
     }
@@ -690,18 +670,16 @@ public static class PlatformTenantsUsersEndpoints
         Guid id,
         DbSession db,
         AppSettings settings,
-        AccessCache accessCache,
         CancellationToken ct) =>
-        SetUserSocialLoginAsync(ctx, id, enable: false, db, settings, accessCache, ct);
+        SetUserSocialLoginAsync(ctx, id, enable: false, db, settings, ct);
 
     private static Task<IResult> EnableUserSocialLoginAsync(
         HttpContext ctx,
         Guid id,
         DbSession db,
         AppSettings settings,
-        AccessCache accessCache,
         CancellationToken ct) =>
-        SetUserSocialLoginAsync(ctx, id, enable: true, db, settings, accessCache, ct);
+        SetUserSocialLoginAsync(ctx, id, enable: true, db, settings, ct);
 
     private static async Task<IResult> SetUserSocialLoginAsync(
         HttpContext ctx,
@@ -709,7 +687,6 @@ public static class PlatformTenantsUsersEndpoints
         bool enable,
         DbSession db,
         AppSettings settings,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var caller = await PlatformShared.RequireOperatorAsync(ctx, db, ct);
@@ -802,7 +779,6 @@ public static class PlatformTenantsUsersEndpoints
             return true;
         }, ct);
 
-        accessCache.InvalidateTenant();
         var detail = await db.ReadGlobalAsync((conn, tok) => LoadUserDetailAsync(conn, id, tok), ct);
         return PlatformShared.JsonOk(detail);
     }

@@ -8,6 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("invoice_refund");
         table.ToTable("invoice_refund");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<Guid>("invoice_id").HasColumnType("uuid").IsRequired();
         table.Property<decimal>("amount").HasColumnType("numeric(12,2)").IsRequired();
@@ -19,5 +20,6 @@ internal static partial class Schema
         table.ToTable(t => t.HasCheckConstraint("ck_invoice_refund_amount", "(amount > (0)::numeric)"));
         table.HasIndex(new[] { "account_id" }, "ix_invoice_refund_account_id");
         table.HasIndex(new[] { "invoice_id" }, "ix_invoice_refund_invoice_id");
+        table.HasIndex(new[] { "tenant_id", "invoice_id" }, "ix_invoice_refund_scope");
     }
 }

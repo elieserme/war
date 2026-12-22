@@ -356,7 +356,7 @@ public static class FinanceEndpoints
         if (reason.Trim().Length > 1000)
             throw ProblemException.Invalid("reason", "máximo de 1000 caracteres");
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, TitleSpec, id, true, ct)
             ?? throw ProblemException.NotFound();
 
@@ -397,7 +397,7 @@ public static class FinanceEndpoints
         var today = TodayLocal();
         var (items, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            var where = new SqlQueryBuilder(" where i.tenant_id = ").BindTenant(caller.CompanyId);
+            var where = new SqlQueryBuilder(" where i.tenant_id = ").BindTenant(caller);
             if (!string.IsNullOrEmpty(kind)) where.Push(" and t.kind = ").Bind(kind);
             if (!string.IsNullOrEmpty(status)) where.Push(" and i.status = ").Bind(status);
             if (!string.IsNullOrEmpty(sourceType)) where.Push(" and t.source_type = ").Bind(sourceType);
@@ -476,7 +476,7 @@ public static class FinanceEndpoints
             paidAt = d;
         }
 
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             var touchedTitles = new Dictionary<Guid, CrudRecord>();
             await SettleInstallmentInTxAsync(tx, id, accountId, amount, interest, fine, discount, fee, paidAt, paymentMethodId, string.Empty, touchedTitles, ct);
@@ -538,7 +538,7 @@ public static class FinanceEndpoints
         }
 
         var settledIds = new List<Guid>(itemsList.Count);
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             var touchedTitles = new Dictionary<Guid, CrudRecord>();
             foreach (var it in itemsList)
@@ -756,7 +756,7 @@ public static class FinanceEndpoints
 
         var (items, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            var where = new SqlQueryBuilder(" where tenant_id = ").BindTenant(caller.CompanyId);
+            var where = new SqlQueryBuilder(" where tenant_id = ").BindTenant(caller);
             if (accountId.HasValue) where.Push(" and account_id = ").Bind(accountId.Value);
             if (!string.IsNullOrEmpty(direction)) where.Push(" and direction = ").Bind(direction);
             if (!string.IsNullOrEmpty(kind)) where.Push(" and kind = ").Bind(kind);
@@ -803,7 +803,7 @@ public static class FinanceEndpoints
         if (string.IsNullOrWhiteSpace(req.Description)) throw ProblemException.Invalid("description", "não deve estar em branco");
 
         Guid id;
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             if (req.CategoryId.HasValue)
                 await RequireCategoryKindAsync(tx, req.CategoryId.Value, req.Direction == FinanceLedgerService.Credit ? "income" : "expense", "categoryId", ct);
@@ -832,7 +832,7 @@ public static class FinanceEndpoints
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "financial_transactions.reverse", ct);
         Guid reversalId;
 
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             Guid accountId;
             string direction, description, kind;

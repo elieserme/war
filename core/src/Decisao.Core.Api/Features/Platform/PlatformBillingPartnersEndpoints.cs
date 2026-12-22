@@ -182,7 +182,6 @@ public static partial class PlatformBillingPartnersEndpoints
         Guid id,
         DbSession db,
         AppSettings settings,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var caller = await PlatformShared.RequireOperatorAsync(ctx, db, ct);
@@ -240,7 +239,6 @@ public static partial class PlatformBillingPartnersEndpoints
             return company;
         }, ct);
 
-        accessCache.InvalidateTenant(companyId);
         var detail = await db.ReadGlobalAsync((conn, tok) => PlatformBillingLogic.LoadInvoiceDetailAsync(conn, id, tok), ct);
         return PlatformShared.JsonOk(detail);
     }
@@ -250,7 +248,6 @@ public static partial class PlatformBillingPartnersEndpoints
         Guid id,
         DbSession db,
         AppSettings settings,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var caller = await PlatformShared.RequireOperatorAsync(ctx, db, ct);
@@ -300,7 +297,6 @@ public static partial class PlatformBillingPartnersEndpoints
             return company;
         }, ct);
 
-        accessCache.InvalidateTenant(companyId);
         var detail = await db.ReadGlobalAsync((conn, tok) => PlatformBillingLogic.LoadInvoiceDetailAsync(conn, id, tok), ct);
         return PlatformShared.JsonOk(detail);
     }
@@ -325,7 +321,6 @@ public static partial class PlatformBillingPartnersEndpoints
         DbSession db,
         AppSettings settings,
         IHttpClientFactory httpFactory,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var caller = await PlatformShared.RequireOperatorAsync(ctx, db, ct);
@@ -431,7 +426,6 @@ public static partial class PlatformBillingPartnersEndpoints
             return company;
         }, ct);
 
-        accessCache.InvalidateTenant(companyId);
         var detail = await db.ReadGlobalAsync((conn, tok) => PlatformBillingLogic.LoadInvoiceDetailAsync(conn, id, tok), ct);
         return PlatformShared.JsonOk(detail);
     }

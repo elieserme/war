@@ -712,7 +712,7 @@ public static class ReportsEndpoints
             left join product_category c on c.tenant_id = p.tenant_id and c.id = p.category_id
             left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
             where p.tenant_id = 
-            """).BindTenant(caller.CompanyId);
+            """).BindTenant(caller);
 
         if (categoryId.HasValue)
         {
@@ -732,7 +732,7 @@ public static class ReportsEndpoints
                 from stock_balance b
                 join warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id
                 where b.tenant_id = 
-                """).BindTenant(caller.CompanyId);
+                """).BindTenant(caller);
             if (storeId.HasValue) sqb.Push(" and w.store_id = ").Bind(storeId.Value);
             else if (caller.HasStoreRestriction) sqb.Push(" and w.store_id = any(").Bind(caller.Access.StoreIds).Push(")");
             sqb.Push(" group by b.product_id");
@@ -817,7 +817,7 @@ public static class ReportsEndpoints
             join warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id
             left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
             where b.tenant_id = 
-            """).BindTenant(caller.CompanyId);
+            """).BindTenant(caller);
 
         if (warehouseId.HasValue) qb.Push(" and b.warehouse_id = ").Bind(warehouseId.Value);
         if (caller.HasStoreRestriction) qb.Push(" and w.store_id = any(").Bind(caller.Access.StoreIds).Push(")");
@@ -870,7 +870,7 @@ public static class ReportsEndpoints
             left join product_category c on c.tenant_id = p.tenant_id and c.id = p.category_id
             left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
             where b.tenant_id = 
-            """).BindTenant(caller.CompanyId).Push(" and b.quantity > 0");
+            """).BindTenant(caller).Push(" and b.quantity > 0");
 
         if (warehouseId.HasValue) qb.Push(" and b.warehouse_id = ").Bind(warehouseId.Value);
         if (caller.HasStoreRestriction) qb.Push(" and w.store_id = any(").Bind(caller.Access.StoreIds).Push(")");
@@ -924,7 +924,7 @@ public static class ReportsEndpoints
             join product p on p.tenant_id = m.tenant_id and p.id = m.product_id
             join warehouse w on w.tenant_id = m.tenant_id and w.id = m.warehouse_id
             where m.tenant_id = 
-            """).BindTenant(caller.CompanyId)
+            """).BindTenant(caller)
               .Push(" and m.occurred_at >= ").Bind(startTs)
               .Push(" and m.occurred_at < ").Bind(endTs);
 
@@ -968,7 +968,7 @@ public static class ReportsEndpoints
             select distinct on (product_id, warehouse_id) product_id, warehouse_id, balance_after
             from stock_movement
             where tenant_id = 
-            """).BindTenant(caller.CompanyId).Push(" and occurred_at < ").Bind(startTs);
+            """).BindTenant(caller).Push(" and occurred_at < ").Bind(startTs);
         if (productId.HasValue) obQb.Push(" and product_id = ").Bind(productId.Value);
         if (warehouseId.HasValue) obQb.Push(" and warehouse_id = ").Bind(warehouseId.Value);
         obQb.Push(" order by product_id, warehouse_id, occurred_at desc, id desc");
@@ -1057,7 +1057,7 @@ public static class ReportsEndpoints
             from product p
             left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
             where p.tenant_id = 
-            """).BindTenant(caller.CompanyId)
+            """).BindTenant(caller)
               .Push(" and p.active and p.controls_stock and p.kind = 'product' and p.min_stock > 0 order by p.name limit 20000");
 
         var rows = new List<Dictionary<string, string?>>();
@@ -1162,7 +1162,7 @@ public static class ReportsEndpoints
             join sales_order_item i on i.tenant_id = o.tenant_id and i.sales_order_id = o.id
             join product p on p.tenant_id = i.tenant_id and p.id = i.product_id
             where o.tenant_id = 
-            """).BindTenant(caller.CompanyId)
+            """).BindTenant(caller)
               .Push(" and o.status = 'completed' and o.completed_at >= ").Bind(startTs)
               .Push(" and o.completed_at < ").Bind(endTs);
 
@@ -1192,7 +1192,7 @@ public static class ReportsEndpoints
         if (includeZero)
         {
             var zeroQb = new SqlQueryBuilder("select p.id, p.sku, p.name from product p where p.tenant_id = ")
-                .BindTenant(caller.CompanyId).Push(" and p.active");
+                .BindTenant(caller).Push(" and p.active");
             if (categoryId.HasValue)
             {
                 zeroQb.Push(" and p.category_id in ");
@@ -1315,7 +1315,7 @@ public static class ReportsEndpoints
                 join product p on p.tenant_id = i.tenant_id and p.id = i.product_id
                 left join product_category c on c.tenant_id = p.tenant_id and c.id = p.category_id
                 where o.tenant_id = 
-                """).BindTenant(caller.CompanyId).Push(" and o.status = 'completed'");
+                """).BindTenant(caller).Push(" and o.status = 'completed'");
             AppendSalesScope(qb);
             qb.Push(" group by " + grpKey);
 
@@ -1332,7 +1332,7 @@ public static class ReportsEndpoints
                 join sales_order_payment pay on pay.tenant_id = o.tenant_id and pay.sales_order_id = o.id
                 join payment_method m on m.tenant_id = pay.tenant_id and m.id = pay.payment_method_id
                 where o.tenant_id = 
-                """).BindTenant(caller.CompanyId).Push(" and o.status = 'completed'");
+                """).BindTenant(caller).Push(" and o.status = 'completed'");
             AppendSalesScope(qb);
             qb.Push(" group by m.id, m.name");
 
@@ -1349,7 +1349,7 @@ public static class ReportsEndpoints
                 from sales_order o
                 left join custom_user u on u.id = o.seller_id
                 where o.tenant_id = 
-                """).BindTenant(caller.CompanyId).Push(" and o.status = 'completed'");
+                """).BindTenant(caller).Push(" and o.status = 'completed'");
             AppendSalesScope(qb);
 
             var agg = new Dictionary<string, (string Label, long Count, decimal Total, decimal Cost)>(StringComparer.Ordinal);
@@ -1433,7 +1433,7 @@ public static class ReportsEndpoints
             from sales_order o
             left join custom_user u on u.id = o.seller_id
             where o.tenant_id = 
-            """).BindTenant(caller.CompanyId)
+            """).BindTenant(caller)
               .Push(" and o.issue_date >= ").Bind(from)
               .Push(" and o.issue_date <= ").Bind(to);
 
@@ -1547,7 +1547,7 @@ public static class ReportsEndpoints
             from sales_order o
             join sales_order_item i on i.tenant_id = o.tenant_id and i.sales_order_id = o.id
             where o.tenant_id = 
-            """).BindTenant(caller.CompanyId)
+            """).BindTenant(caller)
               .Push(" and o.status = 'completed' and o.seller_id is not null and o.completed_at >= ").Bind(startTs)
               .Push(" and o.completed_at < ").Bind(endTs);
         if (sellerFilter.HasValue) sQb.Push(" and o.seller_id = ").Bind(sellerFilter.Value);
@@ -1573,7 +1573,7 @@ public static class ReportsEndpoints
             from service_order o
             join service_order_item i on i.tenant_id = o.tenant_id and i.service_order_id = o.id
             where o.tenant_id = 
-            """).BindTenant(caller.CompanyId)
+            """).BindTenant(caller)
               .Push(" and o.status = 'delivered' and i.kind = 'service' and coalesce(i.technician_id, o.technician_id) is not null")
               .Push(" and o.delivered_at >= ").Bind(startTs)
               .Push(" and o.delivered_at < ").Bind(endTs);
@@ -1627,7 +1627,7 @@ public static class ReportsEndpoints
             select o.status, count(*), coalesce(sum(o.total), 0)
             from service_order o
             where o.tenant_id = 
-            """).BindTenant(caller.CompanyId)
+            """).BindTenant(caller)
               .Push(" and o.opened_at >= ").Bind(startTs)
               .Push(" and o.opened_at < ").Bind(endTs);
 
@@ -1679,7 +1679,7 @@ public static class ReportsEndpoints
             join financial_installment i on i.tenant_id = t.tenant_id and i.title_id = t.id
             left join partner p on p.tenant_id = t.tenant_id and p.id = t.partner_id
             where t.tenant_id = 
-            """).BindTenant(caller.CompanyId)
+            """).BindTenant(caller)
               .Push(" and i.due_date >= ").Bind(from)
               .Push(" and i.due_date <= ").Bind(to);
 
@@ -1730,7 +1730,7 @@ public static class ReportsEndpoints
             throw ProblemException.Invalid("mode", "Use realized ou projected.");
 
         var openQb = new SqlQueryBuilder("select coalesce(sum(a.opening_balance), 0) from financial_account a where a.tenant_id = ")
-            .BindTenant(caller.CompanyId);
+            .BindTenant(caller);
         if (accountId.HasValue) openQb.Push(" and a.id = ").Bind(accountId.Value);
 
         decimal opening;
@@ -1741,7 +1741,7 @@ public static class ReportsEndpoints
             select coalesce(sum(case when t.direction = 'credit' then t.amount else -t.amount end), 0)
             from financial_transaction t
             where t.tenant_id = 
-            """).BindTenant(caller.CompanyId).Push(" and t.transaction_date < ").Bind(from);
+            """).BindTenant(caller).Push(" and t.transaction_date < ").Bind(from);
         if (accountId.HasValue) beforeQb.Push(" and t.account_id = ").Bind(accountId.Value);
         else beforeQb.Push(" and t.kind <> 'transfer'");
 
@@ -1761,7 +1761,7 @@ public static class ReportsEndpoints
                    sum(case when t.direction = 'debit' then t.amount else 0 end)
             from financial_transaction t
             where t.tenant_id = 
-            """).BindTenant(caller.CompanyId)
+            """).BindTenant(caller)
               .Push(" and t.transaction_date >= ").Bind(from)
               .Push(" and t.transaction_date <= ").Bind(to);
         if (accountId.HasValue) periodQb.Push(" and t.account_id = ").Bind(accountId.Value);

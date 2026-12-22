@@ -108,7 +108,7 @@ public static class CashSessionsEndpoints
 
         var (items, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            var where = new SqlQueryBuilder(" where tenant_id = ").BindTenant(caller.CompanyId);
+            var where = new SqlQueryBuilder(" where tenant_id = ").BindTenant(caller);
             if (storeId.HasValue) where.Push(" and store_id = ").Bind(storeId.Value);
             if (!string.IsNullOrEmpty(status)) where.Push(" and status = ").Bind(status);
             if (operatorId.HasValue) where.Push(" and operator_id = ").Bind(operatorId.Value);
@@ -188,7 +188,7 @@ public static class CashSessionsEndpoints
         caller.RequireStoreAccess(req.StoreId.Value);
 
         var id = Guid.CreateVersion7();
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             await using (var dup = tx.CreateCommand("select exists (select 1 from cash_session where tenant_id = public.core_tenant($1) and store_id = $2 and operator_id = $3 and status = 'open')"))
             {
@@ -248,7 +248,7 @@ public static class CashSessionsEndpoints
             throw ProblemException.Invalid("amount", "O valor deve ser maior que zero.");
 
         Guid txId;
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             Guid accountId, storeId, operatorId;
             string status;
@@ -324,7 +324,7 @@ public static class CashSessionsEndpoints
         if (declaredVal is null || declaredVal < 0m)
             throw ProblemException.Invalid("closingAmountDeclared", "Informe o valor conferido (>= 0).");
 
-        await using (var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct))
+        await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             Guid accountId, storeId, operatorId;
             string status;

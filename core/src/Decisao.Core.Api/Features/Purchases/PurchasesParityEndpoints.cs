@@ -248,7 +248,7 @@ public static partial class PurchasesParityEndpoints
 
         var note = ParseNfeDocument(req.Xml);
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
 
         // Duplicate NF-e key check
         await using (var dupCmd = tx.CreateCommand(

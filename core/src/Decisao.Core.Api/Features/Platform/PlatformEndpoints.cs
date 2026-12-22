@@ -306,7 +306,6 @@ public static class PlatformEndpoints
         string id,
         SuspendCompanyRequest req,
         DbSession db,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var operatorId = await RequirePlatformOperatorAsync(ctx, db, ct);
@@ -328,7 +327,6 @@ public static class PlatformEndpoints
             return true;
         }, ct);
 
-        accessCache.InvalidateTenant(id);
         return Results.NoContent();
     }
 
@@ -336,7 +334,6 @@ public static class PlatformEndpoints
         HttpContext ctx,
         string id,
         DbSession db,
-        AccessCache accessCache,
         CancellationToken ct)
     {
         var operatorId = await RequirePlatformOperatorAsync(ctx, db, ct);
@@ -357,7 +354,6 @@ public static class PlatformEndpoints
             return true;
         }, ct);
 
-        accessCache.InvalidateTenant(id);
         return Results.NoContent();
     }
 

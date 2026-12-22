@@ -222,7 +222,7 @@ public static partial class ServiceOrdersEndpoints
                     qb.Push(" and o.store_id = any(").Bind(caller.Access.StoreIds).Push(")");
             }
 
-            var countsQ = new SqlQueryBuilder("select o.status, count(*) from service_order o where o.tenant_id = ").BindTenant(caller.CompanyId);
+            var countsQ = new SqlQueryBuilder("select o.status, count(*) from service_order o where o.tenant_id = ").BindTenant(caller);
             ApplyScope(countsQ);
             countsQ.Push(" group by o.status");
 
@@ -242,7 +242,7 @@ public static partial class ServiceOrdersEndpoints
                     from service_order o
                     left join partner p on p.tenant_id = o.tenant_id and p.id = o.customer_id
                     where o.tenant_id = 
-                """).BindTenant(caller.CompanyId);
+                """).BindTenant(caller);
             ApplyScope(cardsQ);
             cardsQ.Push(") ranked where position <= 50 order by promised_at is null, promised_at, number");
 
@@ -287,7 +287,7 @@ public static partial class ServiceOrdersEndpoints
         if (string.IsNullOrWhiteSpace(techRaw) || !Guid.TryParse(techRaw, out var technicianId))
             throw ProblemException.Invalid("technicianId", "não deve ser nulo");
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, OrderSpec, id, true, ct)
             ?? throw ProblemException.NotFound();
 
@@ -324,7 +324,7 @@ public static partial class ServiceOrdersEndpoints
             return await CancelInternalAsync(ctx, id, string.IsNullOrWhiteSpace(notes) ? "Cancelada" : notes.Trim(), caller, db, ct);
 
         caller.Require("service_orders.update");
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await FindVisibleForUpdateAsync(tx, caller, id, ct);
         var from = existing.GetString("status") ?? string.Empty;
         if (!AllowedTransitions(from).Contains(to!, StringComparer.Ordinal))
@@ -385,7 +385,7 @@ public static partial class ServiceOrdersEndpoints
             errors.Add("channel", "formato inválido");
         errors.ThrowIfAny();
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await FindVisibleForUpdateAsync(tx, caller, id, ct);
         var current = existing.GetString("status") ?? string.Empty;
         if (current != "awaiting_approval")
@@ -438,7 +438,7 @@ public static partial class ServiceOrdersEndpoints
             errors.Add("warrantyDays", "deve estar entre 0 e 3650");
         errors.ThrowIfAny();
 
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await FindVisibleForUpdateAsync(tx, caller, id, ct);
 
         var current = existing.GetString("status") ?? string.Empty;
@@ -566,7 +566,7 @@ public static partial class ServiceOrdersEndpoints
         string? previousSigKey = null;
         try
         {
-            await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+            await using var tx = await db.BeginWriteAsync(caller, ct);
             var existing = await FindVisibleForUpdateAsync(tx, caller, id, ct);
             var current = existing.GetString("status") ?? string.Empty;
             if (current != "completed")
@@ -850,7 +850,7 @@ public static partial class ServiceOrdersEndpoints
     private static async Task<IResult> CancelInternalAsync(HttpContext ctx, Guid id, string reason, CallerContext caller, DbSession db, CancellationToken ct)
     {
         caller.Require("service_orders.cancel");
-        await using var tx = await db.BeginWriteAsync(caller.CompanyId, caller.UserId, ct);
+        await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await FindVisibleForUpdateAsync(tx, caller, id, ct);
         var current = existing.GetString("status") ?? string.Empty;
         if (current is "delivered" or "cancelled")

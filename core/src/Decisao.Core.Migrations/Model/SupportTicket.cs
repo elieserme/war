@@ -8,6 +8,7 @@ internal static partial class Schema
     {
         var table = model.Entity("support_ticket");
         table.ToTable("support_ticket");
+        table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
         table.Property<Guid>("id").HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         table.Property<long>("number").HasColumnType("bigint").IsRequired().UseIdentityAlwaysColumn();
         table.Property<string>("company_id").HasColumnType("character varying(14)").IsRequired();
@@ -32,5 +33,6 @@ internal static partial class Schema
         table.HasIndex(new[] { "status", "last_message_at" }, "ix_support_ticket_status");
         table.HasIndex(new[] { "user_id" }, "ix_support_ticket_user_id");
         table.HasIndex(new[] { "number" }, "uq_support_ticket_number").IsUnique();
+        table.HasIndex(new[] { "tenant_id", "company_id" }, "ix_support_ticket_scope");
     }
 }
