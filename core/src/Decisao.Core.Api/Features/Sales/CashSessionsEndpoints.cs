@@ -39,7 +39,9 @@ public sealed record PendingDeviceItem(
     [property: JsonPropertyName("id")] Guid Id,
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("platform")] string Platform,
-    [property: JsonPropertyName("pending")] int Pending);
+    [property: JsonPropertyName("pending")] int Pending,
+    [property: JsonPropertyName("number")] int Number,
+    [property: JsonPropertyName("lastSeenAt")] DateTimeOffset LastSeenAt);
 
 public sealed record CashSessionSummaryResponse(
     [property: JsonPropertyName("id")] Guid Id,
@@ -446,7 +448,7 @@ public static class CashSessionsEndpoints
 
         var pendingDevices = new List<PendingDeviceItem>();
         await using (var devCmd = new NpgsqlCommand("""
-            select id, coalesce(name, ''), platform, pending
+            select id, coalesce(name, ''), platform, pending, number, last_seen_at
             from sync_device
             where tenant_id = public.core_tenant($1) and user_id = $2 and revoked_at is null and pending > 0
             order by number, id
@@ -456,7 +458,7 @@ public static class CashSessionsEndpoints
             devCmd.Parameters.AddWithValue(operatorId);
             await using var r = await devCmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
-                pendingDevices.Add(new PendingDeviceItem(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3)));
+                pendingDevices.Add(new PendingDeviceItem(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4), r.GetFieldValue<DateTimeOffset>(5)));
         }
 
         var expected = FinanceLedgerService.Scale2(openingAmount + cashSales + supplies - withdrawals);

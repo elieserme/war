@@ -307,7 +307,7 @@ public static class GenericCrudEngine
             var queryParams = ExtractQueryParams(ctx.Request.Query);
             var filterCols = spec.FilterColumnsFor(caller);
 
-            var where = new SqlQueryBuilder(" where tenant_id = ").BindTenant(caller.CompanyId);
+            var where = new SqlQueryBuilder(" where tenant_id = ").BindTenant(caller);
             ApplyStoreScope(caller, spec, where);
             spec.Hooks.Scope(caller, where);
             where.ApplyFilters(filterCols, queryParams, spec.SearchSqlColumns(), spec.ExtraFilterParams);
@@ -420,7 +420,7 @@ public static class GenericCrudEngine
         group.MapGet("/count", async (HttpContext ctx, DbSession db, CancellationToken ct) =>
         {
             var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, spec.ActionPermission("read"), ct);
-            var where = new SqlQueryBuilder($"select count(*) from {spec.Table} where tenant_id = ").BindTenant(caller.CompanyId);
+            var where = new SqlQueryBuilder($"select count(*) from {spec.Table} where tenant_id = ").BindTenant(caller);
             ApplyStoreScope(caller, spec, where);
             spec.Hooks.Scope(caller, where);
 
@@ -439,7 +439,7 @@ public static class GenericCrudEngine
             var queryParams = ExtractQueryParams(ctx.Request.Query);
             var filterCols = spec.FilterColumnsFor(caller);
 
-            var where = new SqlQueryBuilder(" where tenant_id = ").BindTenant(caller.CompanyId);
+            var where = new SqlQueryBuilder(" where tenant_id = ").BindTenant(caller);
             ApplyStoreScope(caller, spec, where);
             spec.Hooks.Scope(caller, where);
             where.ApplyFilters(filterCols, queryParams, spec.SearchSqlColumns(), spec.ExtraFilterParams);
@@ -526,7 +526,7 @@ public static class GenericCrudEngine
                             ar.revision_id, ar.rev_type, ar.entity_id, ar.data, rev."timestamp", rev.user_id
                         from public.audit_record ar
                         join public.audit_revision rev on rev.tenant_id = ar.tenant_id and rev.id = ar.revision_id
-                        where ar.tenant_id = public.core_tenant($1) and ar.entity_type = $2
+                        where ar.tenant_id = $1 and ar.entity_type = $2
                         order by ar.entity_id, ar.revision_id desc
                     )
                     """;
@@ -534,7 +534,7 @@ public static class GenericCrudEngine
                 await using var listCmd = new NpgsqlCommand(
                     baseCte + " select revision_id, rev_type, \"timestamp\", user_id, data from latest where rev_type = 2 order by revision_id desc, entity_id desc",
                     conn);
-                listCmd.Parameters.AddWithValue(caller.CompanyId);
+                listCmd.Parameters.AddWithValue(caller.TenantId);
                 listCmd.Parameters.AddWithValue(spec.Entity);
 
                 var visible = new List<JsonObject>();
@@ -600,10 +600,10 @@ public static class GenericCrudEngine
                     select ar.revision_id, ar.rev_type, rev."timestamp", rev.user_id, ar.data
                     from public.audit_record ar
                     join public.audit_revision rev on rev.tenant_id = ar.tenant_id and rev.id = ar.revision_id
-                    where ar.tenant_id = public.core_tenant($1) and ar.entity_type = $2 and ar.entity_id = $3
+                    where ar.tenant_id = $1 and ar.entity_type = $2 and ar.entity_id = $3
                     order by ar.revision_id asc
                     """, conn);
-                cmd.Parameters.AddWithValue(caller.CompanyId);
+                cmd.Parameters.AddWithValue(caller.TenantId);
                 cmd.Parameters.AddWithValue(spec.Entity);
                 cmd.Parameters.AddWithValue(uuid);
 
@@ -791,11 +791,11 @@ public static class GenericCrudEngine
             await using var cmd = tx.CreateCommand("""
                 select rev_type, data
                 from public.audit_record
-                where tenant_id = public.core_tenant($1) and entity_type = $2 and entity_id = $3
+                where tenant_id = $1 and entity_type = $2 and entity_id = $3
                 order by revision_id desc
                 limit 1
                 """);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
+            cmd.Parameters.AddWithValue(caller.TenantId);
             cmd.Parameters.AddWithValue(spec.Entity);
             cmd.Parameters.AddWithValue(uuid);
 
@@ -974,7 +974,7 @@ public static class GenericCrudEngine
             var beforeJson = BuildSnapshotJson(existing);
             var afterJson = BuildSnapshotJson(record);
             if (!string.Equals(beforeJson, afterJson, StringComparison.Ordinal))
-                await tx.AuditAsync(spec.Entity, id, AuditRevType.Update, afterJson, ct);
+                await tx.AuditAsync(spec.Entity, id, AuditRevType.Update, afterJson, ct, beforeJson);
         }
         catch (PostgresException pg) when (pg.SqlState.StartsWith("23", StringComparison.Ordinal))
         {

@@ -11,7 +11,9 @@ public sealed record MembershipAccess(
     bool ReadOnly,
     string[] Roles,
     HashSet<string> Permissions,
-    Guid[] StoreIds)
+    Guid[] StoreIds,
+    Guid TenantId = default,
+    Guid UserId = default)
 {
     public string[] VisiblePermissions()
     {
@@ -22,14 +24,21 @@ public sealed record MembershipAccess(
     }
 }
 
+public interface ITenantContext
+{
+    Guid TenantId { get; }
+    Guid UserId { get; }
+}
+
 public sealed record CallerContext(
     Guid UserId,
     string Email,
     string CompanyId,
     Guid MembershipId,
     Guid? SessionId,
-    MembershipAccess Access)
+    MembershipAccess Access) : ITenantContext
 {
+    public Guid TenantId => Access.TenantId;
     public const string HttpItemKey = "Decisao.Caller";
 
     public bool Can(string permission) => Access.Owner || Access.Permissions.Contains(permission);
@@ -57,7 +66,7 @@ public sealed record CallerContext(
     {
         if (storeId is null || !HasStoreRestriction) return;
         if (!Access.StoreIds.Contains(storeId.Value))
-            throw ProblemException.Forbidden("forbidden", "Sem acesso a esta loja.");
+            throw ProblemException.Forbidden("store_forbidden", "Sem acesso a esta loja.");
     }
 }
 
@@ -105,6 +114,7 @@ public sealed class AccessCache
         var active = false;
         var readOnly = false;
         var found = false;
+        Guid tenantId = default, userId = default;
         var roles = new List<string>();
         var perms = new HashSet<string>(StringComparer.Ordinal);
         var stores = new List<Guid>();
@@ -113,9 +123,10 @@ public sealed class AccessCache
 
         var cmdStatus = new NpgsqlBatchCommand("""
             select m.status = 'active' and c.status = 'active' and u.blocked_at is null,
-                   coalesce((select s.status = 'read_only' from public.subscription s where s.company_id = c.id), false)
+                   coalesce((select s.status = 'read_only' from public.subscription s where s.company_id = c.id), false),
+                   m.tenant_id, m.user_id
             from membership m, public.company c, public.custom_user u
-            where m.tenant_id = public.core_tenant($2) and m.id = $1 and c.tenant_id = m.tenant_id and u.id = m.user_id
+            where m.tenant_id = public.core_tenant($2) and m.id = $1 and m.deleted_at is null and c.tenant_id = m.tenant_id and u.id = m.user_id
             """);
         cmdStatus.Parameters.AddWithValue(membershipId);
         cmdStatus.Parameters.AddWithValue(companyId);
@@ -159,6 +170,8 @@ public sealed class AccessCache
                 found = true;
                 active = reader.GetBoolean(0);
                 readOnly = reader.GetBoolean(1);
+                tenantId = reader.GetGuid(2);
+                userId = reader.GetGuid(3);
             }
 
             await reader.NextResultAsync(ct);
@@ -178,7 +191,7 @@ public sealed class AccessCache
             return new MembershipAccess(false, false, false, [], [], []);
 
         var isOwner = roles.Contains("owner", StringComparer.Ordinal);
-        return new MembershipAccess(active, isOwner, readOnly, [.. roles], perms, [.. stores]);
+        return new MembershipAccess(active, isOwner, readOnly, [.. roles], perms, [.. stores], tenantId, userId);
     }
 }
 
@@ -209,7 +222,7 @@ public static class AuthHelpers
         var cache = context.RequestServices.GetRequiredService<AccessCache>();
         var db = context.RequestServices.GetRequiredService<DbSession>();
         var access = await cache.LoadAsync(db, claims.CompanyId, claims.MembershipId.Value, ct);
-        if (!access.Active)
+        if (!access.Active || access.UserId != claims.UserId || access.TenantId == Guid.Empty)
             throw ProblemException.Forbidden("membership_inactive", "O acesso a esta empresa está suspenso.");
 
         var caller = new CallerContext(claims.UserId, claims.Email, claims.CompanyId, claims.MembershipId.Value, claims.SessionId, access);

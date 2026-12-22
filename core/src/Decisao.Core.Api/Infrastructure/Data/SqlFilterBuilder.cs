@@ -47,6 +47,8 @@ public sealed class SqlQueryBuilder
         return this;
     }
 
+    public SqlQueryBuilder BindTenant(Decisao.Core.Api.Infrastructure.Security.ITenantContext tenant) => Bind(tenant.TenantId);
+
     public SqlQueryBuilder BindTenant(string companyId) =>
         Push("public.core_tenant(").Bind(companyId).Push(")");
 
