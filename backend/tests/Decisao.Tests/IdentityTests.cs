@@ -30,6 +30,23 @@ public sealed partial class IdentityTests(Database db) : IClassFixture<Database>
         user = new { name = "Teste", email = Email(doc), password = Password, acceptTerms = true }
     };
 
+    [Fact]
+    public async Task HealthProbesDistinguishProcessAndDatabaseAvailability()
+    {
+        using var client = Client();
+        using var live = await client.GetAsync("/health/live");
+        Assert.Equal(System.Net.HttpStatusCode.OK, live.StatusCode);
+        Assert.Empty(await live.Content.ReadAsStringAsync());
+        Assert.Empty(await client.GetStringAsync("/health/ready"));
+
+        using var offline = app.WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:App",
+            "Host=127.0.0.1;Port=1;Database=unavailable;Username=test;Timeout=1;Pooling=false"));
+        using var probe = offline.CreateClient();
+        Assert.Empty(await probe.GetStringAsync("/health/live"));
+        using var ready = await probe.GetAsync("/health/ready");
+        Assert.Equal(System.Net.HttpStatusCode.ServiceUnavailable, ready.StatusCode);
+    }
+
     /// <summary>Creates a client bound to the test application.</summary>
     private HttpClient Client()
     {

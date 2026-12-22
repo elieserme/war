@@ -6,7 +6,7 @@
 
 | Área | Escolha | Critério de revisão |
 |---|---|---|
-| Servidor | C# 15, .NET e ASP.NET Core 11, JIT, FastEndpoints | Reaproveitar a base com EF e manter os clientes |
+| Servidor | C# 15, .NET e ASP.NET Core 11, JIT, Minimal APIs | Reaproveitar a base com EF e manter os clientes |
 | Persistência | PostgreSQL 18, EF Core 11 Code First e Npgsql 11 | Uma autoridade de migrations no novo banco |
 | Consultas | Projeção LINQ, SQL parametrizado e Npgsql | Adotar Dapper apenas se simplificar uma consulta medida |
 | Integrações | Worker, outbox e armazenamento compatível com S3 | Recuperar após interrupção sem duplicar efeitos |
