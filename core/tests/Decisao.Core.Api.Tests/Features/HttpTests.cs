@@ -68,10 +68,16 @@ public sealed class HttpTests(ApiFixture fixture)
         var reply = await Get("/openapi/v1.json", encoding ?? "identity");
         Assert.Equal(200, reply.Status);
         Assert.Equal(encoding, reply.Header("Content-Encoding"));
-        var document = JsonNode.Parse(Decompress(encoding, reply.Bytes))!;
+        var plain = Decompress(encoding, reply.Bytes);
+        var document = JsonNode.Parse(plain)!;
         Assert.Equal("/", (string?)document["servers"]![0]!["url"]);
         if (encoding is not null)
-            Assert.True(reply.Bytes.Length < 45_000, $"{encoding}: {reply.Bytes.Length} bytes");
+        {
+            var identity = await Get("/openapi/v1.json", "identity");
+            Assert.Equal(identity.Bytes, plain);
+            var limit = encoding == "gzip" ? Math.Min(60_000, plain.Length * 8 / 100) : 45_000;
+            Assert.True(reply.Bytes.Length < limit, $"{encoding}: {reply.Bytes.Length} bytes");
+        }
     }
 
     [Fact]
