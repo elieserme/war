@@ -28,6 +28,7 @@ import { formatCnpj, formatDateTime, formatInteger, roleLabel, SUBSCRIPTION_STAT
 import { type Invoice, InvoiceTable } from "./Invoices";
 import { NewTicketDialog } from "./Support";
 import { CompanyPartner } from "./Partners";
+import { CompanyGroup } from "./CompanyGroup";
 import { type Subscription, SubscriptionChip, SubscriptionSection } from "./SubscriptionSection";
 import { useDebounced, useLoad } from "../useLoad";
 
@@ -173,7 +174,7 @@ export const CompanyShow = () => {
       </Button>
       {loading && !data && <LinearProgress />}
       {error && <Alert severity="error">{error}</Alert>}
-      {data && (
+      {data && data.id === id && (
         <>
           <PageHeader
             title={data.tradeName}
@@ -203,6 +204,7 @@ export const CompanyShow = () => {
               Bloqueada em {formatDateTime(data.blockedAt)}: {data.blockedReason}
             </Alert>
           )}
+          <CompanyGroup key={data.id + data.status} id={data.id} refresh={reload} />
           <Section title="Empresa">
             <FieldGrid>
               <Field label="Situação"><StatusChip status={data.status} /></Field>
