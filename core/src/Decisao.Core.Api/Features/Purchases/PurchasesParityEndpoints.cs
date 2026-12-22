@@ -64,7 +64,6 @@ public sealed record NfeImportItemResponse(
     [property: JsonPropertyName("number")] int Number,
     [property: JsonPropertyName("code")] string Code,
     [property: JsonPropertyName("barcode")] string? Barcode,
-    [property: JsonPropertyName("ean")] string? Ean,
     [property: JsonPropertyName("description")] string Description,
     [property: JsonPropertyName("ncm")] string? Ncm,
     [property: JsonPropertyName("cest")] string? Cest,
@@ -98,7 +97,6 @@ public sealed record NfeExistingReceiptResponse(
 public sealed record NfeImportPreviewResponse(
     [property: JsonPropertyName("xml")] string Xml,
     [property: JsonPropertyName("key")] string Key,
-    [property: JsonPropertyName("accessKey")] string AccessKey,
     [property: JsonPropertyName("number")] string Number,
     [property: JsonPropertyName("series")] string Series,
     [property: JsonPropertyName("issueDate")] string? IssueDate,
@@ -859,13 +857,11 @@ public static partial class PurchasesParityEndpoints
         var units = await LoadUnitsAsync(conn, tx, tenantId, ct);
 
         var barcodes = note.Det.Select(d => d.ValidGtin()).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
-        var skusUpper = note.Det.Select(d => d.Code.Trim().ToUpperInvariant()).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
         var descriptionsLower = note.Det.Select(d => d.Description.Trim().ToLower(CultureInfo.InvariantCulture)).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
         var rawCodes = note.Det.Select(d => d.Code.Trim()).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
 
         var products = new Dictionary<Guid, NfeMatchedProductResponse>();
         var byBarcode = new Dictionary<string, Guid>(StringComparer.Ordinal);
-        var bySku = new Dictionary<string, Guid>(StringComparer.Ordinal);
         var byDescription = new Dictionary<string, Guid>(StringComparer.Ordinal);
         var bySupplierCode = new Dictionary<string, Guid>(StringComparer.Ordinal);
 
@@ -875,7 +871,7 @@ public static partial class PurchasesParityEndpoints
                 select p.id, p.name, p.sku, p.barcode, p.sale_price, coalesce(u.code, 'UN')
                 from product p
                 left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
-                where p.tenant_id = public.core_tenant($1) and p.active and p.barcode = any($2)
+                where p.tenant_id = public.core_tenant($1) and p.active and p.deleted_at is null and p.barcode = any($2)
                 """, conn, tx);
             cmd.Parameters.AddWithValue(tenantId);
             cmd.Parameters.AddWithValue(barcodes);
@@ -888,25 +884,6 @@ public static partial class PurchasesParityEndpoints
             }
         }
 
-        if (skusUpper.Length > 0)
-        {
-            await using var cmd = new NpgsqlCommand("""
-                select p.id, p.name, p.sku, p.barcode, p.sale_price, coalesce(u.code, 'UN')
-                from product p
-                left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
-                where p.tenant_id = public.core_tenant($1) and p.active and upper(p.sku) = any($2)
-                """, conn, tx);
-            cmd.Parameters.AddWithValue(tenantId);
-            cmd.Parameters.AddWithValue(skusUpper);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
-            while (await r.ReadAsync(ct))
-            {
-                var p = ReadMatchedProduct(r);
-                products.TryAdd(p.Id, p);
-                bySku.TryAdd(p.Sku.ToUpperInvariant(), p.Id);
-            }
-        }
-
         if (partnerId.HasValue && descriptionsLower.Length > 0)
         {
             await using var cmd = new NpgsqlCommand("""
@@ -915,7 +892,7 @@ public static partial class PurchasesParityEndpoints
                 left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
                 join purchase_receipt_item ri on ri.tenant_id = p.tenant_id and ri.product_id = p.id
                 join purchase_receipt r on r.tenant_id = ri.tenant_id and r.id = ri.receipt_id
-                where p.tenant_id = public.core_tenant($1) and p.active and r.supplier_id = $2 and r.status <> 'cancelled'
+                where p.tenant_id = public.core_tenant($1) and p.active and p.deleted_at is null and r.supplier_id = $2 and r.status <> 'cancelled'
                   and lower(ri.description) = any($3)
                 order by r.created_at desc
                 """, conn, tx);
@@ -939,7 +916,7 @@ public static partial class PurchasesParityEndpoints
                 left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
                 join purchase_order_item oi on oi.tenant_id = p.tenant_id and oi.product_id = p.id
                 join purchase_order o on o.tenant_id = oi.tenant_id and o.id = oi.purchase_order_id
-                where p.tenant_id = public.core_tenant($1) and p.active and o.supplier_id = $2 and oi.supplier_sku = any($3)
+                where p.tenant_id = public.core_tenant($1) and p.active and p.deleted_at is null and o.supplier_id = $2 and oi.supplier_sku = any($3)
                 order by o.created_at desc
                 """, conn, tx);
             cmd.Parameters.AddWithValue(tenantId);
@@ -972,11 +949,6 @@ public static partial class PurchasesParityEndpoints
                 matched = products[byBarId];
                 matchSource = "barcode";
             }
-            else if (code.Length > 0 && bySku.TryGetValue(code.ToUpperInvariant(), out var bySkuId))
-            {
-                matched = products[bySkuId];
-                matchSource = "sku";
-            }
             else if (byDescription.TryGetValue(descLower, out var byDescId))
             {
                 matched = products[byDescId];
@@ -996,7 +968,6 @@ public static partial class PurchasesParityEndpoints
                 Number: itemNumber,
                 Code: code,
                 Barcode: barcode,
-                Ean: Optional(d.Ean),
                 Description: LimitRunes(d.Description, 255),
                 Ncm: ValidNcm(d.Ncm),
                 Cest: ValidCest(d.Cest),
@@ -1026,7 +997,6 @@ public static partial class PurchasesParityEndpoints
         return new NfeImportPreviewResponse(
             Xml: rawXml,
             Key: note.Key,
-            AccessKey: note.Key,
             Number: note.Number.Trim(),
             Series: note.Series.Trim(),
             IssueDate: note.IssueDay(),

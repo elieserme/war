@@ -209,8 +209,8 @@ public static class ReportsEndpoints
             new("criterion", "Critério", "enum", false, "revenue", ["revenue", "quantity", "margin"]),
             new("storeId", "Loja", "uuid"),
             new("categoryId", "Categoria", "uuid"),
-            new("thresholdA", "Limite A (%)", "number", false, "80"),
-            new("thresholdB", "Limite B (%)", "number", false, "95"),
+            new("thresholdA", "Limite A (%)", "decimal", false, "80"),
+            new("thresholdB", "Limite B (%)", "decimal", false, "95"),
             new("includeZero", "Incluir sem venda", "boolean", false, "false")
         ], "curva-abc"),
 
@@ -565,7 +565,10 @@ public static class ReportsEndpoints
         var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
         if (format == "csv")
-            return Results.File(RenderCsv(report), "text/csv; charset=utf-8", $"{def.FileSlug}-{today}.csv");
+        {
+            ctx.Response.Headers.ContentDisposition = $"attachment; filename=\"{def.FileSlug}-{today}.csv\"";
+            return Results.Bytes(RenderCsv(report), "text/csv; charset=utf-8");
+        }
 
         if (format == "pdf")
         {
@@ -910,8 +913,8 @@ public static class ReportsEndpoints
         var reason = query["reason"].FirstOrDefault()?.Trim();
         var showCost = caller.Can(ProductsEndpoints.ViewCostPermission);
 
-        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
-        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
+        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3)).ToUniversalTime();
+        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3)).ToUniversalTime();
 
         var qb = new SqlQueryBuilder("""
             select m.product_id, m.warehouse_id, m.direction, m.reason, m.quantity, m.balance_after,
@@ -1149,8 +1152,8 @@ public static class ReportsEndpoints
         var categoryId = ParseGuid(query["categoryId"].FirstOrDefault(), "categoryId");
         var includeZero = ParseBool(query["includeZero"].FirstOrDefault(), "includeZero", defaultValue: false);
 
-        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
-        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
+        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3)).ToUniversalTime();
+        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3)).ToUniversalTime();
 
         var qb = new SqlQueryBuilder("""
             select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount),
@@ -1287,8 +1290,8 @@ public static class ReportsEndpoints
         var storeId = ParseGuid(query["storeId"].FirstOrDefault(), "storeId");
         if (storeId.HasValue) caller.RequireStoreAccess(storeId.Value);
 
-        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
-        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
+        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3)).ToUniversalTime();
+        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3)).ToUniversalTime();
         var showCost = caller.Can(ProductsEndpoints.ViewCostPermission) && groupBy != "payment_method";
 
         void AppendSalesScope(SqlQueryBuilder qb)
@@ -1505,8 +1508,8 @@ public static class ReportsEndpoints
         var sellerFilter = caller.Can(SalesViewAllPermission) ? reqUser : caller.UserId;
         var techFilter = caller.Can(ServiceOrdersViewAllPermission) ? reqUser : caller.UserId;
 
-        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
-        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
+        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3)).ToUniversalTime();
+        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3)).ToUniversalTime();
 
         var memberPercents = new Dictionary<Guid, decimal>();
         var userNames = new Dictionary<Guid, string>();
@@ -1617,8 +1620,8 @@ public static class ReportsEndpoints
             ? ParseGuid(query["technicianId"].FirstOrDefault(), "technicianId")
             : caller.UserId;
 
-        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
-        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
+        var startTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3)).ToUniversalTime();
+        var endTs = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3)).ToUniversalTime();
 
         var qb = new SqlQueryBuilder("""
             select o.status, count(*), coalesce(sum(o.total), 0)
