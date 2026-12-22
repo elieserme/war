@@ -152,15 +152,12 @@ internal sealed partial class SalesService(CommercialContext context,
         Number(d.OtherAmount = input.OtherAmount, "otherAmount");
         var lines = new List<SoldLine>();
         bool overrideNeeded = false;
+        var priceItem = await catalogService.PreparePricing(d.StoreId, input.Items, input.PriceListId);
         foreach (var item in input.Items)
         {
             var variant = item.VariantId;
-            var pack = item.PackageId ?? await (from v in Rows<Variant>() join p in Rows<Package>() on v.Id equals p.VariantId
-                where v.ProductId == item.ProductId && (variant == null ? v.IsDefault : v.Id == variant) && p.IsBase
-                select (Guid?)p.Id).SingleOrDefaultAsync(Ct) ?? throw Invalid("productId");
-            var snapshot = await catalogService.SaleSnapshot(new QuoteInput(d.StoreId, pack, item.Quantity, input.PriceListId, null));
+            var (snapshot, product) = priceItem(item);
             if (snapshot.ProductId != item.ProductId || variant != null && snapshot.VariantId != variant) throw Invalid("packageId");
-            var product = await Find<Product>(item.ProductId);
             var price = item.UnitPrice ?? snapshot.UnitPrice;
             Number(price, "unitPrice");
             Number(item.CommissionPercent, "commissionPercent", 4);
