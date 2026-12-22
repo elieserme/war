@@ -390,6 +390,25 @@ public static class RegistersEndpoints
     {
         public async Task ValidateAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CrudRecord? existing, CancellationToken ct)
         {
+            if (existing is null)
+            {
+                await using var plan = tx.CreateCommand("""
+                    select p.max_stores from public.subscription s
+                    join public.plan p on p.id = s.plan_id
+                    where s.company_id = $1 for update of s
+                    """);
+                plan.Parameters.AddWithValue(caller.CompanyId);
+                if (await plan.ExecuteScalarAsync(ct) is int limit)
+                {
+                    await using var stores = tx.CreateCommand("""
+                        select count(*) from store where tenant_id = $1 and deleted_at is null
+                        """);
+                    stores.Parameters.AddWithValue(caller.TenantId);
+                    if (await stores.ExecuteScalarAsync(ct) is long count && count >= limit)
+                        throw ProblemException.Conflict("plan_limit", "O plano atingiu o limite de lojas.");
+                }
+            }
+
             if (!record.ProvidedFields.Contains("isHeadquarters") && existing is not null)
                 record.Set("isHeadquarters", existing.Get("isHeadquarters"));
 

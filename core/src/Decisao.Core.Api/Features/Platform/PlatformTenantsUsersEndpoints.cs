@@ -895,7 +895,7 @@ public static class PlatformTenantsUsersEndpoints
             throw ProblemException.NotFound("Empresa não encontrada.");
 
         long stores;
-        await using (var sCmd = new NpgsqlCommand("select count(*) from store where tenant_id = public.core_tenant($1)", conn))
+        await using (var sCmd = new NpgsqlCommand("select count(*) from store where tenant_id = public.core_tenant($1) and deleted_at is null", conn))
         {
             sCmd.Parameters.AddWithValue(id);
             stores = (long)(await sCmd.ExecuteScalarAsync(ct) ?? 0L);
