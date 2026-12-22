@@ -117,6 +117,9 @@ if (settings.CorsEnabled)
 }
 
 // Core singletons (NpgsqlDataSource + Security + AccessCache + Local Fiscal)
+builder.Services.AddOpenApi("v1");
+builder.Services.AddSingleton<OpenApiFile>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<OpenApiFile>());
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton(_ =>
 {
@@ -199,7 +202,7 @@ app.UseCoreApiMiddlewares(hasTls: !string.IsNullOrEmpty(settings.TlsCertFile));
 if (settings.CorsEnabled && settings.AllowedCorsOrigins().Length > 0)
     app.UseCors();
 
-app.MapGet("/openapi/v1.json", OpenApiFile.Serve).ExcludeFromDescription();
+app.MapGet("/openapi/v1.json", app.Services.GetRequiredService<OpenApiFile>().Serve).ExcludeFromDescription();
 app.MapScalarApiReference("/docs", options =>
 {
     options.WithTitle("decisao.net API")
