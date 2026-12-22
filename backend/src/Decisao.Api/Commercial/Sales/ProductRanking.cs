@@ -1,49 +1,40 @@
-using static Decisao.Infrastructure.StockWire;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using static Decisao.Infrastructure.StockWire;
 
 namespace Decisao.Api.Commercial;
 
 internal sealed partial class SalesService
 {
-    /// <summary>Selects sales eligible for the report under the reader's permissions.</summary>
-    private IQueryable<Decisao.Domain.Commercial.Sale> ReportSales()
-    {
-        Require("reports.sales");
-        var (start, end) = financeService.Period();
+    private sealed record RankedProduct(int Total, Guid? ProductId, string? Name, decimal? Units, decimal? Amount);
 
-        var sales = Sales().Where(x => x.ServiceOrderId == null && x.Status == "completed" &&
-            x.IssueDate >= start && x.IssueDate <= end);
-        if (Filter("storeId") is Guid store) sales = sales.Where(x => x.StoreId == store);
-        if (Filter("sellerId") is Guid seller) sales = sales.Where(x => x.SellerId == seller);
-
-        return sales;
-    }
-
-    /// <summary>Ranks sold products using historical package data and accounting for returns.</summary>
     internal async Task<IResult> ProductRanking()
     {
-        var sales = ReportSales();
-        // Aggregate all eligible lines before paging. Display the most recent sold name.
-        var totals = new Dictionary<Guid, (string Name, decimal Units, decimal Amount)>();
-        await foreach (var json in sales.OrderBy(x => x.Number).Select(x => x.Lines)
-            .AsAsyncEnumerable().WithCancellation(Ct))
+        var parameters = await ReportParameters(ReportFilters());
+        var (skip, size) = Paging();
+        // Last remaining line supplies the historical name. Keep the count even when the page is empty.
+        const string sql = ReportLines + """
+            , ranked AS (
+                SELECT DISTINCT ON (product_id) product_id, product->>'Name' AS name,
+                       sum((product->>'BaseQuantity')::numeric - returned * (product->>'Factor')::numeric)
+                           OVER (PARTITION BY product_id) AS units,
+                       sum(revenue) OVER (PARTITION BY product_id) AS amount
+                FROM (SELECT *, (product->>'ProductId')::uuid AS product_id FROM remaining) AS lines
+                ORDER BY product_id, number DESC, ordinality DESC
+            ), page AS (
+                SELECT * FROM ranked ORDER BY units DESC, product_id LIMIT @size OFFSET @skip
+            )
+            SELECT totals.n AS "Total", p.product_id AS "ProductId", p.name AS "Name",
+                   p.units AS "Units", p.amount AS "Amount"
+            FROM (SELECT count(*)::int AS n FROM ranked) totals LEFT JOIN page p ON true
+            ORDER BY p.units DESC, p.product_id
+            """;
+        var page = await db.Database.SqlQueryRaw<RankedProduct>(sql,
+            [.. parameters, new NpgsqlParameter("size", size), new NpgsqlParameter("skip", skip)]).ToArrayAsync(Ct);
+        SetTotal(page[0].Total);
+        return Results.Ok(page.Where(x => x.ProductId.HasValue).Select(x => new
         {
-            foreach (var line in Parse<SoldLine>(json))
-            {
-                var product = line.Product;
-                if (line.Returned >= product.Quantity) continue;
-                var current = totals.GetValueOrDefault(product.ProductId);
-                totals[product.ProductId] = (product.Name,
-                    current.Units + product.BaseQuantity - line.Returned * product.Factor,
-                    current.Amount + line.Net - line.Refunded);
-            }
-        }
-
-        var (skip, size) = Paging(totals.Count);
-        return Results.Ok(totals.OrderByDescending(x => x.Value.Units).ThenBy(x => x.Key)
-            .Skip(skip).Take(size).Select(x => new
-            {
-                productId = x.Key, x.Value.Name, baseQuantity = Qty(x.Value.Units), total = Money(x.Value.Amount)
-            }));
+            x.ProductId, x.Name, baseQuantity = Qty(x.Units!.Value), total = Money(x.Amount!.Value)
+        }));
     }
 }

@@ -8,7 +8,7 @@ Manter o monólito modular em `backend/`. A árvore abaixo é uma proposta físi
 backend/
   Decisao.slnx
   src/
-    Decisao.Api/                 FastEndpoints, autenticação, composição
+    Decisao.Api/                 Minimal APIs, autenticação, composição
     Decisao.Application/         funcionalidades agrupadas por domínio
     Decisao.Domain/              entidades, valores e regras de negócio
     Decisao.Infrastructure/      persistência, arquivos e integrações
@@ -31,4 +31,4 @@ O domínio não depende do servidor HTTP ou dos provedores. A aplicação consom
 
 ## Critério de separação
 
-O desktop pode compartilhar cálculos em C# sem referenciar ASP.NET Core. O mobile recebe contratos e vetores de teste equivalentes. Um teste de arquitetura deve detectar dependências do domínio em FastEndpoints, EF, ACBr ou Unimake. Um Worker pode ser reiniciado sem perder tarefas confirmadas.
+O desktop pode compartilhar cálculos em C# sem referenciar ASP.NET Core. O mobile recebe contratos e vetores de teste equivalentes. Um teste de arquitetura deve detectar dependências do domínio em ASP.NET Core, EF, ACBr ou Unimake. Um Worker pode ser reiniciado sem perder tarefas confirmadas.

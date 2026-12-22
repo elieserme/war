@@ -7,7 +7,6 @@
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="ClosedXML" />
     <PackageReference Include="PdfPig" />
-    <PackageReference Include="FastEndpoints" />
     <ProjectReference Include="../Decisao.Nfce/Decisao.Nfce.csproj" />
     <ProjectReference Include="../Decisao.Infrastructure/Decisao.Infrastructure.csproj" />
   </ItemGroup>

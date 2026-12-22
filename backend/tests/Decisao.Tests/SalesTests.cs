@@ -109,6 +109,14 @@ public sealed partial class IdentityTests
         await Adjust(c,w,next,1,270);
         await Create(c,"sales-orders",new { storeId,issueDate = "2024-02-01",complete = true,items = new[] { new { productId = next,quantity = 1 } },
             payments = new[] { new { paymentMethodId = method,amount = 300 } } });
+        const string ranking = "../reports/product-ranking?dateFrom=2024-01-01&dateTo=2024-02-29&size=1";
+        Assert.Equal(productId, (await Call(c, ranking))[0].GetProperty("productId").GetGuid());
+        Assert.Equal(next, (await Call(c, ranking + "&page=1"))[0].GetProperty("productId").GetGuid());
+        using var emptyPage = await c.GetAsync(ranking + "&page=2");
+        emptyPage.EnsureSuccessStatusCode();
+        Assert.Equal("2", Assert.Single(emptyPage.Headers.GetValues("X-Total-Count")));
+        Assert.Empty((await emptyPage.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray());
+        Assert.Empty((await Call(c, ranking + "&storeId=" + Ids.New())).EnumerateArray());
         var totals = await Call(c,path);
         Assert.Equal(2,totals.GetProperty("saleCount").GetInt32());
         Assert.Equal("400.00",Value(totals,"netSales"));
@@ -164,6 +172,9 @@ public sealed partial class IdentityTests
         await Create(c,"users/invitations",new { email,roleIds = new[] { Id(role) },storeIds = new[] { storeId } });
         using var seller = Client();
         Use(seller,await Call(seller,"invitations/"+await Link(email,"invite")+"/accept",new { name = "Seller",password = Password }));
+        var ownerId = Id((await Call(c, "me")).GetProperty("user"));
+        Assert.Empty((await Call(seller, ranking + "&sellerId=" + ownerId)).EnumerateArray());
+        Assert.Equal(0, (await Call(seller, source)).GetProperty("saleCount").GetInt32());
         await Call(seller,path,status:403);
         await Call(seller, selected + "&profit=false", status:403);
         await Call(seller, monthly + "&format=xlsx", status:403);
