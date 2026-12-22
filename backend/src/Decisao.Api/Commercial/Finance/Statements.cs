@@ -5,10 +5,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class FinanceService
 {
     /// <summary>Validates the date range used by account statements.</summary>
-    private (DateOnly From, DateOnly To) Period()
+    internal (DateOnly From, DateOnly To) Period()
     {
         var start = FinanceDate("dateFrom") ?? new DateOnly(Today.Year, Today.Month, 1);
         var end = FinanceDate("dateTo") ?? start.AddDays(DateTime.DaysInMonth(start.Year, start.Month) - start.Day);

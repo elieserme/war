@@ -5,14 +5,13 @@ using static Decisao.Infrastructure.StockWire;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class InventoryService
 {
     /// <summary>Projects lot identification, expiry and quantity information.</summary>
-    private static object BatchView(Batch b) => new { b.LotId, b.Code, b.BatchCode, quantity = Qty(b.Quantity), b.ExpirationDate, b.ManufacturingDate };
-    private static DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "America/Sao_Paulo"));
+    internal static object BatchView(Batch b) => new { b.LotId, b.Code, b.BatchCode, quantity = Qty(b.Quantity), b.ExpirationDate, b.ManufacturingDate };
 
     /// <summary>Assigns stock effects to lots or serials for the requested operation.</summary>
-    private async Task<Batch[]> Allocate(Position p, decimal delta, Batch[] input, string action, string reason)
+    internal async Task<Batch[]> Allocate(Position p, decimal delta, Batch[] input, string action, string reason)
     {
         var kind = p.Product.Tracking;
         if (kind == "none")

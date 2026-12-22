@@ -6,7 +6,7 @@ namespace Decisao.Api.Commercial;
 internal sealed record SalesVersionInput(Guid ReportId, Guid OperationId, int ExpectedRevision, string Name,
     string[] Columns, string GroupBy, DateOnly DateFrom, DateOnly DateTo, Guid? StoreId = null);
 
-internal sealed partial class CatalogService
+internal sealed partial class SalesService
 {
     /// <summary>Projects an immutable report version for the client.</summary>
     private static object SalesVersionView(ReportVersion version) => new {

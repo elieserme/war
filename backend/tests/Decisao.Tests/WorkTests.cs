@@ -84,6 +84,13 @@ public sealed partial class IdentityTests
         Assert.Empty((await Call(c,"../financial-titles")).EnumerateArray());
         Assert.Equal("4.0000",Value(await Balance(c,warehouseId,productId),"quantity"));
         var deliver = new { id = Ids.New(),payments = new[] { new { paymentMethodId,amount = 140 } } };
+        // A rejected payment must roll back both the linked sale and its receivable.
+        var rejected = deliver with { payments = new[] { new { paymentMethodId = Ids.New(), amount = 140 } } };
+        Assert.Equal("not_found", Value(await Call(c, path + "/deliver", rejected, 404), "code"));
+        Assert.Empty((await Call(c, "../financial-titles")).EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, (await Call(c, path)).GetProperty("salesOrderId").ValueKind);
+        Assert.Equal("4.0000", Value(await Balance(c, warehouseId, productId), "quantity"));
+
         var replies = await Task.WhenAll(c.PostAsJsonAsync(path+"/deliver",deliver),c.PostAsJsonAsync(path+"/deliver",deliver));
         Assert.All(replies,x => x.EnsureSuccessStatusCode());
         Assert.Equal("140.00",await Current(c,bank));

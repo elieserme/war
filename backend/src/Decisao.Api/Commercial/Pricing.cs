@@ -9,7 +9,7 @@ internal sealed record QuoteInput(Guid StoreId, Guid PackageId, decimal Quantity
 internal sealed partial class CatalogService
 {
     /// <summary>Validates pricing constraints before persisting a price.</summary>
-    private async Task PriceRules(Price p, Price? old)
+    internal async Task PriceRules(Price p, Price? old)
     {
         if (p.StoreId is Guid store)
         {
@@ -63,10 +63,6 @@ internal sealed partial class CatalogService
         return Results.Ok(result);
     }
 
-    /// <summary>Rounds to cents using midpoint-to-even and formats the wire value.</summary>
-    private static string Money(decimal value) => decimal.Round(value, 2, MidpointRounding.ToEven)
-        .ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
-
     /// <summary>Calculates the applicable price for the requested sales context.</summary>
     internal async Task<IResult> Quote(QuoteInput input)
     {
@@ -75,7 +71,7 @@ internal sealed partial class CatalogService
     }
 
     /// <summary>Captures the product and package values needed to reproduce a sale.</summary>
-    private async Task<LineSnapshot> SaleSnapshot(QuoteInput input)
+    internal async Task<LineSnapshot> SaleSnapshot(QuoteInput input)
     {
         if (!await stores.AnyAsync(s => s.Id == input.StoreId, Ct)) throw Missing();
         Number(input.Quantity, "quantity", 4);

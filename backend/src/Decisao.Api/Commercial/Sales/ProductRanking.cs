@@ -3,13 +3,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class SalesService
 {
     /// <summary>Selects sales eligible for the report under the reader's permissions.</summary>
     private IQueryable<Decisao.Domain.Commercial.Sale> ReportSales()
     {
         Require("reports.sales");
-        var (start, end) = Period();
+        var (start, end) = financeService.Period();
 
         var sales = Sales().Where(x => x.ServiceOrderId == null && x.Status == "completed" &&
             x.IssueDate >= start && x.IssueDate <= end);

@@ -4,26 +4,26 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class SalesService
 {
     /// <summary>Reserves, releases, sells or restores stock from the saved sale lines.</summary>
-    private async Task SaleStock(Sale d, string action, DateOnly? postingDate = null)
+    internal async Task SaleStock(Sale d, string action, DateOnly? postingDate = null)
     {
         var source = d.ServiceOrderId == null ? "sales_order" : "service_order";
-        var site = await SiteFor(d.WarehouseId, action != "release");
+        var site = await inventoryService.SiteFor(d.WarehouseId, action != "release");
         if (!site.AllowSale && action is "hold" or "sell") throw Conflict("warehouse_inactive");
-        await Expire(site);
+        await inventoryService.Expire(site);
         var lines = Parse<SoldLine>(d.Lines);
         for (int i = 0; i < lines.Length; i++)
         {
             var x = lines[i];
             if (!x.Stock) continue;
-            var p = await PositionFor(site, x.Product.ProductId, x.Product.VariantId);
+            var p = await inventoryService.PositionFor(site, x.Product.ProductId, x.Product.VariantId);
             var qty = x.Product.BaseQuantity;
             var lots = x.Lots;
             if (action == "release" || action == "sell" && d.Status == "confirmed")
             {
-                await Allocate(p, qty, lots, "release", "reservation");
+                await inventoryService.Allocate(p, qty, lots, "release", "reservation");
                 p.Balance.Reserved -= qty;
                 if (p.Balance.Reserved < 0) throw Conflict("reservation_missing");
                 if (action == "release") continue;
@@ -33,15 +33,15 @@ internal sealed partial class CatalogService
             if (action == "hold")
             {
                 if (p.Balance.Available < qty) throw Conflict("insufficient_stock");
-                lots = await Allocate(p, qty, lots, "hold", "reservation");
+                lots = await inventoryService.Allocate(p, qty, lots, "hold", "reservation");
                 p.Balance.Reserved += qty;
                 lines[i] = x with { Lots = lots };
             }
             else if (action == "undo")
-                await Move(p, qty, x.Cost, "reversal", d.Id, source, lots, reversal: x.MovementId);
+                await inventoryService.Move(p, qty, x.Cost, "reversal", d.Id, source, lots, reversal: x.MovementId);
             else
             {
-                var m = await Move(p, -qty, null, "sale", d.Id, source, lots);
+                var m = await inventoryService.Move(p, -qty, null, "sale", d.Id, source, lots);
                 lines[i] = x with { Cost = m.UnitCost, MovementId = m.Id, Lots = Parse<Batch>(m.Lots) };
             }
         }
@@ -49,13 +49,13 @@ internal sealed partial class CatalogService
         if (action is "sell" or "undo")
         {
             var cost = lines.Sum(x => Cents((x.Cost ?? 0) * x.Product.BaseQuantity));
-            Pair(d.Id, d.StoreId, action == "sell" ? postingDate ?? d.IssueDate : Today, action, "cogs", "inventory",
+            financeService.Pair(d.Id, d.StoreId, action == "sell" ? postingDate ?? d.IssueDate : Today, action, "cogs", "inventory",
                 action == "sell" ? cost : -cost);
         }
     }
 
     /// <summary>Validates the tender split and posts stock, receivables and immediate settlements together.</summary>
-    private async Task FinishSale(Sale d, Tender[]? payments)
+    internal async Task FinishSale(Sale d, Tender[]? payments)
     {
         if (d.ServiceOrderId == null) Require("sales.complete");
         else Require("service_orders.complete");
@@ -63,14 +63,14 @@ internal sealed partial class CatalogService
         if (payments is not { Length: > 0 and <= 50 } || payments.Any(x => x == null || x.Amount <= 0 || x.Amount > d.Total)
             || payments.Sum(x => x.Amount) != d.Total) throw Invalid("payments");
         if (d.IssueDate > Today) throw Invalid("issueDate");
-        var approval = await SaleAdjustment(d);
+        var approval = await financeService.SaleAdjustment(d);
         // Keep the original issue date for history. Only an approved adjustment may move the accounting date.
         var postingDate = approval?.PostingDate ?? d.IssueDate;
         var shift = approval == null ? await OwnSession(d.StoreId) : null;
         // An offline sale cannot be attributed to a shift that opened after the device recorded it.
         if (d.OfflineAt < shift?.OpenedAt) shift = null;
         d.CashSessionId = shift?.Id;
-        var title = await Recognize(new FinanceTitle { SaleId = d.Id, ServiceOrderId = d.ServiceOrderId, PartnerId = d.CustomerId,
+        var title = await financeService.Recognize(new FinanceTitle { SaleId = d.Id, ServiceOrderId = d.ServiceOrderId, PartnerId = d.CustomerId,
             StoreId = d.StoreId, Kind = "receivable", IssueDate = d.IssueDate, CompetenceDate = postingDate,
             Description = "Venda " + SaleCode(d), DocumentNumber = SaleCode(d), TotalAmount = d.Total });
         var paid = new List<PaidLine>();
@@ -97,7 +97,7 @@ internal sealed partial class CatalogService
             var accountId = cash ? approval?.CashAccountId ?? shift!.FinancialAccountId : method.FinancialAccountId;
             if (!credit)
             {
-                var bank = await Bank(accountId ?? throw Invalid("financialAccountId"));
+                var bank = await financeService.Bank(accountId ?? throw Invalid("financialAccountId"));
                 if (bank.StoreId != null && bank.StoreId != d.StoreId || bank.OpeningDate > postingDate ||
                     !cash && bank.Kind == "cash") throw Invalid("financialAccountId");
             }
@@ -136,12 +136,12 @@ internal sealed partial class CatalogService
                     InstallmentId = part.Id, PaymentMethodId = method.Id, PaymentMethodName = method.Name, ActorId = db.Scope.ActorId, OperationId = d.Id, AccountId = accountId!.Value,
                     Principal = amount, Delta = amount - fee, Fee = fee, Date = postingDate, Description = title.Description,
                     Kind = "settlement", Fingerprint = d.Fingerprint });
-                Journal(e, d.StoreId, true);
+                financeService.Journal(e, d.StoreId, true);
             }
             paid.Add(new(Child(payment.Id ?? Guid.Empty), payment, method.Name, method.Kind));
         }
         if (paid.DistinctBy(x => x.Id).Count() != paid.Count) throw Invalid("payments");
-        UpdateStatus(title, parts.ToArray());
+        FinanceService.UpdateStatus(title, parts.ToArray());
         d.Payments = Serialize(paid);
         if (d.ServiceOrderId == null) await SaleStock(d, "sell", postingDate);
         d.Status = "completed";
@@ -152,7 +152,7 @@ internal sealed partial class CatalogService
     private async Task VoidSale(Sale d)
     {
         if (d.ReturnedAmount > 0) throw Conflict("sale_has_returns");
-        var t = await Obligations().SingleAsync(x => x.SaleId == d.Id, Ct);
+        var t = await financeService.Obligations().SingleAsync(x => x.SaleId == d.Id, Ct);
         var parts = await Finance<Installment>().Where(x => x.TitleId == t.Id).ToArrayAsync(Ct);
         var entries = await Finance<CashEntry>().Where(x => x.SaleId == d.Id).ToListAsync(Ct);
         var ids = entries.Select(x => x.Id).ToArray();
@@ -172,10 +172,10 @@ internal sealed partial class CatalogService
                 InstallmentId = e.InstallmentId, ActorId = db.Scope.ActorId, OperationId = op, Kind = "reversal",
                 Date = Today, Description = d.CancelReason!, Principal = e.Principal, Fee = e.Fee, Delta = -e.Delta,
                 PaymentMethodId = e.PaymentMethodId, PaymentMethodName = e.PaymentMethodName, ReversalOf = e.Id, Fingerprint = d.Fingerprint });
-            Journal(reversal, d.StoreId, true, true);
+            financeService.Journal(reversal, d.StoreId, true, true);
         }
-        UpdateStatus(t, parts);
-        await ReleaseTitle(t, false, d.CancelReason);
+        FinanceService.UpdateStatus(t, parts);
+        await financeService.ReleaseTitle(t, false, d.CancelReason);
         await SaleStock(d, "undo");
     }
 }

@@ -8,7 +8,7 @@ namespace Decisao.Api.Commercial;
 internal sealed record LateSaleInput(Guid Id, Guid SellerId, SaleInput Sale, DateOnly PostingDate,
     decimal Amount, string Reason, int ExpectedRevision, Guid? CashAccountId = null);
 
-internal sealed partial class CatalogService
+internal sealed partial class FinanceService
 {
     /// <summary>Checks whether the proposed posting date falls in a closed period.</summary>
     private Task<bool> IsClosed(DateOnly date)
@@ -77,7 +77,7 @@ internal sealed partial class CatalogService
     }
 
     /// <summary>Resolves the posting adjustment without moving the original sale date.</summary>
-    private async Task<LateSaleApproval?> SaleAdjustment(Sale sale)
+    internal async Task<LateSaleApproval?> SaleAdjustment(Sale sale)
     {
         if (sale.ServiceOrderId != null) return null;
         var approval = await db.Set<LateSaleApproval>().Where(x => x.SaleId == sale.Id)

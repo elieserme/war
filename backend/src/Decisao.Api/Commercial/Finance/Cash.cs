@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class FinanceService
 {
     /// <summary>Queries cash entries within the current finance scope.</summary>
     private IQueryable<CashEntry> Entries()
@@ -16,7 +16,7 @@ internal sealed partial class CatalogService
     }
 
     /// <summary>Projects the posted entry with its source and settlement amounts.</summary>
-    private static object EntryView(CashEntry e) => new
+    internal static object EntryView(CashEntry e) => new
     {
         e.Id, e.OperationId, e.AccountId, e.PaymentMethodId, e.PaymentMethodName, e.InstallmentId, e.CategoryId, e.CostCenterId, e.Kind, e.Description,
         e.SaleId, e.CashSessionId, e.ReversalOf, transactionDate = e.Date, direction = e.Delta > 0 ? "credit" : "debit",
@@ -25,7 +25,7 @@ internal sealed partial class CatalogService
     };
 
     /// <summary>Recomputes financial status after a payment or reversal.</summary>
-    private static void UpdateStatus(FinanceTitle title, Installment[] parts) =>
+    internal static void UpdateStatus(FinanceTitle title, Installment[] parts) =>
         title.Status = parts.All(p => p.Remaining == 0) ? "paid" : parts.Any(p => p.Paid > 0) ? "partial" : "open";
 
     /// <summary>Loads the installment that will receive the posting.</summary>
@@ -39,7 +39,7 @@ internal sealed partial class CatalogService
     }
 
     /// <summary>Records the accounting effect of a cash entry.</summary>
-    private void Journal(CashEntry e, Guid? store, bool income, bool reverse = false)
+    internal void Journal(CashEntry e, Guid? store, bool income, bool reverse = false)
     {
         var sign = (income ? 1 : -1) * (reverse ? -1 : 1);
         string account = CashCode(e.AccountId);

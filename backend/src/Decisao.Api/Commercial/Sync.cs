@@ -9,7 +9,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class SyncService(CommercialContext context,
+    SalesService salesService,
+    WorkOrderService workOrderService) : CommercialService(context)
 {
     private static readonly Dictionary<string, string> ReadPermissions = new()
     {
@@ -55,8 +57,8 @@ internal sealed partial class CatalogService
             catch (CryptographicException) { throw Problem(410, "sync_reset"); }
         }
 
-        var jobs = Jobs();
-        var orders = Sales();
+        var jobs = workOrderService.Jobs();
+        var orders = salesService.Sales();
         var sessions = Registers();
         var rows = await db.Set<CatalogChange>().AsNoTracking()
             .Where(x => x.TenantId == Tenant && x.CompanyId == Company && x.Position > start &&
@@ -85,14 +87,14 @@ internal sealed partial class CatalogService
             if (row.Entity == "service_order")
             {
                 if (jobRows.TryGetValue(row.RecordId, out var job))
-                    changes.Add(new { entity = row.Entity, op = "upsert", id = row.RecordId, data = WorkView(job) });
+                    changes.Add(new { entity = row.Entity, op = "upsert", id = row.RecordId, data = workOrderService.WorkView(job) });
                 else if (start > 0)
                     changes.Add(new { entity = row.Entity, op = "delete", id = row.RecordId });
             }
             else if (row.Entity == "sales_order")
-                changes.Add(new { entity = row.Entity, op = "upsert", id = row.RecordId, data = SaleView(saleRows[row.RecordId]) });
+                changes.Add(new { entity = row.Entity, op = "upsert", id = row.RecordId, data = salesService.SaleView(saleRows[row.RecordId]) });
             else if (row.Entity == "cash_session")
-                changes.Add(new { entity = row.Entity, op = "upsert", id = row.RecordId, data = RegisterView(shiftRows[row.RecordId]) });
+                changes.Add(new { entity = row.Entity, op = "upsert", id = row.RecordId, data = SalesService.RegisterView(shiftRows[row.RecordId]) });
             else if (row.Payload == null) changes.Add(new { entity = row.Entity, op = "delete", id = row.RecordId });
             else
             {

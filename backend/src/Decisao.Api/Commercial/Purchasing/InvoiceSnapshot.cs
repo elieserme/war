@@ -7,7 +7,7 @@ internal sealed record ImportedInvoice(string Recipient, string State, string Re
 internal sealed record ImportedItem(int Number, string Unit, string Ncm, string? Cest, string Cfop, int Origin,
     string Csosn, string Pis, string Cofins);
 
-internal sealed partial class CatalogService
+internal sealed partial class PurchasingService
 {
     // Keep only the fields understood by the local return writer. An incomplete import
     // can still be received commercially, but must never supply invented tax defaults.

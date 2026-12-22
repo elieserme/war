@@ -7,7 +7,7 @@ namespace Decisao.Api.Commercial;
 
 internal sealed record PeriodInput(Guid Id, int ExpectedRevision, string? Reason);
 
-internal sealed partial class CatalogService
+internal sealed partial class FinanceService
 {
     /// <summary>Normalizes a posting date to its accounting month.</summary>
     private static DateOnly MonthStart(string month) =>

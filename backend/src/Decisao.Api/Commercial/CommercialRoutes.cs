@@ -12,11 +12,11 @@ internal static class CommercialRoutes
         void Resource<T>(string route, string permission) where T : CatalogRow
         {
             var group = api.MapGroup("/" + route);
-            group.MapGet("", (AuthFlow f) => f.Commercial.List<T>(permission));
-            group.MapGet("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Get<T>(id, permission));
-            group.MapPost("", (AuthFlow f, T body) => f.Commercial.Write(body, null, permission));
-            group.MapPut("/{id:guid}", (AuthFlow f, Guid id, T body) => f.Commercial.Write(body, id, permission));
-            group.MapDelete("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Remove<T>(id, permission));
+            group.MapGet("", (AuthFlow f) => f.Commercial.Catalog.List<T>(permission));
+            group.MapGet("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Catalog.Get<T>(id, permission));
+            group.MapPost("", (AuthFlow f, T body) => f.Commercial.Catalog.Write(body, null, permission));
+            group.MapPut("/{id:guid}", (AuthFlow f, Guid id, T body) => f.Commercial.Catalog.Write(body, id, permission));
+            group.MapDelete("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Catalog.Remove<T>(id, permission));
         }
         api.MapInventory();
         api.MapPurchasing();
@@ -40,14 +40,14 @@ internal static class CommercialRoutes
         Resource<Price>("prices", "products");
         api.MapPost("/partners/share/{document}", (AuthFlow f, string document) => f.SharePartners(document));
         Resource<Partner>("partners", "partners");
-        api.MapGet("/product-categories/tree", (AuthFlow f) => f.Commercial.CategoryTree());
-        api.MapGet("/products/lookup", (AuthFlow f, string? code) => f.Commercial.Lookup(code));
-        api.MapPost("/products/{id:guid}/grid", (AuthFlow f, Guid id, GridInput input) => f.Commercial.Grid(id, input));
-        api.MapPost("/prices/quote", (AuthFlow f, QuoteInput input) => f.Commercial.Quote(input)).WithMetadata(new AllowedDuringBillingHold());
-        api.MapGet("/sync/devices", (AuthFlow f) => f.Commercial.ListDevices());
-        api.MapGet("/sync/devices/{id:guid}", (Guid id, AuthFlow f) => f.Commercial.Device(id, false));
-        api.MapDelete("/sync/devices/{id:guid}", (Guid id, AuthFlow f) => f.Commercial.Device(id, true));
-        api.MapPut("/sync/devices/{id:guid}", (Guid id, DeviceInput body, AuthFlow f) => f.Commercial.RegisterDevice(id, body)).WithMetadata(new AllowedDuringBillingHold());
-        api.MapGet("/sync/changes", (AuthFlow f) => f.Commercial.Changes());
+        api.MapGet("/product-categories/tree", (AuthFlow f) => f.Commercial.Catalog.CategoryTree());
+        api.MapGet("/products/lookup", (AuthFlow f, string? code) => f.Commercial.Catalog.Lookup(code));
+        api.MapPost("/products/{id:guid}/grid", (AuthFlow f, Guid id, GridInput input) => f.Commercial.Catalog.Grid(id, input));
+        api.MapPost("/prices/quote", (AuthFlow f, QuoteInput input) => f.Commercial.Catalog.Quote(input)).WithMetadata(new AllowedDuringBillingHold());
+        api.MapGet("/sync/devices", (AuthFlow f) => f.Commercial.Sync.ListDevices());
+        api.MapGet("/sync/devices/{id:guid}", (Guid id, AuthFlow f) => f.Commercial.Sync.Device(id, false));
+        api.MapDelete("/sync/devices/{id:guid}", (Guid id, AuthFlow f) => f.Commercial.Sync.Device(id, true));
+        api.MapPut("/sync/devices/{id:guid}", (Guid id, DeviceInput body, AuthFlow f) => f.Commercial.Sync.RegisterDevice(id, body)).WithMetadata(new AllowedDuringBillingHold());
+        api.MapGet("/sync/changes", (AuthFlow f) => f.Commercial.Sync.Changes());
     }
 }

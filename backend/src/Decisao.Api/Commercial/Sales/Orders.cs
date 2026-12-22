@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text.Json;
 using Decisao.Domain;
 using Decisao.Domain.Commercial;
 using Decisao.Domain.Fiscal;
@@ -24,21 +22,22 @@ internal sealed record StoredDue(Guid PaymentTermId, string Name, DateOnly DueDa
 
 internal sealed record PaidLine(Guid Id, Tender Payment, string Name, string Kind);
 
-internal sealed partial class CatalogService
+internal sealed partial class SalesService(CommercialContext context,
+    CatalogService catalogService,
+    FinanceService financeService,
+    InventoryService inventoryService) : CommercialService(context)
 {
-    /// <summary>Identifies repeated sale requests and detects changes to their payload.</summary>
-    private static string SalesHash<T>(T input) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input)));
     /// <summary>Builds the sale's display reference.</summary>
     private static string SaleCode(Sale d) => $"PV-{d.Number:D6}";
     /// <summary>Queries sales within the current commercial scope.</summary>
-    private IQueryable<Sale> Sales()
+    internal IQueryable<Sale> Sales()
     {
         var all = can("sales.view_all");
         return Finance<Sale>().Where(x => stores.Any(s => s.Id == x.StoreId) && (all || x.SellerId == db.Scope.ActorId));
     }
 
     /// <summary>Reconstructs the sale response and distinguishes proposed from applied installments.</summary>
-    private object SaleView(Sale d)
+    internal object SaleView(Sale d)
     {
         var lines = Parse<SoldLine>(d.Lines);
         var payments = Parse<PaidLine>(d.Payments);
@@ -68,7 +67,7 @@ internal sealed partial class CatalogService
                 quantity = Qty(x.Product.Quantity), baseQuantity = Qty(x.Product.BaseQuantity), returnedQuantity = Qty(x.Returned),
                 unitPrice = Money(x.Price), discountPercent = Qty(x.DiscountPercent), discountAmount = Money(x.Discount),
                 apportionedDiscount = Money(x.Share), total = Money(x.Net), unitCost = Costs ? Qty(x.Cost) : null,
-                commissionPercent = Qty(x.CommissionPercent), x.Notes, lots = x.Lots.Select(BatchView)
+                commissionPercent = Qty(x.CommissionPercent), x.Notes, lots = x.Lots.Select(InventoryService.BatchView)
             }),
             payments = payments.Select(x => new { x.Id, x.Payment.PaymentMethodId, method = x.Name, x.Kind,
                 amount = Money(x.Payment.Amount), x.Payment.Installments, x.Payment.FirstDueDate,
@@ -108,8 +107,8 @@ internal sealed partial class CatalogService
         if (Filter("customerId") is Guid customerId) q = q.Where(x => x.CustomerId == customerId);
         if (Filter("sellerId") is Guid sellerId) q = q.Where(x => x.SellerId == sellerId);
         if (Query("status") is string status) q = q.Where(x => x.Status == status);
-        if (FinanceDate("dateFrom") is DateOnly start) q = q.Where(x => x.IssueDate >= start);
-        if (FinanceDate("dateTo") is DateOnly end) q = q.Where(x => x.IssueDate <= end);
+        if (financeService.FinanceDate("dateFrom") is DateOnly start) q = q.Where(x => x.IssueDate >= start);
+        if (financeService.FinanceDate("dateTo") is DateOnly end) q = q.Where(x => x.IssueDate <= end);
         return Results.Ok((await QueryPageAsync(q.OrderByDescending(x => x.Number))).Select(SaleView));
     }
 
@@ -123,7 +122,7 @@ internal sealed partial class CatalogService
     }
 
     /// <summary>Prices the lines and derives the proposed schedule from the current total.</summary>
-    private async Task PriceSale(Sale d, SaleInput input, bool calculate)
+    internal async Task PriceSale(Sale d, SaleInput input, bool calculate)
     {
         if (input.Items is not { Length: > 0 and <= 500 } || input.Items.Any(x => x == null)) throw Invalid("items");
         if (input.Channel is not ("mobile" or "desktop" or "counter" or "web" or "pos" or "phone" or "online" or "field")) throw Invalid("channel");
@@ -159,7 +158,7 @@ internal sealed partial class CatalogService
             var pack = item.PackageId ?? await (from v in Rows<Variant>() join p in Rows<Package>() on v.Id equals p.VariantId
                 where v.ProductId == item.ProductId && (variant == null ? v.IsDefault : v.Id == variant) && p.IsBase
                 select (Guid?)p.Id).SingleOrDefaultAsync(Ct) ?? throw Invalid("productId");
-            var snapshot = await SaleSnapshot(new QuoteInput(d.StoreId, pack, item.Quantity, input.PriceListId, null));
+            var snapshot = await catalogService.SaleSnapshot(new QuoteInput(d.StoreId, pack, item.Quantity, input.PriceListId, null));
             if (snapshot.ProductId != item.ProductId || variant != null && snapshot.VariantId != variant) throw Invalid("packageId");
             var product = await Find<Product>(item.ProductId);
             var price = item.UnitPrice ?? snapshot.UnitPrice;
@@ -235,7 +234,7 @@ internal sealed partial class CatalogService
             if (prior.SellerId != db.Scope.ActorId || prior.Fingerprint != hash) throw Conflict("operation_conflict");
             return Results.Ok(SaleView(prior));
         }
-        var warehouse = input.WarehouseId is Guid site ? await SiteFor(site) : await PurchaseWarehouse(input.StoreId);
+        var warehouse = input.WarehouseId is Guid site ? await inventoryService.SiteFor(site) : await inventoryService.DefaultWarehouse(input.StoreId);
         if (warehouse.StoreId != input.StoreId || !warehouse.AllowSale) throw Invalid("warehouseId");
         var d = new Sale { Id = Child(input.Id ?? Guid.Empty), StoreId = input.StoreId, WarehouseId = warehouse.Id,
             SellerId = db.Scope.ActorId, Fingerprint = hash };

@@ -4,22 +4,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class SalesService
 {
-    /// <summary>Queries register sessions in the permitted store scope.</summary>
-    private IQueryable<CashSession> Registers()
-    {
-        var all = can("cash_sessions.read_all");
-        return Finance<CashSession>().Where(x => stores.Any(s => s.Id == x.StoreId) &&
-            (all || x.OperatorId == db.Scope.ActorId));
-    }
-
     /// <summary>Finds the operator's register session in the requested store.</summary>
     private async Task<CashSession?> OwnSession(Guid store) => await Registers().SingleOrDefaultAsync(
         x => x.OperatorId == db.Scope.ActorId && x.StoreId == store && x.Status == "open", Ct);
 
     /// <summary>Projects the shift and its register amounts for the client.</summary>
-    private static object RegisterView(CashSession x, object? methods = null, object? pendingDevices = null) => new
+    internal static object RegisterView(CashSession x, object? methods = null, object? pendingDevices = null) => new
     {
         x.Id, x.StoreId, x.OperatorId, x.FinancialAccountId, x.OpenedAt, x.ClosedAt, x.Status, x.Notes, methods, pendingDevices,
         openingAmount = Money(x.OpeningAmount), supplies = Money(x.Supplies), withdrawals = Money(x.Withdrawals),
@@ -65,15 +57,15 @@ internal sealed partial class CatalogService
         Require("cash_sessions.open");
         await Lock();
         Number(input.OpeningAmount, "openingAmount");
-        await StoreAccess(input.StoreId);
-        var account = await Bank(input.FinancialAccountId);
+        await financeService.StoreAccess(input.StoreId);
+        var account = await financeService.Bank(input.FinancialAccountId);
         if (account.Kind != "cash" || account.StoreId != input.StoreId) throw Invalid("financialAccountId");
         if (await OwnSession(input.StoreId) != null || await Finance<CashSession>().AnyAsync(
             x => x.FinancialAccountId == account.Id && x.Status == "open", Ct)) throw Conflict("cash_session_open");
         if (input.FromAccountId is Guid source)
         {
             Require("financial_transfers.create");
-            await PostCash("transfer", new CashInput(FromAccountId: source, ToAccountId: account.Id,
+            await financeService.PostCash("transfer", new CashInput(FromAccountId: source, ToAccountId: account.Id,
                 Amount: input.OpeningAmount, Description: "Abertura de caixa"));
         }
         var shift = Book(new CashSession { OperatorId = db.Scope.ActorId, StoreId = input.StoreId,
@@ -95,7 +87,7 @@ internal sealed partial class CatalogService
             {
                 if (previous.CashSessionId != id || previous.ActorId != db.Scope.ActorId || previous.Kind != "cash_" + action ||
                     previous.Fingerprint != SalesHash(body)) throw Conflict("operation_conflict");
-                return Results.Ok(EntryView(previous));
+                return Results.Ok(FinanceService.EntryView(previous));
             }
         }
         if (shift.Status != "open") throw Conflict();
@@ -119,7 +111,7 @@ internal sealed partial class CatalogService
             Kind = "cash_" + action, Principal = amount, Delta = supply ? amount : -amount, Date = Today,
             Description = (supply ? "Suprimento" : "Sangria") + (body.Description == null ? "" : ": " + body.Description),
             OperationId = operation, Fingerprint = SalesHash(body) });
-        Pair(entry.Id, shift.StoreId, Today, entry.Kind, CashCode(entry.AccountId), "cash_clearing", entry.Delta);
-        return Results.Ok(EntryView(entry));
+        financeService.Pair(entry.Id, shift.StoreId, Today, entry.Kind, FinanceService.CashCode(entry.AccountId), "cash_clearing", entry.Delta);
+        return Results.Ok(FinanceService.EntryView(entry));
     }
 }

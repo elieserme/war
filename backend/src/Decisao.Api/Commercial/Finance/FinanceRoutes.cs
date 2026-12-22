@@ -30,44 +30,44 @@ internal static class FinanceRoutes
     /// <summary>Maps accounts, settlements, statements and reconciliation operations.</summary>
     internal static void MapFinance(this RouteGroupBuilder api)
     {
-        api.MapPost("/ledger/late-sales/approve", (AuthFlow f, LateSaleInput input) => f.Commercial.ApproveLateSale(input));
-        api.MapGet("/ledger/late-sales/{saleId:guid}", (AuthFlow f, Guid saleId) => f.Commercial.LateSaleHistory(saleId));
-        api.MapGet("/ledger/periods/{month}", (AuthFlow f, string month) => f.Commercial.PeriodHistory(month));
+        api.MapPost("/ledger/late-sales/approve", (AuthFlow f, LateSaleInput input) => f.Commercial.Finance.ApproveLateSale(input));
+        api.MapGet("/ledger/late-sales/{saleId:guid}", (AuthFlow f, Guid saleId) => f.Commercial.Finance.LateSaleHistory(saleId));
+        api.MapGet("/ledger/periods/{month}", (AuthFlow f, string month) => f.Commercial.Finance.PeriodHistory(month));
         api.MapPost("/ledger/periods/{month}/close", (AuthFlow f, string month, PeriodInput input) =>
-            f.Commercial.ChangePeriod(month, input, true));
+            f.Commercial.Finance.ChangePeriod(month, input, true));
         api.MapPost("/ledger/periods/{month}/reopen", (AuthFlow f, string month, PeriodInput input) =>
-            f.Commercial.ChangePeriod(month, input, false));
+            f.Commercial.Finance.ChangePeriod(month, input, false));
         // Registers common finance catalog endpoints for one row type.
         void Register<T>(string name) where T : FinanceRow
         {
             var group = api.MapGroup("/" + name);
             var permission = name.Replace('-', '_');
-            group.MapPost("", (AuthFlow f, T body) => f.Commercial.SaveFinance(body, permission));
-            group.MapPut("/{id:guid}", (AuthFlow f, Guid id, T body) => f.Commercial.SaveFinance(body, permission, id));
-            group.MapGet("", (AuthFlow f) => f.Commercial.FinanceList<T>(permission));
-            group.MapGet("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.FinanceList<T>(permission, id));
+            group.MapPost("", (AuthFlow f, T body) => f.Commercial.Finance.SaveFinance(body, permission));
+            group.MapPut("/{id:guid}", (AuthFlow f, Guid id, T body) => f.Commercial.Finance.SaveFinance(body, permission, id));
+            group.MapGet("", (AuthFlow f) => f.Commercial.Finance.FinanceList<T>(permission));
+            group.MapGet("/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Finance.FinanceList<T>(permission, id));
         }
         Register<FinanceAccount>("financial-accounts");
         Register<FinanceCategory>("financial-categories");
         Register<CostCenter>("cost-centers");
-        api.MapGet("/financial-accounts/{id:guid}/statement", (AuthFlow f, Guid id) => f.Commercial.Statement(id));
-        api.MapGet("/financial-titles", (AuthFlow f) => f.Commercial.Titles());
-        api.MapGet("/financial-titles/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Titles(id));
-        api.MapPost("/financial-titles", (AuthFlow f, TitleInput body) => f.Commercial.NewTitle(body));
-        api.MapPost("/financial-titles/{id:guid}/cancel", (AuthFlow f, Guid id, FinanceAction body) => f.Commercial.CancelTitle(id, body));
-        api.MapGet("/financial-installments", (AuthFlow f) => f.Commercial.Installments());
-        api.MapPost("/financial-installments/{id:guid}/settle", (AuthFlow f, Guid id, CashInput body) => f.Commercial.PostCash("settlement", body, id));
-        api.MapPost("/financial-installments/settle-batch", (AuthFlow f, CashInput body) => f.Commercial.PostCash("settlement", body));
-        api.MapPost("/financial-transactions", (AuthFlow f, CashInput body) => f.Commercial.PostCash("manual", body));
-        api.MapGet("/financial-transactions", (AuthFlow f) => f.Commercial.Transactions());
-        api.MapPost("/financial-transactions/{id:guid}/reverse", (AuthFlow f, Guid id, FinanceAction? body) => f.Commercial.ReverseCash(id, body));
-        api.MapPost("/financial-transfers", (AuthFlow f, CashInput body) => f.Commercial.PostCash("transfer", body));
-        api.MapGet("/financial-transfers", (AuthFlow f) => f.Commercial.Transfers());
-        api.MapDelete("/financial-transfers/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.ReverseCash(id, null, true));
-        api.MapPost("/bank-statements/import-ofx", (AuthFlow f, ImportInput body) => f.Commercial.ImportOfx(body));
-        api.MapGet("/bank-statements", (AuthFlow f) => f.Commercial.BankLines());
-        api.MapPost("/bank-statements/{id:guid}/reconcile", (AuthFlow f, Guid id, MatchInput body) => f.Commercial.MatchBank(id, body));
-        api.MapGet("/reports/cash-flow", (AuthFlow f) => f.Commercial.CashFlow());
-        api.MapGet("/reports/dre", (AuthFlow f) => f.Commercial.Dre());
+        api.MapGet("/financial-accounts/{id:guid}/statement", (AuthFlow f, Guid id) => f.Commercial.Finance.Statement(id));
+        api.MapGet("/financial-titles", (AuthFlow f) => f.Commercial.Finance.Titles());
+        api.MapGet("/financial-titles/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Finance.Titles(id));
+        api.MapPost("/financial-titles", (AuthFlow f, TitleInput body) => f.Commercial.Finance.NewTitle(body));
+        api.MapPost("/financial-titles/{id:guid}/cancel", (AuthFlow f, Guid id, FinanceAction body) => f.Commercial.Finance.CancelTitle(id, body));
+        api.MapGet("/financial-installments", (AuthFlow f) => f.Commercial.Finance.Installments());
+        api.MapPost("/financial-installments/{id:guid}/settle", (AuthFlow f, Guid id, CashInput body) => f.Commercial.Finance.PostCash("settlement", body, id));
+        api.MapPost("/financial-installments/settle-batch", (AuthFlow f, CashInput body) => f.Commercial.Finance.PostCash("settlement", body));
+        api.MapPost("/financial-transactions", (AuthFlow f, CashInput body) => f.Commercial.Finance.PostCash("manual", body));
+        api.MapGet("/financial-transactions", (AuthFlow f) => f.Commercial.Finance.Transactions());
+        api.MapPost("/financial-transactions/{id:guid}/reverse", (AuthFlow f, Guid id, FinanceAction? body) => f.Commercial.Finance.ReverseCash(id, body));
+        api.MapPost("/financial-transfers", (AuthFlow f, CashInput body) => f.Commercial.Finance.PostCash("transfer", body));
+        api.MapGet("/financial-transfers", (AuthFlow f) => f.Commercial.Finance.Transfers());
+        api.MapDelete("/financial-transfers/{id:guid}", (AuthFlow f, Guid id) => f.Commercial.Finance.ReverseCash(id, null, true));
+        api.MapPost("/bank-statements/import-ofx", (AuthFlow f, ImportInput body) => f.Commercial.Finance.ImportOfx(body));
+        api.MapGet("/bank-statements", (AuthFlow f) => f.Commercial.Finance.BankLines());
+        api.MapPost("/bank-statements/{id:guid}/reconcile", (AuthFlow f, Guid id, MatchInput body) => f.Commercial.Finance.MatchBank(id, body));
+        api.MapGet("/reports/cash-flow", (AuthFlow f) => f.Commercial.Finance.CashFlow());
+        api.MapGet("/reports/dre", (AuthFlow f) => f.Commercial.Finance.Dre());
     }
 }

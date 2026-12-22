@@ -41,7 +41,7 @@ internal sealed partial class FiscalService
     {
         if (await Check(store,"manage") is { } denied) return denied;
         if (!input.Valid()) return Error(422,"invalid_references");
-        await CatalogService.LockCompany(db,CompanyId,Ct);
+        await CommercialService.LockCompany(db,CompanyId,Ct);
         var issuer = await Rows<Issuer>(store).AsTracking().SingleOrDefaultAsync(Ct);
         if (issuer == null) return Missing();
         var column = db.Entry(issuer).Property<string?>(ReferenceColumn);

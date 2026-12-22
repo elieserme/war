@@ -8,12 +8,8 @@ namespace Decisao.Api.Commercial;
 internal sealed record DeviceInput(string Platform, string? Name = null, string? AppVersion = null,
     int Pending = 0, string? PushToken = null);
 
-internal sealed partial class CatalogService
+internal sealed partial class SyncService
 {
-    /// <summary>Scopes device records to the current synchronization context.</summary>
-    private IQueryable<SyncDevice> Devices() => db.Set<SyncDevice>()
-        .Where(x => x.TenantId == Tenant && x.CompanyId == Company);
-
     /// <summary>Projects a device registration and its synchronization state.</summary>
     private static object DeviceView(SyncDevice d) => new
     {

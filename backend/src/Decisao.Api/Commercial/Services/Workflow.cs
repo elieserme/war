@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class WorkOrderService
 {
     /// <summary>Clears approval when the estimate it covered is no longer current.</summary>
     private static void InvalidateApproval(WorkOrder w, ref WorkDetails details)
@@ -30,7 +30,7 @@ internal sealed partial class CatalogService
     private async Task Parts(WorkOrder w, string action)
     {
         var stock = AsSale(w);
-        await SaleStock(stock,action);
+        await salesService.SaleStock(stock,action);
         w.Lines = stock.Lines;
         w.StockReserved = action == "hold" && Parse<SoldLine>(w.Lines).Any(x => x.Stock);
     }
@@ -61,14 +61,14 @@ internal sealed partial class CatalogService
             if (body.Payments is { Length: > 0 })
             {
                 if (body.PaymentTermId != null) throw Invalid("payments");
-                await FinishSale(sale,body.Payments);
+                await salesService.FinishSale(sale,body.Payments);
             }
             else
             {
                 var termId = body.PaymentTermId ?? w.PaymentTermId ?? throw Invalid("payments");
                 var term = await Find<PaymentTerm>(termId);
                 if (!term.Active) throw Invalid("paymentTermId");
-                var title = await Recognize(new FinanceTitle { SaleId = sale.Id, ServiceOrderId = w.Id,
+                var title = await financeService.Recognize(new FinanceTitle { SaleId = sale.Id, ServiceOrderId = w.Id,
                     StoreId = w.StoreId, PartnerId = w.CustomerId, Description = "Serviço " + JobCode(w),
                     DocumentNumber = JobCode(w), Kind = "receivable", TotalAmount = w.Total, IssueDate = Today, CompetenceDate = Today });
                 var amounts = Shares(w.Total,term.Installments.Select(i => i.Percent).ToArray());

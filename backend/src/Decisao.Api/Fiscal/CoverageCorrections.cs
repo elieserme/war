@@ -23,7 +23,7 @@ internal sealed partial class FiscalService
     /// <summary>Resolves the product version targeted by the correction.</summary>
     private async Task<Product?> CorrectionProduct(Guid id)
     {
-        await CatalogService.LockCompany(db,CompanyId,Ct);
+        await CommercialService.LockCompany(db,CompanyId,Ct);
         return await EditableProducts().SingleOrDefaultAsync(x => x.Id == id,Ct);
     }
 
@@ -62,7 +62,7 @@ internal sealed partial class FiscalService
         var ids = input.Select(x => x.ProductId).ToArray();
         if (ids.Distinct().Count() != ids.Length) return Error(422,"duplicate_product");
 
-        await CatalogService.LockCompany(db,CompanyId,Ct);
+        await CommercialService.LockCompany(db,CompanyId,Ct);
         var products = await EditableProducts().Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id,Ct);
         if (products.Count != ids.Length) return Missing();
         // Check the entire selection before modifying any tracked entity.

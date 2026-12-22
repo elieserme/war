@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class PurchasingService
 {
     // Draft checks do not reserve the order. Revalidate the complete set under the company lock.
     /// <summary>Allocates received quantities against the outstanding order balance.</summary>
@@ -111,18 +111,18 @@ internal sealed partial class CatalogService
     /// <summary>Posts the receipt to inventory and creates its financial obligation.</summary>
     private async Task PostReceipt(Purchase d)
     {
-        var warehouse = await SiteFor(d.WarehouseId);
+        var warehouse = await inventoryService.SiteFor(d.WarehouseId);
         var supplier = await Find<Partner>(d.SupplierId);
         if (!supplier.Active || !supplier.IsSupplier ||
             d.InvoiceKey != null && supplier.Document != d.InvoiceKey.Substring(6, 14)) throw Invalid("supplierId");
         await ApplyOrder(d, 1);
-        await Expire(warehouse);
+        await inventoryService.Expire(warehouse);
         var lines = Parse<PurchaseLine>(d.Lines);
         for (var i = 0; i < lines.Length; ++i)
         {
             var x = lines[i];
             var pack = await Find<Package>(x.PackageId);
-            var p = await PositionFor(warehouse, x.ProductId, x.VariantId);
+            var p = await inventoryService.PositionFor(warehouse, x.ProductId, x.VariantId);
             if (!p.Variant.Active || !p.Product.Active || !pack.Purchase || pack.VariantId != x.VariantId ||
                 pack.Factor != x.Factor) throw Conflict("catalog_changed");
             if (x.SupplierSku is string code)
@@ -132,7 +132,7 @@ internal sealed partial class CatalogService
                 if (match == null) RegisterPurchase(new SupplierCode { SupplierId = d.SupplierId, Code = code, PackageId = pack.Id });
                 else if (match.PackageId != pack.Id) throw Conflict("supplier_code_conflict");
             }
-            var move = await Move(p, x.BaseQuantity, x.LandedCost, "purchase", d.Id, "purchase", x.Lots);
+            var move = await inventoryService.Move(p, x.BaseQuantity, x.LandedCost, "purchase", d.Id, "purchase", x.Lots);
             var suggested = x.NewSalePrice;
             if (suggested == null && p.Product.MarkupPercent is decimal markup && pack.Sale)
             {
@@ -150,7 +150,7 @@ internal sealed partial class CatalogService
         var parts = term?.Installments ?? [new TermPart(0, 100)];
         var amounts = Shares(d.Total, parts.Select(x => x.Percent).ToArray());
         var date = d.InvoiceDate ?? Today;
-        await PurchaseTitle(d, date);
+        await financeService.PurchaseTitle(d, date);
         for (int i = 0; i < parts.Length; i++)
         {
             if (amounts[i] <= 0 || date.DayNumber > DateOnly.MaxValue.DayNumber - parts[i].Days) throw Invalid("installments");
@@ -163,12 +163,12 @@ internal sealed partial class CatalogService
     {
         if (d.GeneratePayable && d.Total > 0)
         {
-            var title = await Obligations().SingleOrDefaultAsync(x => x.ReceiptId == d.Id, Ct) ?? throw Missing();
-            await ReleaseTitle(title, returned, d.CancelReason);
+            var title = await financeService.Obligations().SingleOrDefaultAsync(x => x.ReceiptId == d.Id, Ct) ?? throw Missing();
+            await financeService.ReleaseTitle(title, returned, d.CancelReason);
         }
         if (!returned) await ApplyOrder(d, -1);
-        var warehouse = await SiteFor(d.WarehouseId);
-        await Expire(warehouse);
+        var warehouse = await inventoryService.SiteFor(d.WarehouseId);
+        await inventoryService.Expire(warehouse);
         var source = d;
         if (returned)
         {
@@ -184,8 +184,8 @@ internal sealed partial class CatalogService
         var reversed = new List<PurchaseLine>();
         foreach (var x in Parse<PurchaseLine>(d.Lines).Reverse())
         {
-            var pos = await PositionFor(warehouse, x.ProductId, x.VariantId);
-            var movement = await Move(pos, -x.BaseQuantity, x.LandedCost, returned ? "purchase_return" : "reversal",
+            var pos = await inventoryService.PositionFor(warehouse, x.ProductId, x.VariantId);
+            var movement = await inventoryService.Move(pos, -x.BaseQuantity, x.LandedCost, returned ? "purchase_return" : "reversal",
                 source.Id, "purchase", x.Lots, reversal: x.MovementId);
             reversed.Add(x with { Id = Ids.New(), MovementId = movement.Id, NewSalePrice = null });
         }
@@ -207,7 +207,7 @@ internal sealed partial class CatalogService
             var price = old ?? Add(new Price { PriceListId = list, StoreId = d.StoreId, PackageId = x.PackageId });
             price.Amount = x.NewSalePrice;
             price.DiscountPercent = null;
-            await PriceRules(price, old);
+            await catalogService.PriceRules(price, old);
         }
         d.ApprovedPriceListId = list;
     }

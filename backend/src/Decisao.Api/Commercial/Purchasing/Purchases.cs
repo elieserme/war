@@ -7,12 +7,11 @@ using static Decisao.Infrastructure.StockWire;
 
 namespace Decisao.Api.Commercial;
 
-internal sealed partial class CatalogService
+internal sealed partial class PurchasingService(CommercialContext context,
+    CatalogService catalogService,
+    FinanceService financeService,
+    InventoryService inventoryService) : CommercialService(context)
 {
-    /// <summary>Queries purchasing records in the current scope.</summary>
-    private IQueryable<T> Purchases<T>() where T : PurchaseRow =>
-        db.Set<T>().Where(x => x.TenantId == Tenant && x.CompanyId == Company);
-
     /// <summary>Tracks a new purchasing row in this unit of work.</summary>
     private T RegisterPurchase<T>(T row) where T : PurchaseRow
     {
@@ -38,7 +37,7 @@ internal sealed partial class CatalogService
     }
 
     /// <summary>Builds the business reference for the purchase.</summary>
-    private static string PurchaseCode(Purchase d) =>
+    internal static string PurchaseCode(Purchase d) =>
         (d.Kind switch { "request" => "SC", "order" => "PC", "return" => "DEV", _ => "REC" }) + $"-{d.Number:D6}";
 
     /// <summary>Projects purchase lines and their current fulfillment state.</summary>
@@ -58,7 +57,7 @@ internal sealed partial class CatalogService
             quantity = Qty(x.Quantity), receivedQuantity = Qty(x.ReceivedQuantity), baseQuantity = Qty(x.BaseQuantity),
             factor = Qty(x.Factor), unitCost = Qty(x.UnitCost), landedCost = Qty(x.LandedCost),
             discountAmount = Money(x.DiscountAmount), total = Money(x.Total), apportionedCosts = Money(x.ApportionedCosts),
-            x.PurchaseOrderItemId, x.Allocations, x.MovementId, lots = x.Lots.Select(BatchView),
+            x.PurchaseOrderItemId, x.Allocations, x.MovementId, lots = x.Lots.Select(InventoryService.BatchView),
             updateSalePrice = x.NewSalePrice != null, newSalePrice = x.NewSalePrice is decimal price ? Money(price) : null
         })
     };
@@ -78,34 +77,6 @@ internal sealed partial class CatalogService
         }
         if (Query("status") is string status) q = q.Where(x => x.Status == status);
         return Results.Ok((await QueryPageAsync(q.OrderByDescending(x => x.Number))).Select(PurchaseView));
-    }
-
-    /// <summary>Rounds a purchase amount to monetary precision.</summary>
-    private static decimal Cents(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
-
-    // Round cumulative shares so even a large number of small items conserves the exact total.
-    /// <summary>Distributes an amount across lines while preserving the total in cents.</summary>
-    private static decimal[] Shares(decimal amount, decimal[] weights)
-    {
-        var sum = weights.Sum();
-        if (sum == 0 && amount > 0) throw Invalid("total");
-        decimal prior = 0, cumulative = 0;
-        return weights.Select(weight =>
-        {
-            cumulative += weight;
-            var target = cumulative == sum ? amount : Cents(amount * cumulative / sum);
-            var share = target - prior;
-            prior = target;
-            return share;
-        }).ToArray();
-    }
-
-    /// <summary>Resolves the receiving warehouse within the permitted store.</summary>
-    private async Task<Warehouse> PurchaseWarehouse(Guid? store)
-    {
-        var sites = await Sites().Where(x => x.IsDefault && x.Active && (store == null || x.StoreId == store))
-            .Take(2).ToArrayAsync(Ct);
-        return sites.Length == 1 ? sites[0] : throw Invalid("warehouseId");
     }
 
     /// <summary>Builds a purchase line with package conversion and pricing data.</summary>
@@ -162,12 +133,12 @@ internal sealed partial class CatalogService
         });
         if (doc.Status != "draft") throw Conflict();
         if (input.Items is not { Length: > 0 and <= 500 } || input.Items.Any(x => x == null)) throw Invalid("items");
-        await Dimensions("expense", input.FinancialCategoryId, null);
+        await financeService.Dimensions("expense", input.FinancialCategoryId, null);
         doc.FinancialCategoryId = input.FinancialCategoryId;
         var supplier = await Find<Partner>(input.SupplierId);
         if (!supplier.Active || !supplier.IsSupplier) throw Invalid("supplierId");
-        var site = input.WarehouseId is Guid warehouse ? await SiteFor(warehouse) :
-            await PurchaseWarehouse(input.StoreId);
+        var site = input.WarehouseId is Guid warehouse ? await inventoryService.SiteFor(warehouse) :
+            await inventoryService.DefaultWarehouse(input.StoreId);
         if (input.StoreId.HasValue && site.StoreId != input.StoreId) throw Invalid("storeId");
         doc.WarehouseId = site.Id;
         doc.StoreId = site.StoreId;
