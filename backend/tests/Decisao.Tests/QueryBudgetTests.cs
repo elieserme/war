@@ -48,7 +48,7 @@ public sealed partial class IdentityTests
     [Fact]
     public async Task StockQueryBudgetForFiveHundredMovements()
     {
-        using var c = await Shop("870012340091");
+        using var c = await Shop("870099880001");
         var (warehouseId, productId) = await StockItem(c);
         int? baseline = null;
         foreach (var n in new[] { 1, 500 })
@@ -66,7 +66,7 @@ public sealed partial class IdentityTests
     [Fact]
     public async Task StockQueryBudgetForOneThousandSerialsAndPagedBalances()
     {
-        using var c = await Shop("870012340092");
+        using var c = await Shop("870099880002");
         var (warehouse, product) = await StockItem(c, "serial");
         var lots = Enumerable.Range(0, 1000).Select(i => (object)new { code = $"S{i:D4}", quantity = 1 }).ToArray();
         await MeasureQueries("receive", lots.Length, 40, () => Adjust(c, warehouse, product, lots.Length, 2, lots: lots));
