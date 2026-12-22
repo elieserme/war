@@ -9,6 +9,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {errorMessage} from '../api/client';
 import {Block, Button, Text} from '../components';
 import ChoiceItem from '../components/erp/ChoiceItem';
+import CompanyManager from './CompanyManager';
 import Notice from '../components/erp/Notice';
 import {useAuth} from '../hooks/useAuth';
 import {useTheme, useTranslation} from '../hooks';
@@ -47,12 +48,15 @@ export default function SelectCompany() {
   return (
     // Before the app there is no header, and SafeAreaView does nothing on Android
     <Block paddingTop={choosingCompany ? insets.top : 0}>
-      <Block scroll padding={sizes.padding} contentContainerStyle={{paddingBottom: sizes.xxl}}>
+      <Block scroll keyboardShouldPersistTaps="handled" padding={sizes.padding} contentContainerStyle={{paddingBottom: sizes.xxl}}>
         <Text h4 bold marginBottom={sizes.xs}>
           {t('choose.company.title')}
         </Text>
         <Text gray marginBottom={sizes.m}>{t('choose.company.subtitle')}</Text>
         <Notice message={error} />
+        {!choosingCompany ? (
+          <CompanyManager key={company?.id} disabled={busy !== null} onBusy={saving => setBusy(saving ? 'saving' : null)} />
+        ) : null}
         {companies.map((item) => (
           <ChoiceItem
             key={item.tenantId}
