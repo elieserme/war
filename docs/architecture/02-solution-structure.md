@@ -1,5 +1,7 @@
 # Solução e dependências entre módulos
 
+> **Referência histórica da API anterior.** Desde a [D54](DECISIONS.md), use o [guia do Core](../../core/README.md) e seu [plano de migração](../../core/PLANO-MIGRACAO.md). Os comandos e resultados abaixo pertencem à versão arquivada.
+
 [Índice](00-overview.md) · [Decisões](DECISIONS.md) · [Próximo capítulo](03-coding-standards.md)
 
 Manter o monólito modular em `backend/`. A árvore abaixo é uma proposta física para a transição. Extrair bibliotecas quando houver compartilhamento real. A API e o Worker usam os mesmos casos de uso.

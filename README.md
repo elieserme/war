@@ -1,11 +1,10 @@
 # decisao.net
 
-A [API em .NET 11](backend/README.md) é a única linha ativa. O banco é PostgreSQL 18 com migrations EF Core. A [D37](docs/architecture/DECISIONS.md) registra a mudança de diretórios. Os [projetos arquivados](archive/README.md) servem de referência histórica.
+O [Core](core/README.md) é a única API ativa e o alvo de produção do decisao.net. A [D54](docs/architecture/DECISIONS.md) registra a escolha. A entrada em produção depende da validação dos clientes, das integrações e da recuperação dos dados.
 
 | Projeto | Função |
 |---|---|
-| [core](core/) | API Native AOT em validação, worker fiscal e migrations EF Core independentes |
-| [backend](backend/) | API, domínio, persistência, emissão, workers e testes |
+| [core](core/) | API .NET 11 Native AOT, worker fiscal JIT e console de migrations EF Core para PostgreSQL 18 |
 | [frontend](frontend/) | ERP web |
 | [admin](admin/README.md) | Console da plataforma |
 | [desktop](desktop/) e [mobile](mobile/) | Operação offline |
@@ -13,20 +12,17 @@ A [API em .NET 11](backend/README.md) é a única linha ativa. O banco é Postgr
 
 ## Desenvolvimento
 
-[Instalação local e produção](docs/architecture/26-deployment.md) · [Próximas etapas](docs/architecture/27-remaining-plan.md)
-
-Use .NET 11 e 10, Node 24 e Docker. Com Bash e OpenSSL disponíveis, execute na raiz em uma máquina de desenvolvimento com Docker autorizado.
+Para iniciar o Core em ambiente local isolado, execute na raiz com Docker Compose.
 
 ```bash
-npm ci --prefix mobile
-CLIENT_CONTRACTS=true MOBILE_FISCAL_CONTRACTS=true bash backend/verify.sh
+cd core
+docker compose up --build
 ```
 
-A verificação usa um PostgreSQL descartável com dados sintéticos. Os tipos já versionados em web e mobile são uma referência transitória. Não regenerá-los com a API Go. Os contratos do novo servidor são validados pelos testes dos consumidores.
+Verifique [a prontidão da API](http://127.0.0.1:8080/health/ready). Use um banco dedicado e as migrations do Core. As credenciais do Compose são exclusivas do ambiente local.
 
-## Documentação
-
-- [Arquitetura](docs/architecture/00-overview.md) e [decisões](docs/architecture/DECISIONS.md)
-- [Plano de migração](docs/architecture/23-migration-plan.md) e [matriz de aceite](docs/architecture/24-acceptance.md)
-- [Testes](docs/architecture/22-testing.md) e [orientações de contribuição](AGENTS.md)
-- [Índice funcional histórico](archive/README-original.md)
+- [Configuração, testes e publicação nativa](core/README.md) e [workflow de verificação](.github/workflows/core.yml)
+- [Plano de migração e validação dos clientes](core/PLANO-MIGRACAO.md)
+- [Orientações de contribuição](AGENTS.md) e [regras do Core](core/AGENTS.md)
+- [Decisões](docs/architecture/DECISIONS.md) e [referências funcionais](docs/architecture/00-overview.md)
+- [APIs e workflows arquivados](archive/README.md)

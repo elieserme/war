@@ -32,7 +32,7 @@ A web permite escolher a condição cadastrada com `payment_terms.read` e inform
 
 A API recebe e devolve `conditions` com `paymentTermId` e `deliveryDate` em AAAA-MM-DD. Omitir o objeto em uma atualização mantém ambos. Quando presente, ele substitui o par inteiro. Envie os dois valores nulos para limpar. O campo ausente permanece fora da impressão digital das operações offline existentes. Novas escolhas exigem condição ativa da mesma empresa.
 
-A [migration Code First](../../backend/src/Decisao.Infrastructure/Migrations/20261221154118_SaleConditions.cs) acrescenta duas colunas opcionais em `sales.sale`. O índice e a chave estrangeira incluem tenant, empresa e identificador da condição, com exclusão restrita. Permanecem o escopo e as políticas da venda. Pedidos anteriores começam com ambos os valores nulos.
+A [migration Code First](../../archive/backend-ef/src/Decisao.Infrastructure/Migrations/20261221154118_SaleConditions.cs) acrescenta duas colunas opcionais em `sales.sale`. O índice e a chave estrangeira incluem tenant, empresa e identificador da condição, com exclusão restrita. Permanecem o escopo e as políticas da venda. Pedidos anteriores começam com ambos os valores nulos.
 
 ## Devolução em dinheiro
 
