@@ -391,7 +391,7 @@ public static partial class PlatformBillingPartnersEndpoints
 
                 var idempKey = $"refund-{id}-{PlatformShared.FormatMoney(refunded)}-{PlatformShared.FormatMoney(refundAmount)}";
                 decimal? partial = refundAmount == paid ? null : refundAmount;
-                mpRefundId = await RefundMercadoPagoAsync(httpFactory, settings.MercadoPagoAccessToken, mpPaymentId, partial, idempKey, tok);
+                mpRefundId = await RefundMercadoPagoAsync(httpFactory, settings, mpPaymentId, partial, idempKey, tok);
             }
 
             await using var insRef = new NpgsqlCommand("""
@@ -438,15 +438,15 @@ public static partial class PlatformBillingPartnersEndpoints
 
     private static async Task<string?> RefundMercadoPagoAsync(
         IHttpClientFactory httpFactory,
-        string accessToken,
+        AppSettings settings,
         string paymentId,
         decimal? amount,
         string idempotencyKey,
         CancellationToken ct)
     {
         var client = httpFactory.CreateClient("ExternalLookups");
-        using var req = new HttpRequestMessage(HttpMethod.Post, $"https://api.mercadopago.com/v1/payments/{Uri.EscapeDataString(paymentId)}/refunds");
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{settings.MercadoPagoApiUrl}/v1/payments/{Uri.EscapeDataString(paymentId)}/refunds");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.MercadoPagoAccessToken);
         req.Headers.TryAddWithoutValidation("X-Idempotency-Key", idempotencyKey);
         var payload = amount.HasValue ? new JsonObject { ["amount"] = amount.Value } : new JsonObject();
         req.Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json");

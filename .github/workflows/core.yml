@@ -29,9 +29,9 @@ jobs:
       - run: dotnet tool restore
       - run: dotnet build Decisao.Core.slnx -c Release
       - run: dotnet ef migrations has-pending-model-changes --project src/Decisao.Core.Migrations --configuration Release --no-build
-      - name: Test empty database, repeat migrations and sign up
+      - name: Test database, API contracts and billing flows
         run: |
           dotnet test tests/Decisao.Core.Api.Tests -c Release --no-build \
-            --filter 'FullyQualifiedName~DatabaseTests|FullyQualifiedName~Migrations_MatchTheCoreModel|FullyQualifiedName~ASignupStartsATrial|FullyQualifiedName~TenantAuditTests|FullyQualifiedName~SyncTests|FullyQualifiedName~CatalogTests|FullyQualifiedName~CatalogRecoveryTests|FullyQualifiedName~ReportTests|FullyQualifiedName~Reports_RenderCsv|FullyQualifiedName~TheCountTheHistory|FullyQualifiedName~TheReportsCarryTheLogo|FullyQualifiedName~NfeImportTests|FullyQualifiedName~PlatformTests|FullyQualifiedName~AuthTests|FullyQualifiedName~BillingTests|FullyQualifiedName~TheWebhookNeeds'
+            --filter 'FullyQualifiedName~DatabaseTests|FullyQualifiedName~Migrations_MatchTheCoreModel|FullyQualifiedName~ASignupStartsATrial|FullyQualifiedName~TenantAuditTests|FullyQualifiedName~SyncTests|FullyQualifiedName~CatalogTests|FullyQualifiedName~CatalogRecoveryTests|FullyQualifiedName~ReportTests|FullyQualifiedName~Reports_RenderCsv|FullyQualifiedName~TheCountTheHistory|FullyQualifiedName~TheReportsCarryTheLogo|FullyQualifiedName~NfeImportTests|FullyQualifiedName~PlatformTests|FullyQualifiedName~AuthTests|FullyQualifiedName~BillingTests|FullyQualifiedName~InvoiceTests|FullyQualifiedName~AnUnderpayment|FullyQualifiedName~PlatformPartnersTests'
       - run: docker compose config --quiet
       - run: dotnet publish src/Decisao.Core.Api -c Release -r linux-x64

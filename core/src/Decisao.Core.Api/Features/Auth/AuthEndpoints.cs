@@ -211,9 +211,11 @@ public static class AuthEndpoints
 
             // Create initial trial subscription from default plan (if present)
             await using (var subCmd = tx.CreateCommand("""
-                insert into public.subscription (company_id, plan_id, status, trial_ends_at, created_at, updated_at)
-                select $1, p.id, 'trialing', $2, $3, $3
+                insert into public.subscription (company_id, plan_id, status, trial_ends_at, created_at, updated_at,
+                                                 partner_id, partner_since)
+                select $1, p.id, 'trialing', $2, $3, $3, ref.id, case when ref.id is not null then $3::timestamptz end
                 from public.plan p
+                left join public.platform_partner ref on ref.referral_code = $4 and ref.status = 'active'
                 where p.is_default = true
                 limit 1
                 on conflict (company_id) do nothing
@@ -222,6 +224,7 @@ public static class AuthEndpoints
                 subCmd.Parameters.AddWithValue(cnpj);
                 subCmd.Parameters.AddWithValue(tx.Now.AddDays(settings.BillingTrialDays));
                 subCmd.Parameters.AddWithValue(tx.Now);
+                subCmd.Parameters.AddWithValue(req.ReferralCode?.Trim().ToUpperInvariant() ?? string.Empty);
                 await subCmd.ExecuteNonQueryAsync(ct);
             }
 

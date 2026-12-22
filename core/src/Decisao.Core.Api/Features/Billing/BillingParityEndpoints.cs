@@ -843,7 +843,7 @@ public static partial class BillingParityEndpoints
         }
 
         await EarnCommissionAsync(conn, tx, inv, amount, now, ct);
-        await EnqueueInvoicePaidNotificationAsync(conn, tx, settings, inv, amount, now, ct);
+        await EnqueueInvoiceNotificationAsync(conn, tx, settings, inv, amount, now, ct);
     }
 
     private static async Task<bool> SettleSubscriptionAsync(
@@ -1104,14 +1104,15 @@ public static partial class BillingParityEndpoints
         await ins.ExecuteNonQueryAsync(ct);
     }
 
-    private static async Task EnqueueInvoicePaidNotificationAsync(
+    private static async Task EnqueueInvoiceNotificationAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction tx,
         AppSettings settings,
         InvoiceRow inv,
         decimal paidAmount,
         DateTimeOffset now,
-        CancellationToken ct)
+        CancellationToken ct,
+        string template = "invoice_paid")
     {
         var owners = new List<(string Name, string Email)>();
         await using (var cmd = new NpgsqlCommand("""
@@ -1148,13 +1149,14 @@ public static partial class BillingParityEndpoints
 
             await using var ins = new NpgsqlCommand("""
                 insert into public.email_outbox (id, company_id, to_email, template, payload, status, attempts, send_after, created_at)
-                values ($1, $2, $3, 'invoice_paid', $4::jsonb, 'pending', 0, $5, $5)
+                values ($1, $2, $3, $6, $4::jsonb, 'pending', 0, $5, $5)
                 """, conn, tx);
             ins.Parameters.AddWithValue(Guid.CreateVersion7());
             ins.Parameters.AddWithValue(inv.CompanyId);
             ins.Parameters.AddWithValue(email);
             ins.Parameters.AddWithValue(NpgsqlDbType.Jsonb, payload.ToJsonString());
             ins.Parameters.AddWithValue(now);
+            ins.Parameters.AddWithValue(template);
             await ins.ExecuteNonQueryAsync(ct);
         }
     }
@@ -1215,12 +1217,6 @@ public static partial class BillingParityEndpoints
         public int Status { get; } = status;
     }
 
-    private static string GetMercadoPagoApiBaseUrl()
-    {
-        var env = Environment.GetEnvironmentVariable("MERCADOPAGO_API_URL")?.Trim().TrimEnd('/');
-        return string.IsNullOrEmpty(env) ? "https://api.mercadopago.com" : env;
-    }
-
     private static void RequireMercadoPagoCheckout(AppSettings settings)
     {
         if (string.IsNullOrEmpty(settings.MercadoPagoAccessToken) || string.IsNullOrEmpty(settings.MercadoPagoPublicKey))
@@ -1243,7 +1239,7 @@ public static partial class BillingParityEndpoints
         JsonObject? body,
         CancellationToken ct)
     {
-        var url = GetMercadoPagoApiBaseUrl() + path;
+        var url = settings.MercadoPagoApiUrl + path;
         using var req = new HttpRequestMessage(method, url);
         req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + settings.MercadoPagoAccessToken);
         req.Headers.TryAddWithoutValidation("Accept", "application/json");

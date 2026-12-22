@@ -1,3 +1,5 @@
+using Decisao.Core.Api.Features.Billing;
+using Decisao.Core.Api.Infrastructure.Configuration;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -66,8 +68,12 @@ public static class Platform
         (await api.Post("/v1/platform/plans", new { code = "e2e-" + Values.Unique(), name, price, maxUsers = users, maxStores = stores }, op))
         .Expect(201).S("id");
 
-    public static Task Cycle(this TestApi api, string company, DateTime now) =>
-        throw new NotImplementedException("Billing invoice cycle job not yet implemented in Decisao.Core.Api");
+    public static async Task Cycle(this TestApi api, string company, DateTime now)
+    {
+        await using var conn = await api.Services.GetRequiredService<DbSession>().DataSource.OpenConnectionAsync();
+        await BillingParityEndpoints.RunInvoiceCycleAsync(conn, api.Services.GetRequiredService<AppSettings>(),
+            api.Services.GetRequiredService<AccessCache>(), company, now.ToUniversalTime(), CancellationToken.None);
+    }
 
     public static void Invalidate(this TestApi api) => api.Services.GetRequiredService<AccessCache>().InvalidateTenant();
 
