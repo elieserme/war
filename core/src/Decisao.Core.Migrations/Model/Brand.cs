@@ -17,6 +17,6 @@ internal static partial class Schema
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
         table.HasKey("tenant_id", "id").HasName("pk_brand");
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
-        table.HasIndex(new[] { "tenant_id", "name" }, "uq_brand_name").IsUnique();
+        table.HasIndex(new[] { "tenant_id", "name" }, "uq_brand_name").IsUnique().HasFilter("deleted_at IS NULL");
     }
 }

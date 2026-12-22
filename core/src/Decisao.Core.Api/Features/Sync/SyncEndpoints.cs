@@ -121,6 +121,7 @@ public abstract class SyncEntity(string name, string permission)
     {
         var qb = new SqlQueryBuilder($"select t.updated_at, t.id from {table} t where t.tenant_id = ")
             .BindTenant(s.Caller);
+        qb.Push(" and t.deleted_at is null");
         appendWhere(qb);
         qb.Push(" and t.updated_at <= ").Bind(new DateTimeOffset(DateTime.SpecifyKind(horizon, DateTimeKind.Utc)));
         if (after is { } last)
@@ -148,7 +149,7 @@ public abstract class SyncEntity(string name, string permission)
         CancellationToken ct)
     {
         if (ids.Count == 0) return [];
-        await using var cmd = new NpgsqlCommand($"select id from {table} where tenant_id = public.core_tenant($1) and id = any($2)", s.Connection, s.Transaction);
+        await using var cmd = new NpgsqlCommand($"select id from {table} where tenant_id = public.core_tenant($1) and id = any($2) and deleted_at is null", s.Connection, s.Transaction);
         cmd.Parameters.AddWithValue(s.Caller.CompanyId);
         cmd.Parameters.AddWithValue(ids.ToArray());
         var list = new List<Guid>();
@@ -178,7 +179,7 @@ public sealed class ResourceSyncEntity(
     {
         if (ids.Count == 0) return [];
         var cols = "id, " + string.Join(", ", spec.Fields.Select(f => f.SqlColumn));
-        await using var cmd = new NpgsqlCommand($"select {cols} from {spec.Table} where tenant_id = public.core_tenant($1) and id = any($2)", s.Connection, s.Transaction);
+        await using var cmd = new NpgsqlCommand($"select {cols} from {spec.Table} where tenant_id = public.core_tenant($1) and id = any($2) and deleted_at is null", s.Connection, s.Transaction);
         cmd.Parameters.AddWithValue(s.Caller.CompanyId);
         cmd.Parameters.AddWithValue(ids.ToArray());
 

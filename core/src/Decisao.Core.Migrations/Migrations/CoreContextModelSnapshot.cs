@@ -16,7 +16,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222160034_InitialCore";
+    public override string LastMigrationId => "20261222162505_CatalogRecovery";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -272,7 +272,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasName("pk_brand");
 
                 b.HasIndex(new[] { "tenant_id", "name" }, "uq_brand_name")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("deleted_at IS NULL");
 
                 b.ToTable("brand");
             });
@@ -300,6 +301,12 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<string>("name")
                     .IsRequired()
                     .HasColumnType("character varying(255)");
+
+                var position = b.Property<long>("position")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(position);
 
                 b.Property<DateTimeOffset?>("updated_at")
                     .HasColumnType("timestamp with time zone");
@@ -438,7 +445,8 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasName("pk_color");
 
                 b.HasIndex(new[] { "tenant_id", "name" }, "uq_color_name")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("deleted_at IS NULL");
 
                 b.ToTable("color");
             });
