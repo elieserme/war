@@ -6,8 +6,10 @@ namespace Decisao.Infrastructure;
 
 internal static class ReferenceAlerts
 {
+    /// <summary>Recognizes categories used for reference data notifications.</summary>
     internal static bool IsCategory(string kind) => kind is "reference_products" or "reference_changes" or "reference_unavailable";
 
+    /// <summary>Selects the latest applicable reference monitoring result.</summary>
     internal static async Task<ReferenceEvent?> Latest(AppDbContext db,FiscalTarget target,DateTimeOffset now,CancellationToken ct)
     {
         var json=await db.Set<Issuer>().Where(x=>x.TenantId==target.TenantId &&
@@ -19,6 +21,7 @@ internal static class ReferenceAlerts
             ReferenceHistory.Day(item.At)==ReferenceHistory.Day(now) ? item : null;
     }
 
+    /// <summary>Aggregates affected references for the notification.</summary>
     internal static IEnumerable<(string Kind,int Count)> Counts(ReferenceEvent item)
     {
         if (item.Kind=="unavailable") yield return ("reference_unavailable",1);
@@ -27,9 +30,11 @@ internal static class ReferenceAlerts
         else if (changes>0) yield return ("reference_changes",changes);
     }
 
+    /// <summary>Checks whether a finding belongs in this alert category.</summary>
     internal static bool Matches(ReferenceEvent item,FiscalNotice notice) =>
         item.At.UtcDateTime<=notice.ObservedAt && Counts(item).Contains((notice.Kind,notice.Count));
 
+    /// <summary>Renders the relevant reference changes for the recipient.</summary>
     internal static string Body(ReferenceEvent item,FiscalNotice notice)
     {
         var ncm=item.Kind=="unavailable" ? "NCM indisponível. A consulta será repetida pelo monitor." :

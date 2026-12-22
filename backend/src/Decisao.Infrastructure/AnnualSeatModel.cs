@@ -14,6 +14,7 @@ internal sealed record SeatAddon(Guid TenantId, Guid CompanyId, Guid OperationId
 
 internal sealed class AnnualSeatModel : IEntityTypeConfiguration<AnnualSeatCycle>, IEntityTypeConfiguration<SeatAddon>
 {
+    /// <summary>Maps the annual pricing cycle that governs additional seats.</summary>
     public void Configure(EntityTypeBuilder<AnnualSeatCycle> b)
     {
         b.ToTable("annual_seat_cycle", "saas", t => t.HasCheckConstraint("ck_annual_seat_cycle",
@@ -27,6 +28,7 @@ internal sealed class AnnualSeatModel : IEntityTypeConfiguration<AnnualSeatCycle
             p.SetColumnName(System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(p.Name));
     }
 
+    /// <summary>Maps purchased capacity and its link to the billing cycle.</summary>
     public void Configure(EntityTypeBuilder<SeatAddon> b)
     {
         b.ToTable("seat_addon", "saas", t => t.HasCheckConstraint("ck_seat_addon",

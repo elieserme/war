@@ -8,6 +8,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261220232953_PlatformOperatorAudit : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Extends audit constraints for changes to other platform operators.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropCheckConstraint(
@@ -23,6 +24,7 @@ public partial class _20261220232953_PlatformOperatorAudit : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Restores the earlier set of permitted operator audit actions.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropCheckConstraint(

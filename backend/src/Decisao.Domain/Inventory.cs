@@ -28,6 +28,7 @@ public sealed class StockCost : StockRow
     public decimal Quantity { get; set; }
     public decimal Average { get; set; }
 
+    /// <summary>Updates stock quantity and valuation, accounting for reversed receipts.</summary>
     public void Apply(decimal delta, decimal cost, bool undoEntry)
     {
         var after = Quantity + delta;

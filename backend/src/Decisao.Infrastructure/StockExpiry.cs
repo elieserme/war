@@ -10,11 +10,13 @@ internal static class StockExpiry
 {
     internal const string Kind = "stock_expiry";
 
+    /// <summary>Checks the expiry monitoring parameters.</summary>
     internal static bool Valid(ExpiryWindow[]? windows) => windows == null ||
         windows.Length <= 200 && windows.All(x => x != null && x.Scope is "product" or "category" &&
             x.Id != Guid.Empty && x.Days is >= 0 and <= 365) &&
         windows.DistinctBy(x => (x.Scope,x.Id)).Count() == windows.Length;
 
+    /// <summary>Counts stock approaching expiry under the target's notification settings.</summary>
     internal static async Task<int> Count(AppDbContext db,FiscalTarget target,FiscalPreferences policy,
         DateOnly today,CancellationToken ct)
     {

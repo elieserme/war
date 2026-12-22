@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221023116_MonthlyOutstandingBalance";
+    public override string LastMigrationId => "20261221161513_SettlementMethodAndSaleSchedule";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -292,6 +292,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("operation_id");
 
+                b.Property<Guid?>("PaymentMethodId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("payment_method_id");
+
+                b.Property<string>("PaymentMethodName")
+                    .HasColumnType("text")
+                    .HasColumnName("payment_method_name");
+
                 b.Property<decimal>("Principal")
                     .HasPrecision(18, 2)
                     .HasColumnType("numeric(18,2)")
@@ -316,6 +324,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "CompanyId", "InstallmentId");
 
                 b.HasIndex("TenantId", "CompanyId", "OperationId");
+
+                b.HasIndex("TenantId", "CompanyId", "PaymentMethodId");
 
                 b.HasIndex("TenantId", "CompanyId", "ReversalOf")
                     .IsUnique();
@@ -1994,6 +2004,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("customer_name");
 
+                b.Property<DateOnly?>("DeliveryDate")
+                    .HasColumnType("date")
+                    .HasColumnName("delivery_date");
+
                 b.Property<decimal>("DiscountAmount")
                     .HasPrecision(18, 2)
                     .HasColumnType("numeric(18,2)")
@@ -2048,6 +2062,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasPrecision(18, 2)
                     .HasColumnType("numeric(18,2)")
                     .HasColumnName("other_amount");
+
+                b.Property<string>("PaymentSchedule")
+                    .HasColumnType("text")
+                    .HasColumnName("payment_schedule");
+
+                b.Property<Guid?>("PaymentTermId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("payment_term_id");
 
                 b.Property<string>("Payments")
                     .IsRequired()
@@ -2106,6 +2128,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("TenantId", "CompanyId", "Number")
                     .IsUnique();
+
+                b.HasIndex("TenantId", "CompanyId", "PaymentTermId");
 
                 b.HasIndex("TenantId", "CompanyId", "ServiceOrderId")
                     .IsUnique();
@@ -5880,6 +5904,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("TenantId", "CompanyId", "InstallmentId")
                     .OnDelete(DeleteBehavior.Restrict);
 
+                b.HasOne("Decisao.Domain.Commercial.PaymentMethod", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "PaymentMethodId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("Decisao.Domain.Commercial.CashEntry", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId", "ReversalOf")
@@ -6241,6 +6270,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Decisao.Domain.Commercial.Partner", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "CompanyId", "CustomerId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Decisao.Domain.Commercial.PaymentTerm", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "CompanyId", "PaymentTermId")
                     .OnDelete(DeleteBehavior.Restrict);
 
                 b.HasOne("Decisao.Domain.Commercial.WorkOrder", null)

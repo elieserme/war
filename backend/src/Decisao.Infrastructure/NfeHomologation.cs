@@ -6,6 +6,7 @@ namespace Decisao.Infrastructure;
 // differ on several authorizers. Never derive a host from request/configuration data.
 internal static class NfeHomologation
 {
+    /// <summary>Resolves the configured homologation endpoint for this fiscal action.</summary>
     public static Uri Endpoint(NfeJurisdiction route,FiscalAction action)
     {
         var service = action switch

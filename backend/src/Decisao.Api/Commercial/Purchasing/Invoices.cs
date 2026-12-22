@@ -17,6 +17,7 @@ internal sealed record InvoiceMatch(int Number, Guid ProductId, Guid? PackageId 
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Checks the invoice access key before using it to identify an import.</summary>
     private static bool ValidKey(string key)
     {
         if (key.Length != 44 || !key.All(char.IsAsciiDigit)) return false;
@@ -26,6 +27,7 @@ internal sealed partial class CatalogService
         return key[43] - '0' == (digit >= 10 ? 0 : digit);
     }
 
+    /// <summary>Parses the invoice XML for the purchase workflow.</summary>
     private static XElement ReadInvoice(string xml)
     {
         if (string.IsNullOrWhiteSpace(xml) || xml.Length > 4_000_000) throw Invalid("xml");
@@ -40,6 +42,7 @@ internal sealed partial class CatalogService
         catch (XmlException) { throw Invalid("xml"); }
     }
 
+    /// <summary>Previews or imports the supplier invoice after checking its identity and recipient.</summary>
     internal async Task<IResult> Invoice(InvoiceInput body, bool import)
     {
         PermitPurchase("receipt", "create");
@@ -66,8 +69,11 @@ internal sealed partial class CatalogService
         }
         var root = ReadInvoice(body.Xml);
         XNamespace ns = root.Name.Namespace;
+        // Requires exactly one matching child in the invoice namespace.
         XElement One(XElement e, string name) => e.Elements(ns + name).Take(2).ToArray() is [var one] ? one : throw Invalid("xml");
+        // Reads a required text field from the selected invoice element.
         string Get(XElement e, string name) => Text(One(e, name).Value, "xml");
+        // Parses an invoice decimal with the field's precision and optionality.
         decimal Amount(XElement e, string name, int scale = 2, bool optional = false)
         {
             if (optional && e.Element(ns + name) == null) return 0;

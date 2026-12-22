@@ -33,6 +33,7 @@ internal sealed record BatchResult(DateOnly From, DateOnly To, string Destinatio
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Evaluates the requested tax batch for the establishment.</summary>
     internal async Task<IResult> Batch(Guid store, BatchInput input, string? format, string? revision)
     {
         if (await Check(store,"read") is { } error) return error;
@@ -67,6 +68,7 @@ internal sealed partial class FiscalService
             issuer.Regime,issuer.State,input.Destination,"sale",input.Recipient,p.Ncm ?? "",p.Origin,p.Cest,null),Wire));
         var keys = selectors.Values.Distinct().ToArray();
         var versions = Rows<RuleVersion>(store).Where(r => keys.Contains(r.Selector));
+        // Selects rule revisions available at the comparison date.
         IQueryable<Guid> Latest(DateOnly day) => versions.Where(r => r.ValidFrom <= day)
             .GroupBy(r => r.Selector).Select(g => g.OrderByDescending(r => r.ValidFrom).First().Id);
         var first = Latest(input.From);
@@ -81,6 +83,7 @@ internal sealed partial class FiscalService
             var issue = !p.UnitActive ? "unit" : !p.HasVariant ? "variant" :
                 !Digits(p.Ncm,8) ? "ncm" : p.Origin is < 0 or > 8 ? "origin" :
                 !TaxCalculator.Valid(amounts) ? "price" : null;
+            // Evaluates an individual batch item under the selected fiscal context.
             BatchValue? Evaluate(DateOnly day)
             {
                 if (issue != null) return null;

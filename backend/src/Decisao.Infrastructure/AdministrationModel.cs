@@ -46,6 +46,7 @@ internal sealed class PendingMail
 
 internal static class AdministrationModel
 {
+    /// <summary>Maps administration records and their scoped database constraints.</summary>
     internal static void Configure(ModelBuilder model)
     {
         var role = model.Entity<Profile>();

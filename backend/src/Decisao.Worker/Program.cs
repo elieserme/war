@@ -33,8 +33,10 @@ if (builder.Configuration.GetValue<bool>("Mail:Enabled"))
 }
 await builder.Build().RunAsync();
 
+/// <summary>Detects missing storage access before the background services begin work.</summary>
 internal sealed class StartupProbe(NpgsqlDataSource source, ILogger<StartupProbe> logger) : IHostedService
 {
+    /// <summary>Probes access to the audit schema before reporting worker storage readiness.</summary>
     public async Task StartAsync(CancellationToken ct)
     {
         await using var cmd = source.CreateCommand("SELECT 1 FROM audit.revision LIMIT 0");
@@ -42,5 +44,6 @@ internal sealed class StartupProbe(NpgsqlDataSource source, ILogger<StartupProbe
         logger.LogInformation("Worker storage ready");
     }
 
+    /// <summary>Returns immediately because the startup probe retains no open command.</summary>
     public Task StopAsync(CancellationToken ct) => Task.CompletedTask;
 }

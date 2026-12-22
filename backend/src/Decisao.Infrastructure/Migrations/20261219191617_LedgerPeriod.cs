@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261219191617_LedgerPeriod : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Adds accounting period locks and database posting guards.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.EnsureSchema(
@@ -79,6 +80,7 @@ public partial class _20261219191617_LedgerPeriod : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes period enforcement and its decision history.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("""

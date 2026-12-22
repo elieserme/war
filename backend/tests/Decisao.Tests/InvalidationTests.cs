@@ -14,12 +14,15 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Simulates the selected numbering invalidation outcome without contacting an authority.</summary>
     private sealed class InvalidationGateway(string scenario) : ISefazTransport,IInvalidationTransport
     {
         public int Sends;
+        /// <summary>Simulates the fiscal transport used alongside numbering invalidation.</summary>
         public Task<string> Exchange(FiscalPacket packet,FiscalAction action,CancellationToken ct) =>
             throw new InvalidOperationException("No invoice submission expected");
 
+        /// <summary>Returns the simulated authority result for an unused number range.</summary>
         public async Task<string> Invalidate(DispatchScope scope,NumberInvalidation row,SigningCredential credential,CancellationToken ct)
         {
             Sends++;
@@ -48,6 +51,7 @@ public sealed partial class IdentityTests
         }
     }
 
+    /// <summary>Exercises invalidation of eligible central numbers and protection of occupied slots.</summary>
     [Theory]
     [InlineData("ok","791045110001","invalidated")]
     [InlineData("wrong","791045120001","review")]

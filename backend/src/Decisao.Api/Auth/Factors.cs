@@ -9,11 +9,13 @@ internal sealed partial class AuthFlow
 {
     private IDataProtector Protector => protection.CreateProtector("decisao.totp.v1", user.Id.ToString());
 
+    /// <summary>Reports enrollment state without returning a factor secret.</summary>
     internal IResult Status() => Results.Ok(new
     {
         enabled = user.EnabledAt.HasValue, user.EnabledAt, recoveryCodesLeft = user.Recovery.Count
     });
 
+    /// <summary>Prepares authenticator enrollment before enabling the factor.</summary>
     internal IResult Setup()
     {
         if (user.EnabledAt.HasValue) return Error(409, "mfa_enabled");
@@ -24,6 +26,7 @@ internal sealed partial class AuthFlow
         return Results.Ok(new { secret, otpauthUrl = Totp.Url("decisao.net", user.Email, secret) });
     }
 
+    /// <summary>Validates the supplied factor and consumes a recovery code when used.</summary>
     private bool Consume(string? code, bool allowRecovery)
     {
         if (user.ProtectedSecret is null || string.IsNullOrWhiteSpace(code)) return false;
@@ -34,6 +37,7 @@ internal sealed partial class AuthFlow
         return true;
     }
 
+    /// <summary>Applies a factor change after checking the account credentials.</summary>
     internal async Task<IResult> ChangeFactor(string action, Factor input)
     {
         var enable = action == "enable";
@@ -56,23 +60,43 @@ internal sealed partial class AuthFlow
         return Results.Ok(new { recoveryCodes = codes.Codes });
     }
 
+    /// <summary>Checks the submitted second factor against this account.</summary>
     internal async Task<IResult> Verify(Factor input)
     {
-        if (input.Challenge is not { Length: 43 } challenge) return Denied();
+        if (input.Challenge is not { Length: > 0 and <= 512 } challenge) return Denied();
+        var invitation = challenge.StartsWith("invite.", StringComparison.Ordinal);
+        if (!invitation && challenge.Length != 43) return Denied();
         var hash = Hash(challenge);
         var account = await db.Set<Account>().SingleOrDefaultAsync(x => x.ChallengeHash == hash &&
             x.ChallengeExpires > DateTime.UtcNow && x.EnabledAt != null, ct);
         if (account is null) return Error(401, "token_invalid");
         if (account.LockedUntil > DateTime.UtcNow) return Error(401, "account_locked");
         user = account;
+        if (invitation)
+        {
+            string tokenHash;
+            try { tokenHash = InvitationChallenge.Unprotect(challenge["invite.".Length..]); }
+            catch (System.Security.Cryptography.CryptographicException) { return Error(401, "token_invalid"); }
+            var item = await PendingByHash(tokenHash);
+            if (item == null || item.CompanyId != user.ChallengeCompany || item.Email != user.Email)
+                return Error(401, "token_invalid");
+            return await JoinInvitation(item, false, input);
+        }
         await LoadChoices();
         if (!await Select(choices.SingleOrDefault(x => x.CompanyId == user.ChallengeCompany)))
             return Forbidden();
-        if (!Consume(input.Code, true)) return await Failed("invalid_code");
+        if (!CompleteFactor(input)) return await Failed("invalid_code");
+        return await Issue();
+    }
+
+    /// <summary>Consumes the proof and clears challenge and failure state on success.</summary>
+    private bool CompleteFactor(Factor input)
+    {
+        if (!Consume(input.Code, true)) return false;
         user.ChallengeHash = null;
         user.ChallengeExpires = null;
         user.Failures = 0;
         user.LockedUntil = null;
-        return Issue();
+        return true;
     }
 }

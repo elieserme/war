@@ -90,9 +90,12 @@ export function useCustomers(q: string) {
  * The totals of the server (POST /sales-orders/calculate), 400 ms after the last change of the cart;
  * the error (a product inactive, a discount above the limit, no connection) comes with them.
  */
-export function useServerTotals(cart: Cart, storeId: string | null) {
+export function useServerTotals(cart: Cart, storeId: string | null, paymentTermId?: string) {
   const {company} = useAuth();
-  const body = storeId && cart.lines.length ? cartToBody(cart, storeId) : null;
+  const body = storeId && cart.lines.length ? {
+    ...cartToBody(cart, storeId),
+    ...(paymentTermId && {conditions: {paymentTermId, deliveryDate: null}}),
+  } : null;
   const key = JSON.stringify(body);
   const debounced = useDebounced(key, 400);
   const query = useQuery<SalesOrder>({

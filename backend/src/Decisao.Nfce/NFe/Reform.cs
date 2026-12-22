@@ -11,6 +11,7 @@ internal sealed partial class NfeWriter
         private decimal basis, state, city, federal;
         public int Count { get; private set; }
 
+        /// <summary>Builds the reform tax detail for a single item.</summary>
         public XElement? Item(Dictionary<string,JsonElement> groups)
         {
             if (groups.Count == 3) return null;
@@ -35,6 +36,7 @@ internal sealed partial class NfeWriter
             state += u;
             city += m;
             federal += c;
+            // Groups the applicable reform tax components for this item.
             static XElement Group(string tag,JsonElement part,decimal value) =>
                 E("g"+tag,E("p"+tag,Amount(part,"rate").ToString("0.0000",Inv)),E("v"+tag,Money(value)));
             return E("IBSCBS",E("CST","000"),E("cClassTrib",classification),
@@ -42,10 +44,13 @@ internal sealed partial class NfeWriter
                     E("vIBS",Money(u+m)),Group("CBS",cbs,c)));
         }
 
+        /// <summary>Aggregates reform tax amounts across invoice items.</summary>
         public XElement Total()
         {
+            // Builds a total group from the corresponding component amounts.
             static XElement Group(string tag,decimal value) =>
                 E("g"+tag,E("vDif","0.00"),E("vDevTrib","0.00"),E("v"+tag,Money(value)));
+            // Adds the applicable credit information to the reform tax output.
             static XElement Credits(XElement group)
             {
                 group.Add(E("vCredPres","0.00"),E("vCredPresCondSus","0.00"));

@@ -10,6 +10,7 @@ internal sealed record ReportVersion(Guid TenantId, Guid CompanyId, Guid OwnerId
 
 internal sealed class ReportVersionConfiguration : IEntityTypeConfiguration<ReportVersion>
 {
+    /// <summary>Maps immutable versions of saved report definitions.</summary>
     public void Configure(EntityTypeBuilder<ReportVersion> b)
     {
         b.ToTable("report_version", "reporting", t => t.HasCheckConstraint("ck_report_definition",

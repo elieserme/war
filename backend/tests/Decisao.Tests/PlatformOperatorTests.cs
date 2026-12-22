@@ -10,6 +10,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Checks self-lockout prevention and persistent session revocation.</summary>
     [Fact]
     public async Task PlatformOperatorsCannotBlockThemselvesOrReopenRevokedSessions()
     {
@@ -39,6 +40,7 @@ public sealed partial class IdentityTests
         login.EnsureSuccessStatusCode();
         var other = await login.Content.ReadFromJsonAsync<JsonElement>();
         second.DefaultRequestHeaders.Authorization = new("Bearer", Value(other, "accessToken"));
+        // Changes an operator's active state for the access test.
         async Task<HttpStatusCode> Set(HttpClient actor, Guid id, string action) =>
             (await actor.PostAsJsonAsync($"{path}/{id}/{action}", new {})).StatusCode;
         Assert.Equal(HttpStatusCode.Forbidden, await Set(first, firstId, "block"));

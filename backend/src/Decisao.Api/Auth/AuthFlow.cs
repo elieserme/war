@@ -16,9 +16,11 @@ using Npgsql;
 
 namespace Decisao.Api.Auth;
 
+/// <summary>Resolves the authenticated user, membership and store grants for one HTTP transaction. The partial files share this state.</summary>
 internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurityKey signing,
     PasswordHasher<Account> passwords, IDataProtectionProvider protection, MailProtection mail)
 {
+    /// <summary>Requires an active owner in both companies before initiating partner sharing.</summary>
     internal Task<IResult> SharePartners(string document)
     {
         var target = choices.SingleOrDefault(x => x.Document == document && x.Active &&
@@ -38,16 +40,23 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
     private LoginSession session = null!;
     private HttpContext requestContext = null!;
     private CancellationToken ct;
+    /// <summary>Generates an opaque credential for a new grant.</summary>
     private static string Token() => Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
+    /// <summary>Derives the lookup value stored instead of the raw credential.</summary>
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    /// <summary>Preserves the machine-readable identity error code in the HTTP problem.</summary>
     private static IResult Error(int status, string code) => Results.Problem(statusCode: status,
         extensions: new Dictionary<string, object?> { ["code"] = code });
+    /// <summary>Identifies a rejected input field for the client.</summary>
     private static IResult Invalid(string field, string message = "Valor inválido.") =>
         Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] },
             statusCode: 422, extensions: new Dictionary<string, object?> { ["code"] = "validation_error" });
+    /// <summary>Reports a failed authentication without disclosing which credential failed.</summary>
     private static IResult Denied() => Error(401, "invalid_credentials");
+    /// <summary>Rejects an operation outside the authenticated user's authority.</summary>
     private static IResult Forbidden() => Error(403, "membership_inactive");
 
+    /// <summary>Runs the identity operation inside its database boundary.</summary>
     internal async Task<object?> Run(HttpContext http, Func<ValueTask<object?>> next)
     {
         requestContext = http;
@@ -72,11 +81,13 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
                     (await BillingState()).Blocked)
                     return Error(423, "billing_read_only");
             }
+            // These reads can release expired holds, so they still need the scoped transaction.
             if (HttpMethods.IsGet(http.Request.Method) && (http.Request.Path.StartsWithSegments("/v1/stock") ||
                 http.Request.Path.StartsWithSegments("/v1/sync/changes") ||
                 http.Request.Path.StartsWithSegments("/v1/products")))
                 await Commercial.RefreshHolds();
             var result = await next();
+            // Authentication failures can update lockout counters. Other failed requests leave the transaction uncommitted.
             if (result is IStatusCodeHttpResult { StatusCode: >= 400 } && !http.Request.Path.StartsWithSegments("/v1/auth"))
                 return result;
             await db.SaveChangesAsync(ct);
@@ -104,10 +115,13 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
         }
     }
 
+    /// <summary>Binds subsequent database work to the signed-in user.</summary>
     private Task BindActor() => Actor(user.Id);
+    /// <summary>Sets the actor context used by database policies.</summary>
     private Task Actor(Guid actor) => db.Database.ExecuteSqlAsync(
         $"SELECT set_config('app.actor_id', {actor.ToString()}, true)", ct);
 
+    /// <summary>Sets the selected company context before loading company data.</summary>
     private async Task BindCompany(CompanyUser link)
     {
         membership = link;
@@ -118,6 +132,7 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
             """, ct);
     }
 
+    /// <summary>Loads memberships available for company selection.</summary>
     private async Task LoadChoices()
     {
         await BindActor();
@@ -129,6 +144,7 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
                          select link).ToArrayAsync(ct);
     }
 
+    /// <summary>Resolves the requested membership and establishes its company context.</summary>
     private async Task<bool> Select(CompanyUser? link)
     {
         if (link is null) return false;
@@ -140,6 +156,7 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
         return true;
     }
 
+    /// <summary>Restores the identity context from an existing session.</summary>
     private async Task<bool> Resume(IQueryable<LoginSession> query)
     {
         var current = await query.SingleOrDefaultAsync(x => !x.Revoked && x.Expires > DateTime.UtcNow, ct);
@@ -167,23 +184,30 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
     private CompanyChoice[] Companies => choices.Select(x =>
         new CompanyChoice(x.Document, x.Document, x.TradeName, x.Roles)).ToArray();
 
+    /// <summary>Restricts the store query to the membership's grants.</summary>
     private IQueryable<Store> AllowedStores() => membership.AllStores ? db.Stores :
         db.Stores.Where(s => db.Set<StoreUser>().Any(x => x.UserId == user.Id &&
             x.TenantId == s.TenantId && x.CompanyId == s.CompanyId && x.StoreId == s.Id && !x.Disabled));
 
-    internal async Task<IResult> Me() => Results.Ok(new MeResponse(User, Company,
-        membership.Roles, Permissions, await AllowedStores().Select(x => x.Id).ToArrayAsync(ct), Companies));
+    /// <summary>Materializes store identifiers for the session contract.</summary>
+    private Task<Guid[]> StoreIds() => AllowedStores().OrderBy(s => s.Id).Select(s => s.Id).ToArrayAsync(ct);
 
+    /// <summary>Builds the current identity response from the selected membership.</summary>
+    internal async Task<IResult> Me() => Results.Ok(new MeResponse(User, Company,
+        membership.Roles, Permissions, await StoreIds(), Companies));
+
+    /// <summary>Returns the stores available in the selected company.</summary>
     internal async Task<IResult> Stores() => (membership.Roles.Contains("owner") || Permissions.Contains("stores.read"))
         ? Page(await AllowedStores().OrderBy(s => s.Name).Select(s => new { s.Id, s.Name, active = true }).ToArrayAsync(ct))
         : Error(403, "permission_denied");
 
+    /// <summary>Changes the active company only through an available membership.</summary>
     internal async Task<IResult> Switch(Selection request)
     {
         if (string.IsNullOrWhiteSpace(request.TenantId)) return Invalid("tenantId");
         var doc = Cnpj.Normalize(request.TenantId ?? "");
         if (!await Select(choices.SingleOrDefault(x => x.Document == doc))) return Forbidden();
         session.Revoked = true;
-        return Issue();
+        return await Issue();
     }
 }

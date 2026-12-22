@@ -12,6 +12,11 @@ public sealed record MethodView(int Number, PaymentMethod Method)
     public string Label => $"{Number}  {Method.Name}";
 }
 
+public sealed record PlanOption(string Label, PaymentPlan? Plan)
+{
+    public override string ToString() => Label;
+}
+
 public sealed record PaymentRowView(int Index, string Method, string Amount, string Received);
 
 /// <summary>
@@ -22,10 +27,24 @@ public sealed record PaymentRowView(int Index, string Method, string Amount, str
 public sealed partial class PaymentViewModel : DialogViewModel
 {
     readonly SaleDraft draft;
+    readonly IReadOnlyList<PaymentTerm> terms;
 
-    public PaymentViewModel(SaleDraft draft, IReadOnlyList<PaymentMethod> methods)
+    [ObservableProperty] public partial IReadOnlyList<PlanOption> Options { get; set; } = [];
+    [ObservableProperty] public partial bool HasTerms { get; set; }
+    [ObservableProperty] public partial PlanOption? SelectedPlan { get; set; }
+    [ObservableProperty] public partial string Review { get; set; } = "";
+
+    partial void OnSelectedPlanChanged(PlanOption? value)
+    {
+        Review = value?.Plan is { } plan
+            ? string.Join(Environment.NewLine, plan.Dues.Select(due => $"{due.Date:dd/MM/yyyy} · {FormatMoney(due.Amount)}"))
+            : "";
+    }
+
+    public PaymentViewModel(SaleDraft draft, IReadOnlyList<PaymentMethod> methods, IReadOnlyList<PaymentTerm>? terms = null)
     {
         this.draft = draft;
+        this.terms = terms ?? [];
         Methods = methods.Select((m, i) => new MethodView(i + 1, m)).ToArray();
         SelectedMethod = Methods.FirstOrDefault();
         TotalText = "Total " + FormatMoney(draft.Totals().Total);
@@ -78,6 +97,20 @@ public sealed partial class PaymentViewModel : DialogViewModel
         ReceivedText = "";
         CanFinish = draft.Remaining == 0 && draft.Payments.Count > 0;
         CanAdd = draft.Remaining > 0;
+        var options = new List<PlanOption> { new("Usar parcelas da forma de pagamento", null) };
+        var credit = (from p in draft.Payments join m in Methods on p.MethodId equals m.Method.Id
+                      where m.Method.Kind is "store_credit" or "bank_slip" select (p, m.Method)).ToList();
+        if (CanFinish && draft.Customer.Id.Length > 0 && credit.Count == 1 && terms.Count > 0)
+        {
+            var (payment, method) = credit[0];
+            var day = PaymentPlan.IssueDate(DateTimeOffset.Now);
+            foreach (var term in terms)
+                if (term.Parts.Length <= method.MaxInstallments && term.Review(payment, day) is { } plan)
+                    options.Add(new($"{term.Name} · {plan.Dues.Length}x sobre {FormatMoney(payment.Amount)}", plan));
+        }
+        Options = options;
+        SelectedPlan = options[0];
+        HasTerms = options.Count > 1;
     }
 
     [RelayCommand]
@@ -140,7 +173,10 @@ public sealed partial class PaymentViewModel : DialogViewModel
     void Finish()
     {
         if (draft.Remaining == 0 && draft.Payments.Count > 0)
+        {
+            draft.ApplyPlan(SelectedPlan?.Plan);
             Close(true);
+        }
     }
 }
 

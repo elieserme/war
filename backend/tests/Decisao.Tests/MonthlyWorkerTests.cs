@@ -8,6 +8,7 @@ namespace Decisao.Tests;
 
 public sealed class MonthlyWorkerTests
 {
+    /// <summary>Checks immediate processing and cancellation during the polling delay.</summary>
     [Fact]
     public async Task MonthlyWorkerRunsImmediatelyAndStopsDuringWait()
     {
@@ -25,6 +26,7 @@ public sealed class MonthlyWorkerTests
         Assert.Equal(1, runs);
     }
 
+    /// <summary>Checks that successful payers are skipped when retrying partial work.</summary>
     [Fact]
     public async Task MonthlyWorkerRetriesOnlyUnfinishedPayers()
     {
@@ -49,6 +51,7 @@ public sealed class MonthlyWorkerTests
         Assert.Equal(4, attempts.Count);
     }
 
+    /// <summary>Ensures cancellation prevents starting work for the next payer.</summary>
     [Fact]
     public async Task MonthlyWorkerStopsBeforeStartingAnotherPayer()
     {
@@ -64,6 +67,7 @@ public sealed class MonthlyWorkerTests
         Assert.Equal(1, processed);
     }
 
+    /// <summary>Checks that the command reports incomplete billing work.</summary>
     [Fact]
     public async Task MonthlyCommandReportsPartialFailure()
     {

@@ -19,13 +19,16 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Exercises out-of-order terminal transfer, recovery and financial effects through the API.</summary>
     [Theory]
     [InlineData("desktop","791044110001",null)]
     [InlineData("mobile","791044120001","12345678909")]
     [InlineData("mobile","791044180001",null,"mismatch")]
     [InlineData("desktop","791044160001",null,"225")]
     [InlineData("mobile","791044170001",null,"656")]
-    public async Task OfflineNfceHandoff(string channel,string root,string? cpf,string scenario = "lost")
+    [InlineData("desktop","791044190001",null,"lost","store_credit")]
+    [InlineData("desktop","791044200001",null,"lost","bank_slip")]
+    public async Task OfflineNfceHandoff(string channel,string root,string? cpf,string scenario = "lost",string? deferred = null)
     {
         using var configured = app.WithWebHostBuilder(b => b.ConfigureServices(s =>
             s.AddKeyedSingleton<IDataProtectionProvider>("fiscal",TestKeys)));
@@ -59,9 +62,13 @@ public sealed partial class IdentityTests
         {
             var file = Path.Combine(directory.FullName,"local.db");
             var pos = new OfflineRegister(file,profile);
+            // Builds a fresh sale using the test issuer's catalog snapshot.
             CashSale Sale() => new(Ids.New(),now,cpf,20,[template with { Price = 10,Quantity = 2 }]);
             var first = Sale();
-            var second = Sale();
+            var count = deferred == "store_credit" ? 2 : 1;
+            var second = deferred == null ? Sale() : Sale() with {
+                Payments = [new(Ids.New(),"cash",5,10,1),new(Ids.New(),deferred,15,15,count)]
+            };
             Assert.Empty(pos.Pending());
             var one = pos.Issue(first,ReturnStreet,offline,cert);
             var two = pos.Issue(second,ReturnStreet,offline,cert);
@@ -70,8 +77,14 @@ public sealed partial class IdentityTests
             pos = new OfflineRegister(file,profile);
             Assert.Equal(one,pos.Issue(first,ReturnStreet,offline,cert));
             Assert.Throws<InvalidOperationException>(() => pos.Issue(first with { Total = 1 },ReturnStreet,offline,cert));
-            Assert.Equal(new[] { one,two },pos.Pending());
+            // Restart deserializes payment arrays. Compare archived values, not array references.
+            // Compares the complete archived payload across SQLite deserialization.
+            static void SameNote(OfflineNote expected,OfflineNote actual) =>
+                Assert.True(JsonSerializer.Serialize(expected) == JsonSerializer.Serialize(actual),
+                    "Archived NFC-e differs from the original.");
+            Assert.Collection(pos.Pending(),item => SameNote(one,item),item => SameNote(two,item));
             var xml = XElement.Parse(one.SignedXml);
+            // Reads a single field from the contingency XML.
             string Field(string name) => xml.Descendants(xml.Name.Namespace+name).Single().Value;
             Assert.Equal("9",Field("tpEmis"));
             Assert.Equal(offline.Reason,Field("xJust"));
@@ -91,10 +104,36 @@ public sealed partial class IdentityTests
             Assert.Contains("data:image/png;base64,",print);
             Assert.Contains(key,print);
             await Call(c,endpoint,one,404);
-            foreach (var sale in new[] { first,second })
+            foreach (var sale in new[] { first,second }.Where(x => x.Payments == null))
                 await Call(c,"../sales-orders",new { id = sale.SaleId,storeId,channel,offlineAt = now,complete = true,
                     customerDocument = cpf,items = new[] { new { productId,quantity = "2.0000",unitPrice = "10.00",discountPercent = "0.00" } },
                     generalDiscountAmount = "0.00",payments = new[] { new { paymentMethodId,amount = "20.00",installments = 1 } } },201);
+            var open = "../financial-installments?status=open&sourceId="+second.SaleId;
+            if (second.Payments is { } lines)
+            {
+                var customerId = await Create(c,"partners",new { name = "Teste",personType = "individual" });
+                var method = await Create(c,"payment-methods",new { name = "Prazo",kind = deferred,
+                    generatesReceivable = true,maxInstallments = 2 });
+                var installments = Enumerable.Range(1,count).Select(i => new { days = i*15,percent = 100/count }).ToArray();
+                var paymentTermId = await Create(c,"payment-terms",new { name = "Prazo",installments });
+                var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(now.UtcDateTime,"America/Sao_Paulo"));
+                var schedule = installments.Select(x => new { paymentTermId,name = "Prazo",
+                    dueDate = date.AddDays(x.days),amount = 15m/count }).ToArray();
+                var request = new { id = second.SaleId,storeId,channel,offlineAt = now,complete = true,customerId,
+                    conditions = new { paymentTermId },items = new[] { new { productId,quantity = 2,unitPrice = 10 } },
+                    payments = new object[] { new { id = lines[0].Id,paymentMethodId,amount = 5,receivedAmount = 10 },
+                        new { id = lines[1].Id,paymentMethodId = method,amount = 15,installments = count,schedule } } };
+                await Call(c,"../sales-orders",request,201);
+                Assert.Equal(second.SaleId,Id(await Call(c,"../sales-orders",request)));
+                Assert.Equal("75.00",await Current(c,cash));
+                var dues = await Call(c,open);
+                Assert.Equal(count,dues.GetArrayLength());
+                for (var i=0;i<count;i++)
+                {
+                    Assert.Equal(schedule[i].dueDate,DateOnly.Parse(Value(dues[i],"dueDate")));
+                    Assert.Equal(count == 2 ? "7.50" : "15.00",Value(dues[i],"amount"));
+                }
+            }
             var balance = await Current(c,cash);
             await Call(c,endpoint,one with { TerminalId = Ids.New() },422);
             await Call(c,endpoint,one with { SignedXml = one.SignedXml+" " },409);
@@ -113,7 +152,7 @@ public sealed partial class IdentityTests
             Assert.Equal(one.SignedXml,await c.GetStringAsync(fiscal+"/simulation/documents/"+one.Id+"/xml"));
             Assert.False(pos.Acknowledge(one.SaleId,two.Digest));
             Assert.True(pos.Acknowledge(one.SaleId,Value(replay,"digest")));
-            Assert.Equal(two,Assert.Single(pos.Pending()));
+            SameNote(two,Assert.Single(pos.Pending()));
             Assert.Equal(two.Id,(await pos.TransferAsync(c,two.SaleId)).Id);
             Assert.Empty(pos.Pending());
             Assert.Equal(2,(await c.GetFromJsonAsync<OfflineProfile>(profileUrl))!.LastNumber);
@@ -192,6 +231,7 @@ public sealed partial class IdentityTests
             if (scenario == "lost")
             {
                 await ExerciseCancellation(c,scope,path,two,cash,channel == "desktop",cert);
+                if (deferred != null) Assert.Empty((await Call(c,open)).EnumerateArray());
                 var delayed = fiscal+"/homologation/dispatches/"+one.Id+"/cancellation";
                 var request = new { id = Ids.New(),reason = "Pedido em fila sem saída de mercadoria",goodsNotDispatched = true };
                 await Call(c,delayed,request,202);

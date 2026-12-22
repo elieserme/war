@@ -12,12 +12,14 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Signs in a platform reviewer with separate administrative credentials.</summary>
     private async Task<JsonElement> LoginOperator(HttpClient client)
     {
         const string auth = "/v1/platform/auth/";
         var email = Email(Ids.New().ToString("N"));
         var password = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
         await PlatformAuth.Create(db.Source, email, "Operator", password);
+        // Submits a platform review command with the expected HTTP status.
         async Task<JsonElement> Post(string action, object body)
         {
             var response = await client.PostAsJsonAsync(auth + action, body);
@@ -45,6 +47,7 @@ public sealed partial class IdentityTests
         return login;
     }
 
+    /// <summary>Checks platform credential rotation and revocation.</summary>
     [Fact]
     public async Task PlatformSessionsRotateAndRevoke()
     {
@@ -72,6 +75,7 @@ public sealed partial class IdentityTests
         });
     }
 
+    /// <summary>Exercises the operator decision for a pending refund notice.</summary>
     private async Task VerifyPlatformReview(HttpClient owner, CompanyScope scope, Guid invoice, decimal amount)
     {
         using var client = app.CreateClient();

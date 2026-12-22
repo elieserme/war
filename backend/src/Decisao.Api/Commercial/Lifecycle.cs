@@ -6,6 +6,7 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Checks catalog dependencies before removing a record.</summary>
     internal async Task<IResult> Remove<T>(Guid id, string permission) where T : CatalogRow
     {
         Require(permission + ".delete");
@@ -39,10 +40,12 @@ internal sealed partial class CatalogService
         return Results.NoContent();
     }
 
+    /// <summary>Checks whether a package is already referenced by business records.</summary>
     private async Task<bool> PackageUsed(Guid id) =>
         await Rows<Price>().AnyAsync(p => p.PackageId == id, Ct) ||
         await Rows<Barcode>().AnyAsync(b => b.PackageId == id && !b.Primary, Ct);
 
+    /// <summary>Checks whether a variant has dependent business records.</summary>
     private async Task<bool> VariantUsed(Variant variant)
     {
         if (await db.Set<StockBalance>().AnyAsync(x => x.TenantId == Tenant && x.CompanyId == Company && x.VariantId == variant.Id, Ct)) return true;
@@ -55,6 +58,7 @@ internal sealed partial class CatalogService
         return false;
     }
 
+    /// <summary>Checks whether the product can be removed without orphaning references.</summary>
     private async Task<bool> ProductUsed(Guid id)
     {
         if (await Rows<Variant>().AnyAsync(x => x.ProductId == id && !x.IsDefault, Ct)) return true;

@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261217170654_LocalIssuance : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Stores locally generated fiscal documents and events.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.EnsureSchema(
@@ -131,6 +132,7 @@ public partial class _20261217170654_LocalIssuance : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes the local archive and document event history.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

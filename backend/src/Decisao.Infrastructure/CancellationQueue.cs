@@ -8,11 +8,14 @@ namespace Decisao.Infrastructure;
 
 public static partial class SefazXml
 {
+    /// <summary>Interprets the cancellation response against the original request.</summary>
     public static SefazReply CancellationReply(string response,string key,bool lookup)
     {
         if (NfeJurisdiction.DispatchRoute(key)?.Authorizer != "SP65") throw new InvalidDataException();
+        // Requires exactly one matching XML element in the cancellation response.
         static XElement One(XElement parent,XName name) =>
             parent.Elements(name).Take(2).ToArray() is [var node] ? node : throw new InvalidDataException();
+        // Reads the cancellation status code from the expected element.
         static string Code(XElement parent)
         {
             var code = One(parent,N+"cStat").Value;
@@ -57,6 +60,7 @@ public static partial class SefazXml
 
 public sealed partial class FiscalQueue
 {
+    /// <summary>Processes one pending cancellation and records whether confirmation still requires lookup.</summary>
     private async Task<bool> CancelOne(DispatchScope scope,CompanyScope actor,CancellationToken ct)
     {
         var claim = await session.RunAsync(actor,async (db,token) =>

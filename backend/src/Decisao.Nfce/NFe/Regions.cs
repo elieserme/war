@@ -5,11 +5,14 @@ namespace Decisao.Nfce;
 
 internal static class Regions
 {
+    /// <summary>Resolves the numeric jurisdiction code for a state.</summary>
     public static string Code(string state) => NfeJurisdiction.Find(state)?.Code ?? throw new Unsupported("state");
 
+    /// <summary>Checks that the municipality belongs to the specified state.</summary>
     public static bool Matches(string state,string? municipality) => municipality is { Length: 7 }
         && municipality.All(char.IsAsciiDigit) && municipality.StartsWith(Code(state),StringComparison.Ordinal);
 
+    /// <summary>Resolves local fiscal time from the issuer's state and municipality.</summary>
     public static TimeZoneInfo Zone(string state,string municipality)
     {
         var zone = state switch
@@ -27,6 +30,7 @@ internal static class Regions
         return TimeZoneInfo.FindSystemTimeZoneById("America/"+zone);
     }
 
+    /// <summary>Chooses the jurisdiction's homologation URLs.</summary>
     public static (string Qr,string Lookup) Homologation(string state)
     {
         // Preserve the original SP endpoint for previously stored test requests.
@@ -36,6 +40,7 @@ internal static class Regions
         using var resource = source.GetManifestResourceStream($"Unimake.Business.DFe.Servicos.Config.NFCe.{state}.xml")
             ?? throw new Unsupported("portal");
         var config = XDocument.Load(resource);
+        // Reads the selected regional value.
         string Value(string name) => config.Descendants(name).SingleOrDefault()?.Value.Trim()
             ?? throw new Unsupported("portal");
         var qr = Value("UrlQrCodeHomologacao");

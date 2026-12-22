@@ -15,11 +15,14 @@ internal sealed partial class FiscalService
     private sealed record ReturnSource(Guid? OriginalId,string Key,string Recipient,Buyer Buyer,Layout Layout,
         List<object> Items,decimal Total);
 
+    /// <summary>Checks access to the underlying purchase for a return.</summary>
     private bool CanReadPurchase() => can("purchase_receipts.read") && can("products.view_cost");
 
+    /// <summary>Projects a fiscal return with its commercial source.</summary>
     private static object ReturnView(FiscalReturn row) => new { row.Id,row.OriginalId,row.SaleReturnId,row.PurchaseReturnId,
         row.CreatedAt,row.Digest,status = "validated",simulation = true,snapshot = JsonSerializer.Deserialize<JsonElement>(row.Snapshot) };
 
+    /// <summary>Returns the fiscal return metadata or its XML under the same scope.</summary>
     internal async Task<IResult> ReadReturn(Guid store,Guid id,bool xml)
     {
         if (await Check(store,"read") is { } error) return error;
@@ -30,6 +33,7 @@ internal sealed partial class FiscalService
         return xml ? Results.Content(row.SignedXml,"application/xml") : Results.Ok(ReturnView(row));
     }
 
+    /// <summary>Creates a fiscal return from the original transaction and returned quantities.</summary>
     internal async Task<IResult> IssueReturn(Guid store,ReturnInput input)
     {
         if (await Check(store,"issue") is { } error) return error;

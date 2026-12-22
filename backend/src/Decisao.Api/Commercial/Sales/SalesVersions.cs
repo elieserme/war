@@ -8,11 +8,13 @@ internal sealed record SalesVersionInput(Guid ReportId, Guid OperationId, int Ex
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Projects an immutable report version for the client.</summary>
     private static object SalesVersionView(ReportVersion version) => new {
         version.ReportId, version.Revision, version.Name, version.Columns, version.GroupBy,
         version.DateFrom, version.DateTo, version.StoreId, version.CreatedAt
     };
 
+    /// <summary>Lists saved sales report definitions available to the author.</summary>
     internal async Task<IResult> SalesVersions()
     {
         Require("reports.sales");
@@ -34,6 +36,7 @@ internal sealed partial class CatalogService
             tenantPublisher = await TenantPublisher(), shares = visible });
     }
 
+    /// <summary>Appends a report version while recognizing retries of the same save.</summary>
     internal async Task<IResult> SaveSalesVersion(SalesVersionInput input)
     {
         Require("reports.sales");

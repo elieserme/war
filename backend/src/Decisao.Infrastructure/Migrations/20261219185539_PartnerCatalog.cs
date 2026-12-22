@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261219185539_PartnerCatalog : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Adds the relationships used to share partners across companies.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -49,6 +50,7 @@ public partial class _20261219185539_PartnerCatalog : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes partner sharing relationships.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

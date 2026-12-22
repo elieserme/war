@@ -8,6 +8,7 @@ namespace Decisao.Api.Fiscal;
 
 internal static class NfeBuyer
 {
+    /// <summary>Captures buyer and delivery information compatible with the selected invoice model.</summary>
     internal static Buyer? Capture(DocumentInput input,Sale sale,string origin)
     {
         var layout = input.Nfe!;
@@ -37,7 +38,8 @@ internal static class NfeBuyer
 
 internal static class NfePayments
 {
-    public static Settlement? Capture(PaidLine[] lines,PaymentDetail[] details,decimal total,decimal change)
+    /// <summary>Reconciles saved sale tenders with electronic details, change and any reviewed deferred balance.</summary>
+    public static Settlement? Capture(PaidLine[] lines,PaymentDetail[] details,decimal total,decimal change,bool allowDeferred)
     {
         if (lines.Length is 0 or > 100 || details.Length > lines.Length || details.Any(d => d == null) ||
             details.DistinctBy(d => d.PaymentId).Count() != details.Length || lines.Sum(l => l.Payment.Amount) != total)
@@ -52,6 +54,15 @@ internal static class NfePayments
             if (line.Kind == "cash")
             {
                 entries.Add(new("01",received,false));
+                continue;
+            }
+            if (RetailPayment.DeferredCode(line.Kind) is { } deferred)
+            {
+                if (!allowDeferred || tender.Schedule is not { Length: > 0 } schedule ||
+                    schedule.Length != tender.Installments || schedule.Sum(x => x.Amount) != tender.Amount ||
+                    received != tender.Amount || tender.CardBrand != null || tender.AuthorizationCode != null ||
+                    tender.PixTxid != null) return null;
+                entries.Add(new(deferred,tender.Amount,true));
                 continue;
             }
             if (received != tender.Amount || !pending.Remove(line.Id,out var detail)) return null;

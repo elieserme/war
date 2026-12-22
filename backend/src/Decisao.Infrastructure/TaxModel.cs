@@ -8,6 +8,7 @@ namespace Decisao.Infrastructure;
 
 internal static class TaxModel
 {
+    /// <summary>Maps tax rule revisions and calculation history.</summary>
     internal static void Configure(ModelBuilder model)
     {
         var rule = model.Entity<RuleVersion>();

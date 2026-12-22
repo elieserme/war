@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261221010845_MonthlyBusinessPlan : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Adds monthly agreements and their billing schedule.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -109,6 +110,7 @@ public partial class _20261221010845_MonthlyBusinessPlan : Migration
         ConfigureSeats(migrationBuilder, true);
     }
 
+    /// <summary>Installs the seat policy for either side of the MonthlyBusinessPlan migration.</summary>
     private static void ConfigureSeats(MigrationBuilder migrationBuilder, bool enabled)
     {
         var guard = enabled ? "AND NOT EXISTS (SELECT FROM saas.monthly_contract WHERE tenant_id=NEW.tenant_id AND starts_at <= instant)" : "";
@@ -181,6 +183,7 @@ public partial class _20261221010845_MonthlyBusinessPlan : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Restores the previous seat rules and removes monthly contract data.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         ConfigureSeats(migrationBuilder, false);

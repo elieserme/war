@@ -17,6 +17,11 @@ on:
       - 'mobile/**'
       - '.github/workflows/backend.yml'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish verified image from main to GHCR
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,6 +47,13 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Check session contracts in both clients
+        run: |
+          cmp frontend/src/api/sessions.ts mobile/src/api/sessions.ts
+          cmp frontend/src/api/identity.ts mobile/src/api/identity.ts
+          cmp frontend/src/api/payments.ts mobile/src/api/payments.ts
+          cmp frontend/src/api/payment-plan.ts mobile/src/api/payment-plan.ts
+          cmp frontend/src/api/sales-order.ts mobile/src/api/sales-order.ts
       - name: Install mobile contract dependencies
         working-directory: mobile
         run: npm ci
@@ -51,3 +63,50 @@ jobs:
           CLIENT_CONTRACTS: 'true'
           MOBILE_FISCAL_CONTRACTS: 'true'
         run: bash verify.sh
+
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --prefix ../frontend && npm ci --prefix ../admin
+      - name: Build the local image and rehearse recovery on a fresh cluster
+        run: |
+          docker build -t decisao-backend:local .
+          node deploy/recovery.mjs
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
+    needs: [verify, compose]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: image
+        run: echo "tag=ghcr.io/${GITHUB_REPOSITORY,,}-backend:$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v7
+        with:
+          context: backend
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ steps.image.outputs.tag }}
+          push: true

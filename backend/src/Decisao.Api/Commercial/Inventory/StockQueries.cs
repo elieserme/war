@@ -9,24 +9,28 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Reads inventory pagination limits from the request.</summary>
     private (int Skip, int Size) Paging()
     {
         var size = int.TryParse(Query("size"), out var n) ? Math.Clamp(n, 1, 1000) : 50;
         var page = int.TryParse(Query("page"), out var p) ? Math.Clamp(p, 0, 1000000) : 0;
         return (size * page, size);
     }
+    /// <summary>Builds a page of inventory results for the client.</summary>
     private IResult PageStock<T>(T[] items)
     {
         var (skip, size) = Paging();
         http.Response.Headers["X-Total-Count"] = items.Length.ToString(CultureInfo.InvariantCulture);
         return Results.Ok(items.Skip(skip).Take(size));
     }
+    /// <summary>Applies paging before materializing the inventory query.</summary>
     private async Task<T[]> StockPage<T>(IQueryable<T> query)
     {
         var (skip, size) = Paging();
         http.Response.Headers["X-Total-Count"] = (await query.CountAsync(Ct)).ToString(CultureInfo.InvariantCulture);
         return await query.Skip(skip).Take(size).ToArrayAsync(Ct);
     }
+    /// <summary>Creates a store in the current company.</summary>
     internal async Task<IResult> AddStore(NewStore input)
     {
         Require("stores.create");
@@ -39,6 +43,7 @@ internal sealed partial class CatalogService
         return Results.Json(new { store.Id, store.Name, active = true }, statusCode: 201);
     }
 
+    /// <summary>Lists warehouses under the caller's store grants.</summary>
     internal async Task<IResult> Warehouses(Guid? id = null)
     {
         Require("warehouses.read");
@@ -50,6 +55,7 @@ internal sealed partial class CatalogService
         return Results.Ok((await StockPage(query.OrderBy(x => x.Name).ThenBy(x => x.Id))).Select(Site));
     }
 
+    /// <summary>Checks for stock or outstanding activity that prevents warehouse changes.</summary>
     private async Task<bool> Occupied(Guid id) =>
         await Finance<WorkOrder>().AnyAsync(x => x.WarehouseId == id && x.Status != "cancelled" && x.Status != "delivered", Ct) ||
         await Purchases<Purchase>().AnyAsync(x => x.WarehouseId == id &&
@@ -58,6 +64,7 @@ internal sealed partial class CatalogService
         await Stock<StockDocument>().AnyAsync(x => (x.WarehouseId == id || x.DestinationId == id) &&
             (x.Status == "in_transit" || x.Status == "counting" || x.Status == "pending" || x.Status == "draft"), Ct);
 
+    /// <summary>Validates warehouse settings against existing stock usage.</summary>
     internal async Task<IResult> SaveWarehouse(Guid? id, WarehouseInput input)
     {
         Require(id == null ? "warehouses.create" : "warehouses.update");
@@ -83,6 +90,7 @@ internal sealed partial class CatalogService
         return id.HasValue ? Results.NoContent() : Results.Json(Site(site), statusCode: 201);
     }
 
+    /// <summary>Retires a warehouse only after checking for outstanding stock.</summary>
     internal async Task<IResult> ArchiveWarehouse(Guid id)
     {
         Require("warehouses.delete");
@@ -95,6 +103,7 @@ internal sealed partial class CatalogService
         return Results.NoContent();
     }
 
+    /// <summary>Updates the bin assigned to an existing stock balance.</summary>
     internal async Task<IResult> Location(Guid id, BinInput input)
     {
         Require("warehouses.update");
@@ -106,6 +115,7 @@ internal sealed partial class CatalogService
         return Results.NoContent();
     }
 
+    /// <summary>Narrows product identifiers using inventory search filters.</summary>
     private Guid[] ProductIds(Guid? id)
     {
         if (id.HasValue) return [id.Value];
@@ -113,6 +123,7 @@ internal sealed partial class CatalogService
             .Select(x => Guid.TryParse(x, out var key) ? key : throw Invalid("productId")).ToArray();
     }
 
+    /// <summary>Lists visible stock positions with their availability.</summary>
     internal async Task<IResult> Balances(Guid? id = null)
     {
         Require("stock.read");
@@ -138,9 +149,11 @@ internal sealed partial class CatalogService
             minStock = Qty(x.MinStock), x.b.LastMovementAt }));
     }
 
+    /// <summary>Restricts movements to accessible inventory locations.</summary>
     private IQueryable<Movement> VisibleMovements() =>
         Stock<Movement>().Where(x => stores.Any(s => s.Id == x.StoreId));
 
+    /// <summary>Lists the movement history for the requested inventory filters.</summary>
     internal async Task<IResult> Movements(Guid? id = null)
     {
         Require("stock.read");

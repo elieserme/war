@@ -2,6 +2,26 @@
 
 [Índice](00-overview.md) · [Decisões](DECISIONS.md) · [Próximo capítulo](23-migration-plan.md)
 
+## Cancelamento de NFC-e parcelada em contingência
+
+O [teste de transferência](../../backend/tests/Decisao.Tests/OfflineNfceTests.cs) usa o registro SQLite da biblioteca .NET do desktop e a API de teste com PostgreSQL. Simula a reinicialização do registro, o reenvio da venda e a entrega dos documentos fora de ordem. O segundo documento cobre uma entrada de R$ 5,00 com R$ 5,00 de troco e saldo de R$ 15,00 em duas parcelas de crediário ou um boleto. Os vencimentos seguem o dia de São Paulo.
+
+No [cancelamento simulado](../../backend/tests/Decisao.Tests/CancellationTests.cs), perder a resposta do autorizador exige consultar o resultado. Até cancelar a venda, o caixa e as parcelas devem permanecer iguais. Após cancelar a venda, apenas R$ 5,00 saem do caixa e as parcelas originais permanecem identificáveis como canceladas. Repetir o cancelamento comercial deve retornar 409 sem novo estorno.
+
+Para repetir em `backend/` com o banco de testes descartável da linha de base, execute `dotnet test tests/Decisao.Tests -c Release --filter FullyQualifiedName~OfflineNfceHandoff`. O teste monta o pedido do canal desktop e não exercita a interface Avalonia ou um autorizador externo.
+
+## Reenvio de NFC-e no mobile
+
+O [contrato fiscal mobile](../../backend/tests/Decisao.Tests/mobile-fiscal.mjs) exercita seis vendas no mesmo caixa com a API em loopback e PostgreSQL 18. Repete a combinação original de dinheiro, Pix e cartões, o crediário em duas parcelas e o boleto com vencimento único, tanto conectado quanto em contingência. Após cada POST confirmado, o teste perde a primeira resposta e reinicia o envio da fila.
+
+A CI verifica um documento por venda, o XML arquivado, o troco e o saldo acumulado do caixa. Para D51, compara ainda o cronograma com os títulos e a baixa da entrada. Em contingência exige o mesmo XML assinado e apenas três números locais consumidos. A execução usa certificado sintético, SQLite em memória e nenhum envio à SEFAZ. Mantenha o [aceite físico](26-deployment.md#homologação-da-d51) separado.
+
+Para repetir com as dependências e variáveis da linha de base, execute em `backend/` com a porta local dinâmica (`ASPNETCORE_URLS=http://127.0.0.1:0`).
+
+```sh
+dotnet test tests/Decisao.Tests -c Release -p:ClientContracts=true -p:MobileFiscalContracts=true --filter FullyQualifiedName~MobileFiscalContract
+```
+
 ## Linha de base reproduzível
 
 Fixar os commits e registrar SDK, arquitetura, PostgreSQL, dados de teste e conjunto de clientes. Seguir o [workflow atual](../../.github/workflows/backend.yml) para pré-requisitos e variáveis de teste. A partir de `backend/`, com SDK 11 e banco descartável preparado, executar a suíte funcional.

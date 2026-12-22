@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure;
 
 internal static class InventoryModel
 {
+    /// <summary>Maps inventory documents, positions and stock history.</summary>
     internal static void Configure(ModelBuilder model)
     {
         var warehouse = model.Entity<Warehouse>();
@@ -21,6 +22,7 @@ internal static class InventoryModel
         warehouse.HasAlternateKey(x => new { x.TenantId, x.CompanyId, x.StoreId, x.Id });
         model.Entity<Variant>().HasAlternateKey(x => new { x.TenantId, x.CompanyId, x.ProductId, x.Id });
 
+        // Applies inventory scope and key conventions to a table.
         EntityTypeBuilder<T> Row<T>(string name) where T : StockRow
         {
             var b = model.Entity<T>();
@@ -29,8 +31,10 @@ internal static class InventoryModel
             b.Property(x => x.Id).ValueGeneratedNever();
             return b;
         }
+        // Links an inventory row to a parent within the same scope.
         void Ref<T,U>(EntityTypeBuilder<T> child, string column) where T : StockRow where U : class =>
             child.HasOne<U>().WithMany().HasForeignKey("TenantId", "CompanyId", column).OnDelete(DeleteBehavior.Restrict);
+        // Configures the dimensions identifying a stock position.
         void Position<T>(EntityTypeBuilder<T> child) where T : StockRow
         {
             child.HasOne<Warehouse>().WithMany().HasForeignKey("TenantId", "CompanyId", "StoreId", "WarehouseId")

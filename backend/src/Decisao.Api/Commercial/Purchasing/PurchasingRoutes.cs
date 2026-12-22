@@ -30,6 +30,7 @@ internal sealed record PurchaseAction(string? Reason = null, Guid? PriceListId =
 
 internal static class PurchasingRoutes
 {
+    /// <summary>Maps ordering, invoice intake and receipt operations.</summary>
     internal static void MapPurchasing(this RouteGroupBuilder api)
     {
         foreach (var kind in new[] { "request", "order", "receipt" })

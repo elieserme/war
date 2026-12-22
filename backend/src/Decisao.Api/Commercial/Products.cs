@@ -11,14 +11,17 @@ internal sealed record GridInput(Guid[]? ColorIds, Guid[]? SizeIds);
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Resolves the package representing the product's inventory unit.</summary>
     private Package BasePackage(Variant v, Guid unit) =>
         Add(new Package { VariantId = v.Id, UnitId = unit, IsBase = true });
 
+    /// <summary>Checks catalog code uniqueness before assigning it.</summary>
     private async Task CheckCode(string code)
     {
         if (!Cnpj.IsValidGtin(code) || await Rows<Variant>().AnyAsync(x => x.Sku == code, Ct)) throw Invalid("barcode");
     }
 
+    /// <summary>Validates the variant against its parent product.</summary>
     private async Task VariantRules(Variant v, Product product)
     {
         if (product.Kind != "product" || v.ColorId == null && v.SizeId == null) throw Invalid("productId");
@@ -29,6 +32,7 @@ internal sealed partial class CatalogService
         Number(v.SalePrice, "salePrice");
     }
 
+    /// <summary>Checks product settings and dependencies before saving.</summary>
     private async Task ProductRules(Product p, Product? previous)
     {
         p.Name = Text(p.Name);
@@ -90,6 +94,7 @@ internal sealed partial class CatalogService
         else { primary.Code = p.Barcode; primary.Deleted = false; }
     }
 
+    /// <summary>Builds the product variant grid from the selected attributes.</summary>
     internal async Task<IResult> Grid(Guid id, GridInput input)
     {
         Require("products.update");

@@ -1,5 +1,11 @@
 # Emissão fiscal e contingência
 
+## Parcelamento na NFC-e SP
+
+No modelo 65 de SP em homologação, o saldo de crediário próprio usa `tPag=05` e o boleto bancário usa `tPag=15`, conforme a [tabela nacional de 06/03/2026](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=uekMIW1ydFM=). Não usar 05 para cartão bandeirado. O XML registra o saldo com `indPag=1` e `vPag` igual à soma das parcelas, sem grupo de cartão. A entrada conserva seu meio e seu valor recebido. Apenas dinheiro admite troco. A D51 não emite boleto bancário.
+
+A API reconstrói o pagamento a partir da venda concluída. O terminal usa a mesma regra na contingência e mantém o XML original para reenvio. O comprovante fiscal não substitui a consulta aos vencimentos no financeiro. O aceite da SEFAZ continua pendente.
+
 [Índice](00-overview.md) · [Decisões](DECISIONS.md) · [Próximo capítulo](18-sync.md)
 
 ## Limite de implantação

@@ -9,6 +9,7 @@ namespace Decisao.Infrastructure.Migrations;
 public partial class _20261217165415_FiscalFoundation : Migration
 {
     /// <inheritdoc />
+    /// <remarks>Establishes issuer configuration and number reservations.</remarks>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.EnsureSchema(
@@ -161,6 +162,7 @@ public partial class _20261217165415_FiscalFoundation : Migration
     }
 
     /// <inheritdoc />
+    /// <remarks>Removes issuer and series data used to prevent number reuse.</remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(

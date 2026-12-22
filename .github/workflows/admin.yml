@@ -60,6 +60,8 @@ jobs:
         run: cd admin && npm run build -- --outDir dist-next
 
       - name: Build with Vite
+        env:
+          VITE_PLATFORM_NEXT: ${{ vars.VITE_PLATFORM_NEXT || 'false' }}
         run: cd admin && npm run build
 
       - name: Upload to Cloudflare Pages

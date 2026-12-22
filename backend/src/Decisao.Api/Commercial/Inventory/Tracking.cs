@@ -7,9 +7,11 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Projects lot identification, expiry and quantity information.</summary>
     private static object BatchView(Batch b) => new { b.LotId, b.Code, b.BatchCode, quantity = Qty(b.Quantity), b.ExpirationDate, b.ManufacturingDate };
     private static DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "America/Sao_Paulo"));
 
+    /// <summary>Assigns stock effects to lots or serials for the requested operation.</summary>
     private async Task<Batch[]> Allocate(Position p, decimal delta, Batch[] input, string action, string reason)
     {
         var kind = p.Product.Tracking;
@@ -33,6 +35,7 @@ internal sealed partial class CatalogService
                                     join l in Stock<Lot>() on b.LotId equals l.Id
                                     where b.WarehouseId == warehouse && l.VariantId == variant &&
                                         (l.ExpirationDate == null || l.ExpirationDate >= today)
+                                    // Consume dated lots first. Creation time and ID make the allocation stable when expiry dates tie.
                                     orderby l.ExpirationDate == null, l.ExpirationDate, l.CreatedAt, l.Id
                                     select new { b, l }).ToListAsync(Ct);
             foreach (var entry in candidates)
@@ -91,6 +94,7 @@ internal sealed partial class CatalogService
         return result.ToArray();
     }
 
+    /// <summary>Lists tracked stock within the caller's warehouse scope.</summary>
     internal async Task<IResult> Lots(Guid? id = null, bool trace = false)
     {
         Require("stock.read");

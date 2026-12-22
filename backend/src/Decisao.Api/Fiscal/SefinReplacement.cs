@@ -13,6 +13,7 @@ internal sealed record ReplaceInput(Guid Id,int Series,long Number,string Descri
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Links a replacement service invoice to the original document.</summary>
     internal async Task<IResult> ReplaceService(Guid store,Guid id,ReplaceInput input)
     {
         if (await Check(store,"manage") is { } denied) return denied;

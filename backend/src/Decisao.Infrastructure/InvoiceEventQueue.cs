@@ -12,9 +12,11 @@ public sealed record InvoiceEnvelope(string Xml,string Digest,int Sequence,DateT
 
 public static partial class SefazXml
 {
+    /// <summary>Interprets the authority's response for the submitted invoice event.</summary>
     public static SefazReply InvoiceReply(string response,string key,string type,int sequence,bool lookup)
     {
         if (NfeJurisdiction.DispatchRoute(key)?.Authorizer != "SP") throw new InvalidDataException();
+        // Rejects missing or repeated event response elements.
         static XElement One(XElement e,XName n) => e.Elements(n).Take(2).ToArray() is [var item]
             ? item : throw new InvalidDataException();
         var root = Read(response);
@@ -56,13 +58,16 @@ public sealed partial class FiscalQueue
 {
     private sealed record EventClaim(Guid Id,int Revision,bool Submit,string Action,InvoiceEnvelope Body,FiscalPacket? Packet);
 
+    /// <summary>Processes one queued invoice event and records its outcome.</summary>
     private async Task<bool> InvoiceEventOne(DispatchScope scope,CompanyScope actor,CancellationToken ct)
     {
+        // Serializes event changes against concurrent processing.
         Task Lock(AppDbContext db,CancellationToken token)
         {
             var key = $"fiscal:{scope.TenantId}:{scope.CompanyId}:{scope.StoreId}";
             return db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key},0))",token);
         }
+        // Appends the event result to its history.
         void Append(AppDbContext db,LocalDocument doc,string action,string status,string request,string? protocol = null)
         {
             db.Add(new DocumentEvent { Id = Ids.New(),TenantId = scope.TenantId,CompanyId = scope.CompanyId,

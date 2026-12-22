@@ -5,6 +5,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Aggregates fiscal activity for the selected monitoring interval.</summary>
     internal async Task<IResult> Indicators(Guid store,DateOnly from,DateOnly to,string? model)
     {
         if (await Check(store,"read") is { } denied) return denied;
@@ -14,6 +15,7 @@ internal sealed partial class FiscalService
             return Error(422,"invalid_indicator_filter");
 
         var zone=TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+        // Converts a local reporting day into its query boundary.
         DateTime Start(DateOnly day)
         {
             var midnight=day.ToDateTime(TimeOnly.MinValue);
@@ -36,6 +38,7 @@ internal sealed partial class FiscalService
         return Results.Ok(new {asOf=now,series});
     }
 
+    /// <summary>Builds the establishment's fiscal monitoring view.</summary>
     internal async Task<IResult> Monitor(Guid store,string? model,string? filter,Guid? before)
     {
         if (await Check(store,"read") is { } denied) return denied;

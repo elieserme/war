@@ -6,9 +6,11 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Starts a query for financial records in the current scope.</summary>
     private IQueryable<T> Finance<T>() where T : FinanceRow =>
         db.Set<T>().Where(x => x.TenantId == Tenant && x.CompanyId == Company);
 
+    /// <summary>Tracks a new financial record in this unit of work.</summary>
     private T Book<T>(T x) where T : FinanceRow
     {
         x.TenantId = Tenant;
@@ -17,12 +19,15 @@ internal sealed partial class CatalogService
         return x;
     }
 
+    /// <summary>Restricts financial accounts to those available to the caller.</summary>
     private IQueryable<FinanceAccount> Accounts() => Finance<FinanceAccount>()
         .Where(x => x.StoreId == null ? allStores : stores.Any(s => s.Id == x.StoreId));
 
+    /// <summary>Queries obligations visible within the permitted stores.</summary>
     private IQueryable<FinanceTitle> Obligations() => Finance<FinanceTitle>()
         .Where(x => x.StoreId == null ? allStores : stores.Any(s => s.Id == x.StoreId));
 
+    /// <summary>Resolves the account used for a settlement.</summary>
     private async Task<FinanceAccount> Bank(Guid id, bool active = true)
     {
         var bank = await Accounts().SingleOrDefaultAsync(x => x.Id == id, Ct) ?? throw Missing();
@@ -30,11 +35,13 @@ internal sealed partial class CatalogService
         return bank;
     }
 
+    /// <summary>Checks whether the caller may operate on the specified store.</summary>
     private async Task StoreAccess(Guid? store)
     {
         if (store == null ? !allStores : !await stores.AnyAsync(x => x.Id == store, Ct)) throw Missing();
     }
 
+    /// <summary>Validates the accounting dimensions attached to a posting.</summary>
     private async Task Dimensions(string kind, Guid? category, Guid? center)
     {
         if (category != null && !await Finance<FinanceCategory>().AnyAsync(x =>
@@ -43,12 +50,14 @@ internal sealed partial class CatalogService
             throw Invalid("costCenterId");
     }
 
+    /// <summary>Projects account details and balances for the client.</summary>
     private static object AccountView(FinanceAccount a, decimal delta) => new
     {
         a.Id, a.Name, a.Kind, a.StoreId, a.Active, a.BankName, a.BankCode, a.Agency, a.AccountNumber, a.PixKey,
         a.OpeningDate, openingBalance = Money(a.OpeningBalance), currentBalance = Money(a.OpeningBalance + delta)
     };
 
+    /// <summary>Lists the requested financial catalog resource.</summary>
     internal async Task<IResult> FinanceList<T>(string permission, Guid? id = null) where T : FinanceRow
     {
         Require(permission + ".read");
@@ -71,6 +80,7 @@ internal sealed partial class CatalogService
         return Results.Ok(id == null ? result : result.SingleOrDefault() ?? throw Missing());
     }
 
+    /// <summary>Validates and saves a financial catalog change.</summary>
     internal async Task<IResult> SaveFinance<T>(T body, string permission, Guid? id = null) where T : FinanceRow
     {
         Require(permission + (id == null ? ".create" : ".update"));
@@ -122,7 +132,9 @@ internal sealed partial class CatalogService
         return Results.Json(body is FinanceAccount account ? AccountView(account, 0) : (object)body, statusCode: 201);
     }
 
+    /// <summary>Assigns the business reference for a cash posting.</summary>
     private static string CashCode(Guid id) => "cash/" + id;
+    /// <summary>Builds the corresponding accounting entries for a financial event.</summary>
     private void Pair(Guid source, Guid? store, DateOnly date, string kind, string debit, string credit, decimal amount)
     {
         if (amount == 0) return;

@@ -7,6 +7,7 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Evaluates product classification and rule coverage over the requested range.</summary>
     internal async Task<IResult> Coverage(Guid store, DateOnly from, DateOnly to, string destination,
         string recipient, string? status, string? q, int page)
     {

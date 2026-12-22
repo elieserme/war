@@ -18,12 +18,14 @@ public sealed partial class IdentityTests
     private sealed class DispatchClock : TimeProvider
     {
         public DateTimeOffset Time = DateTimeOffset.UtcNow.AddSeconds(2);
+        /// <summary>Returns the controlled clock used to advance retries without waiting.</summary>
         public override DateTimeOffset GetUtcNow() => Time;
     }
 
     private sealed class InvoiceGateway : ISefazTransport
     {
         public int Sent;
+        /// <summary>Simulates an authorizer response for a queued fiscal action.</summary>
         public Task<string> Exchange(FiscalPacket packet,FiscalAction action,CancellationToken ct)
         {
             using var request = SefazXml.Request(action,packet.Key,packet.Xml);
@@ -50,11 +52,13 @@ public sealed partial class IdentityTests
         }
     }
 
+    /// <summary>Emulates the selected authorizer scenario and records submission and lookup counts.</summary>
     private sealed class TestAuthorizer(string scenario,string host) : ISefazTransport
     {
         public int Sends;
         public int Checks;
         public int Lookups;
+        /// <summary>Exercises the test transport path for this fiscal operation.</summary>
         public async Task<string> Exchange(FiscalPacket packet,FiscalAction action,CancellationToken ct)
         {
             using var request = SefazXml.Request(action,packet.Key,packet.Xml);
@@ -67,6 +71,7 @@ public sealed partial class IdentityTests
                 <protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><chNFe>{key}</chNFe><dhRecbto>{DateTimeOffset.UtcNow.AddSeconds(-5):yyyy-MM-ddTHH:mm:sszzz}</dhRecbto><nProt>135260000000001</nProt>
                 <digVal>{digest}</digVal><cStat>100</cStat></infProt></protNFe>
                 """;
+            // Builds the provider reply expected by the dispatch parser.
             string Reply(string service,string name,string code,string data) => $"""
                 <soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>
                 <nfeResultMsg xmlns="{ns}/wsdl/{service}"><{name} xmlns="{ns}" versao="4.00">
@@ -99,6 +104,7 @@ public sealed partial class IdentityTests
 
     private sealed class SimulatedCrash : Exception;
 
+    /// <summary>Exercises recovery after ambiguous fiscal submission results.</summary>
     [Theory]
     [InlineData("crash","791033140001")]
     [InlineData("lost","791033110001")]
@@ -166,6 +172,7 @@ public sealed partial class IdentityTests
         }
         Assert.Equal(authorizer,Value(pending,"authorizer"));
         Assert.Equal(state,Value(pending,"issuerState"));
+        // Runs one worker pass against the specified dispatch scope.
         Task<bool> Run(DispatchScope s) => new FiscalQueue(db.Session,gateway,clock).RunOne(s,default);
         Assert.False(await Run(scope with { CompanyId = Ids.New() }));
         Assert.False(await Run(scope with { StoreId = Ids.New() }));

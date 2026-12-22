@@ -7,5 +7,6 @@ describe('the device of a session', () => {
     expect(deviceOf('Mozilla/5.0 ... Chrome/131.0 Safari/537.36 Edg/131.0')).toBe('Edge');
     expect(deviceOf('Mozilla/5.0 (Macintosh) AppleWebKit/605 Version/18 Safari/605')).toBe('Safari');
     expect(deviceOf('')).toBe('—');
+    expect(deviceOf(null)).toBe('—');
   });
 });

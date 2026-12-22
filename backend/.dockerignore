@@ -1,0 +1,12 @@
+**
+!global.json
+!Directory.Build.props
+!Directory.Packages.props
+!src/
+!src/**/
+!src/**/*.csproj
+!src/**/*.cs
+!src/**/*.sql
+**/bin/
+**/obj/
+**/TestResults/

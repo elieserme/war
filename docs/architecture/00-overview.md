@@ -1,5 +1,7 @@
 # decisao.net • Arquitetura do novo ERP
 
+[Operação do backend](26-deployment.md) · [Plano após o arquivamento](27-remaining-plan.md)
+
 **Especificação para revisão • 16 de dezembro de 2026**  
 Base de comparação [main em a8a4ad2d](https://github.com/elieserme/war/tree/a8a4ad2dd08a26f3b0a1861b54ebe026e242ca5d). Os capítulos descrevem o destino da migração. Os recursos citados como existentes foram inspecionados no código ou na documentação. A entrega desta especificação não altera o sistema.
 

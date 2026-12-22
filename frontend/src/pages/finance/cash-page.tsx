@@ -1,21 +1,21 @@
 /**
  * Financeiro > Caixa (04 §11.6, 06 §5): the cash session of the store — open it, withdrawals
  * (sangria) and supplies (suprimento), the summary (opening + cash sales + supplies −
- * withdrawals = expected) and the closing with the amount counted; the sessions before it.
+ * withdrawals − refunds = expected) and the closing with the amount counted; the sessions before it.
  */
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@/components/erp/data-table/table';
-import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Lock, LoaderCircle, Smartphone, Unlock } from '@/components/icons';
+import { ArrowDownToLine, ArrowUpFromLine, Lock, LoaderCircle, Smartphone, Unlock } from '@/components/icons';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
-import { type CashSessionView, type CashSummary, type Transaction, TRANSACTION_KIND } from '@/api/finance';
+import { type CashSessionView, type CashSummary, type CashMovement, TRANSACTION_KIND } from '@/api/finance';
 import { fromCents } from '@/api/sales';
 import { useAuth } from '@/auth/auth-context';
 import { cn } from '@/lib/utils';
 import { useStore } from '@/providers/store-provider';
-import { formatDateTime, formatMoney, parseDecimal, toNumber } from '@/shared/format';
+import { formatDate, formatDateTime, formatMoney, parseDecimal, toNumber } from '@/shared/format';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -107,7 +107,7 @@ export function PendingDevicesAlert({ devices }: { devices: CashSummary['pending
       <Smartphone />
       <AlertDescription className="space-y-1">
         <span>
-          {total === 1 ? 'Há 1 venda feita sem conexão que ainda não chegou' : `Há ${total} vendas feitas sem conexão que ainda não chegaram`}. Se chegarem depois do fechamento, entram neste caixa e a diferença é refeita.
+          Seus aparelhos informaram {total} pendência(s) nesta empresa. Sincronize antes de fechar. Vendas enviadas depois podem exigir revisão.
         </span>
         <ul className="list-disc ps-4">
           {devices.map((device) => (
@@ -185,6 +185,7 @@ function SummaryCard({ summary, session }: { summary: CashSummary | undefined; s
   const lines: [string, string, string?][] = [
     ['Abertura', summary.openingAmount],
     ['Vendas em dinheiro', summary.cashSales, 'text-green-600'],
+    ['Devoluções em dinheiro', `-${summary.refunds}`, 'text-red-600'],
     ['Suprimentos', summary.supplies, 'text-green-600'],
     ['Sangrias', `-${summary.withdrawals}`, 'text-red-600'],
   ];
@@ -214,19 +215,13 @@ function SummaryCard({ summary, session }: { summary: CashSummary | undefined; s
               <span>Diferença</span>
               <span>{formatMoney(session.difference)}</span>
             </div>
-            {toNumber(session.lateCash) !== 0 && (
-              <div className="flex items-start gap-2 pt-2 text-xs text-amber-700 dark:text-amber-500" data-testid="late-cash">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                <span>{formatMoney(session.lateCash)} de vendas feitas sem conexão chegaram depois do fechamento: já estão no esperado e a diferença foi refeita.</span>
-              </div>
-            )}
           </>
         )}
         {summary.methods.length > 0 && (
           <div className="mt-3 space-y-1.5 border-t border-border pt-3">
             <div className="text-xs font-medium uppercase text-muted-foreground">Vendas por forma</div>
             {summary.methods.map((method) => (
-              <div key={method.paymentMethodId} className="flex justify-between">
+              <div key={JSON.stringify([method.paymentMethodId, method.kind, method.name])} className="flex justify-between">
                 <span className="text-muted-foreground">{method.name}</span>
                 <span className="text-foreground">{formatMoney(method.amount)}</span>
               </div>
@@ -239,31 +234,35 @@ function SummaryCard({ summary, session }: { summary: CashSummary | undefined; s
 }
 
 function SessionTransactions({ sessionId }: { sessionId: string }) {
-  const { company } = useAuth();
+  const { company, can } = useAuth();
+  const [page, setPage] = useState(0);
+  const size = 100;
+  const allowed = can('financial_transactions.read');
   const query = useQuery({
-    queryKey: ['financial-transactions', company?.id, 'cash', sessionId],
-    queryFn: ({ signal }) => api.get<Transaction[]>('/financial-transactions', { cashSessionId: sessionId, size: 100 }, { signal }),
+    enabled: allowed,
+    queryKey: ['financial-transactions', company?.id, 'cash', sessionId, page],
+    queryFn: ({ signal }) => api.page<CashMovement>('/financial-transactions', { cashSessionId: sessionId, size, page }, signal),
   });
   return (
     <Card className="min-w-0">
       <CardHeader>
         <CardTitle>Movimentos do caixa</CardTitle>
       </CardHeader>
-      {(query.data ?? []).length === 0 ? (
+      {!allowed ? <CardContent>Sem permissão para consultar os movimentos.</CardContent> : query.error ? <CardContent><FormAlert message={errorMessage(query.error)} /></CardContent> : !query.data?.rows.length ? (
         <CardContent className="py-8 text-center text-sm text-muted-foreground">{query.isLoading ? 'Carregando…' : 'Nenhum movimento.'}</CardContent>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Quando</TableHead>
+              <TableHead>Data</TableHead>
               <TableHead>Descrição</TableHead>
               <TableHead className="text-end">Valor</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {(query.data ?? []).map((transaction) => (
+            {(query.data?.rows ?? []).map((transaction) => (
               <TableRow key={transaction.id}>
-                <TableCell className="w-40 text-sm">{formatDateTime(transaction.createdAt)}</TableCell>
+                <TableCell className="w-40 text-sm">{formatDate(transaction.transactionDate)}</TableCell>
                 <TableCell>
                   <div className="font-medium text-foreground">{transaction.description ?? TRANSACTION_KIND[transaction.kind]}</div>
                   <div className="text-xs text-muted-foreground">{TRANSACTION_KIND[transaction.kind] ?? transaction.kind}</div>
@@ -276,6 +275,11 @@ function SessionTransactions({ sessionId }: { sessionId: string }) {
           </TableBody>
         </Table>
       )}
+      {allowed && (page > 0 || (query.data?.total ?? 0) > size) && <div className="flex items-center justify-between gap-2 px-4">
+        <Button type="button" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Anterior</Button>
+        <span className="text-sm">Página {page + 1}</span>
+        <Button type="button" variant="outline" disabled={(page + 1) * size >= (query.data?.total ?? 0)} onClick={() => setPage(page + 1)}>Próxima</Button>
+      </div>}
     </Card>
   );
 }
@@ -372,7 +376,7 @@ export function CashPage() {
             )}
           </div>
           <div className="grid items-start gap-5 lg:grid-cols-[1fr_340px]">
-            <SessionTransactions sessionId={session.id} />
+            <SessionTransactions key={session.id} sessionId={session.id} />
             <SummaryCard summary={summary.data} session={session} />
           </div>
           <MoveDialog kind={move} sessionId={session.id} onOpenChange={(open) => !open && setMove(null)} />
@@ -410,7 +414,7 @@ export function CashSessionPage() {
       />
       {session.notes && <p className="mb-5 whitespace-pre-line text-sm text-muted-foreground">{session.notes}</p>}
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_340px]">
-        <SessionTransactions sessionId={session.id} />
+        <SessionTransactions key={session.id} sessionId={session.id} />
         <SummaryCard summary={summary.data} session={session} />
       </div>
     </div>

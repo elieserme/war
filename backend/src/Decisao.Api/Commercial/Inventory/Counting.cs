@@ -7,10 +7,13 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Identifies counts that must hide expected stock from the operator.</summary>
     private static bool BlindCount(StockDocument doc) =>
         doc.Kind == "count" && doc.Scope?.StartsWith("blind:",StringComparison.Ordinal) == true;
+    /// <summary>Extracts the physical count scope independently of blind-count mode.</summary>
     private static string? CountScope(StockDocument doc) => BlindCount(doc) ? doc.Scope![6..] : doc.Scope;
 
+    /// <summary>Blocks movements that would invalidate another active count.</summary>
     private async Task EnsureUnlocked(Position position, Guid source)
     {
         var locks = await Stock<StockDocument>().Where(d => d.WarehouseId == position.Warehouse.Id &&
@@ -19,6 +22,7 @@ internal sealed partial class CatalogService
             Parse<Line>(d.Lines).Any(l => l.VariantId == position.Variant.Id))) throw Conflict("inventory_locked");
     }
 
+    /// <summary>Applies a stock count transition and reconciles differences at posting.</summary>
     private async Task Count(StockDocument doc, Warehouse w, string action, Command? input)
     {
         var lines = Parse<Line>(doc.Lines).ToList();

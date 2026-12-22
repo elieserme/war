@@ -6,6 +6,7 @@ namespace Decisao.Api.Commercial;
 
 internal sealed partial class CatalogService
 {
+    /// <summary>Records the accounting recognition of an obligation.</summary>
     private async Task<FinanceTitle> Recognize(FinanceTitle title)
     {
         title.Number = 1 + (await Finance<FinanceTitle>().MaxAsync(x => (long?)x.Number, Ct) ?? 0);
@@ -14,6 +15,7 @@ internal sealed partial class CatalogService
         return title;
     }
 
+    /// <summary>Builds the accounting counterpart for a title or its reversal.</summary>
     private void TitlePair(FinanceTitle t, bool reverse)
     {
         var income = t.Kind == "receivable";
@@ -22,6 +24,7 @@ internal sealed partial class CatalogService
             income ? "income" : "payable", reverse ? -t.TotalAmount : t.TotalAmount);
     }
 
+    /// <summary>Creates the supplier obligation associated with a purchase.</summary>
     private async Task PurchaseTitle(Purchase d, DateOnly date)
     {
         await Dimensions("expense", d.FinancialCategoryId, null);
@@ -31,6 +34,7 @@ internal sealed partial class CatalogService
             Description = "Compra " + PurchaseCode(d) + (d.InvoiceNumber == null ? "" : $" (NF {d.InvoiceNumber})") });
     }
 
+    /// <summary>Cancels or credits existing installments while retaining their history.</summary>
     private async Task ReleaseTitle(FinanceTitle title, bool returned, string? reason)
     {
         var parts = await Finance<Installment>().Where(x => x.TitleId == title.Id).ToListAsync(Ct);
@@ -44,6 +48,7 @@ internal sealed partial class CatalogService
         TitlePair(title, true);
     }
 
+    /// <summary>Validates cancellation of a financial obligation and reverses its effect.</summary>
     internal async Task<IResult> CancelTitle(Guid id, FinanceAction input)
     {
         Require("financial_titles.cancel");
@@ -54,6 +59,7 @@ internal sealed partial class CatalogService
         return Results.Ok(TitleView(t, db.Set<Installment>().Local.Where(x => x.TitleId == id).ToArray()));
     }
 
+    /// <summary>Creates the title and its installment schedule.</summary>
     internal async Task<IResult> NewTitle(TitleInput input)
     {
         Require("financial_titles.create");
@@ -99,7 +105,9 @@ internal sealed partial class CatalogService
         return Results.Json(TitleView(title, rows.ToArray()), statusCode: 201);
     }
 
+    /// <summary>Derives the display reference for a financial title.</summary>
     private static string TitleCode(FinanceTitle t) => $"TIT-{t.Number:D6}";
+    /// <summary>Projects paid, credited and remaining amounts for one installment.</summary>
     private static object PartView(Installment x, FinanceTitle t, int count) => new
     {
         x.Id, x.TitleId, titleCode = TitleCode(t), sourceId = t.ServiceOrderId ?? t.SaleId ?? t.ReceiptId, sourceType = t.ServiceOrderId != null ? "service_order" : t.SaleId != null ? "sales_order" : t.ReceiptId == null ? "manual" : "purchase_receipt",
@@ -109,6 +117,7 @@ internal sealed partial class CatalogService
         remaining = Money(x.Remaining), overdue = x.DueDate < Today && x.Remaining > 0,
         status = x.Cancelled ? "cancelled" : x.Credited > 0 ? "credited" : x.Remaining == 0 ? "paid" : x.Paid > 0 ? "partial" : "open"
     };
+    /// <summary>Combines a title with its payment schedule for the client.</summary>
     private static object TitleView(FinanceTitle t, Installment[] parts) => new
     {
         t.Id, t.Number, code = TitleCode(t), t.Kind, t.Description, t.Status, t.StoreId, t.PartnerId, t.CategoryId, t.CostCenterId,
@@ -118,9 +127,11 @@ internal sealed partial class CatalogService
         installments = parts.OrderBy(x => x.Number).Select(x => PartView(x, t, parts.Length))
     };
 
+    /// <summary>Parses an optional finance date filter.</summary>
     private DateOnly? FinanceDate(string key) => Query(key) is not string raw ? null :
         DateOnly.TryParseExact(raw, "yyyy-MM-dd", out var value) ? value : throw Problem(400, "bad_request");
 
+    /// <summary>Restricts titles to the requested sources and finance scope.</summary>
     private IQueryable<FinanceTitle> TitleQuery(Guid? id)
     {
         Require("financial_titles.read");
@@ -134,6 +145,7 @@ internal sealed partial class CatalogService
         return q;
     }
 
+    /// <summary>Applies due-date and overdue filters before pagination.</summary>
     private IQueryable<Installment> DueQuery()
     {
         var q = Finance<Installment>();
@@ -144,6 +156,7 @@ internal sealed partial class CatalogService
         return q;
     }
 
+    /// <summary>Lists the matching financial obligations.</summary>
     internal async Task<IResult> Titles(Guid? id = null)
     {
         var due = DueQuery();
@@ -156,11 +169,19 @@ internal sealed partial class CatalogService
         return Results.Ok(id == null ? result : result.SingleOrDefault() ?? throw Missing());
     }
 
+    /// <summary>Combines visible titles and installments with their settlement status.</summary>
     internal async Task<IResult> Installments()
     {
         var titles = TitleQuery(Filter("titleId"));
         var parts = Finance<Installment>();
-        var q = from p in DueQuery() join t in titles on p.TitleId equals t.Id
+        var due = DueQuery();
+        var statuses = http.Request.Query["status"].SelectMany(s => (s ?? "").Split(',')).Distinct().ToArray();
+        if (statuses.Any(s => s is not ("open" or "partial" or "paid" or "credited" or "cancelled")))
+            throw Problem(400, "bad_request");
+        if (statuses.Length > 0)
+            due = due.Where(p => statuses.Contains(p.Cancelled ? "cancelled" : p.Credited > 0 ? "credited" :
+                p.Amount == p.Paid + p.Credited ? "paid" : p.Paid > 0 ? "partial" : "open"));
+        var q = from p in due join t in titles on p.TitleId equals t.Id
                 orderby p.DueDate, p.Id select new { p, t, count = parts.Count(x => x.TitleId == p.TitleId) };
         return Results.Ok((await StockPage(q)).Select(x => PartView(x.p, x.t, x.count)));
     }

@@ -9,6 +9,7 @@ namespace Decisao.Tests;
 
 public sealed partial class IdentityTests
 {
+    /// <summary>Checks the exact instant at which monthly grace expires.</summary>
     [Fact]
     public void MonthlyGraceLastsExactlySevenDays()
     {
@@ -19,6 +20,7 @@ public sealed partial class IdentityTests
         Assert.True(BillingAccess.At(due, due.AddDays(7)).Blocked);
     }
 
+    /// <summary>Checks that overdue access stays read-only until every blocking invoice is paid.</summary>
     [Fact]
     public async Task MonthlyHoldPreservesReadsAndReleasesOnlyAfterAllOverdueInvoicesSettle()
     {

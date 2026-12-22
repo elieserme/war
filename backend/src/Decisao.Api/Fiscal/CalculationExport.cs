@@ -12,6 +12,7 @@ internal static class CalculationExport
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
     private static readonly XNamespace Sheet = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
+    /// <summary>Builds an export from the saved calculation and its supporting data.</summary>
     internal static byte[] Build(CalculationItem row, string format)
     {
         var data = JsonSerializer.Deserialize<JsonElement>(row.Snapshot);
@@ -48,8 +49,10 @@ internal static class CalculationExport
             return Workbook(header);
         }
 
+        // Formats a calculation value for human review.
         static string Display(object value) => value is decimal n ? n.ToString("0.00####",Br) : value.ToString()!;
         var lines = new List<string>();
+        // Adds a labeled calculation row to the export.
         void Line(string text)
         {
             text = text.Replace('\r',' ').Replace('\n',' ');
@@ -67,11 +70,13 @@ internal static class CalculationExport
         return A4Document.Report("Memória de cálculo tributário",lines);
     }
 
+    /// <summary>Packages the calculation rows as an Excel workbook.</summary>
     internal static byte[] Workbook(List<object[]> rows, bool classification = false,string sheetName = "Simulação")
     {
         using var output = new MemoryStream();
         using (var archive = new ZipArchive(output,ZipArchiveMode.Create,true))
         {
+            // Writes an XML part into the workbook archive.
             void Add(string path, XElement xml)
             {
                 using var stream = archive.CreateEntry(path).Open();
@@ -80,8 +85,10 @@ internal static class CalculationExport
             XNamespace types = "http://schemas.openxmlformats.org/package/2006/content-types";
             XNamespace rel = "http://schemas.openxmlformats.org/package/2006/relationships";
             XNamespace doc = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+            // Declares a relationship between workbook parts.
             XElement Link(string kind, string target) => new(rel+"Relationships",new XElement(rel+"Relationship",
                 new XAttribute("Id","rId1"),new XAttribute("Type",doc.NamespaceName+"/"+kind),new XAttribute("Target",target)));
+            // Declares the content type of an individual workbook part.
             XElement Part(string path, string kind) => new(types+"Override",new XAttribute("PartName",path),
                 new XAttribute("ContentType","application/vnd.openxmlformats-officedocument.spreadsheetml."+kind+"+xml"));
             Add("[Content_Types].xml",new XElement(types+"Types",
@@ -111,6 +118,7 @@ internal static class CalculationExport
                 new XElement(Sheet+"sheets",new XElement(Sheet+"sheet",new XAttribute("name",classification ? "Classificações" : sheetName),
                     new XAttribute("sheetId",1),new XAttribute(doc+"id","rId1")))));
             // User-controlled text is always an inline string, never a formula.
+            // Encodes a spreadsheet cell according to its value type.
             XElement Cell(object value) => value is decimal n
                 ? new XElement(Sheet+"c",new XElement(Sheet+"v",n))
                 : new XElement(Sheet+"c",classification ? new XAttribute("s",1) : null,new XAttribute("t","inlineStr"),new XElement(Sheet+"is",new XElement(Sheet+"t",value)));

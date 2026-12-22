@@ -11,12 +11,14 @@ namespace Decisao.Api.Fiscal;
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Resolves the fiscal operation code for the reverse flow.</summary>
     private static string ReturnCfop(string? original,bool interstate,bool purchase)
     {
         if (original != (interstate ? "6102" : "5102")) throw new Unsupported("cfop");
         return purchase ? (interstate ? "6202" : "5202") : (interstate ? "2202" : "1202");
     }
 
+    /// <summary>Builds return lines from the recorded customer refund.</summary>
     private async Task<ReturnSource?> FromRefund(Issuer issuer,Guid id)
     {
         var store = issuer.StoreId;
@@ -54,6 +56,7 @@ internal sealed partial class FiscalService
             var end = before + part.Quantity;
             if (before < 0 || part.Quantity <= 0 || end > sold) throw new Unsupported("quantity");
             // Cumulative rounding follows the commercial refund, independent of fiscal issue order.
+            // Allocates the original amount to the returned quantity.
             decimal Share(decimal value) => decimal.Round(value * end / sold,2,MidpointRounding.AwayFromZero)
                 - decimal.Round(value * before / sold,2,MidpointRounding.AwayFromZero);
             var net = Share(entry.line.GetProperty("net").GetDecimal());
@@ -86,6 +89,7 @@ internal sealed partial class FiscalService
             Retained:retained.ToArray()),items,total);
     }
 
+    /// <summary>Builds supplier return data from the original receipt.</summary>
     private async Task<ReturnSource?> FromReceipt(Issuer issuer,Guid id,Street address)
     {
         var purchases = db.Set<Purchase>().Where(x => x.TenantId == Tenant && x.CompanyId == CompanyId &&
@@ -100,6 +104,7 @@ internal sealed partial class FiscalService
         if (invoice.Recipient != issuer.Cnpj || lines.Length != invoice.Items.Length ||
             !receipt.InvoiceKey.StartsWith(Regions.Code(invoice.State),StringComparison.Ordinal)) throw new Unsupported("invoice");
         var items = new List<object>();
+        // Reconstructs a tax component for the returned portion.
         static object Component(string tax,string code) => new { tax,code,rate = 0,deduction = 0,amount = 0 };
         foreach (var (line,detail) in lines.Zip(invoice.Items))
         {

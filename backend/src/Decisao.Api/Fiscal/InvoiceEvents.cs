@@ -13,6 +13,7 @@ internal sealed record InvoiceEventInput(Guid Id,string Action,string Reason,boo
 
 internal sealed partial class FiscalService
 {
+    /// <summary>Resolves the authorization evidence required for an invoice event.</summary>
     private static XElement? Authorization(LocalDocument doc,FiscalDispatch job)
     {
         if (job.Status != "authorized" || job.Protocol == null || job.ProtocolXml == null ||
@@ -31,6 +32,7 @@ internal sealed partial class FiscalService
         return info;
     }
 
+    /// <summary>Combines an invoice with its processing evidence.</summary>
     internal async Task<IResult> Processed(Guid store,Guid id)
     {
         if (await Check(store,"read") is { } error) return error;
@@ -43,6 +45,7 @@ internal sealed partial class FiscalService
         return Results.Content(xml,"application/xml");
     }
 
+    /// <summary>Records the requested invoice event against its original document.</summary>
     internal async Task<IResult> InvoiceEvent(Guid store,Guid id,InvoiceEventInput input)
     {
         if (await Check(store,"manage") is { } error) return error;

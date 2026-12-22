@@ -10,21 +10,33 @@ internal sealed record SaleInput(Guid StoreId, SaleItem[] Items, Guid? Id = null
     Tender[]? Payments = null, bool Complete = false, Guid? PriceListId = null,
     // Preserve the serialized fingerprint of pending operations from earlier clients.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? ProvisionalCode = null);
+    string? ProvisionalCode = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    SaleConditions? Conditions = null);
+internal sealed record SaleConditions(Guid? PaymentTermId = null, DateOnly? DeliveryDate = null);
 internal sealed record SaleItem(Guid ProductId, decimal Quantity, Guid? Id = null, Guid? VariantId = null,
     Guid? PackageId = null, decimal? UnitPrice = null, decimal DiscountPercent = 0, decimal DiscountAmount = 0,
     decimal CommissionPercent = 0, Batch[]? Lots = null, string? Notes = null);
 internal sealed record Tender(Guid PaymentMethodId, decimal Amount, int Installments = 1, decimal? ReceivedAmount = null,
     Guid? Id = null, DateOnly? FirstDueDate = null, string? AuthorizationCode = null, string? CardBrand = null,
-    string? PixTxid = null, string? Notes = null);
+    string? PixTxid = null, string? Notes = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ScheduledDue[]? Schedule = null);
+internal sealed record ScheduledDue(Guid PaymentTermId, string Name, DateOnly DueDate, decimal Amount);
 internal sealed record SaleAction(Tender[]? Payments = null, string? Reason = null);
 internal sealed record RefundItem(Guid SaleItemId, decimal Quantity);
-internal sealed record RefundInput(Guid Id, string Reason, RefundItem[] Items);
+internal sealed record RefundInput(Guid Id, string Reason, RefundItem[] Items,
+    // Keep fingerprints of existing operations unchanged when these preconditions are absent.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? ExpectedReturnedAmount = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? ExpectedAmount = null);
 internal sealed record OpenShift(Guid StoreId, Guid FinancialAccountId, decimal OpeningAmount = 0, Guid? FromAccountId = null);
 internal sealed record ShiftAction(decimal? Amount = null, decimal? ClosingAmountDeclared = null, string? Description = null, string? Notes = null, Guid? Id = null);
 
 internal static class SalesRoutes
 {
+    /// <summary>Maps sale, register and reporting operations to the commercial service.</summary>
     public static void MapSales(this RouteGroupBuilder api)
     {
         var sales = api.MapGroup("/sales-orders");

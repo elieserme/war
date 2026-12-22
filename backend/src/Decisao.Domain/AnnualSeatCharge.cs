@@ -3,6 +3,7 @@ namespace Decisao.Domain;
 public sealed record AnnualSeatCharge(DateOnly CycleStart, DateOnly RenewalDate, DateOnly ActivationDate,
     int Quantity, decimal AnnualUnitPrice, int CycleDays, int RemainingDays, decimal Total)
 {
+    /// <summary>Prorates additional annual seats over the remaining subscription cycle.</summary>
     public static AnnualSeatCharge Calculate(DateOnly start, DateOnly renewal, DateOnly activation,
         int quantity, decimal annualUnitPrice)
     {

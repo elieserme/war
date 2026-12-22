@@ -8,8 +8,10 @@ namespace Decisao.Infrastructure;
 
 internal static class SalesModel
 {
+    /// <summary>Maps sales, payments and register records.</summary>
     public static void Configure(ModelBuilder model)
     {
+        // Applies sales scope and key conventions to the mapped table.
         EntityTypeBuilder<T> Row<T>(string name) where T : FinanceRow
         {
             var b = model.Entity<T>();
@@ -18,6 +20,7 @@ internal static class SalesModel
             b.Property(x => x.Id).ValueGeneratedNever();
             return b;
         }
+        // Constrains the sales relationship to its parent scope.
         void Ref<T,U>(string column) where T : FinanceRow where U : class =>
             model.Entity<T>().HasOne<U>().WithMany().HasForeignKey("TenantId","CompanyId",column).OnDelete(DeleteBehavior.Restrict);
         var shift = Row<CashSession>("cash_session");
@@ -30,6 +33,7 @@ internal static class SalesModel
         sale.HasOne<Warehouse>().WithMany().HasForeignKey("TenantId","CompanyId","StoreId","WarehouseId")
             .HasPrincipalKey(x => new { x.TenantId, x.CompanyId, x.StoreId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         Ref<Sale, Partner>("CustomerId");
+        Ref<Sale, PaymentTerm>("PaymentTermId");
         Ref<Sale, CashSession>("CashSessionId");
         sale.HasIndex(x => new { x.TenantId, x.CompanyId, x.ProvisionalCode, x.StoreId })
             .HasFilter("provisional_code IS NOT NULL");

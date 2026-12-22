@@ -9,14 +9,12 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {Block, Text} from '../components';
 import Notice from '../components/erp/Notice';
 import {api, errorMessage} from '../api/client';
-import type {components} from '../api/openapi';
+import type {SessionView as Session} from '../api/sessions';
 import {useAuth} from '../hooks/useAuth';
 import {useTheme, useTranslation} from '../hooks';
 import {useSubmit} from '../hooks/useSubmit';
 import {deviceOf} from '../shared/devices';
 import {formatDateTime} from '../shared/format';
-
-type Session = components['schemas']['SessionView'];
 
 export default function Sessions() {
   const {t} = useTranslation();

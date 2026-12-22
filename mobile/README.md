@@ -1,9 +1,9 @@
 # decisao.net — app mobile
 
 O app Expo (React Native) da decisao.net, para o balcão e o campo: consulta de estoque, venda
-rápida e ordens de serviço. O fluxo original usa a API Go. O perfil de homologação de NFC-e SP usa a API C# em `../backend`. O plano está em
-[`../docs/07-mobile-expo.md`](../docs/07-mobile-expo.md) e as fases em
-[`../docs/08-roadmap-e-aceite.md`](../docs/08-roadmap-e-aceite.md) (F9).
+rápida e ordens de serviço. A única API ativa é a [.NET 11](../backend/README.md).
+Configure `EXPO_PUBLIC_API_URL` com o endereço acessível pelo dispositivo e o sufixo `/v1`.
+Consulte a [execução local](../docs/architecture/26-deployment.md) e o [plano atual](../docs/architecture/27-remaining-plan.md).
 
 Feito a partir do template Soft UI Pro React Native (`../examples/mobile`, somente leitura), cujo
 README documenta as propriedades dos componentes (`Block`, `Text`, `Button`, `Input`...).
@@ -29,8 +29,15 @@ npx expo-doctor
 
 ## Tipos da API
 
-`src/api/openapi.ts` é gerado do documento OpenAPI da API, o mesmo arquivo do web:
-`npm run gen:api` (precisa do Go). A CI falha se ele for diferente de `frontend/src/api/openapi.ts`.
+`src/api/openapi.ts` contém tipos históricos. Não regenere contratos a partir da API arquivada. Para vendas use [pedidos](src/api/sales-order.ts), [pagamentos](src/api/payments.ts) e [cálculo das parcelas](src/api/payment-plan.ts). A CI compara esses arquivos com os da web.
+
+## Parcelamento online e offline
+
+Com NFC-e automática, a condição exige o [perfil SP de homologação](../docs/architecture/26-deployment.md#homologação-da-d51), sincronização, `sales.offline`, `payment_terms.read` e `fiscal.read`. Confira e aplique a condição antes de concluir. Mesmo conectado, acompanhe a venda e o documento pela fila local. Em contingência, preserve o XML e aguarde a sincronização sem repetir a venda.
+
+Informe o cliente e adicione um crediário ou boleto. Se houver entrada, informe-a antes e deixe somente o saldo para a forma a prazo. Com permissão `payment_terms.read` e sem emissão automática de NFC-e, escolha a condição, confira as parcelas e toque em **Aplicar condição**. Se perder a resposta do envio online, mantenha a tela aberta e use **Repetir venda**. Ao sair, confira o histórico antes de registrar outra venda. Veja o [roteiro de homologação](../docs/architecture/26-deployment.md#homologação-da-d48).
+
+Sem conexão, use uma base já sincronizada com `sales.offline`. Confira o aviso **Condição sincronizada no aparelho** e valide as datas e os valores antes de concluir. Se a conexão mudar durante a revisão, confirme novamente a condição. O comprovante local é provisório. Verifique a fila depois de reconectar. Em `payment_schedule_changed`, preserve o lançamento e solicite revisão do acordo sem repetir a venda ou a cobrança. Consulte o [teste offline](../docs/architecture/26-deployment.md#homologação-da-d50).
 
 ## NFC-e no Expo em homologação SP
 

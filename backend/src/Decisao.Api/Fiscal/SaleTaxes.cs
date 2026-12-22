@@ -13,6 +13,7 @@ internal sealed record SaleTaxInput(string Operation, string Destination, string
 internal sealed partial class FiscalService
 {
     // Round cumulative targets so the last line absorbs the remainder exactly as in the document.
+    /// <summary>Distributes sale amounts across the fiscal lines.</summary>
     private static IEnumerable<(SoldLine Line, ItemAmounts Amounts)> Allocate(SoldLine[] selected, decimal freight, decimal other)
     {
         var subtotal = selected.Sum(x => x.Net);
@@ -29,6 +30,7 @@ internal sealed partial class FiscalService
         }
     }
 
+    /// <summary>Selects eligible source lines and reports missing fiscal data.</summary>
     private async Task<(SoldLine[] Lines, SoldLine[] Selected, IResult? Error)> SelectLines(Sale sale, bool service)
     {
         var lines = JsonSerializer.Deserialize<SoldLine[]>(sale.Lines)!;
@@ -43,12 +45,14 @@ internal sealed partial class FiscalService
         return (lines,selected,null);
     }
 
+    /// <summary>Limits the fiscal source query to authorized sales.</summary>
     private IQueryable<Sale> VisibleSales(Guid store)
     {
         var all = can("sales.view_all");
         return Sources(store).Where(s => all || s.SellerId == db.Scope.ActorId);
     }
 
+    /// <summary>Retrieves the assessments recorded for a sale.</summary>
     internal async Task<IResult> SaleHistory(Guid store, Guid saleId)
     {
         if (await Check(store,"read") is { } error) return error;
@@ -59,6 +63,7 @@ internal sealed partial class FiscalService
         return Results.Ok(docs);
     }
 
+    /// <summary>Previews sale taxes before creating the document.</summary>
     internal async Task<IResult> PreviewSale(Guid store, Guid saleId, SaleTaxInput input)
     {
         if (await Check(store,"read") is { } error) return error;
