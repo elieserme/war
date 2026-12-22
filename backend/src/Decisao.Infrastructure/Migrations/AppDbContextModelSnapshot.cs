@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221161513_SettlementMethodAndSaleSchedule";
+    public override string LastMigrationId => "20261222164324_CompletedSalesByStoreDate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2136,6 +2136,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("TenantId", "CompanyId", "ProvisionalCode", "StoreId")
                     .HasFilter("provisional_code IS NOT NULL");
+
+                b.HasIndex("TenantId", "CompanyId", "StoreId", "IssueDate")
+                    .HasDatabaseName("ix_sale_completed_by_store_date")
+                    .HasFilter("status = 'completed' AND service_order_id IS NULL");
 
                 b.HasIndex("TenantId", "CompanyId", "StoreId", "WarehouseId");
 

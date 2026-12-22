@@ -39,6 +39,9 @@ internal static class SalesModel
             .HasFilter("provisional_code IS NOT NULL");
         sale.HasIndex(x => new { x.TenantId, x.CompanyId, x.Number }).IsUnique();
         sale.HasIndex(x => new { x.TenantId, x.CompanyId, x.StoreId, x.SellerId, x.Status });
+        sale.HasIndex(x => new { x.TenantId, x.CompanyId, x.StoreId, x.IssueDate })
+            .HasDatabaseName("ix_sale_completed_by_store_date")
+            .HasFilter("status = 'completed' AND service_order_id IS NULL");
         sale.Property(x => x.Lines).HasColumnType("jsonb");
         sale.Property(x => x.Payments).HasColumnType("jsonb");
         sale.ToTable(b => b.HasCheckConstraint("ck_sale_total", "total = subtotal - discount_amount + freight_amount + other_amount AND total >= returned_amount AND returned_amount >= 0"));

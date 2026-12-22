@@ -89,7 +89,7 @@ internal sealed partial class InventoryService
         if (kind is "reservation" or "block")
         {
             doc.ExpiresAt = input.ExpiresAt?.ToUniversalTime();
-            if (doc.ExpiresAt <= DateTime.UtcNow) throw Invalid("expiresAt");
+            if (doc.ExpiresAt <= UtcNow) throw Invalid("expiresAt");
         }
         var lines = new List<Line>();
         if (kind != "count" || input.Scope == "selected")
@@ -144,12 +144,12 @@ internal sealed partial class InventoryService
             used.Add(new Line(Ids.New(),item.ProductId,pos.Variant.Id,qty,batches));
         }
         operation.Lines = Serialize(used);
-        operation.CompletedAt = DateTime.UtcNow;
+        operation.CompletedAt = UtcNow;
         doc.Lines = Serialize(lines);
         if (lines.All(x => x.Quantity == x.Consumed))
         {
             doc.Status = "consumed";
-            doc.CompletedAt = DateTime.UtcNow;
+            doc.CompletedAt = UtcNow;
         }
     }
 
@@ -171,7 +171,7 @@ internal sealed partial class InventoryService
         if (status == "consumed")
             doc.Lines = Serialize(Parse<Line>(doc.Lines).Select(x => x with { Consumed = x.Quantity }));
         doc.Status = status;
-        doc.CompletedAt = DateTime.UtcNow;
+        doc.CompletedAt = UtcNow;
     }
 
     // Materialize due releases in the read transaction so the feed and the reported balance agree.
@@ -179,7 +179,7 @@ internal sealed partial class InventoryService
     internal async Task RefreshHolds()
     {
         if (!can("stock.read")) return;
-        var due = Stock<StockDocument>().Where(x => x.Status == "active" && x.ExpiresAt <= DateTime.UtcNow);
+        var due = Stock<StockDocument>().Where(x => x.Status == "active" && x.ExpiresAt <= UtcNow);
         var sites = await Sites().Where(w => due.Any(x => x.WarehouseId == w.Id)).ToListAsync(Ct);
         if (sites.Count == 0) return;
         await Lock();
@@ -191,7 +191,7 @@ internal sealed partial class InventoryService
     internal async Task Expire(Warehouse w)
     {
         var expired = await Stock<StockDocument>().Where(x => x.WarehouseId == w.Id && x.Status == "active" &&
-            x.ExpiresAt <= DateTime.UtcNow).ToListAsync(Ct);
+            x.ExpiresAt <= UtcNow).ToListAsync(Ct);
         foreach (var doc in expired.Where(x => x.Status == "active")) await Release(doc, w, "expired");
     }
 
@@ -222,7 +222,7 @@ internal sealed partial class InventoryService
         else if (action == "cancel" && doc.Status is "open" or "counting" or "pending_approval" or "draft")
         {
             doc.Status = "cancelled";
-            doc.CompletedAt = DateTime.UtcNow;
+            doc.CompletedAt = UtcNow;
         }
         else if (kind == "count") await Count(doc, w, action, input);
         else if (kind == "transfer") await Transfer(doc, w, action, input);
@@ -231,7 +231,7 @@ internal sealed partial class InventoryService
             var cmd = System.Text.Json.JsonSerializer.Deserialize<Command>(doc.Lines)!;
             await AdjustLines(cmd, doc, w);
             doc.Status = "resolved";
-            doc.CompletedAt = DateTime.UtcNow;
+            doc.CompletedAt = UtcNow;
         }
         else throw Conflict();
         return Results.Ok(DocumentView(doc));

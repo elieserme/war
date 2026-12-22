@@ -96,7 +96,7 @@ internal sealed partial class SalesService
             Number(body.ClosingAmountDeclared, "closingAmountDeclared");
             shift.ClosingAmountDeclared = body.ClosingAmountDeclared ?? throw Invalid("closingAmountDeclared");
             shift.Notes = body.Notes;
-            shift.ClosedAt = DateTime.UtcNow;
+            shift.ClosedAt = UtcNow;
             shift.Status = "closed";
             return Results.Ok(RegisterView(shift));
         }

@@ -27,6 +27,15 @@ public sealed partial class IdentityTests
         Id(Assert.Single((await Call(c, "../units?code=" + code)).EnumerateArray()));
 
     [Fact]
+    public void CommercialDateChangesAtSaoPauloMidnight()
+    {
+        var clock = new DispatchClock { Time = new DateTimeOffset(2026, 1, 1, 2, 59, 59, TimeSpan.Zero) };
+        Assert.Equal(new DateOnly(2025, 12, 31), Decisao.Api.Commercial.CommercialContext.BusinessDate(clock));
+        clock.Time = clock.Time.AddSeconds(1);
+        Assert.Equal(new DateOnly(2026, 1, 1), Decisao.Api.Commercial.CommercialContext.BusinessDate(clock));
+    }
+
+    [Fact]
     public async Task ProductPriceFiltersAndPagingPreserveListContract()
     {
         using var c = await Shop("451012340098");

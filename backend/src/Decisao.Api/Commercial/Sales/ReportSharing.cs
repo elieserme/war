@@ -38,7 +38,7 @@ internal sealed partial class SalesReportService
         }
         if (await shares.AnyAsync(s => s.ReportId == version.ReportId && s.Revision == version.Revision && s.RevokedAt == null, Ct))
             throw Conflict("report_share_conflict");
-        shares.Add(new ReportShare(Tenant, Company, owner, version.ReportId, version.Revision, input.Id, tenantWide, DateTime.UtcNow));
+        shares.Add(new ReportShare(Tenant, Company, owner, version.ReportId, version.Revision, input.Id, tenantWide, UtcNow));
         return Results.NoContent();
     }
 
@@ -49,7 +49,7 @@ internal sealed partial class SalesReportService
         await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({db.Scope.ActorId.ToString()}, 109))", Ct);
         var share = await db.Set<ReportShare>().SingleOrDefaultAsync(s => s.Id == id, Ct);
         if (share == null) throw Problem(404, "not_found");
-        share.RevokedAt ??= DateTime.UtcNow;
+        share.RevokedAt ??= UtcNow;
         return Results.NoContent();
     }
 

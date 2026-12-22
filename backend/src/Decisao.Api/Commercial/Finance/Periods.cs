@@ -54,7 +54,7 @@ internal sealed partial class FinanceService
         if ((last?.Revision ?? 0) != input.ExpectedRevision || (last?.Closed ?? false) == close)
             throw Problem(409, "period_conflict");
         var next = new PeriodChange(Tenant, Company, input.Id, first, input.ExpectedRevision + 1,
-            close, reason, db.Scope.ActorId, DateTime.UtcNow);
+            close, reason, db.Scope.ActorId, UtcNow);
         db.Add(next);
         return Results.Ok(PeriodView(next));
     }

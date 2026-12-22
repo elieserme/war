@@ -24,7 +24,7 @@ internal sealed partial class WorkOrderService
             d.CancelReason, d.ReportedIssue, d.Diagnosis, d.Solution, internalNotes = privateView ? d.InternalNotes : null,
             d.CustomerNotes, d.ApprovalStatus, d.ApprovedAt, d.ApprovedByName, d.ApprovalChannel, d.WarrantyDays,
             w.WarrantyOf, w.WarrantyUntil, w.PaymentTermId, w.OfflineAt, w.StockReserved, d.SalesOrderId,
-            overdue = w.PromisedAt < DateTime.UtcNow && w.Status is not ("delivered" or "cancelled"),
+            overdue = w.PromisedAt < UtcNow && w.Status is not ("delivered" or "cancelled"),
             subtotalProducts = Money(items.Where(x => info[x.Id].Kind == "product").Sum(x => x.Net + x.Share)),
             subtotalServices = Money(items.Where(x => info[x.Id].Kind == "service").Sum(x => x.Net + x.Share)),
             discountAmount = Money(d.DiscountAmount), otherAmount = Money(d.OtherAmount), total = Money(w.Total),
@@ -93,7 +93,7 @@ internal sealed partial class WorkOrderService
                 result.Add(new { status, count = await group.CountAsync(Ct), orders = orders.Select(w => new
                 {
                     w.Id, code = JobCode(w), w.Priority, w.CustomerId, Details(w).CustomerName, w.TechnicianId,
-                    w.PromisedAt, overdue = w.PromisedAt < DateTime.UtcNow, total = Money(w.Total)
+                    w.PromisedAt, overdue = w.PromisedAt < UtcNow, total = Money(w.Total)
                 }) });
             }
             return Results.Ok(result);

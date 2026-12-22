@@ -108,7 +108,7 @@ internal sealed partial class FinanceService
     /// <summary>Derives the display reference for a financial title.</summary>
     private static string TitleCode(FinanceTitle t) => $"TIT-{t.Number:D6}";
     /// <summary>Projects paid, credited and remaining amounts for one installment.</summary>
-    private static object PartView(Installment x, FinanceTitle t, int count) => new
+    private object PartView(Installment x, FinanceTitle t, int count) => new
     {
         x.Id, x.TitleId, titleCode = TitleCode(t), sourceId = t.ServiceOrderId ?? t.SaleId ?? t.ReceiptId, sourceType = t.ServiceOrderId != null ? "service_order" : t.SaleId != null ? "sales_order" : t.ReceiptId == null ? "manual" : "purchase_receipt",
         t.Kind, t.Description, t.StoreId, t.PartnerId, t.CategoryId, t.CostCenterId, x.PaymentMethodId,
@@ -118,7 +118,7 @@ internal sealed partial class FinanceService
         status = x.Cancelled ? "cancelled" : x.Credited > 0 ? "credited" : x.Remaining == 0 ? "paid" : x.Paid > 0 ? "partial" : "open"
     };
     /// <summary>Combines a title with its payment schedule for the client.</summary>
-    private static object TitleView(FinanceTitle t, Installment[] parts) => new
+    private object TitleView(FinanceTitle t, Installment[] parts) => new
     {
         t.Id, t.Number, code = TitleCode(t), t.Kind, t.Description, t.Status, t.StoreId, t.PartnerId, t.CategoryId, t.CostCenterId,
         t.DocumentNumber, t.Notes, t.IssueDate, t.CompetenceDate, t.CancelReason, sourceId = t.ServiceOrderId ?? t.SaleId ?? t.ReceiptId,

@@ -9,7 +9,8 @@ internal abstract partial class CommercialService
     /// <summary>Validates the date range used by statements and reports.</summary>
     protected (DateOnly From, DateOnly To) Period()
     {
-        var start = FinanceDate("dateFrom") ?? new DateOnly(Today.Year, Today.Month, 1);
+        var today = Today;
+        var start = FinanceDate("dateFrom") ?? new DateOnly(today.Year, today.Month, 1);
         var end = FinanceDate("dateTo") ?? start.AddDays(DateTime.DaysInMonth(start.Year, start.Month) - start.Day);
         if (start > end) throw Invalid("dateFrom");
         return (start, end);

@@ -33,7 +33,7 @@ internal sealed partial class SyncService
         var row = await Devices().SingleOrDefaultAsync(x => x.Id == id, Ct) ?? throw Missing();
         if (row.UserId != db.Scope.ActorId) Require(revoke ? "users.update" : "users.read");
         if (!revoke) return Results.Ok(DeviceView(row));
-        row.RevokedAt ??= DateTime.UtcNow;
+        row.RevokedAt ??= UtcNow;
         row.ProtectedPushToken = null;
         return Results.NoContent();
     }
@@ -55,7 +55,7 @@ internal sealed partial class SyncService
         await DeviceLock();
         var row = await Devices().SingleOrDefaultAsync(x => x.Id == id, Ct);
         var created = row == null;
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         if (row == null)
         {
             row = new SyncDevice { TenantId = Tenant, CompanyId = Company, Id = id, UserId = db.Scope.ActorId,

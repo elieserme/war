@@ -31,6 +31,7 @@ internal sealed class FiscalWorker(IServiceScopeFactory scopes,IConfiguration co
         var scope = new DispatchScope(Required("TenantId"),Required("CompanyId"),Required("StoreId"),Required("WorkerId"),state,model == "65");
         while (!ct.IsCancellationRequested)
         {
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             using var services = scopes.CreateScope();
 
             try
@@ -38,11 +39,14 @@ internal sealed class FiscalWorker(IServiceScopeFactory scopes,IConfiguration co
                 var worked = model=="nfse"
                     ? await services.ServiceProvider.GetRequiredService<SefinQueue>().RunOne(scope,ct)
                     : await services.ServiceProvider.GetRequiredService<FiscalQueue>().RunOne(scope,ct);
+                if (worked) log.LogInformation("Processed fiscal job for {Model} in {ElapsedMs} ms", model,
+                    System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                 await Task.Delay(TimeSpan.FromSeconds(worked ? 1 : 10),ct);
             }
-            catch (Exception) when (!ct.IsCancellationRequested)
+            catch (Exception e) when (!ct.IsCancellationRequested)
             {
-                log.LogError("Fiscal queue temporarily unavailable");
+                log.LogError("Fiscal queue unavailable for {Model} ({Type}) after {ElapsedMs} ms", model,
+                    e.GetType().Name, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                 await Task.Delay(TimeSpan.FromSeconds(30),ct);
             }
         }

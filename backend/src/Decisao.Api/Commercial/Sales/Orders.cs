@@ -264,7 +264,7 @@ internal sealed partial class SalesService(CommercialContext context,
     {
         if (d.ValidUntil < Today) throw Conflict("quote_expired");
         await SaleStock(d, "hold");
-        d.ConfirmedAt = DateTime.UtcNow;
+        d.ConfirmedAt = UtcNow;
         d.Status = "confirmed";
     }
 
@@ -317,7 +317,7 @@ internal sealed partial class SalesService(CommercialContext context,
                 if (d.Status == "confirmed") await SaleStock(d, "release");
                 if (d.Status == "completed") await VoidSale(d);
                 d.Status = "cancelled";
-                d.CancelledAt = DateTime.UtcNow;
+                d.CancelledAt = UtcNow;
                 break;
             default: throw Conflict();
         }

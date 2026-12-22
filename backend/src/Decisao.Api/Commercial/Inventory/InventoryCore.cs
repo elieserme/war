@@ -154,7 +154,7 @@ internal sealed partial class InventoryService(CommercialContext context) : Comm
             }
         }
         p.Balance.Quantity += delta;
-        p.Balance.LastMovementAt = DateTime.UtcNow;
+        p.Balance.LastMovementAt = UtcNow;
         return Record(new Movement { ProductId = p.Product.Id, VariantId = p.Variant.Id, StoreId = p.Warehouse.StoreId,
             WarehouseId = p.Warehouse.Id, WarehouseCode = p.Warehouse.Code, Name = p.Product.Name,
             Sku = p.Variant.Sku, Delta = delta, UnitCost = cost, AverageCostAfter = p.Cost.Average,
@@ -189,7 +189,7 @@ internal sealed partial class InventoryService(CommercialContext context) : Comm
             await Expire(site);
             var doc = await NewDoc("manual", cmd, site.Id, "completed");
             var movements = await AdjustLines(cmd, doc, site);
-            doc.CompletedAt = DateTime.UtcNow;
+            doc.CompletedAt = UtcNow;
             return Results.Json(new { doc.Id, movements = movements.Select(MovementView) }, statusCode: 201);
         }
         catch (CatalogError error) when (cmd.Offline && error.Result is IStatusCodeHttpResult { StatusCode: 409 })

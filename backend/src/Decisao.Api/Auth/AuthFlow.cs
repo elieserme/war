@@ -18,7 +18,7 @@ namespace Decisao.Api.Auth;
 
 /// <summary>Resolves the authenticated user, membership and store grants for one HTTP transaction. The partial files share this state.</summary>
 internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurityKey signing,
-    PasswordHasher<Account> passwords, IDataProtectionProvider protection, MailProtection mail)
+    PasswordHasher<Account> passwords, IDataProtectionProvider protection, MailProtection mail, TimeProvider clock)
 {
     /// <summary>Requires an active owner in both companies before initiating partner sharing.</summary>
     internal Task<IResult> SharePartners(string document)
@@ -33,7 +33,7 @@ internal sealed partial class AuthFlow(NpgsqlDataSource source, SymmetricSecurit
     internal FiscalServices Fiscal => new(new(db, company, AllowedStores(), Can, requestContext));
     private CommercialServices? commercial;
     internal CommercialServices Commercial => commercial ??= new(new CommercialContext(
-        db, requestContext, Can, AllowedStores(), membership.AllStores, protection));
+        db, requestContext, Can, AllowedStores(), membership.AllStores, protection, clock));
     private AppDbContext db = null!;
     private Account user = null!;
     private CompanyUser membership = null!;
