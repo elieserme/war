@@ -130,7 +130,7 @@ public static class AuthEndpoints
         var addr = req.Company.Address;
         var companyEmail = string.IsNullOrWhiteSpace(req.Company.Email) ? null : DocumentValidator.NormalizeEmail(req.Company.Email);
 
-        await using (var tx = await db.BeginWriteAsync(cnpj, Guid.Empty, ct))
+        await using (var tx = await db.BeginWriteAsync(cnpj, userId, ct))
         {
             await using (var cmd = tx.CreateCommand("""
                 insert into public.company (id, created_at, updated_at, legal_name, trade_name, tax_regime, state_registration, email, phone,

@@ -126,6 +126,7 @@ builder.Services.AddSingleton(_ =>
     var dsBuilder = new NpgsqlDataSourceBuilder(settings.BuildNpgsqlConnectionString());
     return dsBuilder.Build();
 });
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<DbSession>();
 builder.Services.AddSingleton(_ => new PasswordHasher(settings.PasswordHashMaxConcurrent));
 builder.Services.AddSingleton(_ =>

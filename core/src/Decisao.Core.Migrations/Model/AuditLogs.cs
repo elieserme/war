@@ -17,6 +17,7 @@ internal static partial class Schema
         table.Property<string?>("old_values").HasColumnType("jsonb");
         table.Property<string?>("new_values").HasColumnType("jsonb");
         table.Property<DateTimeOffset>("created_at").HasColumnType("timestamp with time zone").IsRequired().HasDefaultValueSql("now()");
+        table.HasIndex(new[] { "tenant_id", "entity_name", "entity_id", "created_at" }, "ix_audit_logs_entity");
         table.HasKey("tenant_id", "id").HasName("pk_audit_logs");
     }
 }
