@@ -220,7 +220,7 @@ public sealed class Database : IAsyncLifetime
     }
 
     /// <summary>Moves the monthly billing state to a controlled overdue boundary.</summary>
-    internal async Task AgeMonthly(Guid tenant)
+    internal async Task AgeMonthly(Guid tenant, Guid? operationId = null)
     {
         var cs = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("DECISAO_TEST_ADMIN"))
             { Database = name, Pooling = false };
@@ -228,12 +228,15 @@ public sealed class Database : IAsyncLifetime
         await owner.OpenAsync();
         await using var cmd = new NpgsqlCommand("""
             UPDATE saas.monthly_contract SET confirmed_at=confirmed_at-interval '42 days',
-                starts_at=starts_at-interval '42 days' WHERE tenant_id=@tenant;
+                starts_at=starts_at-interval '42 days' WHERE tenant_id=@tenant
+                AND (@operation IS NULL OR operation_id=@operation);
             UPDATE saas.monthly_period p SET starts_at=c.starts_at,
                 ends_at=((c.starts_at AT TIME ZONE 'America/Sao_Paulo') + interval '1 month') AT TIME ZONE 'America/Sao_Paulo'
-            FROM saas.monthly_contract c WHERE p.tenant_id=c.tenant_id AND p.tenant_id=@tenant;
+            FROM saas.monthly_contract c WHERE p.tenant_id=c.tenant_id AND p.operation_id=c.operation_id
+                AND p.tenant_id=@tenant AND (@operation IS NULL OR c.operation_id=@operation);
             """, owner);
         cmd.Parameters.AddWithValue("tenant", tenant);
+        cmd.Parameters.Add("operation", NpgsqlTypes.NpgsqlDbType.Uuid).Value = (object?)operationId ?? DBNull.Value;
         Assert.Equal(2, await cmd.ExecuteNonQueryAsync());
     }
 

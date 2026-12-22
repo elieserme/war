@@ -52,14 +52,23 @@ internal static class MonthlyBilling
             session.RunAsync(scope, async (db, ct) => {
                 var issued = 0;
                 await TenantBilling.Lock(db, ct);
-                var contracts = await db.Set<MonthlyContract>().Where(x => x.CompanyId == scope.CompanyId).ToListAsync(ct);
+                var contracts = await db.Set<MonthlyContract>().AsNoTracking()
+                    .Where(x => x.CompanyId == scope.CompanyId).ToListAsync(ct);
                 var now = await Now(db, ct);
+                // A payer can have several historical contracts. Keep cycles and cutoffs per operation.
+                var periods = await db.Set<MonthlyPeriod>()
+                    .GroupBy(x => x.OperationId)
+                    .Select(g => new { OperationId = g.Key, Count = g.Count() })
+                    .ToDictionaryAsync(x => x.OperationId, x => x.Count, ct);
+                var cancellations = await TenantBilling.PendingCancellations(db)
+                    .Where(x => x.CompanyId == scope.CompanyId)
+                    .Select(x => new { x.OperationId, x.EndsAt })
+                    .ToDictionaryAsync(x => x.OperationId, x => x.EndsAt, ct);
                 foreach (var contract in contracts)
                 {
-                    var number = await db.Set<MonthlyPeriod>().CountAsync(x => x.OperationId == contract.OperationId, ct);
-                    var stop = await TenantBilling.PendingCancellations(db).Where(x => x.OperationId == contract.OperationId)
-                        .Select(x => (DateTime?)x.EndsAt).SingleOrDefaultAsync(ct);
-                    while ((!stop.HasValue || Boundary(contract.StartsAt, number) < stop.Value)
+                    var number = periods.GetValueOrDefault(contract.OperationId);
+                    var cancelled = cancellations.TryGetValue(contract.OperationId, out var stop);
+                    while ((!cancelled || Boundary(contract.StartsAt, number) < stop)
                            && Issue(db, contract, number, now))
                     {
                         issued++;
