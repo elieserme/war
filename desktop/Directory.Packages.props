@@ -1,17 +1,17 @@
 <Project>
   <!-- The versions of the packages, in one place (Central Package Management). -->
   <ItemGroup>
-    <PackageVersion Include="Avalonia" Version="12.2.1" />
-    <PackageVersion Include="Avalonia.Desktop" Version="12.2.1" />
-    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.1" />
-    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.1" />
-    <PackageVersion Include="Avalonia.Headless.XUnit" Version="12.2.1" />
+    <PackageVersion Include="Avalonia" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Headless.XUnit" Version="12.2.2" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
     <PackageVersion Include="System.Drawing.Common" Version="11.0.1" />
-    <PackageVersion Include="QRCoder" Version="1.9.0" />
+    <PackageVersion Include="QRCoder" Version="1.10.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit.v3" Version="3.2.2" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
