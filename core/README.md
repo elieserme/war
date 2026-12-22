@@ -76,3 +76,7 @@ A lista abaixo registra o escopo do porte original. O plano acompanha os testes 
   - [x] Sync & Dispositivos: `/v1/sync/bootstrap`, `/v1/sync/changes`, `/v1/sync/events` (SSE tempo real com `SyncEventHub` + heartbeat), `/v1/sync/devices`
   - [x] Suporte, Contato, Billing & Plataforma: `/v1/support/tickets` + mensagens/fechamento, `/v1/contact` público, `/v1/billing/plans`, `/v1/billing/subscription`, `/v1/billing/invoices`, `/v1/platform/auth/signin`, `/v1/platform/companies` (`suspend`/`activate`), `/v1/platform/plans`
   - [x] Background Jobs (`ApiBackgroundJobs`): `PeriodicTimer` + PostgreSQL `pg_try_advisory_lock` (expiração de orçamentos, limpeza de tokens/sessões expirados, monitoramento de vencimento de certificados A1)
+
+### IP de origem nas sessões e na auditoria
+
+Por padrão, o Core usa o IP da conexão. Configure `CLOUDFLARE_PROXY_IP` somente com o endereço do proxy imediatamente anterior à API, se ele validar a origem e sobrescrever `CF-Connecting-IP`. A API aceita um único IP válido nesse cabeçalho quando a conexão vem do proxy configurado. Não usa `X-Forwarded-For`.

@@ -216,7 +216,7 @@ public static class AuthHelpers
                 : ProblemException.Unauthorized("token_invalid", "Token inválido.");
         }
 
-        if (string.IsNullOrEmpty(claims.CompanyId) || claims.MembershipId is null)
+        if (!DocumentValidator.IsValidCnpj(claims.CompanyId) || claims.MembershipId is null)
             throw ProblemException.Unauthorized("token_invalid", "Token inválido.");
 
         var cache = context.RequestServices.GetRequiredService<AccessCache>();

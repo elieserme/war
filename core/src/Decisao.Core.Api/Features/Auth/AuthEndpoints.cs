@@ -313,6 +313,9 @@ public static class AuthEndpoints
             throw ProblemException.Unauthorized("invalid_credentials", "E-mail ou senha inválidos.");
         }
 
+        if (user.Blocked)
+            throw ProblemException.Forbidden("account_blocked", "Esta conta está bloqueada.");
+
         if (user.MfaEnabled)
         {
             var challenge = AuthParityEndpoints.IssueMfaChallengeForSignin(settings, user.Id, reqTenantId, now);
@@ -340,7 +343,17 @@ public static class AuthEndpoints
 
             var companies = await GetActiveCompaniesAsync(tx.Connection, tx.Transaction, user.Id, ct);
             if (companies.Length == 0)
+            {
+                await using var blocked = tx.CreateCommand("""
+                    select exists (select 1 from public.user_company uc
+                        join public.company c on c.id = uc.company_id
+                        where uc.user_id = $1 and uc.status = 'active' and c.status = 'suspended')
+                    """);
+                blocked.Parameters.AddWithValue(user.Id);
+                if (await blocked.ExecuteScalarAsync(ct) is true)
+                    throw ProblemException.Forbidden("company_blocked", "O acesso a esta empresa está bloqueado.");
                 throw ProblemException.Forbidden("membership_inactive", "O acesso a esta empresa está suspenso.");
+            }
 
             if (!string.IsNullOrWhiteSpace(reqTenantId))
             {
@@ -715,6 +728,14 @@ public static class AuthEndpoints
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "company.update", ct);
         var errors = new ValidationErrors();
+        if (string.IsNullOrWhiteSpace(req.LegalName))
+            errors.Add("legalName", "Informe a razão social.");
+        if (string.IsNullOrWhiteSpace(req.TradeName))
+            errors.Add("tradeName", "Informe o nome fantasia.");
+        if (!string.IsNullOrWhiteSpace(req.Email) && !DocumentValidator.IsValidEmail(req.Email.Trim()))
+            errors.Add("email", "E-mail inválido.");
+        if (!string.IsNullOrWhiteSpace(req.State) && (req.State.Trim().Length != 2 || !req.State.Trim().All(char.IsAsciiLetter)))
+            errors.Add("state", "Informe a sigla do estado.");
         string? taxRegime = string.IsNullOrWhiteSpace(req.TaxRegime) ? null : req.TaxRegime.Trim();
         if (taxRegime is not null && !ValidTaxRegimes.Contains(taxRegime))
             errors.Add("taxRegime", "Regime tributário inválido.");
@@ -854,7 +875,7 @@ public static class AuthEndpoints
         var refreshExpires = now.AddDays(settings.RefreshTokenTtlDays);
         var accessExpires = now.AddSeconds(settings.AccessTokenTtlSeconds);
 
-        var ip = ctx.Request.Headers["CF-Connecting-IP"].FirstOrDefault() ?? ctx.Connection.RemoteIpAddress?.ToString();
+        var ip = ClientAddress.Read(ctx);
         var userAgent = ctx.Request.Headers.UserAgent.FirstOrDefault();
         if (userAgent is not null && userAgent.Length > 500) userAgent = userAgent[..500];
 
@@ -910,7 +931,7 @@ public static class AuthEndpoints
     {
         await using var cmd = new NpgsqlCommand("""
             select id, name, email, password_hash, phone, locale, avatar_path, last_tenant_id,
-                   failed_login_count, locked_until, (totp_enabled_at is not null)::boolean
+                   failed_login_count, locked_until, (totp_enabled_at is not null)::boolean, blocked_at is not null
             from public.custom_user where email = $1
             """, conn);
         cmd.Parameters.AddWithValue(email);
@@ -922,7 +943,7 @@ public static class AuthEndpoints
     {
         await using var cmd = new NpgsqlCommand("""
             select id, name, email, password_hash, phone, locale, avatar_path, last_tenant_id,
-                   failed_login_count, locked_until, (totp_enabled_at is not null)::boolean
+                   failed_login_count, locked_until, (totp_enabled_at is not null)::boolean, blocked_at is not null
             from public.custom_user where id = $1
             """, conn, tx);
         cmd.Parameters.AddWithValue(id);
@@ -942,7 +963,8 @@ public static class AuthEndpoints
         LastTenantId = r.IsDBNull(7) ? null : r.GetString(7),
         FailedLoginCount = r.GetInt32(8),
         LockedUntil = r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9),
-        MfaEnabled = r.GetBoolean(10)
+        MfaEnabled = r.GetBoolean(10),
+        Blocked = r.GetBoolean(11)
     };
 
     private static async Task<CompanyRow?> FindCompanyByIdAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, string id, CancellationToken ct)

@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 using Decisao.Core.Api.Infrastructure.Configuration;
@@ -90,6 +92,7 @@ public sealed class ApiFixture : IAsyncLifetime
     public Dictionary<string, string> BaseEnvironment() => new()
     {
         ["DATABASE_URL"] = AppUrl,
+        ["CLOUDFLARE_PROXY_IP"] = "192.0.2.5",
         ["DATABASE_MAX_CONNECTIONS"] = "5",
         ["JWT_PRIVATE_KEY_LOCATION"] = Path.Combine(_directory, "jwt-private.pem"),
         ["JWT_PUBLIC_KEY_LOCATION"] = Path.Combine(_directory, "jwt-public.pem"),
@@ -132,6 +135,7 @@ public sealed class ApiFixture : IAsyncLifetime
                     return new TestApi(factory, new HttpClient(), AdminUrl);
                 }
 
+                factory = factory.WithWebHostBuilder(host => host.ConfigureServices(s => s.AddSingleton<IStartupFilter, TestProxy>()));
                 var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
                 return new TestApi(factory, client, AdminUrl);
             }
@@ -167,3 +171,16 @@ public sealed class ApiFixture : IAsyncLifetime
 
 [CollectionDefinition("api")]
 public sealed class ApiCollection : ICollectionFixture<ApiFixture>;
+
+internal sealed class TestProxy : IStartupFilter
+{
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+    {
+        app.Use((context, run) =>
+        {
+            context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("192.0.2.5");
+            return run(context);
+        });
+        next(app);
+    };
+}

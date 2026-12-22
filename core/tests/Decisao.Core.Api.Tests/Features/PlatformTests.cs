@@ -36,6 +36,7 @@ public sealed class PlatformTests(ApiFixture fixture)
         var refreshed = (await Api.Post("/v1/platform/auth/refresh", new { refreshToken = op.RefreshToken })).Expect(200);
         (await Api.Post("/v1/platform/auth/refresh", new { refreshToken = op.RefreshToken })).Problem(401, "token_invalid");
         (await Api.Get("/v1/platform/auth/me", op with { AccessToken = refreshed.S("accessToken") })).Problem(401, "token_invalid");
+        (await Api.Get("/v1/platform/companies", op with { AccessToken = refreshed.S("accessToken") })).Problem(401, "token_invalid");
         // Five failures in a row lock it (one above)
         var challenge = (await Api.Post("/v1/platform/auth/signin", signin)).Expect(200).S("challenge");
         for (var i = 0; i < 3; i++)
@@ -184,5 +185,17 @@ public sealed class PlatformTests(ApiFixture fixture)
         Assert.Equal("203.0.113.7", await IpOf("CF-Connecting-IP", "203.0.113.7", "X-Forwarded-For", "198.51.100.9, 203.0.113.7"));
         Assert.NotEqual("198.51.100.9", await IpOf("X-Forwarded-For", "198.51.100.9, 10.0.0.1"));
         Assert.NotEqual("not-an-ip", await IpOf("CF-Connecting-IP", "not-an-ip"));
+    }
+
+    [Fact]
+    public async Task AnUntrustedPeerCannotOverrideTheSessionAddress()
+    {
+        await using var api = await fixture.Start("CLOUDFLARE_PROXY_IP", "192.0.2.6");
+        var owner = await api.SignUp("Loja IP");
+        var auth = (await api.Send(HttpMethod.Post, "/v1/auth/signin",
+            new { email = owner.Email, password = TestApi.Password }, null,
+            "CF-Connecting-IP", "203.0.113.7")).Expect(200);
+        var sessions = (await api.Get("/v1/auth/sessions", TestApi.SessionOf(auth, owner.Email))).Expect(200);
+        Assert.Equal("192.0.2.5", sessions.AsArray().Single(s => s.S("current") == "true").S("ip"));
     }
 }
