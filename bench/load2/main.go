@@ -270,13 +270,17 @@ func runEndpoint(base, token string, client *http.Client, name, method, path str
 				req := newRequest()
 				start := time.Now()
 				res, err := client.Do(req)
-				elapsed := uint32(time.Since(start).Microseconds())
 				if err != nil {
 					bump(&statuses, "err")
 					continue
 				}
-				n, _ := io.Copy(io.Discard, res.Body)
+				n, err := io.Copy(io.Discard, res.Body)
 				res.Body.Close()
+				elapsed := uint32(time.Since(start).Microseconds())
+				if err != nil {
+					bump(&statuses, "read_err")
+					continue
+				}
 				atomic.AddInt64(&bytesTotal, int64(n))
 				atomic.AddInt64(&started, 1)
 				bump(&statuses, fmt.Sprint(res.StatusCode))
@@ -286,8 +290,8 @@ func runEndpoint(base, token string, client *http.Client, name, method, path str
 			}
 		}()
 	}
-	time.Sleep(time.Until(deadline) + 100*time.Millisecond)
 	waited.Wait()
+	wallSeconds := time.Since(wallStart).Seconds()
 	close(stopWatch)
 	watchWg.Wait()
 
@@ -317,8 +321,10 @@ func runEndpoint(base, token string, client *http.Client, name, method, path str
 		return true
 	})
 
-	wallSeconds := time.Since(wallStart).Seconds()
-
+	var cpuPer1000 float64
+	if started > 0 {
+		cpuPer1000 = cpuSeconds / float64(started) * 1000
+	}
 	return result{
 		Endpoint:      name,
 		URL:           path,
@@ -333,7 +339,7 @@ func runEndpoint(base, token string, client *http.Client, name, method, path str
 		BytesPerReq:   int(float64(bytesTotal) / float64(n)),
 		CpuSeconds:    cpuSeconds,
 		CpuPercent:    cpuSeconds / wallSeconds * 100,
-		CpuPer1000:    cpuSeconds / float64(started) * 1000,
+		CpuPer1000:    cpuPer1000,
 		RssStartMb:    float64(rssStart) / 1024,
 		RssEndMb:      float64(rssEnd) / 1024,
 		RssPeakMb:     float64(rssPeak) / 1024,

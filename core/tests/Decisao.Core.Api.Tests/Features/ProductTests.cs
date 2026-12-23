@@ -36,7 +36,8 @@ public sealed class ProductTests(ApiFixture fixture)
         Assert.Equal("0.0000", created.S("costPrice"));
         Assert.Equal("[]", created["tags"]!.ToJsonString());
         Assert.Equal("false", (await Api.Get("/v1/products/" + service, o)).Expect(200).S("controlsStock"));
-        Assert.Equal(oil, (await Api.Get("/v1/products/lookup?code=7891000315507", o)).Expect(200).S("id"));
+        var barcode = (await Api.Get("/v1/products/lookup?code=7891000315507", o)).Expect(200);
+        Assert.True(JsonNode.DeepEquals(created, barcode));
         Assert.Equal(filter, (await Api.Get("/v1/products/lookup?code=filtro-1", o)).Expect(200).S("id"));
         (await Api.Get("/v1/products/lookup?code=000", o)).Expect(404);
         (await Api.Get("/v1/products/lookup", o)).Invalid("code");
@@ -52,6 +53,33 @@ public sealed class ProductTests(ApiFixture fixture)
         // The unit and the category are in use
         (await Api.Delete("/v1/units/" + await UnitId(o, "UN"), o)).Expect(409);
         (await Api.Delete("/v1/product-categories/" + filters, o)).Expect(409);
+    }
+
+    [Fact]
+    public async Task ProductPagesMatchIndividualRecordsForEachReader()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var seller = await Api.Member(owner, "seller");
+        var first = await Product(owner, "A1", "10.50");
+        first["description"] = "Peça com descrição";
+        first["costPrice"] = "5.4321";
+        first["tags"] = new JsonArray("novo", "azul");
+        var a = await Api.Create(owner, "/v1/products", first);
+        var b = await Api.Create(owner, "/v1/products", await Product(owner, "B2", "20"));
+        await Api.Create(owner, "/v1/products", await Product(owner, "C3", "30"));
+        foreach (var reader in new[] { owner, seller })
+        {
+            var page = await Api.Get("/v1/products?sort=sku&size=2", reader);
+            var rows = page.Expect(200).AsArray();
+            Assert.Equal("3", page.Header("X-Total-Count"));
+            Assert.Contains("rel=\"next\"", page.Header("Link"));
+            Assert.Equal(2, rows.Count);
+            Assert.True(JsonNode.DeepEquals((await Api.Get("/v1/products/" + a, reader)).Expect(200), rows[0]));
+            Assert.True(JsonNode.DeepEquals((await Api.Get("/v1/products/" + b, reader)).Expect(200), rows[1]));
+            var empty = await Api.Get("/v1/products?sort=sku&size=2&page=2", reader);
+            Assert.Empty(empty.Expect(200).AsArray());
+            Assert.Equal("3", empty.Header("X-Total-Count"));
+        }
     }
 
     [Fact]
@@ -93,6 +121,7 @@ public sealed class ProductTests(ApiFixture fixture)
         found = (await Api.Get("/v1/products/" + id, seller)).Expect(200);
         Assert.Null(found["costPrice"]);
         Assert.Null(found["averageCost"]);
+        Assert.True(JsonNode.DeepEquals(found, (await Api.Get("/v1/products/lookup?code=p1", seller)).Expect(200)));
         Assert.Null((await Api.Get("/v1/products", seller)).Expect(200)[0]!["costPrice"]);
         // averageCost is kept by the stock
         body["averageCost"] = "99";

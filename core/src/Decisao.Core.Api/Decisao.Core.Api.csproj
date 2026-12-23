@@ -12,6 +12,13 @@
     <CppCompilerAndLinker Condition="'$(CppCompilerAndLinker)' == '' and '$(OS)' == 'Unix'">gcc</CppCompilerAndLinker>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(UseQuestPdf)' == 'true'">
+    <DefineConstants>$(DefineConstants);QUESTPDF</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(UseQuestPdf)' == 'true'">
+    <PackageReference Include="QuestPDF" Version="2026.9.2" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.1" />
     <Compile Include="../SecretSealer.cs" Link="SecretSealer.cs" />

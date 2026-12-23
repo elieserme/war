@@ -9,6 +9,7 @@ public sealed record TabularReport(string Title, bool Landscape, string Company,
     public static async Task WriteAsync(Stream output, ReportDataResponse report, bool landscape,
         PdfCompanyHeader company, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var name = string.IsNullOrWhiteSpace(company.Cnpj)
             ? company.CompanyName : $"{company.CompanyName} — CNPJ {Cells.Cnpj(company.Cnpj)}";
         var time = DateTimeOffset.Parse(report.GeneratedAt, CultureInfo.InvariantCulture)
@@ -22,6 +23,10 @@ public sealed record TabularReport(string Title, bool Landscape, string Company,
             report.Columns.Select(c => report.Totals.TryGetValue(c.Key, out var total)
                 ? Cells.FormatStringCell(total, c.Kind) : "").ToArray(), report.Filters, report.Notes);
 
+#if QUESTPDF
+        await QuestReport.WriteAsync(output, data, company.LogoBytes, ct);
+#else
         await Typst.WriteAsync(output, "report.typ", data, AppJsonContext.Default.TabularReport, company.LogoBytes, ct);
+#endif
     }
 }

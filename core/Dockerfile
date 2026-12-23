@@ -12,10 +12,11 @@ COPY src/Decisao.Core.Api/ src/Decisao.Core.Api/
 
 WORKDIR /src/src/Decisao.Core.Api
 ARG TARGETARCH
+ARG USE_QUEST_PDF=false
 COPY docker/install-typst.sh /tmp/install-typst.sh
 RUN sh /tmp/install-typst.sh "$TARGETARCH" /out/bin
 RUN case "$TARGETARCH" in arm64) rid=linux-arm64 ;; amd64) rid=linux-x64 ;; *) exit 1 ;; esac \
-    && dotnet publish -c Release -r "$rid" -o /out/api \
+    && dotnet publish -p:UseQuestPdf="$USE_QUEST_PDF" -c Release -r "$rid" -o /out/api \
     && rm -f /out/api/*.dbg
 
 FROM mcr.microsoft.com/dotnet/runtime-deps:11.0 AS runtime

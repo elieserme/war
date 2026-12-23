@@ -150,8 +150,56 @@ public sealed class ReportTests(ApiFixture fixture)
                 var pdf = output.ToArray();
                 Assert.StartsWith("%PDF-", Encoding.ASCII.GetString(pdf, 0, 5));
                 Assert.Contains("%%EOF", Encoding.ASCII.GetString(pdf, pdf.Length - 16, 16));
+                using var document = PdfDocument.Open(pdf);
+                var page = document.GetPage(1);
+                Assert.Equal(entry.Orientation == "landscape", page.Width > page.Height);
+                var first = ContentOrderTextExtractor.GetText(page);
+                Assert.Contains("Loja Exemplo", first);
+                Assert.Contains("01/07/2026", first);
+                Assert.Contains("Maria Souza", first);
+                var last = ContentOrderTextExtractor.GetText(document.GetPage(document.NumberOfPages));
+                Assert.Contains(rSet.Length > 0 ? "Nota de exemplo" : "Nenhum registro", last);
             }
         }
+    }
+
+    [Theory]
+    [InlineData("nfe", "DANFE NF-e")]
+    [InlineData("nfce", "DANFE NFC-e")]
+    public async Task FiscalCopiesKeepTheTestWarning(string kind, string title)
+    {
+        var bytes = await PdfDocumentRenderer.RenderSimpleDanfeAsync(kind, "1", "42", null,
+            "homologacao", "authorized", "Loja Teste", "11222333000181", "Cliente Teste",
+            199.90m, "PV-000042", default);
+        var text = PdfText(bytes);
+        Assert.Contains(title, text);
+        Assert.Contains("SEM VALOR FISCAL", text);
+        Assert.Contains("PV-000042", text);
+        Assert.Contains("R$ 199,90", text);
+    }
+
+    [Fact]
+    public async Task ServiceInvoicePreviewKeepsTheServiceAndTotal()
+    {
+        var bytes = await PdfDocumentRenderer.RenderSimpleDanfseAsync(
+            new("42", "Loja Teste", "11222333000181", "Cliente Teste", "Revisão #1", 1234.56m), default);
+        var text = PdfText(bytes);
+        Assert.Contains("DANFSe", text);
+        Assert.Contains("Revisão #1", text);
+        Assert.Contains("R$ 1.234,56", text);
+    }
+
+    [Fact]
+    public async Task CancelledReportWritesNoBytes()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        using var output = new MemoryStream();
+        var data = new ReportDataResponse("items", "Estoque", DateTimeOffset.UtcNow.ToString("O"),
+            [new("name", "Descrição", "text")], [], [], [], []);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            TabularReport.WriteAsync(output, data, false, new PdfCompanyHeader("Loja", ""), cancellation.Token));
+        Assert.Equal(0, output.Length);
     }
 
     [Fact]
@@ -375,7 +423,11 @@ public sealed class ReportTests(ApiFixture fixture)
         Assert.Equal("3.0000", summary["topProducts"]![0].S("quantity"));
         var chart = (await Report(o, "/v1/dashboard/sales-chart?period=7d")).AsArray();
         Assert.Equal(7, chart.Count);
+        Assert.Equal("0.00", chart[0].S("total"));
+        Assert.Equal("2", chart[6].S("count"));
         Assert.Equal("150.00", chart[6].S("total"));
+        var weekly = (await Report(o, "/v1/dashboard/sales-chart?period=7d&groupBy=week")).AsArray();
+        Assert.Equal("150.00", weekly[^1].S("total"));
         Assert.Single((await Report(o, "/v1/dashboard/sales-chart?period=month&groupBy=month")).AsArray());
         (await Api.Get("/v1/dashboard/summary?period=custom&dateFrom=2026-01-01", o)).Invalid("dateTo");
         var technician = await Api.Member(o, "technician");

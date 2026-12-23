@@ -80,7 +80,13 @@ public sealed class MembershipTests(ApiFixture fixture)
         var member = await Api.MemberId(owner, sl.Email);
         (await Api.Put("/v1/users/" + member, new { roleIds = new[] { await Api.RoleId(owner, "seller"), editor }, status = "active" }, owner))
             .Expect(200);
+        var combined = (await Api.Get("/v1/auth/me", sl)).Expect(200);
+        Assert.Equal("""["color_editor","seller"]""", combined["roles"]!.ToJsonString());
+        Assert.Single(combined["permissions"]!.AsArray(), p => (string?)p == "colors.read");
         (await Api.Post("/v1/colors", new { name = "blue", rgb = "#00f" }, sl)).Expect(201);
+        (await Api.Put("/v1/users/" + member, new { roleIds = new[] { await Api.RoleId(owner, "seller") }, status = "active" }, owner))
+            .Expect(200);
+        (await Api.Post("/v1/colors", new { name = "red", rgb = "#f00" }, sl)).Problem(403, "forbidden");
     }
 
     [Fact]

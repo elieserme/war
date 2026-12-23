@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -171,6 +170,7 @@ public sealed class ChildRow
 
 public interface IResourceHooks
 {
+    bool CanSerializeRowIndependently => false;
     Task ValidateAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CrudRecord? existing, CancellationToken ct) => Task.CompletedTask;
     Task AfterCreateAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct) => Task.CompletedTask;
     Task BeforeDeleteAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct) => Task.CompletedTask;
@@ -189,6 +189,7 @@ public interface IResourceHooks
 public sealed class NoResourceHooks : IResourceHooks
 {
     public static readonly NoResourceHooks Instance = new();
+    public bool CanSerializeRowIndependently => true;
 }
 
 public sealed class ResourceSpec
@@ -209,6 +210,10 @@ public sealed class ResourceSpec
 
     private Dictionary<string, int>? _index;
     private string? _selectColumns;
+    private string? _selectById;
+
+    internal string SelectById => _selectById ??=
+        $"select {SelectColumnList} from {Table} where tenant_id = $1 and company_uuid = $2 and id = $3 and deleted_at is null";
     private IReadOnlyList<string>? _searchSqlColumns;
     private IReadOnlyList<FilterColumn>? _allFilterColumns;
     private bool? _hasRestrictedFields;
@@ -316,39 +321,13 @@ public static class GenericCrudEngine
             spec.Hooks.Filter(ctx.Request.Query, where, caller.CompanyId);
             var orderBy = SqlQueryBuilder.BuildOrderBy(filterCols, queryParams, "id");
 
+            var whereSql = where.Sql;
+            var pageSql = $"select {spec.SelectColumnList} from {spec.Table}{whereSql}{orderBy} offset {paging.Offset} limit {paging.Size}";
+            if (spec.Children.Count == 0)
+                return new FlatPageResult(ctx, db, caller, spec, paging, where, pageSql);
+
             var (records, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
             {
-                var selectCols = spec.SelectColumnList;
-                var whereSql = where.Sql;
-                var pageSql = $"select {selectCols} from {spec.Table}{whereSql}{orderBy} offset {paging.Offset} limit {paging.Size}";
-
-                if (spec.Children.Count == 0)
-                {
-                    await using var batch = new NpgsqlBatch(conn);
-                    var countBatchCmd = new NpgsqlBatchCommand($"select count(*) from {spec.Table}{whereSql}");
-                    var pageBatchCmd = new NpgsqlBatchCommand(pageSql);
-                    for (var i = 0; i < where.Parameters.Count; i++)
-                    {
-                        var v = where.Parameters[i] ?? DBNull.Value;
-                        countBatchCmd.Parameters.AddWithValue(v);
-                        pageBatchCmd.Parameters.AddWithValue(v);
-                    }
-                    batch.BatchCommands.Add(countBatchCmd);
-                    batch.BatchCommands.Add(pageBatchCmd);
-
-                    await using var reader = await batch.ExecuteReaderAsync(token);
-                    var count = await reader.ReadAsync(token) ? reader.GetInt64(0) : 0L;
-                    await reader.NextResultAsync(token);
-
-                    var list = new List<CrudRecord>((int)Math.Min(paging.Size, 64));
-                    while (await reader.ReadAsync(token))
-                        list.Add(ReadRecordRow(reader, spec));
-                    await reader.CloseAsync();
-                    if (list.Count > 0)
-                        await spec.Hooks.PreloadAsync(conn, null, caller, list, token);
-                    return (list, count);
-                }
-
                 await using var pageCmd = new NpgsqlCommand(pageSql, conn);
                 for (var i = 0; i < where.Parameters.Count; i++)
                     pageCmd.Parameters.AddWithValue(where.Parameters[i] ?? DBNull.Value);
@@ -581,7 +560,7 @@ public static class GenericCrudEngine
 
             var record = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
             {
-                var found = await FindRecordAsync(conn, null, caller.CompanyId, spec, uuid, forUpdate: false, token);
+                var found = await ReadByIdAsync(conn, caller, spec, uuid, token);
                 if (found is not null)
                     await spec.Hooks.PreloadAsync(conn, null, caller, [found], token);
                 return found;
@@ -647,7 +626,7 @@ public static class GenericCrudEngine
                 }
                 if (list.Count == 0)
                 {
-                    var current = await FindRecordAsync(conn, null, caller.CompanyId, spec, uuid, false, token);
+                    var current = await ReadByIdAsync(conn, caller, spec, uuid, token);
                     if (current is null || !CanCallerSee(caller, spec, current))
                         throw ProblemException.NotFound();
                 }
@@ -697,7 +676,7 @@ public static class GenericCrudEngine
 
             var saved = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
             {
-                var found = await FindRecordAsync(conn, null, caller.CompanyId, spec, record.Id!.Value, false, token);
+                var found = await ReadByIdAsync(conn, caller, spec, record.Id!.Value, token);
                 if (found is not null)
                     await spec.Hooks.PreloadAsync(conn, null, caller, [found], token);
                 return found;
@@ -753,7 +732,7 @@ public static class GenericCrudEngine
 
             var saved = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
             {
-                var found = await FindRecordAsync(conn, null, caller.CompanyId, spec, uuid, false, token);
+                var found = await ReadByIdAsync(conn, caller, spec, uuid, token);
                 if (found is not null)
                     await spec.Hooks.PreloadAsync(conn, null, caller, [found], token);
                 return found;
@@ -842,7 +821,7 @@ public static class GenericCrudEngine
 
             var saved = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
             {
-                var found = await FindRecordAsync(conn, null, caller.CompanyId, spec, uuid, false, token);
+                var found = await ReadByIdAsync(conn, caller, spec, uuid, token);
                 if (found is not null)
                     await spec.Hooks.PreloadAsync(conn, null, caller, [found], token);
                 return found;
@@ -860,6 +839,25 @@ public static class GenericCrudEngine
         cmd.Parameters.AddWithValue(tenantId);
         cmd.Parameters.AddWithValue(id);
         return (bool)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    private static async Task<CrudRecord?> ReadByIdAsync(
+        NpgsqlConnection conn, CallerContext caller, ResourceSpec spec, Guid id, CancellationToken ct)
+    {
+        if (spec.Children.Count != 0)
+            return await FindRecordAsync(conn, null, caller.CompanyId, spec, id, false, ct);
+
+        await using var cmd = new NpgsqlCommand(spec.SelectById, conn);
+        cmd.Parameters.AddWithValue(caller.TenantId);
+        cmd.Parameters.AddWithValue(caller.CompanyUuid);
+        cmd.Parameters.AddWithValue(id);
+        return await ReadSingleAsync(cmd, spec, ct);
+    }
+
+    internal static async Task<CrudRecord?> ReadSingleAsync(NpgsqlCommand cmd, ResourceSpec spec, CancellationToken ct)
+    {
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? ReadRecordRow(reader, spec) : null;
     }
 
     public static async Task<CrudRecord?> FindRecordAsync(
@@ -1066,12 +1064,19 @@ public static class GenericCrudEngine
             await InsertChildrenAsync(tx, child, parentId, toInsert, ct);
     }
 
-    private static CrudRecord ReadRecordRow(NpgsqlDataReader reader, ResourceSpec spec)
+    internal static CrudRecord ReadRecordRow(NpgsqlDataReader reader, ResourceSpec spec)
     {
-        var rec = new CrudRecord(spec) { Id = reader.GetGuid(0) };
-        for (var i = 0; i < spec.Fields.Count; i++)
-            rec.Values[i] = ReadTypedValue(reader, i + 1, spec.Fields[i]);
-        return rec;
+        var record = new CrudRecord(spec);
+        ReadInto(reader, record);
+        return record;
+    }
+
+    internal static void ReadInto(NpgsqlDataReader reader, CrudRecord record)
+    {
+        var fields = record.Spec.Fields;
+        record.Id = reader.GetGuid(0);
+        for (var i = 0; i < fields.Count; i++)
+            record.Values[i] = ReadTypedValue(reader, i + 1, fields[i]);
     }
 
     public static async Task<List<CrudRecord>> ReadRecordsAsync(NpgsqlCommand cmd, ResourceSpec spec, CancellationToken ct)
@@ -1147,39 +1152,11 @@ public static class GenericCrudEngine
 
     private static readonly JsonEncodedText IdPropertyName = JsonEncodedText.Encode("id");
 
-    public static IResult WriteRecordsResult(CallerContext caller, List<CrudRecord> records, IServiceProvider? services = null)
-    {
-        var buffer = new ArrayBufferWriter<byte>(Math.Max(256, records.Count * 512));
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartArray();
-            for (var i = 0; i < records.Count; i++)
-                WriteRecordJson(writer, caller, records[i], services);
-            writer.WriteEndArray();
-        }
-        return Results.Bytes(buffer.WrittenMemory, "application/json; charset=utf-8");
-    }
+    public static IResult WriteRecordsResult(CallerContext caller, List<CrudRecord> records, IServiceProvider? services = null) =>
+        new RecordsResult(caller, services, records);
 
-    public static IResult WriteRecordResult(CallerContext caller, CrudRecord record, IServiceProvider? services = null, int statusCode = StatusCodes.Status200OK)
-    {
-        var buffer = new ArrayBufferWriter<byte>(1024);
-        using (var writer = new Utf8JsonWriter(buffer))
-            WriteRecordJson(writer, caller, record, services);
-        return statusCode == StatusCodes.Status200OK
-            ? Results.Bytes(buffer.WrittenMemory, "application/json; charset=utf-8")
-            : new RawJsonResult(buffer.WrittenMemory, statusCode);
-    }
-
-    private sealed class RawJsonResult(ReadOnlyMemory<byte> payload, int statusCode) : IResult
-    {
-        public Task ExecuteAsync(HttpContext httpContext)
-        {
-            httpContext.Response.StatusCode = statusCode;
-            httpContext.Response.ContentType = "application/json; charset=utf-8";
-            httpContext.Response.ContentLength = payload.Length;
-            return httpContext.Response.Body.WriteAsync(payload, httpContext.RequestAborted).AsTask();
-        }
-    }
+    public static IResult WriteRecordResult(CallerContext caller, CrudRecord record, IServiceProvider? services = null, int statusCode = StatusCodes.Status200OK) =>
+        new RecordResult(caller, services, record, statusCode);
 
     public static void WriteRecordJson(Utf8JsonWriter writer, CallerContext caller, CrudRecord record, IServiceProvider? services = null)
     {
@@ -1273,11 +1250,15 @@ public static class GenericCrudEngine
                 writer.WriteNumber(f.EncodedJsonName, (long)value);
                 break;
             case ColumnKind.Decimal:
-                writer.WriteString(
-                    f.EncodedJsonName,
-                    Math.Round((decimal)value, f.DecimalScale, MidpointRounding.AwayFromZero)
-                        .ToString($"F{f.DecimalScale}", CultureInfo.InvariantCulture));
+            {
+                var rounded = Math.Round((decimal)value, f.DecimalScale, MidpointRounding.AwayFromZero);
+                var format = f.DecimalScale switch { 2 => "F2", 4 => "F4", _ => $"F{f.DecimalScale}" };
+                Span<byte> number = stackalloc byte[64];
+                if (!rounded.TryFormat(number, out var written, format, CultureInfo.InvariantCulture))
+                    throw new InvalidOperationException("Decimal representation exceeds the output buffer.");
+                writer.WriteString(f.EncodedJsonName, number[..written]);
                 break;
+            }
             case ColumnKind.Date:
             {
                 Span<char> buf = stackalloc char[10];
@@ -1664,13 +1645,16 @@ public static class GenericCrudEngine
         }
     }
 
+    private static readonly object BoxedTrue = true;
+    private static readonly object BoxedFalse = false;
+
     private static object? ReadTypedValue(NpgsqlDataReader reader, int ordinal, FieldSpec f)
     {
         if (reader.IsDBNull(ordinal)) return null;
         return f.Kind switch
         {
             ColumnKind.Text => reader.GetString(ordinal),
-            ColumnKind.Bool => reader.GetBoolean(ordinal),
+            ColumnKind.Bool => reader.GetBoolean(ordinal) ? BoxedTrue : BoxedFalse,
             ColumnKind.Uuid => reader.GetGuid(ordinal),
             ColumnKind.SmallInt => reader.GetInt16(ordinal),
             ColumnKind.Int => reader.GetInt32(ordinal),

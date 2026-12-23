@@ -24,24 +24,11 @@ public sealed record FinancePosting(
     decimal? FineAmount = null,
     decimal? DiscountAmount = null);
 
-public sealed record TitleCreateRequest(
-    string Kind, // "receivable" | "payable"
-    Guid? PartnerId,
-    string Description,
-    Guid CategoryId,
-    Guid? StoreId,
-    DateOnly IssueDate,
-    decimal TotalAmount,
-    string SourceType,
-    Guid SourceId,
-    string? DocumentNumber,
-    (DateOnly DueDate, decimal Amount, Guid? PaymentMethodId)[] Installments);
-
 /// <summary>
 /// Atomic financial ledger service (transactions, account balance locking, titles & installments)
 /// shared by Purchases, Sales, Cash Sessions, Service Orders, and Finance endpoints.
 /// </summary>
-public static class FinanceLedgerService
+public static partial class FinanceLedgerService
 {
     public const string Credit = "credit";
     public const string Debit = "debit";
@@ -125,67 +112,6 @@ public static class FinanceLedgerService
 
         await batch.ExecuteNonQueryAsync(ct);
         return id;
-    }
-
-    public static async Task<Guid> CreateTitleAsync(DbWriteTx tx, TitleCreateRequest req, CancellationToken ct)
-    {
-        var (number, code) = await tx.NextDocumentNumberAsync("financial_title", ct);
-        var titleId = Guid.CreateVersion7();
-        var total = Scale2(req.TotalAmount);
-
-        await using var batch = new NpgsqlBatch(tx.Connection, tx.Transaction);
-
-        var tCmd = new NpgsqlBatchCommand("""
-            insert into financial_title (
-                company_uuid, id, number, code, kind, partner_id, description, category_id, store_id,
-                issue_date, competence_date, total_amount, paid_amount, status, document_number,
-                source_type, source_id, created_at, created_by, updated_at, updated_by)
-            values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11, 0, 'open', $12, $13, $14, $15, $16, $15, $16)
-            """);
-        tCmd.Parameters.AddWithValue(tx.TenantId);
-        tCmd.Parameters.AddWithValue(titleId);
-        tCmd.Parameters.AddWithValue(number);
-        tCmd.Parameters.AddWithValue(code);
-        tCmd.Parameters.AddWithValue(req.Kind);
-        tCmd.Parameters.AddWithValue(req.PartnerId.HasValue ? (object)req.PartnerId.Value : DBNull.Value);
-        tCmd.Parameters.AddWithValue(req.Description.Length > 255 ? req.Description[..255] : req.Description);
-        tCmd.Parameters.AddWithValue(req.CategoryId);
-        tCmd.Parameters.AddWithValue(req.StoreId.HasValue ? (object)req.StoreId.Value : DBNull.Value);
-        tCmd.Parameters.AddWithValue(req.IssueDate);
-        tCmd.Parameters.AddWithValue(total);
-        tCmd.Parameters.AddWithValue((object?)req.DocumentNumber ?? DBNull.Value);
-        tCmd.Parameters.AddWithValue(req.SourceType);
-        tCmd.Parameters.AddWithValue(req.SourceId);
-        tCmd.Parameters.AddWithValue(tx.Now);
-        tCmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-        batch.BatchCommands.Add(tCmd);
-
-        var count = (short)req.Installments.Length;
-        for (short i = 0; i < count; i++)
-        {
-            var inst = req.Installments[i];
-            var iCmd = new NpgsqlBatchCommand("""
-                insert into financial_installment (
-                    company_uuid, id, title_id, installment_number, installments_count, due_date, amount,
-                    paid_amount, interest_amount, fine_amount, discount_amount, fee_amount, status,
-                    payment_method_id, created_at, created_by, updated_at, updated_by)
-                values (public.core_company($1), $2, $3, $4, $5, $6, $7, 0, 0, 0, 0, 0, 'open', $8, $9, $10, $9, $10)
-                """);
-            iCmd.Parameters.AddWithValue(tx.TenantId);
-            iCmd.Parameters.AddWithValue(Guid.CreateVersion7());
-            iCmd.Parameters.AddWithValue(titleId);
-            iCmd.Parameters.AddWithValue((short)(i + 1));
-            iCmd.Parameters.AddWithValue(count);
-            iCmd.Parameters.AddWithValue(inst.DueDate);
-            iCmd.Parameters.AddWithValue(Scale2(inst.Amount));
-            iCmd.Parameters.AddWithValue(inst.PaymentMethodId.HasValue ? (object)inst.PaymentMethodId.Value : DBNull.Value);
-            iCmd.Parameters.AddWithValue(tx.Now);
-            iCmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-            batch.BatchCommands.Add(iCmd);
-        }
-
-        await batch.ExecuteNonQueryAsync(ct);
-        return titleId;
     }
 
     public static async Task CancelTitlesBySourceAsync(DbWriteTx tx, string sourceType, Guid sourceId, string reason, CancellationToken ct)

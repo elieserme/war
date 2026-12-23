@@ -74,6 +74,21 @@ public sealed class ParityTests
     }
 
     [Fact]
+    public void DurationBucketsIncludeBoundariesAndOverflow()
+    {
+        var metrics = new CoreMetrics();
+        foreach (var ms in new[] { 5, 6, 10000, 10001 })
+            metrics.Observe("GET", "/test", 200, TimeSpan.FromMilliseconds(ms));
+        var text = metrics.FormatPrometheus();
+        const string prefix = "http_request_duration_seconds_bucket{method=\"GET\",route=\"/test\",le=";
+        Assert.Contains(prefix + "\"0.005\"} 1\n", text);
+        Assert.Contains(prefix + "\"0.01\"} 2\n", text);
+        Assert.Contains(prefix + "\"10\"} 3\n", text);
+        Assert.Contains(prefix + "\"+Inf\"} 4\n", text);
+        Assert.Contains("http_request_duration_seconds_count{method=\"GET\",route=\"/test\"} 4\n", text);
+    }
+
+    [Fact]
     public void CoreMetrics_Formats_Prometheus_Text()
     {
         CoreMetrics.Process.Observe("GET", "/v1/products", 200, TimeSpan.FromMilliseconds(4.2));

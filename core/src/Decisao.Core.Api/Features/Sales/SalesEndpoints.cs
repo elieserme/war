@@ -489,7 +489,8 @@ public static partial class SalesEndpoints
 
         // 3. Post financial titles & settlements
         var revenueCategory = await FinanceLedgerService.FindSystemCategoryAsync(tx, "1.01", ct);
-        var feeCategory = await FinanceLedgerService.FindSystemCategoryAsync(tx, "2.11", ct);
+        var feeCategory = pmMetas.Any(p => p.FeePercent > 0m)
+            ? await FinanceLedgerService.FindSystemCategoryAsync(tx, "2.11", ct) : null;
         var issueDate = order.Get("issueDate") as DateOnly? ?? TodayLocal();
         var today = TodayLocal();
         var code = order.GetString("code") ?? id.ToString();
@@ -554,7 +555,8 @@ public static partial class SalesEndpoints
                 {
                     var due = today.AddDays(Math.Max(meta.DaysToSettle, 0));
                     var insts = new (DateOnly DueDate, decimal Amount, Guid? PaymentMethodId)[] { (due, amt, meta.Id) };
-                    var titleId = await FinanceLedgerService.CreateTitleAsync(tx, new TitleCreateRequest(
+                    var feeAmount = meta.FeePercent > 0m ? FinanceLedgerService.Scale2(amt * (meta.FeePercent / 100m)) : 0m;
+                    installmentId = await FinanceLedgerService.CreatePaidTitleAsync(tx, new TitleCreateRequest(
                         Kind: "receivable",
                         PartnerId: order.GetGuid("customerId"),
                         Description: desc,
@@ -565,42 +567,7 @@ public static partial class SalesEndpoints
                         SourceType: "sales_order",
                         SourceId: id,
                         DocumentNumber: code,
-                        Installments: insts), ct);
-
-                    await using (var iCmd = tx.CreateCommand("select id from active_financial_installment where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and title_id = $2 limit 1"))
-                    {
-                        iCmd.Parameters.AddWithValue(caller.CompanyId);
-                        iCmd.Parameters.AddWithValue(titleId);
-                        installmentId = await iCmd.ExecuteScalarAsync(ct) as Guid?;
-                    }
-
-                    var feeAmount = meta.FeePercent > 0m ? FinanceLedgerService.Scale2(amt * (meta.FeePercent / 100m)) : 0m;
-                    if (installmentId.HasValue)
-                    {
-                        await using var updInst = tx.CreateCommand("""
-                            update active_financial_installment
-                            set status = 'paid', paid_amount = amount, paid_at = $1, fee_amount = $2, updated_at = $3, updated_by = $4
-                            where tenant_id = public.core_tenant($5) and company_uuid = public.core_company($5) and id = $6
-                            """);
-                        updInst.Parameters.AddWithValue(today);
-                        updInst.Parameters.AddWithValue(feeAmount);
-                        updInst.Parameters.AddWithValue(tx.Now);
-                        updInst.Parameters.AddWithValue(caller.UserId);
-                        updInst.Parameters.AddWithValue(caller.CompanyId);
-                        updInst.Parameters.AddWithValue(installmentId.Value);
-                        await updInst.ExecuteNonQueryAsync(ct);
-
-                        await using var updTitle = tx.CreateCommand("""
-                            update active_financial_title
-                            set status = 'paid', paid_amount = total_amount, updated_at = $1, updated_by = $2
-                            where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3) and id = $4
-                            """);
-                        updTitle.Parameters.AddWithValue(tx.Now);
-                        updTitle.Parameters.AddWithValue(caller.UserId);
-                        updTitle.Parameters.AddWithValue(caller.CompanyId);
-                        updTitle.Parameters.AddWithValue(titleId);
-                        await updTitle.ExecuteNonQueryAsync(ct);
-                    }
+                        Installments: insts), caller, today, feeAmount, ct);
                 }
 
                 if (useSession && sessionClosed)

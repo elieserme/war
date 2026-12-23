@@ -725,7 +725,8 @@ public static partial class ServiceOrdersEndpoints
                             : pmAccountId ?? throw ProblemException.Invalid($"payments[{i}].paymentMethodId", $"{pmName} não tem conta financeira: informe-a na forma de pagamento.");
 
                         var due = today.AddDays(Math.Max(daysToSettle, 0));
-                        var titleId = await FinanceLedgerService.CreateTitleAsync(tx, new TitleCreateRequest(
+                        var feeAmt = feePct > 0m ? FinanceLedgerService.Scale2(p.Amount * (feePct / 100m)) : 0m;
+                        var instId = await FinanceLedgerService.CreatePaidTitleAsync(tx, new TitleCreateRequest(
                             Kind: "receivable",
                             PartnerId: updated.GetGuid("customerId"),
                             Description: desc,
@@ -736,43 +737,7 @@ public static partial class ServiceOrdersEndpoints
                             SourceType: "service_order",
                             SourceId: id,
                             DocumentNumber: code,
-                            Installments: [(due, p.Amount, p.PaymentMethodId)]), ct);
-
-                        Guid? instId;
-                        await using (var iCmd = tx.CreateCommand("select id from active_financial_installment where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and title_id = $2 limit 1"))
-                        {
-                            iCmd.Parameters.AddWithValue(caller.CompanyId);
-                            iCmd.Parameters.AddWithValue(titleId);
-                            instId = await iCmd.ExecuteScalarAsync(ct) as Guid?;
-                        }
-
-                        var feeAmt = feePct > 0m ? FinanceLedgerService.Scale2(p.Amount * (feePct / 100m)) : 0m;
-                        if (instId.HasValue)
-                        {
-                            await using var updInst = tx.CreateCommand("""
-                                update active_financial_installment
-                                set status = 'paid', paid_amount = amount, paid_at = $1, fee_amount = $2, updated_at = $3, updated_by = $4
-                                where tenant_id = public.core_tenant($5) and company_uuid = public.core_company($5) and id = $6
-                                """);
-                            updInst.Parameters.AddWithValue(today);
-                            updInst.Parameters.AddWithValue(feeAmt);
-                            updInst.Parameters.AddWithValue(tx.Now);
-                            updInst.Parameters.AddWithValue(caller.UserId);
-                            updInst.Parameters.AddWithValue(caller.CompanyId);
-                            updInst.Parameters.AddWithValue(instId.Value);
-                            await updInst.ExecuteNonQueryAsync(ct);
-
-                            await using var updTitle = tx.CreateCommand("""
-                                update active_financial_title
-                                set status = 'paid', paid_amount = total_amount, updated_at = $1, updated_by = $2
-                                where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3) and id = $4
-                                """);
-                            updTitle.Parameters.AddWithValue(tx.Now);
-                            updTitle.Parameters.AddWithValue(caller.UserId);
-                            updTitle.Parameters.AddWithValue(caller.CompanyId);
-                            updTitle.Parameters.AddWithValue(titleId);
-                            await updTitle.ExecuteNonQueryAsync(ct);
-                        }
+                            Installments: [(due, p.Amount, p.PaymentMethodId)]), caller, today, feeAmt, ct);
 
                         await FinanceLedgerService.PostTransactionAsync(tx, new FinancePosting(
                             AccountId: accountId,

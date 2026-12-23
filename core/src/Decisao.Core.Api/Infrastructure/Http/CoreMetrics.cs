@@ -81,8 +81,7 @@ public sealed class CoreMetrics
     private sealed class Series
     {
         public readonly long[] Statuses = new long[6];
-        public readonly long[] Buckets = new long[DurationBuckets.Length];
-        public long Count;
+        public readonly long[] Buckets = new long[DurationBuckets.Length + 1];
         public long SumTicks;
     }
 
@@ -98,12 +97,10 @@ public sealed class CoreMetrics
         var kind = status / 100;
         Interlocked.Increment(ref series.Statuses[kind is < 1 or > 5 ? 0 : kind]);
         var seconds = took.TotalSeconds;
-        for (var i = 0; i < DurationBuckets.Length; i++)
-        {
-            if (seconds <= DurationBuckets[i])
-                Interlocked.Increment(ref series.Buckets[i]);
-        }
-        Interlocked.Increment(ref series.Count);
+        var bucket = 0;
+        while (bucket < DurationBuckets.Length && seconds > DurationBuckets[bucket])
+            bucket++;
+        Interlocked.Increment(ref series.Buckets[bucket]);
         Interlocked.Add(ref series.SumTicks, took.Ticks);
     }
 
@@ -134,9 +131,13 @@ public sealed class CoreMetrics
         {
             var s = _routes[k];
             var labels = $"method=\"{Label(k.Method)}\",route=\"{Label(k.Route)}\"";
+            long count = 0;
             for (var i = 0; i < DurationBuckets.Length; i++)
-                w.Append($"http_request_duration_seconds_bucket{{{labels},le=\"{Num(DurationBuckets[i])}\"}} {Interlocked.Read(ref s.Buckets[i])}\n");
-            var count = Interlocked.Read(ref s.Count);
+            {
+                count += Interlocked.Read(ref s.Buckets[i]);
+                w.Append($"http_request_duration_seconds_bucket{{{labels},le=\"{Num(DurationBuckets[i])}\"}} {count}\n");
+            }
+            count += Interlocked.Read(ref s.Buckets[^1]);
             w.Append($"http_request_duration_seconds_bucket{{{labels},le=\"+Inf\"}} {count}\n");
             w.Append($"http_request_duration_seconds_sum{{{labels}}} {Num(TimeSpan.FromTicks(Interlocked.Read(ref s.SumTicks)).TotalSeconds)}\n");
             w.Append($"http_request_duration_seconds_count{{{labels}}} {count}\n");

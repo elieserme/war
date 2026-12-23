@@ -30,9 +30,11 @@ Estas regras definem a arquitetura de destino do Core em .NET 11 e se aplicam a 
 - Use o `Microsoft.AspNetCore.OpenApi` nativo do .NET 11. Gere o documento OpenAPI na inicialização e mantenha-o em cache como singleton. Sirva o documento diretamente, sem reprocessá-lo a cada requisição.
 - Declare explicitamente `.WithSummary()` e `.Produces<T>()` nos endpoints.
 
-## 5. Relatórios PDF com Typst
+## 5. Relatórios PDF
 
-Gere PDFs com a CLI do Typst. Não use bibliotecas comerciais para gerar relatórios.
+Use a CLI do Typst por padrão e para os documentos fiscais. A D56 permite QuestPDF exclusivamente nos relatórios tabulares com a opção de compilação `UseQuestPdf=true`. Restrinja a licença de avaliação a testes internos em desenvolvimento. Antes de distribuir ou usar em produção, confirme a licença aplicável e valide o layout e as arquiteturas de destino. Outras bibliotecas comerciais continuam fora do escopo.
+
+Para o Typst, siga estas etapas.
 
 1. Serialize os dados do relatório em JSON.
 2. Passe o JSON pela entrada padrão (`stdin`) ou por um arquivo temporário em `/tmp`.

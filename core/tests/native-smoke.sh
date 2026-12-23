@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
+engine=${CONTAINER_ENGINE:-docker}
+[[ $engine == docker || $engine == podman ]]
 
 binary=$(realpath "${1:?Pass the path to the published Decisao.Core.Api executable}")
 cd "$(dirname "$0")/.."
@@ -9,21 +12,21 @@ cleanup() {
         kill "$api" 2>/dev/null || true
         wait "$api" || true
     fi
-    if [[ -n ${db:-} ]]; then docker stop "$db" >/dev/null; fi
+    if [[ -n ${db:-} ]]; then "$engine" stop "$db" >/dev/null; fi
     rm -rf -- "$temp"
 }
 trap cleanup EXIT
 
-db=$(docker run --rm -d -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=localtest postgres:18-alpine)
-port=$(docker port "$db" 5432/tcp | cut -d: -f2)
+db=$("$engine" run --rm -d -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=localtest docker.io/library/postgres:18-alpine)
+port=$("$engine" port "$db" 5432/tcp | cut -d: -f2)
 for _ in {1..60}; do
-    docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null && break
+    "$engine" exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null && break
     sleep 1
 done
 export CORE_MIGRATIONS_CONNECTION="Host=127.0.0.1;Port=$port;Username=postgres;Password=localtest;Database=smoke"
 for _ in 1 2; do dotnet src/Decisao.Core.Migrations/bin/Release/net11.0/Decisao.Core.Migrations.dll; done
 unset CORE_MIGRATIONS_CONNECTION
-docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U postgres -d smoke <docker/local-access.sql
+"$engine" exec -i "$db" psql -v ON_ERROR_STOP=1 -U postgres -d smoke <docker/local-access.sql
 
 export DATABASE_URL="postgres://core_app:core_local@127.0.0.1:$port/smoke"
 export JWT_PRIVATE_KEY_LOCATION="$temp/private.pem" JWT_PUBLIC_KEY_LOCATION="$temp/public.pem"
@@ -50,7 +53,7 @@ curl -fsS -H "@$temp/auth" "$base/v1/auth/me" >/dev/null
 curl -fsS -H "@$temp/auth" "$base/v1/reports/price-list?format=pdf" -o "$temp/report.pdf"
 test "$(head -c 5 "$temp/report.pdf")" = '%PDF-'
 
-docker exec "$db" psql -v ON_ERROR_STOP=1 -U postgres -d smoke -c 'update plan set max_stores = 2 where is_default'
+"$engine" exec "$db" psql -v ON_ERROR_STOP=1 -U postgres -d smoke -c 'update plan set max_stores = 2 where is_default'
 curl -fsS -H "@$temp/auth" "$base/v1/companies" --json '{
   "cnpj":"99888777000100","legalName":"Smoke II LTDA","tradeName":"Smoke II"
 }' | jq -e '.tenantId == "99888777000100"'

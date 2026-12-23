@@ -102,17 +102,7 @@ public static class MembershipReader
         CancellationToken ct,
         NpgsqlTransaction? tx = null, Guid? sessionId = null, int graceDays = 7)
     {
-        var active = false;
-        var readOnly = false;
-        var found = false;
-        Guid tenantId = default, userId = default, companyUuid = default;
-        var roles = new List<string>();
-        var perms = new HashSet<string>(StringComparer.Ordinal);
-        var stores = new List<Guid>();
-
-        await using var batch = new NpgsqlBatch(conn, tx);
-
-        var cmdStatus = new NpgsqlBatchCommand("""
+        await using var cmd = new NpgsqlCommand("""
             select m.status = 'active' and c.status = 'active' and u.blocked_at is null,
                    coalesce((select s.status = 'read_only' or exists (
                        select 1 from invoice i where i.tenant_id=m.tenant_id and i.company_uuid=s.company_uuid
@@ -123,79 +113,51 @@ public static class MembershipReader
                        select 1 from public.refresh_token t
                        where t.company_uuid = m.company_uuid and t.family_id = $3 and t.user_id = m.user_id and t.company_id = c.id
                          and t.revoked_at is null and t.expires_at > now()
-                   ), m.company_uuid
-            from membership m, public.company c, public.custom_user u
-            where m.tenant_id = public.core_tenant($2) and m.company_uuid = public.core_company($2) and m.id = $1 and m.deleted_at is null and c.company_uuid = m.company_uuid and u.id = m.user_id
-            """);
-        cmdStatus.Parameters.AddWithValue(membershipId);
-        cmdStatus.Parameters.AddWithValue(companyId);
-        cmdStatus.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Uuid, (object?)sessionId ?? DBNull.Value);
-        cmdStatus.Parameters.AddWithValue(graceDays);
-        batch.BatchCommands.Add(cmdStatus);
-
-        var cmdRoles = new NpgsqlBatchCommand("""
-            select r.code
-            from membership_role mr
-            join active_role r on r.company_uuid = mr.company_uuid and r.id = mr.role_id
-            where mr.tenant_id = public.core_tenant($2) and mr.company_uuid = public.core_company($2) and mr.membership_id = $1 and mr.deleted_at is null and r.deleted_at is null
+                   ), m.company_uuid,
+                   array(select ms.store_id from membership_store ms
+                         where ms.tenant_id = m.tenant_id and ms.company_uuid = m.company_uuid
+                           and ms.membership_id = m.id and ms.deleted_at is null
+                         order by ms.store_id),
+                   r.code, r.permission_codes
+            from public.company c
+            join membership m on m.tenant_id = c.tenant_id and m.company_uuid = c.company_uuid
+            join public.custom_user u on u.id = m.user_id
+            left join membership_role mr on mr.tenant_id = m.tenant_id and mr.company_uuid = m.company_uuid
+                and mr.membership_id = m.id and mr.deleted_at is null
+            left join active_role r on r.tenant_id = m.tenant_id and r.company_uuid = m.company_uuid
+                and r.id = mr.role_id and r.deleted_at is null
+            where c.id = $2 and c.deleted_at is null and m.id = $1 and m.deleted_at is null
             order by r.code
-            """);
-        cmdRoles.Parameters.AddWithValue(membershipId);
-        cmdRoles.Parameters.AddWithValue(companyId);
-        batch.BatchCommands.Add(cmdRoles);
+            """, conn, tx);
+        cmd.Parameters.AddWithValue(membershipId);
+        cmd.Parameters.AddWithValue(companyId);
+        cmd.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Uuid, (object?)sessionId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue(graceDays);
 
-        var cmdPerms = new NpgsqlBatchCommand("""
-            select distinct unnest(r.permission_codes)
-            from membership_role mr
-            join active_role r on r.company_uuid = mr.company_uuid and r.id = mr.role_id
-            where mr.tenant_id = public.core_tenant($2) and mr.company_uuid = public.core_company($2) and mr.membership_id = $1 and mr.deleted_at is null and r.deleted_at is null
-            """);
-        cmdPerms.Parameters.AddWithValue(membershipId);
-        cmdPerms.Parameters.AddWithValue(companyId);
-        batch.BatchCommands.Add(cmdPerms);
-
-        var cmdStores = new NpgsqlBatchCommand("""
-            select store_id
-            from membership_store
-            where tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and membership_id = $1 and deleted_at is null
-            order by store_id
-            """);
-        cmdStores.Parameters.AddWithValue(membershipId);
-        cmdStores.Parameters.AddWithValue(companyId);
-        batch.BatchCommands.Add(cmdStores);
-
-        await using (var reader = await batch.ExecuteReaderAsync(ct))
-        {
-            if (await reader.ReadAsync(ct))
-            {
-                if (reader.GetBoolean(0) && !reader.GetBoolean(4))
-                    throw ProblemException.Unauthorized("token_invalid", "Sessão encerrada.");
-                found = true;
-                active = reader.GetBoolean(0);
-                readOnly = reader.GetBoolean(1);
-                tenantId = reader.GetGuid(2);
-                userId = reader.GetGuid(3);
-                companyUuid = reader.GetGuid(5);
-            }
-
-            await reader.NextResultAsync(ct);
-            while (await reader.ReadAsync(ct))
-                roles.Add(reader.GetString(0));
-
-            await reader.NextResultAsync(ct);
-            while (await reader.ReadAsync(ct))
-                perms.Add(reader.GetString(0));
-
-            await reader.NextResultAsync(ct);
-            while (await reader.ReadAsync(ct))
-                stores.Add(reader.GetGuid(0));
-        }
-
-        if (!found)
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
             return new MembershipAccess(false, false, false, [], [], []);
 
-        var isOwner = roles.Contains("owner", StringComparer.Ordinal);
-        return new MembershipAccess(active, isOwner, readOnly, [.. roles], perms, [.. stores], tenantId, userId, companyUuid);
+        var active = reader.GetBoolean(0);
+        if (active && !reader.GetBoolean(4))
+            throw ProblemException.Unauthorized("token_invalid", "Sessão encerrada.");
+
+        var readOnly = reader.GetBoolean(1);
+        var tenantId = reader.GetGuid(2);
+        var userId = reader.GetGuid(3);
+        var companyUuid = reader.GetGuid(5);
+        var stores = reader.GetFieldValue<Guid[]>(6);
+        var roles = new List<string>();
+        var permissions = new HashSet<string>(StringComparer.Ordinal);
+        do
+        {
+            if (reader.IsDBNull(7)) continue;
+            roles.Add(reader.GetString(7));
+            permissions.UnionWith(reader.GetFieldValue<string[]>(8));
+        } while (await reader.ReadAsync(ct));
+
+        return new MembershipAccess(active, roles.Contains("owner"), readOnly, [.. roles], permissions,
+            stores, tenantId, userId, companyUuid);
     }
 }
 

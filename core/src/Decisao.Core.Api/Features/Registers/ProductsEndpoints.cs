@@ -145,18 +145,21 @@ public static class ProductsEndpoints
 
         var record = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            var cols = "id, " + string.Join(", ", ProductSpec.Fields.Select(f => f.SqlColumn));
-            await using var cmd = new NpgsqlCommand(
-                $"select {cols} from active_product where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and (barcode = $2 or upper(sku) = upper($2)) order by (barcode = $2) desc limit 1",
-                conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
+            await using var cmd = new NpgsqlCommand($"""
+                select {ProductSpec.SelectColumnList} from active_product
+                where tenant_id = $1 and company_uuid = $2 and deleted_at is null
+                  and (barcode = $3 or sku = $4)
+                order by (barcode = $3) desc limit 1
+                """, conn);
+            cmd.Parameters.AddWithValue(caller.TenantId);
+            cmd.Parameters.AddWithValue(caller.CompanyUuid);
             cmd.Parameters.AddWithValue(code);
-            var rows = await GenericCrudEngine.ReadRecordsAsync(cmd, ProductSpec, token);
-            return rows.Count > 0 ? rows[0] : null;
+            cmd.Parameters.AddWithValue(code.ToUpperInvariant());
+            return await GenericCrudEngine.ReadSingleAsync(cmd, ProductSpec, token);
         }, ct);
 
         if (record is null) throw ProblemException.NotFound();
-        return Results.Text(GenericCrudEngine.PresentRecord(caller, record, ctx.RequestServices).ToJsonString(), "application/json");
+        return GenericCrudEngine.WriteRecordResult(caller, record, ctx.RequestServices);
     }
 
     private static async Task<IResult> BulkPriceAsync(HttpContext ctx, BulkPriceRequest req, DbSession db, CancellationToken ct)
@@ -386,6 +389,8 @@ public static class ProductsEndpoints
 
     private sealed class ProductHooks : IResourceHooks
     {
+        public bool CanSerializeRowIndependently => true;
+
         public async Task ValidateAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CrudRecord? existing, CancellationToken ct)
         {
             var barcode = record.GetString("barcode");

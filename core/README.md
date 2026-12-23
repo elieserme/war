@@ -101,7 +101,7 @@ A lista abaixo registra o escopo do porte original. O plano acompanha os testes 
 - [x] **Fase 4 — Financeiro Completo, Dashboard, Relatórios & Utilitários**
   - [x] Financeiro: extrato de conta (`/v1/financial-accounts/{id}/statement`), árvore de categorias (`/v1/financial-categories/tree`), títulos (`/v1/financial-titles` + `cancel`), parcelas (`/v1/financial-installments` + `settle` + `settle-batch`), lançamentos (`/v1/financial-transactions` + `reverse`) e transferências (`/v1/financial-transfers`)
   - [x] Dashboard: `/v1/dashboard/summary` e `/v1/dashboard/sales-chart` (UTC-3 `America/Sao_Paulo`, `day|week|month`)
-  - [x] Relatórios: `/v1/reports` + `/v1/reports/{id}` em `json`, `csv` (UTF-8 BOM Excel pt-BR) e `pdf` (Typst)
+  - [x] Relatórios: `/v1/reports` + `/v1/reports/{id}` em `json`, `csv` (UTF-8 BOM Excel pt-BR) e `pdf` (Typst por padrão ou QuestPDF opcional)
   - [x] Utilitários: `/v1/utils/cep/{cep}`, `/v1/utils/cnpj/{cnpj}`, `/v1/utils/ibge/cities`, `/v1/utils/banks` (Polly v8 + cache) e `/v1/enums`
 - [x] **Fase 5 — Fiscal Completo, Sync, Suporte, Billing, Plataforma & Jobs**
   - [x] Worker Fiscal Local (`Decisao.Core.FiscalWorker` + `Unimake.DFe`): `/internal/nfe/status`, `/internal/nfe/emit` (NF-e 55 / NFC-e 65), `/internal/nfe/cancel` (110111), `/internal/nfe/cce` (110110), `/internal/nfe/inutilizar`
@@ -122,7 +122,7 @@ O processamento usa bloqueio de linha por mensagem, cinco tentativas e intervalo
 
 ### Relatórios tabulares
 
-A API e os testes de relatórios usam Typst 0.15.1 no PATH. O Dockerfile e o CI verificam o SHA-256 do arquivo de distribuição. Para desenvolvimento Linux, execute na pasta `core` os comandos abaixo.
+Por padrão a API e os testes de relatórios usam Typst 0.15.1 no PATH. O Dockerfile e o CI verificam o SHA-256 do arquivo de distribuição. Para desenvolvimento Linux, execute na pasta `core` os comandos abaixo.
 
 ```sh
 sh docker/install-typst.sh "$(uname -m)" "$HOME/.local/bin"
@@ -130,6 +130,26 @@ export PATH="$HOME/.local/bin:$PATH"
 ```
 
 O template versionado `src/Decisao.Core.Api/Templates/report.typ` recebe JSON e logotipo em um diretório temporário privado. O template fiscal.typ gera as prévias fiscais. Os endpoints de impressão de pedidos e ordens de serviço preservam o JSON usado pelos clientes.
+
+#### Opção QuestPDF para tabelas
+
+A [D56](../docs/architecture/DECISIONS.md) permite compilar os 16 relatórios com QuestPDF 2026.9.2. A consulta, permissões, colunas, totais e formatação são compartilhados com o caminho padrão. O renderizador usa a fonte Lato incluída no pacote. O conteúdo gerado em arquivo temporário é enviado de forma assíncrona e o arquivo é removido ao fechar. O limite é de uma a quatro gerações concorrentes conforme o número de processadores. O prazo de 45 segundos é cooperativo. Uma chamada nativa em andamento pode atrasar o cancelamento.
+
+Para avaliação interna com dados sintéticos, execute a partir de `core/` em um shell dedicado. Mantenha o Typst disponível para os documentos fiscais.
+
+```bash
+export DOTNET_ENVIRONMENT=Development QUESTPDF_LICENSE=Evaluation
+dotnet build Decisao.Core.slnx -c Release -p:UseQuestPdf=true
+dotnet test tests/Decisao.Core.Api.Tests -c Release -p:UseQuestPdf=true --no-build
+dotnet publish src/Decisao.Core.Api -c Release -r linux-x64 -p:UseQuestPdf=true -o /tmp/core-quest
+bash tests/native-smoke.sh /tmp/core-quest/Decisao.Core.Api
+```
+
+No workflow [Core database and Native AOT](../.github/workflows/core.yml), a execução manual com `evaluate_questpdf` ativa a avaliação em Linux x64 e ARM64. Os eventos de push e pull request mantêm o build padrão.
+
+No Dockerfile a opção correspondente é `--build-arg USE_QUEST_PDF=true`. A licença é configurada no processo em execução. O build opcional rejeita valor ausente ou desconhecido de `QUESTPDF_LICENSE` e restringe `Evaluation` a Development. Para qualquer distribuição ou uso em produção, confirme antes a [licença aplicável](https://www.questpdf.com/license/guide.html) e configure exatamente `Community`, `Professional` ou `Enterprise` conforme o direito de uso. A variável declara o modo de uso e não comprova elegibilidade.
+
+Para reverter, publique sem a opção em um diretório limpo e mantenha o Typst e os templates versionados. Não há alteração no banco. Repita a suíte, o teste nativo e o [benchmark dos relatórios](../bench/reports/README.md) ao trocar o gerador.
 
 ## Validação fiscal isolada
 
@@ -351,7 +371,7 @@ O ensaio restaura essa cópia com outra geração, repete a inclusão central e 
 
 ## Teste do binário nativo
 
-Após o build Release da solução, publique para o Linux da máquina e execute o teste a partir de `core/`. Ele requer Docker, OpenSSL, curl, jq e Typst no PATH. Use uma máquina de teste isolada com a porta 18138 disponível.
+Após o build Release da solução, publique para o Linux da máquina e execute o teste a partir de `core/`. Ele requer Docker ou Podman (`CONTAINER_ENGINE=podman`), OpenSSL, curl, jq e Typst no PATH. Use uma máquina de teste isolada com a porta 18138 disponível.
 
 ```bash
 dotnet publish src/Decisao.Core.Api -c Release -o "$PWD/publish"

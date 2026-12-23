@@ -59,7 +59,7 @@ public sealed record ReportDataResponse(
 
 /// <summary>
 /// Full parity port of backend ReportCatalog (all 16 operational, stock, sales, and financial reports +
-/// legacy report IDs): zero-allocation pre-serialized catalog + JSON, RFC-4180 CSV (UTF-8 BOM), and Typst export.
+/// legacy report IDs): zero-allocation pre-serialized catalog + JSON, RFC-4180 CSV (UTF-8 BOM), and PDF export.
 /// </summary>
 public static class ReportsEndpoints
 {
@@ -456,7 +456,7 @@ public static class ReportsEndpoints
         }).WithSummary("List available reports filtered by caller permissions");
 
         group.MapGet("/{reportId}", RunReportAsync)
-            .WithSummary("Execute a report in JSON, CSV, or PDF (Typst)");
+            .WithSummary("Execute a report in JSON, CSV, or PDF");
     }
 
     private static readonly HashSet<string> PeriodReports = new(StringComparer.Ordinal)

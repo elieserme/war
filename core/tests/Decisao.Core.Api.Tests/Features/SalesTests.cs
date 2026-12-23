@@ -301,7 +301,11 @@ public sealed partial class SalesTests(ApiFixture fixture)
         Assert.Equal("7.00", transactions[0].S("amount"));
         Assert.Equal("193.00", await Balance(o, account));
         var titles = (await Api.Get($"/v1/financial-titles?sourceType=sales_order&sourceId={id}", o)).Expect(200);
-        Assert.Equal("7.00", titles[0]!["installments"]![0].S("feeAmount"));
+        Assert.Equal("paid", titles[0].S("status"));
+        var installment = Assert.Single(titles[0]!["installments"]!.AsArray());
+        Assert.Equal("paid", installment.S("status"));
+        Assert.Equal("7.00", installment.S("feeAmount"));
+        Assert.All(transactions.AsArray(), entry => Assert.Equal(installment.S("id"), entry.S("installmentId")));
         // Cancelling reverses the settlement and the fee
         (await Api.Post($"/v1/sales-orders/{id}/cancel", new { reason = "Erro" }, o)).Expect(200);
         Assert.Equal("0.00", await Balance(o, account));

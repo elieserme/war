@@ -7,6 +7,12 @@ on:
     branches: [main]
     paths: ['core/**', '.github/workflows/core.yml']
   workflow_dispatch:
+    inputs:
+      evaluate_questpdf:
+        description: "Run internal QuestPDF evaluation with synthetic data on both architectures"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -22,6 +28,9 @@ jobs:
           - runner: ubuntu-24.04
             rid: linux-x64
     runs-on: ${{ matrix.runner }}
+    env:
+      UseQuestPdf: ${{ inputs.evaluate_questpdf && 'true' || 'false' }}
+      QUESTPDF_LICENSE: ${{ inputs.evaluate_questpdf && 'Evaluation' || '' }}
     timeout-minutes: 35
     defaults:
       run:
@@ -46,5 +55,13 @@ jobs:
         run: dotnet test tests/Decisao.Core.Api.Tests -c Release --no-build
       - run: docker compose config --quiet
       - run: dotnet publish src/Decisao.Core.Api -c Release -r ${{ matrix.rid }} -o "$RUNNER_TEMP/native"
-      - name: Run native API with PostgreSQL and Typst
+      - name: Check native QuestPDF dependencies in evaluation builds
+        if: inputs.evaluate_questpdf
+        run: |
+          test -s "$RUNNER_TEMP/native/libquestpdf_skia.so"
+          test -s "$RUNNER_TEMP/native/libquestpdf_qpdf.so"
+          test -s "$RUNNER_TEMP/native/questpdf_fonts_lato.br"
+      - name: Run native API with PostgreSQL and PDF rendering
+        env:
+          DOTNET_ENVIRONMENT: ${{ inputs.evaluate_questpdf && 'Development' || 'Production' }}
         run: bash tests/native-smoke.sh "$RUNNER_TEMP/native/Decisao.Core.Api"

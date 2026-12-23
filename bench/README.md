@@ -1,8 +1,19 @@
 # bench
 
-The load harness of the comparison between the APIs (the Go one, `api/`, and the Rust one,
-`core/`): a small tool that hits the endpoints of one API and measures the requests per
-second, the latency and the CPU and the memory of its process.
+O [teste integrado do QuestPDF](README-questpdf-2026-12-23.md) compara o Core Native AOT com os dois geradores de PDF.
+
+O [benchmark dos relatórios](README-reports-2026-12-23.md) mede a geração de JSON, CSV e PDF no Core com um e quatro clientes.
+
+A [repetição após quatro rodadas de otimização](README-go-vs-core-2026-12-23-optimized.md) compara a vazão e a latência das duas APIs com a referência inicial.
+
+O [benchmark de 23/12/2026](README-go-vs-core-2026-12-23.md) compara o Core em .NET 11
+Native AOT com a API Go preservada em `archive/api/`. Os relatórios anteriores usam os
+caminhos e as versões da época de cada medição.
+
+O `load2` mede requisições por segundo, latência até a leitura completa da resposta,
+CPU e memória do processo da API. O campo `statuses` registra erros de transporte como
+`err` e falhas na leitura do corpo como `read_err`. Confira os códigos HTTP antes de
+comparar vazão e latência.
 
 ## The tool
 
