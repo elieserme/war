@@ -866,6 +866,8 @@ public static class FiscalDocumentsEndpoints
 
         var production = env == "producao";
         var series = model == 65 ? nfceSeries : nfeSeries;
+        if (model == 65 && !production)
+            await FiscalSeries.RequireCentralAsync(tx, caller, series, ct);
         var nextNumber = model == 65
             ? (production ? nfceNextProd : nfceNextHom)
             : (production ? nfeNextProd : nfeNextHom);

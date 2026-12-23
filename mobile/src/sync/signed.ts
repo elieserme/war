@@ -59,11 +59,13 @@ export async function prepare(db: Db, http: SyncHttp, store: string, series: str
       !/^\d{8}$/.test(address.zip) || address.zip === '00000000') throw new TerminalError('Confira o endereço e o CEP do emitente.');
   const products = await db.all<{id: string}>('select id from product where active = 1');
   const items = new Map<string, Template>();
+  let ruleRevision: number | undefined;
   for (let i = 0; i < products.length; i += 250) {
     const body = products.slice(i, i + 250).map(x => x.id);
-    const batch = await http.request<{revision: number; date: string; items: Record<string, Template>}>(
+    const batch = await http.request<{revision: number; ruleRevision?: number; date: string; items: Record<string, Template>}>(
       'POST', base + '/homologation/nfce/catalog', {body});
-    if (batch.date !== day(now) || batch.revision !== p.revision) throw new TerminalError('Confira o relógio e atualize o perfil fiscal.');
+    ruleRevision ??= batch.ruleRevision ?? 0;
+    if ((batch.ruleRevision ?? 0) !== ruleRevision || batch.date !== day(now) || batch.revision !== p.revision) throw new TerminalError('Confira o relógio e atualize o perfil fiscal.');
     for (const id of body) if (batch.items[id]) items.set(id, batch.items[id]);
   }
   if (!items.size) throw new TerminalError('Sincronize os produtos e confira as regras fiscais.');

@@ -28,8 +28,9 @@
           </StackPanel>
           <Expander Header="NFC-e SP • Homologação com a API C#">
             <StackPanel Spacing="8">
-              <TextBlock Text="Cadastre a série exclusiva com este identificador de terminal" TextWrapping="Wrap" />
+              <TextBlock Text="Registre o terminal e reserve a série exclusiva na web com a mesma conta." TextWrapping="Wrap" />
               <SelectableTextBlock Text="{Binding TerminalId}" />
+              <Button Content="Registrar terminal" Command="{Binding RegisterTerminalCommand}" />
               <TextBox PlaceholderText="UUID da série do terminal" Text="{Binding TerminalSeries}" />
               <TextBox PlaceholderText="UUID da série central" Text="{Binding CentralSeries}" />
               <TextBox PlaceholderText="Logradouro do emitente" Text="{Binding StreetName}" />

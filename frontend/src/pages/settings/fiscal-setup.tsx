@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { api, ApiError, errorMessage } from '@/api/client';
+import { api, API_URL, ApiError, errorMessage } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from '@/providers/store-provider';
@@ -138,10 +138,24 @@ function Setup({
       } else if (kind === 'certificate') {
         const file = data.get('file');
         form.reset();
-        if (!(file instanceof File) || !file.size || file.size >= 1048576) {
+        if (
+          !(file instanceof File) ||
+          !/\.pfx$/i.test(file.name) ||
+          !file.size ||
+          file.size >= 1048576
+        ) {
           setFailure(
-            'Escolha um arquivo A1 não vazio. O envio completo deve caber em 1 MiB.',
+            'Escolha um arquivo A1 .pfx não vazio. O envio completo deve caber em 1 MiB.',
           );
+          return;
+        }
+        const target = new URL(API_URL, window.location.href);
+        const localProxy =
+          import.meta.env.DEV &&
+          target.origin === window.location.origin &&
+          ['localhost', '127.0.0.1', '[::1]'].includes(target.hostname);
+        if (!window.isSecureContext || (target.protocol !== 'https:' && !localProxy)) {
+          setFailure('A importação de certificado exige uma conexão HTTPS.');
           return;
         }
         if (
@@ -149,6 +163,7 @@ function Setup({
           !window.confirm('Substituir o certificado A1 deste estabelecimento?')
         )
           return;
+        data.set('previousFingerprint', cert?.fingerprint ?? '');
         await api.put(base + '/certificate', data);
         setMessage('Certificado importado.');
       } else {
@@ -200,11 +215,13 @@ function Setup({
       ]);
     } catch (e) {
       setFailure(
-        kind === 'certificate'
-          ? 'Falha na importação. Confira o arquivo, a senha, a validade e a configuração fiscal do servidor.'
-          : e instanceof ApiError && e.status === 409
-            ? 'Conflito de cadastro. Recarregue os dados e confira a revisão antes de tentar novamente.'
-            : errorMessage(e),
+        kind === 'certificate' && e instanceof ApiError && e.status === 409
+          ? 'O certificado mudou. Recarregue os dados antes de substituir.'
+          : kind === 'certificate'
+            ? 'Falha na importação. Confira o arquivo, a senha, o CNPJ, a validade e a configuração fiscal do servidor.'
+            : e instanceof ApiError && e.status === 409
+              ? 'Conflito de cadastro. Recarregue os dados e confira a revisão antes de tentar novamente.'
+              : errorMessage(e),
       );
     } finally {
       setBusy(false);
@@ -365,7 +382,7 @@ function Setup({
                       type="file"
                       name="file"
                       required
-                      accept=".pfx,.p12"
+                      accept=".pfx"
                     />
                   </label>
                   <label>

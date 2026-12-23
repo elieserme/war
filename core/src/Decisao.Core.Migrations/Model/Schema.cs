@@ -63,6 +63,7 @@ internal static partial class Schema
         SalesOrderPayment(model);
         ServiceOrder(model);
         FinancialTransaction(model);
+        FinancialOperation(model);
         PurchaseReceiptItem(model);
         ServiceOrderEquipment(model);
         ServiceOrderItem(model);
@@ -76,6 +77,11 @@ internal static partial class Schema
         PlatformSession(model);
         CompanyCredit(model);
         InvoiceRefund(model);
+        RefundNotice(model);
+        FiscalIssuer(model);
+        FiscalSeries(model);
+        FiscalTaxRule(model);
+        StoreCertificate(model);
         ServiceOrderQuestion(model);
         ServiceOrderAnswer(model);
         ContractTemplate(model);

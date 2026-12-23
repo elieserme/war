@@ -122,6 +122,19 @@ Configure o mesmo segredo aleatório em `FISCAL_WORKER_SECRET` nos dois processo
 
 O worker usa Unimake.DFe para NF-e e NFC-e. Mantém temporariamente OpenAC.Net.NFSe para municípios até validar os provedores equivalentes e o padrão nacional em homologação. A consulta do catálogo por IBGE não comprova homologação. O cliente HTTP não repete emissões automaticamente. Após perda da resposta, confira o RPS na prefeitura antes de decidir sobre reenvio.
 
+### Importação do A1 por estabelecimento
+
+A [rota de importação](src/Decisao.Core.Api/Features/Fiscal/StoreCertificate.cs) exige um emitente cadastrado, permissão `fiscal.manage`, acesso à loja e HTTPS até o Kestrel. Configure `TLS_CERT_FILE` e `TLS_KEY_FILE` na API. Se houver proxy, proteja também a conexão dele com o Core. O servidor não aceita HTTP com apenas um cabeçalho de protocolo encaminhado. O Compose de desenvolvimento usa HTTP por padrão.
+
+Antes de liberar o envio, aplique a [migration StoreCertificate](src/Decisao.Core.Migrations/Migrations/20261223003650_StoreCertificate.cs) pelo console do Core e configure na API os seguintes valores.
+
+- `FISCAL_A1_KEY` deve conter 32 bytes aleatórios codificados em Base64. Injete pelo gerenciador de segredos, separado das chaves de JWT e MFA. Mantenha o mesmo valor em todas as réplicas e preserve uma cópia protegida para restauração. A troca da chave exige recifrar os registros existentes antes de desativar a anterior. Esta versão não automatiza a rotação.
+- `FISCAL_A1_ROOTS_FILE` deve apontar para um arquivo PEM de raízes confiáveis, montado para leitura pela API. Separe as raízes sintéticas de teste das raízes de produção. Não confie numa raiz apenas por constar no arquivo enviado. A [validação](src/Decisao.Core.Api/Features/Fiscal/A1Certificate.cs) não baixa intermediárias nem consulta revogação. Inclua a cadeia intermediária no PFX. A validação de revogação antes do uso pelo worker continua pendente.
+
+Envie `PUT /v1/fiscal/establishments/{storeId}/certificate` com `multipart/form-data`, `Content-Length` de até 1 MiB, `file` em formato A1 `.pfx` e `password` de até 1024 caracteres. O formulário envia `previousFingerprint` vazio para criar ou com a impressão SHA-256 vista na última consulta para substituir. A resposta contém somente `fingerprint`, `validFrom` e `validUntil`. Em caso de 409, recarregue o perfil antes de confirmar outra substituição.
+
+Não habilite captura do corpo da requisição em proxies, telemetria ou logs. O Core reexporta a identidade de assinatura em memória e cifra o conteúdo com AES-GCM, vinculando tenant, empresa, loja, CNPJ e impressão digital. A senha de importação não é gravada. A configuração por empresa e o envio ao autorizador permanecem independentes deste fluxo.
+
 ## Teste do binário nativo
 
 Após o build Release da solução, publique para o Linux da máquina e execute o teste a partir de `core/`. Ele requer Docker, OpenSSL, curl, jq e Typst no PATH. Use uma máquina de teste isolada com a porta 18138 disponível.

@@ -80,6 +80,8 @@ public sealed class AppSettings
     // Local Fiscal Worker (JIT isolated process for NF-e / NFC-e via Unimake.DFe)
     public string FiscalWorkerUrl { get; init; } = "http://127.0.0.1:8085";
     public string FiscalWorkerSecret { get; init; } = string.Empty;
+    public string FiscalA1Key { get; init; } = string.Empty;
+    public string FiscalA1RootsFile { get; init; } = string.Empty;
     public string FiscalSchemasPath { get; init; } = "schemas";
 
     public string FiscalTechCnpj { get; init; } = string.Empty;
@@ -204,6 +206,8 @@ public sealed class AppSettings
 
             FiscalWorkerUrl = Text("FISCAL_WORKER_URL", "http://127.0.0.1:8085").TrimEnd('/'),
             FiscalWorkerSecret = (get("FISCAL_WORKER_SECRET") ?? string.Empty).Trim(),
+            FiscalA1Key = (get("FISCAL_A1_KEY") ?? string.Empty).Trim(),
+            FiscalA1RootsFile = (get("FISCAL_A1_ROOTS_FILE") ?? string.Empty).Trim(),
             FiscalSchemasPath = Text("FISCAL_SCHEMAS_PATH", "schemas"),
 
             FiscalTechCnpj = (get("FISCAL_TECH_CNPJ") ?? string.Empty).Trim(),

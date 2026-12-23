@@ -394,7 +394,12 @@ function AnnualBillingPage() {
     gcTime: 0,
   });
   if (quote.error instanceof ApiError && quote.error.status === 404)
-    return <PlanBillingPage />;
+    return (
+      <>
+        <RefundReviews key={scope} scope={scope} />
+        <PlanBillingPage />
+      </>
+    );
   return (
     <>
       <PageToolbar description="Vagas adicionais da assinatura anual." />

@@ -45,7 +45,7 @@ public sealed class SecretSealer
     public string UnsealString(string sealedBase64) =>
         Encoding.UTF8.GetString(UnsealBytes(Convert.FromBase64String(sealedBase64)));
 
-    public byte[] SealBytes(ReadOnlySpan<byte> plaintext)
+    public byte[] SealBytes(ReadOnlySpan<byte> plaintext, ReadOnlySpan<byte> associatedData = default)
     {
         var output = new byte[NonceSize + TagSize + plaintext.Length];
         var nonce = output.AsSpan(0, NonceSize);
@@ -54,11 +54,11 @@ public sealed class SecretSealer
 
         RandomNumberGenerator.Fill(nonce);
         using var aes = new AesGcm(_key, TagSize);
-        aes.Encrypt(nonce, plaintext, cipher, tag);
+        aes.Encrypt(nonce, plaintext, cipher, tag, associatedData);
         return output;
     }
 
-    public byte[] UnsealBytes(ReadOnlySpan<byte> sealedData)
+    public byte[] UnsealBytes(ReadOnlySpan<byte> sealedData, ReadOnlySpan<byte> associatedData = default)
     {
         if (sealedData.Length < NonceSize + TagSize)
             throw new CryptographicException("Invalid sealed payload length.");
@@ -69,7 +69,7 @@ public sealed class SecretSealer
         var plaintext = new byte[cipher.Length];
 
         using var aes = new AesGcm(_key, TagSize);
-        aes.Decrypt(nonce, cipher, tag, plaintext);
+        aes.Decrypt(nonce, cipher, tag, plaintext, associatedData);
         return plaintext;
     }
 }

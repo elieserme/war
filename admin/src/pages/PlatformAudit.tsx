@@ -16,19 +16,15 @@ import { useAuth } from "../auth";
 import { useLoad } from "../useLoad";
 
 const actions: Record<string, string> = {
-  factor_reset: "Autenticador redefinido",
-  recovery_code_used: "Código de recuperação usado",
-  authentication_failed: "Falha na autenticação",
-  challenge_created: "Segundo fator solicitado",
-  mfa_verified: "Segundo fator confirmado",
-  created: "Conta criada",
-  session_rotated: "Sessão renovada",
-  password_changed: "Senha alterada",
-  operator_created: "Operador criado",
-  operator_blocked: "Operador bloqueado",
-  operator_unblocked: "Operador desbloqueado",
-  session_revoked: "Sessão revogada",
-  signed_out: "Sessão encerrada",
+  "mfa.reset": "Autenticador redefinido",
+  "mfa.recovery.started": "Código de recuperação usado",
+  "mfa.enabled": "Autenticador cadastrado",
+  signin: "Entrada confirmada",
+  "password.changed": "Senha alterada",
+  "account.created": "Conta criada",
+  "account.updated": "Conta alterada",
+  "account.blocked": "Conta bloqueada",
+  "account.unblocked": "Conta desbloqueada",
 };
 type Entry = {
   id: string;
@@ -55,7 +51,7 @@ export function PlatformAudit() {
   const after = pages[pages.length - 1];
   const params = new URLSearchParams(filters);
   if (after) params.set("after", after);
-  const path = "/audit?" + params.toString();
+  const path = "/access-audit?" + params.toString();
   const { data, loading, error, reload } = useLoad(
     (signal) => api.get<Page>(path, signal),
     [path],

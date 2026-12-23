@@ -10,6 +10,7 @@ import { ArrowRight, Ban, CheckCheck, LoaderCircle, Pencil, Plus, Save, Trash2 }
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
+import { saveDocument } from '@/api/save-document';
 import { type StockTransfer, TRANSFER_STATUS, useProductNames, useWarehouses, warehouseLabel } from '@/api/stock';
 import { useAuth } from '@/auth/auth-context';
 import { decimalText, formatDate, formatDateTime, formatQuantity, parseDecimal } from '@/shared/format';
@@ -137,7 +138,7 @@ export function TransferFormPage() {
     mutationFn: () => {
       const body = { fromWarehouseId: from, toWarehouseId: to, notes: notes.trim() || null, items: (lines ?? []).map((line) => ({ productId: line.productId, quantity: parseDecimal(line.quantity) ?? '0', lots: lotsBody(line.lots) })),
       };
-      return id ? api.put<StockTransfer>(`/stock/transfers/${id}`, body) : api.post<StockTransfer>('/stock/transfers', body);
+      return saveDocument('/stock/transfers', id, body);
     },
     onSuccess: (saved) => {
       queryClient.invalidateQueries({ queryKey: ['stock/transfers'] });

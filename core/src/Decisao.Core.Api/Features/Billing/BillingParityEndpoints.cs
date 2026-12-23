@@ -66,6 +66,7 @@ public static partial class BillingParityEndpoints
     {
         var group = routes.MapGroup("/v1/billing").WithTags("Billing");
 
+        MapRefundReviews(routes);
         group.MapGet("/invoices/{id:guid}", GetInvoiceDetailAsync)
             .WithSummary("Get billing invoice details including refunds and NFS-e summary");
 
@@ -645,6 +646,10 @@ public static partial class BillingParityEndpoints
             invoiceNumber = inv.Number;
             invoiceStatus = inv.Status;
 
+            if (payment.Status is "refunded" or "charged_back" &&
+                !string.Equals(inv.MpPaymentId, payment.Id, StringComparison.Ordinal))
+                await RecordNoticeAsync(conn, tx, companyId, invoiceId, payment, token);
+
             switch (payment.Status)
             {
                 case "approved" when inv.Status == "open" && payment.TransactionAmount < inv.Total:
@@ -1190,6 +1195,7 @@ public static partial class BillingParityEndpoints
         string StatusDetail,
         string ExternalReference,
         decimal TransactionAmount,
+        decimal? RefundedAmount,
         string PaymentTypeId,
         string PaymentMethodId,
         DateTimeOffset? DateApproved,
@@ -1420,6 +1426,8 @@ public static partial class BillingParityEndpoints
             StatusDetail: FieldText(e, "status_detail"),
             ExternalReference: FieldText(e, "external_reference"),
             TransactionAmount: amount,
+            RefundedAmount: decimal.TryParse(FieldText(e, "transaction_amount_refunded"), NumberStyles.Float,
+                CultureInfo.InvariantCulture, out var refunded) ? refunded : null,
             PaymentTypeId: FieldText(e, "payment_type_id"),
             PaymentMethodId: FieldText(e, "payment_method_id"),
             DateApproved: FieldInstant("date_approved"),

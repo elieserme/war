@@ -16,7 +16,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222184136_TenantSubscription";
+    public override string LastMigrationId => "20261223011936_FiscalTaxRule";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1357,6 +1357,40 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("financial_operation", b =>
+            {
+                b.Property<Guid>("tenant_id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("company_uuid")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("body")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("created_at")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("deleted_at")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<byte[]>("request_hash")
+                    .IsRequired()
+                    .HasColumnType("bytea");
+
+                b.Property<Guid>("user_id")
+                    .HasColumnType("uuid");
+
+                b.HasKey("tenant_id", "company_uuid", "id")
+                    .HasName("pk_financial_operation");
+
+                b.ToTable("financial_operation");
+            });
+
         modelBuilder.Entity("financial_title", b =>
             {
                 b.Property<Guid>("company_uuid")
@@ -1917,6 +1951,124 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("fiscal_issuer", b =>
+            {
+                b.Property<Guid>("tenant_id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("company_uuid")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("cnpj")
+                    .IsRequired()
+                    .HasMaxLength(14)
+                    .HasColumnType("character varying(14)");
+
+                b.Property<DateTimeOffset?>("deleted_at")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("municipal_registration")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<string>("municipality")
+                    .IsRequired()
+                    .HasMaxLength(7)
+                    .HasColumnType("character varying(7)");
+
+                b.Property<string>("regime")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<int>("revision")
+                    .HasColumnType("integer");
+
+                b.Property<string>("service_provider")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("state")
+                    .IsRequired()
+                    .HasMaxLength(2)
+                    .HasColumnType("character varying(2)");
+
+                b.Property<string>("state_registration")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.HasKey("tenant_id", "company_uuid", "id")
+                    .HasName("pk_fiscal_issuer");
+
+                b.HasIndex("company_uuid", "id");
+
+                b.ToTable("fiscal_issuer", t =>
+                    {
+                        t.HasCheckConstraint("ck_fiscal_issuer", "revision > 0 and regime in ('mei','simples_nacional') and municipality ~ '^[0-9]{7}$'\nand (service_provider is null or service_provider = 'national')");
+                    });
+            });
+
+        modelBuilder.Entity("fiscal_series", b =>
+            {
+                b.Property<Guid>("tenant_id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("company_uuid")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("cnpj")
+                    .IsRequired()
+                    .HasMaxLength(14)
+                    .HasColumnType("character varying(14)");
+
+                b.Property<DateTimeOffset?>("deleted_at")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("environment")
+                    .IsRequired()
+                    .HasMaxLength(13)
+                    .HasColumnType("character varying(13)");
+
+                b.Property<int>("last_number")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(0);
+
+                b.Property<int>("model")
+                    .HasColumnType("integer");
+
+                b.Property<int>("series")
+                    .HasColumnType("integer");
+
+                b.Property<Guid>("store_id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("terminal_id")
+                    .HasColumnType("uuid");
+
+                b.HasKey("tenant_id", "company_uuid", "id")
+                    .HasName("pk_fiscal_series");
+
+                b.HasIndex("company_uuid", "terminal_id");
+
+                b.HasIndex("tenant_id", "company_uuid", "store_id");
+
+                b.HasIndex("tenant_id", "company_uuid", "cnpj", "environment", "model", "series")
+                    .IsUnique()
+                    .HasDatabaseName("uq_fiscal_series_issuer");
+
+                b.ToTable("fiscal_series", t =>
+                    {
+                        t.HasCheckConstraint("ck_fiscal_series", "environment = 'homologation' and model in (55,65) and series between 1 and 889\nand last_number between 0 and 999999999\nand (terminal_id is null or (model = 65 and last_number = 0))");
+                    });
+            });
+
         modelBuilder.Entity("fiscal_settings", b =>
             {
                 b.Property<Guid>("company_uuid")
@@ -2108,6 +2260,57 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_fiscal_settings_nfe_environment", "((nfe_environment)::text = ANY (ARRAY['homologacao'::text, 'producao'::text]))");
 
                         t.HasCheckConstraint("ck_fiscal_settings_nfse_environment", "((nfse_environment)::text = ANY (ARRAY['homologacao'::text, 'producao'::text]))");
+                    });
+            });
+
+        modelBuilder.Entity("fiscal_tax_rule", b =>
+            {
+                b.Property<Guid>("tenant_id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("company_uuid")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("deleted_at")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("policy")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("scenario")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<Guid>("store_id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("valid_from")
+                    .HasColumnType("date");
+
+                b.Property<DateOnly?>("valid_until")
+                    .HasColumnType("date");
+
+                b.Property<int>("version")
+                    .HasColumnType("integer");
+
+                b.HasKey("tenant_id", "company_uuid", "id")
+                    .HasName("pk_fiscal_tax_rule");
+
+                b.HasIndex("tenant_id", "company_uuid", "store_id", "scenario", "valid_from")
+                    .IsUnique()
+                    .HasDatabaseName("uq_fiscal_tax_rule_period");
+
+                b.HasIndex("tenant_id", "company_uuid", "store_id", "scenario", "version")
+                    .IsUnique()
+                    .HasDatabaseName("uq_fiscal_tax_rule_version");
+
+                b.ToTable("fiscal_tax_rule", t =>
+                    {
+                        t.HasCheckConstraint("ck_fiscal_tax_rule", "version > 0 and (valid_until is null or valid_until > valid_from)\nand scenario = policy->'scenario'");
                     });
             });
 
@@ -4562,6 +4765,60 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.ToTable("refresh_token");
             });
 
+        modelBuilder.Entity("refund_notice", b =>
+            {
+                b.Property<Guid>("tenant_id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("company_uuid")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("administrator_id")
+                    .HasColumnType("uuid");
+
+                b.Property<decimal>("cumulative_amount")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)");
+
+                b.Property<DateTimeOffset?>("deleted_at")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("dismissed_at")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("invoice_id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("payment_id")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)");
+
+                b.Property<string>("reason")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.Property<DateTimeOffset>("received_at")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("tenant_id", "company_uuid", "id")
+                    .HasName("pk_refund_notice");
+
+                b.HasIndex("administrator_id");
+
+                b.HasIndex("tenant_id", "company_uuid", "invoice_id", "payment_id", "cumulative_amount")
+                    .IsUnique()
+                    .HasDatabaseName("uq_refund_notice_amount");
+
+                b.ToTable("refund_notice", t =>
+                    {
+                        t.HasCheckConstraint("ck_refund_notice_decision", "cumulative_amount > 0 and (\n  (dismissed_at is null and administrator_id is null and reason is null)\n  or (dismissed_at is not null and administrator_id is not null and reason is not null and length(trim(reason)) > 0))");
+                    });
+            });
+
         modelBuilder.Entity("role", b =>
             {
                 b.Property<Guid>("company_uuid")
@@ -6072,6 +6329,44 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.ToTable("store");
             });
 
+        modelBuilder.Entity("store_certificate", b =>
+            {
+                b.Property<Guid>("tenant_id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("company_uuid")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("id")
+                    .HasColumnType("uuid");
+
+                b.Property<byte[]>("body")
+                    .IsRequired()
+                    .HasColumnType("bytea");
+
+                b.Property<DateTimeOffset?>("deleted_at")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("fingerprint")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<DateTimeOffset>("valid_from")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("valid_until")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("tenant_id", "company_uuid", "id")
+                    .HasName("pk_store_certificate");
+
+                b.ToTable("store_certificate", t =>
+                    {
+                        t.HasCheckConstraint("ck_store_certificate", "valid_until > valid_from and fingerprint ~ '^[0-9A-F]{64}$' and octet_length(body) > 28");
+                    });
+            });
+
         modelBuilder.Entity("subscription", b =>
             {
                 b.Property<string>("company_id")
@@ -7027,6 +7322,17 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_financial_installment_tenant_company");
             });
 
+        modelBuilder.Entity("financial_operation", b =>
+            {
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_financial_operation_tenant_company");
+            });
+
         modelBuilder.Entity("financial_title", b =>
             {
                 b.HasOne("company", null)
@@ -7210,6 +7516,40 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_fiscal_event_tenant_company");
             });
 
+        modelBuilder.Entity("fiscal_issuer", b =>
+            {
+                b.HasOne("store", null)
+                    .WithMany()
+                    .HasForeignKey("company_uuid", "id")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_fiscal_issuer_store");
+
+                b.HasOne("company", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid")
+                    .HasPrincipalKey("tenant_id", "company_uuid")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_fiscal_issuer_company");
+            });
+
+        modelBuilder.Entity("fiscal_series", b =>
+            {
+                b.HasOne("sync_device", null)
+                    .WithMany()
+                    .HasForeignKey("company_uuid", "terminal_id")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .HasConstraintName("fk_fiscal_series_device");
+
+                b.HasOne("fiscal_issuer", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid", "store_id")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_fiscal_series_issuer");
+            });
+
         modelBuilder.Entity("fiscal_settings", b =>
             {
                 b.HasOne("company", null)
@@ -7227,6 +7567,16 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_fiscal_settings_tenant_company");
+            });
+
+        modelBuilder.Entity("fiscal_tax_rule", b =>
+            {
+                b.HasOne("fiscal_issuer", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid", "store_id")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_fiscal_tax_rule_issuer");
             });
 
         modelBuilder.Entity("inventory_count", b =>
@@ -7963,6 +8313,23 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_refresh_token_tenant_company");
             });
 
+        modelBuilder.Entity("refund_notice", b =>
+            {
+                b.HasOne("platform_account", null)
+                    .WithMany()
+                    .HasForeignKey("administrator_id")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .HasConstraintName("fk_refund_notice_operator");
+
+                b.HasOne("invoice", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid", "invoice_id")
+                    .HasPrincipalKey("tenant_id", "company_uuid", "id")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_refund_notice_invoice");
+            });
+
         modelBuilder.Entity("role", b =>
             {
                 b.HasOne("company", null)
@@ -8575,6 +8942,16 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_store_tenant_company");
+            });
+
+        modelBuilder.Entity("store_certificate", b =>
+            {
+                b.HasOne("fiscal_issuer", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid", "id")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_store_certificate_issuer");
             });
 
         modelBuilder.Entity("subscription", b =>

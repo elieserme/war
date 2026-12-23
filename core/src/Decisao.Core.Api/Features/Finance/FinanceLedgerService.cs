@@ -75,7 +75,7 @@ public static class FinanceLedgerService
             : Scale2(currentBalance - amount);
 
         var id = Guid.CreateVersion7();
-        var txDate = entry.TransactionDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var txDate = entry.TransactionDate ?? BusinessDate.Today;
 
         await using var batch = new NpgsqlBatch(tx.Connection, tx.Transaction);
 

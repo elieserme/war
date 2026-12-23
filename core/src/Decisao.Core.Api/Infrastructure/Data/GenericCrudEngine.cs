@@ -1523,7 +1523,7 @@ public static class GenericCrudEngine
     private static object? ResolveDefault(FieldSpec f)
     {
         if (f.DefaultToday && f.Kind == ColumnKind.Date)
-            return DateOnly.FromDateTime(DateTime.UtcNow);
+            return BusinessDate.Today;
         return f.DefaultValue;
     }
 

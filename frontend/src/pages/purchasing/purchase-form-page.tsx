@@ -9,6 +9,7 @@ import { FileCode, LoaderCircle, Save } from '@/components/icons';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
+import { saveDocument } from '@/api/save-document';
 import { itemsToLines, linesToOrderItems, linesToReceiptItems, moneyText, type PurchaseLine, type PurchaseOrder, type PurchaseReceipt, purchaseTotals } from '@/api/purchases';
 import { fromCents, usePaymentTerms } from '@/api/sales';
 import { usePartnerNames, useWarehouses } from '@/api/stock';
@@ -161,7 +162,7 @@ export function PurchaseFormPage({ kind }: { kind: PurchaseKind }) {
   const save = useMutation({
     mutationFn: () => {
       const body = purchaseBody(kind, draft!);
-      return id ? api.put<{ id: string; code: string }>(`/${RESOURCE[kind]}/${id}`, body) : api.post<{ id: string; code: string }>(`/${RESOURCE[kind]}`, body);
+      return saveDocument(`/${RESOURCE[kind]}`, id, body);
     },
     onSuccess: (saved) => {
       allowLeave();

@@ -1,10 +1,53 @@
 # Migração do Core para .NET 11
 
-Plano para a revisão `f4ea2bb` de `elieserme/war`. As regras locais estão em [AGENTS.md](AGENTS.md). A entrega começa em banco vazio e mantém os quatro clientes atuais. O corte em produção e a importação de dados históricos exigem planos próprios.
+Atualizado em 22/12/2026 na revisão `d214b024`. Seguir as [regras do Core](AGENTS.md) e a [D54](../docs/architecture/DECISIONS.md). O primeiro cenário usa PostgreSQL 18 vazio e preserva os quatro clientes. A importação histórica e a troca de hosts exigem planos próprios.
 
 ## Estado da migração
 
-O Core em `core/` usa .NET 11 e cria seu próprio banco com EF Core. O CI faz checkout apenas desta pasta, aplica as migrations em PostgreSQL 18 durante os testes e publica a API nativa em Linux ARM64 e x64. Os diagnósticos abaixo partem da revisão histórica `f4ea2bb`.
+A [CI do Core](https://github.com/elieserme/war/actions/runs/51174299484) na revisão `db684378` passou em [Linux x64](https://github.com/elieserme/war/actions/runs/51174299484/job/158051962296) e [Linux ARM64](https://github.com/elieserme/war/actions/runs/51174299484/job/158051961663). Em cada arquitetura passaram 293 testes da API, sem falhas nem testes ignorados. O build Release terminou sem avisos. A verificação do modelo EF, a publicação Native AOT e a execução nativa passaram. O Core e o [workflow](../.github/workflows/core.yml) permaneceram iguais até `d214b024`.
+
+O [teste nativo](tests/native-smoke.sh) cobre prontidão, PostgreSQL, cadastro, sessão, troca de empresa, assinatura e PDF com Typst. Usa armazenamento em memória, e-mail simulado, jobs e consultas externas desativados. A [suíte HTTP completa](tests/Decisao.Core.Api.Smoke/SmokeTests.cs) fica fora desses 293 testes.
+
+**Linha de base da [auditoria dos quatro clientes](AUDITORIA-CLIENTES.md)** — as duas rodadas em `d214b024` cobriram 313 operações distintas. Havia 270 com rota correspondente sem divergência identificada na amostra, 34 ausentes e nove divergentes. As ausências incluem fiscal por estabelecimento (15), Admin (3), estoque e inventário (9), devoluções (2) e cobrança (5). A [matriz operacional](AUDITORIA-OPERACOES.md) e a [matriz administrativa](AUDITORIA-ADMIN.md) registram as chamadas e os códigos de sucesso declarados.
+
+**Regressão financeira reproduzida em PostgreSQL 18** — duas chamadas de 30,00 com o mesmo ID baixaram 60,00 antes da correção. Um lote com saldo desatualizado também foi efetivado. Os [testes de regressão](tests/Decisao.Core.Api.Tests/Features/FinanceOperationTests.cs) verificam o reenvio, a data informada, o estorno e o rollback do lote. Os totais da auditoria acima preservam a linha de base de `d214b024`.
+
+**Verificação local após a correção (22/12/2026)** — build Release sem avisos, EF sem alterações pendentes, Compose válido e 297 testes da API aprovados sem falhas nem ignorados em PostgreSQL 18 descartável. Publicação Native AOT Linux x64 sem avisos. O teste nativo local adaptou [native-smoke.sh](tests/native-smoke.sh) para Podman e repetiu por HTTP uma baixa de 30,00 com o mesmo ID. As duas respostas mantiveram a data e o saldo de 70,00. A conta passou de 1.000,00 para 1.030,00. Passaram também o typecheck do frontend, os nove testes de suas telas financeiras e a compilação isolada dos tipos do OpenAPI mobile. A revisão alterada ainda precisa de validação ARM64, jornada integrada dos clientes e suíte com armazenamento e SMTP.
+
+**Edição com resposta 204 (22/12/2026)** — o [teste de navegador](../frontend/e2e/document-edits.spec.ts) reproduziu a falha do pedido de compra antes da correção. Depois, as quatro edições passaram no Chrome com o Core nativo Linux x64 e PostgreSQL 18 descartável. Cada tela enviou um PUT, abriu o detalhe correto e preservou a alteração. O frontend usa o ID da URL após o PUT e o ID da resposta após a criação. A edição de títulos reconhece a origem manual. O typecheck do frontend e os 290 testes do Vitest passaram.
+
+**Admin e cobrança (22/12/2026)** — as [correções dos contratos](AUDITORIA-CLIENTES.md) cobrem as três rotas ausentes do Admin, a consulta de revisões da empresa pagadora e a divergência de auditoria. O modo clássico mantém a paginação por cabeçalho. O modo novo usa cursor e filtros por e-mail e ação. A redefinição por e-mail exige outro operador e justificativa. Aplicar a [migration de avisos](src/Decisao.Core.Migrations/Migrations/20261222234915_RefundNotice.cs) antes da API. A dispensa de um aviso divergente mantém o pagamento. Faltam homologação com o provedor e conciliação de avisos históricos.
+
+**Virada do dia em São Paulo** — após as 21h, a suíte encontrou vendas ausentes no relatório e uma transferência de 49,50 fora do extrato. Os campos com data padrão e os lançamentos sem data explícita usavam o dia UTC. Agora usam a [data de São Paulo](src/Decisao.Core.Api/Infrastructure/Data/BusinessDate.cs). O [teste de meia-noite](tests/Decisao.Core.Api.Tests/Features/BusinessDateTests.cs) cobre a mudança de ano. Revisar vendas, compras, títulos, transferências e contas já gravados entre 21h e meia-noite antes de importar dados. Nenhum registro histórico foi alterado.
+
+**Verificação local do Admin e da data (22/12/2026)** — build Release sem avisos, modelo EF sem alterações pendentes e 300 testes do Core aprovados em PostgreSQL 18 descartável, sem falhas ou testes ignorados. Passaram o typecheck do Admin e do frontend, os dois builds do Admin e os 290 testes do frontend. Em scripts locais temporários com Chrome e Native AOT Linux x64, os dois modos fizeram login com TOTP, filtraram a auditoria e abriram a segunda página. O modo novo também encerrou um aviso sintético e redefiniu o autenticador de outra conta. O teste nativo confirmou a data do título, a transferência no extrato do dia e a repetição de baixa. Os testes HTTP de notificações usaram Mercado Pago simulado. A validação ARM64 permanece pendente para esta revisão.
+
+**Perfil fiscal por estabelecimento (22/12/2026)** — implementados `GET` e `PUT /v1/fiscal/establishments/{storeId}`. A [migration do emitente](src/Decisao.Core.Migrations/Migrations/20261223001717_FiscalIssuer.cs) deve preceder a atualização da API. A [auditoria dos clientes](AUDITORIA-CLIENTES.md) registra as permissões, a revisão e o conflito de gravação, além da correção dos formatos da tela clássica por empresa. Ao fim dessa etapa restavam 13 das 15 operações fiscais da amostra.
+
+**Verificação fiscal local (22/12/2026)** — build Release sem avisos, modelo EF sem alterações pendentes, 303 testes do Core aprovados em PostgreSQL 18 descartável e 51 testes do frontend fiscal aprovados. O [teste no Chrome](../frontend/e2e/fiscal-issuer.spec.ts) passou com o binário Native AOT Linux x64 nas duas configurações de `VITE_FISCAL_NEXT`. Com a flag ligada, cadastrou o emitente e recusou edição com revisão antiga. Com a flag desligada, salvou e recarregou a natureza da operação em ambiente de homologação. Cada execução selecionou o cenário da flag correspondente. Não houve emissão, envio a autorizador nem uso de certificado. A publicação ARM64 e a homologação fiscal continuam pendentes.
+
+**A1 por estabelecimento (22/12/2026)** — implementado `PUT /v1/fiscal/establishments/{storeId}/certificate`. O perfil da loja expõe impressão digital e validade. A [migration do certificado](src/Decisao.Core.Migrations/Migrations/20261223003650_StoreCertificate.cs) deve preceder a atualização da API. Configurar [TLS, chave fiscal e raízes de confiança](README.md) antes de liberar a importação. A [auditoria](AUDITORIA-CLIENTES.md) descreve as condições de substituição e repetição. Restam 12 das 15 operações da amostra fiscal.
+
+**Verificação local do A1 (22/12/2026)** — build Release sem avisos, EF sem alterações pendentes, 305 testes do Core aprovados em PostgreSQL 18 descartável, nenhuma divergência no verificador de contrato e 290 testes do frontend aprovados. Os [testes HTTP](tests/Decisao.Core.Api.Tests/Features/StoreCertificateTests.cs) cobrem acesso, ausência de chave, senha incorreta, validade, política, autoridade, titularidade, isolamento, reenvio e concorrência. No Chrome, um script temporário ampliou o [teste do formulário](../frontend/e2e/fiscal-issuer.spec.ts) com dois A1 sintéticos. A importação, a substituição e a consulta após recarregar passaram com TLS local até a API, em Release e Native AOT Linux x64. Não houve emissão nem homologação externa. Faltam ARM64, teste de recuperação da chave e validação de revogação antes do uso em produção.
+
+**Séries por estabelecimento (22/12/2026)** — implementados `POST /v1/fiscal/establishments/{storeId}/series` e `GET /v1/fiscal/establishments/{storeId}/series/{id}/offline-profile`. Aplicar a [migration de séries](src/Decisao.Core.Migrations/Migrations/20261223005630_FiscalSeries.cs) antes da API. A [auditoria dos clientes](AUDITORIA-CLIENTES.md) registra os vínculos e os limites da numeração offline. Restam 10 das 15 operações da amostra fiscal.
+
+**Verificação local das séries (22/12/2026)** — build Release sem avisos, EF sem alterações pendentes e 307 testes do Core aprovados em PostgreSQL 18 descartável, sem divergências no verificador de contrato. Os [testes de séries](tests/Decisao.Core.Api.Tests/Features/FiscalSeriesTests.cs) cobrem concorrência, acesso, duplicidade, revogação, auditoria, configuração clássica e alocação de estação. Passaram 80 testes do frontend e os testes simulados de NFC-e assinada no desktop (5) e mobile (9). O mobile rodou com Node 26, fora das versões declaradas no projeto. No Chrome com Native AOT Linux x64, TLS local e A1 sintético, o [cenário por loja](../frontend/e2e/fiscal-issuer.spec.ts) confirmou as duas modalidades de série após recarga e a recusa de duplicidade. A flag selecionou apenas a tela nova. Sem emissão, homologação externa ou validação ARM64.
+
+**Terminal e catálogo (22/12/2026)** — o desktop registra a estação em `/v1/sync/devices/{id}`. A [migration das regras](src/Decisao.Core.Migrations/Migrations/20261223011936_FiscalTaxRule.cs) deve preceder a atualização da API. Implementados `GET` e `POST /v1/fiscal/establishments/{storeId}/tax/rules` e `POST /v1/fiscal/establishments/{storeId}/homologation/nfce/catalog`. A [auditoria](AUDITORIA-CLIENTES.md) descreve a preparação, vigência e seleção dos produtos. Restam 9 das 15 operações da amostra fiscal.
+
+**Verificação do catálogo (22/12/2026)** — build Release sem avisos, modelo EF sem alterações pendentes, 308 testes do Core aprovados em PostgreSQL 18 descartável e nenhuma divergência no verificador de contrato. Passaram 80 testes do frontend, 7 do desktop, 10 do mobile e a checagem de tipos do mobile com Node 24. Os testes simulados dos dois terminais preservaram o catálogo anterior ao receber revisões diferentes em dois lotes de 251 produtos no total. O [cenário por loja](../frontend/e2e/fiscal-issuer.spec.ts) passou no Chrome com Native AOT Linux x64 e TLS local. A execução usou A1 sintético e chamadas HTTP pelo Playwright para registrar o dispositivo, cadastrar o produto, publicar e consultar a regra e conferir o catálogo. A flag selecionou apenas o cenário por loja. Sem emissão, homologação externa ou validação ARM64.
+
+**Próxima prova** — implementar `POST /v1/fiscal/establishments/{storeId}/homologation/nfce/contingencies` com provedor simulado. Conferir venda, terminal, assinatura e número, testar perda de resposta e repetição com o mesmo ID e digest. Antes da emissão, garantir recuperação do contador local e conciliação de contingências. Antes de usar o A1 em emissão, integrar o worker, verificar revogação e testar recuperação e rotação da chave. Manter a homologação com autorizador em ambiente dedicado.
+
+## Ordem de trabalho para produção
+
+1. Reproduzir os achados em testes com dados sintéticos. Completar a matriz de rotas e DTOs dos quatro clientes, inclusive os dois modos de cada interface web.
+2. Corrigir os contratos por fluxo, preservando os consumidores atuais. Manter os testes financeiros e de edição com 204. Prosseguir com a configuração fiscal e a NFC-e offline. Verificar isolamento entre empresas, permissões, auditoria, sincronização e idempotência.
+3. Executar as jornadas da etapa 6 contra o mesmo binário nativo. Validar RustFS, upload, Mailpit, jobs, integrações simuladas e comunicação com o worker. Homologar os provedores fiscais em ambiente dedicado.
+4. Ensaiar instalação e atualização das imagens candidatas, configuração de segredos, monitoramento, carga e recuperação. Restaurar banco, anexos e chaves em ambiente isolado. Conciliar documentos, saldos e filas antes de autorizar o corte.
+
+## Entregas e riscos por área
 
 | Área | Evidência | O que falta |
 |---|---|---|
@@ -18,7 +61,9 @@ O Core em `core/` usa .NET 11 e cria seu próprio banco com EF Core. O CI faz ch
 
 A [D54](../docs/architecture/DECISIONS.md) define `core/` como única API ativa e alvo de produção. A versão anterior está em [archive/backend-ef](../archive/backend-ef/). O arquivamento preserva a referência histórica. A troca de hosts, a migração dos dados e a conciliação das filas exigem validação própria.
 
-## O que a inspeção confirmou
+## Diagnóstico histórico de `f4ea2bb`
+
+Os itens abaixo descrevem a base anterior à migração. Para avaliar a versão atual, usar as evidências da CI e da auditoria acima.
 
 - A compilação Release anterior passou. A publicação nativa x64 emitiu quatro IL2104 e dois IL3000. A API usa OpenAC.Net para NFS-e, o worker JIT cobre NF-e/NFC-e e ambos referenciam PDFsharp. Só encontrei `[DapperAot]` em `UsersEndpoints.cs`. Há 49 arquivos C# de produção acima de 250 linhas.
 - O projeto da API e o Dockerfile dependem de `api/db`. O host executa MigrationRunner e Atlas. O script `contract.sh` invoca Go. O JSON servido e o usado como referência pelos testes são idênticos. Validar um contra o outro deixa lacunas.
@@ -26,11 +71,13 @@ A [D54](../docs/architecture/DECISIONS.md) define `core/` como única API ativa 
 - A autenticação atual normaliza tenant como CNPJ em `Features/Auth/AuthEndpoints.cs`. Trocar diretamente o tipo quebraria seleção de empresa, chaves e filas existentes. O destino exige UUID interno e escopo autenticado.
 - A validação anterior registrou 235/268 e 234/268 aprovações, falha de limpeza nas duas execuções e falha adicional no smoke. A publicação aplicou 39 migrações legadas. Essa contagem não é uma meta para o esquema novo.
 
-## Sequência de entregas
+## Escopo e critérios por etapa
+
+As etapas 1 a 5 preservam o escopo original para rastrear regressões. A etapa 7 consolida o aceite atual.
 
 ### 1. Preservar o comportamento verificável
 
-1. Registrar os 34 casos abaixo por nome e capturar as falhas de limpeza com log detalhado. Executar testes com bancos isolados, relógio controlado onde necessário e dados sintéticos. Separar falhas reais, lacunas de implementação e expectativas desatualizadas. Não mudar asserções para obter verde sem demonstrar o contrato do cliente.
+1. Manter a rastreabilidade dos 34 casos históricos abaixo e capturar o log detalhado se a falha de limpeza reaparecer. Executar testes com bancos isolados, relógio controlado onde necessário e dados sintéticos. Separar falhas reais, lacunas de implementação e expectativas desatualizadas. Não mudar asserções para obter verde sem demonstrar o contrato do cliente.
 2. Extrair das chamadas efetivas dos quatro clientes uma matriz versionada com método, rota, parâmetros, DTOs, nulabilidade, datas, casas decimais, cabeçalhos, status, erros, permissão e cenário offline. Cobrir URLs compostas e ambos os valores das flags. Usar os testes em `archive/backend-ef/tests/Decisao.Tests/ClientContracts.cs` e `MobileFiscalContract.cs` como referência para chamar o Core por HTTP em Kestrel.
 3. Fixar primeiro as jornadas de cadastro, login, seleção de empresa, venda, sincronização e recuperação de acesso. Conservar os testes dos clientes apontando para o Core sem depender de outro servidor.
 
@@ -66,7 +113,7 @@ A [D54](../docs/architecture/DECISIONS.md) define `core/` como única API ativa 
 | Relatórios, imagem, CSV e HTTP | 7 | Corrigir consultas, períodos, acesso por vendedor, logo, nome do download, gzip e CSV. Resolver a divergência de ponto e vírgula decimal conforme o contrato de exportação pt-BR, preservando o formato JSON. |
 | Importação e catálogo | 2 | Verificar prioridade de histórico versus SKU na entrada de NF-e e ordenar modelos de marca de forma determinística segundo o contrato. Repetir com IDs e inserções variados. |
 
-A falha de limpeza da coleção `api` precisa de diagnóstico separado. Registrar a exceção completa, verificar contratos pendentes e descarte de hosts, conexões e bancos. Cada correção deve incluir teste de regressão.
+Se a falha histórica de limpeza da coleção `api` voltar a ocorrer, diagnosticá-la separadamente. Registrar a exceção completa, verificar contratos pendentes e descarte de hosts, conexões e bancos. Cada correção deve incluir teste de regressão.
 
 ### 5. Isolar o fiscal e substituir a geração de PDF
 
@@ -84,13 +131,16 @@ A falha de limpeza da coleção `api` precisa de diagnóstico separado. Registra
 | Mobile — `src/sync/engine.ts`, `events.ts`, `signed.ts` | Typecheck, Jest e execução com SQLite. Registrar dispositivo, sincronizar com profile=mobile, since, limit e deviceId, persistir página e cursor atomicamente, reconectar SSE, repetir fila offline e reconciliar NFC-e. |
 | Desktop — `Decisao.Desktop.Core/Sync/SyncEngine.cs`, `Sales/SignedNfce.cs` | Compilar e testar a solução e executar PDV offline com SQLite, caixa, série, contingência, descarte e reconciliação. Validar o emissor offline em `desktop/src/Decisao.Nfce` sem compilar código arquivado. Verificar que a API Core compila isolada. |
 
-Os três clientes operacionais usam `/v1/fiscal/establishments/{storeId}` em fluxos atuais. O Core tem `nfce-stations`, mas não encontrei o grupo de estabelecimentos. Comparar com `archive/backend-ef/src/Decisao.Api/Fiscal/FiscalRoutes.cs`, incluindo `series/{id}/offline-profile`, catálogo, contingências e despachos. Testar perda da resposta após commit, mudança de permissões, cursor expirado e reenvio sem duplicar estoque, caixa ou nota. Manter snapshots, filas e identificadores locais.
+A [matriz de contratos](AUDITORIA-CLIENTES.md) identifica as chamadas por estabelecimento e as diferenças do Admin. Testar perda da resposta após commit, mudança de permissões, cursor expirado e reenvio sem duplicar estoque, caixa ou nota. Manter snapshots, filas e identificadores locais.
 
 ### 7. Critérios para liberar uma versão candidata
 
 - [x] O Core isolado gera e aplica migrations próprias em PostgreSQL 18 vazio e reaplica sem alterações. Não há dependência da árvore Go em código, testes, imagem ou CI.
-- [ ] Duas execuções completas em bancos novos passam sem falhas, testes ignorados ou erro de limpeza. Ao substituir testes legados, registrar o teste equivalente e a razão. Preservar a cobertura das 268 verificações e do smoke.
-- [ ] Publicação e execução nativas nas duas arquiteturas sem avisos IL2xxx/IL3xxx nem supressões para ocultá-los. Confirmar saúde, banco, RustFS, upload, PDF e e-mail no Mailpit.
+- [x] Duas execuções da suíte da API em ambientes independentes, uma por arquitetura, passaram sem falhas, testes ignorados ou erro de limpeza reportado.
+- [x] Publicação e execução nativas nas duas arquiteturas com PostgreSQL e Typst, sem avisos IL2xxx ou IL3xxx observados nos logs.
+- [ ] Confirmar a equivalência de cobertura das 268 verificações históricas e registrar substituições. Manter a publicação sem supressões que ocultem avisos.
+- [ ] Executar a suíte HTTP completa com `SMOKE_API_URL`, RustFS, upload, PDF e entrega no Mailpit. Validar jobs e worker fiscal separadamente.
+- [ ] Concluir a matriz, resolver divergências e cobrir rotas ausentes com testes de regressão.
 - [ ] Os quatro clientes passam nas jornadas contra a mesma versão do Core. Validar fluxos fiscais simulados e registrar à parte o resultado de homologação. Não transmitir documentos reais nesta etapa.
 - [ ] Antes de qualquer corte, reconciliar filas, saldos, lançamentos e documentos, testar restauração e registrar plano de retorno. Manter o ambiente atual intacto até decisão de implantação.
 
@@ -98,37 +148,39 @@ Os três clientes operacionais usam `/v1/fiscal/establishments/{storeId}` em flu
 
 Os 33 casos comuns falharam em ambas as execuções. A ordem dos modelos de marca falhou apenas na segunda. A lista usa os nomes originais para rastrear cobertura durante a migração.
 
-- [ ] `CoreFoundationTests.Reports_RenderCsv_WritesUtf8BomAndEscapesDelimiters`
-- [ ] `BillingTests.AReadOnlyCompanyOnlyReads`
-- [ ] `BillingTests.ASignupStartsATrial`
-- [ ] `BillingTests.OperatorsKeepThePlans`
-- [ ] `BillingTests.ThePlanLimitsUsersAndStores`
-- [ ] `CatalogTests.ABrandKeepsItsModels` (intermitente)
-- [ ] `HttpTests.TheOpenApiDocumentGoesPrecompressed(encoding: "gzip")`
-- [ ] `ImageTests.TheReportsCarryTheLogo`
-- [ ] `InvoiceTests.ACardPaysTheInvoiceAtOnce`
-- [ ] `InvoiceTests.APaymentOfMercadoPagoPaysTheInvoice`
-- [ ] `InvoiceTests.DiscountsAndCreditsPriceTheInvoice`
-- [ ] `InvoiceTests.ExtendingTheTrialVoidsItsInvoice`
-- [ ] `InvoiceTests.TheInvoiceCycleOfATrial`
-- [ ] `InvoiceTests.TheWebhookNeedsMercadoPago`
-- [ ] `NfeImportTests.TheNoteOfTheSupplierBecomesAReceipt`
-- [ ] `PlatformPartnersTests.APartnerEarnsOnTheInvoicesOfItsCompanies`
-- [ ] `PlatformPartnersTests.ThePlatformDashboardAndReportsAddUp`
-- [ ] `PlatformTests.AnOperatorBlocksACompany`
-- [ ] `PlatformTests.AnOperatorBlocksAUserAccount`
-- [ ] `PlatformTests.AnOperatorSignsInWithTOTP`
-- [ ] `PlatformTests.TheAuditKeepsTheIPOfTheOperator`
-- [ ] `PlatformTests.TheCompanyIsReadAndEditedWithoutItsCNPJ`
-- [ ] `PlatformTests.TheSessionKeepsTheIPOfCloudflare`
-- [ ] `ReportTests.ASellerSeesOnlyTheirSalesInTheReports`
-- [ ] `ReportTests.EveryReportRunsInTheThreeFormats`
-- [ ] `ReportTests.ThePeriodIsLimited`
-- [ ] `ReportTests.ThePriceListInTheThreeFormats`
-- [ ] `SecurityTests.AnUnderpaymentDoesNotSettleAndTheWebhookIsStrict`
-- [ ] `SecurityTests.TheCountTheHistoryAndTheTrashShowOnlyTheCallersOwn`
-- [ ] `SupportTests.ATicketIsChecked`
-- [ ] `SupportTests.AUserOpensATicketAndTheSupportAnswersIt`
-- [ ] `SupportTests.AnOperatorOpensATicketForAUser`
-- [ ] `SyncTests.AMemberOfSomeStoresSeesAndWritesOnlyThose`
-- [ ] `SyncTests.TheSummariesShowWhatTheCallerReads`
+Na revisão `d214b024`, os 34 casos têm métodos de mesmo nome na suíte atual. Os seis de `InvoiceTests` estão no arquivo [BillingTests.cs](tests/Decisao.Core.Api.Tests/Features/BillingTests.cs). A correspondência de nomes ajuda a localizar os testes. A comparação das asserções permanece pendente.
+
+- `CoreFoundationTests.Reports_RenderCsv_WritesUtf8BomAndEscapesDelimiters`
+- `BillingTests.AReadOnlyCompanyOnlyReads`
+- `BillingTests.ASignupStartsATrial`
+- `BillingTests.OperatorsKeepThePlans`
+- `BillingTests.ThePlanLimitsUsersAndStores`
+- `CatalogTests.ABrandKeepsItsModels` (intermitente)
+- `HttpTests.TheOpenApiDocumentGoesPrecompressed(encoding: "gzip")`
+- `ImageTests.TheReportsCarryTheLogo`
+- `InvoiceTests.ACardPaysTheInvoiceAtOnce`
+- `InvoiceTests.APaymentOfMercadoPagoPaysTheInvoice`
+- `InvoiceTests.DiscountsAndCreditsPriceTheInvoice`
+- `InvoiceTests.ExtendingTheTrialVoidsItsInvoice`
+- `InvoiceTests.TheInvoiceCycleOfATrial`
+- `InvoiceTests.TheWebhookNeedsMercadoPago`
+- `NfeImportTests.TheNoteOfTheSupplierBecomesAReceipt`
+- `PlatformPartnersTests.APartnerEarnsOnTheInvoicesOfItsCompanies`
+- `PlatformPartnersTests.ThePlatformDashboardAndReportsAddUp`
+- `PlatformTests.AnOperatorBlocksACompany`
+- `PlatformTests.AnOperatorBlocksAUserAccount`
+- `PlatformTests.AnOperatorSignsInWithTOTP`
+- `PlatformTests.TheAuditKeepsTheIPOfTheOperator`
+- `PlatformTests.TheCompanyIsReadAndEditedWithoutItsCNPJ`
+- `PlatformTests.TheSessionKeepsTheIPOfCloudflare`
+- `ReportTests.ASellerSeesOnlyTheirSalesInTheReports`
+- `ReportTests.EveryReportRunsInTheThreeFormats`
+- `ReportTests.ThePeriodIsLimited`
+- `ReportTests.ThePriceListInTheThreeFormats`
+- `SecurityTests.AnUnderpaymentDoesNotSettleAndTheWebhookIsStrict`
+- `SecurityTests.TheCountTheHistoryAndTheTrashShowOnlyTheCallersOwn`
+- `SupportTests.ATicketIsChecked`
+- `SupportTests.AUserOpensATicketAndTheSupportAnswersIt`
+- `SupportTests.AnOperatorOpensATicketForAUser`
+- `SyncTests.AMemberOfSomeStoresSeesAndWritesOnlyThose`
+- `SyncTests.TheSummariesShowWhatTheCallerReads`

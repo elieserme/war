@@ -98,6 +98,8 @@ public sealed class PlatformPartnersTests(ApiFixture fixture)
             other.CompanyId));
         // The partner's portal: its own, without the operator's notes; nothing of the operator's
         var portal = await PartnerSession(op, id, Values.Email("ana"));
+        (await Api.Get("/v1/platform/access-audit", portal)).Problem(403, "forbidden");
+        (await Api.Post("/v1/platform/auth/reset-factor", new { }, portal)).Problem(403, "forbidden");
         var me = (await Api.Get("/v1/platform/partner", portal)).Expect(200);
         Assert.Equal(code, me.S("referralCode"));
         Assert.Null(me["notes"]);

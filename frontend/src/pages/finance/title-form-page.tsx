@@ -9,6 +9,7 @@ import { LoaderCircle, Plus, Save, Trash2 } from '@/components/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
+import { saveDocument } from '@/api/save-document';
 import { type FinancialTitle, installmentsGap, moneyInput, type TitleKind, useCategories, useCostCenters, usePartnerName } from '@/api/finance';
 import { fromCents, usePaymentTerms } from '@/api/sales';
 import { useAuth } from '@/auth/auth-context';
@@ -158,7 +159,7 @@ export function TitleFormPage() {
     onError: () => undefined,
     mutationFn: () => {
       const body = titleBody(kind, draft!);
-      return id ? api.put<FinancialTitle>(`/financial-titles/${id}`, body) : api.post<FinancialTitle>('/financial-titles', body);
+      return saveDocument('/financial-titles', id, body);
     },
     onSuccess: (saved) => {
       allowLeave();
@@ -169,10 +170,11 @@ export function TitleFormPage() {
   });
 
   if (id && existing.isLoading) return <Skeleton className="h-96" />;
-  if (title && (title.sourceType || title.status !== 'open')) {
+  const fromDocument = title?.sourceType && title.sourceType !== 'manual';
+  if (title && (fromDocument || title.status !== 'open')) {
     return (
       <div>
-        <FormAlert message={title.sourceType ? 'Este título é de um documento: altere o documento.' : 'Só títulos em aberto, sem baixas, podem ser alterados.'} />
+        <FormAlert message={fromDocument ? 'Este título é de um documento: altere o documento.' : 'Só títulos em aberto, sem baixas, podem ser alterados.'} />
       </div>
     );
   }

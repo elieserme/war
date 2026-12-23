@@ -99,7 +99,7 @@ public sealed class TestApi(WebApplicationFactory<Program> factory, HttpClient c
         var bytes = await response.Content.ReadAsByteArrayAsync();
         if (response.Content.Headers.ContentEncoding.Count == 0)
         {
-            Contract.Check(method.Method, path, (int)response.StatusCode,
+            Contract.Check(method.Method, request.RequestUri!.PathAndQuery, (int)response.StatusCode,
                 response.Content.Headers.ContentType?.ToString() ?? "", bytes);
         }
         return new Reply((int)response.StatusCode, response.Headers, response.Content.Headers, bytes);

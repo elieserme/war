@@ -28,6 +28,21 @@ public static class SignedNfce
     public static SignedSetup? Setup(LocalDb db) => db.GetMeta(Key) is { Length: > 0 } data
         ? JsonSerializer.Deserialize<SignedSetup>(data, Wire) ?? throw new InvalidDataException() : null;
 
+    public static async Task RegisterTerminalAsync(LocalDb db, ApiClient api, string name, CancellationToken ct = default)
+    {
+        // Registration precedes series assignment. Retrying must use the same installation ID.
+        var id = NfceContingency.StationId(db);
+        var body = new JsonObject
+        {
+            ["platform"] = "windows",
+            ["name"] = name.Trim(),
+            ["pending"] = new SyncEngine(db, api).Pending()
+        };
+        var response = await api.CallAsync(HttpMethod.Put, "/sync/devices/" + id, body, true, ct);
+        if (response?.Str("id") != id || response["revokedAt"] != null)
+            throw new InvalidOperationException("O servidor não confirmou o cadastro ativo desta estação.");
+    }
+
     public static async Task PrepareAsync(LocalDb db, ApiClient api, Guid store, Guid series, Guid central,
         Street address, X509Certificate2 cert, CancellationToken ct = default)
     {
@@ -45,14 +60,17 @@ public static class SignedNfce
             throw new InvalidOperationException("Preencha o endereço do emitente e os oito dígitos do CEP.");
         var day = Day(DateTimeOffset.UtcNow);
         var items = new Dictionary<Guid, RetailItem>();
+        long? ruleRevision = null;
         foreach (var batch in db.Rows("SELECT id FROM product WHERE active=1", r => Guid.Parse(r.GetString(0))).Chunk(250))
         {
             var result = await api.PostAsync(root + "/homologation/nfce/catalog", JsonSerializer.SerializeToNode(batch), ct: ct);
-            if (result?["date"]?.Deserialize<DateOnly>() != day || result?["revision"]?.GetValue<int>() != profile.Revision ||
+            var revision = result?["ruleRevision"]?.GetValue<long>() ?? 0;
+            ruleRevision ??= revision;
+            if (ruleRevision != revision || result?["date"]?.Deserialize<DateOnly>() != day || result?["revision"]?.GetValue<int>() != profile.Revision ||
                 result?["items"]?.Deserialize<Dictionary<Guid, RetailItem>>(Wire) is not { } rows)
                 throw new InvalidOperationException("Confira o relógio e atualize o catálogo fiscal.");
             foreach (var entry in rows)
-                items.Add(entry.Key, entry.Value);
+                if (batch.Contains(entry.Key)) items.Add(entry.Key, entry.Value);
         }
         if (items.Count == 0)
             throw new InvalidOperationException("Nenhum produto com regra fiscal compatível. Sincronize e revise o cadastro.");

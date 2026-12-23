@@ -284,6 +284,22 @@ public sealed partial class SettingsViewModel : ObservableObject, IPage
     [ObservableProperty] public partial string Zip { get; set; } = "";
 
     [RelayCommand]
+    async Task RegisterTerminal()
+    {
+        try
+        {
+            var session = services.Session;
+            using var db = session.OpenDb();
+            await SignedNfce.RegisterTerminalAsync(db, session.Api, Station);
+            Message = "Terminal registrado. Na configuração fiscal da web, reserve a série para este identificador.";
+        }
+        catch (Exception e)
+        {
+            Message = "Não foi possível confirmar o cadastro do terminal. " + e.Message;
+        }
+    }
+
+    [RelayCommand]
     async Task PrepareTerminal()
     {
         try

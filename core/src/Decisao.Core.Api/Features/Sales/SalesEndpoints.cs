@@ -21,7 +21,7 @@ public static class SalesEndpoints
 {
     public const int CancelWindowDays = 7;
 
-    private static DateOnly TodayLocal() => DateOnly.FromDateTime(DateTimeOffset.UtcNow.AddHours(-3).DateTime);
+    private static DateOnly TodayLocal() => BusinessDate.Today;
 
     public static readonly ResourceSpec OrderSpec = new()
     {

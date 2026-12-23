@@ -75,6 +75,77 @@ public class SignedNfceTests
         }
     }
 
+    [Fact]
+    public async Task RegistrationReusesTheStationAndRejectsARevokedDevice()
+    {
+        using var dir = new TempDir();
+        using var db = Fixtures.SaleDb(dir);
+        var fake = new FakeApi();
+        var tokens = new Tokens();
+        tokens.Set("access", "refresh");
+        using var api = new ApiClient("https://api.test/v1", tokens, fake);
+        var id = NfceContingency.StationId(db);
+        var path = "/sync/devices/" + id;
+        fake.On("PUT " + path, Body(new { id }));
+        await SignedNfce.RegisterTerminalAsync(db, api, " Caixa ");
+        await SignedNfce.RegisterTerminalAsync(db, api, "Caixa");
+        Assert.Equal(2, fake.Requests.Count);
+        foreach (var request in fake.Requests)
+        {
+            Assert.Equal(path, request.Path);
+            var payload = JsonNode.Parse(request.Body)!;
+            Assert.Equal("windows", payload["platform"]!.GetValue<string>());
+            Assert.Equal("Caixa", payload["name"]!.GetValue<string>());
+        }
+        fake.On("PUT " + path, 401, """{"code":"device_revoked"}""");
+        await Assert.ThrowsAsync<ApiException>(() => SignedNfce.RegisterTerminalAsync(db, api, "Caixa"));
+        Assert.Equal(id, NfceContingency.StationId(db));
+    }
+
+    [Fact]
+    public async Task AChangeBetweenBatchesPreservesTheLocalCatalog()
+    {
+        using var dir = new TempDir();
+        using var db = Fixtures.SaleDb(dir);
+        using var cert = Certificate();
+        var fake = new FakeApi();
+        var tokens = new Tokens();
+        tokens.Set("access", "refresh");
+        using var api = new ApiClient("https://api.test/v1", tokens, fake);
+        var store = Guid.CreateVersion7();
+        var central = Guid.CreateVersion7();
+        var series = Guid.CreateVersion7();
+        var terminal = Guid.Parse(NfceContingency.StationId(db));
+        var root = $"/fiscal/establishments/{store}";
+        var profile = new OfflineProfile(store, series, terminal, 17, 0, Cnpj, "Demo", "mei", "110042490114",
+            "3550308", 1, cert.GetCertHashString(HashAlgorithmName.SHA256));
+        fake.On($"GET {root}/series/{series}/offline-profile", Body(profile));
+        fake.On("GET " + root, Body(new { series = new[] { new { id = central, model = 65, environment = "homologation" } } }));
+        db.Execute("UPDATE product SET active=0");
+        db.SetMeta("nfce65-item:previous", "saved");
+        var writer = new MirrorWriter(db);
+        db.InTransaction(() =>
+        {
+            for (var i = 0; i < 251; i++)
+                writer.Upsert("product", Body(new { id = Guid.CreateVersion7(), kind = "product", name = "Item",
+                    sku = "SKU" + i, salePrice = "1.00", active = true }));
+        });
+        var batches = 0;
+        fake.On($"POST {root}/homologation/nfce/catalog", (_, body) =>
+        {
+            var ids = JsonSerializer.Deserialize<Guid[]>(body)!;
+            Assert.InRange(ids.Length, 1, 250);
+            var item = new RetailItem("Item", "SKU", "UN", null, "19059090", null, 0, "5102", "102", "07", "07", 0, 0, 0);
+            return (200, Body(new { revision = 1, ruleRevision = ++batches,
+                date = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3)),
+                items = new Dictionary<Guid, RetailItem> { [ids[0]] = item } }).ToJsonString());
+        });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SignedNfce.PrepareAsync(db, api, store, series, central,
+            new("Rua Teste", "1", "Centro", "Sao Paulo", "", "01001000"), cert));
+        Assert.Equal(2, batches);
+        Assert.Equal("saved", db.GetMeta("nfce65-item:previous"));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -112,6 +183,11 @@ public class SignedNfceTests
                 date = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3)), items = new Dictionary<Guid, RetailItem> { [product] = template } }));
             await SignedNfce.PrepareAsync(db, api, store, series, central,
                 new("Rua Teste", "1", "Centro", "Sao Paulo", "", "01001000"), cert);
+            fake.On($"POST {root}/homologation/nfce/catalog", Body(new { revision = 2, ruleRevision = 3,
+                date = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3)), items = new Dictionary<Guid, RetailItem>() }));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => SignedNfce.PrepareAsync(db, api, store, series, central,
+                new("Rua Teste", "1", "Centro", "Sao Paulo", "", "01001000"), cert));
+            Assert.Equal(profile, SignedNfce.Setup(db)!.Profile);
             fake.On($"GET {root}/series/{series}/offline-profile", Body(profile with { TerminalId = Guid.CreateVersion7() }));
             await Assert.ThrowsAsync<InvalidOperationException>(() => SignedNfce.PrepareAsync(db, api, store, series, central,
                 new("Rua Teste", "1", "Centro", "Sao Paulo", "", "01001000"), cert));

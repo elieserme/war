@@ -86,6 +86,23 @@ describe('SP65 terminal', () => {
   });
   afterEach(() => db.close());
 
+  it('keeps the previous catalog when rules change between batches', async () => {
+    const key = 'sp65-item:' + product;
+    const previous = await getMeta(db, key);
+    expect(previous).toBeTruthy();
+    for (let i = 0; i < 250; i++)
+      await upsert(db, 'product', {id: uuid7(), ...template, sku: 'SKU' + i, kind: 'product', active: true});
+    let batches = 0;
+    const changing: SyncHttp = {...http, request: async <T,>(method: string, path: string, options?: {body?: unknown}) => {
+      if (!path.endsWith('/catalog')) return http.request<T>(method, path);
+      expect((options?.body as string[]).length).toBeLessThanOrEqual(250);
+      return {revision: 1, ruleRevision: ++batches, date: '2026-12-17', items: {}} as T;
+    }};
+    await expect(prepare(db, changing, store, series, central, address, now)).rejects.toThrow('perfil fiscal');
+    expect(batches).toBe(2);
+    expect(await getMeta(db, key)).toEqual(previous);
+  });
+
   it.each([
     ['pix', 1, '20.00'], ['debit_card', 2, null], ['bank_slip', 1, null],
   ] as const)('rejects invalid %s before consuming the series', async (kind, installments, receivedAmount) => {

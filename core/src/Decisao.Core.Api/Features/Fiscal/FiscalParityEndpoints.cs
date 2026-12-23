@@ -1052,6 +1052,11 @@ public static partial class FiscalParityEndpoints
 
             environment = environmentOverride ?? configuredEnv;
             series = seriesOverride ?? configuredSeries;
+            if (isNfce && environment == "homologacao")
+            {
+                await FiscalSeries.LockStationsAsync(tx, caller, ct);
+                await FiscalSeries.RequireCentralAsync(tx, caller, series, ct);
+            }
 
             if (series == configuredSeries)
             {
@@ -1306,11 +1311,7 @@ public static partial class FiscalParityEndpoints
             created = existing is null;
             if (existing is null)
             {
-                await using (var lockCmd = tx.CreateCommand("select pg_advisory_xact_lock(hashtext($1))"))
-                {
-                    lockCmd.Parameters.AddWithValue("nfce_station:" + caller.CompanyId);
-                    await lockCmd.ExecuteNonQueryAsync(ct);
-                }
+                await FiscalSeries.LockStationsAsync(tx, caller, ct);
 
                 short apiSeries = 1;
                 await using (var fsCmd = tx.CreateCommand("select coalesce(nfce_series, 1::smallint) from fiscal_settings where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)"))
@@ -1326,6 +1327,8 @@ public static partial class FiscalParityEndpoints
                     select n::smallint
                     from generate_series(1, $1) n
                     where n <> $2
+                      and not exists (select 1 from fiscal_series f where f.tenant_id = public.core_tenant($3)
+                          and f.company_uuid = public.core_company($3) and f.cnpj = $3 and f.model = 65 and f.series = n)
                       and not exists (select 1 from nfce_station t where t.tenant_id = public.core_tenant($3) and t.company_uuid = public.core_company($3) and t.series = n)
                       and not exists (select 1 from fiscal_document d where d.tenant_id = public.core_tenant($3) and d.company_uuid = public.core_company($3) and d.kind = 'nfce' and d.series = n::text)
                     order by n

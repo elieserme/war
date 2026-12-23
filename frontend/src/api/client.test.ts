@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthResponse } from '@/api/types';
 import { resetSessionForTests, saveSession } from '@/auth/session';
 import { api, ApiError, buildUrl } from './client';
+import { saveDocument } from './save-document';
 
 const auth = (n: number) => ({ accessToken: `access-${n}`, refreshToken: `refresh-${n}` }) as unknown as AuthResponse;
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -63,5 +64,32 @@ describe('client', () => {
 
   it('builds the query without empty values', () => {
     expect(buildUrl('/partners', { q: 'ana', storeId: null, page: 0, empty: '' })).toBe('/api/v1/partners?q=ana&page=0');
+  });
+});
+
+describe('saveDocument', () => {
+  it('uses the created document on POST and the route ID on an empty PUT', async () => {
+    saveSession(auth(1), true);
+    const created = { id: 'order-1', code: 'PC-000001' };
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(json(201, created))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetch);
+
+    expect(await saveDocument('/purchase-orders', undefined, {})).toEqual(created);
+    expect(await saveDocument('/purchase-orders', created.id, { notes: 'Edit' })).toMatchObject({ id: created.id });
+    expect(fetch.mock.calls.map(([url, options]) => [options.method, url])).toEqual([
+      ['POST', '/api/v1/purchase-orders'],
+      ['PUT', '/api/v1/purchase-orders/order-1'],
+    ]);
+  });
+
+  it('propagates a failed edit without retrying or creating a document', async () => {
+    saveSession(auth(1), true);
+    const fetch = vi.fn(async () => json(422, { status: 422, code: 'validation_error' }));
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(saveDocument('/financial-titles', 'title-1', {})).rejects.toMatchObject({ status: 422 });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

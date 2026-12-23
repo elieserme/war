@@ -492,6 +492,10 @@ public static partial class PlatformAuthAccountsEndpoints
     {
         var group = routes.MapGroup("/v1/platform").WithTags("Platform");
 
+        group.MapGet("/access-audit", AccessAuditAsync)
+            .WithSummary("List account access events by cursor").Produces<JsonObject>();
+        group.MapPost("/auth/reset-factor", ResetFactorAsync)
+            .WithSummary("Reset another platform operator's authenticator").Produces(StatusCodes.Status204NoContent);
         group.MapPost("/auth/recover", RecoverAsync)
             .WithSummary("Usar um código de recuperação e configurar outro autenticador")
             .Produces<JsonObject>();
@@ -1131,39 +1135,6 @@ public static partial class PlatformAuthAccountsEndpoints
                 throw ProblemException.NotFound("Conta de plataforma não encontrada.");
 
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "account.unblocked", "account", id.ToString(), null, now, tok);
-            return view;
-        }, ct);
-
-        return PlatformShared.JsonOk(updated);
-    }
-
-    private static async Task<IResult> ResetAccountMfaAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
-    {
-        var caller = await PlatformShared.RequireOperatorAsync(ctx, db, ct);
-        var updated = await db.WriteGlobalAsync(async (conn, tx, tok) =>
-        {
-            var now = DateTimeOffset.UtcNow;
-            await using var upd = new NpgsqlCommand("""
-                update platform_account
-                set totp_secret = null, totp_enabled_at = null, totp_last_step = 0, updated_at = $1,
-                    totp_recovery_codes = '{}', pending_totp_secret = null, mfa_challenge = null
-                where id = $2
-                returning id, email, name, role, status, partner_id, totp_enabled_at, last_login_at, created_at
-                """, conn, tx);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(id);
-
-            JsonObject? view = null;
-            await using (var r = await upd.ExecuteReaderAsync(tok))
-            {
-                if (await r.ReadAsync(tok))
-                    view = PlatformShared.ReadAccountView(r);
-            }
-            if (view is null)
-                throw ProblemException.NotFound("Conta de plataforma não encontrada.");
-
-            await PlatformShared.EndAccountSessionsAsync(conn, tx, id, now, tok);
-            await PlatformShared.WriteAuditAsync(conn, tx, caller, "mfa.reset", "account", id.ToString(), null, now, tok);
             return view;
         }, ct);
 

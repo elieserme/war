@@ -42350,6 +42350,8 @@ export interface components {
         };
         ReverseRequest: {
             description?: string;
+            /** Format: uuid */
+            id?: string;
         };
         RevisionOfBrand: {
             data: components["schemas"]["Brand"];
@@ -43763,19 +43765,27 @@ export interface components {
             /** @description O saldo da parcela quando não informado */
             amount?: string;
             discount?: string;
+            expectedRemaining?: string;
             fine?: string;
+            /** Format: uuid */
+            id?: string;
             interest?: string;
             /** Format: date */
             paidAt?: string;
+            /** Format: date */
+            paymentDate?: string;
             /** Format: uuid */
             paymentMethodId?: string;
         };
         SettleBatch: {
             /** Format: uuid */
             accountId?: string;
+            /** Format: uuid */
+            id?: string;
             items?: {
                 amount?: string;
                 discount?: string;
+                expectedRemaining?: string;
                 fine?: string;
                 /** Format: uuid */
                 installmentId?: string;
@@ -43783,6 +43793,8 @@ export interface components {
             }[];
             /** Format: date */
             paidAt?: string;
+            /** Format: date */
+            paymentDate?: string;
             /** Format: uuid */
             paymentMethodId?: string;
         };
