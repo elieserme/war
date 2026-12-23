@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { installmentsGap, moneyInput, reversibleTransaction, settlementTotal, titleSource } from '@/api/finance';
+import { outstanding, installmentsGap, moneyInput, reversibleTransaction, settlementTotal, titleSource } from '@/api/finance';
 import { settlementBody } from './settle-dialog';
 import { closingDifference } from './cash-page';
 import { emptyTitle, titleBody } from './title-form-page';
 
 describe('finance', () => {
+  it('deducts credits once and links supplier refunds to the receipt', () => {
+    expect(outstanding('50', '30', { creditedAmount: '15' })).toBe(5);
+    expect(outstanding('50', '30', { creditedAmount: '20', remaining: '0.00' })).toBe(0);
+    expect(titleSource({ sourceType: 'purchase_return', sourceId: 'dev', originalReceiptId: 'rec' })?.to).toBe('/purchasing/receipts/rec');
+    expect(titleSource({ sourceType: 'purchase_return', sourceId: 'rec' })?.to).toBe('/purchasing/receipts/rec');
+  });
+
   it('sends the selected payment date, observed balance and operation key for a partial settlement', () => {
     const fields = { accountId: 'bank', paymentDate: '2024-02-29', amount: '1.234,56', interest: '1,50', fine: '', discount: '' };
     expect(settlementBody(fields, '1500.00', 'op')).toEqual({

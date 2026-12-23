@@ -267,4 +267,75 @@ public sealed class PurchaseTests(ApiFixture fixture)
         var other = await Api.SignUp("Loja B");
         Assert.Equal(404, (await Api.Get($"/v1/purchase-orders/{id}/print", other)).Status);
     }
+    [Fact]
+    public async Task ReceiptMeasuresAllocateWholeLinesAndRejectMixedBases()
+    {
+        var o = await Api.SignUp("Loja A");
+        string supplierId = await Supplier(o), warehouseId = await FirstWarehouse(o);
+        string a = await Product(o, "A"), b = await Product(o, "B");
+        var items = new object[] {
+            new { productId = a, quantity = "10", unitCost = "5", weightKg = "1" },
+            new { productId = b, quantity = "1", unitCost = "5", volumeLiters = "3" },
+        };
+        (await Api.Post("/v1/purchase-receipts", new { supplierId, warehouseId, items }, o)).Invalid("items");
+        items[1] = new { productId = b, quantity = "1", unitCost = "5", weightKg = "3" };
+        var id = await Api.Create(o, "/v1/purchase-receipts", new { supplierId, warehouseId, freightAmount = "1.01", items });
+        var receipt = (await Action($"/v1/purchase-receipts/{id}/confirm", o)).Expect(200);
+        Assert.Equal(["0.25", "0.76"], receipt["items"].All("apportionedCosts"));
+    }
+
+    [Fact]
+    public async Task ReturnCreditsOnlyOutstandingPrincipalAndRejectsReplay()
+    {
+        var o = await Api.SignUp("Loja A");
+        var id = await Api.Create(o, "/v1/purchase-receipts", new
+        {
+            supplierId = await Supplier(o), warehouseId = await FirstWarehouse(o),
+            items = new[] { new { productId = await Product(o, "A"), quantity = "10", unitCost = "5" } },
+        });
+        var path = $"/v1/purchase-receipts/{id}";
+        var lineId = (await Action(path + "/confirm", o)).Expect(200)["items"]![0].S("id");
+        var installment = (await Api.Get("/v1/financial-installments?sourceType=purchase_receipt", o)).Expect(200)[0].S("id");
+        var bank = await Api.Create(o, "/v1/financial-accounts", new { name = "Banco", kind = "checking" });
+        (await Api.Post($"/v1/financial-installments/{installment}/settle", new { accountId = bank, amount = "30" }, o)).Expect(200);
+        var body = new { lineId, quantity = 6, expectedReturned = 0, reason = "Avaria" };
+        var result = (await Api.Post(path + "/return-item", body, o)).Expect(200);
+        Assert.Equal("partially_returned", result.S("status"));
+        (await Api.Post(path + "/return-item", body, o)).Problem(409, "stale_return");
+        var payment = (await Api.Get("/v1/financial-installments?sourceType=purchase_receipt", o)).Expect(200)[0]!;
+        Assert.Equal("30.00", payment.S("paidAmount"));
+        Assert.Equal("20.00", payment.S("creditedAmount"));
+        Assert.Equal("0.00", payment.S("remaining"));
+        var credits = (await Api.Get("/v1/financial-titles?sourceType=purchase_return", o)).Expect(200);
+        Assert.Equal(["10.00"], credits.All("totalAmount"));
+        Assert.Equal(id, credits[0].S("sourceId"));
+        var transactions = (await Api.Get("/v1/financial-transactions?accountId=" + bank, o)).Expect(200);
+        Assert.Single(transactions.AsArray());
+        (await Action($"/v1/financial-transactions/{transactions[0].S("id")}/reverse", o)).Problem(409, "supplier_credit");
+        Assert.Equal("returned", (await Api.Post(path + "/return-item", body with { quantity = 4, expectedReturned = 6 }, o)).Expect(200).S("status"));
+    }
+    [Fact]
+    public async Task VolumeReturnsReconcileCentsInDueDateOrder()
+    {
+        var o = await Api.SignUp("Loja A");
+        var term = (await Api.Get("/v1/payment-terms?name=30/60", o)).Expect(200)[0].S("id");
+        var id = await Api.Create(o, "/v1/purchase-receipts", new
+        {
+            supplierId = await Supplier(o), warehouseId = await FirstWarehouse(o), paymentTermId = term,
+            freightAmount = "0.01", items = new[] { new { productId = await Product(o, "B"), quantity = "3", unitCost = "1", volumeLiters = "4" } },
+        });
+        var path = $"/v1/purchase-receipts/{id}";
+        var lineId = (await Action(path + "/confirm", o)).Expect(200)["items"]![0].S("id");
+        var body = new { lineId, quantity = 1, expectedReturned = 0, reason = "Avaria" };
+        (await Api.Post(path + "/return-item", body with { quantity = 4 }, o)).Invalid("quantity");
+        (await Api.Post(path + "/return-item", body, o)).Expect(200);
+        var title = (await Api.Get("/v1/financial-titles?sourceType=purchase_receipt", o)).Expect(200)[0]!;
+        Assert.Equal(["1.00", "0.00"], title["installments"].All("creditedAmount"));
+        for (var n = 1; n < 3; n++)
+            (await Api.Post(path + "/return-item", body with { expectedReturned = n }, o)).Expect(200);
+        title = (await Api.Get("/v1/financial-titles?sourceType=purchase_receipt", o)).Expect(200)[0]!;
+        Assert.Equal("credited", title.S("status"));
+        Assert.Equal("3.01", title.S("creditedAmount"));
+        Assert.Empty((await Api.Get("/v1/financial-titles?sourceType=purchase_return", o)).Expect(200).AsArray());
+    }
 }

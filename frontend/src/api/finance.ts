@@ -12,14 +12,25 @@ import { usePartnerNames } from './stock';
 import type { Schema } from './types';
 
 export type TitleKind = Schema<'FinancialTitle'>['kind'];
-export type TitleStatus = Schema<'FinancialTitle'>['status'];
+export type TitleStatus = Schema<'FinancialTitle'>['status'] | 'credited';
 export type Direction = Schema<'FinancialTransaction'>['direction'];
 
-export type TitleInstallment = Schema<'FinancialTitleInstallment'>;
+type WithCreditStatus<T> = Omit<T, 'status'> & { readonly status: TitleStatus };
+export type TitleInstallment = WithCreditStatus<Schema<'FinancialTitleInstallment'>>;
 
-export type FinancialTitle = Schema<'FinancialTitle'> & { storeId?: string | null };
+type CreditBalance = { creditedAmount?: string; remaining?: string };
+export type FinancialTitle = WithCreditStatus<Omit<Schema<'FinancialTitle'>, 'installments'>> & CreditBalance & {
+  storeId?: string | null;
+  originalReceiptId?: string | null;
+  installments: (TitleInstallment & CreditBalance)[];
+};
 
-export type InstallmentView = Schema<'FinancialInstallmentView'> & { storeId?: string | null };
+export function outstanding(total: string, paid: string | null | undefined, balance: CreditBalance) {
+  if (balance.remaining != null) return toNumber(balance.remaining);
+  return Math.max(0, Math.round((toNumber(total) - toNumber(paid) - toNumber(balance.creditedAmount)) * 100) / 100);
+}
+
+export type InstallmentView = WithCreditStatus<Schema<'FinancialInstallmentView'>> & CreditBalance & { storeId?: string | null };
 
 export type Account = Schema<'FinancialAccount'>;
 
@@ -49,8 +60,8 @@ export type MethodTotal = Schema<'MethodTotal'>;
 export type { CashSession as CashSessionView, CashSummary } from './sessions';
 
 export const TITLE_KIND: Record<TitleKind, string> = { receivable: 'A receber', payable: 'A pagar' };
-export const TITLE_STATUS: Record<TitleStatus, string> = { open: 'Em aberto', partial: 'Pago em parte', paid: 'Pago', cancelled: 'Cancelado' };
-export const INSTALLMENT_STATUS: Record<TitleStatus, string> = { open: 'Em aberto', partial: 'Paga em parte', paid: 'Paga', cancelled: 'Cancelada' };
+export const TITLE_STATUS: Record<TitleStatus, string> = { open: 'Em aberto', credited: 'Abatido', partial: 'Parcial', paid: 'Pago', cancelled: 'Cancelado' };
+export const INSTALLMENT_STATUS: Record<TitleStatus, string> = { open: 'Em aberto', credited: 'Abatida', partial: 'Parcial', paid: 'Paga', cancelled: 'Cancelada' };
 export const TRANSACTION_KIND: Record<string, string> = {
   settlement: 'Baixa',
   sale_return: 'Devolução de venda',
@@ -69,7 +80,9 @@ const NOT_REVERSIBLE = ['sale_return', 'transfer', 'cash_opening', 'cash_withdra
 export const reversibleTransaction = (transaction: Pick<Transaction, 'kind' | 'reversedAt'> & Partial<Pick<Transaction, 'saleId' | 'cashSessionId'>>) => !transaction.saleId && !transaction.cashSessionId && !NOT_REVERSIBLE.includes(transaction.kind) && !transaction.reversedAt;
 
 /** The page of the document behind a title. */
-export function titleSource(title: Pick<FinancialTitle, 'sourceType' | 'sourceId'>): { to: string; label: string } | null {
+export function titleSource(title: Pick<FinancialTitle, 'sourceType' | 'sourceId' | 'originalReceiptId'>): { to: string; label: string } | null {
+  if (title.originalReceiptId) return { to: `/purchasing/receipts/${title.originalReceiptId}`, label: 'Devolução de compra' };
+  if (title.sourceType === 'purchase_return' && title.sourceId) return { to: `/purchasing/receipts/${title.sourceId}`, label: 'Devolução de compra' };
   if (!title.sourceId) return null;
   if (title.sourceType === 'sales_order') return { to: `/sales/orders/${title.sourceId}`, label: 'Venda' };
   if (title.sourceType === 'service_order') return { to: `/service-orders/${title.sourceId}`, label: 'Ordem de serviço' };

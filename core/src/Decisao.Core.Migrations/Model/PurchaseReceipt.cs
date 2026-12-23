@@ -35,7 +35,7 @@ internal static partial class Schema
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
         table.HasKey("company_uuid", "id").HasName("pk_purchase_receipt");
-        table.ToTable(t => t.HasCheckConstraint("ck_purchase_receipt_status", "(status in ('draft', 'confirmed', 'cancelled'))"));
+        table.ToTable(t => t.HasCheckConstraint("ck_purchase_receipt_status", "(status in ('draft', 'confirmed', 'partially_returned', 'returned', 'cancelled'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
         table.HasIndex(new[] { "company_uuid", "purchase_order_id" }, "ix_purchase_receipt_purchase_order_id");
         table.HasIndex(new[] { "company_uuid", "financial_category_id" }, "ix_purchase_receipt_tenant_id_financial_category_id");

@@ -16,7 +16,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223175117_TransitAndSeatInvoices";
+    public override string LastMigrationId => "20261223213557_PurchasePortions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1329,6 +1329,11 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("created_by")
                     .HasColumnType("uuid");
 
+                b.Property<decimal>("credited_amount")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("numeric(15,2)")
+                    .HasDefaultValue(0m);
+
                 b.Property<DateTimeOffset?>("deleted_at")
                     .HasColumnType("timestamp with time zone");
 
@@ -1395,7 +1400,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("financial_installment", t =>
                     {
-                        t.HasCheckConstraint("ck_financial_installment_status", "(status in ('open', 'partial', 'paid', 'cancelled'))");
+                        t.HasCheckConstraint("ck_financial_installment_status", "(status in ('open', 'partial', 'paid', 'credited', 'cancelled'))");
                     });
             });
 
@@ -1465,6 +1470,11 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid?>("created_by")
                     .HasColumnType("uuid");
+
+                b.Property<decimal>("credited_amount")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("numeric(15,2)")
+                    .HasDefaultValue(0m);
 
                 b.Property<DateTimeOffset?>("deleted_at")
                     .HasColumnType("timestamp with time zone");
@@ -1547,7 +1557,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_financial_title_kind", "(kind in ('receivable', 'payable'))");
 
-                        t.HasCheckConstraint("ck_financial_title_status", "(status in ('open', 'partial', 'paid', 'cancelled'))");
+                        t.HasCheckConstraint("ck_financial_title_status", "(status in ('open', 'partial', 'paid', 'credited', 'cancelled'))");
                     });
             });
 
@@ -2052,7 +2062,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("fiscal_issuer", t =>
                     {
-                        t.HasCheckConstraint("ck_fiscal_issuer", "revision > 0 and regime in ('mei','simples_nacional') and municipality ~ '^[0-9]{7}$'\nand (service_provider is null or service_provider = 'national')");
+                        t.HasCheckConstraint("ck_fiscal_issuer", "revision > 0 and regime in ('mei','simples_nacional') and municipality ~ '^[0-9]{7}$'\r\nand (service_provider is null or service_provider = 'national')");
                     });
             });
 
@@ -2110,7 +2120,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("fiscal_series", t =>
                     {
-                        t.HasCheckConstraint("ck_fiscal_series", "environment = 'homologation' and model in (55,65) and series between 1 and 889\nand last_number between 0 and 999999999\nand (terminal_id is null or model = 65)");
+                        t.HasCheckConstraint("ck_fiscal_series", "environment = 'homologation' and model in (55,65) and series between 1 and 889\r\nand last_number between 0 and 999999999\r\nand (terminal_id is null or model = 65)");
                     });
             });
 
@@ -2355,7 +2365,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("fiscal_tax_rule", t =>
                     {
-                        t.HasCheckConstraint("ck_fiscal_tax_rule", "version > 0 and (valid_until is null or valid_until > valid_from)\nand scenario = policy->'scenario'");
+                        t.HasCheckConstraint("ck_fiscal_tax_rule", "version > 0 and (valid_until is null or valid_until > valid_from)\r\nand scenario = policy->'scenario'");
                     });
             });
 
@@ -2947,7 +2957,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("nfce_contingency", t =>
                     {
-                        t.HasCheckConstraint("ck_nfce_contingency", "number between 1 and 999999999 and ((terminal_id is null and digest is null)\n    or (terminal_id is not null and digest is not null and digest ~ '^[0-9A-F]{64}$'))\nand request_hash ~ '^[0-9A-F]{64}$' and octet_length(body) > 28");
+                        t.HasCheckConstraint("ck_nfce_contingency", "number between 1 and 999999999 and ((terminal_id is null and digest is null)\r\n    or (terminal_id is not null and digest is not null and digest ~ '^[0-9A-F]{64}$'))\r\nand request_hash ~ '^[0-9A-F]{64}$' and octet_length(body) > 28");
                     });
             });
 
@@ -3041,7 +3051,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("nfce_dispatch", t =>
                     {
-                        t.HasCheckConstraint("ck_nfce_dispatch", "access_key ~ '^[0-9]{44}$' and attempts >= 0 and cancel_attempts >= 0\nand status in ('pending','lookup','review','rejected','authorized')\nand (cancel_status is null or (status = 'authorized'\n    and cancel_status in ('pending','lookup','review','rejected','cancelled')))");
+                        t.HasCheckConstraint("ck_nfce_dispatch", "access_key ~ '^[0-9]{44}$' and attempts >= 0 and cancel_attempts >= 0\r\nand status in ('pending','lookup','review','rejected','authorized')\r\nand (cancel_status is null or (status = 'authorized'\r\n    and cancel_status in ('pending','lookup','review','rejected','cancelled')))");
                     });
             });
 
@@ -3105,7 +3115,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("nfce_signature", t =>
                     {
-                        t.HasCheckConstraint("ck_nfce_signature", "id <> document_id and digest ~ '^[0-9A-F]{64}$' and fingerprint ~ '^[0-9A-F]{64}$'\nand request_hash ~ '^[0-9A-F]{64}$' and octet_length(body) > 28");
+                        t.HasCheckConstraint("ck_nfce_signature", "id <> document_id and digest ~ '^[0-9A-F]{64}$' and fingerprint ~ '^[0-9A-F]{64}$'\r\nand request_hash ~ '^[0-9A-F]{64}$' and octet_length(body) > 28");
                     });
             });
 
@@ -4944,7 +4954,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("purchase_receipt", t =>
                     {
-                        t.HasCheckConstraint("ck_purchase_receipt_status", "(status in ('draft', 'confirmed', 'cancelled'))");
+                        t.HasCheckConstraint("ck_purchase_receipt_status", "(status in ('draft', 'confirmed', 'partially_returned', 'returned', 'cancelled'))");
                     });
             });
 
@@ -4999,6 +5009,11 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("receipt_id")
                     .HasColumnType("uuid");
 
+                b.Property<decimal>("returned_quantity")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("numeric(15,4)")
+                    .HasDefaultValue(0m);
+
                 b.Property<Guid>("tenant_id")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
@@ -5017,6 +5032,12 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid?>("updated_by")
                     .HasColumnType("uuid");
+
+                b.Property<decimal?>("volume_liters")
+                    .HasColumnType("numeric(12,4)");
+
+                b.Property<decimal?>("weight_kg")
+                    .HasColumnType("numeric(12,4)");
 
                 b.HasKey("company_uuid", "id")
                     .HasName("pk_purchase_receipt_item");
@@ -5147,7 +5168,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("refund_notice", t =>
                     {
-                        t.HasCheckConstraint("ck_refund_notice_decision", "cumulative_amount > 0 and (\n  (dismissed_at is null and administrator_id is null and reason is null)\n  or (dismissed_at is not null and administrator_id is not null and reason is not null and length(trim(reason)) > 0))");
+                        t.HasCheckConstraint("ck_refund_notice_decision", "cumulative_amount > 0 and (\r\n  (dismissed_at is null and administrator_id is null and reason is null)\r\n  or (dismissed_at is not null and administrator_id is not null and reason is not null and length(trim(reason)) > 0))");
                     });
             });
 

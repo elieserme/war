@@ -154,10 +154,10 @@ public static class DashboardEndpoints
             if (canTitles)
             {
                 var fCmd = new NpgsqlBatchCommand("""
-                    select coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable' and i.due_date = $2), 0),
-                           coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable' and i.due_date < $2), 0),
-                           coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'payable' and i.due_date = $2), 0),
-                           coalesce(sum(i.amount - i.paid_amount) filter (where t.kind = 'payable' and i.due_date < $2), 0)
+                    select coalesce(sum(i.amount - i.paid_amount - i.credited_amount) filter (where t.kind = 'receivable' and i.due_date = $2), 0),
+                           coalesce(sum(i.amount - i.paid_amount - i.credited_amount) filter (where t.kind = 'receivable' and i.due_date < $2), 0),
+                           coalesce(sum(i.amount - i.paid_amount - i.credited_amount) filter (where t.kind = 'payable' and i.due_date = $2), 0),
+                           coalesce(sum(i.amount - i.paid_amount - i.credited_amount) filter (where t.kind = 'payable' and i.due_date < $2), 0)
                     from active_financial_installment i
                     join active_financial_title t on t.company_uuid = i.company_uuid and t.id = i.title_id
                     where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1) and i.status in ('open', 'partial')

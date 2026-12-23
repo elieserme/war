@@ -112,6 +112,9 @@ public static class PurchasesEndpoints
                 new("quantity", "quantity", ColumnKind.Decimal, Required: true, DecimalScale: 4, MinValue: 0.0001m),
                 new("unitCost", "unit_cost", ColumnKind.Decimal, Required: true, DecimalScale: 4, MinValue: 0m),
                 new("discountAmount", "discount_amount", ColumnKind.Decimal, DecimalScale: 2, MinValue: 0m, DefaultValue: 0m),
+                new("weightKg", "weight_kg", ColumnKind.Decimal, DecimalScale: 4, MinValue: 0.0001m),
+                new("volumeLiters", "volume_liters", ColumnKind.Decimal, DecimalScale: 4, MinValue: 0.0001m),
+                new("returnedQuantity", "returned_quantity", ColumnKind.Decimal, Mode: FieldMode.ReadOnly, DecimalScale: 4, DefaultValue: 0m),
                 new("apportionedCosts", "apportioned_costs", ColumnKind.Decimal, Mode: FieldMode.ReadOnly, DecimalScale: 2, DefaultValue: 0m),
                 new("total", "total", ColumnKind.Decimal, Mode: FieldMode.ReadOnly, DecimalScale: 2, DefaultValue: 0m),
                 new("updateSalePrice", "update_sale_price", ColumnKind.Bool, DefaultValue: false),
@@ -167,6 +170,9 @@ public static class PurchasesEndpoints
 
         routes.MapCrudResource("/v1/purchase-orders", OrderSpec, "PurchaseOrders");
 
+        routes.MapPost("/v1/purchase-receipts/{id:guid}/return-item", ReceiptReturns.PostAsync)
+            .WithTags("PurchaseReceipts").Produces(StatusCodes.Status200OK)
+            .WithSummary("Return part of a manual purchase receipt and credit the supplier balance");
         routes.MapPost("/v1/purchase-receipts/{id:guid}/confirm", ConfirmReceiptAsync)
             .WithTags("PurchaseReceipts")
             .WithSummary("Confirm receipt: move stock in, update costs, update order, and generate payable");
@@ -314,7 +320,7 @@ public static class PurchasesEndpoints
         var extraCosts = receipt.GetDecimal("freightAmount") + receipt.GetDecimal("otherCosts");
         var itemTotals = receipt.Children[0].Select(r => (decimal)r.Get(itemSpec, "total")!).ToArray();
         var itemQtys = receipt.Children[0].Select(r => (decimal)r.Get(itemSpec, "quantity")!).ToArray();
-        var apportioned = Apportion(extraCosts, itemTotals, itemQtys);
+        var apportioned = ReceiptReturns.Allocate(receipt, extraCosts, itemTotals, itemQtys);
 
         var lines = new List<StockLine>(receipt.Children[0].Count);
         var costUpdates = new List<(Guid ProductId, decimal UnitCost, decimal? NewSalePrice)>();
@@ -598,7 +604,8 @@ public static class PurchasesEndpoints
             var extraCosts = record.GetDecimal("freightAmount") + record.GetDecimal("otherCosts");
             var itemTotals = record.Children[0].Select(r => (decimal)r.Get(itemSpec, "total")!).ToArray();
             var itemQtys = record.Children[0].Select(r => (decimal)r.Get(itemSpec, "quantity")!).ToArray();
-            var apportioned = Apportion(extraCosts, itemTotals, itemQtys);
+            foreach (var row in record.Children[0]) row.Set(itemSpec, "returnedQuantity", 0m);
+            var apportioned = ReceiptReturns.Allocate(record, extraCosts, itemTotals, itemQtys);
             for (var i = 0; i < record.Children[0].Count; i++)
                 record.Children[0][i].Set(itemSpec, "apportionedCosts", apportioned[i]);
 

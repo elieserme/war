@@ -40,7 +40,7 @@ public static partial class FinanceEndpoints
                 var isOverdue = status is ("open" or "partial")
                     && DateOnly.TryParseExact(dueStr, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var due)
                     && due < today;
-                item["remaining"] = Money(Math.Max(amt - paid, 0m));
+                item["remaining"] = Money(Math.Max(amt - paid - TryDec(item["creditedAmount"]), 0m));
                 item["overdue"] = isOverdue;
             }
 
@@ -59,7 +59,7 @@ public static partial class FinanceEndpoints
             var paid = row.Get(child, "paidAmount") is decimal p ? p : 0m;
             var status = row.Get(child, "status") as string ?? string.Empty;
             var overdue = status is ("open" or "partial") && row.Get(child, "dueDate") is DateOnly due && due < TodayLocal();
-            writer.WriteString("remaining", Money(Math.Max(amt - paid, 0m)));
+            writer.WriteString("remaining", Money(Math.Max(amt - paid - (row.Get(child, "creditedAmount") as decimal? ?? 0m), 0m)));
             writer.WriteBoolean("overdue", overdue);
         }
     }
