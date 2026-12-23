@@ -40,3 +40,21 @@ it('rejects overages, excess precision, partial lots, negative quantities and ze
     quoteReturn([{ ...line, lots: [{}] }], { a: '3' }).expectedAmount,
   ).toBe('10.00');
 });
+
+it('deducts the allocated order discount exactly once over partial returns', () => {
+  const parts = ['0.0000', '1.0000', '2.0000'].map(
+    (returnedQuantity) =>
+      quoteReturn(
+        [
+          {
+            ...line,
+            total: '30.00',
+            apportionedDiscount: '0.01',
+            returnedQuantity,
+          },
+        ],
+        { a: '1' },
+      ).expectedAmount,
+  );
+  expect(parts).toEqual(['10.00', '9.99', '10.00']);
+});

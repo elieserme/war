@@ -105,7 +105,9 @@ test('product: create, upload an image, change the price, see it in the list', a
   await page.goto(`/registry/products?q=E2E-${id}`);
   const row = page.getByRole('row', { name: new RegExp(name) });
   await expect(row).toContainText('R$ 25,00');
-  await expect(row.getByRole('img')).toBeVisible();
+  const thumbnail = row.getByAltText(name, { exact: true });
+  await expect(thumbnail).toBeVisible();
+  await expect.poll(() => thumbnail.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/products.png`, fullPage: true });
   await row.click();
   await page.getByLabel('Preço de venda').fill('29,90');

@@ -2663,7 +2663,14 @@ internal static class AuthParitySupport
         int? maxUsers = null;
 
         await using (var subCmd = tx.CreateCommand("""
-            select p.name, p.max_users
+            select p.name, case when p.max_users is null then null else least(2147483647, p.max_users + coalesce((select sum(a.quantity) from seat_addon a
+                join annual_seat_cycle c on (c.tenant_id,c.company_uuid,c.id)=(a.tenant_id,a.company_uuid,a.cycle_id)
+                where a.tenant_id=s.tenant_id and a.company_uuid=s.company_uuid and a.deleted_at is null and c.deleted_at is null
+                    and not exists (
+                        select 1 from invoice i where i.tenant_id=a.tenant_id and i.company_uuid=a.company_uuid
+                            and i.id=a.invoice_id and i.status in ('refunded','void'))
+                    and (now() at time zone 'America/Sao_Paulo')::date >= c.starts_on
+                    and (now() at time zone 'America/Sao_Paulo')::date < c.ends_on),0))::int end
             from public.subscription s
             join public.plan p on p.id = s.plan_id
             where s.tenant_id = public.core_tenant($1)

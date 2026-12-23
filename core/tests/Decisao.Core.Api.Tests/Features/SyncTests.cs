@@ -108,6 +108,42 @@ public sealed class SyncTests(ApiFixture fixture)
         Assert.Equal("upsert", Of(recovered, "store")[id]);
     }
 
+    [Theory]
+    [InlineData("desktop")]
+    [InlineData("mobile")]
+    public async Task RestoredHistoryRequiresANewLoadWithoutBreakingLegacyCursors(string profile)
+    {
+        var owner = await Api.SignUp("Recovery");
+        await Stocked(owner, "RESTORE", "10");
+        var path = "/v1/sync/changes?profile=" + profile;
+        var page = (await Api.Get(path, owner)).Expect(200);
+        var cursor = SyncCursor.Decode(page.S("cursor"), page.S("scope"));
+        Assert.NotNull(cursor.Checkpoint);
+        var current = path + "&since=" + cursor.Encode();
+        (await Api.Get(current, owner)).Expect(200);
+        cursor.Checkpoint = null;
+        var legacy = path + "&since=" + cursor.Encode();
+        (await Api.Get(legacy, owner)).Expect(200);
+        cursor.Checkpoint = Guid.CreateVersion7();
+        (await Api.Get(path + "&since=" + cursor.Encode(), owner)).Problem(410, "sync_reset");
+        cursor.Checkpoint = null;
+        cursor.Deletes = long.MaxValue;
+        (await Api.Get(path + "&since=" + cursor.Encode(), owner)).Problem(410, "sync_reset");
+        cursor.Deletes = 0;
+        cursor.Entities["product"] = new(DateTime.UtcNow.AddDays(1), Guid.CreateVersion7());
+        (await Api.Get(path + "&since=" + cursor.Encode(), owner)).Problem(410, "sync_reset");
+        (await Api.Get(path + "&since=!", owner)).Problem(422, "validation_error");
+
+        await using var restored = await fixture.Start("SYNC_GENERATION", Guid.NewGuid().ToString());
+        (await restored.Get(current, owner)).Problem(410, "sync_reset");
+        (await restored.Get(legacy, owner)).Problem(410, "sync_reset");
+        var fresh = (await restored.Get(path, owner)).Expect(200);
+        Assert.NotEqual(page.S("scope"), fresh.S("scope"));
+        Assert.Contains(fresh["changes"]!.AsArray(), change => change!.S("entity") == "stock_balance");
+        var next = (await restored.Get(path + "&since=" + fresh.S("cursor"), owner)).Expect(200);
+        Assert.Empty(next["changes"]!.AsArray());
+    }
+
     [Fact]
     public async Task TheSyncLoadsEverythingThenWhatChanged()
     {

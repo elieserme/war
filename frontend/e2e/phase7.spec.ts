@@ -38,7 +38,7 @@ test('reports: sales by payment method, CSV and PDF; DRE of a month', async ({ p
 
   await page.goto('/reports/dre?month=2026-10');
   await expect(result.getByRole('row', { name: /Receita bruta/ })).toBeVisible();
-  await expect(page.getByText('Mês: 10/2026')).toBeVisible();
+  await expect(page.getByText('Período: 01/10/2026 a 31/10/2026')).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/report-dre.png`, fullPage: true });
 });
 

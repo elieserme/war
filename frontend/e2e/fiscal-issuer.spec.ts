@@ -179,7 +179,58 @@ test('store issuer survives reload and rejects an outdated edit', async ({
     cfop: '5102',
   });
 
+  const documents = page.waitForResponse((r) =>
+    r.url().endsWith('/simulation/documents'),
+  );
   await page.goto('/fiscal/documents');
+  expect((await documents).status()).toBe(200);
+  await expect(
+    page.getByText('Nenhum documento local registrado nesta loja.'),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Baixar XML' })).toHaveCount(0);
+  const pending = page.waitForResponse((r) => r.url().endsWith('/nfce/issues'));
+  await page.getByRole('button', { name: 'Pendências NFC-e SP' }).click();
+  expect((await pending).status()).toBe(200);
+  await expect(
+    page.getByText('Nenhuma pendência de NFC-e nesta página.'),
+  ).toBeVisible();
+
+  const cursor = randomUUID();
+  await page.route('**/nfce/issues*', async (route) => {
+    const after = new URL(route.request().url()).searchParams.get('after');
+    if (after !== null && after !== cursor) return route.abort();
+    await route.fulfill({
+      json: {
+        items: [
+          {
+            documentId: after ? randomUUID() : cursor,
+            saleId: randomUUID(),
+            accessKey: (after ? '2' : '1').repeat(44),
+            status: after ? 'authorized' : 'lookup',
+            code: after ? '100' : '217',
+            attempts: 2,
+            cancelStatus: after ? 'review' : null,
+            cancelCode: after ? '999' : null,
+            cancelAttempts: after ? 3 : 0,
+            canRecheck: false,
+          },
+        ],
+        next: after ? null : cursor,
+      },
+    });
+  });
+  await page.getByRole('button', { name: 'Atualizar', exact: true }).click();
+  await expect(page.getByText(/Em consulta 217/)).toBeVisible();
+  await page.getByRole('button', { name: 'Próxima página' }).click();
+  await expect(
+    page.getByText(
+      /Cancelamento Em revisão 999 · Tentativas de cancelamento: 3/,
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Próxima página' }),
+  ).toHaveCount(0);
+  await page.unroute('**/nfce/issues*');
   await page.getByRole('button', { name: 'Numeração NFC-e' }).click();
   const picker = page.getByRole('combobox', { name: 'Série', exact: true });
   await expect(

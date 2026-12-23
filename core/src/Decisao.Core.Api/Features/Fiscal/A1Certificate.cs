@@ -57,7 +57,7 @@ internal static class A1Certificate
                 chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
                 if (!chain.Build(leaf) || chain.ChainElements.Count < 2) throw Invalid();
 
-                var context = Encoding.UTF8.GetBytes($"fiscal-a1/v1/{caller.TenantId}/{caller.CompanyUuid}/{storeId}/{cnpj}/{view.Fingerprint}");
+                var context = Signing.SigningJob.CertificateContext(caller.TenantId, caller.CompanyUuid, storeId, cnpj, view.Fingerprint);
                 // Keep only the signing identity. The user's password never enters the stored envelope.
                 var bundle = leaf.Export(X509ContentType.Pkcs12);
                 try { return (view, new SecretSealer(key).SealBytes(bundle, context)); }

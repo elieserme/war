@@ -73,6 +73,10 @@ export const MIGRATIONS: string[] = [
    create index if not exists ix_service_order_technician on service_order (technician_id, status);
    create index if not exists ix_cash_session_store_status on cash_session (store_id, status);
    create index if not exists ix_outbox_entity on outbox (entity_id, status);`,
+  // 5: recover the series maximum without reading every archived XML at checkout.
+  `create index ix_sp65_archive_number on meta (
+     json_extract(value,'$.note.seriesId'), json_extract(value,'$.note.number')
+   ) where key glob 'sp65-doc:*';`,
 ];
 
 /** Applies the migrations not applied yet, each in its own transaction. */

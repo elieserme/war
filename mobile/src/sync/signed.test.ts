@@ -1,8 +1,11 @@
 import forge from 'node-forge';
 import {issueDay, localSchedule} from './paymentPlan';
-import {NetworkError} from '../api/errors';
-import {getMeta, migrate} from '../db/schema';
-import {memoryDb} from '../db/testing';
+import {ApiError, NetworkError} from '../api/errors';
+import {getMeta, migrate, MIGRATIONS, setMeta} from '../db/schema';
+import {memoryDb, testDb} from '../db/testing';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {openCertificate} from '../shared/certificate';
 import {receiptHtml} from '../shared/receipt';
 import {keepCertificate} from './contingency';
@@ -85,6 +88,114 @@ describe('SP65 terminal', () => {
       payments: [{paymentMethodId: 'cash', amount: '19.95', installments: 1, receivedAmount: null, authorizationCode: null, firstDueDate: null}]};
   });
   afterEach(() => db.close());
+
+  it('indexes a pre-existing archive on upgrade without changing its XML or queue', async () => {
+    await recordSale(db, engine, sale);
+    const key = 'sp65-doc:' + sale.id;
+    const original = await getMeta(db, key);
+    const old = memoryDb();
+    try {
+      for (const sql of MIGRATIONS.slice(0, 4)) await old.exec(sql);
+      await old.exec('pragma user_version = 4');
+      await setMeta(old, key, original);
+      await setMeta(old, 'sp65-doc:' + uuid7(), JSON.stringify({note: {seriesId: uuid7(), number: 80}}));
+      await old.run(`insert into outbox (id, seq, kind, entity_id, method, path, created_at)
+        values ('q', 1, 'nfce', ?, 'POST', ?, ?)`, [sale.id, base + '/homologation/nfce/contingencies', now.toISOString()]);
+      await migrate(old);
+      expect(await getMeta(old, key)).toBe(original);
+      expect(await old.first('select entity_id, status from outbox')).toEqual({entity_id: sale.id, status: 'pending'});
+      expect(await old.first(`select max(json_extract(value,'$.note.number')) as last from meta
+        where key glob 'sp65-doc:*' and json_extract(value,'$.note.seriesId') = ?`, [series])).toEqual({last: 5});
+    } finally {
+      old.close();
+    }
+  });
+
+  it('restores the pending signed note from SQLite after a lost reply without repeating the sale', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'signed-restore-'));
+    const original = db;
+    const requests = jest.spyOn(http, 'request');
+    try {
+      await upsert(db, 'stock_balance', {id: 'b', productId: product, warehouseId: 'w1', storeId: store,
+        quantity: '10.0000', available: '10.0000'});
+      const device = await engine.deviceId();
+      await recordSale(db, engine, sale);
+      const document = (await keptNfce(db, sale.id))!;
+      const archived = JSON.parse((await getMeta(db, 'sp65-doc:' + sale.id))!).note;
+      const sent: string[] = [];
+      route = (path, body) => {
+        expect(path).toBe(base + '/homologation/nfce/contingencies');
+        sent.push(JSON.stringify(body));
+        if (sent.length === 1) throw new NetworkError();
+        return {id: document.id, saleId: sale.id, digest: digest((body as {signedXml: string}).signedXml), status: 'validated'};
+      };
+      await expect(engine.push()).rejects.toThrow(NetworkError);
+      const queue = await engine.items();
+      expect(queue.map(x => x.status).sort()).toEqual(['pending', 'sent']);
+      const file = join(directory, 'restored.sqlite');
+      await db.run('vacuum into ?', [file]);
+      db = testDb(file);
+      await migrate(db);
+      engine = restart();
+      expect(await db.first('pragma integrity_check')).toEqual({integrity_check: 'ok'});
+      expect(await engine.deviceId()).toBe(device);
+      expect(await engine.items()).toEqual(queue);
+      expect(await keptNfce(db, sale.id)).toEqual(document);
+      const balance = () => db.first("select json_extract(json,'$.quantity') as qty from stock_balance where id='b'");
+      expect(await balance()).toEqual({qty: '8.0000'});
+      await engine.push();
+      expect(requests.mock.calls.filter(([, path]) => path === '/sales-orders')).toHaveLength(1);
+      expect(sent).toEqual([JSON.stringify(archived), JSON.stringify(archived)]);
+      expect(await hasUnsent(db)).toBe(false);
+      expect(await hasUnsent(original)).toBe(true);
+      expect(await balance()).toEqual({qty: '8.0000'});
+      expect(await getMeta(db, 'sp65-number:' + series)).toBe('5');
+      expect(await db.first('select count(*) as n from sales_order')).toEqual({n: 1});
+    } finally {
+      requests.mockRestore();
+      if (db !== original) db.close();
+      db = original;
+      rmSync(directory, {recursive: true, force: true});
+    }
+  });
+
+  it.each([false, true])('recovers the archive maximum after restart (acknowledged %s)', async acknowledged => {
+    await recordSale(db, engine, sale);
+    const key = 'sp65-doc:' + sale.id;
+    const doc = (await keptNfce(db, sale.id))!;
+    const original = JSON.parse((await getMeta(db, key))!).note;
+    route = () => {
+      if (!acknowledged) throw new NetworkError();
+      return {id: doc.id, saleId: sale.id, digest: digest(original.signedXml), status: 'validated'};
+    };
+    if (acknowledged) await engine.push();
+    else await expect(engine.push()).rejects.toThrow(NetworkError);
+    const queue = await engine.items();
+    await setMeta(db, 'sp65-number:' + series, acknowledged ? '2' : null);
+    engine = restart();
+    const next = {...sale, id: uuid7(), deviceNumber: 2, signed: {offline: true, random: (b: Uint8Array) => b.fill(8)}};
+    await recordSale(db, engine, next);
+    expect((await keptNfce(db, next.id))?.number).toBe('6');
+    expect(await engine.items()).toEqual(expect.arrayContaining(queue));
+    expect(JSON.parse((await getMeta(db, key))!)).toMatchObject({note: original, handedOff: acknowledged});
+  });
+
+  it('keeps the highest server number across a stale profile refresh', async () => {
+    for (const lastNumber of [10, 2]) {
+      profile.lastNumber = lastNumber;
+      await prepare(db, http, store, series, central, address, now);
+    }
+    await recordSale(db, engine, sale);
+    expect((await keptNfce(db, sale.id))?.number).toBe('11');
+  });
+
+  it.each(['999999999', '-1', '1.5', 'broken'])('blocks invalid or exhausted counter %s', async value => {
+    await setMeta(db, 'sp65-number:' + series, value);
+    await expect(recordSale(db, engine, sale)).rejects.toThrow('numeração');
+    expect(await getMeta(db, 'sp65-number:' + series)).toBe(value);
+    expect(await engine.items()).toEqual([]);
+    expect(await keptNfce(db, sale.id)).toBeNull();
+  });
 
   it('keeps the previous catalog when rules change between batches', async () => {
     const key = 'sp65-item:' + product;
@@ -217,12 +328,32 @@ describe('SP65 terminal', () => {
     await later.purge();
     expect(receiptHtml((await signedPrint(db, sale.id))!)).toContain('Protocolo 123');
     const authorized = (await keptNfce(db, sale.id))!;
+    route = () => ({...job, protocol: '456', status: 'cancelled', cancelStatus: 'cancelled', cancelProtocol: '135260000000002'});
+    await expect(refreshSigned(db, http, authorized)).rejects.toThrow();
     route = () => ({...job, cancelStatus: 'lookup'});
     expect((await refreshSigned(db, http, authorized)).status).toBe('cancelling');
     route = () => ({...job, status: 'cancelled', cancelStatus: 'cancelled', cancelProtocol: '135260000000002'});
     await followSigned(db, http);
-    expect((await keptNfce(db, sale.id))?.status).toBe('cancelled');
+    expect(await keptNfce(db, sale.id)).toMatchObject({status: 'cancelled', protocol: job.protocol, cancelProtocol: '135260000000002'});
     expect((await signedPrint(db, sale.id))?.nfce).toBeFalsy();
+  });
+
+  it.each(['numbering_review_required', 'reservation_review_required'])('keeps %s in conflict without dispatching on restart', async code => {
+    let seed = 12;
+    await recordSale(db, engine, {...sale, signed: {offline: false, random: b => b.fill(++seed)}});
+    const calls: string[] = [];
+    route = (path, body) => {
+      calls.push(path);
+      if (code === 'reservation_review_required' && path.endsWith('/documents')) return body;
+      throw new ApiError(409, {status: 409, code, detail: 'Revisão necessária.'});
+    };
+    await engine.push();
+    await restart().push();
+    expect(calls).toEqual(code === 'numbering_review_required'
+      ? [base + '/simulation/documents']
+      : [base + '/simulation/documents', expect.stringMatching(/\/events$/)]);
+    expect((await engine.items()).filter(item => item.status === 'conflict')).toHaveLength(1);
+    expect(await hasUnsent(db)).toBe(true);
   });
 
   it('keeps the central series and both operation IDs after losing the online dispatch reply', async () => {

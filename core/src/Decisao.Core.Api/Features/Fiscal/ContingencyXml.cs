@@ -16,17 +16,36 @@ internal static class ContingencyXml
     private const string Portal = "https://www.homologacao.nfce.fazenda.sp.gov.br/";
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-    internal static void Verify(ContingencyInput note, TerminalIssuer issuer, ContingencySale sale)
+    private sealed record Layout(DateTimeOffset IssuedAt, int Number, string NumericCode,
+        ContingencyAddress IssuerAddress, ContingencyPeriod? Contingency, string? SignedXml);
+
+    private static Layout CentralLayout(NfceSnapshot snapshot) =>
+        new(snapshot.IssuedAt.ToOffset(TimeSpan.FromHours(-3)), snapshot.Number,
+            snapshot.NumericCode, snapshot.Request.Nfe.IssuerAddress, null, null);
+
+    internal static string ReservedKey(NfceSnapshot snapshot) => AccessKey(CentralLayout(snapshot), snapshot.Issuer);
+
+    internal static byte[] Central(NfceSnapshot snapshot)
+    {
+        var layout = CentralLayout(snapshot);
+        var key = AccessKey(layout, snapshot.Issuer);
+        var content = Content(layout, snapshot.Issuer, snapshot.Sale);
+        return Encoding.UTF8.GetBytes($"<NFe xmlns=\"{Ns}\"><infNFe versao=\"4.00\" Id=\"NFe{key}\">{content}</infNFe>" +
+            $"<infNFeSupl><qrCode>{Portal}qrcode?p={key}|3|2</qrCode><urlChave>{Portal}consulta</urlChave></infNFeSupl></NFe>");
+    }
+
+    internal static byte[] Verify(ContingencyInput note, TerminalIssuer issuer, ContingencySale sale)
     {
         var xml = note.SignedXml;
-        var key = AccessKey(note, issuer);
+        var layout = new Layout(note.IssuedAt, note.Number, note.NumericCode, note.IssuerAddress, note.Contingency, xml);
+        var key = AccessKey(layout, issuer);
         var id = "NFe" + key;
         var qr = key + "|3|2|" + note.IssuedAt.ToString("dd", Inv) + "|" + Money(sale.Total) +
             (sale.Cpf.Length == 0 ? "||" : "|2|" + sale.Cpf);
         var der = Extract(xml, "<X509Certificate>", "</X509Certificate>", 32768);
         var signature = Extract(xml, "<SignatureValue>", "</SignatureValue>", 2048);
         var qrSignature = Extract(xml, "<qrCode>" + Portal + "qrcode?p=" + qr + "|", "</qrCode>", 2048);
-        var content = Content(note, issuer, sale);
+        var content = Content(layout, issuer, sale);
         var canonical = $"<infNFe xmlns=\"{Ns}\" Id=\"{id}\" versao=\"4.00\">{content}</infNFe>";
         // The SP65 wire contract fixes the XMLDSig and QR algorithms. The archive digest uses SHA-256.
         var hash = Convert.ToBase64String(SHA1.HashData(Encoding.UTF8.GetBytes(canonical)));
@@ -53,6 +72,7 @@ internal static class ContingencyXml
             using var cert = X509CertificateLoader.LoadCertificate(bytes);
             using var rsa = cert.GetRSAPublicKey();
             if (rsa is null || !Check(rsa, signed, signature) || !Check(rsa, qr, qrSignature)) throw Mismatch();
+            return bytes;
         }
         catch (Exception e) when (e is FormatException or CryptographicException) { throw Mismatch(); }
     }
@@ -73,9 +93,14 @@ internal static class ContingencyXml
         return value;
     }
 
-    private static string AccessKey(ContingencyInput n, TerminalIssuer i)
+    private static string AccessKey(Layout n, TerminalIssuer i)
     {
-        var body = FormattableString.Invariant($"35{n.IssuedAt:yyMM}{i.Cnpj}65{i.Series:000}{n.Number:000000000}9{n.NumericCode}");
+        var body = FormattableString.Invariant($"35{n.IssuedAt:yyMM}{i.Cnpj}65{i.Series:000}{n.Number:000000000}{(n.Contingency == null ? 1 : 9)}{n.NumericCode}");
+        return WithCheckDigit(body);
+    }
+
+    internal static string WithCheckDigit(string body)
+    {
         int sum = 0;
         for (int k = 0; k < body.Length; k++) sum += (body[^(k + 1)] - '0') * (2 + k % 8);
         return body + (sum % 11 < 2 ? 0 : 11 - sum % 11).ToString(Inv);
@@ -90,17 +115,17 @@ internal static class ContingencyXml
         return $"<{name}>{text}</{name}>";
     }
 
-    private static string Content(ContingencyInput n, TerminalIssuer i, ContingencySale sale)
+    private static string Content(Layout n, TerminalIssuer i, ContingencySale sale)
     {
         var a = n.IssuerAddress;
         const string format = "yyyy-MM-dd'T'HH:mm:sszzz";
         var ide = "<ide><cUF>35</cUF>" + E("cNF", n.NumericCode) + "<natOp>VENDA</natOp><mod>65</mod>" +
             E("serie", i.Series.ToString(Inv)) + E("nNF", n.Number.ToString(Inv)) + E("dhEmi", n.IssuedAt.ToString(format, Inv)) +
-            "<tpNF>1</tpNF><idDest>1</idDest>" + E("cMunFG", i.Municipality) + "<tpImp>4</tpImp><tpEmis>9</tpEmis>" +
+            "<tpNF>1</tpNF><idDest>1</idDest>" + E("cMunFG", i.Municipality) + "<tpImp>4</tpImp>" + E("tpEmis", n.Contingency == null ? "1" : "9") +
             E("cDV", AccessKey(n, i)[^1].ToString()) + "<tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>1</indFinal>" +
             "<indPres>1</indPres><procEmi>0</procEmi><verProc>Decisao-1</verProc>" +
-            E("dhCont", n.Contingency.EnteredAt.ToOffset(n.IssuedAt.Offset).ToString(format, Inv)) +
-            E("xJust", n.Contingency.Reason) + "</ide>";
+            (n.Contingency == null ? "" : E("dhCont", n.Contingency.EnteredAt.ToOffset(n.IssuedAt.Offset).ToString(format, Inv)) +
+            E("xJust", n.Contingency.Reason)) + "</ide>";
         var emit = "<emit>" + E("CNPJ", i.Cnpj) + E("xNome", i.LegalName) + "<enderEmit>" +
             E("xLgr", a.Name) + E("nro", a.Number) + E("xBairro", a.District) + E("cMun", i.Municipality) +
             E("xMun", a.City) + "<UF>SP</UF>" + E("CEP", a.Zip) + "<cPais>1058</cPais><xPais>BRASIL</xPais></enderEmit>" +
@@ -120,8 +145,9 @@ internal static class ContingencyXml
         rows.Append("</ICMSTot></total><transp><modFrete>9</modFrete></transp><pag>");
         // Payment UUIDs are not ordered on the wire. Match each signed entry against the sale exactly once.
         var tenders = sale.Tenders.Select(Tender).ToList();
-        var offset = n.SignedXml.IndexOf("<pag>", StringComparison.Ordinal) + 5;
-        while (tenders.Count > 0)
+        if (n.SignedXml == null) rows.AppendJoin("", tenders);
+        var offset = n.SignedXml?.IndexOf("<pag>", StringComparison.Ordinal) + 5 ?? 0;
+        while (n.SignedXml != null && tenders.Count > 0)
         {
             var match = tenders.FindIndex(t => offset <= n.SignedXml.Length && n.SignedXml.AsSpan(offset).StartsWith(t, StringComparison.Ordinal));
             if (match < 0) throw Mismatch();

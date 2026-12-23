@@ -8,6 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../SecretSealer.cs" Link="SecretSealer.cs" />
+    <Compile Include="../FiscalSigning.cs" Link="FiscalSigning.cs" />
     <Compile Include="../Municipal.cs" Link="Municipal.cs" />
     <PackageReference Include="OpenAC.Net.NFSe" Version="1.8.2" />
     <PackageReference Include="Unimake.DFe" Version="20261218.1629.33" />

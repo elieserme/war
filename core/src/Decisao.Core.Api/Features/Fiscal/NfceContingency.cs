@@ -16,7 +16,7 @@ public sealed record ContingencyInput(Guid Id, Guid SaleId, Guid SeriesId, Guid 
     string NumericCode, DateTimeOffset IssuedAt, ContingencyPeriod Contingency, ContingencyAddress IssuerAddress,
     string SignedXml, ContingencyPayment[]? Payments, string? Digest);
 public sealed record ContingencyReceipt(Guid Id, Guid SaleId, string Digest, string Status);
-internal sealed record TerminalIssuer(int Series, int LastNumber, string Cnpj, string LegalName, string Municipality,
+public sealed record TerminalIssuer(int Series, int LastNumber, string Cnpj, string LegalName, string Municipality,
     string StateRegistration, string Regime, int Revision, string? Fingerprint);
 
 internal static class NfceContingency
@@ -25,7 +25,7 @@ internal static class NfceContingency
         ProblemException.Conflict("offline_archive_mismatch", "A nota assinada diverge dos dados da venda ou do terminal.");
 
     internal static async Task<IResult> AcceptAsync(Guid storeId, ContingencyInput note, HttpContext ctx, DbSession db,
-        AppSettings settings, CancellationToken ct)
+        AppSettings settings, FiscalWorkerClient worker, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "fiscal.issue", ct);
         caller.RequireStoreAccess(storeId);
@@ -38,6 +38,7 @@ internal static class NfceContingency
         var payload = JsonSerializer.SerializeToUtf8Bytes(note with { Digest = digest }, AppJsonContext.Default.ContingencyInput);
         var hash = Convert.ToHexString(SHA256.HashData(payload));
         await using var tx = await db.BeginWriteAsync(caller, ct);
+        await SignNfce.LockOperationAsync(tx, caller, note.Id, false, ct);
         var issuer = await LockTerminalAsync(tx, caller, storeId, note, ct);
 
         // Replays use the committed archive, even after a new issuer revision or certificate rotation.
@@ -74,17 +75,12 @@ internal static class NfceContingency
         if (issuer.Fingerprint is null)
             throw ProblemException.Conflict("certificate_mismatch", "Confira o certificado da loja na data de emissão.");
         var sale = await ContingencySale.LoadAsync(tx, caller, storeId, note, ct);
-        ContingencyXml.Verify(note, issuer, sale);
-        var context = Encoding.UTF8.GetBytes($"nfce/v1/{caller.TenantId}/{caller.CompanyUuid}/{storeId}/{note.Id}/{digest}");
-        var key = new byte[32];
-        byte[] body;
-        try
-        {
-            if (!Convert.TryFromBase64String(settings.FiscalA1Key ?? "", key, out var size) || size != 32)
-                throw new ProblemException(503, "fiscal_keyring_unavailable", "Chave indisponível", "Confira a chave fiscal.");
-            body = new SecretSealer(key).SealBytes(payload, context);
-        }
-        finally { CryptographicOperations.ZeroMemory(key); }
+        var certificate = ContingencyXml.Verify(note, issuer, sale);
+        var verdict = await worker.CheckCertificateAsync(new(certificate, note.IssuedAt), ct);
+        if (!verdict.Trusted)
+            throw ProblemException.Conflict("certificate_untrusted", "Confira a cadeia do certificado e as listas de revogação.");
+        var context = ArchiveContext(caller, storeId, note.Id, digest);
+        var body = Protect(settings, payload, context);
 
         await using var insert = tx.CreateCommand("""
             insert into nfce_contingency
@@ -108,24 +104,43 @@ internal static class NfceContingency
         await tx.AuditAsync("NfceContingency", note.Id, AuditRevType.Create,
             JsonSerializer.Serialize(receipt, AppJsonContext.Default.ContingencyReceipt), ct);
 
+        // Terminals poll the dispatch directly after acceptance, without a separate queue request.
+        await QueueNfce.EnsureAsync(tx, caller, storeId, note.Id, settings, ct, newContingency: true);
+
         // Offline devices can reconnect out of order. Unseen lower numbers fill gaps without moving the counter back.
         if (note.Number > issuer.LastNumber)
-        {
-            await using var update = tx.CreateCommand("""
-                update fiscal_series set last_number = $5 where tenant_id = $1 and company_uuid = $2 and store_id = $3
-                  and id = $4 and terminal_id = $6 and deleted_at is null
-                """);
-            EstablishmentProfile.BindStore(update, caller, storeId);
-            update.Parameters.AddWithValue(note.SeriesId);
-            update.Parameters.AddWithValue(note.Number);
-            update.Parameters.AddWithValue(note.TerminalId);
-            if (await update.ExecuteNonQueryAsync(ct) != 1) throw Mismatch();
-            var view = new FiscalSeriesView(note.SeriesId, "homologation", 65, issuer.Series, note.TerminalId, note.Number);
-            await tx.AuditAsync("FiscalSeries", view.Id, AuditRevType.Update,
-                JsonSerializer.Serialize(view, AppJsonContext.Default.FiscalSeriesView), ct);
-        }
+            await AdvanceAsync(tx, caller, storeId, note.SeriesId, note.TerminalId, issuer.Series, note.Number, ct);
         await tx.CommitAsync(ct);
         return TypedResults.Json(receipt, AppJsonContext.Default.ContingencyReceipt, statusCode: 201);
+    }
+
+    internal static byte[] Protect(AppSettings settings, byte[] payload, byte[] context)
+    {
+        var key = new byte[32];
+        try
+        {
+            if (!Convert.TryFromBase64String(settings.FiscalA1Key ?? "", key, out var size) || size != 32)
+                throw new ProblemException(503, "fiscal_keyring_unavailable", "Chave indisponível", "Confira a chave fiscal.");
+            return new SecretSealer(key).SealBytes(payload, context);
+        }
+        finally { CryptographicOperations.ZeroMemory(key); }
+    }
+
+    internal static async Task AdvanceAsync(DbWriteTx tx, CallerContext caller, Guid storeId, Guid seriesId,
+        Guid? terminalId, int series, int number, CancellationToken ct)
+    {
+        await using var update = tx.CreateCommand("""
+            update fiscal_series set last_number = $5 where tenant_id = $1 and company_uuid = $2 and store_id = $3
+              and id = $4 and terminal_id is not distinct from $6 and deleted_at is null
+            """);
+        EstablishmentProfile.BindStore(update, caller, storeId);
+        update.Parameters.AddWithValue(seriesId);
+        update.Parameters.AddWithValue(number);
+        update.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Uuid, (object?)terminalId ?? DBNull.Value);
+        if (await update.ExecuteNonQueryAsync(ct) != 1) throw Mismatch();
+        var view = new FiscalSeriesView(seriesId, "homologation", 65, series, terminalId, number);
+        await tx.AuditAsync("FiscalSeries", view.Id, AuditRevType.Update,
+            JsonSerializer.Serialize(view, AppJsonContext.Default.FiscalSeriesView), ct);
     }
 
     private static async Task<TerminalIssuer> LockTerminalAsync(DbWriteTx tx, CallerContext caller, Guid storeId,
@@ -157,6 +172,9 @@ internal static class NfceContingency
         return new(r.GetInt32(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.GetString(4),
             r.IsDBNull(5) ? "" : r.GetString(5), r.GetString(6), r.GetInt32(7), r.IsDBNull(8) ? null : r.GetString(8));
     }
+
+    internal static byte[] ArchiveContext(CallerContext caller, Guid storeId, Guid id, string digest) =>
+        Encoding.UTF8.GetBytes($"nfce/v1/{caller.TenantId}/{caller.CompanyUuid}/{storeId}/{id}/{digest}");
 
     private static void Validate(ContingencyInput n)
     {

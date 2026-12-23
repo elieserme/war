@@ -5,7 +5,7 @@ namespace Decisao.Core.Api.Tests.Features;
 
 /// <summary>Warehouses, balances, movements, adjustments, transfers and inventory counts (04 §6, §11.2)</summary>
 [Collection("api")]
-public sealed class StockTests(ApiFixture fixture)
+public sealed partial class StockTests(ApiFixture fixture)
 {
     private TestApi Api => fixture.Api;
 

@@ -14,6 +14,8 @@
 
   <ItemGroup>
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.1" />
+    <Compile Include="../SecretSealer.cs" Link="SecretSealer.cs" />
+    <Compile Include="../FiscalSigning.cs" Link="FiscalSigning.cs" />
     <Compile Include="../Municipal.cs" Link="Municipal.cs" />
     <PackageReference Include="Dapper" Version="2.1.100" />
     <PackageReference Include="Dapper.AOT" Version="1.1.0" />

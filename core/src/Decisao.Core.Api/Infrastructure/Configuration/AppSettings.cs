@@ -7,6 +7,7 @@ namespace Decisao.Core.Api.Infrastructure.Configuration;
 public sealed class AppSettings
 {
     public string DatabaseUrl { get; init; } = "postgres://decisao:decisao@localhost:5432/decisao";
+    public string SyncGeneration { get; init; } = string.Empty;
     public int DatabaseMaxConnections { get; init; } = 20;
     public TimeSpan DatabaseAcquisitionTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
@@ -136,6 +137,7 @@ public sealed class AppSettings
 
         var settings = new AppSettings
         {
+            SyncGeneration = Text("SYNC_GENERATION", "").Trim(),
             DatabaseUrl = Text("DATABASE_URL", "postgres://decisao:decisao@localhost:5432/decisao"),
             DatabaseMaxConnections = (int)Number("DATABASE_MAX_CONNECTIONS", 20),
             DatabaseAcquisitionTimeout = acqTimeout,

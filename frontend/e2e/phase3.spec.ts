@@ -68,7 +68,7 @@ test('PDV: barcode, grid, quantity, cash with change, receipt', async ({ page })
   await expect(page.getByText('TOTAL', { exact: true })).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/receipt.png`, fullPage: true });
   await page.goto(`/print/sales/${id}?format=a4&auto=0`);
-  await expect(page.getByText('Pedido de venda')).toBeVisible();
+  await expect(page.getByText('Pedido de venda', { exact: true })).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/a4.png`, fullPage: true });
 });
 

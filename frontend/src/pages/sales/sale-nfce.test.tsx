@@ -91,6 +91,38 @@ it('reserves only on submit and reuses the request after a lost response', async
     }),
   );
 });
+it('stops reservation retries when numbering needs review', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({
+    issuer: { state: 'SP', stateRegistration: 'test', municipality: '3550308' },
+    certificate: { validUntil: '2099-01-01' },
+    series: [{ model: 65, environment: 'homologation', series: 1, id: 's' }],
+  });
+  const detail = 'Confira as vendas e a numeração do emitente.';
+  const post = vi.spyOn(api, 'post').mockRejectedValue(
+    new ApiError(409, { status: 409, code: 'numbering_review_required', detail }),
+  );
+  mount(
+    <RequestSaleDocument
+      {...props}
+      payments={[{ kind: 'cash' }]}
+      destination="SP"
+      saleId="sale"
+    />,
+  );
+  await vi.waitFor(() => expect(button('Preparar')).toBeTruthy());
+  button('Preparar')!.click();
+  await vi.waitFor(() => expect(host.querySelector('form')).toBeTruthy());
+  const form = host.querySelector('form')!;
+  form.querySelector('select')!.value = 's';
+  for (const el of form.querySelectorAll('input'))
+    el.value = el.name === 'zip' ? '01001000' : 'Teste';
+  form.requestSubmit();
+  await vi.waitFor(() => expect(host.textContent).toContain(detail));
+  expect(form.querySelector('fieldset')?.disabled).toBe(true);
+  form.requestSubmit();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(props.refresh).not.toHaveBeenCalled();
+});
 it('signs without dispatching', async () => {
   const post = vi.spyOn(api, 'post').mockResolvedValue({});
   mount(<SaleDocumentStatus {...props} id="doc" status="requested" issue />);
@@ -103,6 +135,20 @@ it('signs without dispatching', async () => {
       expect.objectContaining({ action: 'sign' }),
     ),
   );
+});
+it('shows a restored reservation warning without signing again or dispatching', async () => {
+  const detail = 'Reserva restaurada. Confira a chave e recupere o XML original.';
+  const post = vi.spyOn(api, 'post').mockRejectedValue(
+    new ApiError(409, { status: 409, code: 'reservation_review_required', detail }),
+  );
+  mount(<SaleDocumentStatus {...props} id="doc" status="requested" issue />);
+  await vi.waitFor(() => expect(button('Assinar')).toBeTruthy());
+  button('Assinar')!.click();
+  await vi.waitFor(() => expect(host.textContent).toContain(detail));
+  expect(button('Assinar')?.disabled).toBe(true);
+  button('Assinar')!.click();
+  expect(button('Enviar')).toBeUndefined();
+  expect(post).toHaveBeenCalledTimes(1);
 });
 it('dispatches only after confirmation and reads the external protocol', async () => {
   vi.spyOn(api, 'get')

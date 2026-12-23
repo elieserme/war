@@ -114,10 +114,10 @@ public sealed class TestApi(WebApplicationFactory<Program> factory, HttpClient c
     public async Task<string> Create(Session session, string path, object body) =>
         (await Post(path, body, session)).Let(r => { r.Expect(201); return r.LocationId(); });
 
-    public async Task<Session> SignUp(string tradeName)
+    public async Task<Session> SignUp(string tradeName, string? cnpj = null)
     {
         var address = Values.Email("owner");
-        var cnpj = Values.Cnpj();
+        cnpj ??= Values.Cnpj();
         var reply = await Post("/v1/auth/signup", Values.SignUpBody(address, cnpj, tradeName));
         return SessionOf(reply.Expect(201), address);
     }
@@ -191,6 +191,9 @@ public static class Values
     public static string Unique() => Guid.NewGuid().ToString("N")[..8];
     public static string Email(string name) => $"{name}+{Unique()}@e2e.test";
     public static string UuidV7() => Guid.CreateVersion7().ToString();
+    public static string NumericCnpj() =>
+        DocumentValidator.CnpjWithDigits(Random.Shared.Next(10_000_000, 100_000_000).ToString() + "0001");
+
     public static string Cnpj() => DocumentValidator.CnpjWithDigits("1" + Unique()[..6].ToUpperInvariant() + "00001");
 
     public static object SignUpBody(string email, string cnpj, string tradeName) => new

@@ -48,7 +48,7 @@ public static class SignedNfce
     {
         var root = Root(store);
         var profile = (await api.GetAsync($"{root}/series/{series}/offline-profile", ct))?.Deserialize<OfflineProfile>(Wire);
-        if (profile == null || profile.StoreId != store || profile.SeriesId != series ||
+        if (profile == null || profile.LastNumber is < 0 or > 999999999 || profile.StoreId != store || profile.SeriesId != series ||
             profile.TerminalId.ToString() != NfceContingency.StationId(db) ||
             profile.Fingerprint != cert.GetCertHashString(HashAlgorithmName.SHA256) || FiscalCertificate.Holder(cert) != profile.Cnpj)
             throw new InvalidOperationException("Confira a série do terminal, o estabelecimento e o certificado A1.");
@@ -77,6 +77,9 @@ public static class SignedNfce
         var setup = new SignedSetup(profile, central, address with { Municipality = profile.Municipality }, day, items.Count);
         db.InTransaction(() =>
         {
+            var previous = Setup(db)?.Profile;
+            if (previous?.SeriesId == series && previous.LastNumber > profile.LastNumber)
+                setup = setup with { Profile = profile with { LastNumber = previous.LastNumber } };
             db.Execute("DELETE FROM meta WHERE key LIKE 'nfce65-item:%'");
             foreach (var item in items)
                 db.SetMeta("nfce65-item:" + item.Key, JsonSerializer.Serialize(item.Value, Wire));
@@ -204,11 +207,15 @@ public static class SignedNfce
         if (job.Str("documentId") != id || job.Str("authorizer") != "SP65" || job.Str("accessKey") != doc.Str("accessKey"))
             throw Mismatch();
         var status = job.Str("status");
+        var authorization = job.Str("protocol");
+        if (authorization.Length > 0 && doc.Str("protocol") is { Length: > 0 } saved && saved != authorization)
+            throw Mismatch();
         if (status == "cancelled")
         {
             var protocol = job.Str("cancelProtocol");
             if (job.Str("cancelStatus") != "cancelled" || protocol.Length is not (15 or 17) ||
                 !protocol.All(char.IsAsciiDigit)) throw Mismatch();
+            if (authorization.Length > 0) doc["protocol"] = authorization;
             doc["cancelProtocol"] = protocol;
             doc.Remove("receipt");
         }
@@ -226,6 +233,7 @@ public static class SignedNfce
                 digest != doc.Str("digest") || data.Str("protocol").Length == 0 ||
                 data.Str("protocol") != job.Str("protocol")) throw Mismatch();
             Render(doc, xml, data.Str("protocol"));
+            doc["protocol"] = authorization;
             doc["authorizedAt"] = job.Str("checkedAt");
         }
         doc["status"] = status switch { "lookup" or "pending" => "pending", "review" => "error",

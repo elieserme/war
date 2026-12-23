@@ -46,24 +46,26 @@ test('edits return to the saved document after a single empty 204 response', asy
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page).not.toHaveURL(/\/auth\//);
 
+  // Vite proxies /api/v1, while direct clients call /v1.
+  const apiPath = (url: string) => new URL(url).pathname.replace(/^\/api(?=\/v1\/)/, '');
   const writes: string[] = [];
   page.on('request', (req) => {
-    if (req.method() === 'PUT') writes.push(new URL(req.url()).pathname);
+    if (req.method() === 'PUT') writes.push(apiPath(req.url()));
   });
   for (const [resource, route, field, body] of documents) {
     await test.step(resource, async () => {
       const id = await create(resource, body);
       const detail = `/${route}/${id}`;
-      const path = `/api/v1/${resource}/${id}`;
+      const path = `/v1/${resource}/${id}`;
       await page.goto(detail + '/edit');
       const notes = 'Alteração em ' + resource;
       await page.locator(field).fill(notes);
-      const response = page.waitForResponse((res) => new URL(res.url()).pathname === path && res.request().method() === 'PUT');
+      const response = page.waitForResponse((res) => apiPath(res.url()) === path && res.request().method() === 'PUT');
       await page.getByRole('button', { name: 'Salvar', exact: true }).click();
       expect((await response).status()).toBe(204);
       await expect(page).toHaveURL(detail);
       expect(writes.filter((url) => url === path)).toHaveLength(1);
-      const saved = await request.get(path, { headers });
+      const saved = await request.get('/api' + path, { headers });
       expect(await saved.json()).toMatchObject({ id, notes });
     });
   }

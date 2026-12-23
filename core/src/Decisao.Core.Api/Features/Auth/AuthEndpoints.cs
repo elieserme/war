@@ -133,7 +133,7 @@ public static partial class AuthEndpoints
         var passwordHash = await hasher.HashAsync(req.User.Password, ct);
         await using (var tx = await db.BeginWriteAsync(cnpj, userId, ct))
         {
-            await InsertCompanyAsync(tx, req.Company, cnpj, taxRegime, null, null, ct);
+            await InsertCompanyAsync(tx, req.Company, cnpj, taxRegime, null, null, settings.SyncGeneration, ct);
 
             await using (var cmd = tx.CreateCommand("""
                 insert into public.custom_user (id, created_at, updated_at, name, email, password_hash, phone, terms_accepted_at)

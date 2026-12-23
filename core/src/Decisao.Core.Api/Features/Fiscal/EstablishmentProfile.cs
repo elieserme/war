@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Decisao.Core.Api.Infrastructure.Configuration;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
@@ -26,6 +27,23 @@ internal static class EstablishmentProfile
             .WithSummary("List store tax rule versions").Produces<TaxRuleView[]>();
         group.MapPost(path + "/tax/rules", FiscalTaxRules.PublishAsync)
             .WithSummary("Publish a store tax rule version").Produces<TaxRuleView>(201);
+        group.MapGet(path + "/homologation/dispatches/{id:guid}", ReadNfceDispatch.ReadAsync)
+            .WithSummary("Read the local status of an SP NFC-e dispatch").Produces<NfceDispatch>();
+        group.MapPost(path + "/homologation/dispatches/{id:guid}", QueueNfce.EnqueueAsync)
+            .WithSummary("Queue an SP NFC-e for homologation").Produces<NfceDispatch>(202).Produces<NfceDispatch>();
+        group.MapGet(path + "/homologation/dispatches/{id:guid}/receipt", ReadNfceReceipt.ReadAsync)
+            .WithSummary("Read the signed receipt for an authorized SP NFC-e").Produces<NfceReceipt>();
+        group.MapPost(path + "/simulation/documents/{id:guid}/events", SignNfce.SignAsync)
+            .WithSummary("Sign a local SP NFC-e in homologation").Produces<SimulationDocument>();
+        group.MapPost(path + "/simulation/documents", RequestNfce.CreateAsync)
+            .WithSummary("Reserve a central SP NFC-e number and capture the local document in homologation")
+            .Produces<SimulationDocument>(201).Produces<SimulationDocument>();
+        group.MapGet(path + "/simulation/documents", SimulationDocuments.ListAsync)
+            .WithSummary("List the latest local fiscal documents for a store").Produces<SimulationDocument[]>();
+        group.MapGet(path + "/simulation/documents/{id:guid}/xml", SimulationDocuments.XmlAsync)
+            .WithSummary("Download the signed local fiscal XML").Produces<byte[]>(200, "application/xml");
+        group.MapGet(path + "/homologation/nfce/issues", NfceIssues.ReadAsync)
+            .WithSummary("List SP NFC-e homologation issues for a store").Produces<NfceIssuePage>();
         group.MapPost(path + "/homologation/nfce/contingencies", NfceContingency.AcceptAsync)
             .WithSummary("Validate and archive a signed SP NFC-e contingency in homologation")
             .Produces<ContingencyReceipt>(201).Produces<ContingencyReceipt>();
@@ -86,7 +104,7 @@ internal static class EstablishmentProfile
     }
 
     private static async Task<IResult> SaveAsync(Guid storeId, IssuerInput input, HttpContext ctx, DbSession db,
-        CancellationToken ct)
+        AppSettings settings, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "fiscal.manage", ct);
         caller.RequireStoreAccess(storeId);
@@ -116,8 +134,8 @@ internal static class EstablishmentProfile
         var create = input.Revision == 0;
         await using var cmd = tx.CreateCommand(create ? """
             insert into fiscal_issuer (tenant_id, company_uuid, id, cnpj, state, municipality, regime, revision,
-                state_registration, municipal_registration, service_provider)
-            values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+                state_registration, municipal_registration, service_provider, sync_generation)
+            values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
             on conflict (tenant_id,company_uuid,id) do nothing
             """ : """
             update fiscal_issuer set state = $5, municipality = $6, regime = $7, revision = $8,
@@ -134,6 +152,7 @@ internal static class EstablishmentProfile
         cmd.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)issuer.StateRegistration ?? DBNull.Value);
         cmd.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)issuer.MunicipalRegistration ?? DBNull.Value);
         cmd.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)issuer.ServiceProvider ?? DBNull.Value);
+        if (create) cmd.Parameters.AddWithValue(settings.SyncGeneration);
         if (await cmd.ExecuteNonQueryAsync(ct) != 1) throw Stale();
         await tx.AuditAsync("FiscalIssuer", storeId, create ? AuditRevType.Create : AuditRevType.Update,
             JsonSerializer.Serialize(issuer, AppJsonContext.Default.IssuerView), ct);

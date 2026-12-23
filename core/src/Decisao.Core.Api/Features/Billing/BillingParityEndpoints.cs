@@ -707,7 +707,7 @@ public static partial class BillingParityEndpoints
         await using (var cmd = new NpgsqlCommand($"""
             select {InvoiceSelectColumns}
             from invoice
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and status = 'open'
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and status = 'open' and not annual_seat
             order by due_at asc, number asc
             for update
             """, conn, tx))
@@ -865,7 +865,7 @@ public static partial class BillingParityEndpoints
             select period_start, period_end, plan_id
             from invoice
             where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1
-              and status = 'paid'
+              and status = 'paid' and not annual_seat
               and period_start <= $2
               and ($3::timestamptz is null or period_end > $3::timestamptz)
             order by period_start asc
@@ -901,7 +901,7 @@ public static partial class BillingParityEndpoints
         await using (var dueCmd = new NpgsqlCommand("""
             select min(due_at)
             from invoice
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and status = 'open'
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and status = 'open' and not annual_seat
             """, conn, tx))
         {
             dueCmd.Parameters.AddWithValue(sub.CompanyId);
@@ -1737,6 +1737,22 @@ public static partial class BillingParityEndpoints
             throw ProblemException.NotFound("Assinatura");
 
         var plan = await LoadPlanByIdAsync(conn, null, sub.PlanId, ct) ?? throw ProblemException.NotFound("Plano");
+        if (plan.MaxUsers is int included)
+        {
+            await using var seats = new NpgsqlCommand("""
+                select coalesce(sum(a.quantity),0) from seat_addon a join annual_seat_cycle c
+                    on (c.tenant_id,c.company_uuid,c.id)=(a.tenant_id,a.company_uuid,a.cycle_id)
+                where a.tenant_id=public.core_tenant($1) and c.starts_on <= $2 and c.ends_on > $2
+                    and not exists (
+                        select 1 from invoice i where i.tenant_id=a.tenant_id and i.company_uuid=a.company_uuid
+                            and i.id=a.invoice_id and i.status in ('refunded','void'))
+                    and a.deleted_at is null and c.deleted_at is null
+                """, conn);
+            seats.Parameters.AddWithValue(companyId);
+            seats.Parameters.AddWithValue(BusinessDate.At(now));
+            var extra = (long)(await seats.ExecuteScalarAsync(ct))!;
+            plan = plan with { MaxUsers = (int)Math.Min(int.MaxValue, included + extra) };
+        }
         var nextPlan = sub.NextPlanId.HasValue ? await LoadPlanByIdAsync(conn, null, sub.NextPlanId.Value, ct) : null;
         var (users, stores) = await LoadUsageCountsAsync(conn, null, companyId, now, ct);
 

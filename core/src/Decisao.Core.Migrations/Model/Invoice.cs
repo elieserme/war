@@ -34,6 +34,7 @@ internal static partial class Schema
         table.Property<DateTimeOffset?>("read_only_sent_at").HasColumnType("timestamp with time zone");
         table.Property<DateTimeOffset>("created_at").HasColumnType("timestamp with time zone").IsRequired();
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
+        table.Property<bool>("annual_seat").HasDefaultValue(false);
         table.HasKey("id").HasName("pk_invoice");
         table.ToTable(t => t.HasCheckConstraint("ck_invoice_amounts", "((amount >= (0)::numeric) AND (discount >= (0)::numeric) AND (credit_applied >= (0)::numeric) AND (total >= (0)::numeric) AND (refunded >= (0)::numeric))"));
         table.ToTable(t => t.HasCheckConstraint("ck_invoice_status", "((status)::text = ANY (ARRAY[('open'::character varying)::text, ('paid'::character varying)::text, ('void'::character varying)::text, ('refunded'::character varying)::text]))"));
@@ -42,7 +43,7 @@ internal static partial class Schema
         table.HasIndex(new[] { "plan_id" }, "ix_invoice_plan_id");
         table.HasIndex(new[] { "status", "due_at" }, "ix_invoice_status");
         table.HasIndex(new[] { "number" }, "uq_invoice_number").IsUnique();
-        table.HasIndex(new[] { "company_id", "period_start" }, "uq_invoice_period").IsUnique().HasFilter("(status)::text = ANY (ARRAY[('open'::character varying)::text, ('paid'::character varying)::text])");
+        table.HasIndex(new[] { "company_id", "period_start" }, "uq_invoice_period").IsUnique().HasFilter("not annual_seat and (status)::text = ANY (ARRAY[('open'::character varying)::text, ('paid'::character varying)::text])");
         table.HasIndex(new[] { "company_uuid", "company_id" }, "ix_invoice_scope");
         table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();
         table.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_invoice_tenant_company");

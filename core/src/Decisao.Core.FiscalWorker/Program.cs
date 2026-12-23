@@ -38,6 +38,30 @@ internalGroup.MapGet("/health", () =>
 internalGroup.MapPost("/nfe/status", (SefazStatusRequest req, UnimakeNfeService service) =>
     Results.Ok(service.CheckStatus(req)));
 
+if (app.Environment.IsDevelopment() && Environment.GetEnvironmentVariable("FISCAL_SIMULATOR") is "accept" or "lose-response")
+{
+    var simulator = new SimulatedNfceAuthority();
+    var loseResponse = Environment.GetEnvironmentVariable("FISCAL_SIMULATOR") == "lose-response";
+    internalGroup.MapPost("/nfce/simulation/cancel", (SimulatedCancellation request) =>
+        simulator.Cancel(request.Job, request.Protocol) is { } result
+            ? Results.Ok(result) : Results.Conflict());
+    internalGroup.MapPost("/nfce/simulation", (Decisao.Core.Signing.SimulationJob job) =>
+    {
+        var reply = simulator.Exchange(job, Environment.GetEnvironmentVariable("FISCAL_A1_KEY"));
+        if (loseResponse && job.Document != null && reply.Code == "100")
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        return Results.Ok(reply);
+    });
+}
+
+internalGroup.MapPost("/nfce/certificate", (Decisao.Core.Signing.CertificateCheck check) =>
+    Results.Ok(FiscalTrust.Check(check, Environment.GetEnvironmentVariable("FISCAL_A1_ROOTS_FILE"),
+        Environment.GetEnvironmentVariable("FISCAL_A1_CRL_DIRECTORY"))));
+
+internalGroup.MapPost("/nfce/sign", (Decisao.Core.Signing.SigningJob job) =>
+    Results.Ok(LocalNfceSigner.Sign(job, Environment.GetEnvironmentVariable("FISCAL_A1_KEY"),
+        Environment.GetEnvironmentVariable("FISCAL_A1_ROOTS_FILE"), Environment.GetEnvironmentVariable("FISCAL_A1_CRL_DIRECTORY"))));
+
 internalGroup.MapPost("/nfe/emit", (EmitNfeRequest req, UnimakeNfeService service) =>
     Results.Ok(service.Emit(req)));
 
@@ -54,3 +78,5 @@ internalGroup.MapPost("/nfse/city", (CityQuery req) => Results.Ok(MunicipalNfse.
 internalGroup.MapPost("/nfse/execute", MunicipalNfse.SendAsync);
 
 app.Run();
+
+internal sealed record SimulatedCancellation(Decisao.Core.Signing.SimulationJob Job, string Protocol);

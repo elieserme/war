@@ -30,6 +30,7 @@ using Decisao.Core.Api.Infrastructure.Storage;
 using Npgsql;
 using Scalar.AspNetCore;
 
+var fiscalCommand = args.Length > 0 && args[0] is "simulate-nfce" or "check-nfce-reservation" or "check-fiscal-key" or "rotate-fiscal-key";
 var isSeedDemo = args.Length > 0 && args[0] == CliCommands.SeedDemoName;
 var isPlatformOperator = args.Length > 0 && args[0] == CliCommands.PlatformOperatorName;
 CliCommands.DemoOptions? demoOptions = null;
@@ -50,7 +51,7 @@ if (isSeedDemo)
 
 var settings = AppSettings.FromEnvironment();
 
-var builder = WebApplication.CreateSlimBuilder(isSeedDemo || isPlatformOperator ? [] : args);
+var builder = WebApplication.CreateSlimBuilder(isSeedDemo || isPlatformOperator || fiscalCommand ? [] : args);
 
 builder.Logging.SetMinimumLevel(settings.LogLevel switch
 {
@@ -188,6 +189,52 @@ builder.Services.AddHttpClient(FiscalWorkerClient.HealthClientName, client =>
 }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
 var app = builder.Build();
+
+if (fiscalCommand)
+{
+    var reservation = args[0] == "check-nfce-reservation";
+    Guid documentId = default;
+    if (!app.Environment.IsDevelopment() || Environment.GetEnvironmentVariable("FISCAL_SIMULATOR") != "true" ||
+        args.Length != (reservation ? 3 : 2) || (reservation && !Guid.TryParse(args[2], out documentId)) ||
+        !Guid.TryParse(args[1], out var storeId) || !Console.IsInputRedirected)
+    {
+        Console.Error.WriteLine($"{args[0]} requires Development, FISCAL_SIMULATOR=true, a store UUID{(reservation ? " and a document UUID" : "")} and a test token on stdin.");
+        Environment.ExitCode = 2;
+        return;
+    }
+
+    try
+    {
+        var context = new DefaultHttpContext { RequestServices = app.Services };
+        context.Request.Headers.Authorization = "Bearer " + await Console.In.ReadLineAsync();
+        var caller = await AuthHelpers.AuthenticateAsync(context);
+        var db = app.Services.GetRequiredService<DbSession>();
+        if (reservation)
+        {
+            Console.WriteLine(await SignNfce.CheckReservationAsync(caller, storeId, documentId, db, settings,
+                app.Services.GetRequiredService<FiscalWorkerClient>(), CancellationToken.None));
+            return;
+        }
+        if (args[0] != "simulate-nfce")
+        {
+            var replacement = args[0] == "rotate-fiscal-key"
+                ? Environment.GetEnvironmentVariable("FISCAL_A1_NEXT_KEY") ?? "" : null;
+            var count = await new FiscalKeyRehearsal(db).RunAsync(caller, storeId, settings.FiscalA1Key,
+                replacement, CancellationToken.None);
+            Console.WriteLine($"records={count}");
+            return;
+        }
+        var processor = new SimulateNfceDispatch(db,
+            app.Services.GetRequiredService<FiscalWorkerClient>(), settings);
+        Console.WriteLine(await processor.ProcessNextAsync(caller, storeId, CancellationToken.None));
+    }
+    catch (ProblemException ex)
+    {
+        Console.Error.WriteLine(ex.Code);
+        Environment.ExitCode = 1;
+    }
+    return;
+}
 
 await PermissionCatalog.SyncPermissionsAsync(
     app.Services.GetRequiredService<DbSession>(),

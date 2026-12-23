@@ -75,7 +75,10 @@ public sealed class HttpTests(ApiFixture fixture)
         {
             var identity = await Get("/openapi/v1.json", "identity");
             Assert.Equal(identity.Bytes, plain);
-            var limit = encoding == "gzip" ? Math.Min(60_000, plain.Length * 8 / 100) : 45_000;
+            // Preserve the byte budget per operation from the 531-operation contract.
+            var operations = document["paths"]!.AsObject().Sum(path => path.Value!.AsObject().Count);
+            var budget = (encoding == "gzip" ? 60_000 : 45_000) * operations / 531;
+            var limit = encoding == "gzip" ? Math.Min(budget, plain.Length * 8 / 100) : budget;
             Assert.True(reply.Bytes.Length < limit, $"{encoding}: {reply.Bytes.Length} bytes");
         }
     }

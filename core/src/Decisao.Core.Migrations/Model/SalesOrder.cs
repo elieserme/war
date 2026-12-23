@@ -48,6 +48,7 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
+        table.Property<decimal>("returned_amount").HasColumnType("numeric(15,2)").HasDefaultValue(0m);
         table.HasKey("company_uuid", "id").HasName("pk_sales_order");
         table.ToTable(t => t.HasCheckConstraint("ck_sales_order_status", "(status in ('draft', 'quote', 'confirmed', 'completed', 'cancelled', 'expired'))"));
         table.Property<bool>("late_entry").HasColumnType("boolean").IsRequired().HasDefaultValueSql("FALSE");

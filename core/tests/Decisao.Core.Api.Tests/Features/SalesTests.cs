@@ -9,7 +9,7 @@ namespace Decisao.Core.Api.Tests.Features;
 
 /// <summary>Sales, their stock and money, and the cash sessions (04 §8, §11.1, §11.3, §11.6)</summary>
 [Collection("api")]
-public sealed class SalesTests(ApiFixture fixture)
+public sealed partial class SalesTests(ApiFixture fixture)
 {
     private TestApi Api => fixture.Api;
 

@@ -1,3 +1,4 @@
+using Decisao.Core.Signing;
 using Decisao.Core.Municipal;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -83,6 +84,25 @@ namespace Decisao.Core.Api.Infrastructure.Serialization;
 [JsonSerializable(typeof(FiscalSeriesView))]
 [JsonSerializable(typeof(SeriesGap))]
 [JsonSerializable(typeof(SeriesGapPage))]
+[JsonSerializable(typeof(NfceDispatch))]
+[JsonSerializable(typeof(NfceReceipt))]
+[JsonSerializable(typeof(NfceIssue))]
+[JsonSerializable(typeof(NfceIssuePage))]
+[JsonSerializable(typeof(SimulationJob))]
+[JsonSerializable(typeof(SimulationReply))]
+[JsonSerializable(typeof(CertificateCheck))]
+[JsonSerializable(typeof(CertificateVerdict))]
+[JsonSerializable(typeof(SigningJob))]
+[JsonSerializable(typeof(SigningResult))]
+[JsonSerializable(typeof(SignEvent))]
+[JsonSerializable(typeof(NfceRequest))]
+[JsonSerializable(typeof(NfceLayout))]
+[JsonSerializable(typeof(NfceSnapshot))]
+[JsonSerializable(typeof(TerminalIssuer))]
+[JsonSerializable(typeof(ContingencySale))]
+[JsonSerializable(typeof(ContingencyTender))]
+[JsonSerializable(typeof(SimulationDocument))]
+[JsonSerializable(typeof(SimulationDocument[]))]
 [JsonSerializable(typeof(OfflineProfileView))]
 [JsonSerializable(typeof(FiscalSettingsResponse))]
 [JsonSerializable(typeof(FiscalCertificateSummary))]

@@ -157,8 +157,8 @@ export function SubscriptionBanner() {
     gcTime: 0,
     refetchInterval: query => query.state.error instanceof ApiError && query.state.error.status === 404 ? false : 60_000,
   });
-  const { data } = useSubscription(access.error instanceof ApiError && access.error.status === 404);
-  const banner = access.data ? monthlyBanner(access.data) : bannerOf(data);
+  const { data } = useSubscription();
+  const banner = (access.data && monthlyBanner(access.data)) || bannerOf(data);
   if (!banner) return null;
   return (
     <Alert

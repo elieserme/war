@@ -49,6 +49,26 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
     /// <summary>The last pull that reached the API (UTC, ISO), or "".</summary>
     public string SyncedAt() => db.Scalar("SELECT synced_at FROM sync_state WHERE entity = $e", "e", CursorKey) ?? "";
 
+    const string ResetSales = "sync_reset_sales";
+
+    // The stock page can precede the sale that already consumed it. Wait for the last page,
+    // including when a restart interrupted the reload, and only replay the original local sales.
+    void RestorePendingStock()
+    {
+        var ids = db.GetMeta(ResetSales);
+        if (ids.Length == 0) return;
+        var sales = db.Rows("""
+            SELECT store_id, json FROM sales_order
+            WHERE id IN (SELECT value FROM json_each($ids))
+              AND id IN (SELECT entity_id FROM outbox WHERE kind = 'sales_order' AND status <> 'sent')
+              AND json_extract(json, '$.provisional') = 1
+            """, r => (Store: r.GetString(0), Sale: Json.Parse(r.GetString(1))), "ids", ids);
+        foreach (var (store, sale) in sales)
+            SaleStore.TakeStock(db, (sale.Array("items") ?? []).Select(item =>
+                (item.Str("productId"), SaleMath.ParseQuantity(item.Str("quantity")))), store);
+        db.DeleteMeta(ResetSales);
+    }
+
     int ApplyPage(JsonObject page) => db.InTransaction(() =>
     {
         var writer = new MirrorWriter(db);
@@ -64,6 +84,7 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
             else if (change?["data"] is JsonObject data && writer.Upsert(entity, data))
                 applied++;
         }
+        if (!page.Bool("more")) RestorePendingStock();
         // The cursor goes with the rows it read: a page is applied whole or not at all
         db.Execute("INSERT INTO sync_state (entity, cursor, synced_at) VALUES ($e, $c, $at) " +
             "ON CONFLICT (entity) DO UPDATE SET cursor = excluded.cursor, synced_at = excluded.synced_at",
@@ -107,6 +128,8 @@ public sealed class SyncEngine(LocalDb db, ApiClient api)
                 reset = true;
                 db.InTransaction(() =>
                 {
+                    db.SetMeta(ResetSales, db.Scalar(
+                        "SELECT json_group_array(entity_id) FROM outbox WHERE kind = 'sales_order' AND status <> 'sent'") ?? "[]");
                     Mirrors.Clear(db);
                     db.Execute("DELETE FROM sync_state WHERE entity = $e", "e", CursorKey);
                 });

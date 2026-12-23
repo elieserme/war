@@ -10,6 +10,7 @@ import type { SeatQuote } from './annual-seats';
 
 const labels = {
   paid: 'Paga',
+  void: 'Cancelada',
   open: 'Em aberto',
   no_charge: 'Sem cobrança',
   refunded: 'Reembolsada',

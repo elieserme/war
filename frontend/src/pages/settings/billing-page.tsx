@@ -380,6 +380,7 @@ export function BillingPage() {
 
 function AnnualBillingPage() {
   const { company, user } = useAuth();
+  const billingCache = useQueryClient();
   const [revision, setRevision] = useState(0);
   const scope = JSON.stringify([company?.id, user?.id, revision]);
   const quote = useQuery({
@@ -393,26 +394,19 @@ function AnnualBillingPage() {
     retry: false,
     gcTime: 0,
   });
-  if (quote.error instanceof ApiError && quote.error.status === 404)
-    return (
-      <>
-        <RefundReviews key={scope} scope={scope} />
-        <PlanBillingPage />
-      </>
-    );
+  const unavailable =
+    quote.error instanceof ApiError && quote.error.code === 'annual_cycle_unavailable';
+  const missing = quote.error instanceof ApiError && quote.error.status === 404;
   return (
     <>
-      <PageToolbar description="Vagas adicionais da assinatura anual." />
+      <PlanBillingPage />
       <RefundReviews key={scope} scope={scope} />
       {quote.isLoading && <Skeleton className="h-48 w-full" />}
-      {quote.isError && (
+      {quote.isError && !missing && !unavailable && (
         <FormAlert
           message={
             quote.error instanceof ApiError && quote.error.status === 403
               ? 'A contratação de vagas exige propriedade ativa em todas as empresas e acesso pela pagadora.'
-              : quote.error instanceof ApiError &&
-            quote.error.code === 'annual_cycle_unavailable'
-              ? 'Não há um ciclo anual ativo para esta empresa pagadora.'
               : errorMessage(quote.error)
           }
         />
@@ -422,21 +416,23 @@ function AnnualBillingPage() {
           key={JSON.stringify([company?.id, user?.id])}
           storageKey={JSON.stringify(['annual-seat-order', company?.id, user?.id])}
           initial={quote.data}
-          onConfirmed={() => setRevision((value) => value + 1)}
+          onConfirmed={() => {
+            setRevision((value) => value + 1);
+            billingCache.invalidateQueries({ queryKey: ['subscription', company?.id] });
+            billingCache.invalidateQueries({ queryKey: ['billing-invoices'] });
+          }}
           payer={company?.tradeName ?? ''}
         />
       )}
-      {(quote.isSuccess ||
-        (quote.error instanceof ApiError &&
-          quote.error.code === 'annual_cycle_unavailable')) && (
-        <AnnualSeatHistory key={scope} scope={scope} />
+      {(quote.isSuccess || unavailable) && (
+        <AnnualSeatHistory key={`history-${scope}`} scope={scope} />
       )}
     </>
   );
 }
 
 function PlanBillingPage() {
-  const { can } = useAuth();
+  const { can, company } = useAuth();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const subscription = useSubscription();
@@ -466,7 +462,7 @@ function PlanBillingPage() {
         const next = await api.put<Subscription>('/billing/subscription/plan', {
           planId: plan.id,
         });
-        queryClient.setQueryData(['subscription'], next);
+        queryClient.setQueryData(['subscription', company?.id], next);
         queryClient.invalidateQueries({ queryKey: ['billing-invoices'] });
         toast.success(
           back

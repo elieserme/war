@@ -18,7 +18,10 @@ test('payable: a title in two installments, the first paid with interest, the pa
   await page.getByLabel('Valor 1').fill('600');
   await page.getByRole('button', { name: 'Parcela', exact: true }).click();
   await expect(page.getByLabel('Valor 2')).toHaveValue('400,00');
-  await page.getByLabel('Vencimento 2').fill('2026-12-10');
+  const firstDue = await page.getByLabel('Vencimento 1').inputValue();
+  const nextDue = new Date(firstDue + 'T00:00:00Z');
+  nextDue.setUTCDate(nextDue.getUTCDate() + 1);
+  await page.getByLabel('Vencimento 2').fill(nextDue.toISOString().slice(0, 10));
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/title-form.png`, fullPage: true });
   await page.getByRole('button', { name: 'Criar título' }).click();
   await expect(page.locator('h1')).toContainText('Em aberto');
@@ -58,7 +61,7 @@ test('cash: supply, withdrawal and close with the amount counted', async ({ page
   // FILIAL CENTRO: the PDV test uses the cash of MATRIZ at the same time
   await page.getByRole('button', { name: 'Loja', exact: true }).click();
   await page.getByRole('menuitem', { name: 'FILIAL CENTRO' }).click();
-  await expect(page.getByText(/Caixa aberto desde|O caixa da loja está fechado/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Loja', exact: true })).toContainText('FILIAL CENTRO');
   await expect(page.getByText(/Caixa aberto desde|O caixa da loja está fechado/)).toBeVisible();
   if (await page.getByRole('button', { name: 'Abrir caixa' }).isVisible()) {
     await page.getByRole('button', { name: 'Abrir caixa' }).click();

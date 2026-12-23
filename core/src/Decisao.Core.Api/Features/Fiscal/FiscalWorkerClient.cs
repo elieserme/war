@@ -1,3 +1,4 @@
+using Decisao.Core.Signing;
 using Decisao.Core.Municipal;
 using System.Diagnostics;
 using System.Net.Http.Json;
@@ -83,6 +84,18 @@ public sealed class FiscalWorkerClient
             AppJsonContext.Default.WorkerSefazStatusResponse,
             "CheckSefazStatus",
             ct);
+
+    public Task<SimulationReply> SimulateAsync(SimulationJob job, CancellationToken ct) =>
+        PostJsonAsync("/internal/nfce/simulation", job, AppJsonContext.Default.SimulationJob,
+            AppJsonContext.Default.SimulationReply, "SimulateNfce", ct);
+
+    public Task<CertificateVerdict> CheckCertificateAsync(CertificateCheck check, CancellationToken ct) =>
+        PostJsonAsync("/internal/nfce/certificate", check, AppJsonContext.Default.CertificateCheck,
+            AppJsonContext.Default.CertificateVerdict, "CheckCertificate", ct);
+
+    public Task<SigningResult> SignAsync(SigningJob job, CancellationToken ct) =>
+        PostJsonAsync("/internal/nfce/sign", job, AppJsonContext.Default.SigningJob,
+            AppJsonContext.Default.SigningResult, "SignNfce", ct);
 
     public Task<WorkerEmitNfeResponse> EmitNfeAsync(WorkerEmitNfeRequest payload, CancellationToken ct = default) =>
         PostJsonAsync(

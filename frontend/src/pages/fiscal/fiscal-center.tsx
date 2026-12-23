@@ -24,8 +24,10 @@ type Doc = {
   model: string;
   status: string;
   createdAt: string;
-  digest?: string;
+  digest?: string | null;
   saleId: string;
+  series?: number;
+  number?: number;
 };
 type Job = {
   documentId: string;
@@ -39,6 +41,14 @@ type Job = {
   accessKey: string;
   canRecheck: boolean;
 };
+type Issue = Pick<Job, 'documentId' | 'accessKey' | 'status' | 'canRecheck'> & {
+  saleId: string;
+  code: string | null;
+  attempts: number;
+  cancelStatus: string | null;
+  cancelCode: string | null;
+  cancelAttempts: number;
+};
 type Device = {
   id: string;
   name: string;
@@ -49,6 +59,7 @@ type Device = {
 };
 const labels: Record<string, string> = {
   pending: 'Pendente',
+  requested: 'Solicitada',
   authorized: 'Autorizada',
   cancelled: 'Cancelada',
   lookup: 'Em consulta',
@@ -140,7 +151,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
   const profile = useRead<Profile>(scope, base);
   const docs = useRead<Doc[]>(scope, docsPath, tab === 0);
   const cursor = after ? '?after=' + encodeURIComponent(after) : '';
-  const issues = useRead<{ items: Job[]; next?: string }>(
+  const issues = useRead<{ items: Issue[]; next: string | null }>(
     scope,
     base + '/homologation/nfce/issues' + cursor,
     tab === 1,
@@ -361,8 +372,14 @@ function Center({ scope, base }: { scope: string; base: string }) {
       >
         {tab === 0 && (
           <div>
-            Últimos 100 documentos · Estado local da simulação. Selecione para
-            consultar o envio.
+            Últimos 100 documentos · A validação local não confirma autorização
+            pela SEFAZ. Selecione um documento para consultar o envio.
+          </div>
+        )}
+        {tab === 1 && (
+          <div>
+            Consultas, revisões, rejeições e cancelamentos em aberto. Notas
+            validadas localmente ou aguardando o primeiro envio ficam fora da lista.
           </div>
         )}
         {tab === 2 && (
@@ -424,7 +441,11 @@ function Center({ scope, base }: { scope: string; base: string }) {
                 className="text-left hover:underline"
                 onClick={() => select(d.id)}
               >
-                {d.model} · {status(d.status)} ·{' '}
+                {d.model === '65' ? 'NFC-e' : d.model}
+                {d.series != null && d.number != null &&
+                  ` · Série ${d.series} · Nº ${d.number}`}
+                {' · '}
+                {d.status === 'validated' ? 'Validado localmente' : status(d.status)} ·{' '}
                 {new Date(d.createdAt).toLocaleString('pt-BR')}
                 <br />
                 Venda {d.saleId}
@@ -443,12 +464,14 @@ function Center({ scope, base }: { scope: string; base: string }) {
                 className="break-all text-left hover:underline"
                 onClick={() => select(j.documentId)}
               >
-                {j.accessKey} · {status(j.status)} {j.code}
+                {j.accessKey} · {status(j.status)} {j.code} · Tentativas de envio e consulta: {j.attempts}
                 {j.cancelStatus &&
                   ' · Cancelamento ' +
                     status(j.cancelStatus) +
                     ' ' +
-                    (j.cancelCode ?? '')}
+                    (j.cancelCode ?? '') +
+                    ' · Tentativas de cancelamento: ' +
+                    j.cancelAttempts}
               </button>
             </div>
           ))}
@@ -489,9 +512,13 @@ function Center({ scope, base }: { scope: string; base: string }) {
                 : 'Sem contato'}
             </div>
           ))}
-        {((tab === 0 && docs.data?.length === 0) ||
-          (tab === 1 && issues.data?.items.length === 0) ||
-          (tab === 3 && devices.data?.length === 0)) && (
+        {tab === 1 && issues.data?.items.length === 0 && (
+          <div>Nenhuma pendência de NFC-e nesta página.</div>
+        )}
+        {tab === 0 && docs.data?.length === 0 && (
+          <div>Nenhum documento local registrado nesta loja.</div>
+        )}
+        {tab === 3 && devices.data?.length === 0 && (
           <div>Nenhum registro nesta página.</div>
         )}
         {tab === 2 &&

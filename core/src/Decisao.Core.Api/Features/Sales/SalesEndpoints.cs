@@ -17,7 +17,7 @@ namespace Decisao.Core.Api.Features.Sales;
 /// Port of api/internal/sales/sales.go + charges.go: SalesOrder (/v1/sales-orders), quotes, stock reservations,
 /// POS completion with financial postings & receivables, discount approvals, cancellation, and duplication.
 /// </summary>
-public static class SalesEndpoints
+public static partial class SalesEndpoints
 {
     public const int CancelWindowDays = 7;
 
@@ -59,6 +59,7 @@ public static class SalesEndpoints
             new("otherAmount", "other_amount", ColumnKind.Decimal, DecimalScale: 2, MinValue: 0m, DefaultValue: 0m),
             new("total", "total", ColumnKind.Decimal, Mode: FieldMode.ReadOnly, DecimalScale: 2, DefaultValue: 0m),
             new("totalCost", "total_cost", ColumnKind.Decimal, Mode: FieldMode.ReadOnly, DecimalScale: 2, DefaultValue: 0m, ReadPermission: ProductsEndpoints.ViewCostPermission),
+            new("returnedAmount", "returned_amount", ColumnKind.Decimal, Mode: FieldMode.ReadOnly, DecimalScale: 2, DefaultValue: 0m),
             new("paidAmount", "paid_amount", ColumnKind.Decimal, Mode: FieldMode.ReadOnly, DecimalScale: 2, DefaultValue: 0m),
             new("changeAmount", "change_amount", ColumnKind.Decimal, Mode: FieldMode.ReadOnly, DecimalScale: 2, DefaultValue: 0m),
             new("shippingAddress", "shipping_address", ColumnKind.Json),
@@ -82,6 +83,7 @@ public static class SalesEndpoints
                 new("description", "description", ColumnKind.Text, MaxLength: 255),
                 new("unitCode", "unit_code", ColumnKind.Text, Mode: FieldMode.ReadOnly),
                 new("quantity", "quantity", ColumnKind.Decimal, Required: true, DecimalScale: 4, MinValue: 0.0001m),
+                new("returnedQuantity", "returned_quantity", ColumnKind.Decimal, Mode: FieldMode.ReadOnly, DecimalScale: 4, DefaultValue: 0m),
                 new("unitPrice", "unit_price", ColumnKind.Decimal, DecimalScale: 2, MinValue: 0m),
                 new("discountPercent", "discount_percent", ColumnKind.Decimal, DecimalScale: 4, MinValue: 0m, MaxValue: 100m, DefaultValue: 0m),
                 new("discountAmount", "discount_amount", ColumnKind.Decimal, DecimalScale: 2, MinValue: 0m, DefaultValue: 0m),
@@ -132,6 +134,10 @@ public static class SalesEndpoints
             .WithTags("SalesOrders")
             .WithSummary("Duplicate an existing sales order as a fresh draft");
 
+        routes.MapGet("/v1/sales-orders/{id:guid}/returns", ReturnsAsync)
+            .WithSummary("Read the sale refund history").Produces<JsonArray>();
+        routes.MapPost("/v1/sales-orders/{id:guid}/returns", ReturnAsync)
+            .WithSummary("Return sold items and refund from the open cash session").Produces<JsonObject>(201).Produces<JsonObject>();
         routes.MapCrudResource("/v1/sales-orders", OrderSpec, "SalesOrders");
     }
 
@@ -675,6 +681,8 @@ public static class SalesEndpoints
         await using var tx = await db.BeginWriteAsync(caller, ct);
         var existing = await FindVisibleForUpdateAsync(tx, caller, id, ct);
 
+        if (existing.GetDecimal("returnedAmount") > 0)
+            throw ProblemException.Conflict("sale_returned", "Venda com devoluções não pode ser cancelada.");
         var order = existing.Clone();
         var status = order.GetString("status") ?? string.Empty;
         var warehouseId = order.GetGuid("warehouseId")!.Value;
@@ -866,6 +874,7 @@ public static class SalesEndpoints
         clone.Set("completedAt", null);
         clone.Set("cancelledAt", null);
         clone.Set("cancelReason", null);
+        clone.Set("returnedAmount", 0m);
         clone.Set("paidAmount", 0m);
         clone.Set("changeAmount", 0m);
         clone.Set("offlineAt", null);
@@ -878,6 +887,7 @@ public static class SalesEndpoints
             item.Id = null;
             item.Set(itemSpec, "unitPrice", null);
             item.Set(itemSpec, "unitCost", 0m);
+            item.Set(itemSpec, "returnedQuantity", 0m);
             item.Set(itemSpec, "description", null);
             if (item.Get(itemSpec, "discountPercent") is decimal dp && dp > 0m)
                 item.Set(itemSpec, "discountAmount", 0m);

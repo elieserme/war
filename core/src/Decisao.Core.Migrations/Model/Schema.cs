@@ -48,6 +48,7 @@ internal static partial class Schema
         MembershipRole(model);
         MembershipStore(model);
         InventoryCount(model);
+        ClientFlows(model);
         PurchaseOrder(model);
         StockTransfer(model);
         ProductImage(model);
@@ -82,6 +83,8 @@ internal static partial class Schema
         FiscalSeries(model);
         FiscalTaxRule(model);
         NfceContingency(model);
+        NfceDispatch(model);
+        NfceSignature(model);
         StoreCertificate(model);
         ServiceOrderQuestion(model);
         ServiceOrderAnswer(model);

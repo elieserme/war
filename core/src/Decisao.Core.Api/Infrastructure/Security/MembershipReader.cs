@@ -100,7 +100,7 @@ public static class MembershipReader
         string companyId,
         Guid membershipId,
         CancellationToken ct,
-        NpgsqlTransaction? tx = null, Guid? sessionId = null)
+        NpgsqlTransaction? tx = null, Guid? sessionId = null, int graceDays = 7)
     {
         var active = false;
         var readOnly = false;
@@ -114,7 +114,10 @@ public static class MembershipReader
 
         var cmdStatus = new NpgsqlBatchCommand("""
             select m.status = 'active' and c.status = 'active' and u.blocked_at is null,
-                   coalesce((select s.status = 'read_only' from public.subscription s where s.tenant_id = m.tenant_id), false),
+                   coalesce((select s.status = 'read_only' or exists (
+                       select 1 from invoice i where i.tenant_id=m.tenant_id and i.company_uuid=s.company_uuid
+                       and not i.annual_seat and i.status='open' and i.due_at + $4 * interval '24 hours' <= now()
+                   ) from public.subscription s where s.tenant_id = m.tenant_id), false),
                    m.tenant_id, m.user_id,
                    $3::uuid is null or exists (
                        select 1 from public.refresh_token t
@@ -127,6 +130,7 @@ public static class MembershipReader
         cmdStatus.Parameters.AddWithValue(membershipId);
         cmdStatus.Parameters.AddWithValue(companyId);
         cmdStatus.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Uuid, (object?)sessionId ?? DBNull.Value);
+        cmdStatus.Parameters.AddWithValue(graceDays);
         batch.BatchCommands.Add(cmdStatus);
 
         var cmdRoles = new NpgsqlBatchCommand("""
@@ -224,7 +228,8 @@ public static class AuthHelpers
         var db = context.RequestServices.GetRequiredService<DbSession>();
         // Membership, permissions and revocation can change on another replica.
         var access = await db.ReadAsync(claims.CompanyId, (conn, token) =>
-            MembershipReader.ReadAccessAsync(conn, claims.CompanyId, claims.MembershipId.Value, token, sessionId: claims.SessionId), ct);
+            MembershipReader.ReadAccessAsync(conn, claims.CompanyId, claims.MembershipId.Value, token, sessionId: claims.SessionId,
+                graceDays: context.RequestServices.GetRequiredService<Configuration.AppSettings>().BillingGraceDays), ct);
         if (!access.Active || access.UserId != claims.UserId || access.TenantId == Guid.Empty)
             throw ProblemException.Forbidden("membership_inactive", "O acesso a esta empresa está suspenso.");
 

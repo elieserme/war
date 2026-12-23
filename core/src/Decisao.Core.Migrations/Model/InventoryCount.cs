@@ -23,9 +23,10 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
+        table.Property<bool>("blind").HasDefaultValue(false);
         table.HasKey("company_uuid", "id").HasName("pk_inventory_count");
         table.ToTable(t => t.HasCheckConstraint("ck_inventory_count_scope", "(scope in ('full', 'category', 'selected'))"));
-        table.ToTable(t => t.HasCheckConstraint("ck_inventory_count_status", "(status in ('open', 'counting', 'closed', 'cancelled'))"));
+        table.ToTable(t => t.HasCheckConstraint("ck_inventory_count_status", "(status in ('open', 'counting', 'pending_approval', 'closed', 'cancelled'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
         table.HasIndex(new[] { "company_uuid", "category_id" }, "ix_inventory_count_tenant_id_category_id");
         table.HasIndex(new[] { "company_uuid", "warehouse_id" }, "ix_inventory_count_tenant_id_warehouse_id");

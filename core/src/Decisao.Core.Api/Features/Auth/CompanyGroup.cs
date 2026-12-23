@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Decisao.Core.Api.Features.Platform;
+using Decisao.Core.Api.Infrastructure.Configuration;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
@@ -92,7 +93,7 @@ public static partial class AuthEndpoints
     }
 
     private static async Task<IResult> AddAsOperatorAsync(HttpContext ctx, string id, SignupCompanyDto req,
-        DbSession db, CancellationToken ct)
+        DbSession db, AppSettings settings, CancellationToken ct)
     {
         var actor = await PlatformShared.RequireOperatorAsync(ctx, db, ct);
         var (cnpj, regime) = ValidateCompany(req);
@@ -119,7 +120,7 @@ public static partial class AuthEndpoints
             owner = reader.GetGuid(1);
         }
         await TenantLimits.RequireStoreAsync(tx, tenantId, ct);
-        await InsertCompanyAsync(tx, req, cnpj, regime, tenantId, target, ct);
+        await InsertCompanyAsync(tx, req, cnpj, regime, tenantId, target, settings.SyncGeneration, ct);
         await SeedOwnerAsync(tx, cnpj, owner, ct);
         await PlatformShared.WriteAuditAsync(tx.Connection, tx.Transaction, actor, "company.created", "company", cnpj,
             new JsonObject { ["billingCompanyId"] = id, ["ownerId"] = owner }, tx.Now, ct);

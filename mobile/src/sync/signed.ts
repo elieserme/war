@@ -49,7 +49,8 @@ export async function prepare(db: Db, http: SyncHttp, store: string, series: str
   const base = root(store);
   const p = await http.request<Profile>('GET', base + '/series/' + series + '/offline-profile');
   if (p.terminalId !== await getMeta(db, 'device_id') || p.storeId !== store || p.seriesId !== series ||
-      !/^35\d{5}$/.test(p.municipality) || !Number.isInteger(p.series) || p.series < 1 || p.series > 889)
+      !/^35\d{5}$/.test(p.municipality) || !Number.isInteger(p.lastNumber) || p.lastNumber < 0 || p.lastNumber > 999999999 ||
+      !Number.isInteger(p.series) || p.series < 1 || p.series > 889)
     throw new TerminalError('Confira a série deste terminal e o estabelecimento de SP.');
   await credential(db, p, now);
   const config = await http.request<{series: {id: string; model: number; terminalId?: string; environment: string}[]}>('GET', base);
@@ -72,6 +73,9 @@ export async function prepare(db: Db, http: SyncHttp, store: string, series: str
   const setup: Setup = {profile: p, central, address: {...address, municipality: p.municipality}, date: day(now), count: items.size};
   await db.transaction(async tx => {
     await credential(tx, p, now);
+    const previous = (await terminal(tx))?.profile;
+    if (previous?.seriesId === series && previous.lastNumber > p.lastNumber)
+      setup.profile = {...p, lastNumber: previous.lastNumber};
     await tx.run("delete from meta where key like 'sp65-item:%'");
     for (const [id, item] of items) await setMeta(tx, 'sp65-item:' + id, JSON.stringify(item));
     await setMeta(tx, PROFILE, JSON.stringify(setup));
@@ -119,8 +123,15 @@ export async function queueSigned(tx: Db, engine: SyncEngine, setup: Setup, prin
       lines.push({...t, quantity: String(item.quantity), price: cents(item.unitPrice), gross: net + discount, discount: discount + share});
     }
     const counter = 'sp65-number:' + p.seriesId;
-    const number = Math.max(p.lastNumber, Number(await getMeta(tx, counter))) + 1;
-    if (!Number.isSafeInteger(number)) throw new TerminalError('Confira a numeração da série.');
+    const saved = await getMeta(tx, counter);
+    const archived = await tx.first<{last: number | null}>(`
+      select max(json_extract(value,'$.note.number')) as last from meta
+      where key glob 'sp65-doc:*' and json_extract(value,'$.note.seriesId') = ?`, [p.seriesId]);
+    const floors = [p.lastNumber, Number(saved), archived?.last ?? 0];
+    if ((saved !== null && !/^\d{1,9}$/.test(saved)) ||
+        floors.some(n => !Number.isInteger(n) || n < 0 || n >= 999999999))
+      throw new TerminalError('Confira a numeração da série.');
+    const number = Math.max(...floors) + 1;
     const numericCode = randomCode(number, random);
     const issuedAt = brasiliaText(now);
     const contingency = {enteredAt: issuedAt, reason: REASON};
@@ -183,13 +194,14 @@ export async function refreshSigned(db: Db, http: SyncHttp, doc: Doc): Promise<D
   const path = root(job.store) + '/homologation/dispatches/' + doc.id;
   const state = await http.request<Dispatch>('GET', path);
   if (state.documentId !== doc.id || state.authorizer !== 'SP65' || state.accessKey !== doc.accessKey) mismatch();
+  if (doc.protocol && state.protocol && doc.protocol !== state.protocol) mismatch();
   let updated: Doc;
   if (state.status === 'pending' || state.status === 'lookup') {
     if (doc.status !== 'error') return doc;
     updated = {...doc, status: 'pending', reviewAfter: undefined, messages: []};
   } else if (state.status === 'cancelled') {
     if (state.cancelStatus !== 'cancelled' || !/^(?:\d{15}|\d{17})$/.test(state.cancelProtocol ?? '')) mismatch();
-    updated = {...doc, status: 'cancelled', cancelProtocol: state.cancelProtocol, messages: []};
+    updated = {...doc, status: 'cancelled', protocol: state.protocol || doc.protocol, cancelProtocol: state.cancelProtocol, messages: []};
   } else if (state.status === 'authorized' && ['pending', 'lookup'].includes(state.cancelStatus ?? '')) {
     updated = {...doc, status: 'cancelling', messages: []};
   } else if (state.status === 'authorized') {

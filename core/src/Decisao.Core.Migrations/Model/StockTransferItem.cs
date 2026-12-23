@@ -17,6 +17,9 @@ internal static partial class Schema
         table.Property<Guid?>("created_by").HasColumnType("uuid");
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
+        table.Property<decimal>("received").HasColumnType("numeric(15,4)").HasDefaultValue(0m);
+        table.Property<decimal>("lost").HasColumnType("numeric(15,4)").HasDefaultValue(0m);
+        table.Property<decimal>("dispatch_cost").HasColumnType("numeric(15,4)").HasDefaultValue(0m);
         table.HasKey("company_uuid", "id").HasName("pk_stock_transfer_item");
         table.Property<string>("lots").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("('[]')");
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");

@@ -3,7 +3,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY Directory.Build.props global.json ./
-COPY src/Municipal.cs src/
+COPY src/Municipal.cs src/SecretSealer.cs src/FiscalSigning.cs src/
 COPY src/Decisao.Core.FiscalWorker/ src/Decisao.Core.FiscalWorker/
 WORKDIR /src/src/Decisao.Core.FiscalWorker
 RUN dotnet publish -c Release -o /out/worker

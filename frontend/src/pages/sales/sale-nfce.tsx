@@ -175,9 +175,14 @@ function DocumentRequest({
         emitir.
       </p>
     );
+  const blocked =
+    create.isPending ||
+    create.isSuccess ||
+    (create.error instanceof ApiError &&
+      create.error.code === 'numbering_review_required');
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!data || create.isPending || create.isSuccess) return;
+    if (!data || blocked) return;
     const fields = new FormData(e.currentTarget);
     const value = (key: string) => String(fields.get(key) ?? '').trim();
     const body = {
@@ -232,10 +237,7 @@ function DocumentRequest({
     );
   return (
     <form onSubmit={submit} className="space-y-2">
-      <fieldset
-        disabled={create.isPending || create.isSuccess}
-        className="space-y-2"
-      >
+      <fieldset disabled={blocked} className="space-y-2">
         <legend>{title} de homologação · endereço do emitente</legend>
         <p>
           Município do emitente {data.issuer.municipality} · {data.issuer.state}
@@ -506,7 +508,12 @@ export function SaleDocumentStatus({
       {issue && status === 'requested' && (
         <Button
           type="button"
-          disabled={action.isPending || action.isSuccess}
+          disabled={
+            action.isPending ||
+            action.isSuccess ||
+            (action.error instanceof ApiError &&
+              action.error.code === 'reservation_review_required')
+          }
           onClick={() => action.mutate(true)}
         >
           Assinar XML com A1

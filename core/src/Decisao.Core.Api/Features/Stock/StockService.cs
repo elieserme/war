@@ -464,6 +464,7 @@ public static class StockService
 
         var balances = await LockBalancesAsync(tx, stockedIds, warehouseId, ct);
         var shortages = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (direction == DirectionOut) await ReservedLots.CheckAsync(tx, warehouseId, lines, false, ct);
         var entriesForAvgCost = new Dictionary<Guid, decimal>();
         var lotWorks = new List<(int Index, ProductStockInfo Product, Guid MovementId, IReadOnlyList<LotQty> Lots)>();
 

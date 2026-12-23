@@ -37,6 +37,36 @@ public class SignedNfceTests
     }
 
     [Fact]
+    public void RestoredRegisterKeepsPendingXmlAndAcknowledgedNumbers()
+    {
+        using var dir = new TempDir();
+        using var cert = Certificate();
+        var profile = new OfflineProfile(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(),
+            17, 4, Cnpj, "Demo", "mei", "110042490114", "3550308", 1, cert.GetCertHashString(HashAlgorithmName.SHA256));
+        var path = dir.File("restored.db");
+        var now = DateTimeOffset.UtcNow;
+        var sale = new CashSale(Guid.CreateVersion7(), now, null, 10,
+            [new RetailItem("Cafe", "CAFE", "UN", null, "19059090", null, 0, "5102", "102", "07", "07", 10, 1, 0)]);
+        OfflineNote Issue(OfflineRegister register, Guid id) => register.Issue(sale with { SaleId = id },
+            new("Rua Teste", "1", "Centro", "Sao Paulo", profile.Municipality, "01001000"),
+            new(now, "Conexao indisponivel"), cert);
+
+        var first = Issue(new OfflineRegister(path, profile), sale.SaleId);
+        Assert.Equal(5, first.Number);
+        var restored = new OfflineRegister(path, profile with { LastNumber = 2 });
+        var second = Issue(restored, Guid.CreateVersion7());
+        Assert.Equal(6, second.Number);
+        Assert.True(restored.Acknowledge(second.SaleId, second.Digest));
+        Assert.Equal(first.SignedXml, Assert.Single(restored.Pending()).SignedXml);
+        Assert.Equal(7, Issue(restored, Guid.CreateVersion7()).Number);
+        var refreshed = new OfflineRegister(path, profile with { LastNumber = 10 });
+        Assert.Equal(first.SignedXml, Issue(refreshed, sale.SaleId).SignedXml);
+        Assert.Equal(11, Issue(refreshed, Guid.CreateVersion7()).Number);
+        Assert.True(refreshed.Acknowledge(first.SaleId, first.Digest));
+        Assert.Equal(new[] { 7, 11 }, refreshed.Pending().Select(x => x.Number));
+    }
+
+    [Fact]
     public void RegisterAcceptsDirectoryAliasButRejectsAnotherDatabase()
     {
         var root = Directory.CreateTempSubdirectory();
@@ -151,7 +181,9 @@ public class SignedNfceTests
     [InlineData(false)]
     [InlineData(true, true)]
     [InlineData(false, true)]
-    public async Task RegisterSurvivesRestartAndLostResponse(bool disconnected, bool planned = false)
+    [InlineData(false, false, "reservation_review_required")]
+    [InlineData(false, false, "numbering_review_required")]
+    public async Task RegisterSurvivesRestartAndLostResponse(bool disconnected, bool planned = false, string? review = null)
     {
         using var dir = new TempDir();
         using var cert = Certificate();
@@ -173,7 +205,7 @@ public class SignedNfceTests
             db.Execute("UPDATE stock_balance SET product_id=$p WHERE id='b1'", "p", product.ToString());
             db.Execute("UPDATE warehouse SET store_id=$s WHERE id='w1'", "s", store.ToString());
             var terminal = Guid.Parse(NfceContingency.StationId(db));
-            var profile = new OfflineProfile(store, series, terminal, 17, 0, Cnpj, "Demo", "mei", "110042490114",
+            var profile = new OfflineProfile(store, series, terminal, 17, 4, Cnpj, "Demo", "mei", "110042490114",
                 "3550308", 1, cert.GetCertHashString(HashAlgorithmName.SHA256));
             fake.On($"GET {root}/series/{series}/offline-profile", Body(profile));
             fake.On("GET " + root, Body(new { series = new[] { new { id = central, model = 65, environment = "homologation" } } }));
@@ -183,6 +215,10 @@ public class SignedNfceTests
                 date = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3)), items = new Dictionary<Guid, RetailItem> { [product] = template } }));
             await SignedNfce.PrepareAsync(db, api, store, series, central,
                 new("Rua Teste", "1", "Centro", "Sao Paulo", "", "01001000"), cert);
+            fake.On($"GET {root}/series/{series}/offline-profile", Body(profile with { LastNumber = 2 }));
+            await SignedNfce.PrepareAsync(db, api, store, series, central,
+                new("Rua Teste", "1", "Centro", "Sao Paulo", "", "01001000"), cert);
+            Assert.Equal(profile, SignedNfce.Setup(db)!.Profile);
             fake.On($"POST {root}/homologation/nfce/catalog", Body(new { revision = 2, ruleRevision = 3,
                 date = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3)), items = new Dictionary<Guid, RetailItem>() }));
             await Assert.ThrowsAsync<InvalidOperationException>(() => SignedNfce.PrepareAsync(db, api, store, series, central,
@@ -226,13 +262,27 @@ public class SignedNfceTests
             foreach (var item in engine.Items())
                 Assert.Throws<InvalidOperationException>(() => engine.Discard(item.Id));
         }
-        using var reopened = LocalDb.Open(dir.File("sale.db"));
-        var sync = new SyncEngine(reopened, api);
+        using var original = LocalDb.Open(dir.File("sale.db"));
+        var sync = new SyncEngine(original, api);
         var path = root + "/homologation/nfce/contingencies";
         if (!disconnected)
         {
             path = root + "/simulation/documents";
-            fake.On("POST " + path, (_, body) => (201, body));
+            var beforeReservation = review == "numbering_review_required";
+            if (!beforeReservation) fake.On("POST " + path, (_, body) => (201, body));
+            if (review != null)
+            {
+                fake.On("POST " + path + (beforeReservation ? "" : "/*/events"), 409,
+                    FakeApi.ProblemBody(review, "Revisão necessária."));
+                Assert.Equal(1, await sync.PushAsync());
+                Assert.Equal(1, sync.Conflicts());
+                Assert.Equal(0, await new SyncEngine(original, api).PushAsync());
+                Assert.Single(fake.Posts(path));
+                if (beforeReservation) Assert.DoesNotContain(fake.Requests, x => x.Path.EndsWith("/events"));
+                Assert.DoesNotContain(fake.Requests, x => x.Path.Contains("/dispatches/"));
+                Assert.Equal("8.0000", original.Scalar("SELECT quantity FROM stock_balance WHERE id='b1'"));
+                return;
+            }
             fake.On("POST " + path + "/*/events", (req, _) => (200,
                 Body(new { id = req.RequestUri!.AbsolutePath.Split('/')[^2], saleId = sale.Id, digest = new string('A', 64), status = "validated" }).ToJsonString()));
             var send = $"POST {root}/homologation/dispatches/*";
@@ -243,13 +293,13 @@ public class SignedNfceTests
         }
         else
         {
-            var doc = Nfce.OfSale(reopened, sale.Id)!;
-            Assert.Equal("1", doc.Number);
-            Assert.Equal(sale.SignedLines, SignedNfce.Printed(reopened, doc.Id));
+            var doc = Nfce.OfSale(original, sale.Id)!;
+            Assert.Equal("5", doc.Number);
+            Assert.Equal(sale.SignedLines, SignedNfce.Printed(original, doc.Id));
             Assert.Contains(sale.SignedLines!, x => Receipt.QrOf(x)?.Contains(doc.AccessKey) == true);
             fake.On("POST " + path, 503, "{}");
             Assert.Equal(1, await sync.PushAsync());
-            Assert.Equal("0", reopened.Scalar("SELECT handed_off FROM nfce_archive"));
+            Assert.Equal("0", original.Scalar("SELECT handed_off FROM nfce_archive"));
             var note = fake.Posts(path).Single().Body;
             var n = JsonSerializer.Deserialize<OfflineNote>(note, Wire)!;
             if (planned)
@@ -264,9 +314,9 @@ public class SignedNfceTests
             Assert.Contains(sale.SignedLines!, x => x.Contains("Troco") && x.Contains("5.00"));
             var response = Body(new { n.Id, n.SaleId, digest = "wrong", status = "validated" });
             fake.On("POST " + path, response);
-            reopened.Execute("UPDATE outbox SET next_try_at=NULL");
+            original.Execute("UPDATE outbox SET next_try_at=NULL");
             Assert.Equal(0, await sync.PushAsync());
-            Assert.Equal("0", reopened.Scalar("SELECT handed_off FROM nfce_archive"));
+            Assert.Equal("0", original.Scalar("SELECT handed_off FROM nfce_archive"));
             sync.Retry(sync.Items().Single(x => x.Status == "conflict").Id);
             response["digest"] = n.Digest;
             fake.On("POST " + path, response);
@@ -274,13 +324,26 @@ public class SignedNfceTests
             fake.On("GET " + job, Body(new { documentId = n.Id, doc.AccessKey, authorizer = "SP65", status = "authorized", protocol = "123" }));
             fake.On("GET " + job + "/receipt", Body(new { n.Id, n.SaleId, n.SignedXml, n.Digest, protocol = "123" }));
         }
+        var station = NfceContingency.StationId(original);
+        var pendingId = sync.Items().Single(x => x.Status != "sent").Id;
+        original.Execute("VACUUM INTO $file", "file", dir.File("restored.db"));
+        using var reopened = LocalDb.Open(dir.File("restored.db"));
+        sync = new SyncEngine(reopened, api);
+        Assert.Equal("ok", reopened.Scalar("PRAGMA integrity_check"));
+        Assert.Equal(station, NfceContingency.StationId(reopened));
+        Assert.Equal(pendingId, sync.Items().Single(x => x.Status != "sent").Id);
+        Assert.Equal("8.0000", reopened.Scalar("SELECT quantity FROM stock_balance WHERE id='b1'"));
         reopened.Execute("UPDATE outbox SET next_try_at=NULL");
         Assert.Equal(1, await sync.PushAsync());
+        Assert.Equal("8.0000", reopened.Scalar("SELECT quantity FROM stock_balance WHERE id='b1'"));
+        Assert.Equal("1", reopened.Scalar("SELECT count(*) FROM sales_order"));
         Assert.Single(fake.Posts("/sales-orders"));
         Assert.Single(fake.Posts(path).Select(x => x.Body).Distinct());
         Assert.True(Nfce.OfSale(reopened, sale.Id)!.Waiting);
         if (!disconnected) return;
+        Assert.Equal("0", original.Scalar("SELECT handed_off FROM nfce_archive"));
         Assert.Equal("1", reopened.Scalar("SELECT handed_off FROM nfce_archive"));
+        Assert.Equal(original.Scalar("SELECT note FROM nfce_archive"), reopened.Scalar("SELECT note FROM nfce_archive"));
         var pending = Nfce.OfSale(reopened, sale.Id)!;
         var check = $"GET {root}/homologation/dispatches/{pending.Id}";
         fake.On(check, Body(new { documentId = pending.Id, pending.AccessKey, authorizer = "SP65",
@@ -305,6 +368,8 @@ public class SignedNfceTests
             cancelStatus = "cancelled", cancelProtocol = "135260000000002" }));
         Assert.Equal(1, await sync.FollowAsync());
         Assert.Equal("cancelled", Nfce.OfSale(reopened, sale.Id)!.Status);
+        Assert.Equal("123", reopened.Scalar("SELECT json_extract(json,'$.protocol') FROM fiscal_document"));
+        Assert.Equal("135260000000002", reopened.Scalar("SELECT json_extract(json,'$.cancelProtocol') FROM fiscal_document"));
         Assert.Null(SignedNfce.Printed(reopened, final.Id));
     }
 }

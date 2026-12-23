@@ -394,7 +394,7 @@ public static class CashSessionsEndpoints
         return Results.Ok(closed);
     }
 
-    private static async Task<CashSessionSummaryResponse> ComputeSummaryAsync(
+    internal static async Task<CashSessionSummaryResponse> ComputeSummaryAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction? tx,
         string tenantId,

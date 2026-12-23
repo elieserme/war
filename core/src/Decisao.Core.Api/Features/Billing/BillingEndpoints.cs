@@ -63,6 +63,7 @@ public static class BillingEndpoints
     public static void MapBillingEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/v1/billing").WithTags("Billing");
+        AnnualSeats.Map(group);
 
         group.MapGet("/plans", ListPublicPlansAsync)
             .WithSummary("List public active subscription plans");

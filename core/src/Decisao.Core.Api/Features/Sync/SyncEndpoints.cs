@@ -9,6 +9,7 @@ using Decisao.Core.Api.Features.Auth;
 using Decisao.Core.Api.Features.Registers;
 using Decisao.Core.Api.Features.Sales;
 using Decisao.Core.Api.Features.ServiceOrders;
+using Decisao.Core.Api.Infrastructure.Configuration;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
@@ -17,67 +18,6 @@ using Microsoft.AspNetCore.Http.Features;
 using Npgsql;
 
 namespace Decisao.Core.Api.Features.Sync;
-
-public sealed record SyncPosition(
-    [property: JsonPropertyName("t")] DateTime At,
-    [property: JsonPropertyName("i")] Guid Id);
-
-public sealed class SyncCursor
-{
-    public const int Current = 1;
-
-    [JsonPropertyName("v")]
-    public int Version { get; set; } = Current;
-
-    [JsonPropertyName("s")]
-    public string Scope { get; set; } = string.Empty;
-
-    [JsonPropertyName("e")]
-    public Dictionary<string, SyncPosition> Entities { get; set; } = new(StringComparer.Ordinal);
-
-    [JsonPropertyName("d")]
-    public long Deletes { get; set; }
-
-    public string Encode()
-    {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(this, AppJsonContext.Default.SyncCursor);
-        return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-    }
-
-    public static ProblemException Reset() => new(
-        StatusCodes.Status410Gone,
-        "sync_reset",
-        "Recarregue os dados",
-        "Os dados guardados mudaram de escopo ou estão velhos demais: carregue tudo de novo.");
-
-    public static SyncCursor Decode(string? text, string scope)
-    {
-        if (string.IsNullOrEmpty(text))
-            return new SyncCursor { Scope = scope };
-
-        SyncCursor? read;
-        try
-        {
-            var padded = text.Replace('-', '+').Replace('_', '/');
-            padded += new string('=', (4 - padded.Length % 4) % 4);
-            read = JsonSerializer.Deserialize(Convert.FromBase64String(padded), AppJsonContext.Default.SyncCursor);
-        }
-        catch (Exception ex) when (ex is FormatException or JsonException)
-        {
-            read = null;
-        }
-
-        if (read is null)
-            throw ProblemException.Invalid("since", "Cursor inválido.");
-        if (read.Version != Current || !string.Equals(read.Scope, scope, StringComparison.Ordinal))
-            throw Reset();
-
-        read.Entities ??= new(StringComparer.Ordinal);
-        foreach (var (name, pos) in read.Entities.ToList())
-            read.Entities[name] = pos with { At = DateTime.SpecifyKind(pos.At.ToUniversalTime(), DateTimeKind.Utc) };
-        return read;
-    }
-}
 
 public sealed record SyncDeviceResponse(
     [property: JsonPropertyName("id")] Guid Id,
@@ -342,7 +282,7 @@ public static class SyncFeed
         }),
     ];
 
-    public static string ScopeOf(CallerContext caller, IReadOnlyList<Guid> stores, bool mobile)
+    public static string ScopeOf(CallerContext caller, IReadOnlyList<Guid> stores, bool mobile, string generation)
     {
         var sb = new StringBuilder(mobile ? "mobile|" : string.Empty);
         sb.Append(caller.TenantId).Append('|').Append(caller.CompanyUuid).Append('|').Append(caller.UserId).Append('|');
@@ -352,6 +292,7 @@ public static class SyncFeed
         sb.Append('|');
         foreach (var p in ScopePermissions.Where(caller.Can))
             sb.Append(p).Append(',');
+        if (generation.Length > 0) sb.Append('|').Append(generation);
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())))[..16];
     }
 
@@ -432,7 +373,7 @@ public static class SyncEndpoints
 
     // ---- GET /v1/sync/changes
 
-    private static async Task<IResult> GetChangesAsync(HttpContext ctx, DbSession db, CancellationToken ct)
+    private static async Task<IResult> GetChangesAsync(HttpContext ctx, DbSession db, AppSettings settings, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "products.read", ct);
         var query = ctx.Request.Query;
@@ -458,7 +399,7 @@ public static class SyncEndpoints
         }
 
         var stores = caller.Access.StoreIds;
-        var scope = SyncFeed.ScopeOf(caller, stores, mobile);
+        var scope = SyncFeed.ScopeOf(caller, stores, mobile, settings.SyncGeneration);
         var cursor = SyncCursor.Decode(query["since"].FirstOrDefault(), scope);
         var horizon = DateTime.UtcNow - SyncFeed.Settle;
 
@@ -473,6 +414,7 @@ public static class SyncEndpoints
             await using var tx = await conn.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
             var session = new SyncSessionContext(conn, tx, caller, ctx.RequestServices, stores, mobile);
 
+            var checkpoint = await cursor.CheckHistoryAsync(session, token);
             foreach (var entity in SyncFeed.Entities.Where(e => caller.Can(e.Permission)))
             {
                 if (remaining == 0)
@@ -557,6 +499,7 @@ public static class SyncEndpoints
                 }
             }
 
+            if (changes.Count != 0 || cursor.Checkpoint == null) cursor.Checkpoint = checkpoint;
             await tx.CommitAsync(token);
 
             return new JsonObject

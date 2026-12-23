@@ -22,7 +22,7 @@ internal static partial class Schema
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
         table.HasKey("company_uuid", "id").HasName("pk_stock_transfer");
-        table.ToTable(t => t.HasCheckConstraint("ck_stock_transfer_status", "(status in ('draft', 'completed', 'cancelled'))"));
+        table.ToTable(t => t.HasCheckConstraint("ck_stock_transfer_status", "(status in ('draft', 'in_transit', 'completed', 'cancelled'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
         table.HasIndex(new[] { "company_uuid", "from_warehouse_id" }, "ix_stock_transfer_tenant_id_from_warehouse_id");
         table.HasIndex(new[] { "company_uuid", "to_warehouse_id" }, "ix_stock_transfer_tenant_id_to_warehouse_id");

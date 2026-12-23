@@ -2,7 +2,7 @@
 
 Segunda rodada da [auditoria de clientes](AUDITORIA-CLIENTES.md), revisão `d214b024`. Acrescentar `/v1` aos caminhos. A coluna HTTP mostra os códigos de sucesso declarados no [OpenAPI do Core](src/Decisao.Core.Api/Infrastructure/Http/openapi.json). Os links apontam para exemplos de consumo. As operações da primeira rodada permanecem na matriz inicial.
 
-As divergências históricas de baixas, estorno e edição com resposta 204 tiveram [correções e verificações posteriores](AUDITORIA-CLIENTES.md).
+As ausências nas tabelas abaixo pertencem à revisão original. Consulte a [cobertura atual](AUDITORIA-CLIENTES.md#verificação-das-operações). As divergências históricas de baixas, estorno e edição com resposta 204 tiveram [correções e verificações posteriores](AUDITORIA-CLIENTES.md).
 
 ## Cobrança
 

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Decisao.Core.Api.Infrastructure.Configuration;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
@@ -8,7 +9,8 @@ namespace Decisao.Core.Api.Features.Auth;
 
 public static partial class AuthEndpoints
 {
-    private static async Task<IResult> AddCompanyAsync(HttpContext ctx, SignupCompanyDto req, DbSession db, CancellationToken ct)
+    private static async Task<IResult> AddCompanyAsync(HttpContext ctx, SignupCompanyDto req,
+        DbSession db, AppSettings settings, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "companies.create", ct);
         if (!caller.Access.Owner)
@@ -39,7 +41,7 @@ public static partial class AuthEndpoints
         }
 
         await TenantLimits.RequireStoreAsync(tx, caller.TenantId, ct);
-        await InsertCompanyAsync(tx, req, cnpj, regime, caller.TenantId, target, ct);
+        await InsertCompanyAsync(tx, req, cnpj, regime, caller.TenantId, target, settings.SyncGeneration, ct);
         await SeedOwnerAsync(tx, cnpj, caller.UserId, ct);
         await tx.CommitAsync(ct);
         return TypedResults.Created((string?)null, new TenantMembershipSummary(cnpj, cnpj, req.TradeName.Trim(), [PermissionCatalog.OwnerRole]));
@@ -60,15 +62,15 @@ public static partial class AuthEndpoints
     }
 
     private static async Task InsertCompanyAsync(DbWriteTx tx, SignupCompanyDto company, string cnpj,
-        string taxRegime, Guid? tenantId, Guid? companyUuid, CancellationToken ct)
+        string taxRegime, Guid? tenantId, Guid? companyUuid, string generation, CancellationToken ct)
     {
         var addr = company.Address;
         var companyEmail = string.IsNullOrWhiteSpace(company.Email) ? null : DocumentValidator.NormalizeEmail(company.Email);
 
         await using (var cmd = tx.CreateCommand("""
             insert into public.company (id, created_at, updated_at, legal_name, trade_name, tax_regime, state_registration, email, phone,
-                zip_code, street, number, complement, district, city, city_ibge_code, state, terms_version, last_access_at, tenant_id, company_uuid)
-            values ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $2, $18, coalesce($19, uuidv7()))
+                zip_code, street, number, complement, district, city, city_ibge_code, state, terms_version, last_access_at, tenant_id, company_uuid, sync_generation)
+            values ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $2, $18, coalesce($19, uuidv7()), $20)
             on conflict (id) do nothing
             """))
         {
@@ -91,6 +93,7 @@ public static partial class AuthEndpoints
             cmd.Parameters.AddWithValue(TermsVersion);
             cmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)tenantId ?? DBNull.Value);
             cmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)companyUuid ?? DBNull.Value);
+            cmd.Parameters.AddWithValue(generation);
             if (await cmd.ExecuteNonQueryAsync(ct) != 1)
                 throw ProblemException.Conflict("company_already_registered", "Empresa já cadastrada.");
         }

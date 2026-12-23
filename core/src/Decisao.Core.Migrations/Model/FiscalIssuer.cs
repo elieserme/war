@@ -20,6 +20,7 @@ internal static partial class Schema
         table.Property<string?>("municipal_registration").HasMaxLength(32);
         table.Property<string?>("service_provider").HasMaxLength(16);
         table.Property<int>("revision").IsRequired();
+        table.Property<string?>("sync_generation");
         table.Property<DateTimeOffset?>("deleted_at");
         table.HasKey("tenant_id", "company_uuid", "id").HasName("pk_fiscal_issuer");
         table.HasOne("store", null).WithMany().HasForeignKey("company_uuid", "id")

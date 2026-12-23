@@ -18,6 +18,7 @@
  * Only one sync runs at a time, in the app and in the background task (F13.6): a lock in meta
  * with a deadline, so a task killed mid-sync does not hold it forever.
  */
+import {restorePendingStock} from './sale';
 import {ApiError, NetworkError} from '../api/errors';
 import type {Db} from '../db/types';
 import {getMeta, setMeta} from '../db/schema';
@@ -497,8 +498,11 @@ export class SyncEngine {
           reset = true;
           cursor = null;
           await this.db.transaction(async (tx) => {
+            await tx.run(`insert or replace into meta (key, value)
+              select 'sync_reset_sales', json_group_array(entity_id) from outbox
+              where kind = 'sales_order' and status <> 'sent'`);
             await clearMirrors(tx, true);
-            await tx.run('update sync_state set cursor = null where id = 1');
+            await tx.run('update sync_state set cursor = null, synced_at = null where id = 1');
           });
           continue;
         }
@@ -510,6 +514,7 @@ export class SyncEngine {
           if (change.op === 'delete') await remove(tx, change.entity, change.id);
           else if (change.data) await upsert(tx, change.entity, change.data);
         }
+        if (!page.more) await restorePendingStock(tx);
         await tx.run('update sync_state set cursor = ? where id = 1', [page.cursor]);
       });
       cursor = page.cursor;

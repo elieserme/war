@@ -351,9 +351,9 @@ public static class SaleStore
     }
 
     /// <summary>The stock the sale takes from the default warehouse of the store, until the sync brings the balance of the API.</summary>
-    static void TakeStock(LocalDb db, SaleDraft draft, string storeId)
+    internal static void TakeStock(LocalDb db, IEnumerable<(string ProductId, long Quantity)> items, string storeId)
     {
-        foreach (var item in draft.Items)
+        foreach (var item in items)
         {
             var rows = db.Rows("SELECT b.id, b.quantity, b.available, b.json, p.json FROM stock_balance b " +
                 "JOIN warehouse w ON w.id = b.warehouse_id JOIN product p ON p.id = b.product_id " +
@@ -443,7 +443,7 @@ public static class SaleStore
                 "VALUES ($id, $code, 'completed', $store, $customer, $day, $total, 0, $json)",
                 "id", id, "code", code, "store", storeId, "customer", draft.Customer.Id.Length > 0 ? draft.Customer.Id : null,
                 "day", day, "total", MoneyText(totals.Total), "json", local.ToJsonString());
-            TakeStock(db, draft, storeId);
+            TakeStock(db, draft.Items.Select(item => (item.ProductId, item.Quantity)), storeId);
             body["provisionalCode"] = code;
             SyncEngine.Enqueue(db, "sales_order", id, body);
             ContingencyNote? note = null;

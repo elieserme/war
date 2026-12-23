@@ -13,6 +13,24 @@ public sealed class MultiCompanyTests(ApiFixture fixture)
         TestApi.SessionOf((await Api.Post("/v1/auth/switch-tenant", new { tenantId = id }, current)).Expect(200), current.Email);
 
     [Fact]
+    public async Task EachCompanyKeepsItsOwnCreationGeneration()
+    {
+        var owner = await Api.SignUp("Principal");
+        var (op, _, _, _) = await Api.Operator();
+        await using var restored = await fixture.Start("SYNC_GENERATION", "restored");
+        var sibling = Values.Cnpj();
+        var managed = Values.Cnpj();
+        (await restored.Post("/v1/companies", Company(sibling), owner)).Expect(201);
+        (await restored.Post($"/v1/platform/companies/{owner.CompanyId}/group", Company(managed), op)).Expect(201);
+        var tenant = await Api.Scalar<Guid>("select public.core_tenant($1)", owner.CompanyId);
+        Task<string?> Generation(string id) => Api.Scalar<string>(
+            "select sync_generation from company where tenant_id = $1 and id = $2 and deleted_at is null", tenant, id);
+        Assert.Equal("", await Generation(owner.CompanyId));
+        Assert.Equal("restored", await Generation(sibling));
+        Assert.Equal("restored", await Generation(managed));
+    }
+
+    [Fact]
     public async Task SessionReportsOnlyAvailableStoresOfTheSelectedCompany()
     {
         var owner = await Api.SignUp("Principal");

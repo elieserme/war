@@ -344,7 +344,7 @@ export function TransferPage() {
                     {formatQuantity(item.quantity)}
                     {item.received != null && !draft && <div className="text-sm">
                       Recebido {formatQuantity(item.received)} · Em trânsito {formatQuantity(item.inTransit ?? '0')}
-                      {Number(item.lost) > 0 && <p>Extravio {formatQuantity(item.lost!)} · {item.lossReason}</p>}
+                      {Number(item.lost) > 0 && <p>Extravio {formatQuantity(item.lost!)}{item.lossReason && ` · ${item.lossReason}`}</p>}
                     </div>}
                     {manage && transfer.status === 'in_transit' && Number(item.inTransit) > 0 &&
                       <div className="flex flex-wrap justify-end gap-2 py-2">

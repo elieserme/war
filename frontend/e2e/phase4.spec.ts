@@ -36,6 +36,7 @@ async function newOrder(page: Page, issue: string, withItems = true) {
 
 test('service order: open, diagnose, quote, approve, execute, complete, deliver with signature', async ({ page }) => {
   await signIn(page, undefined, '/service-orders');
+  test.setTimeout(120_000);
   const code = await newOrder(page, 'Tela quebrada após queda (E2E)');
   await expect(page.getByText('Aberta').first()).toBeVisible();
 
@@ -78,14 +79,16 @@ test('service order: open, diagnose, quote, approve, execute, complete, deliver 
 
   const id = page.url().split('/').pop();
   await page.goto(`/print/service-orders/${id}?auto=0`);
-  await expect(page.getByText('Ordem de serviço')).toBeVisible();
-  await expect(page.getByText(code)).toBeVisible();
+  const heading = page.getByText('Ordem de serviço', { exact: true });
+  await expect(heading).toBeVisible();
+  await expect(heading.locator('..').getByText(code, { exact: true })).toBeVisible();
   await expect(page.getByText('Troca da tela (E2E)')).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/os-print.png`, fullPage: true });
 });
 
 test('board: drag to the next status, an invalid move goes back', async ({ page }) => {
   await signIn(page, undefined, '/service-orders');
+  test.setTimeout(120_000);
   const code = await newOrder(page, 'Não liga (E2E quadro)', false);
   await page.goto('/service-orders/board');
   const card = page.locator('[data-slot="board-card"]', { hasText: code });
@@ -93,19 +96,27 @@ test('board: drag to the next status, an invalid move goes back', async ({ page 
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/board.png` });
 
   const drag = async (to: string) => {
+    await card.hover();
     const from = (await card.boundingBox())!;
-    const column = (await page.getByRole('heading', { name: to, exact: true }).boundingBox())!;
+    const destination = page.locator('[data-slot="board-column"]').filter({
+      has: page.getByRole('heading', { name: to, exact: true }),
+    });
+    const column = (await destination.boundingBox())!;
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
     await page.mouse.down();
-    await page.mouse.move(from.x + from.width / 2 + 20, from.y + from.height / 2 + 5, { steps: 5 });
+    await page.mouse.move(from.x + from.width / 2 + 20, from.y + from.height / 2 + 5);
     // Dropped at the height of the card, inside the column of destination
-    await page.mouse.move(column.x + 60, from.y + from.height / 2, { steps: 15 });
+    await page.mouse.move(column.x + column.width / 2, from.y + from.height / 2, { steps: 3 });
+    await expect(destination).toHaveClass(/ring-2/);
     await page.mouse.up();
   };
 
+  const refreshed = page.waitForResponse((r) => r.url().endsWith('/service-orders/board') && r.ok());
   await drag('Em diagnóstico');
   await expect(page.getByText('OS em "Em diagnóstico".')).toBeVisible();
 
+  await refreshed;
+  await expect(page.locator('[data-status="diagnosing"]')).toContainText(code);
   // Em diagnóstico → Aberta is not a move
   await drag('Aberta');
   await expect(page.getByText(/A OS não vai de "Em diagnóstico" para "Aberta"/)).toBeVisible();

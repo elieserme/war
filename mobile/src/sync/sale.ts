@@ -130,6 +130,29 @@ async function takeStock(tx: Db, productId: string, warehouseId: string, storeId
   });
 }
 
+// A later page may replace a provisional sale whose reply was lost. Replay only the sales
+// pending before the reset that are still local when the last page commits.
+export async function restorePendingStock(tx: Db) {
+  const ids = await getMeta(tx, 'sync_reset_sales');
+  if (!ids) return;
+  const rows = await tx.all<{json: string}>(`select json from sales_order
+    where id in (select value from json_each(?))
+      and id in (select entity_id from outbox where kind = 'sales_order' and status <> 'sent')
+      and json_extract(json, '$.provisional') = 1`, [ids]);
+  for (const row of rows) {
+    const sale = JSON.parse(row.json) as SalesOrder & {offlineAt: string};
+    if (!sale.warehouseId) continue;
+    const warehouse = await read<Json>(tx, 'warehouse', sale.warehouseId);
+    if (!warehouse || warehouse.storeId !== sale.storeId) continue;
+    for (const item of sale.items ?? []) {
+      const product = await read<Json>(tx, 'product', item.productId);
+      if (!product || product.controlsStock === false) continue;
+      await takeStock(tx, item.productId, sale.warehouseId, sale.storeId, Number(item.quantity), new Date(sale.offlineAt));
+    }
+  }
+  await tx.run("delete from meta where key = 'sync_reset_sales'");
+}
+
 /**
  * Writes the sale made here, its outbox item and the balance taken: one transaction. Answers the
  * sale as kept (the provisional code).

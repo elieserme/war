@@ -74,6 +74,46 @@ public class SyncEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task ResetResumesAndDeductsOnlyTheSaleMissingFromTheServer()
+    {
+        db.Execute("INSERT INTO sync_state (entity, cursor) VALUES ('changes', 'old')");
+        foreach (var id in new[] { "local", "accepted" })
+        {
+            var sale = Json.Parse("""{"storeId":"s","provisional":true,"items":[{"productId":"p","quantity":"1.2500"}]}""");
+            sale["id"] = id;
+            new MirrorWriter(db).Upsert("sales_order", sale);
+            SyncEngine.Enqueue(db, "sales_order", id, sale);
+        }
+        var interrupted = false;
+        fake.On("GET /sync/changes", (request, _) =>
+        {
+            var since = System.Web.HttpUtility.ParseQueryString(request.RequestUri!.Query)["since"];
+            if (since == "stock" && !interrupted)
+            {
+                interrupted = true;
+                return (500, FakeApi.ProblemBody("internal_error", "Falha."));
+            }
+            return since switch
+            {
+                "old" => (410, FakeApi.ProblemBody("sync_reset", "Recarregue.")),
+                null => (200, Page("stock", true, Up("product", """{"id":"p"}"""),
+                    Up("warehouse", """{"id":"w","storeId":"s"}"""),
+                    Up("stock_balance", """{"id":"b","warehouseId":"w","productId":"p","quantity":"9.0000","available":"8.0000"}""")).ToJsonString()),
+                "stock" => (200, Page("done", false, Up("sales_order", """{"id":"accepted","storeId":"s"}""")).ToJsonString()),
+                _ => (200, Page("done", false).ToJsonString())
+            };
+        });
+        await Assert.ThrowsAsync<ApiException>(() => engine.PullAsync());
+        Assert.Equal("9.0000", db.Scalar("SELECT quantity FROM stock_balance"));
+        var resumed = new SyncEngine(db, api);
+        await resumed.PullAsync();
+        await resumed.PullAsync();
+        Assert.Equal("7.7500", db.Scalar("SELECT quantity FROM stock_balance"));
+        Assert.Equal("6.7500", db.Scalar("SELECT available FROM stock_balance"));
+        Assert.Equal(2, resumed.Pending());
+    }
+
+    [Fact]
     public async Task A410KeepsWhatStillWaitsInTheOutbox()
     {
         var writer = new MirrorWriter(db);

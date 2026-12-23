@@ -43,6 +43,7 @@ internal static partial class Schema
         table.Property<string>("settings").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("('{}')");
         table.Property<string?>("website").HasColumnType("character varying(255)");
         table.Property<Guid>("company_uuid").HasColumnType("uuid").IsRequired().HasDefaultValueSql("uuidv7()");
+        table.Property<string?>("sync_generation");
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
         table.HasAlternateKey("company_uuid").HasName("AK_company_tenant_id");
         table.Property<Guid>("tenant_id").HasColumnType("uuid").IsRequired().ValueGeneratedOnAdd();

@@ -162,6 +162,44 @@ describe('the pull', () => {
     expect(third.dataVersion).toBe(second.dataVersion);
   });
 
+  it('resumes a reset and deducts only the sale missing from the server', async () => {
+    let interrupted = false;
+    const {http} = fakeApi(routes({
+      'GET /sync/changes': (_m, _p, o) => {
+        switch (o.query?.since) {
+          case 'old': throw problem(410, 'sync_reset');
+          case undefined: return {cursor: 'stock', more: true, changes: [
+            {entity: 'product', op: 'upsert', data: {id: 'p'}},
+            {entity: 'warehouse', op: 'upsert', data: {id: 'w', storeId: 's'}},
+            {entity: 'stock_balance', op: 'upsert', data: {id: 'b', productId: 'p', warehouseId: 'w', quantity: '9.0000', reserved: '1.0000'}},
+          ]};
+          case 'stock':
+            if (!interrupted) {
+              interrupted = true;
+              throw problem(500, 'internal_error');
+            }
+            return {cursor: 'done', more: false, changes: [{entity: 'sales_order', op: 'upsert', data: {id: 'accepted', storeId: 's'}}]};
+          default: return {cursor: 'done', more: false, changes: []};
+        }
+      },
+    }));
+    await db.run("update sync_state set cursor = 'old'");
+    const e = engine(http);
+    for (const id of ['local', 'accepted']) {
+      const body = {id, storeId: 's', warehouseId: 'w', provisional: true, offlineAt: clock.toISOString(),
+        items: [{productId: 'p', quantity: '1.2500'}]};
+      await db.run('insert into sales_order (id, json) values (?, ?)', [id, JSON.stringify(body)]);
+      await e.enqueue({kind: 'sales_order', entityId: id, method: 'POST', path: '/sales-orders', body});
+    }
+    await expect(e.pull()).rejects.toThrow();
+    expect(await read(db, 'stock_balance', 'b')).toMatchObject({quantity: '9.0000'});
+    const resumed = engine(http);
+    await resumed.pull();
+    await resumed.pull();
+    expect(await read(db, 'stock_balance', 'b')).toMatchObject({quantity: '7.7500', available: '6.7500'});
+    expect(await db.first('select count(*) as n from outbox')).toEqual({n: 2});
+  });
+
   it('loads everything again on 410, keeping what waits in the queue', async () => {
     let reset = false;
     const {http} = fakeApi(

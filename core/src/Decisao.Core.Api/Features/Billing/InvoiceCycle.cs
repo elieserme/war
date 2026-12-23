@@ -32,7 +32,7 @@ public static partial class BillingParityEndpoints
                 select $1, c.id, coalesce(nullif(c.trade_name, ''), c.legal_name), $3, $4, $5,
                        $6, 0, 0, $6, 0, 'open', $4, $7
                 from company c where c.id = $2 and not exists (
-                    select 1 from invoice i where i.company_id = c.id
+                    select 1 from invoice i where i.tenant_id = c.tenant_id and i.company_id = c.id and not i.annual_seat
                     and (i.status = 'open' or (i.status = 'paid' and i.period_start = $4)))
                 """, conn, tx);
             issue.Parameters.AddWithValue(id);
@@ -56,7 +56,7 @@ public static partial class BillingParityEndpoints
 
         await using var notices = new NpgsqlCommand($"""
             select {InvoiceSelectColumns}, due_soon_sent_at, overdue_sent_at, read_only_sent_at
-            from invoice where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and status = 'open' and due_at <= $2 for update
+            from invoice where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and status = 'open' and not annual_seat and due_at <= $2 for update
             """, conn, tx);
         notices.Parameters.AddWithValue(companyId);
         notices.Parameters.AddWithValue(now.AddDays(1));

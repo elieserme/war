@@ -6,6 +6,7 @@ export interface ReturnableLine {
   total: string;
   quantity: string;
   returnedQuantity: string;
+  apportionedDiscount?: string;
   lots: unknown[];
 }
 
@@ -74,7 +75,8 @@ export function quoteReturn(
       );
     if (line.lots.length && quantity !== sold)
       throw new Error('Devolva a linha inteira dos itens com lote ou série.');
-    const total = scaled(line.total, 2);
+    const total =
+      scaled(line.total, 2) - scaled(line.apportionedDiscount ?? '0', 2);
     const portion = (units: bigint) =>
       (total * units * 2n + sold) / (2n * sold);
     cents += portion(before + quantity) - portion(before);

@@ -1391,7 +1391,7 @@ internal static class PlatformBillingLogic
                    i.mp_payment_id, i.note, i.created_at
             from invoice i
             left join plan p on p.id = i.plan_id
-            where i.company_id = $1 and i.status = 'open'
+            where i.company_id = $1 and i.status = 'open' and not i.annual_seat
             order by i.due_at asc, i.number asc
             limit 1
             """, conn))
@@ -1490,7 +1490,7 @@ internal static class PlatformBillingLogic
         await using (var oCmd = new NpgsqlCommand("""
             select id, period_start, total
             from invoice
-            where company_id = $1 and status = 'open'
+            where company_id = $1 and status = 'open' and not annual_seat
             order by period_start asc, number asc
             for update
             """, conn, tx))
@@ -1574,7 +1574,7 @@ internal static class PlatformBillingLogic
     {
         var openIds = new List<Guid>();
         await using (var cmd = new NpgsqlCommand(
-            "select id from invoice where company_id = $1 and status = 'open' for update",
+            "select id from invoice where company_id = $1 and status = 'open' and not annual_seat for update",
             conn, tx))
         {
             cmd.Parameters.AddWithValue(companyId);
@@ -1643,7 +1643,7 @@ internal static class PlatformBillingLogic
             select period_start, period_end, plan_id
             from invoice
             where company_id = $1
-              and status = 'paid'
+              and status = 'paid' and not annual_seat
               and period_start <= $2
               and ($3::timestamptz is null or period_end > $3)
             order by period_start asc
@@ -1666,7 +1666,7 @@ internal static class PlatformBillingLogic
 
         DateTimeOffset? minDue = null;
         await using (var dueCmd = new NpgsqlCommand(
-            "select min(due_at) from invoice where company_id = $1 and status = 'open'",
+            "select min(due_at) from invoice where company_id = $1 and status = 'open' and not annual_seat",
             conn, tx))
         {
             dueCmd.Parameters.AddWithValue(companyId);

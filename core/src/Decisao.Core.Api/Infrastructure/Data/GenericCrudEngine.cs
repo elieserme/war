@@ -204,6 +204,7 @@ public sealed class ResourceSpec
     public IReadOnlySet<string>? ExtraFilterParams { get; init; }
     public bool ClientIds { get; init; }
     public string? StoreJsonField { get; init; }
+    public bool SerializePresentedRecord { get; init; }
     public IResourceHooks Hooks { get; init; } = NoResourceHooks.Instance;
 
     private Dictionary<string, int>? _index;
@@ -1182,6 +1183,11 @@ public static class GenericCrudEngine
 
     public static void WriteRecordJson(Utf8JsonWriter writer, CallerContext caller, CrudRecord record, IServiceProvider? services = null)
     {
+        if (record.Spec.SerializePresentedRecord)
+        {
+            PresentRecord(caller, record, services).WriteTo(writer);
+            return;
+        }
         writer.WriteStartObject();
         if (record.Id.HasValue)
             writer.WriteString(IdPropertyName, record.Id.Value);
@@ -1443,7 +1449,7 @@ public static class GenericCrudEngine
         return record;
     }
 
-    private static CrudRecord ParseAndValidateRecord(ResourceSpec spec, JsonObject body, bool restoreMode = false)
+    internal static CrudRecord ParseAndValidateRecord(ResourceSpec spec, JsonObject body, bool restoreMode = false)
     {
         var record = new CrudRecord(spec);
         var errors = new ValidationErrors();
@@ -1786,7 +1792,7 @@ public static class GenericCrudEngine
         return id;
     }
 
-    private static async Task<JsonObject> ReadJsonObjectAsync(HttpContext ctx, CancellationToken ct)
+    internal static async Task<JsonObject> ReadJsonObjectAsync(HttpContext ctx, CancellationToken ct)
     {
         var contentType = ctx.Request.ContentType?.ToLowerInvariant() ?? string.Empty;
         if (contentType.Length > 0 && !contentType.StartsWith("application/json", StringComparison.Ordinal) && !contentType.Contains("+json", StringComparison.Ordinal))
