@@ -139,6 +139,7 @@ namespace Decisao.Core.Api.Infrastructure.Serialization;
 [JsonSerializable(typeof(ContractDefaultResponse))]
 [JsonSerializable(typeof(ContractDefaultResponse[]))]
 [JsonSerializable(typeof(ReasonRequest))]
+[JsonSerializable(typeof(ReceiptPortion))]
 [JsonSerializable(typeof(OpenCashSessionRequest))]
 [JsonSerializable(typeof(CashMovementRequest))]
 [JsonSerializable(typeof(CloseCashSessionRequest))]

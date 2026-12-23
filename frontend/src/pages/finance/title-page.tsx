@@ -8,7 +8,7 @@ import { Ban, HandCoins, Pencil, Trash2 } from '@/components/icons';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
-import { type FinancialTitle, INSTALLMENT_STATUS, TITLE_KIND, TITLE_STATUS, titleSource, useCategories, usePartnerName } from '@/api/finance';
+import { type FinancialTitle, outstanding, INSTALLMENT_STATUS, TITLE_KIND, TITLE_STATUS, titleSource, useCategories, usePartnerName } from '@/api/finance';
 import { usePaymentMethods } from '@/api/sales';
 import { useAuth } from '@/auth/auth-context';
 import { useStore } from '@/providers/store-provider';
@@ -133,7 +133,7 @@ export function TitlePage() {
                 <Link to={source.to} className="font-medium underline">
                   abrir o documento
                 </Link>
-                . Alterações e cancelamento são feitos nele.
+                {title.sourceType === 'purchase_return' ? '. Registre a baixa somente ao receber o reembolso.' : '. Alterações e cancelamento são feitos nele.'}
               </>
             }
           />
@@ -158,13 +158,14 @@ export function TitlePage() {
                   <TableHead>Vencimento</TableHead>
                   <TableHead className="text-end">Valor</TableHead>
                   <TableHead className="text-end">Pago</TableHead>
+                  <TableHead className="text-end">Abatimento</TableHead>
                   <TableHead>Situação</TableHead>
                   <TableHead />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {title.installments.map((installment) => {
-                  const remaining = toNumber(installment.amount) - toNumber(installment.paidAmount);
+                  const remaining = outstanding(installment.amount, installment.paidAmount, installment);
                   const overdue = remaining > 0 && installment.status !== 'cancelled' && installment.dueDate < today();
                   return (
                     <TableRow key={installment.id}>
@@ -181,6 +182,7 @@ export function TitlePage() {
                           </div>
                         )}
                       </TableCell>
+                      <TableCell className="text-end">{formatMoney(installment.creditedAmount ?? '0')}</TableCell>
                       <TableCell>
                         <StatusBadge status={overdue ? 'overdue' : (installment.status ?? 'open')} label={overdue ? 'Vencida' : INSTALLMENT_STATUS[installment.status ?? 'open']} />
                       </TableCell>
@@ -259,9 +261,15 @@ export function TitlePage() {
                 <span className="text-muted-foreground">{title.kind === 'receivable' ? 'Recebido' : 'Pago'}</span>
                 <span className="text-green-600">{formatMoney(title.paidAmount)}</span>
               </div>
+              {toNumber(title.creditedAmount) > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Abatimentos</span>
+                  <span>{formatMoney(title.creditedAmount)}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Em aberto</span>
-                <span className="font-medium text-foreground">{title.status === 'cancelled' ? '—' : formatMoney(Math.max(0, toNumber(title.totalAmount) - toNumber(title.paidAmount)))}</span>
+                <span className="font-medium text-foreground">{title.status === 'cancelled' ? '—' : formatMoney(outstanding(title.totalAmount, title.paidAmount, title))}</span>
               </div>
             </div>
           </CardContent>

@@ -77,6 +77,7 @@ public static partial class FinanceEndpoints
             var totalAmount = FinanceLedgerService.Scale2(record.GetDecimal("totalAmount"));
             record.Set("totalAmount", totalAmount);
             record.Set("paidAmount", 0m);
+            record.Set("creditedAmount", 0m);
 
             DateOnly firstDue = issueDate;
             if (record.RawBody is not null && record.RawBody.TryGetPropertyValue("firstDueDate", out var fdNode) && fdNode is not null)
@@ -110,6 +111,7 @@ public static partial class FinanceEndpoints
                     row.Set(instSpec, "dueDate", d.DueDate);
                     row.Set(instSpec, "amount", d.Amount);
                     row.Set(instSpec, "paidAmount", 0m);
+                    row.Set(instSpec, "creditedAmount", 0m);
                     row.Set(instSpec, "interestAmount", 0m);
                     row.Set(instSpec, "fineAmount", 0m);
                     row.Set(instSpec, "discountAmount", 0m);
@@ -124,6 +126,7 @@ public static partial class FinanceEndpoints
                 row.Set(instSpec, "dueDate", firstDue);
                 row.Set(instSpec, "amount", totalAmount);
                 row.Set(instSpec, "paidAmount", 0m);
+                row.Set(instSpec, "creditedAmount", 0m);
                 row.Set(instSpec, "interestAmount", 0m);
                 row.Set(instSpec, "fineAmount", 0m);
                 row.Set(instSpec, "discountAmount", 0m);
@@ -150,6 +153,7 @@ public static partial class FinanceEndpoints
                 row.Set(instSpec, "installmentsCount", count);
                 if (row.Get(instSpec, "status") is null) row.Set(instSpec, "status", "open");
                 if (row.Get(instSpec, "paidAmount") is null) row.Set(instSpec, "paidAmount", 0m);
+                if (row.Get(instSpec, "creditedAmount") is null) row.Set(instSpec, "creditedAmount", 0m);
                 if (row.Get(instSpec, "interestAmount") is null) row.Set(instSpec, "interestAmount", 0m);
                 if (row.Get(instSpec, "fineAmount") is null) row.Set(instSpec, "fineAmount", 0m);
                 if (row.Get(instSpec, "discountAmount") is null) row.Set(instSpec, "discountAmount", 0m);

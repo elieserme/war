@@ -8,7 +8,7 @@ import { type LotLine, lotLines, lotsBody } from './lots';
 import type { Schema } from './types';
 
 export type PurchaseOrderStatus = Schema<'PurchaseOrder'>['status'];
-export type ReceiptStatus = Schema<'PurchaseReceipt'>['status'];
+export type ReceiptStatus = Schema<'PurchaseReceipt'>['status'] | 'partially_returned' | 'returned';
 
 export const ORDER_STATUS: Record<PurchaseOrderStatus, string> = {
   draft: 'Rascunho',
@@ -17,18 +17,19 @@ export const ORDER_STATUS: Record<PurchaseOrderStatus, string> = {
   received: 'Recebido',
   cancelled: 'Cancelado',
 };
-export const RECEIPT_STATUS: Record<ReceiptStatus, string> = { draft: 'Rascunho', confirmed: 'Confirmado', cancelled: 'Cancelado' };
+export const RECEIPT_STATUS: Record<ReceiptStatus, string> = { draft: 'Rascunho', confirmed: 'Confirmado', partially_returned: 'Devolvido em parte', returned: 'Devolvido', cancelled: 'Cancelado' };
 
 export type PurchaseOrderItem = Schema<'PurchaseOrderItem'>;
 
 export type PurchaseOrder = Schema<'PurchaseOrder'>;
 
-export type PurchaseReceiptItem = Schema<'PurchaseReceiptItem'>;
+export type PurchaseReceiptItem = Schema<'PurchaseReceiptItem'> & { weightKg?: string | null; volumeLiters?: string | null; returnedQuantity?: string };
 
-export type PurchaseReceipt = Schema<'PurchaseReceipt'>;
+export type PurchaseReceipt = Omit<Schema<'PurchaseReceipt'>, 'status' | 'items'> & { status: ReceiptStatus; items: PurchaseReceiptItem[] };
 
 /** A line typed in a form (pt-BR text). */
 export interface PurchaseLine {
+  measure?: string;
   key: string;
   id?: string;
   purchaseOrderItemId?: string | null;
@@ -86,11 +87,19 @@ export function linesToOrderItems(lines: PurchaseLine[]) {
   }));
 }
 
-export function linesToReceiptItems(lines: PurchaseLine[]) {
+export type CostBasis = 'value' | 'weightKg' | 'volumeLiters';
+
+export function positiveMeasure(value = '') {
+  const clean = value.trim().replace(',', '.');
+  return /^\d+([.]\d{1,4})?$/.test(clean) && Number(clean) > 0 && Number(clean) <= 99999999 ? clean : null;
+}
+
+export function linesToReceiptItems(lines: PurchaseLine[], basis: CostBasis = 'value') {
   return linesToOrderItems(lines).map((item, index) => {
     const price = parseDecimal(lines[index].newSalePrice);
     return {
       ...item,
+      ...(basis === 'value' ? {} : { [basis]: positiveMeasure(lines[index].measure) }),
       purchaseOrderItemId: lines[index].purchaseOrderItemId ?? null,
       updateSalePrice: !!price,
       newSalePrice: price,
@@ -103,6 +112,7 @@ const money = (value: string | null | undefined) => (value && Number(value) ? de
 
 export function itemsToLines(items: (PurchaseOrderItem | PurchaseReceiptItem)[]): PurchaseLine[] {
   return items.map((item) => ({
+    measure: money((item as PurchaseReceiptItem).weightKg ?? (item as PurchaseReceiptItem).volumeLiters),
     key: item.id ?? lineKey(),
     id: item.id,
     purchaseOrderItemId: 'purchaseOrderItemId' in item ? item.purchaseOrderItemId : undefined,

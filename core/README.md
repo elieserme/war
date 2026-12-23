@@ -94,7 +94,7 @@ A lista abaixo registra o escopo do porte original. O plano acompanha os testes 
   - [x] Transferências (`/v1/stock/transfers` + `complete` + `cancel`) e Inventários (`/v1/inventory-counts` + `start` + `items` + `close` + `cancel`)
 - [x] **Fase 3 — Operacional (Compras, Vendas & PDV, Ordens de Serviço e Contratos)**
   - [x] `FinanceLedgerService` (lançamentos atômicos, bloqueio de saldo, títulos a pagar/receber e parcelas)
-  - [x] Compras: `/v1/purchase-orders` (`PC-`, `send`, `cancel`, `receive`) e `/v1/purchase-receipts` (`REC-`, rateio de frete/custos, `confirm` com entrada em estoque + atualização de custos + geração de contas a pagar, `cancel` com estorno)
+  - [x] Compras: `/v1/purchase-orders` (`PC-`, `send`, `cancel`, `receive`) e `/v1/purchase-receipts` (`REC-`, [rateio por valor, peso ou volume e devoluções por item](../docs/architecture/11-purchasing.md#devolução-manual-por-item-no-core), `confirm` com entrada em estoque + atualização de custos + geração de contas a pagar, `cancel` com estorno)
   - [x] Vendas & PDV: `/v1/sales-orders` (`PV-`/`ORC-`, `quote`, `confirm` com reserva de estoque, `complete` com baixa de estoque + lançamentos/taxas/recebíveis, `cancel`, `duplicate`) e `/v1/cash-sessions` (`current`, `open`, `withdrawal`, `supply`, `summary`, `close` com ajuste de sobra/falta)
   - [x] Ordens de Serviço: `/v1/service-orders` (`OS-`, `board` Kanban, `assign`, `status`, `approval`, `complete`, `deliver`, `cancel`, equipamentos/itens/respostas) e `/v1/service-order-questions`
   - [x] Contratos: `/v1/contract-templates` + `/defaults` com validação de placeholders `{{...}}` e renderização

@@ -200,6 +200,7 @@ As ausências nas tabelas abaixo pertencem à revisão original. Consulte a [cob
 | `PUT /purchase-receipts/{id}` | Divergente | 201, 204 | [Web](../frontend/src/pages/purchasing/purchase-form-page.tsx) |
 | `POST /purchase-receipts/{id}/cancel` | Presente | 200 | [Web](../frontend/src/pages/purchasing/purchase-page.tsx) |
 | `POST /purchase-receipts/{id}/confirm` | Presente | 200 | [Web](../frontend/src/pages/purchasing/purchase-page.tsx) |
+| `POST /purchase-receipts/{id}/return-item` | Presente | 200 | [Web](../frontend/src/pages/purchasing/purchase-page.tsx) |
 
 ## Ordens de serviço
 

@@ -1674,7 +1674,7 @@ public static class ReportsEndpoints
 
         var qb = new SqlQueryBuilder("""
             select i.status, i.due_date, p.name, t.code, i.installment_number, i.installments_count,
-                   t.document_number, t.description, i.amount, i.paid_amount
+                   t.document_number, t.description, i.amount, i.paid_amount, i.credited_amount
             from active_financial_title t
             join active_financial_installment i on i.company_uuid = t.company_uuid and i.title_id = t.id
             left join active_partner p on p.company_uuid = t.company_uuid and p.id = t.partner_id
@@ -1702,7 +1702,7 @@ public static class ReportsEndpoints
             var st = r.GetString(0);
             var amt = r.GetDecimal(8);
             var paid = r.GetDecimal(9);
-            var rem = st == "cancelled" ? 0m : amt - paid;
+            var rem = st == "cancelled" ? 0m : amt - paid - r.GetDecimal(10);
             rows.Add(new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["group"] = TranslateFinancialStatus(st),
@@ -1780,7 +1780,7 @@ public static class ReportsEndpoints
         {
             var projStart = today > from ? today : from;
             await using var pCmd = new NpgsqlCommand("""
-                select i.due_date, t.kind, sum(i.amount - i.paid_amount)
+                select i.due_date, t.kind, sum(i.amount - i.paid_amount - i.credited_amount)
                 from active_financial_title t
                 join active_financial_installment i on i.company_uuid = t.company_uuid and i.title_id = t.id
                 where t.tenant_id = public.core_tenant($1) and t.company_uuid = public.core_company($1) and i.status in ('open', 'partial')
@@ -1947,7 +1947,7 @@ public static class ReportsEndpoints
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         await using var cmd = new NpgsqlCommand("""
-            select coalesce(p.name, 'Sem parceiro'), i.due_date, i.amount - i.paid_amount
+            select coalesce(p.name, 'Sem parceiro'), i.due_date, i.amount - i.paid_amount - i.credited_amount
             from active_financial_title t
             join active_financial_installment i on i.company_uuid = t.company_uuid and i.title_id = t.id
             left join active_partner p on p.company_uuid = t.company_uuid and p.id = t.partner_id
@@ -2078,7 +2078,7 @@ public static class ReportsEndpoints
     {
         var rows = new List<Dictionary<string, string?>>();
         await using var cmd = new NpgsqlCommand("""
-            select t.code, t.kind, t.description, i.due_date, i.status, i.amount, i.paid_amount
+            select t.code, t.kind, t.description, i.due_date, i.status, i.amount, i.paid_amount, i.credited_amount
             from active_financial_installment i
             join active_financial_title t on t.company_uuid = i.company_uuid and t.id = i.title_id
             where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1) and i.due_date >= $2 and i.due_date <= $3
@@ -2099,7 +2099,8 @@ public static class ReportsEndpoints
                 ["dueDate"] = r.GetFieldValue<DateOnly>(3).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 ["status"] = r.GetString(4),
                 ["amount"] = Money(r.GetDecimal(5)),
-                ["paidAmount"] = Money(r.GetDecimal(6))
+                ["paidAmount"] = Money(r.GetDecimal(6)),
+                ["creditedAmount"] = Money(r.GetDecimal(7))
             });
         }
         return [.. rows];

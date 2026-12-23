@@ -16,6 +16,9 @@ internal static partial class Schema
         table.Property<Guid>("product_id").HasColumnType("uuid").IsRequired();
         table.Property<string>("description").HasColumnType("character varying(255)").IsRequired();
         table.Property<decimal>("quantity").HasColumnType("numeric(15,4)").IsRequired();
+        table.Property<decimal>("returned_quantity").HasColumnType("numeric(15,4)").HasDefaultValue(0m).IsRequired();
+        table.Property<decimal?>("weight_kg").HasColumnType("numeric(12,4)");
+        table.Property<decimal?>("volume_liters").HasColumnType("numeric(12,4)");
         table.Property<decimal>("unit_cost").HasColumnType("numeric(15,4)").IsRequired();
         table.Property<decimal>("discount_amount").HasColumnType("numeric(15,2)").IsRequired();
         table.Property<decimal>("apportioned_costs").HasColumnType("numeric(15,2)").IsRequired();

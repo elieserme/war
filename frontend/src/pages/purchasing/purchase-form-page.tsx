@@ -10,7 +10,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import { saveDocument } from '@/api/save-document';
-import { itemsToLines, linesToOrderItems, linesToReceiptItems, moneyText, type PurchaseLine, type PurchaseOrder, type PurchaseReceipt, purchaseTotals } from '@/api/purchases';
+import { type CostBasis, positiveMeasure, itemsToLines, linesToOrderItems, linesToReceiptItems, moneyText, type PurchaseLine, type PurchaseOrder, type PurchaseReceipt, purchaseTotals } from '@/api/purchases';
 import { fromCents, usePaymentTerms } from '@/api/sales';
 import { usePartnerNames, useWarehouses } from '@/api/stock';
 import { useAuth } from '@/auth/auth-context';
@@ -42,6 +42,7 @@ export interface PurchaseDraft {
   expectedDate: string;
   paymentTermId: string;
   freight: string;
+  basis?: CostBasis;
   other: string;
   notes: string;
   internalNotes: string;
@@ -101,7 +102,7 @@ export function purchaseBody(kind: PurchaseKind, draft: PurchaseDraft) {
     invoiceDate: draft.invoiceDate || null,
     invoiceKey: draft.invoiceKey.replace(/\D/g, '') || null,
     generatePayable: draft.generatePayable,
-    items: linesToReceiptItems(draft.lines),
+    items: linesToReceiptItems(draft.lines, draft.basis),
   };
 }
 
@@ -142,6 +143,8 @@ export function PurchaseFormPage({ kind }: { kind: PurchaseKind }) {
       expectedDate: document.expectedDate ?? '',
       paymentTermId: document.paymentTermId ?? '',
       freight: moneyText(document.freightAmount),
+      basis: document.items.some((item) => 'weightKg' in item && item.weightKg) ? 'weightKg'
+        : document.items.some((item) => 'volumeLiters' in item && item.volumeLiters) ? 'volumeLiters' : 'value',
       other: moneyText(document.otherCosts),
       notes: document.notes ?? '',
       internalNotes: document.internalNotes ?? '',
@@ -194,7 +197,9 @@ export function PurchaseFormPage({ kind }: { kind: PurchaseKind }) {
   const set = <K extends keyof PurchaseDraft>(key: K, value: PurchaseDraft[K]) => setDraft((current) => (current ? { ...current, [key]: value } : current));
   const totals = purchaseTotals(draft.lines, draft.freight, draft.other);
   const storeWarehouses = (warehouses.data ?? []).filter((warehouse) => kind === 'receipt' || !draft.storeId || warehouse.storeId === draft.storeId);
-  const ready = !!draft.supplier && draft.lines.length > 0 && (kind === 'order' ? !!draft.storeId : !!draft.warehouseId) && !save.isPending;
+  const basis = draft.basis ?? 'value';
+  const measuresValid = basis === 'value' || draft.lines.every((line) => positiveMeasure(line.measure));
+  const ready = measuresValid && !!draft.supplier && draft.lines.length > 0 && (kind === 'order' ? !!draft.storeId : !!draft.warehouseId) && !save.isPending;
 
   return (
     <div>
@@ -288,6 +293,32 @@ export function PurchaseFormPage({ kind }: { kind: PurchaseKind }) {
             </Card>
           )}
 
+          {kind === 'receipt' && (
+            <fieldset className="mb-4 space-y-3 rounded-lg border p-4">
+              <legend className="px-1 font-medium">Rateio de custos</legend>
+              <Select value={basis} onValueChange={(value) => setDraft({ ...draft, basis: value as CostBasis,
+                lines: draft.lines.map((line) => ({ ...line, measure: '' })) })}>
+                <SelectTrigger aria-label="Critério de rateio"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="value">Valor líquido</SelectItem>
+                  <SelectItem value="weightKg">Peso (kg)</SelectItem>
+                  <SelectItem value="volumeLiters">Volume (L)</SelectItem>
+                </SelectContent>
+              </Select>
+              {basis !== 'value' && <>
+                <p className="text-sm">Informe o total de cada linha, com até quatro casas decimais. Trocar o critério limpa as medidas.</p>
+                {draft.lines.map((line, index) => (
+                  <label key={line.key} className="grid grid-cols-[1fr_8rem] items-center gap-2">
+                    <span>{index + 1}. {line.name} ({basis === 'weightKg' ? 'kg' : 'L'})</span>
+                    <Input inputMode="decimal" value={line.measure ?? ''} aria-invalid={!positiveMeasure(line.measure)}
+                      onChange={(event) => set('lines', draft.lines.map((entry) => entry.key === line.key
+                        ? { ...entry, measure: event.target.value } : entry))} />
+                  </label>
+                ))}
+                {!measuresValid && <FormAlert message="Preencha todas as medidas com valores positivos até 99.999.999." />}
+              </>}
+            </fieldset>
+          )}
           <PurchaseLines lines={draft.lines} onChange={(lines) => set('lines', lines)} errors={errors.items} receipt={kind === 'receipt'} warehouseId={draft.warehouseId} />
 
           <Card>

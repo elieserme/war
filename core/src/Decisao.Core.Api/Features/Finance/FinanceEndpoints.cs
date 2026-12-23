@@ -26,6 +26,7 @@ public static partial class FinanceEndpoints
             new("competenceDate", "competence_date", ColumnKind.Date),
             new("totalAmount", "total_amount", ColumnKind.Decimal, Required: true, DecimalScale: 2, MinValue: 0.01m),
             new("paidAmount", "paid_amount", ColumnKind.Decimal, Mode: FieldMode.ReadOnly, DecimalScale: 2, DefaultValue: 0m),
+            new("creditedAmount", "credited_amount", ColumnKind.Decimal, Mode: FieldMode.ReadOnly, DecimalScale: 2, DefaultValue: 0m),
             new("status", "status", ColumnKind.Text, Mode: FieldMode.ReadOnly, ExactFilter: true, DefaultValue: "open"),
             new("documentNumber", "document_number", ColumnKind.Text, MaxLength: 60),
             new("sourceType", "source_type", ColumnKind.Text, Mode: FieldMode.ReadOnly, ExactFilter: true, DefaultValue: "manual"),
@@ -44,6 +45,7 @@ public static partial class FinanceEndpoints
                 new("dueDate", "due_date", ColumnKind.Date, Required: true),
                 new("amount", "amount", ColumnKind.Decimal, Required: true, DecimalScale: 2, MinValue: 0.01m),
                 new("paidAmount", "paid_amount", ColumnKind.Decimal, Mode: FieldMode.ReadOnly, DecimalScale: 2, DefaultValue: 0m),
+                new("creditedAmount", "credited_amount", ColumnKind.Decimal, Mode: FieldMode.ReadOnly, DecimalScale: 2, DefaultValue: 0m),
                 new("interestAmount", "interest_amount", ColumnKind.Decimal, Mode: FieldMode.ReadOnly, DecimalScale: 2, DefaultValue: 0m),
                 new("fineAmount", "fine_amount", ColumnKind.Decimal, Mode: FieldMode.ReadOnly, DecimalScale: 2, DefaultValue: 0m),
                 new("discountAmount", "discount_amount", ColumnKind.Decimal, Mode: FieldMode.ReadOnly, DecimalScale: 2, DefaultValue: 0m),
@@ -87,7 +89,7 @@ public static partial class FinanceEndpoints
     private const string InstallmentSelectCols = """
         i.id, i.title_id, t.code, t.kind, t.description, t.partner_id, p.name, t.category_id,
         i.installment_number, i.installments_count, i.due_date, i.amount, i.paid_amount,
-        i.status, i.paid_at, i.payment_method_id, t.source_type, t.source_id
+        i.status, i.paid_at, i.payment_method_id, t.source_type, t.source_id, i.credited_amount
         """;
 
     private const string InstallmentFromSql = """

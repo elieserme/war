@@ -489,6 +489,15 @@ public static class StockService
             }
 
             var (nextQty, nextAvg, unitCost) = ComputeMovement(balance.Quantity, balance.AverageCost, direction, qty, line.UnitCost);
+            // A supplier return removes the original receipt cost, not today's moving average.
+            if (direction == DirectionOut && source.SourceType == "purchase_return")
+            {
+                unitCost = line.UnitCost!.Value;
+                var residual = balance.Quantity * balance.AverageCost - qty * unitCost;
+                nextAvg = nextQty == 0 ? 0 : Scale(residual / nextQty, 4);
+                if (nextAvg < 0)
+                    throw ProblemException.Conflict("negative_valuation", "A devolução deixaria o estoque com custo negativo.");
+            }
             balance.Quantity = nextQty;
             balance.AverageCost = nextAvg;
 

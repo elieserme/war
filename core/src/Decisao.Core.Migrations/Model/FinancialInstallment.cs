@@ -16,6 +16,7 @@ internal static partial class Schema
         table.Property<DateOnly>("due_date").HasColumnType("date").IsRequired();
         table.Property<decimal>("amount").HasColumnType("numeric(15,2)").IsRequired();
         table.Property<decimal>("paid_amount").HasColumnType("numeric(15,2)").IsRequired();
+        table.Property<decimal>("credited_amount").HasColumnType("numeric(15,2)").HasDefaultValue(0m).IsRequired();
         table.Property<decimal>("interest_amount").HasColumnType("numeric(15,2)").IsRequired();
         table.Property<decimal>("fine_amount").HasColumnType("numeric(15,2)").IsRequired();
         table.Property<decimal>("discount_amount").HasColumnType("numeric(15,2)").IsRequired();
@@ -30,7 +31,7 @@ internal static partial class Schema
         table.Property<DateTimeOffset?>("updated_at").HasColumnType("timestamp with time zone");
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
         table.HasKey("company_uuid", "id").HasName("pk_financial_installment");
-        table.ToTable(t => t.HasCheckConstraint("ck_financial_installment_status", "(status in ('open', 'partial', 'paid', 'cancelled'))"));
+        table.ToTable(t => t.HasCheckConstraint("ck_financial_installment_status", "(status in ('open', 'partial', 'paid', 'credited', 'cancelled'))"));
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
         table.HasIndex(new[] { "company_uuid", "status", "due_date" }, "ix_financial_installment_status_due_date");
         table.HasIndex(new[] { "company_uuid", "payment_method_id" }, "ix_financial_installment_tenant_id_payment_method_id");

@@ -38,11 +38,11 @@ public static partial class FinanceEndpoints
         Guid? partnerId, costCenterId;
         string kind, titleCode, titleDesc, titleStatus, instStatus;
         short instNum, instCount;
-        decimal instAmount, instPaid;
+        decimal instAmount, instPaid, instCredit;
 
         await using (var sel = tx.CreateCommand("""
             select i.title_id, t.kind, t.code, t.description, t.category_id, t.cost_center_id, t.partner_id,
-                   t.status, i.amount, i.paid_amount, i.status, i.installment_number, i.installments_count
+                   t.status, i.amount, i.paid_amount, i.status, i.installment_number, i.installments_count, i.credited_amount
             from active_financial_installment i
             join active_financial_title t on t.company_uuid = i.company_uuid and t.id = i.title_id
             where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1) and i.id = $2
@@ -71,6 +71,7 @@ public static partial class FinanceEndpoints
             instStatus = r.GetString(10);
             instNum = r.GetInt16(11);
             instCount = r.GetInt16(12);
+            instCredit = r.GetDecimal(13);
         }
 
         if (!touchedTitles.ContainsKey(titleId))
@@ -84,7 +85,7 @@ public static partial class FinanceEndpoints
         if (instStatus is not ("open" or "partial"))
             throw ProblemException.Conflict("invalid_status", "A parcela já está paga.");
 
-        var remaining = FinanceLedgerService.Scale2(instAmount - instPaid);
+        var remaining = FinanceLedgerService.Scale2(instAmount - instPaid - instCredit);
         if (expectedRemaining.HasValue && expectedRemaining.Value != remaining)
             throw ProblemException.Conflict("installment_changed", "O saldo da parcela mudou. Atualize a lista antes de continuar.");
         var principal = FinanceLedgerService.Scale2(principalOverride ?? remaining);
@@ -119,7 +120,7 @@ public static partial class FinanceEndpoints
             DiscountAmount: discount), ct);
 
         var nextPaid = FinanceLedgerService.Scale2(instPaid + principal);
-        var nextInstStatus = nextPaid >= instAmount ? "paid" : "partial";
+        var nextInstStatus = nextPaid + instCredit >= instAmount ? "paid" : "partial";
 
         await using (var updInst = tx.CreateCommand("""
             update active_financial_installment
@@ -152,17 +153,19 @@ public static partial class FinanceEndpoints
     {
         await using var updTitle = tx.CreateCommand("""
             update active_financial_title t
-            set paid_amount = sub.paid,
+            set paid_amount = sub.paid, credited_amount = sub.credited,
                 status = case
                     when t.status = 'cancelled' then 'cancelled'
+                    when sub.credited = t.total_amount then 'credited'
                     when sub.all_paid then 'paid'
-                    when sub.paid > 0 then 'partial'
+                    when sub.paid + sub.credited > 0 then 'partial'
                     else 'open'
                 end,
                 updated_at = $1, updated_by = $2
             from (
                 select coalesce(sum(paid_amount), 0) as paid,
-                       bool_and(status = 'paid') as all_paid
+                       sum(credited_amount) as credited,
+                       bool_and(status in ('paid', 'credited')) as all_paid
                 from active_financial_installment
                 where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3) and title_id = $4
             ) sub

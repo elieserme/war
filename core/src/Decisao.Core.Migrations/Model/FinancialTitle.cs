@@ -22,6 +22,7 @@ internal static partial class Schema
         table.Property<DateOnly>("competence_date").HasColumnType("date").IsRequired();
         table.Property<decimal>("total_amount").HasColumnType("numeric(15,2)").IsRequired();
         table.Property<decimal>("paid_amount").HasColumnType("numeric(15,2)").IsRequired();
+        table.Property<decimal>("credited_amount").HasColumnType("numeric(15,2)").HasDefaultValue(0m).IsRequired();
         table.Property<string>("status").HasColumnType("character varying(10)").IsRequired();
         table.Property<string?>("document_number").HasColumnType("character varying(60)");
         table.Property<string>("source_type").HasColumnType("character varying(20)").IsRequired();
@@ -35,7 +36,7 @@ internal static partial class Schema
         table.Property<Guid?>("updated_by").HasColumnType("uuid");
         table.HasKey("company_uuid", "id").HasName("pk_financial_title");
         table.ToTable(t => t.HasCheckConstraint("ck_financial_title_kind", "(kind in ('receivable', 'payable'))"));
-        table.ToTable(t => t.HasCheckConstraint("ck_financial_title_status", "(status in ('open', 'partial', 'paid', 'cancelled'))"));
+        table.ToTable(t => t.HasCheckConstraint("ck_financial_title_status", "(status in ('open', 'partial', 'paid', 'credited', 'cancelled'))"));
         table.Property<string?>("recurrence").HasColumnType("jsonb");
         table.Property<DateTimeOffset?>("deleted_at").HasColumnType("timestamp with time zone");
         table.HasIndex(new[] { "company_uuid", "partner_id" }, "ix_financial_title_partner_id");

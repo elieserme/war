@@ -44,6 +44,7 @@ public sealed record FinancialInstallmentResponse(
     [property: JsonPropertyName("dueDate")] string DueDate,
     [property: JsonPropertyName("amount")] string Amount,
     [property: JsonPropertyName("paidAmount")] string PaidAmount,
+    [property: JsonPropertyName("creditedAmount")] string CreditedAmount,
     [property: JsonPropertyName("remaining")] string Remaining,
     [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("overdue")] bool Overdue,

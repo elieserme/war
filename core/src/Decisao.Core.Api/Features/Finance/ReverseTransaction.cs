@@ -97,6 +97,19 @@ public static partial class FinanceEndpoints
                 if (titleId.HasValue)
                 {
                     var before = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, caller.CompanyId, TitleSpec, titleId.Value, true, ct);
+                    // Reopening this principal would count the same refund twice.
+                    if (before?.GetString("sourceType") == "purchase_receipt" && before.GetGuid("sourceId") is Guid receiptId)
+                    {
+                        await using var credit = tx.CreateCommand("""
+                            select 1 from active_financial_title where tenant_id = public.core_tenant($1)
+                              and company_uuid = public.core_company($1) and source_type = 'purchase_return'
+                              and source_id = $2 and status <> 'cancelled' limit 1
+                            """);
+                        credit.Parameters.AddWithValue(caller.CompanyId);
+                        credit.Parameters.AddWithValue(receiptId);
+                        if (await credit.ExecuteScalarAsync(ct) != null)
+                            throw ProblemException.Conflict("supplier_credit", "Compra com crédito de devolução vinculado.");
+                    }
                     await using (var updInst = tx.CreateCommand("""
                         update active_financial_installment
                         set paid_amount = greatest(paid_amount - $1, 0),
@@ -105,7 +118,7 @@ public static partial class FinanceEndpoints
                             discount_amount = greatest(discount_amount - $4, 0),
                             status = case
                                 when status = 'cancelled' then 'cancelled'
-                                when greatest(paid_amount - $1, 0) = 0 then 'open'
+                                when greatest(paid_amount - $1, 0) = 0 and credited_amount = 0 then 'open'
                                 else 'partial'
                             end,
                             paid_at = case when greatest(paid_amount - $1, 0) = 0 then null else paid_at end,
