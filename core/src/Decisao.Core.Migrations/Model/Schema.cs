@@ -81,6 +81,7 @@ internal static partial class Schema
         FiscalIssuer(model);
         FiscalSeries(model);
         FiscalTaxRule(model);
+        NfceContingency(model);
         StoreCertificate(model);
         ServiceOrderQuestion(model);
         ServiceOrderAnswer(model);

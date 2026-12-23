@@ -898,6 +898,19 @@ public static class FiscalDocumentsEndpoints
         if (saleStatus is "cancelled" or "expired" or "quote")
             throw ProblemException.Conflict("sales_order_invalid_status", "Apenas vendas confirmadas ou concluídas podem emitir nota fiscal.");
 
+        if (!production)
+        {
+            await using var archived = tx.CreateCommand("""
+                select 1 from nfce_contingency where tenant_id = $1 and company_uuid = $2
+                  and sale_id = $3 and deleted_at is null
+                """);
+            archived.Parameters.AddWithValue(caller.TenantId);
+            archived.Parameters.AddWithValue(caller.CompanyUuid);
+            archived.Parameters.AddWithValue(saleId);
+            if (await archived.ExecuteScalarAsync(ct) is not null)
+                throw ProblemException.Conflict("source_already_linked", "Venda vinculada a uma NFC-e em contingência.");
+        }
+
         // Fetch items
         await using var itemsCmd = tx.CreateCommand("""
             select p.sku, soi.description, p.ncm, p.cfop_default, coalesce(soi.unit_code, u.code, 'UN'),

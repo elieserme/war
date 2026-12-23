@@ -151,7 +151,7 @@ function Center({ scope, base }: { scope: string; base: string }) {
     ) ?? [];
   const current = series.find((s) => s.id === seriesId) ?? series[0];
   const numbers = base + '/series/' + current?.id;
-  const gaps = useRead<{ items: Slot[]; next?: number }>(
+  const gaps = useRead<{ items: Slot[]; next: number | null; lastNumber: number }>(
     scope,
     numbers + '/gaps' + cursor,
     tab === 2 && !!current,
@@ -390,6 +390,22 @@ function Center({ scope, base }: { scope: string; base: string }) {
             )}
           </div>
         )}
+        {tab === 2 && current && gaps.data && (
+          <div>
+            {gaps.data.lastNumber > Number(after) ? (
+              <span>
+                Números de {Number(after) + 1} a{' '}
+                {gaps.data.next ?? gaps.data.lastNumber} · Último número registrado{' '}
+                {gaps.data.lastNumber}
+              </span>
+            ) : (
+              <span>Nenhum número registrado neste intervalo.</span>
+            )}
+            {current.terminalId && gaps.data.items.length > 0 && (
+              <span>Confira se há notas na fila do terminal.</span>
+            )}
+          </div>
+        )}
         {tab === 3 && (
           <div>
             Dispositivos da sua conta · O último contato não confirma conexão
@@ -473,12 +489,17 @@ function Center({ scope, base }: { scope: string; base: string }) {
                 : 'Sem contato'}
             </div>
           ))}
-        {[
-          docs.data?.length,
-          issues.data?.items.length,
-          gaps.data?.items.length,
-          devices.data?.length,
-        ][tab] === 0 && <div>Nenhum registro nesta página.</div>}
+        {((tab === 0 && docs.data?.length === 0) ||
+          (tab === 1 && issues.data?.items.length === 0) ||
+          (tab === 3 && devices.data?.length === 0)) && (
+          <div>Nenhum registro nesta página.</div>
+        )}
+        {tab === 2 &&
+          gaps.data &&
+          gaps.data.lastNumber > Number(after) &&
+          gaps.data.items.length === 0 && (
+            <div>Nenhuma lacuna neste intervalo.</div>
+          )}
         {(after || next) && (
           <div>
             <Button

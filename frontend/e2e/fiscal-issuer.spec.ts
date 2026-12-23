@@ -178,6 +178,50 @@ test('store issuer survives reload and rejects an outdated edit', async ({
     csosn: '102',
     cfop: '5102',
   });
+
+  await page.goto('/fiscal/documents');
+  await page.getByRole('button', { name: 'Numeração NFC-e' }).click();
+  const picker = page.getByRole('combobox', { name: 'Série', exact: true });
+  await expect(
+    page.getByText('Nenhum número registrado neste intervalo.'),
+  ).toBeVisible();
+  // A window can be fully reconciled and still have another page to inspect.
+  await page.route('**/series/*/gaps*', async (route) => {
+    const after = new URL(route.request().url()).searchParams.get('after');
+    if (after !== null && after !== '1000') return route.abort();
+    return route.fulfill({
+      json: {
+        lastNumber: 1002,
+        items: after
+          ? [
+              {
+                number: 1001,
+                status: 'awaiting_terminal',
+                documentId: null,
+                year: null,
+              },
+            ]
+          : [],
+        next: after ? null : 1000,
+      },
+    });
+  });
+  await picker.selectOption({ label: '889 · Terminal' });
+  await expect(page.getByText('Nenhuma lacuna neste intervalo.')).toBeVisible();
+  await page.getByRole('button', { name: 'Próxima página' }).click();
+  await expect(page.getByText('Nº 1001 · Aguardando terminal')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Inutilizar' })).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Próxima página' }),
+  ).toHaveCount(0);
+  await page.unroute('**/series/*/gaps*');
+  const restart = page.waitForRequest((req) => req.url().endsWith('/gaps'));
+  await picker.selectOption({ label: '1 · Central' });
+  await page.getByRole('button', { name: 'Atualizar', exact: true }).click();
+  await restart;
+  await expect(
+    page.getByText('Nenhum número registrado neste intervalo.'),
+  ).toBeVisible();
 });
 
 test('company settings save the grouped form in homologation', async ({

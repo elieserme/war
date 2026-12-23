@@ -10,7 +10,7 @@ namespace Decisao.Core.Api.Tests.Features;
 [Collection("api")]
 public sealed class StoreCertificateTests(ApiFixture fixture)
 {
-    private static X509Certificate2 Root()
+    internal static X509Certificate2 Root()
     {
         using var key = RSA.Create(2048);
         var request = new CertificateRequest("CN=Test Root", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -19,7 +19,7 @@ public sealed class StoreCertificateTests(ApiFixture fixture)
         return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-10), DateTimeOffset.UtcNow.AddDays(60));
     }
 
-    private static byte[] Issue(X509Certificate2 root, string cnpj, string password, int start = -1, bool a1 = true)
+    internal static byte[] Issue(X509Certificate2 root, string cnpj, string password, int start = -1, bool a1 = true)
     {
         using var key = RSA.Create(2048);
         var request = new CertificateRequest("CN=Test Store", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -44,7 +44,7 @@ public sealed class StoreCertificateTests(ApiFixture fixture)
         return signed.Export(X509ContentType.Pkcs12, password);
     }
 
-    private static MultipartFormDataContent Upload(byte[] bytes, string password, string? previous = null,
+    internal static MultipartFormDataContent Upload(byte[] bytes, string password, string? previous = null,
         string filename = "test.pfx")
     {
         var form = new MultipartFormDataContent

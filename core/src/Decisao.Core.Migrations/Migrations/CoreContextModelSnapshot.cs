@@ -16,7 +16,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223011936_FiscalTaxRule";
+    public override string LastMigrationId => "20261223113031_NfceContingency";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2065,7 +2065,7 @@ partial class CoreContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("fiscal_series", t =>
                     {
-                        t.HasCheckConstraint("ck_fiscal_series", "environment = 'homologation' and model in (55,65) and series between 1 and 889\nand last_number between 0 and 999999999\nand (terminal_id is null or (model = 65 and last_number = 0))");
+                        t.HasCheckConstraint("ck_fiscal_series", "environment = 'homologation' and model in (55,65) and series between 1 and 889\nand last_number between 0 and 999999999\nand (terminal_id is null or model = 65)");
                     });
             });
 
@@ -2818,6 +2818,80 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                 b.HasIndex(new[] { "tenant_id", "company_uuid" }, "ix_membership_store_tenant_company");
 
                 b.ToTable("membership_store");
+            });
+
+        modelBuilder.Entity("nfce_contingency", b =>
+            {
+                b.Property<Guid>("tenant_id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("company_uuid")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("id")
+                    .HasColumnType("uuid");
+
+                b.Property<byte[]>("body")
+                    .IsRequired()
+                    .HasColumnType("bytea");
+
+                b.Property<DateTimeOffset>("created_at")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("created_by")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("deleted_at")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("digest")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<DateTimeOffset>("issued_at")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("number")
+                    .HasColumnType("integer");
+
+                b.Property<string>("request_hash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<Guid>("sale_id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("series_id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("store_id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("terminal_id")
+                    .HasColumnType("uuid");
+
+                b.HasKey("tenant_id", "company_uuid", "id")
+                    .HasName("pk_nfce_contingency");
+
+                b.HasIndex("company_uuid", "sale_id");
+
+                b.HasIndex("tenant_id", "company_uuid", "sale_id")
+                    .IsUnique()
+                    .HasDatabaseName("uq_nfce_contingency_sale");
+
+                b.HasIndex("tenant_id", "company_uuid", "series_id", "number")
+                    .IsUnique()
+                    .HasDatabaseName("uq_nfce_contingency_number");
+
+                b.HasIndex("tenant_id", "company_uuid", "store_id", "created_at")
+                    .HasDatabaseName("ix_nfce_contingency_store");
+
+                b.ToTable("nfce_contingency", t =>
+                    {
+                        t.HasCheckConstraint("ck_nfce_contingency", "number between 1 and 999999999 and digest ~ '^[0-9A-F]{64}$'\nand request_hash ~ '^[0-9A-F]{64}$' and octet_length(body) > 28");
+                    });
             });
 
         modelBuilder.Entity("nfce_station", b =>
@@ -7793,6 +7867,23 @@ partial class CoreContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired()
                     .HasConstraintName("fk_membership_store_tenant_company");
+            });
+
+        modelBuilder.Entity("nfce_contingency", b =>
+            {
+                b.HasOne("sales_order", null)
+                    .WithMany()
+                    .HasForeignKey("company_uuid", "sale_id")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_nfce_contingency_sale");
+
+                b.HasOne("fiscal_series", null)
+                    .WithMany()
+                    .HasForeignKey("tenant_id", "company_uuid", "series_id")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("fk_nfce_contingency_series");
             });
 
         modelBuilder.Entity("nfce_station", b =>

@@ -8,6 +8,44 @@ public sealed class FiscalSeriesTests(ApiFixture fixture)
     private TestApi Api => fixture.Api;
 
     [Fact]
+    public async Task GapHistoryRequiresAnAccessibleRetailSeriesAndAnExclusiveNumericCursor()
+    {
+        var owner = await Api.SignUp("Fiscal");
+        var store = (await Api.Get("/v1/stores", owner)).Expect(200).S("0.id");
+        var branch = await Api.Create(owner, "/v1/stores", new { code = "F2", name = "Filial" });
+        const string root = "/v1/fiscal/establishments/";
+        var path = root + store;
+        var issuer = new { cnpj = owner.CompanyId, state = "SP", municipality = "3550308", regime = "mei", revision = 0 };
+        (await Api.Put(path, issuer, owner)).Expect(200);
+        (await Api.Put(root + branch, issuer, owner)).Expect(200);
+        var central = new { model = 65, environment = "homologation", series = 17 };
+        var id = (await Api.Post(path + "/series", central, owner)).Expect(201).S("id");
+        var nfe = (await Api.Post(path + "/series", central with { model = 55 }, owner)).Expect(201).S("id");
+        var suffix = "/series/" + id + "/gaps";
+        var url = path + suffix;
+        var response = await Api.Get(url, owner);
+        var empty = response.Expect(200);
+        Assert.Equal("no-store", response.Header("Cache-Control"));
+        Assert.Equal(id, empty.S("id"));
+        Assert.Equal("17", empty.S("series"));
+        Assert.Null(empty["terminalId"]);
+        Assert.Equal("0", empty.S("lastNumber"));
+        Assert.Empty(empty["items"]!.AsArray());
+        Assert.Null(empty["next"]);
+        (await Api.Get(url + "?after=999999999", owner)).Expect(200);
+        foreach (var invalid in new[] { "-1", "1000000000", "999999999999999", "1.5", "abc", "" })
+            (await Api.Get(url + "?after=" + invalid, owner)).Problem(422, "invalid_cursor");
+        (await Api.Get(path + "/series/" + nfe + "/gaps", owner)).Expect(404);
+        (await Api.Get(root + branch + suffix, owner)).Expect(404);
+        (await Api.Get(url, await Api.SignUp("Outra"))).Expect(404);
+        (await Api.Get(url, await Api.Member(owner, "seller"))).Problem(403, "forbidden");
+        var admin = await Api.Member(owner, "admin");
+        (await Api.Put($"/v1/users/{await Api.MemberId(owner, admin.Email)}",
+            new { roleIds = new[] { await Api.RoleId(owner, "admin") }, storeIds = new[] { branch }, status = "active" }, owner)).Expect(200);
+        (await Api.Get(url, admin)).Problem(403, "store_forbidden");
+    }
+
+    [Fact]
     public async Task CompanyAndTerminalCannotClaimEachOthersNumbers()
     {
         var owner = await Api.SignUp("Fiscal");

@@ -30,7 +30,7 @@ internal static partial class Schema
         table.ToTable(t => t.HasCheckConstraint("ck_fiscal_series", """
             environment = 'homologation' and model in (55,65) and series between 1 and 889
             and last_number between 0 and 999999999
-            and (terminal_id is null or (model = 65 and last_number = 0))
+            and (terminal_id is null or model = 65)
             """));
     }
 }

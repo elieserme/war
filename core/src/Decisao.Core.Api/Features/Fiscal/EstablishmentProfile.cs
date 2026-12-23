@@ -26,10 +26,15 @@ internal static class EstablishmentProfile
             .WithSummary("List store tax rule versions").Produces<TaxRuleView[]>();
         group.MapPost(path + "/tax/rules", FiscalTaxRules.PublishAsync)
             .WithSummary("Publish a store tax rule version").Produces<TaxRuleView>(201);
+        group.MapPost(path + "/homologation/nfce/contingencies", NfceContingency.AcceptAsync)
+            .WithSummary("Validate and archive a signed SP NFC-e contingency in homologation")
+            .Produces<ContingencyReceipt>(201).Produces<ContingencyReceipt>();
         group.MapPost(path + "/homologation/nfce/catalog", TerminalCatalog.ReadAsync)
             .WithSummary("Prepare a batch of SP NFC-e products for homologation").Produces<TerminalCatalogView>();
         group.MapPost(path + "/series", FiscalSeries.CreateAsync)
             .WithSummary("Create a homologation series").Produces<FiscalSeriesView>(201);
+        group.MapGet(path + "/series/{id:guid}/gaps", SeriesGaps.ReadAsync)
+            .WithSummary("List unaccounted numbers in a homologation NFC-e series").Produces<SeriesGapPage>();
         group.MapGet(path + "/series/{id:guid}/offline-profile", FiscalSeries.OfflineAsync)
             .WithSummary("Read the active terminal's offline NFC-e profile").Produces<OfflineProfileView>();
         group.MapPut(path + "/certificate", StoreCertificate.ImportAsync)
