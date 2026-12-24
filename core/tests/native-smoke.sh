@@ -23,9 +23,8 @@ for _ in {1..60}; do
     "$engine" exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null && break
     sleep 1
 done
+"$engine" exec "$db" createdb -U postgres smoke
 export CORE_MIGRATIONS_CONNECTION="Host=127.0.0.1;Port=$port;Username=postgres;Password=localtest;Database=smoke"
-for _ in 1 2; do dotnet src/Decisao.Core.Migrations/bin/Release/net11.0/Decisao.Core.Migrations.dll; done
-unset CORE_MIGRATIONS_CONNECTION
 "$engine" exec -i "$db" psql -v ON_ERROR_STOP=1 -U postgres -d smoke <docker/local-access.sql
 
 export DATABASE_URL="postgres://core_app:core_local@127.0.0.1:$port/smoke"
@@ -35,20 +34,29 @@ openssl pkey -in "$JWT_PRIVATE_KEY_LOCATION" -pubout -out "$JWT_PUBLIC_KEY_LOCAT
 export STORAGE_BACKEND=memory JOBS_ENABLED=false MAIL_MOCK=true EXTERNAL_LOOKUPS_ENABLED=false PORT=18138
 base="http://127.0.0.1:$PORT"
 cd "$(dirname "$binary")"
-"$binary" &
-api=$!
-for _ in {1..30}; do
+start_api() {
+    "$binary" &
+    api=$!
+    for _ in {1..60}; do
+        kill -0 "$api"
+        curl -fs "$base/health/ready" >/dev/null && break
+        sleep 1
+    done
     kill -0 "$api"
-    curl -fs "$base/health/ready" >/dev/null && break
-    sleep 1
-done
-kill -0 "$api"
-curl -fsS "$base/health/ready" | jq -e '.status == "UP"'
+    curl -fsS "$base/health/ready" | jq -e '.status == "UP"'
+}
+start_api
 curl -fsS "$base/openapi/v1.json" | jq -e '.paths["/v1/platform/auth/recover"].post != null'
 curl -fsS "$base/v1/auth/signup" --json '{
   "user":{"name":"Smoke","email":"native@example.test","password":"LocalSmoke2026!","acceptTerms":true},
   "company":{"cnpj":"11222333000181","legalName":"Smoke LTDA","tradeName":"Smoke"}
 }' | jq -er 'select((.stores | length) == 1) | .accessToken | select(type == "string" and length > 0) | "Authorization: Bearer " + .' > "$temp/auth"
+kill "$api"
+wait "$api"
+api=
+start_api
+"$engine" exec "$db" psql -XAt -v ON_ERROR_STOP=1 -U postgres -d smoke \
+    -c "select count(*) from dbup.schema_versions where scriptname = '0001_InitialCore.sql'" | grep -qx 1
 curl -fsS -H "@$temp/auth" "$base/v1/auth/me" >/dev/null
 curl -fsS -H "@$temp/auth" "$base/v1/reports/price-list?format=pdf" -o "$temp/report.pdf"
 test "$(head -c 5 "$temp/report.pdf")" = '%PDF-'

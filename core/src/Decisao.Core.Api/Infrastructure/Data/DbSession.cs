@@ -231,6 +231,13 @@ public sealed class DbWriteTx : IAsyncDisposable
         return new NpgsqlCommand(sql, Connection, Transaction);
     }
 
+    internal NpgsqlBatchCommand CreateBatchCommand(string sql)
+    {
+        if (!string.IsNullOrEmpty(TenantId))
+            SyncedTables.Note(sql, _touchedEntities);
+        return new NpgsqlBatchCommand(sql);
+    }
+
     public async Task<(long Number, string Code)> NextDocumentNumberAsync(string sequenceKey, CancellationToken ct)
     {
         await using var cmd = CreateCommand("""

@@ -27,7 +27,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Decisao.Core.Api/Decisao.Core.Api.csproj" />
     <ProjectReference Include="../../src/Decisao.Core.FiscalWorker/Decisao.Core.FiscalWorker.csproj" Aliases="FiscalWorker" />
-    <ProjectReference Include="../../src/Decisao.Core.Migrations/Decisao.Core.Migrations.csproj" />
   </ItemGroup>
 
 </Project>

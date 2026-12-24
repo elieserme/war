@@ -2,7 +2,6 @@
   <Folder Name="/src/">
     <Project Path="src/Decisao.Core.Api/Decisao.Core.Api.csproj" />
     <Project Path="src/Decisao.Core.FiscalWorker/Decisao.Core.FiscalWorker.csproj" />
-    <Project Path="src/Decisao.Core.Migrations/Decisao.Core.Migrations.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Decisao.Core.Api.Tests/Decisao.Core.Api.Tests.csproj" />

@@ -27,6 +27,7 @@ using Decisao.Core.Api.Infrastructure.Mail;
 using Decisao.Core.Api.Infrastructure.Security;
 using Decisao.Core.Api.Infrastructure.Serialization;
 using Decisao.Core.Api.Infrastructure.Storage;
+using Decisao.Core.Api.Migrations;
 using Npgsql;
 using Scalar.AspNetCore;
 
@@ -240,9 +241,16 @@ if (fiscalCommand)
     return;
 }
 
-await PermissionCatalog.SyncPermissionsAsync(
-    app.Services.GetRequiredService<DbSession>(),
-    app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Decisao.Core.Startup"));
+var startupLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Decisao.Core.Host");
+if (!isPlatformOperator && !isSeedDemo)
+{
+    var migrationConnection = Environment.GetEnvironmentVariable("CORE_MIGRATIONS_CONNECTION");
+    var applied = CoreMigrator.Upgrade(string.IsNullOrWhiteSpace(migrationConnection)
+        ? settings.BuildNpgsqlConnectionString() : migrationConnection);
+    startupLogger.LogInformation("Applied {Count} database migration(s).", applied);
+}
+
+await PermissionCatalog.SyncPermissionsAsync(app.Services.GetRequiredService<DbSession>(), startupLogger);
 
 if (isPlatformOperator)
 {
@@ -298,7 +306,6 @@ app.MapBillingParityEndpoints();
 app.MapPlatformEndpoints();
 app.MapPlatformParityEndpoints();
 
-var startupLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Decisao.Core.Host");
 if (isSeedDemo && demoOptions is not null)
 {
     Environment.ExitCode = await CliCommands.RunSeedDemoAsync(app, demoOptions, settings);

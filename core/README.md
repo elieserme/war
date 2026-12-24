@@ -4,38 +4,39 @@ API ativa e alvo de produção conforme a [D54](../docs/architecture/DECISIONS.m
 
 ## Inicialização local
 
-Com Docker Compose, execute `docker compose up --build`. O serviço `migrations` prepara o banco. O serviço `local-access` concede acesso à conta local da API sem transferir a propriedade das tabelas. O host só inicia após essas etapas. Verifique `http://127.0.0.1:8080/health/ready`. As senhas do Compose servem exclusivamente para desenvolvimento isolado.
+Execute `docker compose up --build`. No primeiro boot do PostgreSQL, o [script local](docker/local-access.sql) cria a conta restrita da API e configura os privilégios dos objetos futuros em `public`. Quando o banco fica disponível, a API aplica as migrations com DbUp antes de iniciar o servidor HTTP e os processos em segundo plano. Uma falha de migração interrompe a inicialização. Verifique `http://127.0.0.1:8080/health/ready`. As credenciais do Compose são exclusivas para desenvolvimento local.
 
-Se a rede usar uma autoridade certificadora privada para o NuGet, gere a imagem do migrador com `docker build --secret id=nuget_ca,src=/etc/ssl/certs/ca-certificates.crt -f Dockerfile.migrations -t core-migrations .` usando o pacote de certificados confiáveis do host. A montagem vale apenas durante o build.
+Para executar sem Compose, instale o SDK indicado em `global.json` e crie um banco PostgreSQL 18 vazio e dedicado. Configure as conexões para o mesmo banco.
 
-Para executar sem contêineres, instale o SDK indicado em `global.json`. Use um banco PostgreSQL 18 vazio e dedicado. A conta de migração precisa criar tabelas, funções e as extensões unaccent e pg_trgm. Configure `CORE_MIGRATIONS_CONNECTION` com uma string Npgsql dessa conta. Execute o console antes do primeiro acesso e a cada atualização.
+- `DATABASE_URL` recebe a conexão de operação da API. Conceda acesso aos dados, às sequências e às funções.
+- `CORE_MIGRATIONS_CONNECTION` recebe a string Npgsql da conta proprietária, com permissão para criar schemas, tabelas, funções e as extensões unaccent e pg_trgm. Configure os privilégios padrão da conta de operação antes do primeiro boot. Sem essa variável, o DbUp usa a própria conexão de `DATABASE_URL`, que precisa dessas permissões. Em produção, mantenha contas separadas.
+
+Use chaves JWT próprias e persistentes fora do ambiente de teste. O worker JIT usa `src/Decisao.Core.FiscalWorker` e requer o mesmo `FISCAL_WORKER_SECRET` configurado na API. Não é necessário executar nenhum comando separado de migração.
 
 ```bash
-dotnet tool restore
 dotnet build Decisao.Core.slnx -c Release
-dotnet run --project src/Decisao.Core.Migrations -c Release --no-build
-dotnet ef migrations has-pending-model-changes --project src/Decisao.Core.Migrations
+dotnet run --project src/Decisao.Core.Api -c Release --no-build
 ```
-
-Configure `DATABASE_URL` para uma conta com acesso aos dados, às sequências e às funções. O exemplo em `docker/local-access.sql` é exclusivo do Compose local. Use chaves JWT próprias e persistentes fora do ambiente de teste. Inicie a API com `dotnet run --project src/Decisao.Core.Api -c Release --no-build`. O worker JIT usa `src/Decisao.Core.FiscalWorker` e requer o mesmo `FISCAL_WORKER_SECRET` configurado na API.
 
 ## Modelo e evolução
 
-O console JIT em `src/Decisao.Core.Migrations` mantém o modelo em `Model/`, o snapshot e as migrations em `Migrations/`. O projeto da API não referencia EF Core. A migration `CompanyScope` separa `tenant.id` (contratante) de `company.company_uuid` (empresa jurídica). O CNPJ continua em `company.id` e no campo público `tenantId` dos contratos v1. O contexto autenticado resolve as duas chaves internas. A sessão e as permissões pertencem ao vínculo do usuário com a empresa selecionada. As chaves estrangeiras compostas verificam a empresa e o tenant, inclusive nas tabelas de histórico. Catálogos, sequências e IDs offline permanecem independentes por empresa.
+O [migrador da API](src/Decisao.Core.Api/Migrations/CoreMigrator.cs) usa DbUp com scripts SQL incorporados ao executável. A [D57](../docs/architecture/DECISIONS.md) começa em um banco PostgreSQL 18 vazio, criado antes de iniciar a API. A primeira aplicação recusa bancos com tabelas pré-existentes, inclusive bancos do EF. O migrador não apaga bancos, não importa dados e não converte históricos anteriores.
 
-A atualização de uma base anterior mantém o UUID existente nas duas colunas da empresa original. Novos cadastros recebem UUIDs independentes. Antes da atualização, faça backup, interrompa escritas e reserve tempo para preencher as tabelas e criar índices. A migration exige o proprietário do esquema. Para voltar à estrutura anterior, restaure o backup. A API antiga não deve operar no esquema novo.
+A [migração inicial](src/Decisao.Core.Api/Migrations/0001_InitialCore.sql) cria o esquema de negócio e os três planos. O migrador serializa as execuções por banco com um bloqueio consultivo e aplica os scripts pendentes em uma transação. A tabela `dbup.schema_versions` registra o nome de cada script aplicado. Uma nova execução sem scripts pendentes registra zero alterações. Os comandos de demonstração, administração e simulação fiscal não disparam migrations. Reserve o schema `dbup` para a conta de migração. Restaure esse schema junto com os dados ao recuperar backups desta versão.
 
-A migration `TransactionalAudit` registra mudanças nas tabelas de negócio em `audit_logs`, na transação de origem, com exclusão de campos sensíveis. O autor pode ser nulo em tarefas automáticas. As tabelas de auditoria não geram novos eventos sobre si mesmas. As revisões em `audit_record` continuam atendendo ao histórico, à lixeira e à sincronização. Restrinja o acesso ao histórico, que contém dados pessoais.
+Para evoluir o banco, adicione um arquivo como `0002_NomeDaMudanca.sql` em [Scripts](src/Decisao.Core.Api/Migrations/). Use quatro dígitos em ordem crescente e um nome único. Escreva SQL transacional sem comandos do cliente psql. Não edite ou renomeie scripts aplicados. Recompile a API e execute os testes em banco dedicado. A suíte verifica os nomes e a ordem dos scripts, a criação, a reaplicação, os privilégios e a recusa de um banco já ocupado.
 
-A migration `LogicalRecovery` preserva as linhas dos 24 recursos CRUD. As consultas diretas usam as views `active_*` com `security_invoker` ou filtram `deleted_at IS NULL`. A exclusão de um agregado marca os filhos ativos. A restauração recupera apenas filhos marcados na mesma exclusão. A galeria do produto permanece removida por contrato. A lixeira ainda aceita revisões históricas de linhas apagadas fisicamente. Chaves de cadastro podem ser reutilizadas, mas a restauração em conflito retorna HTTP 409. A numeração dos documentos permanece reservada.
+O esquema separa `tenant.id` (contratante) de `company.company_uuid` (empresa jurídica). O CNPJ continua em `company.id` e no campo público `tenantId` dos contratos v1. O contexto autenticado resolve as duas chaves internas. A sessão e as permissões pertencem ao vínculo do usuário com a empresa selecionada. As chaves estrangeiras compostas verificam a empresa e o tenant, inclusive nas tabelas de histórico. Catálogos, sequências e IDs offline permanecem independentes por empresa.
 
-Ao atualizar uma instalação, aplique as migrations antes da API e conceda à conta da aplicação acesso de leitura e atualização às novas views. Em Compose local, reaplique `docker/local-access.sql`. Para reverter a migration após reutilização de chaves, resolva duplicidades antes de recriar os índices históricos. Ao incluir tabelas ou vínculos, atualize as regras de escopo, auditoria e recuperação em uma nova migration.
+A auditoria transacional registra mudanças nas tabelas de negócio em `audit_logs`, na transação de origem, com exclusão de campos sensíveis. O autor pode ser nulo em tarefas automáticas. As tabelas de auditoria não geram novos eventos sobre si mesmas. As revisões em `audit_record` continuam atendendo ao histórico, à lixeira e à sincronização. Restrinja o acesso ao histórico, que contém dados pessoais.
 
-Após alterar o modelo, execute `dotnet ef migrations add NomeDaMudanca --project src/Decisao.Core.Migrations`. Revise a migration, incluindo extensões, índices funcionais, funções, restrições diferidas e sementes. Esses objetos PostgreSQL complementam o modelo relacional. Teste a aplicação repetida em banco novo. A migration inicial não converte bases históricas.
+A recuperação lógica preserva as linhas dos 24 recursos CRUD. As consultas diretas usam as views `active_*` com `security_invoker` ou filtram `deleted_at IS NULL`. A exclusão de um agregado marca os filhos ativos. A restauração recupera apenas filhos marcados na mesma exclusão. A galeria do produto permanece removida por contrato. A lixeira ainda aceita revisões históricas de linhas apagadas fisicamente. Chaves de cadastro podem ser reutilizadas, mas a restauração em conflito retorna HTTP 409. A numeração dos documentos permanece reservada.
+
+Ao incluir tabelas ou vínculos, atualize as regras de escopo, auditoria e recuperação em uma nova migration.
 
 ### Operações de estoque e cobrança
 
-As migrations [ClientFlows](src/Decisao.Core.Migrations/Migrations/20261223174927_ClientFlows.cs) e [TransitAndSeatInvoices](src/Decisao.Core.Migrations/Migrations/20261223175117_TransitAndSeatInvoices.cs) devem ser aplicadas pelo console isolado antes desta versão da API. O [modelo](src/Decisao.Core.Migrations/Model/ClientFlows.cs) usa a chave primária `(tenant_id, company_uuid, id)` e referência à empresa nas quatro tabelas. A aplicação filtra os registros pelo contexto autenticado, sem RLS. As leituras correntes excluem registros com `deleted_at`.
+O esquema inicial usa a chave primária `(tenant_id, company_uuid, id)` e referência à empresa nas quatro tabelas. A aplicação filtra os registros pelo contexto autenticado, sem RLS. As leituras correntes excluem registros com `deleted_at`.
 
 | Tabela | Escopo e uso | Índices e vínculos |
 |---|---|---|
@@ -54,13 +55,13 @@ A resposta 201 contém `tenantId`, `cnpj`, `tradeName` e `roles`. A empresa ativ
 
 A assinatura é única por tenant. Cada empresa requer ao menos uma vaga de loja na criação. Lojas ativas, documentos fiscais e usuários consomem os limites do grupo. O mesmo e-mail ativo ou convidado ocupa uma única vaga. A titular mantém faturas, créditos e gestão do plano pelo cliente. A administração da plataforma consulta o plano e o consumo do grupo a partir de qualquer empresa vinculada. O modo somente leitura se propaga às empresas.
 
-Em atualizações com conta de execução separada, conceda `SELECT, INSERT` em `public.tenant` e execução das funções novas. No Compose local, reaplique `docker/local-access.sql` após as migrations.
+Em atualizações com conta de execução separada, conceda `SELECT, INSERT` em `public.tenant` e execução das funções novas. No Compose local, o PostgreSQL executa `docker/local-access.sql` ao inicializar o volume e configura os privilégios padrão antes de a API aplicar as migrações.
 
 ## Verificação
 
 Execute `python3 -B tests/test_client_routes.py` a partir de `core/` para conferir os pares de método e caminho das matrizes de auditoria no contrato versionado. A suíte HTTP também compara as rotas do servidor com o OpenAPI.
 
-Instale o [Typst no PATH](#relatórios-tabulares) para validar a geração de PDFs. Os testes usam Testcontainers ou `TEST_DATABASE_ADMIN_URL` de uma instância descartável com permissão para criar bancos e papéis. A fixture aplica as migrations duas vezes antes de subir a API. O teste HTTP completo precisa de `SMOKE_API_URL`, RustFS e Mailpit. A especificação v1 local permanece congelada para compatibilidade com os consumidores até a geração nativa do OpenAPI.
+Instale o [Typst no PATH](#relatórios-tabulares) para validar a geração de PDFs. Os testes usam Testcontainers ou `TEST_DATABASE_ADMIN_URL` de uma instância descartável com permissão para criar bancos e papéis. A fixture inicia a API com banco vazio e confirma que a segunda execução do migrador não tem pendências. O teste HTTP completo precisa de `SMOKE_API_URL`, RustFS e Mailpit. A especificação v1 local permanece congelada para compatibilidade com os consumidores até a geração nativa do OpenAPI.
 
 ```bash
 dotnet test tests/Decisao.Core.Api.Tests -c Release --no-build
@@ -77,7 +78,7 @@ A lista abaixo registra o escopo do porte original. O plano acompanha os testes 
 - [x] **Fase 1 — Fundação AOT & Cadastros Base**
   - [x] Host `CreateSlimBuilder()`, Kestrel limits, CORS, headers de segurança, `X-Request-Id`, `application/problem+json`
   - [x] `NpgsqlDataSource`, transações com `TenantWriteSlots`, `audit_revision` / `audit_record`
-  - [x] `MigrationRunner` compatível com Atlas (`prelude.sql` + `atlas.sum`)
+  - [x] DbUp na inicialização da API com scripts SQL incorporados
   - [x] Segurança AOT: JWT RS256 puro BCL + cache, Argon2id PHC + BCrypt legado, AES-256-GCM `SecretSealer`, validação CNPJ alfanumérico/CPF/UUIDv7
   - [x] Motor CRUD genérico zero-reflexão (`GET /`, `/count`, `/{id}`, `POST /`, `PUT /{id}`, `DELETE /{id}`, `/revisions`, `/trash`, `/{id}/restore`, paginação `Link` + `X-Total-Count`, filtros + `?q=` `search_text` + `?sort=`)
   - [x] OpenAPI (`/openapi/v1.json`) + Scalar (`/docs`) + Health (`/health`, `/health/live`, `/health/ready`)
@@ -161,7 +162,7 @@ O worker usa Unimake.DFe para NF-e e NFC-e. Mantém temporariamente OpenAC.Net.N
 
 A [rota de importação](src/Decisao.Core.Api/Features/Fiscal/StoreCertificate.cs) exige um emitente cadastrado, permissão `fiscal.manage`, acesso à loja e HTTPS até o Kestrel. Configure `TLS_CERT_FILE` e `TLS_KEY_FILE` na API. Se houver proxy, proteja também a conexão dele com o Core. O servidor não aceita HTTP com apenas um cabeçalho de protocolo encaminhado. O Compose de desenvolvimento usa HTTP por padrão.
 
-Antes de liberar o envio, aplique a [migration StoreCertificate](src/Decisao.Core.Migrations/Migrations/20261223003650_StoreCertificate.cs) pelo console do Core e configure na API os seguintes valores.
+Antes de liberar o envio, configure na API os seguintes valores.
 
 - `FISCAL_A1_KEY` deve conter 32 bytes aleatórios codificados em Base64. Injete pelo gerenciador de segredos, separado das chaves de JWT e MFA. Mantenha o mesmo valor em todas as réplicas e preserve uma cópia protegida para restauração. A troca da chave exige recifrar os registros existentes antes de desativar a anterior. O ensaio de rotação está restrito ao desenvolvimento.
 - `FISCAL_A1_ROOTS_FILE` deve apontar para um arquivo PEM de raízes confiáveis, montado para leitura pela API. Separe as raízes sintéticas de teste das raízes de produção. Não confie numa raiz apenas por constar no arquivo enviado. A [validação](src/Decisao.Core.Api/Features/Fiscal/A1Certificate.cs) não baixa intermediárias nem consulta revogação. Inclua a cadeia intermediária no PFX.
@@ -184,7 +185,7 @@ A atomicidade é por estabelecimento. A CLI não coordena réplicas, não suspen
 
 ### Assinatura local da série central
 
-Aplique a [migration NfceSignature](src/Decisao.Core.Migrations/Migrations/20261223140035_NfceSignature.cs) pelo console do Core. Para assinar NFC-e de SP em homologação, configure também no [worker](src/Decisao.Core.FiscalWorker/Services/LocalNfceSigner.cs) a mesma chave `FISCAL_A1_KEY` e o arquivo de confiança `FISCAL_A1_ROOTS_FILE`. A identidade reexportada contém apenas o certificado final e sua chave. Para uma cadeia com intermediárias, monte os certificados públicos correspondentes em `intermediates.pem` dentro de `FISCAL_A1_CRL_DIRECTORY`. O [validador do worker](src/Decisao.Core.FiscalWorker/Services/FiscalTrust.cs) usa esse arquivo para completar a cadeia. Mantenha somente raízes confiáveis em `FISCAL_A1_ROOTS_FILE`. O worker não baixa certificados.
+Para assinar NFC-e de SP em homologação, configure também no [worker](src/Decisao.Core.FiscalWorker/Services/LocalNfceSigner.cs) a mesma chave `FISCAL_A1_KEY` e o arquivo de confiança `FISCAL_A1_ROOTS_FILE`. A identidade reexportada contém apenas o certificado final e sua chave. Para uma cadeia com intermediárias, monte os certificados públicos correspondentes em `intermediates.pem` dentro de `FISCAL_A1_CRL_DIRECTORY`. O [validador do worker](src/Decisao.Core.FiscalWorker/Services/FiscalTrust.cs) usa esse arquivo para completar a cadeia. Mantenha somente raízes confiáveis em `FISCAL_A1_ROOTS_FILE`. O worker não baixa certificados.
 
 Monte `FISCAL_A1_CRL_DIRECTORY` para leitura no worker. Para cada autoridade emissora da cadeia, coloque uma lista de revogação completa em DER, com o nome formado pelo SHA-256 do certificado DER da autoridade em hexadecimal maiúsculo seguido de `.crl`. Renove as listas antes de `nextUpdate`. O worker verifica emissor, permissão de assinatura de listas quando indicada, assinatura, vigência e revogação de cada certificado abaixo da raiz. Listas ausentes, parciais, vencidas ou com extensões críticas impedem a assinatura e a primeira aceitação de contingência. Para uma raiz, uma intermediária e um A1, disponibilize duas listas. A da raiz cobre a intermediária e a da intermediária cobre o A1.
 
@@ -231,7 +232,7 @@ A ferramenta considera vendas enviadas ainda na fila histórica, vendas concluí
 
 ### Protocolos posteriores ao backup
 
-Mesmo que a venda e o XML confiram, mantenha os envios suspensos até comparar a fila `nfce_dispatch` com os estados dos terminais. Um backup com `pending` pode anteceder uma autorização externa. Antes de iniciar a API ou processar a fila, aplique as migrations [DispatchGeneration](src/Decisao.Core.Migrations/Migrations/20261223164957_DispatchGeneration.cs), [SignatureGeneration](src/Decisao.Core.Migrations/Migrations/20261223165956_SignatureGeneration.cs) e [ReservationGeneration](src/Decisao.Core.Migrations/Migrations/20261223171205_ReservationGeneration.cs) pelo console do Core e defina uma nova `SYNC_GENERATION` conforme o [procedimento de restauração](#sincronização-após-restaurar-o-banco). Não reutilize a geração do backup. Se a configuração continuar igual, uma entrada com zero tentativas pode ser tratada como um primeiro envio.
+Mesmo que a venda e o XML confiram, mantenha os envios suspensos até comparar a fila `nfce_dispatch` com os estados dos terminais. Um backup com `pending` pode anteceder uma autorização externa. Antes de iniciar a API ou processar a fila, defina uma nova `SYNC_GENERATION` conforme o [procedimento de restauração](#sincronização-após-restaurar-o-banco). Não reutilize a geração do backup. Se a configuração continuar igual, uma entrada com zero tentativas pode ser tratada como um primeiro envio.
 
 Na série central, o [evento de assinatura](src/Decisao.Core.Api/Features/Fiscal/SignNfce.cs) grava a geração com o XML. A [inclusão na fila](src/Decisao.Core.Api/Features/Fiscal/QueueNfce.cs) herda essa geração mesmo após a restauração. Se a cópia contém a assinatura mas a fila está ausente, confirme o identificador do documento e o XML antes de repetir a inclusão. Preserve o mesmo documento, a mesma numeração e o identificador original do evento. A contingência entregue pelo terminal entra na fila na mesma transação do recebimento. Repetir a inclusão mantém a geração já gravada.
 
@@ -279,7 +280,7 @@ O teste transmite `pg_dump -Fc` para `pg_restore` em uma transação e reaplica 
 
 ### Backup anterior ao cadastro do emitente
 
-Troque a [geração de sincronização](#sincronização-após-restaurar-o-banco) antes de iniciar a API restaurada. Se a empresa estava na cópia, recriar o perfil e a série com novos UUIDs não basta para liberar reservas centrais de NFC-e. Mesmo com o contador zerado, a geração da empresa continua anterior à restauração. Empresas anteriores à [migration CompanyGeneration](src/Decisao.Core.Migrations/Migrations/20261223173838_CompanyGeneration.cs) ficam com geração nula e também exigem revisão. O controle não detecta uma empresa que ficou inteiramente fora do backup. Mantenha isolada a criação de empresas e a emissão durante a recuperação.
+Troque a [geração de sincronização](#sincronização-após-restaurar-o-banco) antes de iniciar a API restaurada. Se a empresa estava na cópia, recriar o perfil e a série com novos UUIDs não basta para liberar reservas centrais de NFC-e. Mesmo com o contador zerado, a geração da empresa continua anterior à restauração. Empresas com geração nula também exigem revisão. O controle não detecta uma empresa que ficou inteiramente fora do backup. Mantenha isolada a criação de empresas e a emissão durante a recuperação.
 
 No [ensaio local](#restauração-da-fila-fiscal-em-postgresql-18), conclua a venda de balcão antes de cadastrar o emitente e faça a cópia nesse intervalo. Na origem, configure o perfil e as séries, receba a contingência e emita a NFC-e central da venda. Guarde o JSON do pedido central original. Conclua as duas autorizações simuladas. Use os arquivos de teste protegidos e as mesmas variáveis do [ensaio anterior à reserva](#backup-anterior-à-reserva-central).
 
@@ -378,4 +379,4 @@ dotnet publish src/Decisao.Core.Api -c Release -o "$PWD/publish"
 bash tests/native-smoke.sh "$PWD/publish/Decisao.Core.Api"
 ```
 
-O teste cria um PostgreSQL 18 temporário, aplica duas vezes as migrations, concede permissões à conta local da API e inicia o executável. Verifica prontidão, OpenAPI, criação de conta, autenticação e PDF. Usa armazenamento em memória e mantém jobs e consultas externas desligados. O CI repete a verificação em ARM64 e x64.
+O teste cria um PostgreSQL 18 temporário, configura os privilégios da conta local e inicia o executável duas vezes para validar o DbUp e a preservação dos dados. Verifica prontidão, OpenAPI, criação de conta, autenticação e PDF. Usa armazenamento em memória e mantém jobs e consultas externas desligados. O CI repete a verificação em ARM64 e x64.

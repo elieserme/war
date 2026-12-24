@@ -86,7 +86,8 @@ if [[ -n $backup ]]; then
 else
     [[ $(sort "$temp/before/status") == $'authorized\nlookup' ]]
 fi
-target=$("$engine" run -d --rm -p 127.0.0.1::5432 -e POSTGRES_PASSWORD="$(openssl rand -hex 24)" docker.io/library/postgres:18)
+restore_password=$(openssl rand -hex 24)
+target=$("$engine" run -d --rm -p 127.0.0.1::5432 -e POSTGRES_PASSWORD="$restore_password" docker.io/library/postgres:18)
 port=$("$engine" port "$target" 5432/tcp | cut -d: -f2)
 for _ in {1..60}; do
     "$engine" exec "$target" pg_isready -h 127.0.0.1 -U postgres >/dev/null && break
@@ -100,6 +101,7 @@ else
 fi |
     "$engine" exec -i "$target" pg_restore -U postgres --no-owner --no-acl --single-transaction --exit-on-error -d recovered
 "$engine" exec -i "$target" psql -Xq -v ON_ERROR_STOP=1 -U postgres -d recovered < "$access"
+export CORE_MIGRATIONS_CONNECTION="Host=127.0.0.1;Port=$port;Username=postgres;Password=$restore_password;Database=recovered"
 export DATABASE_URL="postgres://core_app:core_local@127.0.0.1:$port/recovered"
 SYNC_GENERATION=$(openssl rand -hex 16)
 export SYNC_GENERATION

@@ -30,6 +30,7 @@
     <PackageReference Include="Sodium.Core" Version="1.4.1" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="11.1.0" />
+    <PackageReference Include="dbup-postgresql" Version="7.0.1" />
     <PackageReference Include="Npgsql" Version="11.0.0" />
     <PackageReference Include="Riok.Mapperly" Version="4.3.1" />
     <PackageReference Include="Scalar.AspNetCore" Version="3.6.0" />
@@ -40,6 +41,7 @@
 
   <ItemGroup>
     <Content Include="Templates/*.typ" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Migrations/*.sql" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="Features/Util/servicecodes.json" LogicalName="Decisao.Core.Api.Features.Util.servicecodes.json" />
     <EmbeddedResource Include="Infrastructure/Http/openapi.json" LogicalName="Decisao.Core.Api.Infrastructure.Http.openapi.json" />
     <EmbeddedResource Include="Infrastructure/Http/NotFound.html" LogicalName="Decisao.Core.Api.Infrastructure.Http.NotFound.html" />

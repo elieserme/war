@@ -342,11 +342,13 @@ public static partial class SalesEndpoints
         var storeId = order.GetGuid("storeId")!.Value;
         var warehouseId = order.GetGuid("warehouseId")!.Value;
         var offlineAt = order.GetInstant("offlineAt");
-        var companySettings = await CompanyParityEndpoints.LoadSettingsAsync(tx.Connection, tx.Transaction, caller.CompanyId, ct);
+        var validated = order.Preloaded as ValidatedSale;
+        var companySettings = validated?.Settings ?? await CompanyParityEndpoints.LoadSettingsAsync(tx.Connection, tx.Transaction, caller.CompanyId, ct);
 
         // 1. Validate payments & cash session BEFORE touching stock
         var orderTotal = order.GetDecimal("total");
         var paySpec = OrderSpec.Children[1];
+        var methods = await LoadSalePaymentsAsync(tx, order.Children[1], ct);
         var pmMetas = new List<PaymentMethodMeta>(order.Children[1].Count);
         var paidSum = 0m;
         var changeTotal = 0m;
@@ -360,27 +362,7 @@ public static partial class SalesEndpoints
             var instCount = (short)(pay.Get(paySpec, "installments") ?? (short)1);
             var received = pay.Get(paySpec, "receivedAmount") as decimal?;
 
-            PaymentMethodMeta? meta = null;
-            await using (var pmCmd = tx.CreateCommand("""
-                select id, name, kind, financial_account_id, fee_percent, days_to_settle, max_installments,
-                       generates_receivable, allows_change, active
-                from active_payment_method where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
-                """))
-            {
-                pmCmd.Parameters.AddWithValue(caller.CompanyId);
-                pmCmd.Parameters.AddWithValue(pmId);
-                await using var r = await pmCmd.ExecuteReaderAsync(ct);
-                if (await r.ReadAsync(ct))
-                {
-                    meta = new PaymentMethodMeta(
-                        r.GetGuid(0), r.GetString(1), r.GetString(2),
-                        r.IsDBNull(3) ? null : r.GetGuid(3),
-                        r.GetDecimal(4), r.GetInt32(5), r.GetInt16(6),
-                        r.GetBoolean(7), r.GetBoolean(8), r.GetBoolean(9));
-                }
-            }
-
-            if (meta is null || !meta.Active)
+            if (!methods.TryGetValue(pmId, out var meta) || !meta.Active)
                 throw ProblemException.Invalid($"payments[{i}].paymentMethodId", "Forma de pagamento não encontrada ou inativa.");
             if (instCount > meta.MaxInstallments)
                 throw ProblemException.Invalid($"payments[{i}].installments", $"{meta.Name} aceita até {meta.MaxInstallments} parcelas.");
@@ -461,7 +443,7 @@ public static partial class SalesEndpoints
         }
 
         // 2. Move stock out
-        await StockService.CheckItemLotsAsync(tx, order, 0, required: true, ct);
+        var products = validated?.Products ?? await StockService.CheckItemLotsAsync(tx, order, 0, required: true, ct);
         var lines = ExtractStockLines(order);
 
         if (status == "confirmed")
@@ -470,7 +452,7 @@ public static partial class SalesEndpoints
         var allowNegative = offlineAt.HasValue || companySettings.AllowNegativeStock;
         var moved = await StockService.MoveLinesAsync(
             tx, warehouseId, StockService.DirectionOut,
-            new StockMoveSource("sale", "sales_order", id), lines, allowNegative, ct);
+            new StockMoveSource("sale", "sales_order", id), lines, allowNegative, ct, products);
 
         var itemSpec = OrderSpec.Children[0];
         var totalCost = 0m;
@@ -987,6 +969,7 @@ public static partial class SalesEndpoints
                 }
             }
 
+            var products = await LoadSaleProductsAsync(tx, record.Children[0], ct);
             var subtotal = 0m;
             var referenceSubtotal = 0m;
             var itemDiscounts = 0m;
@@ -999,39 +982,12 @@ public static partial class SalesEndpoints
                 row.Set(itemSpec, "line", (short)(i + 1));
 
                 var pid = (Guid)row.Get(itemSpec, "productId")!;
-                string pName, uCode;
-                decimal salePrice;
-                decimal? promoPrice;
-                DateTimeOffset? promoStart, promoEnd;
-
-                await using (var pCmd = tx.CreateCommand("""
-                    select p.name, p.sale_price, p.promo_price, p.promo_starts_at, p.promo_ends_at, u.code
-                    from active_product p
-                    join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
-                    where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.id = $2
-                    """))
-                {
-                    pCmd.Parameters.AddWithValue(tx.TenantId);
-                    pCmd.Parameters.AddWithValue(pid);
-                    await using var r = await pCmd.ExecuteReaderAsync(ct);
-                    if (!await r.ReadAsync(ct))
-                        throw ProblemException.Invalid($"items[{i}].productId", "Produto não encontrado.");
-                    pName = r.GetString(0);
-                    salePrice = r.GetDecimal(1);
-                    promoPrice = r.IsDBNull(2) ? null : r.GetDecimal(2);
-                    promoStart = r.IsDBNull(3) ? null : r.GetFieldValue<DateTimeOffset>(3);
-                    promoEnd = r.IsDBNull(4) ? null : r.GetFieldValue<DateTimeOffset>(4);
-                    uCode = r.GetString(5);
-                }
-
-                var promoActive = promoPrice.HasValue
-                    && (promoStart is null || promoStart <= tx.Now)
-                    && (promoEnd is null || promoEnd > tx.Now);
-                var catalogPrice = promoActive ? promoPrice!.Value : salePrice;
-
+                if (!products.TryGetValue(pid, out var product))
+                    throw ProblemException.Invalid($"items[{i}].productId", "Produto não encontrado.");
+                var catalogPrice = product.Price;
                 if (string.IsNullOrWhiteSpace(row.Get(itemSpec, "description") as string))
-                    row.Set(itemSpec, "description", pName);
-                row.Set(itemSpec, "unitCode", uCode);
+                    row.Set(itemSpec, "description", product.Name);
+                row.Set(itemSpec, "unitCode", product.Unit);
 
                 var qty = (decimal)row.Get(itemSpec, "quantity")!;
                 var unitPrice = row.Get(itemSpec, "unitPrice") as decimal? ?? catalogPrice;
@@ -1109,7 +1065,13 @@ public static partial class SalesEndpoints
             }
 
             var completeNow = record.RawBody?["complete"] is JsonValue cv && cv.TryGetValue<bool>(out var cb) && cb;
-            await StockService.CheckItemLotsAsync(tx, record, 0, required: completeNow, ct);
+            var stock = await StockService.CheckItemLotsAsync(tx, record, 0, required: completeNow, ct);
+            if (completeNow && existing is null)
+            {
+                // Stock movements determine unit costs. Insert these lines only when completing the sale.
+                record.Preloaded = new ValidatedSale(companySettings, stock, record.Children[0]);
+                record.Children[0] = [];
+            }
 
             // Rebalance stock reservations on PUT of a confirmed order
             if (existing is not null && existing.GetString("status") == "confirmed")
@@ -1123,12 +1085,12 @@ public static partial class SalesEndpoints
 
         public async Task AfterCreateAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct)
         {
-            if (record.RawBody?["complete"] is JsonValue cv && cv.TryGetValue<bool>(out var cb) && cb)
-            {
-                caller.Require("sales.complete");
-                var existing = record.Clone();
-                await CompleteOrderInTxAsync(tx, caller, existing, record, existing.GetString("status") ?? "draft", ct);
-            }
+            if (record.Preloaded is not ValidatedSale sale) return;
+
+            caller.Require("sales.complete");
+            var existing = record.Clone();
+            record.Children[0] = sale.PendingItems;
+            await CompleteOrderInTxAsync(tx, caller, existing, record, existing.GetString("status") ?? "draft", ct);
         }
 
         public void Scope(CallerContext caller, SqlQueryBuilder where)

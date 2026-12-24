@@ -1,5 +1,5 @@
 extern alias FiscalWorker;
-using Microsoft.EntityFrameworkCore;
+using Decisao.Core.Api.Migrations;
 using System.Text.Json;
 using System.Xml.Linq;
 using Decisao.Core.Api.Features.Auth;
@@ -31,11 +31,14 @@ namespace Decisao.Core.Api.Tests;
 public sealed class CoreFoundationTests
 {
     [Fact]
-    public void Migrations_MatchTheCoreModel()
+    public void MigrationScriptsHaveStableUniqueVersions()
     {
-        using var schema = new Decisao.Core.Migrations.DesignFactory().CreateDbContext([]);
-        Assert.NotEmpty(schema.Database.GetMigrations());
-        Assert.False(schema.Database.HasPendingModelChanges());
+        var scripts = typeof(CoreMigrator).Assembly.GetManifestResourceNames()
+            .Where(name => name.EndsWith(".sql", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
+        Assert.NotEmpty(scripts);
+        Assert.Equal("0001_InitialCore.sql", scripts[0]);
+        Assert.All(scripts, name => Assert.Matches(@"^[0-9]{4}_[A-Za-z][A-Za-z0-9]*\.sql$", name));
+        Assert.Equal(scripts.Length, scripts.Select(name => name[..4]).Distinct().Count());
     }
 
     [Theory]

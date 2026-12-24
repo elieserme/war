@@ -206,7 +206,7 @@ public static class StockService
             throw ProblemException.Invalid(path, $"{product.Sku}: {LotNoun(product.Tracking, true)} somam {FormatTrimmed(sum)}, a quantidade do item é {FormatTrimmed(Scale(quantity, 4))}.");
     }
 
-    public static async Task CheckItemLotsAsync(DbWriteTx tx, CrudRecord record, int childIndex, bool required, CancellationToken ct)
+    public static async Task<IReadOnlyDictionary<Guid, ProductStockInfo>> CheckItemLotsAsync(DbWriteTx tx, CrudRecord record, int childIndex, bool required, CancellationToken ct)
     {
         var child = record.Spec.Children[childIndex];
         var rows = record.Children[childIndex];
@@ -225,6 +225,7 @@ public static class StockService
             var qty = (decimal)(row.Get(child, "quantity") ?? 0m);
             CheckLots(product, qty, lots, required, path);
         }
+        return products;
     }
 
     public static List<LotQty> ItemLots(ChildSpec child, ChildRow row) =>
@@ -431,12 +432,13 @@ public static class StockService
         StockMoveSource source,
         IReadOnlyList<StockLine> lines,
         bool allowNegative,
-        CancellationToken ct)
+        CancellationToken ct,
+        IReadOnlyDictionary<Guid, ProductStockInfo>? validatedProducts = null)
     {
         var moved = new StockMovedResult?[lines.Count];
         if (lines.Count == 0) return moved;
 
-        var products = await LoadProductsAsync(tx, lines.Select(l => l.ProductId), ct);
+        var products = validatedProducts ?? await LoadProductsAsync(tx, lines.Select(l => l.ProductId), ct);
 
         var orderedIndices = Enumerable.Range(0, lines.Count)
             .OrderBy(i => lines[i].ProductId)
@@ -468,7 +470,7 @@ public static class StockService
         var entriesForAvgCost = new Dictionary<Guid, decimal>();
         var lotWorks = new List<(int Index, ProductStockInfo Product, Guid MovementId, IReadOnlyList<LotQty> Lots)>();
 
-        await using var batch = new NpgsqlBatch(tx.Connection, tx.Transaction);
+        var batch = new StockMovementBatch(stockedIds.Count);
 
         foreach (var i in orderedIndices)
         {
@@ -502,33 +504,7 @@ public static class StockService
             balance.AverageCost = nextAvg;
 
             var movementId = Guid.CreateVersion7();
-            var notes = string.IsNullOrWhiteSpace(line.Notes) ? null : line.Notes.Trim();
-
-            var insCmd = new NpgsqlBatchCommand("""
-                insert into stock_movement (company_uuid, id, created_at, created_by, product_id, warehouse_id, direction, reason,
-                    quantity, unit_cost, total_cost, balance_after, average_cost_after, source_type, source_id, reversal_of,
-                    notes, occurred_at)
-                values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, clock_timestamp())
-                """);
-            insCmd.Parameters.AddWithValue(tx.TenantId);
-            insCmd.Parameters.AddWithValue(movementId);
-            insCmd.Parameters.AddWithValue(tx.Now);
-            insCmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-            insCmd.Parameters.AddWithValue(product.Id);
-            insCmd.Parameters.AddWithValue(warehouseId);
-            insCmd.Parameters.AddWithValue(direction);
-            insCmd.Parameters.AddWithValue(source.Reason);
-            insCmd.Parameters.AddWithValue(qty);
-            insCmd.Parameters.AddWithValue(unitCost);
-            insCmd.Parameters.AddWithValue(Scale(qty * unitCost, 2));
-            insCmd.Parameters.AddWithValue(balance.Quantity);
-            insCmd.Parameters.AddWithValue(balance.AverageCost);
-            insCmd.Parameters.AddWithValue((object?)source.SourceType ?? DBNull.Value);
-            insCmd.Parameters.AddWithValue(source.SourceId.HasValue ? (object)source.SourceId.Value : DBNull.Value);
-            insCmd.Parameters.AddWithValue(source.ReversalOf.HasValue ? (object)source.ReversalOf.Value : DBNull.Value);
-            insCmd.Parameters.AddWithValue((object?)notes ?? DBNull.Value);
-            batch.BatchCommands.Add(insCmd);
-
+            batch.Add(movementId, balance, qty, unitCost, line.Notes);
             moved[i] = new StockMovedResult(movementId, unitCost, balance.Quantity);
             if (product.IsTracked && line.Lots is { Count: > 0 })
                 lotWorks.Add((i, product, movementId, line.Lots));
@@ -539,23 +515,7 @@ public static class StockService
         if (shortages.Count > 0)
             throw new ProblemException(409, "insufficient_stock", "Estoque insuficiente", "Um ou mais itens não têm saldo disponível.", shortages);
 
-        foreach (var productId in stockedIds.Distinct())
-        {
-            var bal = balances[productId];
-            var upd = new NpgsqlBatchCommand("""
-                update stock_balance
-                set quantity = $1, average_cost = $2, last_movement_at = $3, updated_at = $3
-                where tenant_id = public.core_tenant($4) and company_uuid = public.core_company($4) and id = $5
-                """);
-            upd.Parameters.AddWithValue(bal.Quantity);
-            upd.Parameters.AddWithValue(bal.AverageCost);
-            upd.Parameters.AddWithValue(tx.Now);
-            upd.Parameters.AddWithValue(tx.TenantId);
-            upd.Parameters.AddWithValue(bal.Id);
-            batch.BatchCommands.Add(upd);
-        }
-
-        await batch.ExecuteNonQueryAsync(ct);
+        await batch.WriteAsync(tx, warehouseId, direction, source, balances.Values, ct);
 
         if (lotWorks.Count > 0)
             await MoveLotsAsync(tx, warehouseId, direction, lotWorks, allowNegative, ct);

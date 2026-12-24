@@ -14,7 +14,7 @@ Estas regras definem a arquitetura de destino do Core em .NET 11 e se aplicam a 
 
 - **Api (Native AOT)**. Use Minimal APIs, Dapper.AOT e geração de código-fonte do `System.Text.Json`. Não use reflexão em tempo de execução.
 - **Worker.Fiscal (JIT)**. Isole a emissão de NF-e, NFC-e e NFS-e em um Worker Service dedicado com Unimake.DFe. Execute-o em JIT devido às dependências de reflexão e serialização XML da biblioteca fiscal. Aceite exclusivamente certificados A1 em formato `.pfx`, mantidos em memória como `byte[]`.
-- **Migrations (Console com EF Core em JIT)**. Use um projeto isolado apenas para operações de design-time e execução de migrations no PostgreSQL. Nunca referencie esse projeto na Api AOT.
+- **Migrations (DbUp na API Native AOT)**. Aplique os scripts incorporados antes de iniciar o servidor HTTP. Separe a conexão de migração da conta de operação em produção. Escreva SQL de PostgreSQL em `src/Decisao.Core.Api/Migrations/NNNN_Nome.sql`, em ordem crescente. Preserve nomes e conteúdo dos scripts aplicados. Teste a primeira execução em banco vazio e a repetição sem mudanças. Não importe o histórico do EF.
 
 ## 3. Banco de dados, multi-tenancy e Dapper.AOT
 

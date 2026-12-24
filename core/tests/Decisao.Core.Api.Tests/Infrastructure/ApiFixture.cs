@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.EntityFrameworkCore;
+using Decisao.Core.Api.Migrations;
 using System.Security.Cryptography;
 using Decisao.Core.Api.Infrastructure.Configuration;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -12,7 +12,7 @@ namespace Decisao.Core.Api.Tests.Infrastructure;
 
 /// <summary>
 /// Database and JWT keys for an E2E/Contract test run: uses TEST_DATABASE_ADMIN_URL (superuser URL)
-/// when set, else starts a PostgreSQL 18 container via Testcontainers. Applies the Core migrations to a fresh database
+/// when set, else starts a PostgreSQL 18 container via Testcontainers. Starts the API with a fresh database
 /// and runs the API with a separate role restricted to application data.
 /// </summary>
 public sealed class ApiFixture : IAsyncLifetime
@@ -57,21 +57,13 @@ public sealed class ApiFixture : IAsyncLifetime
         builder.Password = "decisao";
         AppUrl = builder.ConnectionString;
 
-        await using (var schema = new Decisao.Core.Migrations.CoreContext(AdminUrl))
-        {
-            await schema.Database.MigrateAsync();
-            await schema.Database.MigrateAsync();
-            Assert.Empty(await schema.Database.GetPendingMigrationsAsync());
-        }
-
         await using (var owner = new NpgsqlConnection(AdminUrl))
         {
             await owner.OpenAsync();
             await Exec(owner, """
                 grant usage on schema public to decisao_app;
-                grant select, insert, update, delete on all tables in schema public to decisao_app;
-                revoke all on table "__EFMigrationsHistory" from decisao_app;
-                grant usage on all sequences in schema public to decisao_app;
+                alter default privileges in schema public grant select, insert, update, delete on tables to decisao_app;
+                alter default privileges in schema public grant usage on sequences to decisao_app;
                 """);
         }
 
@@ -81,6 +73,7 @@ public sealed class ApiFixture : IAsyncLifetime
         await File.WriteAllTextAsync(Path.Combine(_directory, "jwt-public.pem"), rsa.ExportSubjectPublicKeyInfoPem());
 
         Api = await Start();
+        Assert.Equal(0, CoreMigrator.Upgrade(AdminUrl));
 
         await using (var db = new NpgsqlConnection(AdminUrl))
         {
@@ -92,6 +85,7 @@ public sealed class ApiFixture : IAsyncLifetime
     public Dictionary<string, string> BaseEnvironment() => new()
     {
         ["DATABASE_URL"] = AppUrl,
+        ["CORE_MIGRATIONS_CONNECTION"] = AdminUrl,
         ["CLOUDFLARE_PROXY_IP"] = "192.0.2.5",
         ["DATABASE_MAX_CONNECTIONS"] = "5",
         ["JWT_PRIVATE_KEY_LOCATION"] = Path.Combine(_directory, "jwt-private.pem"),

@@ -1,0 +1,124 @@
+using Decisao.Core.Api.Tests.Infrastructure;
+
+namespace Decisao.Core.Api.Tests.Features;
+
+public sealed partial class SalesTests
+{
+    [Theory]
+    [InlineData(10, "1.00", "0.40", "9.9000")]
+    [InlineData(11, "1.10", "0.44", "9.8900")]
+    [InlineData(129, "12.90", "5.16", "8.7100")]
+    public async Task RepeatedProductsAcrossBatchesKeepOrderCostAndOfflineIdentity(
+        int count, string total, string cost, string remaining)
+    {
+        var owner = await Api.SignUp("Loja A");
+        var product = await Stocked(owner, "A", "10");
+        var session = await OpenCash(owner, "0");
+        var cash = await Method(owner, "cash");
+        var items = Enumerable.Range(1, count).Select(line =>
+            new { productId = product, quantity = "0.01", description = $"Item {line}" }).ToArray();
+        var body = await Sale(owner, items);
+        var id = Guid.CreateVersion7().ToString();
+        body["id"] = id;
+        body["complete"] = true;
+        body["payments"] = Payments(new { paymentMethodId = cash, amount = total });
+
+        (await Api.Post("/v1/sales-orders", body, owner)).Expect(201);
+        var retry = (await Api.Post("/v1/sales-orders", body, owner)).Expect(200);
+        Assert.Equal(id, retry.S("id"));
+        Assert.Equal("completed", retry.S("status"));
+        Assert.Equal(total, retry.S("total"));
+        Assert.Equal(cost, retry.S("totalCost"));
+        Assert.Equal(items.Select(i => i.description), retry["items"].All("description"));
+        Assert.Equal("4.0000", retry["items"]![count - 1].S("unitCost"));
+        Assert.Equal(remaining, await Available(owner, product));
+        var revisions = (await Api.Get($"/v1/sales-orders/{id}/revisions", owner)).Expect(200);
+        Assert.Equal(["create"], revisions.All("type"));
+        var snapshot = revisions[0]!["data"]!;
+        Assert.Equal("completed", snapshot.S("status"));
+        Assert.Equal(cost, snapshot.S("totalCost"));
+        Assert.Equal(retry["items"].All("id"), snapshot["items"].All("id"));
+        Assert.Equal("4.0000", snapshot["items"]![count - 1].S("unitCost"));
+        var summary = (await Api.Get($"/v1/cash-sessions/{session}/summary", owner)).Expect(200);
+        Assert.Equal(total, summary.S("cashSales"));
+    }
+
+    [Fact]
+    public async Task RepeatedProductsRecordIntermediateBalancesAndRejectPartialSales()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var a = await Stocked(owner, "A", "10");
+        var b = await Stocked(owner, "B", "10");
+        var body = await Sale(owner, new { productId = a, quantity = "2" },
+            new { productId = b, quantity = "1" }, new { productId = a, quantity = "3" });
+        body["complete"] = true;
+        body["payments"] = Payments(new { paymentMethodId = await Method(owner, "pix"), amount = "60" });
+        var sale = (await Api.Post("/v1/sales-orders", body, owner)).Expect(201);
+        Assert.Equal("24.00", sale.S("totalCost"));
+        Assert.Equal("5.0000", await Available(owner, a));
+        Assert.Equal("9.0000", await Available(owner, b));
+
+        body["items"]![2]!["quantity"] = "4";
+        body["payments"]![0]!["amount"] = "70";
+        (await Api.Post("/v1/sales-orders", body, owner)).Problem(409, "insufficient_stock");
+        Assert.Equal("5.0000", await Available(owner, a));
+        Assert.Equal("9.0000", await Available(owner, b));
+        var moves = (await Api.Get($"/v1/products/{a}/movements", owner)).Expect(200);
+        Assert.Equal(["5.0000", "8.0000", "10.0000"], moves.All("balanceAfter"));
+        Assert.Equal(["12.00", "8.00", "40.00"], moves.All("totalCost"));
+    }
+
+    [Fact]
+    public async Task ConflictingItemIdsRollBackQuickSaleAndAllowRetry()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var product = await Stocked(owner, "A", "10");
+        var session = await OpenCash(owner, "0");
+        var itemId = Guid.CreateVersion7().ToString();
+        var item = new { id = itemId, productId = product, quantity = "1" };
+        var body = await Sale(owner, item, item);
+        body["id"] = Guid.CreateVersion7().ToString();
+        body["complete"] = true;
+        body["payments"] = Payments(new { paymentMethodId = await Method(owner, "cash"), amount = "20" });
+
+        (await Api.Post("/v1/sales-orders", body, owner)).Expect(409);
+        Assert.Empty((await Api.Get("/v1/sales-orders", owner)).Expect(200).AsArray());
+        Assert.Equal("10.0000", await Available(owner, product));
+        var summary = (await Api.Get($"/v1/cash-sessions/{session}/summary", owner)).Expect(200);
+        Assert.Equal("0.00", summary.S("cashSales"));
+
+        var secondId = Guid.CreateVersion7().ToString();
+        body["items"]![1]!["id"] = secondId;
+        var created = (await Api.Post("/v1/sales-orders", body, owner)).Expect(201);
+        Assert.Equal([itemId, secondId], created["items"].All("id"));
+        Assert.Equal("8.00", created.S("totalCost"));
+        Assert.Equal("8.0000", await Available(owner, product));
+    }
+
+    [Fact]
+    public async Task ForeignProductsAndMethodsPreserveErrorContractsWithoutMovingStock()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var other = await Api.SignUp("Loja B");
+        var product = await Stocked(owner, "A", "10");
+        var foreign = await Stocked(other, "B", "10");
+        var body = await Sale(owner, new { productId = product, quantity = "1" },
+            new { productId = foreign, quantity = "1" });
+        (await Api.Post("/v1/sales-orders", body, owner)).Invalid("items[1].productId");
+
+        body["items"]![1]!["productId"] = product;
+        body["complete"] = true;
+        body["payments"] = Payments(new { paymentMethodId = await Method(owner, "pix"), amount = "10" },
+            new { paymentMethodId = await Method(other, "pix"), amount = "10" });
+        // The create path inserts the payments before completion and enforces the company FK.
+        (await Api.Post("/v1/sales-orders", body, owner)).Expect(409);
+        Assert.Empty((await Api.Get("/v1/sales-orders", owner)).Expect(200).AsArray());
+
+        var draft = await Api.Create(owner, "/v1/sales-orders",
+            await Sale(owner, new { productId = product, quantity = "2" }));
+        (await Api.Post($"/v1/sales-orders/{draft}/complete", new { payments = body["payments"] }, owner))
+            .Invalid("payments[1].paymentMethodId");
+        Assert.Equal("draft", (await Api.Get($"/v1/sales-orders/{draft}", owner)).Expect(200).S("status"));
+        Assert.Equal("10.0000", await Available(owner, product));
+    }
+}

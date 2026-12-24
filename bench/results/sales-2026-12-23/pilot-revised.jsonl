@@ -1,0 +1,5 @@
+{"items": 1, "samples": 20, "p50_ms": 31.468, "p95_ms": 44.369, "sales_s": 30.77, "sql": 39.0, "prices": 1.0, "stock": 1.0, "inserts": 1.0, "updates": 1.0, "total": 250}
+{"items": 10, "samples": 20, "p50_ms": 44.005, "p95_ms": 82.517, "sales_s": 18.71, "sql": 75.0, "prices": 1.0, "stock": 1.0, "inserts": 10.0, "updates": 10.0, "total": 2750}
+{"items": 50, "samples": 20, "p50_ms": 202.047, "p95_ms": 450.927, "sales_s": 4.02, "sql": 235.0, "prices": 1.0, "stock": 1.0, "inserts": 50.0, "updates": 50.0, "total": 15250}
+{"items": 100, "samples": 20, "p50_ms": 474.767, "p95_ms": 1486.792, "sales_s": 1.55, "sql": 435.0, "prices": 1.0, "stock": 1.0, "inserts": 100.0, "updates": 100.0, "total": 40250}
+{"items": 500, "samples": 20, "p50_ms": 1047.393, "p95_ms": 3377.369, "sales_s": 0.68, "sql": 2035.0, "prices": 1.0, "stock": 1.0, "inserts": 500.0, "updates": 500.0, "total": 165250}

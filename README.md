@@ -4,7 +4,7 @@ O [Core](core/README.md) é a única API ativa e o alvo de produção do decisao
 
 | Projeto | Função |
 |---|---|
-| [core](core/) | API .NET 11 Native AOT, worker fiscal JIT e console de migrations EF Core para PostgreSQL 18 |
+| [core](core/) | API .NET 11 Native AOT com DbUp na inicialização, PostgreSQL 18 e worker fiscal JIT |
 | [frontend](frontend/) | ERP web |
 | [admin](admin/README.md) | Console da plataforma |
 | [desktop](desktop/) e [mobile](mobile/) | Operação offline |

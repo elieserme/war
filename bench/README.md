@@ -1,5 +1,9 @@
 # bench
 
+O [benchmark do Core e do backend-ef arquivado](ef/README.md) compara consultas autenticadas e vendas concluídas com PostgreSQL 18.
+
+O [benchmark de vendas](sales/README.md) compara pedidos de 1 a 500 itens antes e depois das consultas e gravações em lote.
+
 O [teste integrado do QuestPDF](README-questpdf-2026-12-23.md) compara o Core Native AOT com os dois geradores de PDF.
 
 O [benchmark dos relatórios](README-reports-2026-12-23.md) mede a geração de JSON, CSV e PDF no Core com um e quatro clientes.

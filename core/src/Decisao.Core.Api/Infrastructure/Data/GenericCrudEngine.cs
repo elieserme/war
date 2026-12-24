@@ -300,7 +300,7 @@ public sealed class ResourceSpec
 /// <summary>
 /// Zero-reflection Native AOT generic CRUD engine for multi-tenant tables (company_uuid + id UUIDv7).
 /// </summary>
-public static class GenericCrudEngine
+public static partial class GenericCrudEngine
 {
     public static RouteGroupBuilder MapCrudResource(this IEndpointRouteBuilder routes, string prefix, ResourceSpec spec, string tag)
     {
@@ -938,7 +938,7 @@ public static class GenericCrudEngine
         cmd.Parameters.AddWithValue(tx.Now);
         cmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
         for (var i = 0; i < spec.Fields.Count; i++)
-            AddTypedParameter(cmd, spec.Fields[i], record.Values[i]);
+            AddTypedParameter(cmd.Parameters, spec.Fields[i], record.Values[i]);
 
         try
         {
@@ -972,7 +972,7 @@ public static class GenericCrudEngine
         cmd.Parameters.AddWithValue(tx.Now);
         cmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
         for (var i = 0; i < spec.Fields.Count; i++)
-            AddTypedParameter(cmd, spec.Fields[i], record.Values[i]);
+            AddTypedParameter(cmd.Parameters, spec.Fields[i], record.Values[i]);
         cmd.Parameters.AddWithValue(tx.TenantId);
         cmd.Parameters.AddWithValue(id);
 
@@ -992,76 +992,6 @@ public static class GenericCrudEngine
         {
             throw new DbConflictException();
         }
-    }
-
-    private static async Task InsertChildrenAsync(DbWriteTx tx, ChildSpec child, Guid parentId, List<ChildRow> rows, CancellationToken ct)
-    {
-        foreach (var row in rows)
-        {
-            row.Id ??= Guid.CreateVersion7();
-            var cols = new List<string>(child.Fields.Count + 7)
-            {
-                "company_uuid", "id", child.ParentColumn, "created_at", "created_by", "updated_at", "updated_by"
-            };
-            foreach (var f in child.Fields) cols.Add(f.SqlColumn);
-            var placeholders = string.Join(", ", Enumerable.Range(1, cols.Count).Select(i => i == 1 ? "public.core_company($1)" : $"${i}"));
-
-            await using var cmd = tx.CreateCommand($"insert into {child.Table} ({string.Join(", ", cols)}) values ({placeholders})");
-            cmd.Parameters.AddWithValue(tx.TenantId);
-            cmd.Parameters.AddWithValue(row.Id.Value);
-            cmd.Parameters.AddWithValue(parentId);
-            cmd.Parameters.AddWithValue(tx.Now);
-            cmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-            cmd.Parameters.AddWithValue(tx.Now);
-            cmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-            for (var i = 0; i < child.Fields.Count; i++)
-                AddTypedParameter(cmd, child.Fields[i], row.Values[i]);
-            await cmd.ExecuteNonQueryAsync(ct);
-        }
-    }
-
-    private static async Task MergeChildrenAsync(DbWriteTx tx, ChildSpec child, Guid parentId, List<ChildRow> existing, List<ChildRow> incoming, CancellationToken ct)
-    {
-        var keptIds = incoming.Where(r => r.Id.HasValue).Select(r => r.Id!.Value).ToHashSet();
-        var toDelete = existing.Where(e => e.Id.HasValue && !keptIds.Contains(e.Id.Value)).Select(e => e.Id!.Value).ToArray();
-        if (toDelete.Length > 0)
-        {
-            await using var del = tx.CreateCommand($"update {child.Table} set deleted_at = now(), updated_at = now(), updated_by = $3 where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2) and deleted_at is null");
-            del.Parameters.AddWithValue(tx.TenantId);
-            del.Parameters.AddWithValue(toDelete);
-            del.Parameters.AddWithValue(tx.ActorId);
-            await del.ExecuteNonQueryAsync(ct);
-        }
-
-        var existingMap = existing.Where(e => e.Id.HasValue).ToDictionary(e => e.Id!.Value);
-        var toInsert = new List<ChildRow>();
-
-        foreach (var row in incoming)
-        {
-            if (row.Id.HasValue && existingMap.ContainsKey(row.Id.Value))
-            {
-                var sets = new List<string>(child.Fields.Count + 2) { "updated_at = $1", "updated_by = $2" };
-                for (var i = 0; i < child.Fields.Count; i++)
-                    sets.Add($"{child.Fields[i].SqlColumn} = ${i + 3}");
-                var tenantP = child.Fields.Count + 3;
-                var idP = child.Fields.Count + 4;
-                await using var upd = tx.CreateCommand($"update {child.Table} set {string.Join(", ", sets)} where tenant_id = public.core_tenant(${tenantP}) and company_uuid = public.core_company(${tenantP}) and id = ${idP} and deleted_at is null");
-                upd.Parameters.AddWithValue(tx.Now);
-                upd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-                for (var i = 0; i < child.Fields.Count; i++)
-                    AddTypedParameter(upd, child.Fields[i], row.Values[i]);
-                upd.Parameters.AddWithValue(tx.TenantId);
-                upd.Parameters.AddWithValue(row.Id.Value);
-                await upd.ExecuteNonQueryAsync(ct);
-            }
-            else
-            {
-                toInsert.Add(row);
-            }
-        }
-
-        if (toInsert.Count > 0)
-            await InsertChildrenAsync(tx, child, parentId, toInsert, ct);
     }
 
     internal static CrudRecord ReadRecordRow(NpgsqlDataReader reader, ResourceSpec spec)
@@ -1668,21 +1598,21 @@ public static class GenericCrudEngine
         };
     }
 
-    private static void AddTypedParameter(NpgsqlCommand cmd, FieldSpec f, object? value)
+    private static void AddTypedParameter(NpgsqlParameterCollection parameters, FieldSpec f, object? value)
     {
         if (value is null)
         {
-            cmd.Parameters.AddWithValue(DBNull.Value);
+            parameters.AddWithValue(DBNull.Value);
             return;
         }
 
         if (f.Kind == ColumnKind.Json)
         {
-            cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = value });
+            parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = value });
             return;
         }
 
-        cmd.Parameters.AddWithValue(value);
+        parameters.AddWithValue(value);
     }
 
     private static JsonNode? ToJsonNode(FieldSpec f, object? value)

@@ -9,10 +9,10 @@ A única API ativa está em `core/`. Siga a [D54](docs/architecture/DECISIONS.md
 ## Regras da migração
 
 - Código em inglês e comunicação em português brasileiro. Preservar os contratos dos clientes ativos, incluindo formatos decimais, códigos de erro, cursores e operações offline.
-- Separar tenant, empresa e estabelecimento. Para cada tabela nova declarar escopo, chaves, índices e políticas. Usar SQL parametrizado, mesma transação e contexto em EF e Npgsql. Escritas diretas participam de auditoria e sincronização.
+- Separar tenant, empresa e estabelecimento. Para cada tabela nova declarar escopo, chaves, índices e políticas. Usar SQL parametrizado, mesma transação e contexto em Npgsql. Escritas diretas participam de auditoria e sincronização.
 - IDs de operação offline são estáveis. Testar repetições e perdas de resposta. Preservar filas, snapshots, saldos e lançamentos. Usar estornos para fatos efetivados.
 - Confirmar efeitos locais antes de integrações externas. Nos testes usar provedores simulados ou homologação dedicada. Não incluir credenciais, PFX, XML real de clientes ou dados pessoais em fixtures e logs.
-- Migrations do Core ficam no console EF Core isolado em `core/src/Decisao.Core.Migrations/`. Usar PostgreSQL dedicado. Não aplicar migrations históricas nem implantar por consequência de uma alteração documental.
+- Migrations SQL do Core ficam em `core/src/Decisao.Core.Api/Migrations/` e são executadas pelo DbUp na inicialização da API. A primeira execução exige um banco vazio. Consulte a D57. Usar PostgreSQL dedicado. Não aplicar migrations históricas nem implantar por consequência de uma alteração documental.
 
 ## Verificação
 
