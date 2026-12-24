@@ -41,6 +41,7 @@ services:
       database:
         condition: service_healthy
     environment:
+      QUESTPDF_LICENSE: ${QUESTPDF_LICENSE:-Community}
       CORE_MIGRATIONS_CONNECTION: Host=database;Database=decisao;Username=decisao;Password=decisao
       DATABASE_URL: postgres://core_app:core_local@database:5432/decisao
       FISCAL_WORKER_URL: http://fiscal-worker:8085

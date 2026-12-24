@@ -32,14 +32,9 @@ Estas regras definem a arquitetura de destino do Core em .NET 11 e se aplicam a 
 
 ## 5. Relatórios PDF
 
-Use a CLI do Typst por padrão e para os documentos fiscais. A D56 permite QuestPDF exclusivamente nos relatórios tabulares com a opção de compilação `UseQuestPdf=true`. Restrinja a licença de avaliação a testes internos em desenvolvimento. Antes de distribuir ou usar em produção, confirme a licença aplicável e valide o layout e as arquiteturas de destino. Outras bibliotecas comerciais continuam fora do escopo.
+Use QuestPDF para os relatórios tabulares e documentos auxiliares fiscais conforme a D58. Use a fonte Lato do pacote e imagens locais. Preserve o limite compartilhado de concorrência, o cancelamento cooperativo e a transmissão assíncrona com limpeza de arquivos temporários. Teste a paginação, os valores, os acentos e os avisos de homologação.
 
-Para o Typst, siga estas etapas.
-
-1. Serialize os dados do relatório em JSON.
-2. Passe o JSON pela entrada padrão (`stdin`) ou por um arquivo temporário em `/tmp`.
-3. Execute `typst compile --format pdf` com templates `.typ` versionados no repositório.
-4. Transmita o PDF resultante por streaming e remova os arquivos temporários, inclusive em caso de falha ou cancelamento.
+Use Community por padrão. Restrinja a licença de avaliação a testes internos em desenvolvimento. Antes de distribuir ou usar em produção, confirme a licença aplicável e valide o layout e as arquiteturas de destino.
 
 ## 6. Auditoria e recuperação
 
@@ -60,9 +55,4 @@ WHERE tenant_id = @TenantId AND id = @Id;
 ## 7. Build, Docker e múltiplas arquiteturas
 
 - Use `Path.Combine` e `AppContext.BaseDirectory`. Não dependa de caminhos específicos do Windows nem de APIs exclusivas de x64.
-- Os builds Docker devem suportar `linux/arm64` por padrão e também `linux/amd64`. No Dockerfile, use `TARGETARCH` para selecionar e baixar dinamicamente o binário do Typst.
-
-| Plataforma | TARGETARCH | Alvo do Typst |
-|---|---|---|
-| `linux/arm64` | `arm64` | `aarch64-unknown-linux-musl` |
-| `linux/amd64` | `amd64` | `x86_64-unknown-linux-musl` |
+- Os builds Docker devem suportar `linux/arm64` por padrão e também `linux/amd64`. Use `TARGETARCH` para selecionar o RID correspondente (`linux-arm64` ou `linux-x64`). Verifique as bibliotecas nativas do QuestPDF e a fonte Lato na publicação.

@@ -54,9 +54,8 @@ var settings = AppSettings.FromEnvironment();
 
 var builder = WebApplication.CreateSlimBuilder(isSeedDemo || isPlatformOperator || fiscalCommand ? [] : args);
 
-#if QUESTPDF
-QuestReport.Configure(Environment.GetEnvironmentVariable("QUESTPDF_LICENSE"), builder.Environment.IsDevelopment());
-#endif
+if (!isSeedDemo && !isPlatformOperator && !fiscalCommand)
+    QuestReport.Configure(Environment.GetEnvironmentVariable("QUESTPDF_LICENSE"), builder.Environment.IsDevelopment());
 
 builder.Logging.SetMinimumLevel(settings.LogLevel switch
 {

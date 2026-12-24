@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using Decisao.Core.Api.Features.Fiscal;
-using Decisao.Core.Api.Infrastructure.Serialization;
 
 namespace Decisao.Core.Api.Features.Reports;
 
@@ -146,7 +145,7 @@ public static class PdfDocumentRenderer
     internal static async Task<byte[]> RenderAsync(FiscalSheet sheet, CancellationToken ct)
     {
         using var buffer = new MemoryStream();
-        await Typst.WriteAsync(buffer, "fiscal.typ", sheet, AppJsonContext.Default.FiscalSheet, null, ct);
+        await QuestReport.WriteAsync(buffer, sheet, ct);
         return buffer.ToArray();
     }
 }

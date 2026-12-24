@@ -11,7 +11,7 @@ Para executar sem Compose, instale o SDK indicado em `global.json` e crie um ban
 - `DATABASE_URL` recebe a conexão de operação da API. Conceda acesso aos dados, às sequências e às funções.
 - `CORE_MIGRATIONS_CONNECTION` recebe a string Npgsql da conta proprietária, com permissão para criar schemas, tabelas, funções e as extensões unaccent e pg_trgm. Configure os privilégios padrão da conta de operação antes do primeiro boot. Sem essa variável, o DbUp usa a própria conexão de `DATABASE_URL`, que precisa dessas permissões. Em produção, mantenha contas separadas.
 
-Use chaves JWT próprias e persistentes fora do ambiente de teste. O worker JIT usa `src/Decisao.Core.FiscalWorker` e requer o mesmo `FISCAL_WORKER_SECRET` configurado na API. Não é necessário executar nenhum comando separado de migração.
+Confira a [licença do QuestPDF](#relatórios-tabulares). Use chaves JWT próprias e persistentes fora do ambiente de teste. O worker JIT usa `src/Decisao.Core.FiscalWorker` e requer o mesmo `FISCAL_WORKER_SECRET` configurado na API. Não é necessário executar nenhum comando separado de migração.
 
 ```bash
 dotnet build Decisao.Core.slnx -c Release
@@ -61,7 +61,7 @@ Em atualizações com conta de execução separada, conceda `SELECT, INSERT` em 
 
 Execute `python3 -B tests/test_client_routes.py` a partir de `core/` para conferir os pares de método e caminho das matrizes de auditoria no contrato versionado. A suíte HTTP também compara as rotas do servidor com o OpenAPI.
 
-Instale o [Typst no PATH](#relatórios-tabulares) para validar a geração de PDFs. Os testes usam Testcontainers ou `TEST_DATABASE_ADMIN_URL` de uma instância descartável com permissão para criar bancos e papéis. A fixture inicia a API com banco vazio e confirma que a segunda execução do migrador não tem pendências. O teste HTTP completo precisa de `SMOKE_API_URL`, RustFS e Mailpit. A especificação v1 local permanece congelada para compatibilidade com os consumidores até a geração nativa do OpenAPI.
+Os testes usam Testcontainers ou `TEST_DATABASE_ADMIN_URL` de uma instância descartável com permissão para criar bancos e papéis. A fixture inicia a API com banco vazio e confirma que a segunda execução do migrador não tem pendências. O teste HTTP completo precisa de `SMOKE_API_URL`, RustFS e Mailpit. A especificação v1 local permanece congelada para compatibilidade com os consumidores até a geração nativa do OpenAPI.
 
 ```bash
 dotnet test tests/Decisao.Core.Api.Tests -c Release --no-build
@@ -85,7 +85,7 @@ A lista abaixo registra o escopo do porte original. O plano acompanha os testes 
   - [x] Auth (`/v1/auth/signup`, `signin`, `refresh`, `signout`, `me`, `change-password`, `switch-tenant`, `sessions`, `/v1/companies/current`) + Seeder + Catálogo de 173 permissões
   - [x] Users (`/v1/users`, `/v1/roles`, `/v1/permissions` via `Dapper.AOT`)
   - [x] Cadastros Base (`/v1/colors`, `/v1/units`, `/v1/brands` + modelos, `/v1/stores`, `/v1/warehouses`, `/v1/product-categories` + `/tree`, `/v1/payment-methods`, `/v1/payment-terms`, `/v1/cost-centers`, `/v1/financial-categories`, `/v1/financial-accounts`)
-  - [x] Camada Fiscal Local (`/v1/fiscal/status`, `settings`, `certificate`, `cities/{ibge}`, `danfse/preview` com Typst) + `Decisao.Core.FiscalWorker` JIT com `Unimake.DFe` e adaptador municipal `OpenAC.Net.NFSe`
+  - [x] Camada Fiscal Local (`/v1/fiscal/status`, `settings`, `certificate`, `cities/{ibge}`, prévia de DANFSe com QuestPDF) + `Decisao.Core.FiscalWorker` JIT com `Unimake.DFe` e adaptador municipal `OpenAC.Net.NFSe`
 - [x] **Fase 2 — Cadastros Avançados, Storage & Estoque**
   - [x] Storage AOT zero-reflexão (`MemoryFileStorage` + `S3SigV4FileStorage` AWS SigV4 puro BCL) e `ImageService` (PNG/JPEG/WebP)
   - [x] Parceiros (`/v1/partners` CRUD + endereços/contatos + `/lookup` + `/{id}/summary`)
@@ -102,11 +102,11 @@ A lista abaixo registra o escopo do porte original. O plano acompanha os testes 
 - [x] **Fase 4 — Financeiro Completo, Dashboard, Relatórios & Utilitários**
   - [x] Financeiro: extrato de conta (`/v1/financial-accounts/{id}/statement`), árvore de categorias (`/v1/financial-categories/tree`), títulos (`/v1/financial-titles` + `cancel`), parcelas (`/v1/financial-installments` + `settle` + `settle-batch`), lançamentos (`/v1/financial-transactions` + `reverse`) e transferências (`/v1/financial-transfers`)
   - [x] Dashboard: `/v1/dashboard/summary` e `/v1/dashboard/sales-chart` (UTC-3 `America/Sao_Paulo`, `day|week|month`)
-  - [x] Relatórios: `/v1/reports` + `/v1/reports/{id}` em `json`, `csv` (UTF-8 BOM Excel pt-BR) e `pdf` (Typst por padrão ou QuestPDF opcional)
+  - [x] Relatórios: `/v1/reports` + `/v1/reports/{id}` em `json`, `csv` (UTF-8 BOM Excel pt-BR) e `pdf` (QuestPDF)
   - [x] Utilitários: `/v1/utils/cep/{cep}`, `/v1/utils/cnpj/{cnpj}`, `/v1/utils/ibge/cities`, `/v1/utils/banks` (Polly v8 + cache) e `/v1/enums`
 - [x] **Fase 5 — Fiscal Completo, Sync, Suporte, Billing, Plataforma & Jobs**
   - [x] Worker Fiscal Local (`Decisao.Core.FiscalWorker` + `Unimake.DFe`): `/internal/nfe/status`, `/internal/nfe/emit` (NF-e 55 / NFC-e 65), `/internal/nfe/cancel` (110111), `/internal/nfe/cce` (110110), `/internal/nfe/inutilizar`
-  - [x] Documentos & Eventos Fiscais: `/v1/fiscal/documents` (lista, detalhe, `/xml`, `/pdf` DANFE/DANFSe Typst), `/v1/sales-orders/{id}/nfe`, `/v1/sales-orders/{id}/nfce`, `/v1/service-orders/{id}/nfse` (worker JIT), `/cancel`, `/cce`, `/v1/fiscal/inutilizacoes`, `/v1/fiscal/events`, cofre de certificado A1 selado (AES-256-GCM) em `IFileStorage`
+  - [x] Documentos & Eventos Fiscais: `/v1/fiscal/documents` (lista, detalhe, `/xml`, `/pdf` DANFE/DANFSe QuestPDF), `/v1/sales-orders/{id}/nfe`, `/v1/sales-orders/{id}/nfce`, `/v1/service-orders/{id}/nfse` (worker JIT), `/cancel`, `/cce`, `/v1/fiscal/inutilizacoes`, `/v1/fiscal/events`, cofre de certificado A1 selado (AES-256-GCM) em `IFileStorage`
   - [x] Sync & Dispositivos: `/v1/sync/bootstrap`, `/v1/sync/changes`, `/v1/sync/events` (SSE tempo real com `SyncEventHub` + heartbeat), `/v1/sync/devices`
   - [x] Suporte, Contato, Billing & Plataforma: `/v1/support/tickets` + mensagens/fechamento, `/v1/contact` público, `/v1/billing/plans`, `/v1/billing/subscription`, `/v1/billing/invoices`, `/v1/platform/auth/signin`, `/v1/platform/companies` (`suspend`/`activate`), `/v1/platform/plans`
   - [x] Background Jobs (`ApiBackgroundJobs`): `PeriodicTimer` + PostgreSQL `pg_try_advisory_lock` (expiração de orçamentos, limpeza de tokens/sessões expirados, monitoramento de vencimento de certificados A1)
@@ -123,34 +123,13 @@ O processamento usa bloqueio de linha por mensagem, cinco tentativas e intervalo
 
 ### Relatórios tabulares
 
-Por padrão a API e os testes de relatórios usam Typst 0.15.1 no PATH. O Dockerfile e o CI verificam o SHA-256 do arquivo de distribuição. Para desenvolvimento Linux, execute na pasta `core` os comandos abaixo.
+O [QuestPDF](src/Decisao.Core.Api/Features/Reports/QuestReport.cs) gera os 16 relatórios e os documentos auxiliares de NF-e, NFC-e e NFS-e dentro do processo da API, conforme a [D58](../docs/architecture/DECISIONS.md). A publicação inclui a fonte Lato e as bibliotecas nativas do pacote. Distribua o diretório publicado completo. As rotas de impressão de pedidos e ordens de serviço preservam o JSON usado pelos clientes.
 
-```sh
-sh docker/install-typst.sh "$(uname -m)" "$HOME/.local/bin"
-export PATH="$HOME/.local/bin:$PATH"
-```
+As duas famílias de PDF compartilham um limite de uma a quatro gerações simultâneas conforme o número de processadores. O prazo de 45 segundos é cooperativo. Uma chamada nativa em andamento pode atrasar o cancelamento. A API transmite o arquivo temporário privado de forma assíncrona e o remove ao fechar.
 
-O template versionado `src/Decisao.Core.Api/Templates/report.typ` recebe JSON e logotipo em um diretório temporário privado. O template fiscal.typ gera as prévias fiscais. Os endpoints de impressão de pedidos e ordens de serviço preservam o JSON usado pelos clientes.
+A API e o Compose usam `Community` por padrão. Confirme a [elegibilidade da organização](https://www.questpdf.com/license/guide.html) antes da distribuição ou produção. Para trocar a licença sem recompilar, defina `QUESTPDF_LICENSE` com `Community`, `Professional` ou `Enterprise`. A API aceita `Evaluation` apenas em `Development` para testes internos e rejeita valores vazios ou desconhecidos.
 
-#### Opção QuestPDF para tabelas
-
-A [D56](../docs/architecture/DECISIONS.md) permite compilar os 16 relatórios com QuestPDF 2026.9.2. A consulta, permissões, colunas, totais e formatação são compartilhados com o caminho padrão. O renderizador usa a fonte Lato incluída no pacote. O conteúdo gerado em arquivo temporário é enviado de forma assíncrona e o arquivo é removido ao fechar. O limite é de uma a quatro gerações concorrentes conforme o número de processadores. O prazo de 45 segundos é cooperativo. Uma chamada nativa em andamento pode atrasar o cancelamento.
-
-Para avaliação interna com dados sintéticos, execute a partir de `core/` em um shell dedicado. Mantenha o Typst disponível para os documentos fiscais.
-
-```bash
-export DOTNET_ENVIRONMENT=Development QUESTPDF_LICENSE=Evaluation
-dotnet build Decisao.Core.slnx -c Release -p:UseQuestPdf=true
-dotnet test tests/Decisao.Core.Api.Tests -c Release -p:UseQuestPdf=true --no-build
-dotnet publish src/Decisao.Core.Api -c Release -r linux-x64 -p:UseQuestPdf=true -o /tmp/core-quest
-bash tests/native-smoke.sh /tmp/core-quest/Decisao.Core.Api
-```
-
-No workflow [Core database and Native AOT](../.github/workflows/core.yml), a execução manual com `evaluate_questpdf` ativa a avaliação em Linux x64 e ARM64. Os eventos de push e pull request mantêm o build padrão.
-
-No Dockerfile a opção correspondente é `--build-arg USE_QUEST_PDF=true`. A licença é configurada no processo em execução. O build opcional rejeita valor ausente ou desconhecido de `QUESTPDF_LICENSE` e restringe `Evaluation` a Development. Para qualquer distribuição ou uso em produção, confirme antes a [licença aplicável](https://www.questpdf.com/license/guide.html) e configure exatamente `Community`, `Professional` ou `Enterprise` conforme o direito de uso. A variável declara o modo de uso e não comprova elegibilidade.
-
-Para reverter, publique sem a opção em um diretório limpo e mantenha o Typst e os templates versionados. Não há alteração no banco. Repita a suíte, o teste nativo e o [benchmark dos relatórios](../bench/reports/README.md) ao trocar o gerador.
+O [CI](../.github/workflows/core.yml) verifica as bibliotecas e a fonte, publica a API e testa um relatório em Linux x64 e ARM64. Consulte o [benchmark dos relatórios](../bench/reports/README.md) para comparar versões.
 
 ## Validação fiscal isolada
 
@@ -372,7 +351,7 @@ O ensaio restaura essa cópia com outra geração, repete a inclusão central e 
 
 ## Teste do binário nativo
 
-Após o build Release da solução, publique para o Linux da máquina e execute o teste a partir de `core/`. Ele requer Docker ou Podman (`CONTAINER_ENGINE=podman`), OpenSSL, curl, jq e Typst no PATH. Use uma máquina de teste isolada com a porta 18138 disponível.
+Após o build Release da solução, publique para o Linux da máquina e execute o teste a partir de `core/`. Ele requer Docker ou Podman (`CONTAINER_ENGINE=podman`), OpenSSL, curl e jq no PATH. Use uma máquina de teste isolada com a porta 18138 disponível.
 
 ```bash
 dotnet publish src/Decisao.Core.Api -c Release -o "$PWD/publish"

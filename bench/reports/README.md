@@ -5,7 +5,7 @@ O programa cria uma empresa sintética pela API e mede a leitura completa de cad
 ## Reprodução
 
 1. Prepare um PostgreSQL 18 vazio e descartável com [as migrations e permissões locais do Core](../../core/README.md#inicialização-local). Cada execução usa o mesmo CNPJ de teste e precisa de uma base nova.
-2. Inicie a API publicada em Native AOT com os templates, Typst 0.15.1 no PATH, `JOBS_ENABLED=false`, `MAIL_MOCK=true` e `STORAGE_BACKEND=memory`. Isole o ambiente de integrações externas. Configure a sessão para durar mais que o ensaio inteiro. Evite cruzar a meia-noite em São Paulo.
+2. Inicie a API publicada em Native AOT com `JOBS_ENABLED=false`, `MAIL_MOCK=true` e `STORAGE_BACKEND=memory`. Isole o ambiente de integrações externas. Configure a sessão para durar mais que o ensaio inteiro. Evite cruzar a meia-noite em São Paulo.
 3. A partir da raiz do repositório, use a porta HTTP local e o PID do processo da API. O cliente acessa apenas 127.0.0.1. O comando grava dados na empresa criada e deixa a limpeza para o descarte do banco.
 
 ```bash
@@ -28,12 +28,12 @@ A extensão do período pode ter pouco efeito quando o relatório usa a data de 
 
 - HTTP/1.1 persistente, sem TLS e sem compressão. O cliente lê o corpo inteiro. Uma consulta prévia confere o ID e as linhas em JSON e compara a quantidade de registros no CSV. Cada chamada exige HTTP 200 e o tipo de conteúdo correto. O cliente confere o BOM do CSV e os marcadores de início e fim do PDF. Isso não verifica o conteúdo visual nem a exatidão contábil.
 - Cada cenário aquece uma vez por conexão e mede 80 chamadas de JSON ou CSV e 20 de PDF, divididas igualmente entre os clientes. As janelas seguem ordem fixa. O p50 é a mediana e o p95 usa a posição superior de 95% da amostra ordenada. Com 20 PDFs, é a segunda maior latência.
-- `rps` mede a vazão da janela. `bytes` é o tamanho médio do corpo. `cpu_ms_per_request` usa a variação dos ticks de CPU da API e dos filhos já coletados, incluindo o Typst, dividida pelas chamadas. A resolução do relógio limita a precisão em janelas curtas. O PostgreSQL e o cliente ficam fora dessa conta.
-- `rss_end_mib` é a memória residente do processo da API ao fim da janela. Não mede pico, alocações por chamada ou a memória dos processos Typst.
+- `rps` mede a vazão da janela. `bytes` é o tamanho médio do corpo. `cpu_ms_per_request` usa a variação dos ticks de CPU da API e dos filhos já coletados, dividida pelas chamadas. A resolução do relógio limita a precisão em janelas curtas. O PostgreSQL e o cliente ficam fora dessa conta.
+- `rss_end_mib` é a memória residente do processo da API ao fim da janela. Não mede pico, alocações por chamada ou a memória de outros processos.
 
 ## Ensaio isolado de PDF
 
-O [comparativo](../README-reports-2026-12-23.md) usa projetos experimentais independentes do Core. O QuestPDF fica em modo de avaliação, apenas para testes internos, conforme o [guia de licenciamento](https://www.questpdf.com/license/guide.html). Nenhum pacote desses projetos entra no build da API.
+O [comparativo](../README-reports-2026-12-23.md) usa projetos experimentais independentes do Core. O QuestPDF fica em modo de avaliação, apenas para testes internos, conforme o [guia de licenciamento](https://www.questpdf.com/license/guide.html). O [modelo histórico](report.typ) serve apenas para reproduzir a comparação isolada.
 
 Use o SDK .NET 11 com as dependências de publicação Native AOT, Typst 0.15.1 e `pdftotext` no PATH. Defina `FONTS` com o caminho absoluto de uma pasta contendo as versões regular e negrito de DejaVu Sans. A medição usou as quatro fontes do pacote Debian `fonts-dejavu-core` 2.37-8. Com GCC no lugar do Clang, acrescente `-p:CppCompilerAndLinker=gcc` ao publish.
 

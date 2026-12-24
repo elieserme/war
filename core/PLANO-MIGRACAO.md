@@ -6,7 +6,7 @@ Atualizado em 24/12/2026 a partir da revisão `e8d3dffe`. Seguir as [regras do C
 
 **Banco novo em 24/12/2026.** A [D57](../docs/architecture/DECISIONS.md) adota o [DbUp na inicialização da API](README.md#modelo-e-evolução) e o [esquema inicial](src/Decisao.Core.Api/Migrations/0001_InitialCore.sql). As referências a migrations e verificações EF nas rodadas anteriores descrevem a versão da época. A transição começa em banco vazio e não transfere dados.
 
-**Relatórios em 23/12/2026** — A [D56](../docs/architecture/DECISIONS.md) permite o [build opcional com QuestPDF](README.md#opção-questpdf-para-tabelas) nos 16 relatórios. O caminho padrão e os documentos fiscais seguem com Typst. Em Linux x64, o build Release e a publicação Native AOT com QuestPDF passaram sem avisos. A suíte teve 329 testes aprovados, incluindo logo, totais, filtros, orientação, cancelamento e documentos auxiliares. O ensaio nativo com PostgreSQL 18 passou. O teste conferiu as primeiras páginas dos 16 relatórios e a numeração de 115 páginas com dados sintéticos. A [medição HTTP](../bench/README-questpdf-2026-12-23.md) reduziu o p50 em todos os cenários de PDF e registrou maior memória residente no processo da API. O build padrão passou nos 19 testes de retorno ao Typst. Falta validar ARM64, licença de produção e impressão nos dispositivos de destino. Os testes de DANFE, NFC-e e DANFSe conferem a renderização local, sem emissão ou homologação fiscal.
+**PDF em 24/12/2026** — A [D58](../docs/architecture/DECISIONS.md) adota [QuestPDF](README.md#relatórios-tabulares) nos 16 relatórios e documentos auxiliares fiscais. A [medição HTTP](../bench/README-questpdf-2026-12-23.md) reduziu o p50 em todos os cenários de PDF tabular e registrou maior memória residente. Pendente validar ARM64, licença de produção e impressão nos dispositivos de destino. Os testes de DANFE, NFC-e e DANFSe conferem a renderização local, sem emissão ou homologação fiscal.
 
 **Produção pendente em 23/12/2026.** A [comparação atual](AUDITORIA-CLIENTES.md#cobertura-de-rotas-em-23-de-dezembro-de-2026) encontrou rotas para as 313 operações da amostra dos clientes. A última rodada incluiu 9 operações de estoque e inventário, 4 de cobrança e 2 de devoluções, além da criação de reservas independentes. A correspondência por método e caminho não valida o comportamento. Antes da implantação, concluir os [critérios de liberação](#7-critérios-para-liberar-uma-versão-candidata), inclusive as jornadas dos quatro clientes, integrações e recuperação.
 
@@ -24,7 +24,7 @@ O binário Native AOT Linux x64 serviu as 547 operações. Duas jornadas passara
 
 A [CI do Core](https://github.com/elieserme/war/actions/runs/51174299484) na revisão `db684378` passou em [Linux x64](https://github.com/elieserme/war/actions/runs/51174299484/job/158051962296) e [Linux ARM64](https://github.com/elieserme/war/actions/runs/51174299484/job/158051961663). Em cada arquitetura passaram 293 testes da API, sem falhas nem testes ignorados. O build Release terminou sem avisos. A verificação do modelo EF, a publicação Native AOT e a execução nativa passaram. O Core e o [workflow](../.github/workflows/core.yml) permaneceram iguais até `d214b024`.
 
-O [teste nativo](tests/native-smoke.sh) cobre prontidão, PostgreSQL, cadastro, sessão, troca de empresa, assinatura e PDF com Typst. Usa armazenamento em memória, e-mail simulado, jobs e consultas externas desativados. A [suíte HTTP completa](tests/Decisao.Core.Api.Smoke/SmokeTests.cs) fica fora desses 293 testes.
+O [teste nativo](tests/native-smoke.sh) cobre prontidão, PostgreSQL, cadastro, sessão, troca de empresa, assinatura e PDF com QuestPDF. Usa armazenamento em memória, e-mail simulado, jobs e consultas externas desativados. A [suíte HTTP completa](tests/Decisao.Core.Api.Smoke/SmokeTests.cs) fica fora desses 293 testes.
 
 **Linha de base da [auditoria dos quatro clientes](AUDITORIA-CLIENTES.md)** — as duas rodadas em `d214b024` cobriram 313 operações distintas. Havia 270 com rota correspondente sem divergência identificada na amostra, 34 ausentes e nove divergentes. As ausências incluem fiscal por estabelecimento (15), Admin (3), estoque e inventário (9), devoluções (2) e cobrança (5). A [matriz operacional](AUDITORIA-OPERACOES.md) e a [matriz administrativa](AUDITORIA-ADMIN.md) registram as chamadas e os códigos de sucesso declarados.
 
@@ -173,7 +173,7 @@ O ensaio local com PostgreSQL 18 e API Native AOT Linux x64 passou nas cinco res
 |---|---|---|
 | Estrutura e dados | Migrations independentes, escopo transacional, auditoria por linha e recuperação lógica dos 24 recursos CRUD, com sincronização de lojas e depósitos. | As migrations CompanyScope e TenantSubscription separam empresas com assinatura única. Catálogos são independentes. Compartilhamento opcional de catálogos permanece para outra etapa. |
 | Contratos e operação | #229, #230, #231, #233, #234, #235 e #237. Relatórios, controle de acesso, assinatura, cobrança, suporte, OpenAPI em memória e envio de e-mail com retentativas. | Revalidar integrações externas em ambientes dedicados. Uma interrupção entre a aceitação pelo SMTP e o commit pode repetir a mensagem. |
-| Documentos | #238 e #239. Typst verificado por arquitetura e NFS-e municipal isolada no worker com autenticação. | Confirmar provedores municipais e padrão nacional com Unimake.DFe. Provar conciliação e contingência por estabelecimento. |
+| Documentos | #238 e #239. Gerador de PDF atualizado pela D58 e NFS-e municipal isolada no worker com autenticação. | Confirmar provedores municipais e padrão nacional com Unimake.DFe. Provar conciliação e contingência por estabelecimento. |
 | Admin | A recuperação de MFA troca o autenticador somente depois de verificar o novo código. O login mais recente invalida o desafio anterior. | Operadores que ativaram MFA antes da migration não receberam códigos. Exigem o fluxo administrativo de redefinição e novo cadastro do autenticador. |
 | Clientes | Os testes unitários dos clientes não substituem as jornadas da etapa 6. | Validar os dois modos de interface, sincronização e PDV offline contra a mesma versão nativa. |
 
@@ -239,8 +239,8 @@ Se a falha histórica de limpeza da coleção `api` voltar a ocorrer, diagnostic
 
 - Concentrar NF-e, NFC-e e NFS-e em Unimake.DFe no Worker.Fiscal JIT. Validar primeiro suporte à NFS-e nacional e aos provedores necessários. Documentar eventuais lacunas por município antes de retirar a implementação atual. Usar somente A1 em memória, transporte interno autenticado, sem chaves ou XML sensível nos logs.
 - Implementar perfis, séries, catálogo, contingência, envio, consulta e conciliação por estabelecimento. Preservar a assinatura offline dos clientes. Depois de um timeout, consultar o resultado antes de reenviar. Provar ausência de documento duplicado. Separar simulação local de homologação fiscal dedicada.
-- Substituir PDFsharp por templates Typst versionados, fontes e imagens locais. Passar JSON como dados, executar `typst compile --format pdf` com argumentos seguros, limitar tempo, transmitir o resultado e limpar temporários em sucesso, falha e cancelamento. Testar acentos, totais, paginação, logo, documentos fiscais e cabeçalhos HTTP.
-- Usar TARGETARCH no Dockerfile para baixar e verificar o Typst indicado no AGENTS.md. Validar caminhos portáveis e executar em linux/arm64 por padrão e linux/amd64, com RIDs linux-arm64 e linux-x64 respectivamente.
+- Gerar PDFs com QuestPDF, fontes e imagens locais. Limitar concorrência e tempo, transmitir o resultado e limpar temporários em sucesso, falha e cancelamento. Testar acentos, totais, paginação, logo, documentos fiscais e cabeçalhos HTTP.
+- Usar TARGETARCH para publicar a API e as dependências nativas do QuestPDF para linux-arm64 e linux-x64.
 
 ### 6. Aceitar cada cliente atual
 
@@ -257,7 +257,7 @@ A [matriz de contratos](AUDITORIA-CLIENTES.md) identifica as chamadas por estabe
 
 - [x] A API do Core aplica migrations SQL incorporadas ao iniciar em PostgreSQL 18 vazio e reaplica sem alterações. Não há dependência da árvore Go em código, testes, imagem ou CI.
 - [x] Duas execuções da suíte da API em ambientes independentes, uma por arquitetura, passaram sem falhas, testes ignorados ou erro de limpeza reportado.
-- [x] Publicação e execução nativas nas duas arquiteturas com PostgreSQL e Typst, sem avisos IL2xxx ou IL3xxx observados nos logs.
+- [ ] Validar publicação e execução nativas nas duas arquiteturas com PostgreSQL e QuestPDF, sem avisos IL2xxx ou IL3xxx.
 - [ ] Confirmar a equivalência de cobertura das 268 verificações históricas e registrar substituições. Manter a publicação sem supressões que ocultem avisos.
 - [ ] Executar a suíte HTTP completa com `SMOKE_API_URL`, RustFS, upload, PDF e entrega no Mailpit. Validar jobs e worker fiscal separadamente.
 - [ ] Concluir a matriz, resolver divergências e cobrir rotas ausentes com testes de regressão.

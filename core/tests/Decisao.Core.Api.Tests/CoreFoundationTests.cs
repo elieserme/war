@@ -386,6 +386,7 @@ public sealed class CoreFoundationTests
     [Fact]
     public async Task PdfDocumentRenderer_RenderSimpleDanfe_ProducesValidPdfHeader()
     {
+        QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
         var pdf = await PdfDocumentRenderer.RenderSimpleDanfeAsync(
             kind: "nfe",
             series: "1",

@@ -190,6 +190,32 @@ public sealed class ReportTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task FiscalCopyInProductionKeepsAccessKeyWithoutTestWarning()
+    {
+        const string key = "12345678901234567890123456789012345678901234";
+        var bytes = await PdfDocumentRenderer.RenderSimpleDanfeAsync("nfe", "1", "42", key,
+            "producao", "authorized", "Loja Teste", "11222333000181", "Cliente Teste",
+            199.90m, "PV-000042", default);
+        var text = PdfText(bytes);
+        Assert.Contains(key, text);
+        Assert.DoesNotContain("SEM VALOR FISCAL", text);
+    }
+
+    [Fact]
+    public async Task LongServiceInvoicePaginatesAndKeepsTotalOnLastPage()
+    {
+        var description = string.Join("\n", Enumerable.Range(1, 150).Select(i => $"Revisão do item {i}"));
+        var bytes = await PdfDocumentRenderer.RenderSimpleDanfseAsync(
+            new("42", "Loja Teste", "11222333000181", "Cliente Teste", description, 1234.56m), default);
+        using var document = PdfDocument.Open(bytes);
+        Assert.True(document.NumberOfPages > 1);
+        var last = ContentOrderTextExtractor.GetText(document.GetPage(document.NumberOfPages));
+        Assert.Contains("DANFSe", last);
+        Assert.Contains("Revisão do item 150", last);
+        Assert.Contains("R$ 1.234,56", last);
+    }
+
+    [Fact]
     public async Task CancelledReportWritesNoBytes()
     {
         using var cancellation = new CancellationTokenSource();

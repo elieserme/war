@@ -31,6 +31,8 @@ export DATABASE_URL="postgres://core_app:core_local@127.0.0.1:$port/smoke"
 export JWT_PRIVATE_KEY_LOCATION="$temp/private.pem" JWT_PUBLIC_KEY_LOCATION="$temp/public.pem"
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$JWT_PRIVATE_KEY_LOCATION" 2>/dev/null
 openssl pkey -in "$JWT_PRIVATE_KEY_LOCATION" -pubout -out "$JWT_PUBLIC_KEY_LOCATION"
+unset QUESTPDF_LICENSE
+export DOTNET_ENVIRONMENT=Production
 export STORAGE_BACKEND=memory JOBS_ENABLED=false MAIL_MOCK=true EXTERNAL_LOOKUPS_ENABLED=false PORT=18138
 base="http://127.0.0.1:$PORT"
 cd "$(dirname "$binary")"

@@ -177,8 +177,6 @@ namespace Decisao.Core.Api.Infrastructure.Serialization;
 [JsonSerializable(typeof(ReportCatalogEntry))]
 [JsonSerializable(typeof(ReportCatalogEntry[]))]
 [JsonSerializable(typeof(ReportDataResponse))]
-[JsonSerializable(typeof(TabularReport))]
-[JsonSerializable(typeof(FiscalSheet))]
 [JsonSerializable(typeof(Dictionary<string, string?>[]), TypeInfoPropertyName = "ReportRowArray")]
 [JsonSerializable(typeof(EnumOption))]
 [JsonSerializable(typeof(Dictionary<string, EnumOption[]>))]

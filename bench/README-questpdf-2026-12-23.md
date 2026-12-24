@@ -1,6 +1,6 @@
 # QuestPDF integrado ao Core em 23/12/2026
 
-O QuestPDF reduziu o p50 nos 68 cenários de PDF da comparação com Typst. A diferença foi maior nas tabelas curtas. A mediana do tamanho médio por cenário caiu de 135.205 para 35.518 bytes. O ganho justifica manter a [opção de compilação](../core/README.md#opção-questpdf-para-tabelas) para avaliação. A API padrão continua usando Typst.
+O QuestPDF reduziu o p50 nos 68 cenários de PDF da comparação com Typst. A diferença foi maior nas tabelas curtas. A mediana do tamanho médio por cenário caiu de 135.205 para 35.518 bytes. À época, Typst era o padrão. A [API atual](../core/README.md#relatórios-tabulares) usa QuestPDF.
 
 ## Tempo de resposta e vazão
 

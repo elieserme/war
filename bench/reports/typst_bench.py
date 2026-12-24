@@ -1,4 +1,4 @@
-"""Measure the Core report template with a fixed font set and optional system fonts."""
+"""Measure the historical report template with a fixed font set and optional system fonts."""
 import argparse
 import json
 import os
@@ -32,7 +32,7 @@ def validate(pdf, n):
 
 
 def benchmark(fonts, work):
-    template = Path(__file__).resolve().parents[2] / "core/src/Decisao.Core.Api/Templates/report.typ"
+    template = Path(__file__).with_name("report.typ")
     shutil.copy(template, work)
     if not all((fonts / f).is_file() for f in ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf")):
         raise ValueError("Pass a directory with DejaVu Sans regular and bold")

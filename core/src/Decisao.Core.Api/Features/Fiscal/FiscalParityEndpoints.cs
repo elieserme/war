@@ -56,7 +56,7 @@ public static partial class FiscalParityEndpoints
             .WithSummary("Send an authorized fiscal document by e-mail via IMailer / email_outbox");
 
         docs.MapGet("/{id:guid}/pdf", GetDocumentPdfUrlAsync)
-            .WithSummary("Get presigned URL for fiscal document PDF (rendering locally via Typst when needed)");
+            .WithSummary("Get presigned URL for fiscal document PDF (rendering locally when needed)");
 
         docs.MapGet("/{id:guid}/xml", GetDocumentXmlUrlAsync)
             .WithSummary("Get presigned URL for fiscal document XML");
