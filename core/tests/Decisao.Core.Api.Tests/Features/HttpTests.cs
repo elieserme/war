@@ -84,6 +84,30 @@ public sealed class HttpTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task CompressedReportCatalogReflectsTheCurrentMembership()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var technician = await Api.Member(owner, "technician");
+        var plain = await Get("/v1/reports", "identity", owner);
+        plain.Expect(200);
+        Assert.Contains("stock-position", JsonNode.Parse(plain.Bytes)!.All("id"));
+        foreach (var encoding in new[] { "gzip", "br", "zstd" })
+        {
+            var full = await Get("/v1/reports", encoding, owner);
+            Assert.Equal(200, full.Status);
+            Assert.Equal(encoding, full.Header("Content-Encoding"));
+            Assert.Contains("Accept-Encoding", full.Header("Vary") ?? "");
+            Assert.Equal(plain.Bytes, Decompress(encoding, full.Bytes));
+
+            var filtered = await Get("/v1/reports", encoding, technician);
+            Assert.Equal(200, filtered.Status);
+            var catalog = JsonNode.Parse(Decompress(filtered.Header("Content-Encoding"), filtered.Bytes));
+            Assert.DoesNotContain("stock-position", catalog!.All("id"));
+        }
+        Assert.Equal(401, (await Get("/v1/reports", "gzip")).Status);
+    }
+
+    [Fact]
     public async Task AProblemIsCompressedToo()
     {
         var reply = await Get("/v1/units", "gzip");

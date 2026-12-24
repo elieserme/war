@@ -18,6 +18,12 @@ dotnet build Decisao.Core.slnx -c Release
 dotnet run --project src/Decisao.Core.Api -c Release --no-build
 ```
 
+## Acesso a dados
+
+A [D59](../docs/architecture/DECISIONS.md) adota Npgsql como driver e Dapper.AOT para reduzir o mapeamento manual em leituras tipadas. O [extrato](src/Decisao.Core.Api/Features/Finance/AccountStatements.cs) carrega a conta e o saldo inicial com uma consulta tipada. O leitor Npgsql percorre os lançamentos do período e acumula créditos e débitos. A [DRE](src/Decisao.Core.Api/Features/Reports/DreReport.cs) consulta títulos e lançamentos agregados por categoria em uma única instrução. Os dois caminhos recebem o escopo autenticado e o cancelamento da requisição.
+
+O CRUD dinâmico, a gravação de itens em lote e as movimentações de estoque continuam com Npgsql direto. O [benchmark](../bench/mapper/README.md) compara os custos das duas abordagens. Para inspecionar os interceptores, acrescente `-p:EmitCompilerGeneratedFiles=true` ao comando de publicação e confira as chamadas em `Dapper.CodeAnalysis.DapperInterceptorGenerator` sob `obj/`. O [teste nativo](tests/native-smoke.sh) valida um lançamento no extrato e na DRE.
+
 ## Modelo e evolução
 
 O [migrador da API](src/Decisao.Core.Api/Migrations/CoreMigrator.cs) usa DbUp com scripts SQL incorporados ao executável. A [D57](../docs/architecture/DECISIONS.md) começa em um banco PostgreSQL 18 vazio, criado antes de iniciar a API. A primeira aplicação recusa bancos com tabelas pré-existentes, inclusive bancos do EF. O migrador não apaga bancos, não importa dados e não converte históricos anteriores.
@@ -87,7 +93,7 @@ A lista abaixo registra o escopo do porte original. O plano acompanha os testes 
   - [x] Motor CRUD genérico zero-reflexão (`GET /`, `/count`, `/{id}`, `POST /`, `PUT /{id}`, `DELETE /{id}`, `/revisions`, `/trash`, `/{id}/restore`, paginação `Link` + `X-Total-Count`, filtros + `?q=` `search_text` + `?sort=`)
   - [x] OpenAPI (`/openapi/v1.json`) + Scalar (`/docs`) + Health (`/health`, `/health/live`, `/health/ready`)
   - [x] Auth (`/v1/auth/signup`, `signin`, `refresh`, `signout`, `me`, `change-password`, `switch-tenant`, `sessions`, `/v1/companies/current`) + Seeder + Catálogo de 173 permissões
-  - [x] Users (`/v1/users`, `/v1/roles`, `/v1/permissions` via `Dapper.AOT`)
+  - [x] Users (`/v1/users`, `/v1/roles` e catálogo `/v1/permissions` via `Dapper.AOT`)
   - [x] Cadastros Base (`/v1/colors`, `/v1/units`, `/v1/brands` + modelos, `/v1/stores`, `/v1/warehouses`, `/v1/product-categories` + `/tree`, `/v1/payment-methods`, `/v1/payment-terms`, `/v1/cost-centers`, `/v1/financial-categories`, `/v1/financial-accounts`)
   - [x] Camada Fiscal Local (`/v1/fiscal/status`, `settings`, `certificate`, `cities/{ibge}`, prévia de DANFSe com QuestPDF) + `Decisao.Core.FiscalWorker` JIT com `Unimake.DFe` e adaptador municipal `OpenAC.Net.NFSe`
 - [x] **Fase 2 — Cadastros Avançados, Storage & Estoque**

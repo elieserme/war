@@ -83,6 +83,34 @@ public sealed class ProductTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task SearchKeepsExactTotalsAndLinksOnFullPartialAndMissingPages()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var seller = await Api.Member(owner, "seller");
+        foreach (var sku in new[] { "X1", "X2", "X3", "OTHER" })
+            await Api.Create(owner, "/v1/products", await Product(owner, sku, "10"));
+
+        var full = await Api.Get("/v1/products?q=X&size=2&sort=sku", seller);
+        Assert.Equal(["X1", "X2"], full.Expect(200).All("sku"));
+        Assert.Equal("3", full.Header("X-Total-Count"));
+        Assert.Contains("rel=\"next\"", full.Header("Link"));
+
+        var last = await Api.Get("/v1/products?q=X&size=2&sort=sku&page=1", seller);
+        Assert.Equal(["X3"], last.Expect(200).All("sku"));
+        Assert.Equal("3", last.Header("X-Total-Count"));
+        Assert.Contains("rel=\"previous\"", last.Header("Link"));
+        Assert.DoesNotContain("rel=\"next\"", last.Header("Link"));
+
+        var beyond = await Api.Get("/v1/products?q=X&size=2&page=2", seller);
+        Assert.Empty(beyond.Expect(200).AsArray());
+        Assert.Equal("3", beyond.Header("X-Total-Count"));
+
+        var empty = await Api.Get("/v1/products?q=missing", owner);
+        Assert.Empty(empty.Expect(200).AsArray());
+        Assert.Equal("0", empty.Header("X-Total-Count"));
+    }
+
+    [Fact]
     public async Task ProductsAreValidated()
     {
         var o = await Api.SignUp("Loja A");

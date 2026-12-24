@@ -32,6 +32,24 @@ public sealed partial class StockTests(ApiFixture fixture)
     private static JsonNode Find(JsonNode? list, string field, string value) => list!.AsArray().First(i => i.S(field) == value)!;
 
     [Fact]
+    public async Task ConcurrentSingleProductEntriesKeepFirstAndExistingBalances()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var warehouse = await DefaultWarehouse(owner);
+        var productId = await Product(owner, "A");
+        Task<JsonNode> Enter() => Adjust(owner, warehouse, "adjustment",
+            new { productId, direction = "in", quantity = "2", unitCost = "4" });
+
+        await Task.WhenAll(Enter(), Enter());
+        await Task.WhenAll(Enter(), Enter());
+
+        var balance = Assert.Single((await Balance(owner, "productId=" + productId)).AsArray());
+        Assert.Equal("8.0000", balance.S("quantity"));
+        var movements = (await Api.Get($"/v1/products/{productId}/movements", owner)).Expect(200);
+        Assert.Equal(4, movements.AsArray().Count);
+    }
+
+    [Fact]
     public async Task ConcurrentFirstEntriesShareBalancesInReverseProductOrder()
     {
         var owner = await Api.SignUp("Loja A");

@@ -242,8 +242,8 @@ public static class RegistersEndpoints
 
     public static void MapRegistersEndpoints(this IEndpointRouteBuilder routes)
     {
-        routes.MapCrudResource("/v1/colors", ColorSpec, "Colors");
-        routes.MapCrudResource("/v1/units", UnitSpec, "Units");
+        routes.MapCrudResource("/v1/colors", ColorSpec, "Colors", joinDetailAccess: true);
+        routes.MapCrudResource("/v1/units", UnitSpec, "Units", joinDetailAccess: true);
         routes.MapCrudResource("/v1/brands", BrandSpec, "Brands");
         routes.MapPut("/v1/stores/{id:guid}/image", UploadStoreImageAsync)
             .WithTags("Stores").WithSummary("Upload or replace store image");
@@ -260,7 +260,7 @@ public static class RegistersEndpoints
             .WithTags("ProductCategories").WithSummary("Upload or replace product category image");
         routes.MapDelete("/v1/product-categories/{id:guid}/image", DeleteCategoryImageAsync)
             .WithTags("ProductCategories").WithSummary("Remove product category image");
-        routes.MapCrudResource("/v1/product-categories", ProductCategorySpec, "ProductCategories");
+        routes.MapCrudResource("/v1/product-categories", ProductCategorySpec, "ProductCategories", joinDetailAccess: true);
 
         routes.MapCrudResource("/v1/payment-methods", PaymentMethodSpec, "PaymentMethods");
         routes.MapCrudResource("/v1/payment-terms", PaymentTermSpec, "PaymentTerms");

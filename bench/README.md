@@ -1,5 +1,25 @@
 # bench
 
+A [pesquisa de produtos](access/search/README.md) compara contagem, página e planos SQL com mil, 10 mil e 100 mil produtos.
+
+O [ensaio por operação](access/operations/README.md) mede lista, busca e detalhe de produtos com pesos fixos de perfis e oito clientes.
+
+O [teste do catálogo de produtos](access/catalog/README.md) alterna lista, busca e detalhe com janelas de oito segundos e repete o controle com oito clientes.
+
+O [ensaio por perfil de acesso](access/roles/README.md) compara o custo de devolver uma linha por perfil ou uma por vínculo, incluindo uma listagem de controle.
+
+O [ensaio de saturação do PostgreSQL](access/saturation/README.md) mede o custo da consulta combinada com quatro empresas, 12 usuários e até 48 chamadas simultâneas.
+
+O [ensaio de autorização e detalhe por ID](access/README.md) compara viagens ao banco, latência, CPU da API e tempo SQL para produtos, categorias, unidades e cores.
+
+O [ensaio de respostas pequenas](http/README.md) compara alocações de JSON e paginação, compressão e desempenho HTTP em Native AOT.
+
+O [perfil do Core em 24/12/2026](results/core-profile-2026-12-24/README.md) mede o SQL de acesso, a pré-compressão do catálogo e o bloqueio de saldo em vendas.
+
+O [benchmark de 24/12/2026](README-go-vs-core-2026-12-24.md) compara o Core Native AOT com a API Go arquivada em 13 cenários e na conclusão de vendas em dinheiro.
+
+A [comparação de Npgsql e Dapper.AOT](mapper/README.md) mede cinco cenários em Native AOT, incluindo alocações, tamanho do executável e mapeamento manual.
+
 O [ensaio com até quatro caixas](sales/options/README.md) compara agrupamento de itens, preparação e atualização de saldos, índices e esperas na numeração dos pedidos.
 
 O [benchmark de auditoria](audit/README.md) mede o custo dos gatilhos em vendas e compara duas consultas da lixeira.

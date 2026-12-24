@@ -64,6 +64,15 @@ start_api "$binary"
     -c 'select scriptname from dbup.schema_versions order by schemaversionsid' >"$temp/applied"
 diff -u "$temp/expected" "$temp/applied"
 curl -fsS -H "@$temp/auth" "$base/v1/auth/me" >/dev/null
+account=$(curl -fsS -H "@$temp/auth" "$base/v1/financial-accounts" | jq -er '.[] | select(.kind == "checking") | .id')
+category=$(curl -fsS -H "@$temp/auth" "$base/v1/financial-categories?code=1.01" | jq -er '.[0].id')
+entry=$(jq -nc --arg account "$account" --arg category "$category" \
+    '{accountId:$account, categoryId:$category, direction:"credit", amount:"12.34", description:"Smoke"}')
+day=$(curl -fsS -H "@$temp/auth" "$base/v1/financial-transactions" --json "$entry" | jq -er '.transactionDate')
+curl -fsS -H "@$temp/auth" "$base/v1/financial-accounts/$account/statement?dateFrom=$day&dateTo=$day" |
+    jq -e '.openingBalance == "0.00" and .closingBalance == "12.34" and (.transactions | length) == 1'
+curl -fsS -H "@$temp/auth" "$base/v1/reports/dre?dateFrom=$day&dateTo=$day" |
+    jq -e '.rows[0].amount == "12.34" and .rows[-1].amount == "12.34"'
 curl -fsS -H "@$temp/auth" "$base/v1/reports/price-list?format=pdf" -o "$temp/report.pdf"
 test "$(head -c 5 "$temp/report.pdf")" = '%PDF-'
 

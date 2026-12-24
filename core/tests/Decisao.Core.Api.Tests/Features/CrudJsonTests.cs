@@ -20,6 +20,31 @@ public sealed class CrudJsonTests
         }
     }
 
+    [Fact]
+    public async Task ReusedWriterStartsCleanAfterFailedSerialization()
+    {
+        using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        using var stream = new MemoryStream();
+        var context = new DefaultHttpContext { RequestServices = services };
+        context.Response.Body = stream;
+        context.Request.Method = "GET";
+        var caller = new CallerContext(Guid.NewGuid(), "", "", Guid.NewGuid(), null,
+            new MembershipAccess(true, true, false, [], [], []));
+        var record = new CrudRecord(ProductsEndpoints.ProductSpec) { Id = Guid.NewGuid() };
+        record.Set("name", "Produto");
+        record.Set("costPrice", "invalid");
+        await Assert.ThrowsAsync<InvalidCastException>(() =>
+            GenericCrudEngine.WriteRecordResult(caller, record, services).ExecuteAsync(context));
+        Assert.Equal(0, stream.Length);
+        for (var i = 1; i <= 3; i++)
+        {
+            stream.SetLength(0);
+            record.Set("costPrice", (decimal)i);
+            await GenericCrudEngine.WriteRecordResult(caller, record, services).ExecuteAsync(context);
+            Assert.Equal($"{i}.0000", (string?)JsonNode.Parse(stream.ToArray())!["costPrice"]);
+        }
+    }
+
     [Theory]
     [InlineData(200)]
     [InlineData(201)]

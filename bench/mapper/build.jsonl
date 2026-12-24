@@ -1,0 +1,2 @@
+{"mode": "direct", "binary_bytes": 55843568, "read_interceptors": 0, "sale_interceptors": 0, "read_lines": 31, "sale_file_lines": 58, "generated_lines": 98}
+{"mode": "mapper", "binary_bytes": 55982288, "read_interceptors": 4, "sale_interceptors": 2, "read_lines": 10, "sale_file_lines": 53, "generated_lines": 745}

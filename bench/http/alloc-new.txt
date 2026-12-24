@@ -1,0 +1,12 @@
+serialize 0 B/op
+result 272 B/op
+first 920 B/op
+filtered 2344 B/op
+serialize 0 B/op
+result 272 B/op
+first 920 B/op
+filtered 2344 B/op
+serialize 0 B/op
+result 272 B/op
+first 920 B/op
+filtered 2344 B/op

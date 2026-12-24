@@ -95,14 +95,7 @@ public sealed record CallerContext(
 
 public static class MembershipReader
 {
-    public static async Task<MembershipAccess> ReadAccessAsync(
-        NpgsqlConnection conn,
-        string companyId,
-        Guid membershipId,
-        CancellationToken ct,
-        NpgsqlTransaction? tx = null, Guid? sessionId = null, int graceDays = 7)
-    {
-        await using var cmd = new NpgsqlCommand("""
+    internal const string AccessSql = """
             select m.status = 'active' and c.status = 'active' and u.blocked_at is null,
                    coalesce((select s.status = 'read_only' or exists (
                        select 1 from invoice i where i.tenant_id=m.tenant_id and i.company_uuid=s.company_uuid
@@ -118,23 +111,48 @@ public static class MembershipReader
                          where ms.tenant_id = m.tenant_id and ms.company_uuid = m.company_uuid
                            and ms.membership_id = m.id and ms.deleted_at is null
                          order by ms.store_id),
-                   r.code, r.permission_codes
+                   grants.roles, grants.permissions
             from public.company c
             join membership m on m.tenant_id = c.tenant_id and m.company_uuid = c.company_uuid
             join public.custom_user u on u.id = m.user_id
-            left join membership_role mr on mr.tenant_id = m.tenant_id and mr.company_uuid = m.company_uuid
-                and mr.membership_id = m.id and mr.deleted_at is null
-            left join active_role r on r.tenant_id = m.tenant_id and r.company_uuid = m.company_uuid
-                and r.id = mr.role_id and r.deleted_at is null
+            cross join lateral (
+                with assigned as materialized (
+                    select r.code, r.permission_codes
+                    from membership_role mr
+                    join active_role r on r.tenant_id = mr.tenant_id and r.company_uuid = mr.company_uuid
+                        and r.id = mr.role_id and r.deleted_at is null
+                    where mr.tenant_id = m.tenant_id and mr.company_uuid = m.company_uuid
+                        and mr.membership_id = m.id and mr.deleted_at is null
+                )
+                select array(select code from assigned order by code) as roles,
+                       array(select unnest(permission_codes) from assigned) as permissions
+            ) grants
             where c.id = $2 and c.deleted_at is null and m.id = $1 and m.deleted_at is null
-            order by r.code
-            """, conn, tx);
+            """;
+
+    public static async Task<MembershipAccess> ReadAccessAsync(
+        NpgsqlConnection conn,
+        string companyId,
+        Guid membershipId,
+        CancellationToken ct,
+        NpgsqlTransaction? tx = null, Guid? sessionId = null, int graceDays = 7)
+    {
+        await using var cmd = new NpgsqlCommand(AccessSql, conn, tx);
+        BindAccess(cmd, membershipId, companyId, sessionId, graceDays);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await ReadAccessAsync(reader, ct);
+    }
+
+    internal static void BindAccess(NpgsqlCommand cmd, Guid membershipId, string companyId, Guid? sessionId, int graceDays)
+    {
         cmd.Parameters.AddWithValue(membershipId);
         cmd.Parameters.AddWithValue(companyId);
         cmd.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Uuid, (object?)sessionId ?? DBNull.Value);
         cmd.Parameters.AddWithValue(graceDays);
+    }
 
-        await using var reader = await cmd.ExecuteReaderAsync(ct);
+    internal static async Task<MembershipAccess> ReadAccessAsync(NpgsqlDataReader reader, CancellationToken ct)
+    {
         if (!await reader.ReadAsync(ct))
             return new MembershipAccess(false, false, false, [], [], []);
 
@@ -147,16 +165,9 @@ public static class MembershipReader
         var userId = reader.GetGuid(3);
         var companyUuid = reader.GetGuid(5);
         var stores = reader.GetFieldValue<Guid[]>(6);
-        var roles = new List<string>();
-        var permissions = new HashSet<string>(StringComparer.Ordinal);
-        do
-        {
-            if (reader.IsDBNull(7)) continue;
-            roles.Add(reader.GetString(7));
-            permissions.UnionWith(reader.GetFieldValue<string[]>(8));
-        } while (await reader.ReadAsync(ct));
-
-        return new MembershipAccess(active, roles.Contains("owner"), readOnly, [.. roles], permissions,
+        var roles = reader.GetFieldValue<string[]>(7);
+        var permissions = new HashSet<string>(reader.GetFieldValue<string[]>(8), StringComparer.Ordinal);
+        return new MembershipAccess(active, roles.Contains("owner"), readOnly, roles, permissions,
             stores, tenantId, userId, companyUuid);
     }
 }
@@ -168,6 +179,17 @@ public static class AuthHelpers
         if (context.Items.TryGetValue(CallerContext.HttpItemKey, out var cached) && cached is CallerContext existing)
             return existing;
 
+        var claims = ValidateClaims(context);
+        var db = context.RequestServices.GetRequiredService<DbSession>();
+        // Membership, permissions and revocation can change on another replica.
+        var access = await db.ReadAsync(claims.CompanyId, (conn, token) =>
+            MembershipReader.ReadAccessAsync(conn, claims.CompanyId, claims.MembershipId!.Value, token, sessionId: claims.SessionId,
+                graceDays: context.RequestServices.GetRequiredService<Configuration.AppSettings>().BillingGraceDays), ct);
+        return BindCaller(context, claims, access);
+    }
+
+    internal static JwtClaims ValidateClaims(HttpContext context)
+    {
         var authHeader = context.Request.Headers.Authorization.FirstOrDefault();
         if (string.IsNullOrWhiteSpace(authHeader) || !authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
             throw ProblemException.Unauthorized("unauthorized", "Autenticação necessária.");
@@ -187,15 +209,15 @@ public static class AuthHelpers
 
         if (claims.SessionId is null)
             throw ProblemException.Unauthorized("token_invalid", "Sessão inválida.");
-        var db = context.RequestServices.GetRequiredService<DbSession>();
-        // Membership, permissions and revocation can change on another replica.
-        var access = await db.ReadAsync(claims.CompanyId, (conn, token) =>
-            MembershipReader.ReadAccessAsync(conn, claims.CompanyId, claims.MembershipId.Value, token, sessionId: claims.SessionId,
-                graceDays: context.RequestServices.GetRequiredService<Configuration.AppSettings>().BillingGraceDays), ct);
+        return claims;
+    }
+
+    internal static CallerContext BindCaller(HttpContext context, JwtClaims claims, MembershipAccess access)
+    {
         if (!access.Active || access.UserId != claims.UserId || access.TenantId == Guid.Empty)
             throw ProblemException.Forbidden("membership_inactive", "O acesso a esta empresa está suspenso.");
 
-        var caller = new CallerContext(claims.UserId, claims.Email, claims.CompanyId, claims.MembershipId.Value, claims.SessionId, access);
+        var caller = new CallerContext(claims.UserId, claims.Email, claims.CompanyId, claims.MembershipId!.Value, claims.SessionId, access);
         context.Items[CallerContext.HttpItemKey] = caller;
         return caller;
     }

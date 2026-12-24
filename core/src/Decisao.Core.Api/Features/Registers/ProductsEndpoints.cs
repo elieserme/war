@@ -133,7 +133,7 @@ public static class ProductsEndpoints
             .WithTags("Products")
             .WithSummary("Remove image from active_product gallery");
 
-        routes.MapCrudResource("/v1/products", ProductSpec, "Products");
+        routes.MapCrudResource("/v1/products", ProductSpec, "Products", joinDetailAccess: true);
     }
 
     private static async Task<IResult> LookupProductAsync(HttpContext ctx, DbSession db, CancellationToken ct)

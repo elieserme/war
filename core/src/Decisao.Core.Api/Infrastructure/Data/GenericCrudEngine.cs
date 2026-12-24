@@ -302,9 +302,11 @@ public sealed class ResourceSpec
 /// </summary>
 public static partial class GenericCrudEngine
 {
-    public static RouteGroupBuilder MapCrudResource(this IEndpointRouteBuilder routes, string prefix, ResourceSpec spec, string tag)
+    public static RouteGroupBuilder MapCrudResource(this IEndpointRouteBuilder routes, string prefix, ResourceSpec spec, string tag,
+        bool joinDetailAccess = false)
     {
         var group = routes.MapGroup(prefix).WithTags(tag);
+        var detailSql = joinDetailAccess ? BuildAuthorizedDetailSql(spec) : null;
 
         group.MapGet("", async (HttpContext ctx, DbSession db, CancellationToken ct) =>
         {
@@ -551,6 +553,9 @@ public static partial class GenericCrudEngine
 
         group.MapGet("/{id}", async (HttpContext ctx, string id, DbSession db, CancellationToken ct) =>
         {
+            if (detailSql is not null && Guid.TryParse(id, out var key) && !ctx.Items.ContainsKey(CallerContext.HttpItemKey))
+                return await ReadAuthorizedDetailAsync(ctx, db, spec, detailSql, key, ct);
+
             var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, spec.ActionPermission("read"), ct);
             var uuid = ParsePathGuid(id);
 
@@ -997,12 +1002,12 @@ public static partial class GenericCrudEngine
         return record;
     }
 
-    internal static void ReadInto(NpgsqlDataReader reader, CrudRecord record)
+    internal static void ReadInto(NpgsqlDataReader reader, CrudRecord record, int offset = 0)
     {
         var fields = record.Spec.Fields;
-        record.Id = reader.GetGuid(0);
+        record.Id = reader.GetGuid(offset);
         for (var i = 0; i < fields.Count; i++)
-            record.Values[i] = ReadTypedValue(reader, i + 1, fields[i]);
+            record.Values[i] = ReadTypedValue(reader, offset + i + 1, fields[i]);
     }
 
     public static async Task<List<CrudRecord>> ReadRecordsAsync(NpgsqlCommand cmd, ResourceSpec spec, CancellationToken ct)

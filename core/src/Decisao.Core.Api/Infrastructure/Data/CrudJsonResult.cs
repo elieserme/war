@@ -7,28 +7,38 @@ namespace Decisao.Core.Api.Infrastructure.Data;
 
 internal abstract class CrudJsonResult(int statusCode = StatusCodes.Status200OK) : IResult
 {
-    private sealed class BufferPolicy : PooledObjectPolicy<ArrayBufferWriter<byte>>
+    private sealed class JsonBuffer
     {
-        public override ArrayBufferWriter<byte> Create() => new(1024);
+        public ArrayBufferWriter<byte> Bytes { get; } = new(1024);
+        public Utf8JsonWriter Writer { get; }
 
-        public override bool Return(ArrayBufferWriter<byte> buffer)
+        public JsonBuffer() => Writer = new(Bytes);
+    }
+
+    private sealed class BufferPolicy : PooledObjectPolicy<JsonBuffer>
+    {
+        public override JsonBuffer Create() => new();
+
+        public override bool Return(JsonBuffer buffer)
         {
-            if (buffer.Capacity > 128 * 1024) return false;
-            buffer.Clear();
+            if (buffer.Bytes.Capacity > 128 * 1024 || buffer.Writer.BytesPending != 0) return false;
+            buffer.Writer.Reset();
+            buffer.Bytes.Clear();
             return true;
         }
     }
 
-    private static readonly DefaultObjectPool<ArrayBufferWriter<byte>> Buffers = new(new BufferPolicy());
+    private static readonly DefaultObjectPool<JsonBuffer> Buffers = new(new BufferPolicy());
     protected abstract Task WriteAsync(Utf8JsonWriter writer);
 
     public async Task ExecuteAsync(HttpContext context)
     {
-        var buffer = Buffers.Get();
+        var pooled = Buffers.Get();
         try
         {
-            using (var writer = new Utf8JsonWriter(buffer))
-                await WriteAsync(writer);
+            await WriteAsync(pooled.Writer);
+            pooled.Writer.Flush();
+            var buffer = pooled.Bytes;
 
             const string contentType = "application/json; charset=utf-8";
             if (statusCode == StatusCodes.Status200OK)
@@ -44,7 +54,7 @@ internal abstract class CrudJsonResult(int statusCode = StatusCodes.Status200OK)
         }
         finally
         {
-            Buffers.Return(buffer);
+            Buffers.Return(pooled);
         }
     }
 }

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Dapper;
 using Decisao.Core.Api.Features.Registers;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
@@ -9,6 +10,23 @@ namespace Decisao.Core.Api.Features.Finance;
 
 public static partial class FinanceEndpoints
 {
+    internal sealed record StatementKey(Guid TenantId, Guid CompanyUuid, Guid AccountId, DateOnly StartDate,
+        CancellationToken CancellationToken);
+    internal sealed record StatementOpening(string Name, decimal Balance);
+
+    [DapperAot]
+    private static Task<StatementOpening?> LoadOpeningAsync(NpgsqlConnection conn, StatementKey key) =>
+        conn.QuerySingleOrDefaultAsync<StatementOpening>("""
+            select a.name, a.opening_balance + coalesce((
+                select sum(case when t.direction = 'credit' then t.amount else -t.amount end)
+                from financial_transaction t
+                where t.tenant_id = @TenantId and t.company_uuid = @CompanyUuid
+                  and t.account_id = a.id and t.transaction_date < @StartDate
+            ), 0) as balance
+            from active_financial_account a
+            where a.tenant_id = @TenantId and a.company_uuid = @CompanyUuid and a.id = @AccountId
+            """, key);
+
     private static async Task<IResult> GetStatementAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "financial_transactions.read", ct);
@@ -19,30 +37,8 @@ public static partial class FinanceEndpoints
 
         var statement = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            string accountName;
-            decimal initialOpening;
-            await using (var aCmd = new NpgsqlCommand("select name, opening_balance from active_financial_account where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn))
-            {
-                aCmd.Parameters.AddWithValue(caller.CompanyId);
-                aCmd.Parameters.AddWithValue(id);
-                await using var r = await aCmd.ExecuteReaderAsync(token);
-                if (!await r.ReadAsync(token)) throw ProblemException.NotFound();
-                accountName = r.GetString(0);
-                initialOpening = r.GetDecimal(1);
-            }
-
-            decimal beforeDelta;
-            await using (var bCmd = new NpgsqlCommand("""
-                select coalesce(sum(case when direction = 'credit' then amount else -amount end), 0)
-                from financial_transaction
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and account_id = $2 and transaction_date < $3
-                """, conn))
-            {
-                bCmd.Parameters.AddWithValue(caller.CompanyId);
-                bCmd.Parameters.AddWithValue(id);
-                bCmd.Parameters.AddWithValue(from);
-                beforeDelta = (decimal)(await bCmd.ExecuteScalarAsync(token))!;
-            }
+            var account = await LoadOpeningAsync(conn, new StatementKey(caller.TenantId, caller.CompanyUuid, id, from, token))
+                ?? throw ProblemException.NotFound();
 
             var txs = new List<FinancialTransactionResponse>();
             decimal credits = 0m, debits = 0m;
@@ -68,11 +64,11 @@ public static partial class FinanceEndpoints
                 }
             }
 
-            var opening = FinanceLedgerService.Scale2(initialOpening + beforeDelta);
+            var opening = FinanceLedgerService.Scale2(account.Balance);
             var closing = FinanceLedgerService.Scale2(opening + credits - debits);
 
             return new AccountStatementResponse(
-                id, accountName, FormatDate(from), FormatDate(to),
+                id, account.Name, FormatDate(from), FormatDate(to),
                 Money(opening), Money(credits), Money(debits), Money(closing), [.. txs]);
         }, ct);
 

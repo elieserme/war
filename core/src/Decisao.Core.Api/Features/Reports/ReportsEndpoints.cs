@@ -61,7 +61,7 @@ public sealed record ReportDataResponse(
 /// Full parity port of backend ReportCatalog (all 16 operational, stock, sales, and financial reports +
 /// legacy report IDs): zero-allocation pre-serialized catalog + JSON, RFC-4180 CSV (UTF-8 BOM), and PDF export.
 /// </summary>
-public static class ReportsEndpoints
+public static partial class ReportsEndpoints
 {
     public const int MaxPeriodDays = 366;
     private const string SalesViewAllPermission = "sales.view_all";
@@ -69,17 +69,6 @@ public static class ReportsEndpoints
 
     private static readonly string[] SupportedFormats = ["json", "csv", "pdf"];
     private static readonly string[] StockSourceTables = ["sales_order", "purchase_receipt", "service_order", "stock_transfer", "inventory_count"];
-
-    private static readonly (string Group, string Label)[] DreGroups =
-    [
-        ("gross_revenue", "Receita bruta"),
-        ("deductions", "(−) Deduções"),
-        ("cogs", "(−) Custo das mercadorias"),
-        ("operating_expenses", "(−) Despesas operacionais"),
-        ("financial_income", "(+) Receitas financeiras"),
-        ("financial_expenses", "(−) Despesas financeiras"),
-        ("other", "(±) Outras receitas e despesas"),
-    ];
 
     private static readonly string[] ServiceOrderStatuses =
         ["open", "diagnosing", "awaiting_approval", "approved", "in_progress", "awaiting_parts", "completed", "delivered", "cancelled"];
@@ -382,7 +371,7 @@ public static class ReportsEndpoints
     ];
 
     private static readonly byte[][] CatalogEntryBytes = BuildEntryBytes();
-    private static readonly byte[] FullCatalogBytes = BuildFullCatalogBytes();
+    private static readonly PrecompressedDocument FullCatalog = new(BuildFullCatalogBytes());
 
     private static byte[][] BuildEntryBytes()
     {
@@ -431,7 +420,7 @@ public static class ReportsEndpoints
         {
             var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
             if (caller.Access.Owner)
-                return Results.Bytes(FullCatalogBytes, "application/json; charset=utf-8");
+                return (IResult)FullCatalog;
 
             var buf = new ArrayBufferWriter<byte>(8192);
             buf.GetSpan(1)[0] = (byte)'[';
@@ -1816,124 +1805,6 @@ public static class ReportsEndpoints
             });
         }
         return [.. rows];
-    }
-
-    // ---- 14. dre
-
-    private static async Task<ReportQueryResult> QueryDreAsync(
-        NpgsqlConnection conn, CallerContext caller, ReportColumnDef[] columns, IQueryCollection query, DateOnly from, DateOnly to, CancellationToken ct)
-    {
-        var monthRaw = query["month"].FirstOrDefault()?.Trim();
-        if (!string.IsNullOrEmpty(monthRaw))
-        {
-            if (!DateOnly.TryParseExact(monthRaw + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var m))
-                throw ProblemException.Invalid("month", "Informe o mês (AAAA-MM).");
-            from = m;
-            to = m.AddMonths(1).AddDays(-1);
-        }
-
-        var categories = new List<(Guid Id, string Code, string Name, string Kind, string? Group)>();
-        await using (var cmd = new NpgsqlCommand("""
-            select id, coalesce(code, ''), name, kind, dre_group
-            from active_financial_category
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and parent_id is not null
-            order by code, name
-            """, conn))
-        {
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
-            while (await r.ReadAsync(ct))
-                categories.Add((r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4)));
-        }
-
-        var amounts = new Dictionary<Guid, decimal>();
-        await using (var cmd = new NpgsqlCommand("""
-            select category_id, sum(total_amount)
-            from active_financial_title
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and status <> 'cancelled'
-              and coalesce(competence_date, issue_date) between $2 and $3
-            group by category_id
-            """, conn))
-        {
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(from);
-            cmd.Parameters.AddWithValue(to);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
-            while (await r.ReadAsync(ct))
-            {
-                var cid = r.GetGuid(0);
-                amounts[cid] = amounts.GetValueOrDefault(cid) + r.GetDecimal(1);
-            }
-        }
-
-        await using (var cmd = new NpgsqlCommand("""
-            select t.category_id, c.kind, sum(case when t.direction = 'credit' then t.amount else -t.amount end)
-            from financial_transaction t
-            join active_financial_category c on c.company_uuid = t.company_uuid and c.id = t.category_id
-            where t.tenant_id = public.core_tenant($1) and t.company_uuid = public.core_company($1) and t.kind <> 'settlement'
-              and not exists (
-                  select 1 from financial_transaction rev
-                  where rev.tenant_id = public.core_tenant($1) and rev.company_uuid = public.core_company($1) and rev.id = t.reversal_of and rev.kind = 'settlement'
-              )
-              and t.transaction_date between $2 and $3
-            group by t.category_id, c.kind
-            """, conn))
-        {
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(from);
-            cmd.Parameters.AddWithValue(to);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
-            while (await r.ReadAsync(ct))
-            {
-                var cid = r.GetGuid(0);
-                var signed = r.GetDecimal(2);
-                var delta = r.GetString(1) != "income" ? -signed : signed;
-                amounts[cid] = amounts.GetValueOrDefault(cid) + delta;
-            }
-        }
-
-        var groupTotals = DreGroups.ToDictionary(g => g.Group, _ => 0m, StringComparer.Ordinal);
-        var groupLines = DreGroups.ToDictionary(g => g.Group, _ => new List<(string Label, decimal Amount)>(), StringComparer.Ordinal);
-
-        foreach (var cat in categories)
-        {
-            if (!amounts.TryGetValue(cat.Id, out var amt) || amt == 0m) continue;
-            var grp = cat.Group is not null && groupTotals.ContainsKey(cat.Group) ? cat.Group : "other";
-            var signedAmt = cat.Kind != "income" ? -amt : amt;
-            groupTotals[grp] += signedAmt;
-            groupLines[grp].Add(($"    {cat.Code} {cat.Name}".TrimEnd(), signedAmt));
-        }
-
-        var gross = groupTotals["gross_revenue"];
-        var rows = new List<Dictionary<string, string?>>();
-        void PushLine(string label, decimal amount)
-        {
-            rows.Add(new Dictionary<string, string?>(StringComparer.Ordinal)
-            {
-                ["line"] = label,
-                ["amount"] = Money(amount),
-                ["percent"] = gross == 0m ? null : Percent(amount, gross)
-            });
-        }
-
-        var running = 0m;
-        foreach (var (grp, label) in DreGroups)
-        {
-            PushLine(label, groupTotals[grp]);
-            foreach (var (catLabel, catAmt) in groupLines[grp])
-                PushLine(catLabel, catAmt);
-
-            running += groupTotals[grp];
-            switch (grp)
-            {
-                case "deductions": PushLine("= Receita líquida", running); break;
-                case "cogs": PushLine("= Lucro bruto", running); break;
-                case "operating_expenses": PushLine("= Resultado operacional", running); break;
-            }
-        }
-        PushLine("= Resultado líquido", running);
-
-        return new(columns, [.. rows], [$"Período: {Cells.Day(from)} a {Cells.Day(to)}"]);
     }
 
     // ---- 15. aging

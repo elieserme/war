@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 engine=${CONTAINER_ENGINE:-podman}
 api=$PWD/core/src/Decisao.Core.Api/bin/Release/net11.0
-if [[ ${1:-sales} != sequence ]]; then test -f "$api/Decisao.Core.Api.dll"; fi
+if [[ ${1:-sales} != sequence && ${1:-sales} != mapper ]]; then test -f "$api/Decisao.Core.Api.dll"; fi
 tmp=$(mktemp -d)
 pids=()
 cleanup() {
@@ -37,6 +37,11 @@ export JWT_PRIVATE_KEY_LOCATION=$tmp/key JWT_PUBLIC_KEY_LOCATION=$tmp/pub
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$tmp/key" 2>/dev/null
 openssl pkey -in "$tmp/key" -pubout -out "$tmp/pub"
 case ${1:-sales} in
+    mapper)
+        port=18432
+        databases=(mapper)
+        for mode in direct mapper; do test -x "${2:?Pass the native builds directory}/out-$mode/Decisao.Core.Api"; done
+        ;;
     sequence)
         port=18428
         databases=(options)
@@ -86,6 +91,22 @@ for db in "${databases[@]}"; do
     psql -Xq -v ON_ERROR_STOP=1 -d "$db" -f core/docker/local-access.sql
     export PORT=$port DATABASE_URL="postgres://core_app:core_local@127.0.0.1:$PGPORT/$db"
     export CORE_MIGRATIONS_CONNECTION="Host=127.0.0.1;Port=$PGPORT;Database=$db;Username=postgres;Password=$PGPASSWORD"
+    if [[ $db == mapper ]]; then
+        native=1
+        export PGDATABASE=$db
+        modes=(direct mapper)
+        if [[ ${REVERSE_MAPPER:-0} == 1 ]]; then modes=(mapper direct); fi
+        for mode in "${modes[@]}"; do
+            export PORT=$port
+            start_api "$2/out-$mode"
+            ((port+=1))
+        done
+        python3 -B bench/mapper/measure.py "${modes[@]}" || {
+            grep -hE 'Exception:|ERROR:' "$tmp"/*.log | cut -c1-160 | tail -5 >&2
+            exit 1
+        }
+        exit
+    fi
     if [[ $db == options ]]; then
         export PGDATABASE=$db
         if [[ $1 == sequence ]]; then

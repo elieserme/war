@@ -1,0 +1,12 @@
+serialize 0 B/op
+result 408 B/op
+first 1536 B/op
+filtered 4232 B/op
+serialize 0 B/op
+result 408 B/op
+first 1536 B/op
+filtered 4232 B/op
+serialize 0 B/op
+result 408 B/op
+first 1536 B/op
+filtered 4232 B/op

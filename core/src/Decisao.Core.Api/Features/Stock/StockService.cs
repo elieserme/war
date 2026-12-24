@@ -336,6 +336,28 @@ public static class StockService
         var result = new Dictionary<BalanceKey, StockBalanceRow>(sorted.Length);
         if (sorted.Length == 0) return result;
 
+        // A single existing balance needs neither creation nor lock ordering.
+        if (sorted.Length == 1)
+        {
+            var key = sorted[0];
+            await using var cmd = tx.CreateCommand("""
+                select id, product_id, warehouse_id, quantity, reserved_quantity, average_cost
+                from stock_balance
+                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)
+                  and warehouse_id = $2 and product_id = $3
+                for update
+                """);
+            cmd.Parameters.AddWithValue(tx.TenantId);
+            cmd.Parameters.AddWithValue(key.WarehouseId);
+            cmd.Parameters.AddWithValue(key.ProductId);
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (await reader.ReadAsync(ct))
+            {
+                result.Add(key, ReadBalance(reader));
+                return result;
+            }
+        }
+
         var freshIds = new Guid[sorted.Length];
         var warehouses = new Guid[sorted.Length];
         var products = new Guid[sorted.Length];
@@ -383,20 +405,22 @@ public static class StockService
         await using var r = await sel.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
         {
-            var row = new StockBalanceRow
-            {
-                Id = r.GetGuid(0),
-                ProductId = r.GetGuid(1),
-                WarehouseId = r.GetGuid(2),
-                Quantity = r.GetDecimal(3),
-                Reserved = r.GetDecimal(4),
-                AverageCost = r.GetDecimal(5)
-            };
+            var row = ReadBalance(r);
             result[new BalanceKey(row.WarehouseId, row.ProductId)] = row;
         }
 
         return result;
     }
+
+    private static StockBalanceRow ReadBalance(NpgsqlDataReader r) => new()
+    {
+        Id = r.GetGuid(0),
+        ProductId = r.GetGuid(1),
+        WarehouseId = r.GetGuid(2),
+        Quantity = r.GetDecimal(3),
+        Reserved = r.GetDecimal(4),
+        AverageCost = r.GetDecimal(5)
+    };
 
     /// <summary>
     /// Computes weighted average cost for an entry or preserves it for an exit (pure helper, unit-tested).

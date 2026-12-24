@@ -12,12 +12,14 @@ Estas regras definem a arquitetura de destino do Core em .NET 11 e se aplicam a 
 
 ## 2. Topologia do projeto em .NET 11
 
-- **Api (Native AOT)**. Use Minimal APIs, Dapper.AOT e geração de código-fonte do `System.Text.Json`. Não use reflexão em tempo de execução.
+- **Api (Native AOT)**. Use Minimal APIs, Npgsql, Dapper.AOT e geração de código-fonte do `System.Text.Json`. Não use reflexão em tempo de execução.
 - **Worker.Fiscal (JIT)**. Isole a emissão de NF-e, NFC-e e NFS-e em um Worker Service dedicado com Unimake.DFe. Execute-o em JIT devido às dependências de reflexão e serialização XML da biblioteca fiscal. Aceite exclusivamente certificados A1 em formato `.pfx`, mantidos em memória como `byte[]`.
 - **Migrations (DbUp na API Native AOT)**. Aplique os scripts incorporados antes de iniciar o servidor HTTP. Separe a conexão de migração da conta de operação em produção. Escreva SQL de PostgreSQL em `src/Decisao.Core.Api/Migrations/NNNN_Nome.sql`, em ordem crescente. Preserve nomes e conteúdo dos scripts aplicados. Teste a primeira execução em banco vazio e a repetição sem mudanças. Não importe o histórico do EF.
 
 ## 3. Banco de dados, multi-tenancy e Dapper.AOT
 
+- Siga a [D59](../docs/architecture/DECISIONS.md). Prefira Dapper.AOT em novas consultas com SQL estável e projeção tipada quando reduzir o mapeamento manual. Preserve Npgsql direto para o CRUD dinâmico, escritas em lote e leituras que exigem controle do leitor. Mantenha consultas simples existentes quando a conversão não trouxer benefício concreto.
+- Preserve o escopo autenticado, a conexão, a transação quando houver e o cancelamento. Para validar novas chamadas Dapper, confira os interceptores gerados com `-p:EmitCompilerGeneratedFiles=true` e exercite o caminho publicado em Native AOT.
 - Aplique `[DapperAot]` a toda classe ou método que execute Dapper. Use parâmetros explícitos ou tipos concretos. Evite tipos anônimos dinâmicos complexos que impeçam a geração do interceptor.
 - Escreva SQL puro e legível. Use `snake_case` para tabelas e colunas. Liste as colunas em todo `SELECT`. Nunca use `SELECT *`.
 - Não use RLS. Toda tabela de negócio deve ter uma coluna `tenant_id UUID NOT NULL` indexada.

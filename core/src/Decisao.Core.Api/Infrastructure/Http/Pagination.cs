@@ -32,16 +32,16 @@ public static class PaginationHeaders
     public static void Apply(HttpContext context, PageRequest paging, long total)
     {
         var baseUrl = $"{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}";
-        var preserved = new List<(string Key, string Value)>();
+        List<(string Key, string Value)>? preserved = null;
         foreach (var (key, values) in context.Request.Query)
         {
             if (key.Equals("page", StringComparison.Ordinal) || key.Equals("size", StringComparison.Ordinal))
                 continue;
             foreach (var v in values)
-                preserved.Add((key, v ?? string.Empty));
+                (preserved ??= []).Add((key, v ?? string.Empty));
         }
 
-        var linkHeader = BuildLinkHeader(baseUrl, preserved, paging.Page, paging.Size, total);
+        var linkHeader = BuildLinkHeader(baseUrl, preserved ?? [], paging.Page, paging.Size, total);
         context.Response.Headers["Link"] = linkHeader;
         context.Response.Headers["X-Total-Count"] = total.ToString(CultureInfo.InvariantCulture);
     }
@@ -54,37 +54,28 @@ public static class PaginationHeaders
         long total)
     {
         var last = Math.Max((total - 1) / size, 0);
-        var links = new List<string>(4)
+        var prefix = $"<{baseUrl}?";
+        if (preservedParams.Count > 0)
         {
-            FormatLink(baseUrl, preservedParams, 0, size, "first"),
-            FormatLink(baseUrl, preservedParams, last, size, "last")
-        };
-        if (page > 0)
-            links.Add(FormatLink(baseUrl, preservedParams, Math.Min(page - 1, last), size, "previous"));
-        if (page < last)
-            links.Add(FormatLink(baseUrl, preservedParams, page + 1, size, "next"));
-        return string.Join(", ", links);
-    }
-
-    private static string FormatLink(
-        string baseUrl,
-        IReadOnlyList<(string Key, string Value)> preserved,
-        long page,
-        long size,
-        string rel)
-    {
-        var sb = new StringBuilder();
-        sb.Append('<').Append(baseUrl).Append('?');
-        foreach (var (k, v) in preserved)
-        {
-            sb.Append(Uri.EscapeDataString(k))
-              .Append('=')
-              .Append(Uri.EscapeDataString(v))
-              .Append('&');
+            var query = new StringBuilder(prefix);
+            foreach (var (key, value) in preservedParams)
+                query.Append(Uri.EscapeDataString(key)).Append('=').Append(Uri.EscapeDataString(value)).Append('&');
+            prefix = query.ToString();
         }
-        sb.Append("page=").Append(page.ToString(CultureInfo.InvariantCulture))
-          .Append("&size=").Append(size.ToString(CultureInfo.InvariantCulture))
-          .Append(">; rel=\"").Append(rel).Append('"');
-        return sb.ToString();
+
+        var links = new StringBuilder(2 * (prefix.Length + 40));
+        AppendLink(0, "first");
+        AppendLink(last, "last");
+        if (page > 0)
+            AppendLink(Math.Min(page - 1, last), "previous");
+        if (page < last)
+            AppendLink(page + 1, "next");
+        return links.ToString();
+
+        void AppendLink(long index, string relation)
+        {
+            if (links.Length > 0) links.Append(", ");
+            links.Append(CultureInfo.InvariantCulture, $"{prefix}page={index}&size={size}>; rel=\"{relation}\"");
+        }
     }
 }

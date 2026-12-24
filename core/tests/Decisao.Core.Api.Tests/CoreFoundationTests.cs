@@ -154,6 +154,21 @@ public sealed class CoreFoundationTests
     }
 
     [Fact]
+    public void PaginationLinksKeepRepeatedFiltersAndEscapeEachValueOnce()
+    {
+        const string url = "https://example.test/v1/products";
+        const string prefix = "<https://example.test/v1/products?q=a%26b&q=caf%C3%A9%20%2B&x%2Fy=&page=";
+        var link = PaginationHeaders.BuildLinkHeader(url,
+            [("q", "a&b"), ("q", "café +"), ("x/y", "")], 1, 20, 55);
+        Assert.Equal(prefix + "0&size=20>; rel=\"first\", " +
+                     prefix + "2&size=20>; rel=\"last\", " +
+                     prefix + "0&size=20>; rel=\"previous\", " +
+                     prefix + "2&size=20>; rel=\"next\"", link);
+        Assert.Equal($"<{url}?page=0&size=20>; rel=\"first\", <{url}?page=0&size=20>; rel=\"last\"",
+            PaginationHeaders.BuildLinkHeader(url, [], 0, 20, 0));
+    }
+
+    [Fact]
     public void PaginationHeaders_BuildsFirstLastPrevNextLinks()
     {
         var link = PaginationHeaders.BuildLinkHeader(

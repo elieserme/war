@@ -1,0 +1,33 @@
+profile before reports 3833 1.1216
+500|47.841|select m.status = 'active
+
+profile before product 525 1.254
+500|26.195|select id, kind, sku, bar
+500|44.852|select m.status = 'active
+
+profile before categories 873 1.3676
+500|8.890|select count(*) from prod
+500|14.249|select id, parent_id, nam
+500|46.021|select m.status = 'active
+
+profile before cash 323 1.2804
+500|7.333|select count(*) from cash
+500|7.326|select id, store_id, fina
+500|42.839|select m.status = 'active
+
+profile after reports 2581 0.8424
+500|42.214|select m.status = 'active
+
+profile after product 525 1.3327
+500|26.646|select id, kind, sku, bar
+500|46.130|select m.status = 'active
+
+profile after categories 873 1.3516
+500|9.306|select count(*) from prod
+500|14.106|select id, parent_id, nam
+500|43.170|select m.status = 'active
+
+profile after cash 323 1.259
+500|6.940|select count(*) from cash
+500|7.039|select id, store_id, fina
+500|43.557|select m.status = 'active
