@@ -9,6 +9,45 @@ namespace Decisao.Core.Api.Tests.Features;
 public sealed class RowAuditTests(ApiFixture fixture)
 {
     [Fact]
+    public async Task MovementBatchAuditsOnlyInsertedRowsAndRollsBackWithThem()
+    {
+        var api = fixture.Api;
+        var owner = await api.SignUp("Loja");
+        var unit = (await api.Get("/v1/units?code=UN", owner)).Expect(200)[0].S("id");
+        var product = await api.Create(owner, "/v1/products", new { sku = "TEST", name = "Item", unitId = unit, salePrice = "10" });
+        var warehouse = (await api.Get("/v1/warehouses?isDefault=true", owner)).Expect(200)[0].S("id");
+        var source = Guid.CreateVersion7();
+        const string events = """
+            select count(*) from audit_logs where tenant_id = public.core_tenant($1)
+              and company_uuid = public.core_company($1) and entity_name = 'StockMovement'
+              and new_values->>'source_id' = $2
+            """;
+        var db = api.Services.GetRequiredService<DbSession>();
+        await using (var tx = await db.BeginWriteAsync(owner.CompanyId, Guid.Parse(owner.UserId())))
+        {
+            await using var insert = tx.CreateCommand("""
+                insert into stock_movement (company_uuid, id, average_cost_after, balance_after, created_at,
+                    direction, occurred_at, product_id, quantity, reason, source_id, total_cost, unit_cost, warehouse_id)
+                select public.core_company($1), id, 1, 1, now(), 'in', now(), $2, 1, 'adjustment', $3, 1, 1, $4
+                from unnest($5::uuid[]) as batch(id)
+                on conflict (company_uuid, id) do nothing
+                """);
+            insert.Parameters.AddWithValue(owner.CompanyId);
+            insert.Parameters.AddWithValue(Guid.Parse(product));
+            insert.Parameters.AddWithValue(source);
+            insert.Parameters.AddWithValue(Guid.Parse(warehouse));
+            insert.Parameters.AddWithValue(new[] { Guid.CreateVersion7(), Guid.CreateVersion7() });
+            Assert.Equal(2, await insert.ExecuteNonQueryAsync());
+            Assert.Equal(0, await insert.ExecuteNonQueryAsync());
+            await using var check = tx.CreateCommand(events);
+            check.Parameters.AddWithValue(owner.CompanyId);
+            check.Parameters.AddWithValue(source.ToString());
+            Assert.Equal(2L, await check.ExecuteScalarAsync());
+        }
+        Assert.Equal(0L, await api.Scalar<long>(events, owner.CompanyId, source.ToString()));
+    }
+
+    [Fact]
     public async Task DirectWritesAreLoggedOnceWithActorButWithoutTokens()
     {
         var api = fixture.Api;

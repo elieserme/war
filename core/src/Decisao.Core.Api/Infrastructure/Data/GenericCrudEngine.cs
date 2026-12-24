@@ -503,50 +503,46 @@ public static partial class GenericCrudEngine
 
             var (items, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
             {
-                const string baseCte = """
-                    with latest as (
-                        select distinct on (ar.entity_id)
-                            ar.revision_id, ar.rev_type, ar.entity_id, ar.data, rev."timestamp", rev.user_id
-                        from public.audit_record ar
-                        join public.audit_revision rev on rev.company_uuid = ar.company_uuid and rev.id = ar.revision_id
-                        where ar.tenant_id = public.core_tenant($1) and ar.company_uuid = public.core_company($1) and ar.entity_type = $2
-                        order by ar.entity_id, ar.revision_id desc
-                    )
-                    """;
-
-                await using var listCmd = new NpgsqlCommand(
-                    baseCte + " select revision_id, rev_type, \"timestamp\", user_id, data from latest where rev_type = 2 order by revision_id desc, entity_id desc",
-                    conn);
+                // A deletion belongs in the trash only until the next revision of that entity.
+                await using var listCmd = new NpgsqlCommand("""
+                    select ar.revision_id, rev."timestamp", rev.user_id, ar.data
+                    from public.audit_record ar
+                    join public.audit_revision rev on rev.company_uuid = ar.company_uuid and rev.id = ar.revision_id
+                    where ar.tenant_id = public.core_tenant($1) and ar.company_uuid = public.core_company($1)
+                      and ar.entity_type = $2 and ar.rev_type = 2
+                      and not exists (
+                          select 1 from public.audit_record newer
+                          where newer.tenant_id = ar.tenant_id and newer.company_uuid = ar.company_uuid
+                            and newer.entity_type = ar.entity_type and newer.entity_id = ar.entity_id
+                            and newer.revision_id > ar.revision_id
+                      )
+                    order by ar.revision_id desc, ar.entity_id desc
+                    """, conn);
                 listCmd.Parameters.AddWithValue(caller.CompanyId);
                 listCmd.Parameters.AddWithValue(spec.Entity);
 
-                var visible = new List<JsonObject>();
-                await using (var reader = await listCmd.ExecuteReaderAsync(token))
+                var page = new JsonArray();
+                long visible = 0;
+                await using var reader = await listCmd.ExecuteReaderAsync(token);
+                while (await reader.ReadAsync(token))
                 {
-                    while (await reader.ReadAsync(token))
-                    {
-                        var dataJson = reader.GetString(4);
-                        var parsed = JsonNode.Parse(dataJson) as JsonObject;
-                        if (parsed is not null)
-                        {
-                            var rec = HydrateFromSnapshot(spec, parsed);
-                            if (!CanCallerSee(caller, spec, rec)) continue;
-                            visible.Add(new JsonObject
-                            {
-                                ["revision"] = reader.GetInt64(0),
-                                ["type"] = "delete",
-                                ["timestamp"] = DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(2)).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
-                                ["userId"] = reader.IsDBNull(3) ? null : reader.GetGuid(3).ToString(),
-                                ["data"] = PresentRecord(caller, rec, ctx.RequestServices)
-                            });
-                        }
-                    }
-                }
+                    if (JsonNode.Parse(reader.GetString(3)) is not JsonObject snapshot) continue;
+                    var rec = HydrateFromSnapshot(spec, snapshot);
+                    if (!CanCallerSee(caller, spec, rec)) continue;
 
-                var arr = new JsonArray();
-                foreach (var obj in visible.Skip((int)paging.Offset).Take((int)paging.Size))
-                    arr.Add((JsonNode)obj);
-                return (arr, (long)visible.Count);
+                    // Permissions apply before pagination. Keep counting after the page fills.
+                    var index = visible++;
+                    if (index < paging.Offset || page.Count >= paging.Size) continue;
+                    page.Add((JsonNode)new JsonObject
+                    {
+                        ["revision"] = reader.GetInt64(0),
+                        ["type"] = "delete",
+                        ["timestamp"] = DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(1)).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
+                        ["userId"] = reader.IsDBNull(2) ? null : reader.GetGuid(2).ToString(),
+                        ["data"] = PresentRecord(caller, rec, ctx.RequestServices)
+                    });
+                }
+                return (page, visible);
             }, ct);
 
             PaginationHeaders.Apply(ctx, paging, total);

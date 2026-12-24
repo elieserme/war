@@ -889,9 +889,6 @@ public static partial class SalesEndpoints
             {
                 var status = record.GetString("status") ?? "draft";
                 if (status is not ("draft" or "quote")) status = "draft";
-                var (num, code) = await tx.NextDocumentNumberAsync("sales_order", ct);
-                record.Set("number", num);
-                record.Set("code", code);
                 record.Set("status", status);
 
                 if (record.GetInstant("offlineAt") is { } offAt)
@@ -1066,6 +1063,14 @@ public static partial class SalesEndpoints
 
             var completeNow = record.RawBody?["complete"] is JsonValue cv && cv.TryGetValue<bool>(out var cb) && cb;
             var stock = await StockService.CheckItemLotsAsync(tx, record, 0, required: completeNow, ct);
+            if (existing is null && record.Get("number") is null)
+            {
+                // The sequence row stays locked until commit. Validate independent inputs first.
+                var (num, code) = await tx.NextDocumentNumberAsync("sales_order", ct);
+                record.Set("number", num);
+                record.Set("code", code);
+            }
+
             if (completeNow && existing is null)
             {
                 // Stock movements determine unit costs. Insert these lines only when completing the sale.

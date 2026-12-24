@@ -1,0 +1,102 @@
+{"mode": "base", "registers": 1, "items": 1, "samples": 20, "p50": 67.004, "p95": 96.667, "sales_s": 14.54, "calls": 38.0, "sql": {"ensure": [1.0, 0.419, 0.0], "items": [1.0, 3.823, 2177.7], "lock": [1.0, 1.327, 54.0], "move": [1.0, 3.377, 2395.1], "number": [2.0, 2.02, 2319.2], "other": [31.0, 28.641, 32890.85], "update": [1.0, 1.099, 2067.9]}, "ms": [50.669, 52.021, 61.299, 38.485, 43.473, 144.414, 96.667, 89.858, 78.557, 74.301, 93.146, 72.112, 70.203, 72.556, 37.779, 81.378, 52.119, 45.57, 54.549, 63.805]}
+{"mode": "items", "registers": 1, "items": 1, "samples": 20, "p50": 67.995, "p95": 118.37, "sales_s": 12.75, "calls": 38.0, "sql": {"ensure": [1.0, 0.455, 14.3], "items": [1.0, 3.754, 1975.9], "lock": [1.0, 0.893, 54.0], "move": [1.0, 2.981, 2442.1], "number": [2.0, 2.189, 2132.9], "other": [31.0, 30.768, 33508.1], "update": [1.0, 1.17, 2487.6]}, "ms": [74.39, 56.154, 54.271, 69.929, 55.087, 70.878, 52.0, 57.006, 111.615, 72.522, 115.611, 118.37, 160.094, 101.669, 88.243, 58.378, 61.665, 61.005, 59.515, 66.06]}
+{"mode": "balances", "registers": 1, "items": 1, "samples": 20, "p50": 59.35, "p95": 86.123, "sales_s": 15.76, "calls": 38.0, "sql": {"ensure": [1.0, 0.235, 4.7], "items": [1.0, 2.748, 1970.4], "lock": [1.0, 0.885, 54.0], "move": [1.0, 2.93, 2444.7], "number": [2.0, 1.833, 2130.4], "other": [31.0, 23.25, 33829.15], "update": [1.0, 1.117, 2118.35]}, "ms": [86.123, 62.609, 78.271, 68.311, 68.667, 65.142, 53.629, 56.091, 68.314, 62.748, 157.882, 70.889, 52.927, 46.552, 53.726, 53.963, 38.27, 40.17, 28.224, 54.271]}
+{"mode": "combined", "registers": 1, "items": 1, "samples": 20, "p50": 67.744, "p95": 98.525, "sales_s": 14.63, "calls": 38.0, "sql": {"ensure": [1.0, 0.308, 0.0], "items": [1.0, 3.206, 2436.85], "lock": [1.0, 0.924, 54.0], "move": [1.0, 2.877, 2390.5], "number": [2.0, 1.512, 2161.5], "other": [31.0, 25.967, 34235.85], "update": [1.0, 1.11, 2060.7]}, "ms": [98.525, 70.515, 107.268, 69.39, 77.114, 64.001, 79.002, 95.195, 68.56, 82.588, 65.14, 50.231, 66.929, 46.517, 63.629, 75.226, 58.311, 44.998, 30.556, 50.468]}
+{"mode": "base", "registers": 1, "items": 10, "samples": 20, "p50": 87.888, "p95": 125.766, "sales_s": 10.97, "calls": 65.0, "sql": {"ensure": [1.0, 1.26, 6.7], "items": [10.0, 19.359, 20591.5], "lock": [1.0, 2.431, 540.0], "move": [10.0, 18.602, 23335.3], "number": [2.0, 1.541, 2161.4], "other": [31.0, 19.615, 33061.5], "update": [10.0, 4.714, 21553.85]}, "ms": [130.576, 98.372, 124.283, 125.766, 106.656, 86.068, 90.783, 85.855, 106.47, 103.947, 88.144, 91.236, 87.632, 79.79, 82.956, 80.163, 75.538, 63.282, 48.045, 64.571]}
+{"mode": "items", "registers": 1, "items": 10, "samples": 20, "p50": 79.283, "p95": 173.587, "sales_s": 10.93, "calls": 56.0, "sql": {"ensure": [1.0, 1.252, 14.0], "items": [1.0, 17.847, 20897.2], "lock": [1.0, 2.426, 540.0], "move": [10.0, 19.187, 24956.6], "number": [2.0, 1.362, 2588.5], "other": [31.0, 20.411, 33831.4], "update": [10.0, 6.346, 21711.75]}, "ms": [178.733, 173.587, 101.328, 64.295, 88.937, 136.859, 91.239, 126.219, 131.34, 87.667, 74.188, 65.502, 44.701, 53.875, 50.926, 84.378, 70.492, 65.262, 64.808, 72.427]}
+{"mode": "balances", "registers": 1, "items": 10, "samples": 20, "p50": 83.656, "p95": 137.024, "sales_s": 11.52, "calls": 65.0, "sql": {"ensure": [1.0, 0.641, 18.5], "items": [10.0, 18.198, 21018.6], "lock": [1.0, 2.12, 540.0], "move": [10.0, 16.311, 23531.0], "number": [2.0, 1.145, 2332.4], "other": [31.0, 19.892, 34368.3], "update": [10.0, 6.217, 21481.5]}, "ms": [94.461, 62.931, 101.571, 152.178, 137.024, 85.782, 73.71, 89.661, 85.548, 91.892, 73.905, 76.781, 63.642, 100.959, 81.764, 87.728, 77.287, 58.391, 77.393, 60.16]}
+{"mode": "combined", "registers": 1, "items": 10, "samples": 20, "p50": 83.237, "p95": 140.37, "sales_s": 10.43, "calls": 56.0, "sql": {"ensure": [1.0, 0.862, 10.5], "items": [1.0, 18.898, 20778.8], "lock": [1.0, 2.444, 540.0], "move": [10.0, 20.552, 24659.0], "number": [2.0, 1.18, 2130.2], "other": [31.0, 21.138, 33141.5], "update": [10.0, 6.672, 21729.85]}, "ms": [128.176, 119.308, 140.93, 140.37, 82.215, 83.784, 82.689, 69.003, 69.329, 75.597, 86.263, 74.371, 71.609, 70.679, 73.362, 88.559, 82.68, 106.107, 136.874, 132.843]}
+{"mode": "base", "registers": 1, "items": 100, "samples": 20, "p50": 323.436, "p95": 393.587, "sales_s": 3.04, "calls": 137.0, "sql": {"ensure": [1.0, 7.188, 393.9], "items": [100.0, 134.149, 210199.2], "lock": [1.0, 12.182, 5400.0], "move": [1.0, 88.825, 241522.1], "number": [2.0, 0.905, 2334.8], "other": [31.0, 24.071, 39843.8], "update": [1.0, 30.936, 220507.55]}, "ms": [319.043, 328.638, 310.051, 336.325, 299.333, 324.178, 306.599, 322.694, 305.685, 309.852, 345.25, 310.809, 270.104, 369.98, 330.058, 393.587, 353.398, 346.59, 277.009, 398.814]}
+{"mode": "items", "registers": 1, "items": 100, "samples": 20, "p50": 377.535, "p95": 522.81, "sales_s": 2.6, "calls": 39.0, "sql": {"ensure": [1.0, 9.592, 352.8], "items": [2.0, 151.966, 208197.1], "lock": [1.0, 14.431, 5400.0], "move": [1.0, 109.522, 238856.3], "number": [2.0, 1.119, 2335.8], "other": [31.0, 28.232, 40287.8], "update": [1.0, 37.548, 214410.7]}, "ms": [287.837, 231.772, 288.559, 342.435, 313.463, 392.81, 449.433, 365.774, 335.734, 320.406, 443.813, 283.952, 699.119, 421.044, 522.81, 346.268, 422.03, 423.46, 389.545, 389.295]}
+{"mode": "balances", "registers": 1, "items": 100, "samples": 20, "p50": 384.469, "p95": 512.257, "sales_s": 2.49, "calls": 137.0, "sql": {"ensure": [1.0, 2.98, 408.7], "items": [100.0, 166.344, 210674.6], "lock": [1.0, 15.442, 5400.0], "move": [1.0, 109.048, 240303.7], "number": [2.0, 1.154, 2135.6], "other": [31.0, 30.482, 39659.6], "update": [1.0, 39.76, 215178.45]}, "ms": [290.271, 293.52, 302.862, 330.163, 322.179, 413.407, 344.826, 495.624, 382.876, 353.292, 499.438, 512.257, 540.824, 404.039, 420.459, 386.062, 482.315, 495.008, 380.345, 365.129]}
+{"mode": "combined", "registers": 1, "items": 100, "samples": 20, "p50": 358.958, "p95": 509.303, "sales_s": 2.75, "calls": 39.0, "sql": {"ensure": [1.0, 2.607, 315.6], "items": [2.0, 148.577, 211090.55], "lock": [1.0, 13.435, 5400.0], "move": [1.0, 102.979, 240126.9], "number": [2.0, 1.012, 2404.9], "other": [31.0, 28.089, 40025.45], "update": [1.0, 34.647, 220616.5]}, "ms": [286.911, 241.716, 326.578, 393.364, 367.59, 337.562, 373.705, 462.597, 359.88, 333.548, 287.973, 267.087, 509.303, 387.438, 358.036, 338.248, 380.798, 446.252, 297.869, 511.217]}
+{"mode": "base", "registers": 1, "items": 500, "samples": 12, "p50": 1672.183, "p95": 2701.094, "sales_s": 0.54, "calls": 537.0, "sql": {"ensure": [1.0, 43.39, 1599.0], "items": [500.0, 839.506, 1046310.167], "lock": [1.0, 64.151, 27000.0], "move": [1.0, 552.227, 1196255.583], "number": [2.0, 1.345, 2150.167], "other": [31.0, 71.516, 69206.5], "update": [1.0, 210.733, 1119990.083]}, "ms": [1687.033, 1646.347, 1638.205, 2159.524, 1996.687, 1814.463, 1516.785, 1451.81, 1478.388, 1657.334, 2568.537, 2701.094]}
+{"mode": "items", "registers": 1, "items": 500, "samples": 12, "p50": 1689.594, "p95": 2253.661, "sales_s": 0.56, "calls": 45.0, "sql": {"ensure": [1.0, 46.601, 1640.0], "items": [8.0, 749.584, 1044465.333], "lock": [1.0, 73.875, 27005.833], "move": [1.0, 567.188, 1211984.833], "number": [2.0, 1.167, 2474.0], "other": [31.0, 77.352, 68403.0], "update": [1.0, 210.421, 1105927.333]}, "ms": [1577.055, 1618.92, 1572.054, 2253.661, 1700.739, 1632.024, 1818.365, 2030.493, 1678.449, 1639.558, 1803.371, 2004.742]}
+{"mode": "balances", "registers": 1, "items": 500, "samples": 12, "p50": 1647.154, "p95": 2087.33, "sales_s": 0.6, "calls": 537.0, "sql": {"ensure": [1.0, 7.11, 1598.833], "items": [500.0, 791.948, 1047244.25], "lock": [1.0, 64.621, 27000.0], "move": [1.0, 488.57, 1179261.5], "number": [2.0, 1.043, 2473.5], "other": [31.0, 66.583, 68085.167], "update": [1.0, 180.717, 1154608.667]}, "ms": [1603.17, 1591.153, 1606.404, 1687.903, 1717.331, 1747.056, 1465.373, 1356.276, 1521.588, 2087.33, 1872.334, 1791.648]}
+{"mode": "combined", "registers": 1, "items": 500, "samples": 12, "p50": 1718.353, "p95": 1870.887, "sales_s": 0.59, "calls": 45.0, "sql": {"ensure": [1.0, 7.08, 1635.5], "items": [8.0, 771.606, 1047960.667], "lock": [1.0, 70.87, 27000.0], "move": [1.0, 538.849, 1183686.333], "number": [2.0, 1.207, 2224.833], "other": [31.0, 74.449, 67763.917], "update": [1.0, 188.148, 1125342.333]}, "ms": [1706.96, 1619.709, 1847.306, 1653.3, 1732.175, 1749.645, 1870.887, 1539.513, 1486.832, 1671.563, 1729.745, 1799.289]}
+{"orders": 336, "lines": 40212, "checks": ["336|402120.00|160848.00", "500|459788.0000", "336|402120.00", "Membership|4", "Product|1000", "SalesOrder|336", "40212|40212|0", "40212|0"]}
+{"items":11,"variant":"current","trial":2,"ms":5.119,"wal_bytes":6944}
+{"items":11,"variant":"resolved","trial":2,"ms":7.375,"wal_bytes":7184}
+{"items":11,"variant":"current","trial":3,"ms":10.253,"wal_bytes":7004}
+{"items":11,"variant":"resolved","trial":3,"ms":6.225,"wal_bytes":8027}
+{"items":11,"variant":"current","trial":4,"ms":6.341,"wal_bytes":7064}
+{"items":11,"variant":"resolved","trial":4,"ms":6.365,"wal_bytes":7369}
+{"items":11,"variant":"current","trial":5,"ms":7.597,"wal_bytes":7204}
+{"items":11,"variant":"resolved","trial":5,"ms":7.002,"wal_bytes":7321}
+{"items":11,"variant":"current","trial":6,"ms":5.481,"wal_bytes":7064}
+{"items":11,"variant":"resolved","trial":6,"ms":7.447,"wal_bytes":7488}
+{"items":11,"variant":"current","trial":7,"ms":8.351,"wal_bytes":6996}
+{"items":11,"variant":"resolved","trial":7,"ms":6.509,"wal_bytes":7607}
+{"items":11,"variant":"current","trial":8,"ms":5.474,"wal_bytes":7184}
+{"items":11,"variant":"resolved","trial":8,"ms":6.685,"wal_bytes":7220}
+{"items":11,"variant":"current","trial":9,"ms":10.673,"wal_bytes":7864}
+{"items":11,"variant":"resolved","trial":9,"ms":5.317,"wal_bytes":7048}
+{"items":11,"variant":"current","trial":10,"ms":5.811,"wal_bytes":8000}
+{"items":11,"variant":"resolved","trial":10,"ms":7.736,"wal_bytes":7524}
+{"items":11,"variant":"current","trial":11,"ms":9.640,"wal_bytes":7424}
+{"items":11,"variant":"resolved","trial":11,"ms":8.025,"wal_bytes":7263}
+{"items":11,"variant":"current","trial":12,"ms":12.457,"wal_bytes":8550}
+{"items":11,"variant":"resolved","trial":12,"ms":12.261,"wal_bytes":7408}
+{"items":11,"variant":"current","trial":13,"ms":6.675,"wal_bytes":7352}
+{"items":11,"variant":"resolved","trial":13,"ms":9.029,"wal_bytes":9208}
+{"items":100,"variant":"current","trial":2,"ms":99.494,"wal_bytes":74601}
+{"items":100,"variant":"resolved","trial":2,"ms":62.427,"wal_bytes":73747}
+{"items":100,"variant":"current","trial":3,"ms":57.565,"wal_bytes":79497}
+{"items":100,"variant":"resolved","trial":3,"ms":57.647,"wal_bytes":75264}
+{"items":100,"variant":"current","trial":4,"ms":51.502,"wal_bytes":74860}
+{"items":100,"variant":"resolved","trial":4,"ms":52.303,"wal_bytes":78508}
+{"items":100,"variant":"current","trial":5,"ms":49.256,"wal_bytes":74962}
+{"items":100,"variant":"resolved","trial":5,"ms":44.547,"wal_bytes":74511}
+{"items":100,"variant":"current","trial":6,"ms":50.859,"wal_bytes":74331}
+{"items":100,"variant":"resolved","trial":6,"ms":55.661,"wal_bytes":80026}
+{"items":100,"variant":"current","trial":7,"ms":48.029,"wal_bytes":77940}
+{"items":100,"variant":"resolved","trial":7,"ms":49.151,"wal_bytes":76721}
+{"items":100,"variant":"current","trial":8,"ms":46.152,"wal_bytes":83759}
+{"items":100,"variant":"resolved","trial":8,"ms":47.922,"wal_bytes":76609}
+{"items":100,"variant":"current","trial":9,"ms":42.101,"wal_bytes":75938}
+{"items":100,"variant":"resolved","trial":9,"ms":42.411,"wal_bytes":76703}
+{"items":100,"variant":"current","trial":10,"ms":42.746,"wal_bytes":77094}
+{"items":100,"variant":"resolved","trial":10,"ms":43.918,"wal_bytes":77179}
+{"items":100,"variant":"current","trial":11,"ms":43.351,"wal_bytes":76603}
+{"items":100,"variant":"resolved","trial":11,"ms":40.947,"wal_bytes":77262}
+{"items":100,"variant":"current","trial":12,"ms":41.907,"wal_bytes":77942}
+{"items":100,"variant":"resolved","trial":12,"ms":40.373,"wal_bytes":77926}
+{"items":100,"variant":"current","trial":13,"ms":49.826,"wal_bytes":86041}
+{"items":100,"variant":"resolved","trial":13,"ms":51.036,"wal_bytes":78013}
+{"items":500,"variant":"current","trial":2,"ms":224.813,"wal_bytes":386504}
+{"items":500,"variant":"resolved","trial":2,"ms":212.515,"wal_bytes":389268}
+{"items":500,"variant":"current","trial":3,"ms":220.281,"wal_bytes":393592}
+{"items":500,"variant":"resolved","trial":3,"ms":207.254,"wal_bytes":385829}
+{"items":500,"variant":"current","trial":4,"ms":244.801,"wal_bytes":388651}
+{"items":500,"variant":"resolved","trial":4,"ms":267.075,"wal_bytes":407488}
+{"items":500,"variant":"current","trial":5,"ms":321.516,"wal_bytes":406907}
+{"items":500,"variant":"resolved","trial":5,"ms":185.448,"wal_bytes":396154}
+{"items":500,"variant":"current","trial":6,"ms":262.280,"wal_bytes":400968}
+{"items":500,"variant":"resolved","trial":6,"ms":290.004,"wal_bytes":403700}
+{"items":500,"variant":"current","trial":7,"ms":276.278,"wal_bytes":399664}
+{"items":500,"variant":"resolved","trial":7,"ms":327.260,"wal_bytes":397708}
+{"items":500,"variant":"current","trial":8,"ms":306.899,"wal_bytes":414614}
+{"items":500,"variant":"resolved","trial":8,"ms":310.805,"wal_bytes":397597}
+{"items":500,"variant":"current","trial":9,"ms":286.254,"wal_bytes":389221}
+{"items":500,"variant":"resolved","trial":9,"ms":246.818,"wal_bytes":395757}
+{"items":500,"variant":"current","trial":10,"ms":303.099,"wal_bytes":395057}
+{"items":500,"variant":"resolved","trial":10,"ms":280.927,"wal_bytes":394361}
+{"items":500,"variant":"current","trial":11,"ms":222.058,"wal_bytes":392345}
+{"items":500,"variant":"resolved","trial":11,"ms":250.885,"wal_bytes":395877}
+{"items":500,"variant":"current","trial":12,"ms":224.981,"wal_bytes":390493}
+{"items":500,"variant":"resolved","trial":12,"ms":242.001,"wal_bytes":396269}
+{"items":500,"variant":"current","trial":13,"ms":229.827,"wal_bytes":395597}
+{"items":500,"variant":"resolved","trial":13,"ms":226.028,"wal_bytes":392152}
+{"duplicates" : [], "indexes" : 465}
+{"variant":"full","trial":1,"rows_written":40712,"hits":407,"index_bytes":311296,"total_bytes":18931712,"wal_bytes":39805082,"write_ms":861.492,"read_ms":18.207}
+{"variant":"full","trial":2,"rows_written":40712,"hits":407,"index_bytes":311296,"total_bytes":18931712,"wal_bytes":39805082,"write_ms":1035.409,"read_ms":26.819}
+{"variant":"full","trial":3,"rows_written":40712,"hits":407,"index_bytes":311296,"total_bytes":18931712,"wal_bytes":39805082,"write_ms":901.373,"read_ms":14.999}
+{"variant":"full","trial":4,"rows_written":40712,"hits":407,"index_bytes":311296,"total_bytes":18931712,"wal_bytes":39805082,"write_ms":1122.369,"read_ms":26.855}
+{"variant":"full","trial":5,"rows_written":40712,"hits":407,"index_bytes":311296,"total_bytes":18931712,"wal_bytes":39805082,"write_ms":753.991,"read_ms":21.838}
+{"variant":"full","trial":6,"rows_written":40712,"hits":407,"index_bytes":311296,"total_bytes":18931712,"wal_bytes":39805082,"write_ms":1015.255,"read_ms":39.005}
+{"variant":"partial","trial":1,"rows_written":40712,"hits":407,"index_bytes":40960,"total_bytes":18661376,"wal_bytes":36518594,"write_ms":927.409,"read_ms":25.400}
+{"variant":"partial","trial":2,"rows_written":40712,"hits":407,"index_bytes":40960,"total_bytes":18661376,"wal_bytes":36518594,"write_ms":723.008,"read_ms":51.327}
+{"variant":"partial","trial":3,"rows_written":40712,"hits":407,"index_bytes":40960,"total_bytes":18661376,"wal_bytes":36518594,"write_ms":1008.235,"read_ms":29.619}
+{"variant":"partial","trial":4,"rows_written":40712,"hits":407,"index_bytes":40960,"total_bytes":18661376,"wal_bytes":36518594,"write_ms":856.680,"read_ms":28.876}
+{"variant":"partial","trial":5,"rows_written":40712,"hits":407,"index_bytes":40960,"total_bytes":18661376,"wal_bytes":36518594,"write_ms":802.129,"read_ms":24.881}
+{"variant":"partial","trial":6,"rows_written":40712,"hits":407,"index_bytes":40960,"total_bytes":18661376,"wal_bytes":36518594,"write_ms":877.021,"read_ms":24.429}

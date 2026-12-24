@@ -1,5 +1,9 @@
 # bench
 
+O [ensaio com até quatro caixas](sales/options/README.md) compara agrupamento de itens, preparação e atualização de saldos, índices e esperas na numeração dos pedidos.
+
+O [benchmark de auditoria](audit/README.md) mede o custo dos gatilhos em vendas e compara duas consultas da lixeira.
+
 O [benchmark do Core e do backend-ef arquivado](ef/README.md) compara consultas autenticadas e vendas concluídas com PostgreSQL 18.
 
 O [benchmark de vendas](sales/README.md) compara pedidos de 1 a 500 itens antes e depois das consultas e gravações em lote.

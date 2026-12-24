@@ -6,6 +6,36 @@ namespace Decisao.Core.Api.Tests.Features;
 public sealed class LogicalRecoveryTests(ApiFixture fixture)
 {
     [Fact]
+    public async Task TrashPagesContainOnlyTheLatestDeletionWithinTheCompany()
+    {
+        var api = fixture.Api;
+        var owner = await api.SignUp("Loja A");
+        var other = await api.SignUp("Loja B");
+        const string path = "/v1/brands";
+        var first = await api.Create(owner, path, new { name = "Alpha" });
+        var second = await api.Create(owner, path, new { name = "Beta" });
+        var foreign = await api.Create(other, path, new { name = "Gamma" });
+        (await api.Delete($"{path}/{first}", owner)).Expect(204);
+        (await api.Delete($"{path}/{second}", owner)).Expect(204);
+        (await api.Post($"{path}/{first}/restore", new RawJson("null"), owner)).Expect(200);
+        Assert.Equal([second], (await api.Get($"{path}/trash", owner)).Expect(200).All("data.id"));
+        (await api.Put($"{path}/{first}", new { name = "Updated" }, owner)).Expect(204);
+        (await api.Delete($"{path}/{first}", owner)).Expect(204);
+        (await api.Delete($"{path}/{foreign}", other)).Expect(204);
+
+        var page = await api.Get($"{path}/trash?page=0&size=1", owner);
+        Assert.Equal([first], page.Expect(200).All("data.id"));
+        Assert.Equal(["UPDATED"], page.Expect(200).All("data.name"));
+        Assert.Equal("2", page.Header("X-Total-Count"));
+        Assert.Contains("page=1&size=1", page.Header("Link"));
+        Assert.Equal([second], (await api.Get($"{path}/trash?page=1&size=1", owner)).Expect(200).All("data.id"));
+        var empty = await api.Get($"{path}/trash?page=2&size=1", owner);
+        Assert.Empty(empty.Expect(200).AsArray());
+        Assert.Equal("2", empty.Header("X-Total-Count"));
+        Assert.Equal([foreign], (await api.Get($"{path}/trash", other)).Expect(200).All("data.id"));
+    }
+
+    [Fact]
     public async Task ReusedCodeBlocksRestoreWithoutChangingEitherTenant()
     {
         var api = fixture.Api;

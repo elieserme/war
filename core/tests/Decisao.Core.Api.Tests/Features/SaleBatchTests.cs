@@ -1,9 +1,24 @@
+using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Tests.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Decisao.Core.Api.Tests.Features;
 
 public sealed partial class SalesTests
 {
+    [Fact]
+    public async Task InvalidProductDoesNotWaitForAnotherSaleNumber()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var body = await Sale(owner, new { productId = Guid.CreateVersion7(), quantity = "1" });
+        var db = Api.Services.GetRequiredService<DbSession>();
+        await using var tx = await db.BeginWriteAsync(owner.CompanyId, Guid.Parse(owner.UserId()));
+        await tx.NextDocumentNumberAsync("sales_order", CancellationToken.None);
+
+        var reply = await Api.Post("/v1/sales-orders", body, owner).WaitAsync(TimeSpan.FromSeconds(5));
+        reply.Invalid("items[0].productId");
+    }
+
     [Theory]
     [InlineData(10, "1.00", "0.40", "9.9000")]
     [InlineData(11, "1.10", "0.44", "9.8900")]
@@ -32,6 +47,16 @@ public sealed partial class SalesTests
         Assert.Equal(items.Select(i => i.description), retry["items"].All("description"));
         Assert.Equal("4.0000", retry["items"]![count - 1].S("unitCost"));
         Assert.Equal(remaining, await Available(owner, product));
+        Assert.True(await Api.Scalar<bool>("""
+            select count(*) = $3 and count(distinct m.id) = $3
+               and bool_and(l.user_id is not distinct from $4 and l.old_values is null
+                            and l.new_values is not distinct from to_jsonb(m))
+            from stock_movement m
+            left join audit_logs l on l.tenant_id = m.tenant_id and l.company_uuid = m.company_uuid
+                and l.entity_name = 'StockMovement' and l.entity_id = m.id::text and l.action = 'create'
+            where m.tenant_id = public.core_tenant($1) and m.company_uuid = public.core_company($1)
+              and m.reason = 'sale' and m.source_id = $2
+            """, owner.CompanyId, Guid.Parse(id), count, Guid.Parse(owner.UserId())));
         var revisions = (await Api.Get($"/v1/sales-orders/{id}/revisions", owner)).Expect(200);
         Assert.Equal(["create"], revisions.All("type"));
         var snapshot = revisions[0]!["data"]!;
@@ -90,6 +115,7 @@ public sealed partial class SalesTests
         var secondId = Guid.CreateVersion7().ToString();
         body["items"]![1]!["id"] = secondId;
         var created = (await Api.Post("/v1/sales-orders", body, owner)).Expect(201);
+        Assert.Equal("1", created.S("number"));
         Assert.Equal([itemId, secondId], created["items"].All("id"));
         Assert.Equal("8.00", created.S("totalCost"));
         Assert.Equal("8.0000", await Available(owner, product));

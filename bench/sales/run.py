@@ -60,14 +60,15 @@ def prepare(port, pgport, database, registers, pool, shared_port=None):
     store = get("stores")[0]["id"]
     warehouse = get("warehouses?isDefault=true")[0]["id"]
     cash = get("payment-methods?kind=cash")[0]
-    if registers == 2:
+    for number in range(1, registers):
         role = next(r for r in get("roles?size=100") if r["code"] == "seller")
-        call("users/invitations", email="operator@example.test", roleIds=[role["id"]])
+        email = f"operator{number}@example.test"
+        call("users/invitations", email=email, roleIds=[role["id"]])
         sql = """select payload->>'link' from email_outbox
-                 where to_email = 'operator@example.test' and template = 'invite'
+                 where to_email = :'email' and template = 'invite'
                  order by created_at desc limit 1"""
         link = subprocess.check_output(["psql", "-XAt", "-h", "127.0.0.1", "-p", str(pgport),
-                                        "-d", database, "-c", sql], text=True).strip()
+                                        "-d", database, "-v", f"email={email}"], input=sql, text=True).strip()
         token = link.split("token=")[-1]
         member, _ = call(f"auth/invitations/{token}/accept", expected=200,
                          name="Operator", password=secrets.token_hex(16) + "Aa1!")
@@ -90,7 +91,9 @@ def prepare(port, pgport, database, registers, pool, shared_port=None):
     ids = set()
     total = 0
 
-    def sell(size, offset=0):
+    takings = dict.fromkeys(sessions, 0)
+
+    def sell(size, offset=0, active=registers):
         nonlocal total
         items = [dict(productId=p, quantity="1") for p in products[:size]]
 
@@ -99,15 +102,17 @@ def prepare(port, pgport, database, registers, pool, shared_port=None):
                         payments=[dict(paymentMethodId=cash["id"], amount=str(size * 10))])
 
         start = perf_counter()
-        results = list(pool.map(send, range(registers))) if registers > 1 else [send(0)]
+        results = list(pool.map(send, range(active))) if active > 1 else [send(0)]
         duration = 1000 * (perf_counter() - start)
         for (sale, _), session in zip(results, sessions):
             if sale["id"] in ids or sale["status"] != "completed" or sale["cashSessionId"] != session:
                 raise ValueError("Unexpected sale")
             ids.add(sale["id"])
             total += size * 10
-        if Decimal(results[0][0]["totalCost"]) != size * 4:
-            raise ValueError("Cost mismatch")
+            takings[session] += size * 10
+            # Sellers may not read costs. The owner and the SQL checks cover them.
+            if (session == sessions[0] or sale.get("totalCost") is not None) and Decimal(sale["totalCost"]) != size * 4:
+                raise ValueError("Cost mismatch")
         return [elapsed for _, elapsed in results], duration
 
     def verify():
@@ -115,7 +120,7 @@ def prepare(port, pgport, database, registers, pool, shared_port=None):
         if int(summary["count"]) != len(ids) or Decimal(summary["total"]) != total:
             raise ValueError("Sales mismatch")
         for session in sessions:
-            if Decimal(get("cash-sessions/" + session + "/summary")["cashSales"]) * registers != total:
+            if Decimal(get("cash-sessions/" + session + "/summary")["cashSales"]) != takings[session]:
                 raise ValueError("Cash mismatch")
         balance = get("stock/balances?productId=" + products[0])[0]
         if Decimal(balance["available"]) != 1000 - len(ids):

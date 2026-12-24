@@ -346,10 +346,16 @@ public static class StockService
             products[i] = sorted[i].ProductId;
         }
 
+        // ON CONFLICT covers concurrent creation after the existence check.
         await using (var ins = tx.CreateCommand("""
             insert into stock_balance (company_uuid, id, product_id, warehouse_id, quantity, reserved_quantity, average_cost, updated_at)
-            select public.core_company($1), n.id, n.product_id, n.warehouse_id, 0, 0, 0, now()
+            select (select public.core_company($1)), n.id, n.product_id, n.warehouse_id, 0, 0, 0, now()
             from unnest($2::uuid[], $3::uuid[], $4::uuid[]) with ordinality as n(id, product_id, warehouse_id, position)
+            where not exists (
+                select 1 from stock_balance existing
+                where existing.tenant_id = (select public.core_tenant($1))
+                  and existing.company_uuid = (select public.core_company($1))
+                  and existing.product_id = n.product_id and existing.warehouse_id = n.warehouse_id)
             order by n.position
             on conflict (company_uuid, product_id, warehouse_id) do nothing
             """))

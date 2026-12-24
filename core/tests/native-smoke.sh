@@ -5,6 +5,7 @@ engine=${CONTAINER_ENGINE:-docker}
 [[ $engine == docker || $engine == podman ]]
 
 binary=$(realpath "${1:?Pass the path to the published Decisao.Core.Api executable}")
+first_binary=$(realpath "${2:-$binary}")
 cd "$(dirname "$0")/.."
 temp=$(mktemp -d)
 cleanup() {
@@ -35,9 +36,11 @@ unset QUESTPDF_LICENSE
 export DOTNET_ENVIRONMENT=Production
 export STORAGE_BACKEND=memory JOBS_ENABLED=false MAIL_MOCK=true EXTERNAL_LOOKUPS_ENABLED=false PORT=18138
 base="http://127.0.0.1:$PORT"
-cd "$(dirname "$binary")"
+for script in src/Decisao.Core.Api/Migrations/*.sql; do
+    basename "$script"
+done | LC_ALL=C sort >"$temp/expected"
 start_api() {
-    "$binary" &
+    (cd "$(dirname "$1")" && exec "$1") &
     api=$!
     for _ in {1..60}; do
         kill -0 "$api"
@@ -47,7 +50,7 @@ start_api() {
     kill -0 "$api"
     curl -fsS "$base/health/ready" | jq -e '.status == "UP"'
 }
-start_api
+start_api "$first_binary"
 curl -fsS "$base/openapi/v1.json" | jq -e '.paths["/v1/platform/auth/recover"].post != null'
 curl -fsS "$base/v1/auth/signup" --json '{
   "user":{"name":"Smoke","email":"native@example.test","password":"LocalSmoke2026!","acceptTerms":true},
@@ -56,9 +59,10 @@ curl -fsS "$base/v1/auth/signup" --json '{
 kill "$api"
 wait "$api"
 api=
-start_api
+start_api "$binary"
 "$engine" exec "$db" psql -XAt -v ON_ERROR_STOP=1 -U postgres -d smoke \
-    -c "select count(*) from dbup.schema_versions where scriptname = '0001_InitialCore.sql'" | grep -qx 1
+    -c 'select scriptname from dbup.schema_versions order by schemaversionsid' >"$temp/applied"
+diff -u "$temp/expected" "$temp/applied"
 curl -fsS -H "@$temp/auth" "$base/v1/auth/me" >/dev/null
 curl -fsS -H "@$temp/auth" "$base/v1/reports/price-list?format=pdf" -o "$temp/report.pdf"
 test "$(head -c 5 "$temp/report.pdf")" = '%PDF-'

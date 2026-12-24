@@ -32,6 +32,31 @@ public sealed partial class StockTests(ApiFixture fixture)
     private static JsonNode Find(JsonNode? list, string field, string value) => list!.AsArray().First(i => i.S(field) == value)!;
 
     [Fact]
+    public async Task ConcurrentFirstEntriesShareBalancesInReverseProductOrder()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var warehouseId = await DefaultWarehouse(owner);
+        var a = await Product(owner, "A");
+        var b = await Product(owner, "B");
+        Task<Reply> Enter(params string[] products) => Api.Post("/v1/stock/adjustments", new
+        {
+            warehouseId, reason = "adjustment",
+            items = products.Select(productId => new { productId, direction = "in", quantity = "2", unitCost = "4" }),
+        }, owner);
+
+        var replies = await Task.WhenAll(Enter(a, b), Enter(b, a));
+        foreach (var reply in replies) reply.Expect(201);
+        foreach (var product in new[] { a, b })
+        {
+            var balances = await Balance(owner, "productId=" + product);
+            Assert.Single(balances.AsArray());
+            Assert.Equal("4.0000", balances[0].S("quantity"));
+            var movements = (await Api.Get($"/v1/products/{product}/movements", owner)).Expect(200);
+            Assert.Equal(2, movements.AsArray().Count);
+        }
+    }
+
+    [Fact]
     public async Task ANewStoreGetsItsDefaultWarehouse()
     {
         var o = await Api.SignUp("Loja A");

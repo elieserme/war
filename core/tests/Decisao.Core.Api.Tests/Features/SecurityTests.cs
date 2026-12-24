@@ -160,6 +160,14 @@ public sealed class SecurityTests(ApiFixture fixture)
         Assert.Empty((await Api.Get("/v1/sales-orders/trash", seller)).Expect(200).AsArray());
         Assert.Single((await Api.Get("/v1/sales-orders/trash", o)).Expect(200).AsArray());
         (await Api.Post($"/v1/sales-orders/trash/{deleted}/restore", null, seller)).Expect(404);
+        // A newer hidden deletion must neither consume a page slot nor inflate the total.
+        (await Api.Delete($"/v1/sales-orders/{mine}", seller)).Expect(204);
+        (await Api.Delete($"/v1/sales-orders/{owners}", o)).Expect(204);
+        var page = await Api.Get("/v1/sales-orders/trash?page=0&size=1", seller);
+        Assert.Equal([mine], page.Expect(200).All("data.id"));
+        Assert.Equal("1", page.Header("X-Total-Count"));
+        Assert.Empty((await Api.Get("/v1/sales-orders/trash?page=1&size=1", seller)).Expect(200).AsArray());
+        Assert.Equal([owners, mine, deleted], (await Api.Get("/v1/sales-orders/trash", o)).Expect(200).All("data.id"));
         // The name of a user of another company is not told by a report
         var report = (await Api.Get($"/v1/reports/sales?dateFrom=2026-01-01&dateTo=2026-12-31&sellerId={other.Auth.S("user.id")}", o))
             .Expect(200);
