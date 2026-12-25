@@ -212,7 +212,15 @@ public static class StockService
         var rows = record.Children[childIndex];
         var ids = rows.Select(r => r.Get(child, "productId") as Guid?).Where(g => g.HasValue).Select(g => g!.Value).ToArray();
         var products = await LoadProductsAsync(tx, ids, ct);
+        CheckItemLots(record, childIndex, required, products);
+        return products;
+    }
 
+    internal static void CheckItemLots(CrudRecord record, int childIndex, bool required,
+        IReadOnlyDictionary<Guid, ProductStockInfo> products)
+    {
+        var child = record.Spec.Children[childIndex];
+        var rows = record.Children[childIndex];
         for (var i = 0; i < rows.Count; i++)
         {
             var row = rows[i];
@@ -225,7 +233,6 @@ public static class StockService
             var qty = (decimal)(row.Get(child, "quantity") ?? 0m);
             CheckLots(product, qty, lots, required, path);
         }
-        return products;
     }
 
     public static List<LotQty> ItemLots(ChildSpec child, ChildRow row) =>

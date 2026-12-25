@@ -147,4 +147,18 @@ public sealed partial class SalesTests
         Assert.Equal("draft", (await Api.Get($"/v1/sales-orders/{draft}", owner)).Expect(200).S("status"));
         Assert.Equal("10.0000", await Available(owner, product));
     }
+
+    [Fact]
+    public async Task DraftKeepsAllChildrenAcrossBatchBoundaries()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var product = await Stocked(owner, "A", "10");
+        var body = await Sale(owner, Enumerable.Range(0, 130)
+            .Select(i => (object)new { productId = product, quantity = 1, description = $"ITEM {i}" }).ToArray());
+        var id = await Api.Create(owner, "/v1/sales-orders", body);
+        var draft = (await Api.Get($"/v1/sales-orders/{id}", owner)).Expect(200);
+        Assert.Equal(130, draft["items"]!.AsArray().Count);
+        Assert.Equal("1300.00", draft.S("total"));
+        Assert.Equal("10.0000", await Available(owner, product));
+    }
 }

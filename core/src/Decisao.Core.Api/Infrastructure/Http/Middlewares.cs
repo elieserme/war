@@ -65,6 +65,26 @@ public static partial class HttpPipelineExtensions
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Decisao.Core.Http");
         var settings = app.Services.GetRequiredService<AppSettings>();
 
+        Func<object, Task> writeHeaders = state =>
+        {
+            var context = (HttpContext)state;
+            var path = context.Request.Path.Value ?? string.Empty;
+            var headers = context.Response.Headers;
+            headers["X-Request-Id"] = context.GetRequestId();
+            headers["X-Content-Type-Options"] = "nosniff";
+            headers["X-Frame-Options"] = "DENY";
+            headers["Referrer-Policy"] = "no-referrer";
+            headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+            if (hasTls)
+                headers["Strict-Transport-Security"] = "max-age=31536000";
+            if (path.StartsWith("/v1/auth/", StringComparison.Ordinal) ||
+                path.StartsWith("/v1/platform/auth/", StringComparison.Ordinal))
+            {
+                headers["Cache-Control"] = "no-store";
+            }
+            return Task.CompletedTask;
+        };
+
         // 1. Request ID + Security Headers + BodyLimit + Timing + Problem+JSON error handling
         app.Use(async (context, next) =>
         {
@@ -78,26 +98,9 @@ public static partial class HttpPipelineExtensions
                 : Guid.NewGuid().ToString();
 
             context.Items[RequestIdItemKey] = requestId;
-            context.Response.Headers["X-Request-Id"] = requestId;
 
             var path = context.Request.Path.Value ?? string.Empty;
-            context.Response.OnStarting(() =>
-            {
-                var headers = context.Response.Headers;
-                headers["X-Request-Id"] = requestId;
-                headers["X-Content-Type-Options"] = "nosniff";
-                headers["X-Frame-Options"] = "DENY";
-                headers["Referrer-Policy"] = "no-referrer";
-                headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
-                if (hasTls)
-                    headers["Strict-Transport-Security"] = "max-age=31536000";
-                if (path.StartsWith("/v1/auth/", StringComparison.Ordinal) ||
-                    path.StartsWith("/v1/platform/auth/", StringComparison.Ordinal))
-                {
-                    headers["Cache-Control"] = "no-store";
-                }
-                return Task.CompletedTask;
-            });
+            context.Response.OnStarting(writeHeaders, context);
 
             try
             {

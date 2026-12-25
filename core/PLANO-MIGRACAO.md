@@ -1,8 +1,10 @@
 # Migração do Core para .NET 11
 
-Atualizado em 25/12/2026 a partir da revisão `a88d26e5`. Seguir as [regras do Core](AGENTS.md) e a [D54](../docs/architecture/DECISIONS.md). O primeiro cenário usa PostgreSQL 18 vazio e preserva os quatro clientes. A importação histórica e a troca de hosts exigem planos próprios.
+Atualizado em 25/12/2026 a partir da revisão `5aebab86`. Seguir as [regras do Core](AGENTS.md) e a [D54](../docs/architecture/DECISIONS.md). O primeiro cenário usa PostgreSQL 18 vazio e preserva os quatro clientes. A importação histórica e a troca de hosts exigem planos próprios.
 
 ## Estado da migração
+
+**Consolidação do Core em 25/12/2026.** Mantidos Native AOT, Dapper.AOT, DbUp, auditoria e as nove tabelas do piloto de RLS. O [ensaio com um e quatro caixas](../bench/checkouts/README.md) cobre gravação em lote, estoque e financeiro, autorização com revogação imediata e cabeçalhos HTTP. Passaram 388 testes da API e o teste nativo x64. Em seis execuções a CPU por venda caiu cerca de 5% e o p95 com um caixa passou de 43,23 para 39,06 ms. A vazão com quatro caixas variou conforme a ordem de inicialização. Permanecem em aberto a medição de contenção em ambiente isolado, as metas de latência e autorização e a homologação externa antes da produção.
 
 **Produtos em 25/12/2026.** A [D66](../docs/architecture/DECISIONS.md) estende o piloto à nona tabela. A [migração 0009](src/Decisao.Core.Api/Migrations/0009_ProductScope.sql) instala a política desativada. A prévia de vendas passa a consultar a unidade no mesmo contexto do produto. Nos [ensaios locais](../bench/rls/products/README.md) com RLS ativo e 32 clientes, o detalhe de marcas passou de 2.309,5 para 2.659,5 req/s e os saldos por categoria de 503 para 997 req/s em comparações pareadas. Passaram 386 testes, os testes Native AOT em banco vazio, reinicialização e atualização da 0008, as rotas dos clientes e a verificação dos 11 interceptores. A publicação manteve IL2104 do Dapper.AOT. Antes da ativação, homologar a busca, os relatórios e os saldos com volumes e árvores de categorias representativos.
 

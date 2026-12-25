@@ -182,7 +182,7 @@ public static class AuthHelpers
         if (string.IsNullOrWhiteSpace(authHeader) || !authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
             throw ProblemException.Unauthorized("unauthorized", "Autenticação necessária.");
 
-        var token = authHeader["Bearer ".Length..].Trim();
+        var token = authHeader.AsSpan("Bearer ".Length).Trim();
         var jwt = context.RequestServices.GetRequiredService<JwtService>();
         var (claims, errorCode) = jwt.Validate(token);
         if (claims is null)

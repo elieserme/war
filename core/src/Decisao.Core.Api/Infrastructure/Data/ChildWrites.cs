@@ -4,7 +4,7 @@ public static partial class GenericCrudEngine
 {
     private const int ChildBatchSize = 128;
 
-    private static async Task InsertChildrenAsync(DbWriteTx tx, ChildSpec child, Guid parentId, List<ChildRow> rows, CancellationToken ct)
+    private static async Task InsertChildrenAsync(DbWriteTx tx, PgWriteBatch batch, ChildSpec child, Guid parentId, List<ChildRow> rows, CancellationToken ct)
     {
         if (rows.Count == 0) return;
         var columns = new List<string>(child.Fields.Count + 7)
@@ -15,7 +15,6 @@ public static partial class GenericCrudEngine
         var values = string.Join(", ", Enumerable.Range(1, columns.Count).Select(i => i == 1 ? "public.core_company($1)" : $"${i}"));
         var sql = $"insert into {child.Table} ({string.Join(", ", columns)}) values ({values})";
         object actor = tx.ActorId == Guid.Empty ? DBNull.Value : tx.ActorId;
-        var batch = new PgWriteBatch(tx);
         foreach (var row in rows)
         {
             row.Id ??= Guid.CreateVersion7();
@@ -31,17 +30,23 @@ public static partial class GenericCrudEngine
             if (batch.Count == ChildBatchSize)
                 await batch.ExecuteAsync(ct);
         }
-        if (batch.Count > 0)
-            await batch.ExecuteAsync(ct);
     }
 
-    private static async Task MergeChildrenAsync(DbWriteTx tx, ChildSpec child, Guid parentId, List<ChildRow> existing, List<ChildRow> incoming, CancellationToken ct)
+    private static async Task MergeChildrenAsync(DbWriteTx tx, PgWriteBatch batch, ChildSpec child, Guid parentId, List<ChildRow> existing, List<ChildRow> incoming, CancellationToken ct)
     {
+        if (existing.Count == 0)
+        {
+            await InsertChildrenAsync(tx, batch, child, parentId, incoming, ct);
+            return;
+        }
+
         var keptIds = incoming.Where(r => r.Id.HasValue).Select(r => r.Id!.Value).ToHashSet();
         var toDelete = existing.Where(e => e.Id.HasValue && !keptIds.Contains(e.Id.Value)).Select(e => e.Id!.Value).ToArray();
         if (toDelete.Length > 0)
         {
-            await tx.Sql($"update {child.Table} set deleted_at = now(), updated_at = now(), updated_by = $3 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = any($2) and deleted_at is null").ExecuteAsync([tx.TenantId, toDelete, tx.ActorId], ct);
+            batch.Add($"update {child.Table} set deleted_at = now(), updated_at = now(), updated_by = $3 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = any($2) and deleted_at is null", [tx.TenantId, toDelete, tx.ActorId]);
+            if (batch.Count == ChildBatchSize)
+                await batch.ExecuteAsync(ct);
         }
 
         var existingIds = existing.Where(e => e.Id.HasValue).Select(e => e.Id!.Value).ToHashSet();
@@ -52,7 +57,6 @@ public static partial class GenericCrudEngine
         var tenantP = child.Fields.Count + 3;
         var idP = child.Fields.Count + 4;
         var sql = $"update {child.Table} set {string.Join(", ", sets)} where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = ${tenantP} and deleted_at is null) and id = ${idP} and deleted_at is null";
-        var batch = new PgWriteBatch(tx);
         foreach (var row in incoming)
         {
             if (row.Id is not Guid id || !existingIds.Contains(id))
@@ -71,9 +75,7 @@ public static partial class GenericCrudEngine
             if (batch.Count == ChildBatchSize)
                 await batch.ExecuteAsync(ct);
         }
-        if (batch.Count > 0)
-            await batch.ExecuteAsync(ct);
         if (toInsert.Count > 0)
-            await InsertChildrenAsync(tx, child, parentId, toInsert, ct);
+            await InsertChildrenAsync(tx, batch, child, parentId, toInsert, ct);
     }
 }

@@ -16,6 +16,21 @@ public sealed class HttpTests(ApiFixture fixture)
 {
     private TestApi Api => fixture.Api;
 
+    [Fact]
+    public async Task RequestAndSecurityHeadersSurviveErrorsAndStayLocalToTheRequest()
+    {
+        var owner = await Api.SignUp("Loja A");
+        await Task.WhenAll(Enumerable.Range(0, 12).Select(async i =>
+        {
+            var id = $"trace-{i}";
+            var reply = await Api.Send(HttpMethod.Get, "/v1/auth/me", null, i % 2 == 0 ? owner : null, "X-Request-Id", id);
+            Assert.Equal(i % 2 == 0 ? 200 : 401, reply.Status);
+            Assert.Equal(id, reply.Header("X-Request-Id"));
+            Assert.Equal("no-store", reply.Header("Cache-Control"));
+            Assert.Equal("nosniff", reply.Header("X-Content-Type-Options"));
+        }));
+    }
+
     private static byte[] Decompress(string? encoding, byte[] body) => encoding switch
     {
         null => body,

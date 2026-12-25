@@ -346,7 +346,7 @@ public static partial class SalesEndpoints
         // 1. Validate payments & cash session BEFORE touching stock
         var orderTotal = order.GetDecimal("total");
         var paySpec = OrderSpec.Children[1];
-        var methods = await LoadSalePaymentsAsync(tx, order.Children[1], ct);
+        var (methods, revenueCategory, feeCategory) = await LoadSalePaymentsAsync(tx, caller, order.Children[1], ct);
         var pmMetas = new List<PaymentMethodMeta>(order.Children[1].Count);
         var paidSum = 0m;
         var changeTotal = 0m;
@@ -465,9 +465,6 @@ public static partial class SalesEndpoints
             order.Set("stockReview", true);
 
         // 3. Post financial titles & settlements
-        var revenueCategory = await FinanceLedgerService.FindSystemCategoryAsync(tx, "1.01", ct);
-        var feeCategory = pmMetas.Any(p => p.FeePercent > 0m)
-            ? await FinanceLedgerService.FindSystemCategoryAsync(tx, "2.11", ct) : null;
         var issueDate = order.Get("issueDate") as DateOnly? ?? TodayLocal();
         var today = TodayLocal();
         var code = order.GetString("code") ?? id.ToString();
@@ -943,7 +940,7 @@ public static partial class SalesEndpoints
                 }
             }
 
-            var products = await LoadSaleProductsAsync(tx, record.Children[0], ct);
+            var (products, stock) = await LoadSaleProductsAsync(tx, caller, record.Children[0], ct);
             var subtotal = 0m;
             var referenceSubtotal = 0m;
             var itemDiscounts = 0m;
@@ -1039,7 +1036,7 @@ public static partial class SalesEndpoints
             }
 
             var completeNow = record.RawBody?["complete"] is JsonValue cv && cv.TryGetValue<bool>(out var cb) && cb;
-            var stock = await StockService.CheckItemLotsAsync(tx, record, 0, required: completeNow, ct);
+            StockService.CheckItemLots(record, 0, completeNow, stock);
             if (existing is null && record.Get("number") is null)
             {
                 // The sequence row stays locked until commit. Validate independent inputs first.

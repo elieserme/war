@@ -839,7 +839,7 @@ public static partial class GenericCrudEngine
         foreach (var f in spec.Fields) cols.Add(f.SqlColumn);
 
         var placeholders = string.Join(", ", Enumerable.Range(1, cols.Count).Select(i => i == 1 ? "public.core_company($1)" : $"${i}"));
-        var cmd = tx.Sql($"insert into {spec.Table} ({string.Join(", ", cols)}) values ({placeholders})");
+        var sql = $"insert into {spec.Table} ({string.Join(", ", cols)}) values ({placeholders})";
         var args = new object?[cols.Count];
         args[0] = tx.TenantId;
         args[1] = record.Id.Value;
@@ -849,9 +849,16 @@ public static partial class GenericCrudEngine
 
         try
         {
-            await cmd.ExecuteAsync(args, ct);
-            for (var c = 0; c < spec.Children.Count; c++)
-                await InsertChildrenAsync(tx, spec.Children[c], record.Id.Value, record.Children[c], ct);
+            if (spec.Children.Count == 0)
+                await tx.Sql(sql).ExecuteAsync(args, ct);
+            else
+            {
+                var batch = new PgWriteBatch(tx);
+                batch.Add(sql, args);
+                for (var c = 0; c < spec.Children.Count; c++)
+                    await InsertChildrenAsync(tx, batch, spec.Children[c], record.Id.Value, record.Children[c], ct);
+                await batch.ExecuteAsync(ct);
+            }
 
             await tx.AuditAsync(spec.Entity, record.Id.Value, AuditRevType.Create, BuildSnapshotJson(record), ct);
         }
@@ -874,8 +881,7 @@ public static partial class GenericCrudEngine
         var tenantParam = spec.Fields.Count + 3;
         var idParam = spec.Fields.Count + 4;
 
-        var cmd = tx.Sql(
-            $"update {spec.Table} set {string.Join(", ", sets)} where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = ${tenantParam} and deleted_at is null) and id = ${idParam} and deleted_at is null");
+        var sql = $"update {spec.Table} set {string.Join(", ", sets)} where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = ${tenantParam} and deleted_at is null) and id = ${idParam} and deleted_at is null";
         var args = new object?[idParam];
         args[0] = tx.Now;
         args[1] = tx.ActorId == Guid.Empty ? null : tx.ActorId;
@@ -885,10 +891,16 @@ public static partial class GenericCrudEngine
 
         try
         {
-            await cmd.ExecuteAsync(args, ct);
-
-            for (var c = 0; c < spec.Children.Count; c++)
-                await MergeChildrenAsync(tx, spec.Children[c], id, existing.Children[c], record.Children[c], ct);
+            if (spec.Children.Count == 0)
+                await tx.Sql(sql).ExecuteAsync(args, ct);
+            else
+            {
+                var batch = new PgWriteBatch(tx);
+                batch.Add(sql, args);
+                for (var c = 0; c < spec.Children.Count; c++)
+                    await MergeChildrenAsync(tx, batch, spec.Children[c], id, existing.Children[c], record.Children[c], ct);
+                await batch.ExecuteAsync(ct);
+            }
 
             var beforeJson = BuildSnapshotJson(existing);
             var afterJson = BuildSnapshotJson(record);

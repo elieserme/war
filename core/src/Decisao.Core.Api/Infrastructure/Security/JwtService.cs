@@ -123,16 +123,18 @@ public sealed class JwtService : IDisposable
         return $"{signingInput}.{Base64UrlEncode(signature)}";
     }
 
-    public (JwtClaims? Claims, string? ErrorCode) Validate(string token)
+    public (JwtClaims? Claims, string? ErrorCode) Validate(ReadOnlySpan<char> bearer)
     {
+        var verified = _verified.GetAlternateLookup<ReadOnlySpan<char>>();
         var now = DateTimeOffset.UtcNow;
-        if (_verified.TryGetValue(token, out var cached))
+        if (verified.TryGetValue(bearer, out var cached))
         {
             if (now < cached.CachedUntil)
                 return (cached.Claims, null);
-            _verified.TryRemove(token, out _);
+            verified.TryRemove(bearer, out _);
         }
 
+        var token = bearer.ToString();
         var (claims, error, cacheUntil) = VerifyCore(token, now);
         if (claims is not null && now < cacheUntil)
         {

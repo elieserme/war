@@ -1,5 +1,11 @@
 # bench
 
+O [ensaio de vendas com um e quatro caixas](checkouts/README.md) compara o Core Native AOT antes e depois das otimizações e confere os efeitos de cada operação.
+
+A [decisão entre Go e Core](decision/RESULTS.md) compara custos da autorização, leituras e vendas com os contratos dos clientes e o bloqueio de contas.
+
+O [protótipo JIT com EF Core e Dapper](jit/README.md) avalia a migração em banco vazio, o desempenho e a cobertura de RLS e auditoria.
+
 O [piloto de RLS](rls/PILOT.md) verifica o isolamento de tenant e empresa e mede o custo do contexto de leitura em um banco descartável.
 
 O [ensaio de RLS em marcas e modelos](rls/brands/README.md) verifica o isolamento dos filhos em páginas, detalhes e sincronização.
